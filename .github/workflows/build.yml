@@ -747,6 +747,35 @@ jobs:
       - name: Count the restored Robolectric jars
         if: steps.robolectric-jars.outputs.cache == 'true'
         run: echo "ROBOLECTRIC_JARS_BEFORE=$(find "$GITHUB_WORKSPACE/../robolectric-jars" -name '*.jar' | wc -l)" >> "$GITHUB_ENV"
+      # Root fork: Maven Central rate-limits GitHub's hosted runners (429), so Robolectric never got its jars, every
+      # run failed the tests, and the cache below never filled. Fetch them first, from Google's Maven Central mirror
+      # and then Maven Central, with retries; the cache saves them for later runs.
+      - name: Fetch Robolectric's Android jars (fork)
+        if: steps.robolectric-jars.outputs.cache == 'true'
+        run: |
+          set -uo pipefail
+          base="$HOME/.m2/repository/org/robolectric/android-all-instrumented"
+          missing=0
+          for v in 8.0.0_r4-robolectric-r1-i7 9-robolectric-4913185-2-i7 10-robolectric-5803371-i7 11-robolectric-6757853-i7 \
+                   12-robolectric-7732740-i7 13-robolectric-9030017-i7 14-robolectric-10818077-i7; do
+            dir="$base/$v"; mkdir -p "$dir"
+            for ext in pom jar; do
+              f="$dir/android-all-instrumented-$v.$ext"
+              [ -s "$f" ] && continue
+              ok=0
+              for repo in https://maven-central.storage-download.googleapis.com/maven2 https://repo1.maven.org/maven2; do
+                if curl -fsSL --retry 5 --retry-delay 20 --retry-all-errors -o "$f.part" \
+                     "$repo/org/robolectric/android-all-instrumented/$v/android-all-instrumented-$v.$ext"; then
+                  mv "$f.part" "$f"; ok=1; break
+                fi
+                rm -f "$f.part"
+              done
+              [ "$ok" = 1 ] || { echo "::warning::could not fetch android-all-instrumented $v.$ext"; missing=1; }
+            done
+          done
+          echo "Robolectric jars present: $(find "$base" -name '*.jar' -size +1M | wc -l)"
+          exit 0
+
       - name: Unit tests
         id: unit-tests
         env:
