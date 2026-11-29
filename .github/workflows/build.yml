@@ -773,7 +773,7 @@ jobs:
               [ "$ok" = 1 ] || { echo "::warning::could not fetch android-all-instrumented $v.$ext"; missing=1; }
             done
           done
-          echo "Robolectric jars present: $(find "$base" -name '*.jar' -size +1M | wc -l)"
+          echo "Robolectric jars present: $(find -L "$base" -name '*.jar' -size +1M | wc -l)"
           exit 0
 
       - name: Unit tests
