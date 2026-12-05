@@ -24,6 +24,16 @@ STATE = tempfile.TemporaryDirectory()
 COMPAT["main"].__globals__["COMPAT_DIR"] = STATE.name
 
 
+class ProducerAcquireGameEnvironmentTest(unittest.TestCase):
+    def test_prefixed_opt_in_enters_only_the_game_environment(self):
+        key = "DROIDDECK_GAME_FRAME_ACQUIRE"
+        scope = MODULE["GAME_PREFIX"] + key
+        self.assertEqual({}, MODULE["game_gpu"]({scope: "1"}, keep=True))
+        self.assertEqual({key: "1"}, MODULE["game_gpu"]({scope: "1"}))
+        self.assertEqual({}, MODULE["game_gpu"]({key: "1", scope: ""}))
+        self.assertEqual({}, MODULE["game_gpu"]({}))
+
+
 class SupergiantDotnetReporterTest(unittest.TestCase):
     def test_allows_the_builtin_mscoree_for_supergiant_reporter(self):
         game = mock.Mock(files={"basecampbugreporter.native.dll"})
@@ -1582,6 +1592,48 @@ class GameEnvironmentTest(unittest.TestCase):
             (other / "Other.exe").touch()
             self.assertEqual(MODULE["engine_fixes"](str(other / "Other.exe"), []), ({}, [], []))
 
+    def test_original_xbox_games_get_the_emulator_fixes_instead_of_the_dotnet_preset(self):
+        expected = {"FEX_TSOENABLED": "1", "FEX_VECTORTSOENABLED": "0", "FEX_MEMCPYSETTSOENABLED": "0",
+                    "FEX_HALFBARRIERTSOENABLED": "1", "FEX_X87REDUCEDPRECISION": "1", "WINE_SPECIAL_APC_INTERRUPT": "1",
+                    "FEX_SYNCX87CONTEXT": "1", "FEX_LOOPSUSPENDCHECK": "1", "FEX_SAFEIMAGEMAP": "1",
+                    "WINE_MF_DISPLAY_APERTURE": "1", "WINE_PRECISE_SLEEP": "1", "VKD3D_INTEROP_PRESENT": "1",
+                    "VKD3D_PACKED_422": "1"}
+
+        def package(folder, identity):
+            (folder / "EmuMenu").mkdir(parents=True)
+            for name in ("Emu.exe", "EmuMenu/EmuMenu.exe", "EmuMenu/coreclr.dll"):
+                (folder / name).touch()
+            (folder / "MicrosoftGame.config").write_text(
+                '<?xml version="1.0" encoding="utf-8"?><Game configVersion="1"><Identity Name="%s" '
+                'Publisher="CN=Microsoft" Version="1.0.0.0"/><ExecutableList><Executable Name="EmuMenu\\EmuMenu.exe"/>'
+                '</ExecutableList></Game>' % identity)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            game = Path(tmp) / "Fuzion Frenzy"
+            package(game, "Xbox360BackwardCompatibil.PrimaryFuzionFrenzyFuzio")
+            for exe in (game / "Emu.exe", game / "EmuMenu/EmuMenu.exe"):
+                env, extra, notes = MODULE["engine_fixes"](str(exe), [], "2773102903")
+                self.assertEqual((env, extra), (expected, []))
+                self.assertEqual(len(notes), 1)
+                self.assertTrue(notes[0].startswith("Original Xbox game"))
+            config = {"version": 1, "games": {"2773102903": {"FEX_X87REDUCEDPRECISION": "0", "VKD3D_PACKED_422": None}}}
+            result = MODULE["apply_config"]({}, config, "2773102903", env)
+            self.assertEqual(result["FEX_X87REDUCEDPRECISION"], "0")
+            self.assertNotIn("VKD3D_PACKED_422", result)
+            self.assertEqual(result["WINE_SPECIAL_APC_INTERRUPT"], "1")
+            store = Path(tmp) / "Psychonauts"
+            package(store, "Microsoft.PsychonautsforWindows10")
+            env, extra, notes = MODULE["engine_fixes"](str(store / "Emu.exe"), [])
+            self.assertEqual(env, MODULE["DOTNET_FEX"])
+            self.assertEqual(notes, [".NET runtime: FEX with full TSO"])
+            (store / "MicrosoftGame.config").write_text("<Game><Identity Name=")
+            self.assertEqual(MODULE["engine_fixes"](str(store / "Emu.exe"), [])[0], MODULE["DOTNET_FEX"])
+            self.assertEqual(MODULE["xbox_identity"](str(Path(tmp) / "Other/Game.exe")), "")
+            # The Xbox store accepts the file name in any case.
+            (game / "MicrosoftGame.config").rename(game / "microsoftgame.config")
+            self.assertEqual(MODULE["xbox_identity"](str(game / "EmuMenu/EmuMenu.exe")),
+                             "Xbox360BackwardCompatibil.PrimaryFuzionFrenzyFuzio")
+
     def test_easy_anti_cheat_games_start_offline_only_when_opted_in(self):
         with tempfile.TemporaryDirectory() as tmp:
             game = Path(tmp) / "ELDEN RING/Game"
@@ -2612,8 +2664,8 @@ class GameEnvironmentTest(unittest.TestCase):
 
     def test_both_proton_wrappers_call_environment_launcher(self):
         self.assertIn('dd_directaudio "$depot" "$@"', COMPAT["LAUNCHER_SH"])
-        self.assertIn('dd_directaudio "$here" "$@"', COMPAT["EXTRA_WRAPPER_SH"] % "proton")
-        for script in (COMPAT["LAUNCHER_SH"], COMPAT["EXTRA_WRAPPER_SH"] % "proton"):
+        self.assertIn('dd_directaudio "$here" "$@"', COMPAT["extra_wrapper_sh"]("proton"))
+        for script in (COMPAT["LAUNCHER_SH"], COMPAT["extra_wrapper_sh"]("proton")):
             subprocess.run(["bash", "-n"], input=script, text=True, check=True)
             self.assertIn('dd_run ${DD_TASKSET:-} /usr/local/bin/droiddeck-game-env', script)
 
@@ -2621,9 +2673,11 @@ class GameEnvironmentTest(unittest.TestCase):
         scripts = (COMPAT["launcher_sh"](), COMPAT["extra_wrapper_sh"]("proton"))
         query = "/root/.local/share/Steam/steamrtarm64/../bin/d3ddriverquery64.exe"
         probe = "/root/.local/share/Steam/steamapps/compatdata/0"
-        for script in scripts:
+        for script, here in zip(scripts, ("$depot", "$here")):
             subprocess.run(["bash", "-n"], input=script, text=True, check=True)
-            self.assertLess(script.index('case "$verb:${1##*/}:'), script.index("dd_components "))
+            answered = script.index('case "$verb:${1##*/}:')
+            self.assertLess(answered, script.index('dd_components "%s"' % here))
+            self.assertLess(answered, script.index('dd_anticheat "$@"'))
             for args, prefix in (([query, "-d3d12"], probe), ([query], probe + "/"),
                                  ([query.replace("64.exe", ".exe")], probe)):
                 result = subprocess.run(["bash", "-s", "run"] + args, input=script, text=True, capture_output=True,
@@ -2692,7 +2746,7 @@ class GameEnvironmentTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for name in ("libddsession.so", "libfakeinput.so"):
                 (Path(tmp) / name).write_bytes(b"")
-            for script in (COMPAT["LAUNCHER_SH"], COMPAT["EXTRA_WRAPPER_SH"] % "proton"):
+            for script in (COMPAT["LAUNCHER_SH"], COMPAT["extra_wrapper_sh"]("proton")):
                 start = script.index("for fake in ")
                 block = script[start:script.index("\ndone\n", start) + 6].replace("/usr/local/lib/", tmp + "/")
                 for inherited, expected in (
