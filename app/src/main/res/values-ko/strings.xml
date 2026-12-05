@@ -4775,7 +4775,7 @@
     <string name="onboarding_button_getting_ready">준비 중 · %1$d%%</string>
     <string name="onboarding_button_finish">설정 완료 · %1$d%%</string>
     <string name="producer_acquire_fences">게임 프레임 직접 (실험적)</string>
-    <string name="producer_acquire_fences_summary">제로 복사를 켜면 호환되는 Steam 게임이 프레임 복사 한 번을 건너뜁니다. 다음 세션부터 적용됩니다.</string>
+    <string name="producer_acquire_fences_summary">제로 복사를 켜면 호환되는 게임이 프레임 복사 한 번을 건너뜁니다. 다음 세션부터 적용됩니다.</string>
     <string name="agent_action_manage_keys">API 키 관리</string>
     <string name="agent_action_sign_out">로그아웃</string>
     <string name="agent_sign_out_title">%1$s에서 로그아웃할까요?</string>

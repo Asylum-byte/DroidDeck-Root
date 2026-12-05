@@ -4803,7 +4803,7 @@
     <string name="onboarding_button_getting_ready">तैयार हो रहे हैं · %1$d%%</string>
     <string name="onboarding_button_finish">सेटअप पूरा करें · %1$d%%</string>
     <string name="producer_acquire_fences">सीधे गेम फ़्रेम (प्रयोगात्मक)</string>
-    <string name="producer_acquire_fences_summary">Zero-copy चालू होने पर सपोर्ट करने वाले Steam गेम एक फ़्रेम कॉपी बचा सकते हैं। अगले सेशन से लागू होता है।</string>
+    <string name="producer_acquire_fences_summary">Zero-copy चालू होने पर सपोर्ट करने वाले गेम एक फ़्रेम कॉपी बचा सकते हैं। अगले सेशन से लागू होता है।</string>
     <string name="agent_action_manage_keys">API कुंजियाँ प्रबंधित करें</string>
     <string name="agent_action_sign_out">साइन आउट</string>
     <string name="agent_sign_out_title">%1$s से साइन आउट करें?</string>

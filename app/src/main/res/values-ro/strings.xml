@@ -4841,7 +4841,7 @@
     <string name="onboarding_button_getting_ready">Se pregătește · %1$d%%</string>
     <string name="onboarding_button_finish">Termină configurarea · %1$d%%</string>
     <string name="producer_acquire_fences">Cadre directe de la joc (experimental)</string>
-    <string name="producer_acquire_fences_summary">Cu Zero-copy activat, jocurile Steam compatibile pot evita o copiere de cadru. Se aplică din sesiunea următoare.</string>
+    <string name="producer_acquire_fences_summary">Cu Zero-copy activat, jocurile compatibile pot evita o copiere de cadru. Se aplică din sesiunea următoare.</string>
     <string name="agent_action_manage_keys">Gestionează cheile API</string>
     <string name="agent_action_sign_out">Deconectare</string>
     <string name="agent_sign_out_title">Deconectare de la %1$s?</string>

@@ -4775,7 +4775,7 @@
     <string name="onboarding_button_getting_ready">Bersedia · %1$d%%</string>
     <string name="onboarding_button_finish">Selesaikan persediaan · %1$d%%</string>
     <string name="producer_acquire_fences">Bingkai permainan terus (eksperimen)</string>
-    <string name="producer_acquire_fences_summary">Dengan Zero-copy dihidupkan, permainan Steam yang serasi boleh mengelak satu salinan bingkai. Berkuat kuasa sesi seterusnya.</string>
+    <string name="producer_acquire_fences_summary">Dengan Zero-copy dihidupkan, permainan yang serasi boleh mengelak satu salinan bingkai. Berkuat kuasa sesi seterusnya.</string>
     <string name="agent_action_manage_keys">Urus kunci API</string>
     <string name="agent_action_sign_out">Log keluar</string>
     <string name="agent_sign_out_title">Log keluar daripada %1$s?</string>

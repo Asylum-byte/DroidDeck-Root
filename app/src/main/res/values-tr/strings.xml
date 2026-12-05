@@ -4803,7 +4803,7 @@
     <string name="onboarding_button_getting_ready">Hazırlanıyor · %1$d%%</string>
     <string name="onboarding_button_finish">Kurulumu bitir · %1$d%%</string>
     <string name="producer_acquire_fences">Doğrudan oyun kareleri (deneysel)</string>
-    <string name="producer_acquire_fences_summary">Zero-copy açıkken uyumlu Steam oyunları kare kopyalamayı atlayabilir. Sonraki oturumda etkili olur.</string>
+    <string name="producer_acquire_fences_summary">Zero-copy açıkken uyumlu oyunlar kare kopyalamayı atlayabilir. Sonraki oturumda etkili olur.</string>
     <string name="agent_action_manage_keys">API anahtarlarını yönet</string>
     <string name="agent_action_sign_out">Çıkış yap</string>
     <string name="agent_sign_out_title">%1$s oturumunu kapat?</string>

@@ -4803,7 +4803,7 @@
     <string name="onboarding_button_getting_ready">Klaarmaken · %1$d%%</string>
     <string name="onboarding_button_finish">Installatie afronden · %1$d%%</string>
     <string name="producer_acquire_fences">Directe gameframes (experimenteel)</string>
-    <string name="producer_acquire_fences_summary">Met Zero-copy aan kunnen compatibele Steamgames het kopiëren van een frame vermijden. Wordt van kracht in de volgende sessie.</string>
+    <string name="producer_acquire_fences_summary">Met Zero-copy aan kunnen compatibele games het kopiëren van een frame vermijden. Wordt van kracht in de volgende sessie.</string>
     <string name="agent_action_manage_keys">API-sleutels beheren</string>
     <string name="agent_action_sign_out">Uitloggen</string>
     <string name="agent_sign_out_title">Uitloggen bij %1$s?</string>

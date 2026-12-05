@@ -4803,7 +4803,7 @@
     <string name="onboarding_button_getting_ready">Förbereder · %1$d %%</string>
     <string name="onboarding_button_finish">Slutför konfigurationen · %1$d %%</string>
     <string name="producer_acquire_fences">Direkta spelbildrutor (experimentellt)</string>
-    <string name="producer_acquire_fences_summary">Med Zero-copy aktiverat kan kompatibla Steam-spel undvika en kopiering av bildrutor. Gäller från nästa session.</string>
+    <string name="producer_acquire_fences_summary">Med Zero-copy aktiverat kan kompatibla spel undvika en kopiering av bildrutor. Gäller från nästa session.</string>
     <string name="agent_action_manage_keys">Hantera API-nycklar</string>
     <string name="agent_action_sign_out">Logga ut</string>
     <string name="agent_sign_out_title">Logga ut från %1$s?</string>
