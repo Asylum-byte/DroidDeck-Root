@@ -171,10 +171,6 @@ fun PerformancePage(
         }
         SettingsGroup(stringResource(R.string.perf_root)) {
             ChoiceRow(
-            ChoiceRow(
-            ChoiceRow(
-            ChoiceRow(
-            ChoiceRow(
                 host, "rootwatt", stringResource(R.string.perf_root_watt),
                 stringResource(R.string.perf_root_watt_hint),
                 com.droiddeck.launcher.session.RootPerfProfile.WATT_TARGETS.map { tenths ->
@@ -205,13 +201,11 @@ fun PerformancePage(
                 stringResource(R.string.perf_match_refresh_hint),
                 matchRefresh, onChange = onMatchRefresh,
             )
-            ChoiceRow(
             ToggleRow(
                 host, "rootsoft", stringResource(R.string.perf_root_soft),
                 stringResource(R.string.perf_root_soft_hint),
                 rootSoftThrottle, onChange = onRootSoftThrottle,
             )
-            ToggleRow(
             ToggleRow(
                 host, "rootphantom", stringResource(R.string.perf_root_phantom),
                 stringResource(R.string.perf_root_phantom_hint),
