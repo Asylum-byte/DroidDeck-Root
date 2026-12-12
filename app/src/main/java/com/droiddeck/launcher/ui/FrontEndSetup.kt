@@ -1272,6 +1272,7 @@ internal fun GameSettingsMenus(host: MenuHost, game: com.droiddeck.launcher.fron
                 detail = rootProfile.boost.takeIf { it != inherit }?.let(boostText) ?: useDefault,
                 trailing = { Text("›", fontSize = 16.sp, color = colors.onSurfaceVariant) },
             ) { host.open = rootBoostKey }
+            MenuItem(
                 stringResource(R.string.game_upscaler_title), checked = false, enabled = ready,
                 detail = upscale?.let { modeLabels[it.mode] } ?: upOff,
                 trailing = { Text("›", fontSize = 16.sp, color = colors.onSurfaceVariant) },
