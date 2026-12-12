@@ -1224,7 +1224,7 @@ object SessionPrefs {
     }
 
     fun rootPerfProfile(context: Context): String =
-        prefs(context).getString("rootPerfProfile", RootPerfProfile.OFF) ?: RootPerfProfile.OFF
+        prefs(context).getString("rootPerfProfile", "off") ?: "off"
 
     fun setRootPerfProfile(context: Context, profile: String) {
         prefs(context).edit().putString("rootPerfProfile", profile).apply()

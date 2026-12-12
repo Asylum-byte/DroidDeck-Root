@@ -74,7 +74,7 @@ object RootThermalLog {
                 val game = RootGameProfiles.runningScope(context).orEmpty()
                 val t = (System.currentTimeMillis() - start) / 1000
                 file.appendText(listOf(t, f(r.skin), f(r.gpuC), f(r.batteryC), f(r.watt, 2), f(fps), r.gpuMhz ?: "",
-                    RootGameProfiles.thermalCapMhz.takeIf { it > 0 } ?: "", game, LiveFpsLimit.current.takeIf { it > 0 } ?: "").joinToString(",") + "\n")
+                    "", game, LiveFpsLimit.current.takeIf { it > 0 } ?: "").joinToString(",") + "\n")
                 if (game.isNotEmpty()) {
                     // The summary covers time in a game, not the Steam menus around it.
                     samples++

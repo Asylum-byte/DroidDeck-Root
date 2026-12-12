@@ -266,7 +266,6 @@ class FrontEndActions(
     val onSaveExport: (Library.SteamGame, com.droiddeck.launcher.session.GameSaves.Layout) -> Unit = { _, _ -> },
     val onPerformance: () -> Unit,
     val onQuitApp: () -> Unit = {},
-    val onToggleFan: () -> Unit = {},
     val performancePanel: @Composable (memory: @Composable () -> Unit) -> Unit = { memory -> memory() },
     val onRoms: () -> Unit,
     val onFiles: () -> Unit,

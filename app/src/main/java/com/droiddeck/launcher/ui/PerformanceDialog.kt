@@ -53,15 +53,9 @@ fun PerformancePage(
     fsyncFirst: Boolean,
     gamescopeRealtime: Boolean,
     gpuClockPin: Boolean,
-    rootPerfProfile: String,
-    rootFanMax: Boolean,
     rootAutoPhantom: Boolean,
     rootChroot: Boolean,
-    rootGameBoost: Int,
     rootSoftThrottle: Boolean,
-    rootGpuCapMhz: Int,
-    rootCpuCapPercent: Int,
-    rootPrimeCapPercent: Int,
     rootWattTargetTenths: Int,
     rootQuietBackground: Boolean,
     rootSteamThrottle: Boolean,
@@ -86,15 +80,9 @@ fun PerformancePage(
     onFsyncFirst: (Boolean) -> Unit,
     onGamescopeRealtime: (Boolean) -> Unit,
     onGpuClockPin: (Boolean) -> Unit,
-    onRootPerfProfile: (String) -> Unit,
-    onRootFanMax: (Boolean) -> Unit,
     onRootAutoPhantom: (Boolean) -> Unit,
     onRootChroot: (Boolean) -> Unit,
-    onRootGameBoost: (Int) -> Unit,
     onRootSoftThrottle: (Boolean) -> Unit,
-    onRootGpuCapMhz: (Int) -> Unit,
-    onRootCpuCapPercent: (Int) -> Unit,
-    onRootPrimeCapPercent: (Int) -> Unit,
     onRootWattTargetTenths: (Int) -> Unit,
     onRootQuietBackground: (Boolean) -> Unit,
     onRootSteamThrottle: (Boolean) -> Unit,
@@ -183,39 +171,9 @@ fun PerformancePage(
         }
         SettingsGroup(stringResource(R.string.perf_root)) {
             ChoiceRow(
-                host, "rootprofile", stringResource(R.string.perf_root_profile),
-                stringResource(R.string.perf_root_profile_hint),
-                listOf(
-                    com.droiddeck.launcher.session.RootPerfProfile.OFF to stringResource(R.string.perf_root_profile_off),
-                    com.droiddeck.launcher.session.RootPerfProfile.EFFICIENT to stringResource(R.string.perf_root_profile_efficient),
-                    com.droiddeck.launcher.session.RootPerfProfile.PERFORMANCE to stringResource(R.string.perf_root_profile_performance),
-                ),
-                rootPerfProfile, onPick = onRootPerfProfile,
-            )
             ChoiceRow(
-                host, "rootgpucap", stringResource(R.string.perf_root_gpu_cap),
-                stringResource(R.string.perf_root_gpu_cap_hint),
-                com.droiddeck.launcher.session.RootPerfProfile.GPU_CAPS.map { mhz ->
-                    mhz to if (mhz == 0) stringResource(R.string.perf_root_cap_off) else stringResource(R.string.perf_root_gpu_cap_mhz, mhz)
-                },
-                rootGpuCapMhz, onPick = onRootGpuCapMhz,
-            )
             ChoiceRow(
-                host, "rootcpucap", stringResource(R.string.perf_root_cpu_cap),
-                stringResource(R.string.perf_root_cpu_cap_hint),
-                com.droiddeck.launcher.session.RootPerfProfile.CPU_CAPS.map { pct ->
-                    pct to if (pct == 0) stringResource(R.string.perf_root_cap_off) else stringResource(R.string.perf_root_cpu_cap_percent, pct)
-                },
-                rootCpuCapPercent, onPick = onRootCpuCapPercent,
-            )
             ChoiceRow(
-                host, "rootprimecap", stringResource(R.string.perf_root_prime_cap),
-                stringResource(R.string.perf_root_prime_cap_hint),
-                com.droiddeck.launcher.session.RootPerfProfile.PRIME_CAPS.map { pct ->
-                    pct to if (pct == 0) stringResource(R.string.perf_root_cap_off) else stringResource(R.string.perf_root_cpu_cap_percent, pct)
-                },
-                rootPrimeCapPercent, onPick = onRootPrimeCapPercent,
-            )
             ChoiceRow(
                 host, "rootwatt", stringResource(R.string.perf_root_watt),
                 stringResource(R.string.perf_root_watt_hint),
@@ -248,23 +206,12 @@ fun PerformancePage(
                 matchRefresh, onChange = onMatchRefresh,
             )
             ChoiceRow(
-                host, "rootboost", stringResource(R.string.perf_root_boost),
-                stringResource(R.string.perf_root_boost_hint),
-                com.droiddeck.launcher.session.RootGameBoost.LEVELS.map { level ->
-                    level to if (level == 0) stringResource(R.string.perf_root_boost_off) else stringResource(R.string.perf_root_boost_level, level)
-                },
-                rootGameBoost, onPick = onRootGameBoost,
-            )
             ToggleRow(
                 host, "rootsoft", stringResource(R.string.perf_root_soft),
                 stringResource(R.string.perf_root_soft_hint),
                 rootSoftThrottle, onChange = onRootSoftThrottle,
             )
             ToggleRow(
-                host, "rootfan", stringResource(R.string.perf_root_fan),
-                stringResource(R.string.perf_root_fan_hint),
-                rootFanMax, onChange = onRootFanMax,
-            )
             ToggleRow(
                 host, "rootphantom", stringResource(R.string.perf_root_phantom),
                 stringResource(R.string.perf_root_phantom_hint),

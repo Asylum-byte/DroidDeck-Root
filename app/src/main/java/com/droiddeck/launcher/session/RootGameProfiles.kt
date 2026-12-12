@@ -4,7 +4,11 @@ import android.content.Context
 import android.util.Log
 import java.io.File
 
-/** Per-game overrides for the root clock limits and CPU boost; every field can fall back to the global setting. */
+/**
+ * Per-game live frame limit and the running-game tracking the root features hang off. Clock limits per game live in
+ * upstream's Power settings now (RootPowerBridge); older entries here kept them in the first four fields, which are
+ * ignored.
+ */
 object RootGameProfiles {
     private const val TAG = "RootGameProfiles"
     private const val PREFS = "root-game-profiles"
@@ -19,42 +23,27 @@ object RootGameProfiles {
      */
     val FPS_LIMITS = listOf(0, 30, 36, 40, 45, 48, 60, 72, 90, 120)
 
-    data class Profile(val gpuCapMhz: Int = INHERIT, val cpuCapPercent: Int = INHERIT, val boost: Int = INHERIT,
-                       val primeCapPercent: Int = INHERIT, val fpsLimit: Int = INHERIT) {
-        val empty: Boolean get() = gpuCapMhz == INHERIT && cpuCapPercent == INHERIT && boost == INHERIT &&
-            primeCapPercent == INHERIT && fpsLimit == INHERIT
+    data class Profile(val fpsLimit: Int = INHERIT) {
+        val empty: Boolean get() = fpsLimit == INHERIT
     }
 
     /** fpsLimit is the live frame limit (gamescope), applied without restarting the game; 0 = none. */
-    data class Effective(val perf: RootPerfProfile.Settings, val boost: Int, val fpsLimit: Int = 0)
+    data class Effective(val fpsLimit: Int = 0)
 
     fun get(context: Context, scope: String): Profile {
         val raw = prefs(context).getString(scope, null) ?: return Profile()
         val parts = raw.split(',').map { it.trim().toIntOrNull() ?: INHERIT }
-        return Profile(parts.getOrElse(0) { INHERIT }, parts.getOrElse(1) { INHERIT }, parts.getOrElse(2) { INHERIT },
-            parts.getOrElse(3) { INHERIT }, parts.getOrElse(4) { INHERIT })
+        return Profile(if (parts.size >= 5) parts[4] else parts.singleOrNull() ?: INHERIT)
     }
 
     fun set(context: Context, scope: String, profile: Profile) {
         prefs(context).edit().apply {
-            if (profile.empty) remove(scope) else putString(scope,
-                "${profile.gpuCapMhz},${profile.cpuCapPercent},${profile.boost},${profile.primeCapPercent},${profile.fpsLimit}")
+            if (profile.empty) remove(scope) else putString(scope, "-1,-1,-1,-1,${profile.fpsLimit}")
         }.apply()
     }
 
-    fun effective(context: Context, scope: String?): Effective {
-        val global = RootPerfProfile.globalSettings(context)
-        val game = scope?.let { get(context, it) } ?: Profile()
-        return Effective(
-            global.copy(
-                gpuCapMhz = game.gpuCapMhz.takeIf { it != INHERIT } ?: global.gpuCapMhz,
-                cpuCapPercent = game.cpuCapPercent.takeIf { it != INHERIT } ?: global.cpuCapPercent,
-                primeCapPercent = game.primeCapPercent.takeIf { it != INHERIT } ?: global.primeCapPercent,
-            ),
-            game.boost.takeIf { it != INHERIT } ?: SessionPrefs.rootGameBoost(context),
-            game.fpsLimit.takeIf { it != INHERIT } ?: 0,
-        )
-    }
+    fun effective(context: Context, scope: String?): Effective =
+        Effective(scope?.let { get(context, it) }?.fpsLimit?.takeIf { it != INHERIT } ?: 0)
 
     @Volatile private var watcher: Thread? = null
     @Volatile private var gameFile: File? = null
@@ -63,40 +52,16 @@ object RootGameProfiles {
     @Volatile var applied: Effective? = null
         private set
 
-    /** Extra GPU limit from the soft throttle (0 = none), applied on top of whatever the profile sets. */
-    @Volatile var thermalCapMhz: Int = 0
-        private set
-    @Volatile private var onDevice: RootPerfProfile.Settings? = null
-
-    private fun withThermal(perf: RootPerfProfile.Settings): RootPerfProfile.Settings {
-        val cap = thermalCapMhz
-        if (cap <= 0 || (perf.gpuCapMhz in 1..cap)) return perf
-        return perf.copy(gpuCapMhz = cap)
-    }
-
     @Synchronized
     fun applyNow(context: Context, next: Effective): String {
-        val before = applied ?: effective(context, null)
-        val wanted = withThermal(next.perf)
-        val perf = if (wanted != onDevice) RootPerfProfile.switchTo(context, wanted).also { onDevice = wanted } else "clocks unchanged"
-        if (next.boost != before.boost) RootGameBoost.setLevel(context, next.boost)
         // The governor may be holding a lower limit; the profile's own limit only replaces it when it is lower still.
         val held = RootSoftThrottle.fpsLimit
         val limit = if (held > 0 && (next.fpsLimit == 0 || held < next.fpsLimit)) held else next.fpsLimit
         val frames = if (limit != LiveFpsLimit.current) {
-            if (LiveFpsLimit.set(context, limit)) (if (limit > 0) ", frames <= ${LiveFpsLimit.current}" else ", frame limit off") else ", frame limit not available"
-        } else ""
+            if (LiveFpsLimit.set(context, limit)) (if (limit > 0) "frames <= ${LiveFpsLimit.current}" else "frame limit off") else "frame limit not available"
+        } else "frame limit unchanged"
         applied = next
-        return "$perf, boost ${next.boost}$frames"
-    }
-
-    /** The soft throttle moved its limit; re-applies the current profile with it. */
-    @Synchronized
-    fun setThermalCap(context: Context, mhz: Int): String? {
-        if (mhz == thermalCapMhz) return null
-        thermalCapMhz = mhz
-        val base = applied ?: return null
-        return applyNow(context, base)
+        return frames
     }
 
     /** The running game's FPS limit (its profile's live limit, else the DXVK/VKD3D variable), so the display can follow it. */
@@ -128,8 +93,6 @@ object RootGameProfiles {
         file.delete()
         gameFile = file
         applied = effective(app, null)
-        onDevice = applied?.perf
-        thermalCapMhz = 0
         watcher = Thread({
             var current: String? = null
             var polls = 0
@@ -141,7 +104,7 @@ object RootGameProfiles {
                     runCatching { RootSteamThrottle.game(app, scope != null) }
                     val next = effective(app, scope)
                     if (next != applied) report("game profile ${scope ?: "none (global)"}: ${applyNow(app, next)}")
-                    else Log.i(TAG, "game ${scope ?: "-"} uses the global root settings")
+                    else Log.i(TAG, "game ${scope ?: "-"}: no frame limit of its own")
                 }
                 // A limit that could not be set at game start (guest agent not up yet) is tried again now and then.
                 if (++polls % 5 == 0) applied?.fpsLimit?.takeIf { it > 0 && LiveFpsLimit.current == 0 && RootSoftThrottle.fpsLimit == 0 }
@@ -157,11 +120,9 @@ object RootGameProfiles {
         watcher?.interrupt()
         watcher = null
         applied = null
-        onDevice = null
         SessionState.gameFpsLimit = 0
         LiveFpsLimit.reset()
         runCatching { RootSteamThrottle.stop() }
-        thermalCapMhz = 0
         // The guest's cleanup child dies with the session, so the marker is removed here too.
         gameFile?.delete()
         gameFile = null

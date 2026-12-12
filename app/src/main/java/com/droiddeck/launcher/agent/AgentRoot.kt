@@ -1,17 +1,18 @@
 package com.droiddeck.launcher.agent
 
 import android.content.Context
-import com.droiddeck.launcher.session.RootGameBoost
 import com.droiddeck.launcher.session.RootGameProfiles
 import com.droiddeck.launcher.session.RootPerfProfile
+import com.droiddeck.launcher.session.RootPowerBridge
 import com.droiddeck.launcher.session.SessionPrefs
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
 /**
- * Root performance settings for agents: the global values, the per-game profiles and the game list,
- * so a local assistant running as root can read and tune them. Changes apply from the next game start.
+ * Root performance settings for agents: the global values, the per-game profiles and the game list, so a local
+ * assistant can read and tune them. Clock limits are stored as upstream's Power settings (RootPowerBridge); the
+ * live frame limit stays the fork's own.
  */
 internal object AgentRoot {
     private const val INHERIT = RootGameProfiles.INHERIT
@@ -23,29 +24,35 @@ internal object AgentRoot {
         "set" -> {
             val scope = scope(request)
             val old = RootGameProfiles.get(context, scope)
-            val next = RootGameProfiles.Profile(
-                pick(request, "gpuCapMhz", RootPerfProfile.GPU_CAPS, old.gpuCapMhz),
-                pick(request, "cpuCapPercent", RootPerfProfile.CPU_CAPS, old.cpuCapPercent),
-                pick(request, "boost", RootGameBoost.LEVELS, old.boost),
-                pick(request, "primeCapPercent", RootPerfProfile.PRIME_CAPS, old.primeCapPercent),
-                if (request.has("fpsLimit") && !request.isNull("fpsLimit") && request.optString("fpsLimit") != "global")
-                    fpsStep(request.getInt("fpsLimit")) else pick(request, "fpsLimit", RootGameProfiles.FPS_LIMITS, old.fpsLimit),
-            )
-            RootGameProfiles.set(context, scope, next)
-            // A change to the running game's profile takes effect right away.
+            val fps = if (request.has("fpsLimit") && !request.isNull("fpsLimit") && request.optString("fpsLimit") != "global")
+                fpsStep(request.getInt("fpsLimit")) else pick(request, "fpsLimit", RootGameProfiles.FPS_LIMITS, old.fpsLimit)
+            RootGameProfiles.set(context, scope, RootGameProfiles.Profile(fps))
+            if (CAP_KEYS.any { request.has(it) }) {
+                val now = RootPowerBridge.caps(context, scope)
+                RootPowerBridge.setCaps(context, scope, RootPowerBridge.Caps(
+                    capValue(request, "gpuCapMhz", RootPerfProfile.GPU_CAPS, now.gpuCapMhz),
+                    capValue(request, "cpuCapPercent", RootPerfProfile.CPU_CAPS, now.cpuCapPercent),
+                    capValue(request, "primeCapPercent", RootPerfProfile.PRIME_CAPS, now.primeCapPercent),
+                ))
+            }
+            // A change to the running game's frame limit takes effect right away.
             if (RootGameProfiles.runningScope(context) == scope) RootGameProfiles.applyNow(context, RootGameProfiles.effective(context, scope))
             profile(context, scope)
         }
         "global" -> {
             request.optJSONObject("values")?.let { v ->
-                if (v.has("gpuCapMhz")) SessionPrefs.setRootGpuCapMhz(context, checked(v.getInt("gpuCapMhz"), RootPerfProfile.GPU_CAPS))
-                if (v.has("cpuCapPercent")) SessionPrefs.setRootCpuCapPercent(context, checked(v.getInt("cpuCapPercent"), RootPerfProfile.CPU_CAPS))
-                if (v.has("primeCapPercent")) SessionPrefs.setRootPrimeCapPercent(context, checked(v.getInt("primeCapPercent"), RootPerfProfile.PRIME_CAPS))
+                if (CAP_KEYS.any { v.has(it) }) {
+                    val now = RootPowerBridge.caps(context, null)
+                    RootPowerBridge.setCaps(context, null, RootPowerBridge.Caps(
+                        capValue(v, "gpuCapMhz", RootPerfProfile.GPU_CAPS, now.gpuCapMhz),
+                        capValue(v, "cpuCapPercent", RootPerfProfile.CPU_CAPS, now.cpuCapPercent),
+                        capValue(v, "primeCapPercent", RootPerfProfile.PRIME_CAPS, now.primeCapPercent),
+                    ))
+                }
                 if (v.has("matchRefresh")) SessionPrefs.setMatchRefreshToGame(context, v.getBoolean("matchRefresh"))
-                if (v.has("boost")) SessionPrefs.setRootGameBoost(context, checked(v.getInt("boost"), RootGameBoost.LEVELS))
-                if (v.has("fan")) SessionPrefs.setRootFanMax(context, v.getBoolean("fan"))
-                if (v.has("profile")) SessionPrefs.setRootPerfProfile(context,
-                    v.getString("profile").takeIf { it in setOf(RootPerfProfile.OFF, RootPerfProfile.EFFICIENT, RootPerfProfile.PERFORMANCE) }
+                if (v.has("fan")) RootPowerBridge.setFan(context, v.getBoolean("fan"))
+                if (v.has("profile")) RootPowerBridge.setProfile(context,
+                    v.getString("profile").takeIf { it in setOf("off", "efficient", "performance") }
                         ?: throw AgentException("INVALID_REQUEST", "profile must be off, efficient or performance"))
                 if (v.has("chroot")) SessionPrefs.setRootChroot(context, v.getBoolean("chroot"))
                 if (v.has("quietBackground")) SessionPrefs.setRootQuietBackground(context, v.getBoolean("quietBackground"))
@@ -73,7 +80,6 @@ internal object AgentRoot {
                     // Restart the governor with the new settings; hand back whatever it was holding.
                     val governor = com.droiddeck.launcher.session.RootSoftThrottle
                     governor.stop()
-                    RootGameProfiles.setThermalCap(context, 0)
                     RootGameProfiles.applied?.let { RootGameProfiles.applyNow(context, it) }
                     governor.start(context) { line -> android.util.Log.i("AgentRoot", line) }
                 }
@@ -88,26 +94,30 @@ internal object AgentRoot {
         "display" -> display(context, request)
         "dx" -> directX(context, request)
         "fan" -> {
-            val on = if (request.has("on")) RootPerfProfile.setFan(request.getBoolean("on")) else RootPerfProfile.fanOn()
-            JSONObject().put("fanOn", on ?: JSONObject.NULL)
+            if (request.has("on")) RootPowerBridge.setFan(context, request.getBoolean("on"))
+            JSONObject().put("fanOn", RootPowerBridge.fan(context))
+                .put("fanRpm", com.droiddeck.launcher.session.RootSensors.read(context)?.fanRpm ?: JSONObject.NULL)
         }
         "thermal" -> thermal(context, request)
         "env" -> env(context, request)
         "trial" -> {
             val scope = RootGameProfiles.runningScope(context) ?: throw AgentException("NO_GAME", "No game is running")
+            val parts = ArrayList<String>()
+            if (CAP_KEYS.any { request.has(it) }) {
+                val now = RootPowerBridge.caps(context, scope)
+                parts += RootPowerBridge.trial(context, scope, RootPowerBridge.Caps(
+                    capValue(request, "gpuCapMhz", RootPerfProfile.GPU_CAPS, now.gpuCapMhz),
+                    capValue(request, "cpuCapPercent", RootPerfProfile.CPU_CAPS, now.cpuCapPercent),
+                    capValue(request, "primeCapPercent", RootPerfProfile.PRIME_CAPS, now.primeCapPercent),
+                ))
+            }
             val base = RootGameProfiles.effective(context, scope)
-            val next = RootGameProfiles.Effective(
-                base.perf.copy(
-                    gpuCapMhz = if (request.has("gpuCapMhz")) checked(request.getInt("gpuCapMhz"), RootPerfProfile.GPU_CAPS) else base.perf.gpuCapMhz,
-                    cpuCapPercent = if (request.has("cpuCapPercent")) checked(request.getInt("cpuCapPercent"), RootPerfProfile.CPU_CAPS) else base.perf.cpuCapPercent,
-                    primeCapPercent = if (request.has("primeCapPercent")) checked(request.getInt("primeCapPercent"), RootPerfProfile.PRIME_CAPS) else base.perf.primeCapPercent,
-                ),
-                if (request.has("boost")) checked(request.getInt("boost"), RootGameBoost.LEVELS) else base.boost,
-                if (request.has("fpsLimit")) fpsStep(request.getInt("fpsLimit")) else base.fpsLimit,
-            )
+            val next = RootGameProfiles.Effective(if (request.has("fpsLimit")) fpsStep(request.getInt("fpsLimit")) else base.fpsLimit)
             // The tuner steps settings itself; the governor waits until the trial is over.
             com.droiddeck.launcher.session.RootSoftThrottle.paused = true
-            JSONObject().put("scope", scope).put("applied", RootGameProfiles.applyNow(context, next))
+            parts += RootGameProfiles.applyNow(context, next)
+            if (request.has("boost")) parts += "boost: not available any more (Power page)"
+            JSONObject().put("scope", scope).put("applied", parts.joinToString(", "))
                 .put("fpsLimit", com.droiddeck.launcher.session.LiveFpsLimit.current)
                 .put("fpsLimitWorks", com.droiddeck.launcher.session.LiveFpsLimit.works ?: JSONObject.NULL)
                 .put("fpsLimitVia", com.droiddeck.launcher.session.LiveFpsLimit.via ?: JSONObject.NULL)
@@ -116,8 +126,9 @@ internal object AgentRoot {
         "trialEnd" -> {
             com.droiddeck.launcher.session.RootSoftThrottle.paused = false
             val scope = RootGameProfiles.runningScope(context)
+            val power = RootPowerBridge.endTrial(context, scope)
             JSONObject().put("scope", scope ?: JSONObject.NULL)
-                .put("applied", RootGameProfiles.applyNow(context, RootGameProfiles.effective(context, scope)))
+                .put("applied", power + ", " + RootGameProfiles.applyNow(context, RootGameProfiles.effective(context, scope)))
         }
         else -> throw AgentException("INVALID_REQUEST", "root op '$op' is not status, live, measure, games, get, set, global, frames, thermal, display, dx, fan, env, trial or trialEnd")
     }.put("ok", true).put("command", "root")
@@ -236,13 +247,13 @@ internal object AgentRoot {
     }
 
     private fun status(context: Context): JSONObject {
-        val g = RootPerfProfile.globalSettings(context)
+        val g = RootPowerBridge.caps(context, null)
         val running = RootGameProfiles.runningScope(context)
         return JSONObject()
             .put("global", JSONObject()
-                .put("profile", g.profile).put("fan", g.fan).put("gpuCapMhz", g.gpuCapMhz)
+                .put("profile", RootPowerBridge.profile(context)).put("fan", RootPowerBridge.fan(context)).put("gpuCapMhz", g.gpuCapMhz)
                 .put("cpuCapPercent", g.cpuCapPercent).put("primeCapPercent", g.primeCapPercent)
-                .put("boost", SessionPrefs.rootGameBoost(context))
+                .put("boost", 0)
                 .put("matchRefresh", SessionPrefs.matchRefreshToGame(context))
                 .put("chroot", SessionPrefs.rootChroot(context))
                 .put("softThrottle", SessionPrefs.rootSoftThrottle(context))
@@ -255,13 +266,14 @@ internal object AgentRoot {
             .put("steamThrottled", com.droiddeck.launcher.session.RootSteamThrottle.active)
             .put("fpsRates", JSONArray(runCatching { com.droiddeck.launcher.session.LiveFpsLimit.achievable(context) }.getOrDefault(emptyList())))
             .put("coreGhz", JSONArray(com.droiddeck.launcher.core.CpuCores.all.map { com.droiddeck.launcher.core.CpuCores.maxGhz(it) ?: 0.0 }))
-            .put("thermalCapMhz", RootGameProfiles.thermalCapMhz)
+            .put("thermalCapMhz", 0)
+            .put("powerActive", com.droiddeck.launcher.power.PowerManager.ui.active)
             .put("liveFpsLimit", com.droiddeck.launcher.session.LiveFpsLimit.current)
             .put("governorFpsLimit", com.droiddeck.launcher.session.RootSoftThrottle.fpsLimit)
             .put("fpsLimitWorks", com.droiddeck.launcher.session.LiveFpsLimit.works ?: JSONObject.NULL)
             .put("fpsLimitVia", com.droiddeck.launcher.session.LiveFpsLimit.via ?: JSONObject.NULL)
             .put("fpsLimitNote", com.droiddeck.launcher.session.LiveFpsLimit.note ?: JSONObject.NULL)
-            .put("fanOn", RootPerfProfile.fanOn() ?: JSONObject.NULL)
+            .put("fanOn", RootPowerBridge.fan(context))
             .put("gameFpsLimit", com.droiddeck.launcher.session.SessionState.gameFpsLimit)
             .put("refreshHz", com.droiddeck.launcher.session.SessionState.refreshHz.toDouble())
             .put("runningGame", running ?: JSONObject.NULL)
@@ -269,7 +281,7 @@ internal object AgentRoot {
                 .put("gpuCapMhz", JSONArray(RootPerfProfile.GPU_CAPS))
                 .put("cpuCapPercent", JSONArray(RootPerfProfile.CPU_CAPS))
                 .put("primeCapPercent", JSONArray(RootPerfProfile.PRIME_CAPS))
-                .put("boost", JSONArray(RootGameBoost.LEVELS))
+                .put("boost", JSONArray(listOf(0)))
                 .put("fpsLimit", JSONArray(RootGameProfiles.FPS_LIMITS))
                 .put("brightness", JSONArray(SessionPrefs.SESSION_BRIGHTNESS)))
     }
@@ -357,29 +369,43 @@ internal object AgentRoot {
         val env = runCatching { com.droiddeck.launcher.session.GameEnvironmentStore.read(context) }.getOrNull()
         cached.distinctBy { it.profileKey }.forEach { game ->
             val p = RootGameProfiles.get(context, game.profileKey)
+            val caps = if (com.droiddeck.launcher.power.PowerStore.hasGameConfig(context, game.profileKey))
+                RootPowerBridge.caps(context, game.profileKey) else null
             // gameId is what the frontend launches (64-bit for shortcuts); noSteam games run without the Steam client.
             list.put(JSONObject().put("scope", game.profileKey).put("appId", game.appId).put("name", game.name)
                 .put("gameId", game.gameIdString)
                 .put("noSteam", env != null && com.droiddeck.launcher.session.NoSteamLaunch.enabled(env, game))
-                .put("profile", encode(p)))
+                .put("profile", encode(p, caps)))
         }
         return JSONObject().put("games", list)
     }
 
     private fun profile(context: Context, scope: String): JSONObject {
         val effective = RootGameProfiles.effective(context, scope)
-        return JSONObject().put("scope", scope).put("profile", encode(RootGameProfiles.get(context, scope)))
-            .put("effective", JSONObject().put("gpuCapMhz", effective.perf.gpuCapMhz)
-                .put("cpuCapPercent", effective.perf.cpuCapPercent).put("primeCapPercent", effective.perf.primeCapPercent)
-                .put("boost", effective.boost).put("fpsLimit", effective.fpsLimit))
+        val own = com.droiddeck.launcher.power.PowerStore.hasGameConfig(context, scope)
+        val caps = RootPowerBridge.caps(context, scope)
+        return JSONObject().put("scope", scope).put("profile", encode(RootGameProfiles.get(context, scope), caps.takeIf { own }))
+            .put("effective", JSONObject().put("gpuCapMhz", caps.gpuCapMhz)
+                .put("cpuCapPercent", caps.cpuCapPercent).put("primeCapPercent", caps.primeCapPercent)
+                .put("boost", 0).put("fpsLimit", effective.fpsLimit))
     }
 
-    private fun encode(p: RootGameProfiles.Profile) = JSONObject()
-        .put("gpuCapMhz", p.gpuCapMhz.takeIf { it != INHERIT } ?: JSONObject.NULL)
-        .put("cpuCapPercent", p.cpuCapPercent.takeIf { it != INHERIT } ?: JSONObject.NULL)
-        .put("boost", p.boost.takeIf { it != INHERIT } ?: JSONObject.NULL)
-        .put("primeCapPercent", p.primeCapPercent.takeIf { it != INHERIT } ?: JSONObject.NULL)
+    /** Caps are null where the game has no Power setting of its own (it follows the shared one). */
+    private fun encode(p: RootGameProfiles.Profile, caps: RootPowerBridge.Caps?) = JSONObject()
+        .put("gpuCapMhz", caps?.gpuCapMhz ?: JSONObject.NULL)
+        .put("cpuCapPercent", caps?.cpuCapPercent ?: JSONObject.NULL)
+        .put("boost", JSONObject.NULL)
+        .put("primeCapPercent", caps?.primeCapPercent ?: JSONObject.NULL)
         .put("fpsLimit", p.fpsLimit.takeIf { it != INHERIT } ?: JSONObject.NULL)
+
+    private val CAP_KEYS = listOf("gpuCapMhz", "cpuCapPercent", "primeCapPercent")
+
+    /** Absent keeps the current cap; null, "global" or 0 means no limit for that resource. */
+    private fun capValue(request: JSONObject, key: String, allowed: List<Int>, now: Int): Int = when {
+        !request.has(key) -> now
+        request.isNull(key) || request.optString(key) == "global" -> 0
+        else -> checked(request.getInt(key), allowed)
+    }
 
     private fun scope(request: JSONObject): String = request.optString("scope").takeIf { it.matches(Regex("[1-9][0-9]{0,9}")) }
         ?: throw AgentException("INVALID_REQUEST", "scope must be the game's profile key (decimal)")

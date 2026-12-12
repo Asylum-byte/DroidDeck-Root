@@ -7,11 +7,10 @@ import android.util.Log
  * Governor for long play without a cooler. It steps the game down a little when the phone gets warm or draws
  * more than the chosen power target, and gives the steps back when there is room again.
  *
- * It lowers the frame rate first, with gamescope's live limiter: on this hardware the power goes with the
- * frame rate - CPU and translation work - while the GPU is often half idle, so a GPU clock limit saves
- * little. The limiter only holds rates that divide a refresh rate of the panel, so the steps are those
- * rates (60, 48, 45, 40, 36, 30 on a 144 Hz panel), not a fixed 5 FPS. Where no live limit exists (sessions
- * without gamescope, or a limiter that shows no effect) it falls back to lowering the GPU limit as before.
+ * It lowers the frame rate with gamescope's live limiter: on this hardware the power goes with the frame rate (CPU and
+ * translation work) while the GPU is often half idle. The limiter only holds rates that divide a refresh rate of the
+ * panel, so the steps are those rates (60, 48, 45, 40, 36, 30 on a 144 Hz panel). Clock limits are left to upstream's
+ * Power page; where no live limit exists the governor only reports.
  *
  * Measured on the RedMagic 11 Pro: Android cuts the GPU once the skin sensor reaches about 43-44 °C and
  * releases it around 41 °C, while the GPU itself is only at ~60 °C and the battery at ~37 °C. So the skin
@@ -19,7 +18,6 @@ import android.util.Log
  */
 object RootSoftThrottle {
     private const val TAG = "RootSoftThrottle"
-    private val GPU_STEPS = listOf(0, 1000, 900, 800, 700, 650)
     private const val FPS_FLOOR = 30
     private const val FPS_DEFAULT_BASE = 60
     private const val SKIN_HOT_C = 41.5
@@ -109,14 +107,14 @@ object RootSoftThrottle {
                     useFps = false
                     step = 0
                     fpsLimit = 0
-                    report("governor: the live frame limit shows no effect here, using the GPU limit instead")
+                    report("governor: the live frame limit shows no effect here; nothing left to step (clock limits: Power page)")
                 }
                 if (step == 0) {
                     base = baseFps()
                     ladder = if (useFps) LiveFpsLimit.achievable(context).filter { it in FPS_FLOOR until base } else emptyList()
                 }
                 val byFps = useFps && ladder.isNotEmpty()
-                val maxStep = if (byFps) ladder.size else GPU_STEPS.lastIndex
+                val maxStep = if (byFps) ladder.size else 0
                 // A frame step is large (60 -> 48), so giving one back is judged by what the draw would be
                 // at the higher rate, not by a fixed margin: otherwise the steps flip back and forth.
                 val under = when {
@@ -135,22 +133,14 @@ object RootSoftThrottle {
                 }
                 if (next != step) {
                     val why = "skin ${r.skin?.let { "%.1f".format(it) } ?: "?"} °C, ${watt?.let { "%.1f".format(it) } ?: "?"} W"
-                    val applied = if (byFps) {
-                        // Step 0 hands the game back its own limit (or none), not the governor's base.
-                        val own = RootGameProfiles.applied?.fpsLimit ?: 0
-                        val limit = if (next == 0) own else ladder[(next - 1).coerceAtMost(ladder.lastIndex)]
-                        if (LiveFpsLimit.set(context, limit)) {
-                            fpsLimit = if (next == 0) 0 else limit
-                            if (next == 0) "frame limit released" else "frames <= $limit"
-                        } else {
-                            useFps = false
-                            null
-                        }
-                    } else null
-                    val text = applied ?: run {
-                        val gpuStep = next.coerceAtMost(GPU_STEPS.lastIndex)
-                        val result = RootGameProfiles.setThermalCap(context, GPU_STEPS[gpuStep])
-                        (if (GPU_STEPS[gpuStep] == 0) "no extra GPU limit" else "gpu <= ${GPU_STEPS[gpuStep]} MHz") + (result?.let { " ($it)" } ?: "")
+                    val own = RootGameProfiles.applied?.fpsLimit ?: 0
+                    val limit = if (next == 0) own else ladder[(next - 1).coerceAtMost(ladder.lastIndex)]
+                    val text = if (LiveFpsLimit.set(context, limit)) {
+                        fpsLimit = if (next == 0) 0 else limit
+                        if (next == 0) "frame limit released" else "frames <= $limit"
+                    } else {
+                        useFps = false
+                        "frame limit could not be set"
                     }
                     step = next
                     lastChange = now

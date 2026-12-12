@@ -726,7 +726,6 @@ class SessionService : Service() {
             runCatching { synchronized(sessionLog) { sessionLog.appendText("== $line\n") } }
         }
         Thread({ rootLine(RootPerfProfile.start(this)) }, "root-perf-start").start()
-        Thread({ rootLine(RootGameBoost.start(this)) }, "root-boost-start").start()
         RootGameProfiles.watch(this, File(filesDir, ".wayland-rt"), rootLine)
         RootSoftThrottle.start(this, rootLine)
         RootThermalLog.start(this)

@@ -199,15 +199,9 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     private var gamescopeRealtime by mutableStateOf(false)
     private var paceCores by mutableStateOf(true)
     private var gpuClockPin by mutableStateOf(false)
-    private var rootPerfProfile by mutableStateOf(com.droiddeck.launcher.session.RootPerfProfile.OFF)
-    private var rootFanMax by mutableStateOf(false)
     private var rootAutoPhantom by mutableStateOf(true)
     private var rootChroot by mutableStateOf(false)
-    private var rootGameBoost by mutableStateOf(0)
     private var rootSoftThrottle by mutableStateOf(false)
-    private var rootGpuCapMhz by mutableStateOf(0)
-    private var rootCpuCapPercent by mutableStateOf(0)
-    private var rootPrimeCapPercent by mutableStateOf(0)
     private var rootWattTargetTenths by mutableStateOf(0)
     private var rootQuietBackground by mutableStateOf(false)
     private var rootSteamThrottle by mutableStateOf(false)
@@ -1289,20 +1283,6 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     }
 
     /** Ends the Linux session the normal way, then removes every task and process of this app. */
-    private fun toggleFan() {
-        Thread({
-            val now = com.droiddeck.launcher.session.RootPerfProfile.fanOn()
-            val after = if (now == null) null else com.droiddeck.launcher.session.RootPerfProfile.setFan(!now)
-            runOnUiThread {
-                android.widget.Toast.makeText(this, getString(when (after) {
-                    true -> R.string.setup_fan_now_on
-                    false -> R.string.setup_fan_now_off
-                    null -> R.string.setup_fan_unavailable
-                }), android.widget.Toast.LENGTH_SHORT).show()
-            }
-        }, "fan-toggle").start()
-    }
-
     private fun quitApp() {
         android.widget.Toast.makeText(this, R.string.setup_quit_progress, android.widget.Toast.LENGTH_SHORT).show()
         val app = applicationContext
@@ -1819,7 +1799,6 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                             if (limit == com.droiddeck.launcher.core.BackgroundAppLimit.OFF) com.droiddeck.launcher.core.BackgroundAppLimit.restoreAsync(this)
                         },
                         onQuitApp = { quitApp() },
-                        onToggleFan = { toggleFan() },
                         onShareLogs = {
                             val folder = SessionLogShare.latest(this)
                             if (folder == null) {
@@ -3256,9 +3235,8 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             fsyncFirst = fsyncFirst,
             gamescopeRealtime = gamescopeRealtime,
             gpuClockPin = gpuClockPin,
-            rootPerfProfile = rootPerfProfile, rootFanMax = rootFanMax, rootAutoPhantom = rootAutoPhantom, rootChroot = rootChroot, rootGameBoost = rootGameBoost, rootSoftThrottle = rootSoftThrottle,
-            rootGpuCapMhz = rootGpuCapMhz, rootCpuCapPercent = rootCpuCapPercent,
-            rootPrimeCapPercent = rootPrimeCapPercent, matchRefresh = matchRefresh,
+            rootAutoPhantom = rootAutoPhantom, rootChroot = rootChroot, rootSoftThrottle = rootSoftThrottle,
+            matchRefresh = matchRefresh,
             rootWattTargetTenths = rootWattTargetTenths, rootQuietBackground = rootQuietBackground, rootSteamThrottle = rootSteamThrottle, sessionBrightness = sessionBrightness,
             steamUiLite = steamUiLite,
             steamDownloadPause = steamDownloadPause,
@@ -3276,19 +3254,13 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             onFsyncFirst = { on -> SessionPrefs.setFsyncFirst(this, on); fsyncFirst = on },
             onGamescopeRealtime = { on -> SessionPrefs.setGamescopeRealtime(this, on); gamescopeRealtime = on },
             onGpuClockPin = { on -> SessionPrefs.setGpuClockPin(this, on); gpuClockPin = on },
-            onRootPerfProfile = { p -> SessionPrefs.setRootPerfProfile(this, p); rootPerfProfile = p },
-            onRootFanMax = { on -> SessionPrefs.setRootFanMax(this, on); rootFanMax = on },
             onRootAutoPhantom = { on ->
                 SessionPrefs.setRootAutoPhantom(this, on); rootAutoPhantom = on
                 if (on) Thread({
                     if (PhantomProcessLimit.disableWithRootIfNeeded(this)) runOnUiThread { refreshPhantomStatus() }
                 }, "root-phantom").start()
             },
-            onRootGameBoost = { level -> SessionPrefs.setRootGameBoost(this, level); rootGameBoost = level },
             onRootSoftThrottle = { on -> SessionPrefs.setRootSoftThrottle(this, on); rootSoftThrottle = on },
-            onRootGpuCapMhz = { mhz -> SessionPrefs.setRootGpuCapMhz(this, mhz); rootGpuCapMhz = mhz },
-            onRootCpuCapPercent = { pct -> SessionPrefs.setRootCpuCapPercent(this, pct); rootCpuCapPercent = pct },
-            onRootPrimeCapPercent = { pct -> SessionPrefs.setRootPrimeCapPercent(this, pct); rootPrimeCapPercent = pct },
             onMatchRefresh = { on -> SessionPrefs.setMatchRefreshToGame(this, on); matchRefresh = on },
             onRootWattTargetTenths = { t -> SessionPrefs.setRootWattTargetTenths(this, t); rootWattTargetTenths = t },
             onRootQuietBackground = { on -> SessionPrefs.setRootQuietBackground(this, on); rootQuietBackground = on },
@@ -3627,15 +3599,9 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         gamescopeRealtime = SessionPrefs.gamescopeRealtime(this)
         paceCores = SessionPrefs.paceCores(this)
         gpuClockPin = SessionPrefs.gpuClockPin(this)
-        rootPerfProfile = SessionPrefs.rootPerfProfile(this)
-        rootFanMax = SessionPrefs.rootFanMax(this)
         rootAutoPhantom = SessionPrefs.rootAutoPhantom(this)
         rootChroot = SessionPrefs.rootChroot(this)
-        rootGameBoost = SessionPrefs.rootGameBoost(this)
         rootSoftThrottle = SessionPrefs.rootSoftThrottle(this)
-        rootGpuCapMhz = SessionPrefs.rootGpuCapMhz(this)
-        rootCpuCapPercent = SessionPrefs.rootCpuCapPercent(this)
-        rootPrimeCapPercent = SessionPrefs.rootPrimeCapPercent(this)
         rootWattTargetTenths = SessionPrefs.rootWattTargetTenths(this)
         rootQuietBackground = SessionPrefs.rootQuietBackground(this)
         rootSteamThrottle = SessionPrefs.rootSteamThrottle(this)
