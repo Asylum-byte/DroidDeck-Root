@@ -1374,6 +1374,48 @@ class LaunchTest(FexTestCase):
         self.assertEqual(started(unity, "10")[:2], ("1", None))
         self.assertEqual(started(other, "10")[:2], (None, None))
 
+    def test_x86_64_proton_launches_keep_the_game_debug_and_graphics_logs(self):
+        config = self.home / ".config/droiddeck/game-environment.json"
+        session = self.tmp / "session"
+        session.mkdir()
+        proton = str(self.tmp / "Proton x86-64/proton")
+
+        def started(verb, debug, extra=None):
+            self.write(config, json.dumps({"version": 1, "gameDebugLogs": debug,
+                                           "games": {"976730": {"DXVK_HUD": "fps"}}}))
+            env = {"SteamAppId": "976730", "SteamGameId": "976730", "DD_DEBUG_DIR": str(session), **(extra or {})}
+            with mock.patch.dict(G, {"launch": mock.Mock(return_value=0), "GAME_ENVIRONMENT": str(config)}), \
+                    mock.patch.dict(os.environ, env, clear=True), mock.patch("subprocess.Popen") as capped:
+                _, said = self.quiet(FEX["main"], ["proton", proton, verb, "C:/game/game.exe"])
+                command, guest, mode = G["launch"].call_args[0]
+            self.assertEqual((command, mode), ([proton, verb, "C:/game/game.exe"], "on"))
+            return guest, said, capped
+
+        guest, said, capped = started("waitforexitandrun", True)
+        self.assertEqual((guest["PROTON_LOG"], guest["PROTON_LOG_DIR"]), ("1", str(session)))
+        self.assertIn("+seh", guest["WINEDEBUG"])
+        self.assertEqual(guest["DXVK_HUD"], "fps")
+        self.assertIn("game debug logs enabled for this launch", said)
+        self.assertIn(str(session / "steam-976730.log"), capped.call_args[0][0])
+
+        guest, said, _ = started("waitforexitandrun", False, {"DD_GAME_LOGS": "1"})
+        folder = Path(guest["PROTON_LOG_DIR"])
+        self.assertEqual((guest["PROTON_LOG"], folder.parent), ("1", session / "games"))
+        self.assertTrue(folder.name.endswith("-976730"))
+        self.assertNotIn("game debug logs enabled", said)
+
+        guest, _, capped = started("waitforexitandrun", False)
+        self.assertNotIn("PROTON_LOG", guest)
+        self.assertEqual(guest["DXVK_HUD"], "fps")
+        capped.assert_not_called()
+
+        guest, _, capped = started("run", True)
+        self.assertNotIn("PROTON_LOG", guest)
+        capped.assert_not_called()
+
+        guest, _, _ = started("waitforexitandrun", True, {"PROTON_LOG": "1", "PROTON_LOG_DIR": "/mine"})
+        self.assertEqual(guest["PROTON_LOG_DIR"], str(session))
+
 
 class AppInfoTest(unittest.TestCase):
     COMPAT = runpy.run_path(str(BIN / "steam-compatibility"))
@@ -1604,6 +1646,20 @@ class AppInfoTest(unittest.TestCase):
             self.assertIn("game cores 2-7", run.stderr)
             self.assertIn('exec /usr/local/bin/droiddeck-steamvr-game ${DD_TASKSET:-} '
                           '/usr/local/bin/droiddeck-fex steam "$verb" "$@"', self.COMPAT["FEX_LAUNCHER_SH"])
+
+
+class GameEnvironmentTest(FexTestCase):
+    def test_a_mono_game_under_an_x86_64_proton_keeps_code_tracking(self):
+        game = self.write(self.tmp / "ULTRAKILL/ULTRAKILL.exe")
+        self.write(game.parent / "MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll")
+        config = self.write(self.tmp / "game-environment.json",
+                            json.dumps({"version": 1, "games": {"1229490": {"FEX_SMCCHECKS": "none"}}}))
+        proton = ["/tool/proton", "waitforexitandrun", str(game)]
+        with mock.patch.dict(G, {"GAME_ENVIRONMENT": str(config)}), contextlib.redirect_stderr(io.StringIO()):
+            launched = G["game_environment"]({"SteamAppId": "1229490"}, proton[2:], proton)
+            started = G["game_environment"]({"SteamAppId": "1229490"}, proton[2:], proton[:1] + ["run"] + proton[2:])
+        self.assertEqual(launched["FEX_SMCCHECKS"], "mtrack")
+        self.assertEqual(started["FEX_SMCCHECKS"], "none")
 
 
 if __name__ == "__main__":

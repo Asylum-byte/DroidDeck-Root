@@ -1,22 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 . tools/linuxfs/debian-image.env
-image=public.ecr.aws/docker/library/debian:bullseye
-fetch_hosted() {
-  gh release download "$DEBIAN_IMAGE_TAG" -R "$1" -p "$DEBIAN_IMAGE_ASSET" -O /tmp/debian-image.tar.zst --clobber \
-    && { [ -z "$DEBIAN_IMAGE_SHA256" ] || echo "$DEBIAN_IMAGE_SHA256  /tmp/debian-image.tar.zst" | sha256sum -c -; }
-}
-# Forks carry no releases, so they fall back to the upstream copy before the registry.
-if fetch_hosted "$GITHUB_REPOSITORY" || fetch_hosted "${DEBIAN_IMAGE_REPO:-Droid-Deck/DroidDeck}"; then
-  zstd -dc /tmp/debian-image.tar.zst | docker load
-  rm -f /tmp/debian-image.tar.zst
-else
-  echo "::warning::the hosted Debian image could not be fetched; pulling from the registry instead"
-  for attempt in 1 2 3 4 5; do
-    docker pull "$image" && break
-    [ "$attempt" -lt 5 ] || { echo "::error::could not pull $image after $attempt attempts"; exit 1; }
-    echo "pull attempt $attempt failed (registry busy?); retrying in $((attempt * 30)) s"
-    sleep $((attempt * 30))
-  done
-fi
-docker image ls "$image"
+for attempt in 1 2 3 4 5; do
+  if docker pull --platform linux/amd64 "$DEBIAN_IMAGE"; then
+    exit 0
+  fi
+  [ "$attempt" -lt 5 ] || { echo "::error::could not pull pinned Debian image $DEBIAN_IMAGE after $attempt attempts"; exit 1; }
+  echo "Debian image pull attempt $attempt failed; retrying in $((attempt * 30)) s"
+  sleep $((attempt * 30))
+done
