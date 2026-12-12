@@ -695,6 +695,7 @@ class SessionService : Service() {
         com.droiddeck.launcher.agent.AgentGuest.reset(this, gameFocusListener)
         com.droiddeck.launcher.stores.gog.GogComet.begin()
         com.droiddeck.launcher.stores.StoreLaunchRequests.start(this)
+        com.droiddeck.launcher.discord.DiscordPresence.start(this)
 
         val sessionDir = openSessionFolder()
         try {
@@ -2841,6 +2842,7 @@ class SessionService : Service() {
         }
         SessionState.micAvailable = false
         SessionState.micEnabled = false
+        com.droiddeck.launcher.discord.DiscordPresence.stop()
         xrActivityVisible = false
         updateDownloadMonitoring()
         val stoppedGen = sessionGen
