@@ -1517,6 +1517,12 @@ static void dump_fds(struct snap_proc *p, int owner_index) {
 // object filled from one is filled again from the first shared mapping or descriptor of the file met later.
 static int gpu_mapping(const char *path) { return strstr(path, "kgsl-3d0") != NULL; }
 
+// A dma-buf has no path a restore could open. Shared with a process whose Vulkan shim saves its GPU state,
+// only its place is kept, as for the GPU's own memory: the shim rebuilds its buffers and exchanges them anew
+// through the broker. Another user (a native game's GL buffers, a process without the shim) would come back
+// to empty memory: that session is refused.
+static int dmabuf_mapping(const char *path) { return !strncmp(path, "/dmabuf:", 8); }
+
 static void memfile_fill(struct snap_obj *o, const struct snap_vma *v, char *buf, int shared) {
   char mp[96];
   snprintf(mp, sizeof(mp), "/proc/%d/map_files/%" PRIx64 "-%" PRIx64, target, v->start, v->end);
@@ -1718,6 +1724,7 @@ static void dump_memory(struct snap_proc *p, int data) {
   nruns = 0;
   memset(p->arm_addr, 0, sizeof(p->arm_addr));
   load_own_ranges();
+  int dmabuf_places = p->vk_control != 0;
   while (fgets(line, sizeof(line), f)) {
     if (nvmas == MAX_VMAS) die("too many mappings");
     struct snap_vma *v = &vmas[nvmas];
@@ -1742,7 +1749,7 @@ static void dump_memory(struct snap_proc *p, int data) {
     int named_file = v->path[0] == '/' && ino != 0;
     if (!strcmp(v->path, "[vdso]")) v->kind = VMA_VDSO;
     else if (!strcmp(v->path, "[vvar]")) v->kind = VMA_VVAR;
-    else if (shared && gpu_mapping(v->path)) {
+    else if (shared && (gpu_mapping(v->path) || (dmabuf_places && dmabuf_mapping(v->path)))) {
       // The GPU's memory, mapped: only its place is kept, as plain memory the shim maps the new buffer over
       // and fills from its own copy. A game has thousands of these, a gigabyte and more.
       v->offset = 0;
@@ -1808,7 +1815,7 @@ static void dump_memory(struct snap_proc *p, int data) {
       }
       off += len;
     }
-    int place_only = shared && gpu_mapping(v->path);
+    int place_only = shared && (gpu_mapping(v->path) || (dmabuf_places && dmabuf_mapping(v->path)));
     // A copy of a deleted file's private view takes every page: one never touched has no entry in the page
     // table, and would come back as zeros instead of the file's bytes.
     int file_copy = v->kind == VMA_ANON && ino != 0 && strstr(v->path, "(deleted)") && strncmp(v->path, "/dev/", 5) &&
@@ -2352,7 +2359,8 @@ static void refuse_unplaceable_fds(const pid_t *list, int count) {
 // A file a process has mapped that the restorer cannot open (a game in Steam's container sees its paths
 // from inside it) makes a snapshot that could never be thawed: the save is given up while the session is
 // still whole.
-static void refuse_unreachable_mappings(const pid_t *list, int count) {
+// vk: each process's shim control, as the dump will use it (dump_memory())
+static void refuse_unreachable_mappings(const pid_t *list, const uint64_t *vk, int count) {
   char line[1024 + PATH_LEN], path[64];
   for (int i = 0; i < count; i++) {
     snprintf(path, sizeof(path), "/proc/%d/maps", list[i]);
@@ -2369,6 +2377,7 @@ static void refuse_unreachable_mappings(const pid_t *list, int count) {
       file[strcspn(file, "\n")] = 0;
       heal_app_path(file, sizeof(line) - (size_t)name);
       if (file[0] != '/' || !strncmp(file, "/memfd:", 7) || !strncmp(file, "/dev/", 5)) continue;
+      if (perms[3] == 's' && dmabuf_mapping(file) && vk[i]) continue;
       // the snapshot keeps a path in PATH_LEN bytes: a longer one is cut (a deleted file's loses its
       // "(deleted)" mark too), and the restore opens the cut one
       if (strlen(file) >= PATH_LEN) {
@@ -2412,7 +2421,6 @@ static int cmd_dump(const char *dir, int kill_after, pid_t *roots, int nroots) {
   int count;
   collect_set(roots, nroots, list, &count);
   refuse_unplaceable_fds(list, count);
-  refuse_unreachable_mappings(list, count);
   // GPU state first, while every process still runs: each shim waits for its GPU and lets the driver go.
   // Letting go of a swapchain is a round trip to the display server, which answers only while its own
   // GPU calls are not held: clients go first, then the X servers, then the Wayland compositors. Within a
@@ -2423,6 +2431,7 @@ static int cmd_dump(const char *dir, int kill_after, pid_t *roots, int nroots) {
     vk_controls[i] = vk_control_of(list[i]);
     if (vk_controls[i]) waves[i] = display_server_wave(list[i]);
   }
+  refuse_unreachable_mappings(list, vk_controls, count);
   for (int wave = 0; wave < 3; wave++) {
     uint64_t asked[MAX_PROCS] = {0};
     for (int i = 0; i < count; i++) {
@@ -2448,9 +2457,9 @@ static int cmd_dump(const char *dir, int kill_after, pid_t *roots, int nroots) {
       if (r < 0) {
         say("process %d exited before it was stopped", list[i]);
         list[i--] = list[--count];
-        uint64_t c = vk_controls[i + 1];
+        // the slot freed at the end can take a process collect_set() adds, which has no shim asked
         vk_controls[i + 1] = vk_controls[count];
-        vk_controls[count] = c;
+        vk_controls[count] = 0;
         continue;
       }
       if (r > 0) again = 1;
@@ -2465,9 +2474,8 @@ static int cmd_dump(const char *dir, int kill_after, pid_t *roots, int nroots) {
     say("%d has exited and only lingers: left out", list[i]);
     release_process(list[i]);
     list[i] = list[--count];
-    uint64_t c = vk_controls[i];
     vk_controls[i] = vk_controls[count];
-    vk_controls[count] = c;
+    vk_controls[count] = 0;
     i--;
   }
   // Most of the session gone while it was being stopped (its game quit when the shims let go of the GPU,
@@ -2475,7 +2483,7 @@ static int cmd_dump(const char *dir, int kill_after, pid_t *roots, int nroots) {
   if (count * 2 < selected) refuse("%d of %d processes ended while the session was being stopped", selected - count, selected);
   // A process can have mapped something new since the first look, while the others were being stopped.
   refuse_unplaceable_fds(list, count);
-  refuse_unreachable_mappings(list, count);
+  refuse_unreachable_mappings(list, vk_controls, count);
   // The session's root is gone: the session ended while it was being saved, and what was left of it (a few
   // helpers) would end the game if it were written and its originals killed. Before anything is drained.
   if (dump_root > 0 && find_root(list, count) < 0)
@@ -2691,7 +2699,30 @@ static int overlaps(uint64_t s1, uint64_t e1, uint64_t s2, uint64_t e2) { return
 static uint64_t kernel_stack, kernel_stack_end;  // see leave_kernel_stack()
 static int left_stack;
 
+// Kernels built with CONFIG_MSEAL_SYSTEM_MAPPINGS seal the vdso and vvar: they cannot be moved to where the
+// saved process had them (see stand_in_vdso()). Known before the raw calls start: the answer is cached.
+static int sealed_specials = -1;
+
+static int specials_sealed(void) {
+  if (sealed_specials >= 0) return sealed_specials;
+  sealed_specials = 0;
+  FILE *f = fopen("/proc/self/smaps", "r");
+  char line[1024];
+  int in_vdso = 0;
+  while (f && fgets(line, sizeof(line), f)) {
+    if (strstr(line, "[vdso]")) {
+      in_vdso = 1;
+    } else if (in_vdso && !strncmp(line, "VmFlags:", 8)) {
+      sealed_specials = strstr(line, " sl ") != NULL || strstr(line, " sl\n") != NULL;
+      break;
+    }
+  }
+  if (f) fclose(f);
+  return sealed_specials;
+}
+
 static int collides(uint64_t *vdso, uint64_t *vdso_end, uint64_t *vvar, uint64_t *vvar_end) {
+  int sealed = specials_sealed();
   FILE *f = fopen("/proc/self/maps", "r");
   char line[1024];
   int clash = 0;
@@ -2710,7 +2741,9 @@ static int collides(uint64_t *vdso, uint64_t *vdso_end, uint64_t *vvar, uint64_t
     for (int i = 0; i < nvmas && !clash; i++) {
       if (vmas[i].kind == VMA_SKIP) continue;
       if (!overlaps(s, e, vmas[i].start, vmas[i].end)) continue;
-      if ((is_vdso && vmas[i].kind == VMA_VDSO) || (is_vvar && vmas[i].kind == VMA_VVAR)) continue;
+      if (((is_vdso && vmas[i].kind == VMA_VDSO) || (is_vvar && vmas[i].kind == VMA_VVAR)) &&
+          (!sealed || (s == vmas[i].start && e == vmas[i].end)))
+        continue;
       clash = 1;
       line[strcspn(line, "\n")] = 0;
       say("restorer's %s is where the process has %llx-%llx", line, (unsigned long long)vmas[i].start,
@@ -3335,6 +3368,59 @@ static void move_special(uint64_t from, uint64_t from_end, uint64_t to, uint64_t
   if ((long)syscall(SYS_mremap, from, from_end - from, to_end - to, MREMAP_MAYMOVE | MREMAP_FIXED, to) < 0) die("move vdso");
 }
 
+// A sealed vdso stays where the kernel put this restorer's, but the saved process holds pointers into its old
+// one (libc's resolved clock_gettime, a signal handler's return). A copy goes where that was, each function's
+// entry branching to the same function of the live vdso: the copied code would read the clock data at a fixed
+// distance from itself, where there is none. Shorter code (the signal return) runs as copied.
+static void stand_in_vdso(uint64_t live, uint64_t live_end, const struct snap_vma *v) {
+  uint64_t len = live_end - live;
+  if (len != v->end - v->start) die("vdso size changed: not the kernel that made the snapshot");
+  long got = syscall(SYS_mmap, v->start, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+  if (got != (long)v->start) die("a copy of the vdso at %llx: %ld", (unsigned long long)v->start, got);
+  const unsigned char *img = (const unsigned char *)(uintptr_t)live;
+  unsigned char *copy = (unsigned char *)(uintptr_t)v->start;
+  memcpy(copy, img, len);
+  const Elf64_Ehdr *eh = (const Elf64_Ehdr *)img;
+  if (memcmp(eh->e_ident, ELFMAG, SELFMAG) || eh->e_phoff + (uint64_t)eh->e_phnum * sizeof(Elf64_Phdr) > len)
+    die("the vdso is not an ELF image");
+  const Elf64_Phdr *ph = (const Elf64_Phdr *)(img + eh->e_phoff);
+  uint64_t bias = 0, dyn_at = 0, ndyn = 0;
+  for (int i = 0; i < eh->e_phnum; i++) {
+    if (ph[i].p_type == PT_LOAD && ph[i].p_offset == 0) bias = ph[i].p_offset - ph[i].p_vaddr;
+    if (ph[i].p_type == PT_DYNAMIC && ph[i].p_offset + ph[i].p_filesz <= len) {
+      dyn_at = ph[i].p_offset;
+      ndyn = ph[i].p_filesz / sizeof(Elf64_Dyn);
+    }
+  }
+  const Elf64_Dyn *dyn = (const Elf64_Dyn *)(img + dyn_at);
+  uint64_t hash = 0, symtab = 0;
+  for (uint64_t i = 0; i < ndyn && dyn[i].d_tag != DT_NULL; i++) {
+    if (dyn[i].d_tag == DT_HASH) hash = dyn[i].d_un.d_ptr + bias;
+    if (dyn[i].d_tag == DT_SYMTAB) symtab = dyn[i].d_un.d_ptr + bias;
+  }
+  if (!hash || !symtab || hash + 8 > len) die("the vdso has no symbol table");
+  uint32_t nsyms;
+  memcpy(&nsyms, img + hash + 4, sizeof(nsyms));
+  if (symtab + (uint64_t)nsyms * sizeof(Elf64_Sym) > len) die("the vdso's symbol table is not in it");
+  const Elf64_Sym *sym = (const Elf64_Sym *)(img + symtab);
+  static const uint32_t jump[2] = {0x58000050 /* ldr x16, #8 */, 0xd61f0200 /* br x16 */};
+  int entries = 0;
+  for (uint32_t i = 0; i < nsyms; i++) {
+    if (sym[i].st_shndx == SHN_UNDEF || ELF64_ST_TYPE(sym[i].st_info) != STT_FUNC || sym[i].st_size < 16) continue;
+    uint64_t off = sym[i].st_value + bias, to = live + off;
+    if (off + 16 > len) continue;
+    memcpy(copy + off, jump, sizeof(jump));
+    memcpy(copy + off + 8, &to, sizeof(to));
+    entries++;
+  }
+  __builtin___clear_cache((char *)copy, (char *)copy + len);
+  long r = rsys(SYS_mprotect, (long)v->start, (long)len, v->prot, 0, 0, 0);
+  if (r != 0) die("protect the copy of the vdso: %s", strerror((int)-r));
+  syscall(SYS_prctl, 0x53564d41 /* PR_SET_VMA */, 0 /* PR_SET_VMA_ANON_NAME */, v->start, len, "ddsnap-vdso");
+  say("vdso sealed at %llx: a copy at %llx enters it through %d functions", (unsigned long long)live,
+      (unsigned long long)v->start, entries);
+}
+
 static struct pm_table *pm_table;
 
 static void pm_register(int32_t virt, int32_t real) {
@@ -3639,6 +3725,7 @@ static void restore_in_place(int index) {
     if (v->kind == VMA_VDSO) {
       t_vdso = v->start;
       t_vdso_end = v->end;
+      if (specials_sealed() && vdso && vdso != t_vdso) stand_in_vdso(vdso, vdso_end, v);
       continue;
     }
     if (v->kind == VMA_VVAR) {
@@ -3686,6 +3773,19 @@ static void restore_in_place(int index) {
     map_vma(v, fd, data, at);
   }
   syscall(SYS_close, data);
+  // A thread stopped in the old vdso goes on in the live one, which has the same code. Stopped inside a
+  // clock read, it may hold the old clock data's address in a register: the old range stays unmapped, so
+  // that address moves to the live data too.
+  if (specials_sealed() && vdso && t_vdso && vdso != t_vdso)
+    for (int i = 0; i < nthreads; i++) {
+      struct user_pt_regs *r = &threads[i].regs;
+      if (r->pc >= t_vdso && r->pc < t_vdso_end) {
+        r->pc += vdso - t_vdso;
+        for (int x = 0; x < 30 && vvar && t_vvar && vvar_end - vvar == t_vvar_end - t_vvar; x++)
+          if (r->regs[x] >= t_vvar && r->regs[x] < t_vvar_end) r->regs[x] += vvar - t_vvar;
+      }
+      if (r->regs[30] >= t_vdso && r->regs[30] < t_vdso_end) r->regs[30] += vdso - t_vdso;
+    }
   if (pages_in_direct >= 0) syscall(SYS_close, pages_in_direct);
   pages_in_direct = -1;
   // The kernel's idea of the layout (the heap's break, where /proc/<pid>/cmdline and environ are read) is
@@ -3764,8 +3864,10 @@ static void restore_in_place(int index) {
   say("process %d (%s) in place as %ld", p->vpid, p->comm, syscall(SYS_getpid));
 
   // Raw calls only from here: our own libc may still read the vdso address it cached.
-  move_special(vvar, vvar_end, t_vvar, t_vvar_end);
-  move_special(vdso, vdso_end, t_vdso, t_vdso_end);
+  if (!specials_sealed()) {
+    move_special(vvar, vvar_end, t_vvar, t_vvar_end);
+    move_special(vdso, vdso_end, t_vdso, t_vdso_end);
+  }
   for (int a = 0; a < 4 && p->arm_addr[a]; a++) {
     int (*arm)(int) = (int (*)(int))p->arm_addr[a];
     if (arm(PIDMAP_FD) != 0) say("pid translation not armed in %d", p->vpid);
