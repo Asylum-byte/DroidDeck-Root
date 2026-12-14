@@ -70,6 +70,7 @@ class App : Application() {
         com.droiddeck.launcher.update.UpdateWatch.sync(this, com.droiddeck.launcher.update.AppUpdates.follow(this, null))
         com.droiddeck.launcher.core.DownloadSource.init(this)
         prefetchAddonPacks()
+        com.droiddeck.launcher.gpu.TpUbwcHint.prefetch(this)
         GpuClockPin.clearLeftover(this)
         Thread({
             runCatching { com.droiddeck.launcher.runtime.ChrootMode.prepare(this) }
