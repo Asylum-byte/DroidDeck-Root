@@ -1,8 +1,8 @@
 # Automatic memory management
 
-The Steam session keeps enough memory free on its own. There are no memory settings: the
-session monitor in `droiddeck-session` measures how much memory is available and how fast it is
-being taken, and compresses just enough idle memory into zRAM to stay ahead of it.
+The Steam session monitor in `droiddeck-session` measures how much memory is available and how
+fast it is being taken. It asks processes to compress idle memory into zRAM. Android can still
+end the session if the game and its graphics allocations exceed what the device can hold.
 
 ## What the monitor measures
 
@@ -19,21 +19,29 @@ Each pass reads four things:
   `/sys/block/zram0/mm_stat` (bounded to 1.2:1–6:1, 2.5:1 before 64 MiB has been stored).
   Disk swap is not counted as room: paging to storage is what causes long stalls.
 
-The monitor sleeps five seconds between passes while more than two fifths of RAM is available
-and memory is steady, and one second otherwise.
+The monitor sleeps five seconds between passes while at least two fifths of RAM is available
+and memory is steady, and one second otherwise. After first detecting a running Steam game,
+it also samples once per second for 90 seconds, even while free memory is high. That gives
+the existing fall-rate policy an earlier sample during startup allocation bursts. The process
+scan still runs at most every five seconds; reclaim thresholds and process selection stay the same.
 
 ## Levels
 
 | Level | Value | Meaning |
 | --- | --- | --- |
-| Floor | one eighth of RAM, bounded to 640–1280 MiB | Below this the system is close to killing the session. `lmkd` ended a session on a 7.5 GiB device with 490 MiB available. |
+| Floor | one eighth of RAM, bounded to 640–2048 MiB | Below this the system is close to killing the session. `lmkd` ended a session on a 7.5 GiB device with 490 MiB available. |
 | Target | floor + ten seconds of the fall rate | Where the monitor wants available memory to stay. |
 | Burst | two seconds of the fall rate, when that is at least 64 MiB and less than two fifths of RAM is available | Memory that will be taken before the next passes can react. |
 
-The amount to free is the distance to the target or the burst, whichever is larger. The hard
-part of it is what available memory is short of the floor, and nothing when it is above. With
-a memory stall of at least 1% the hard part is two seconds of the fall rate when that is
-larger, whatever the size of the fall and however much memory is available.
+The amount to free is the distance to the target or the burst, whichever is larger. Normally
+only the shortfall below the floor is urgent. When memory stalls take at least 1% of the sample
+interval, the monitor also looks two seconds ahead. Above the floor it counts only the part of
+that projected drop that would cross the floor as urgent. At or below the floor it keeps the
+larger of the current shortfall and the full projected drop.
+
+For example, with a floor of 896 MiB and a fall of 100 MiB/s during a stall, 1,000 MiB
+available leaves 104 MiB of headroom. The client can still be trimmed toward the target,
+but the game and its helpers only need to cover what remains of 96 MiB after the client trim.
 
 ## What gets compressed, in order
 
@@ -48,8 +56,10 @@ larger, whatever the size of the fall and however much memory is available.
    read from its current command line, so a program that came to the front since the last scan
    is left out. If the focused process cannot be read, none of them is asked in that pass. The client group is trimmed largest first.
 2. Processes of the session that loaded `libddsession.so` (the game, Wine and its services),
-   largest first, only for the hard part that the client did not cover. One pass moves at
-   most 256 MiB.
+   largest first, for the hard part that the client did not cover. When projected need remains
+   unmet, available memory is within 1.5x the floor, and the client is not in front, the same
+   pass also trims session processes for the remaining projected need. One pass moves at most
+   256 MiB.
 
 Both use the preload's cold-only request (`2 <kB>`): each process pages out only memory it has
 not touched recently and stops at the budget, so memory in use stays in RAM and is not read
@@ -65,6 +75,11 @@ is taken off what one pass may move (1 GiB in all, at most 256 MiB of it from th
 whose working set does not fit therefore stops being trimmed and is left to the kernel, until
 the forced level is reached.
 
+The preload indexes the 32,768 history slots by the high bits of a multiplicative hash of
+the page number. On a 4 KiB kernel, consecutive 1 MiB chunks are 256 pages apart. Using the
+low bits of the product gave them just 128 starting positions with 16 probes each. After
+2,048 such chunks the table could forget recently used memory even with most slots empty.
+
 A pass that gives back less than a quarter of what the floor is short by is followed by a wait:
 five seconds, doubling after each such pass up to a minute. The wait ends early when available
 memory drops another eighth of the floor or reaches the forced level, and is forgotten after a
@@ -78,10 +93,14 @@ has waited five seconds in total or six seconds have gone by since it began, is 
 minute, and a late answer from it is discarded. A process is known by its number and start time, so a new process that got the
 number of a skipped one is asked. Processes with less
 than 8 MiB of anonymous memory are skipped. While the app pages the session out for suspend, or
-reads it back on resume, it holds the monitor off with `/tmp/.dd-zram.hold` and writes its own
-request (`1` to page out, `0` to read back) into that file. A signalled process reads the hold
-file first and the control file only when the hold file is missing or empty, so a trim request
-the monitor wrote at the same moment cannot replace the app's. The suspend page-out answers `1`
+reads it back on resume, it holds the monitor off with `/tmp/.dd-zram.hold`. A page-out writes
+`1` into that file. A read-back writes `2 0`, which asks for nothing, and puts `0` into
+`/tmp/.dd-zram.hold.<pid>` for each process it chose. A signalled process reads its own hold file
+first, then the shared one, and the control file only when both are missing or empty. A trim
+request the monitor wrote at the same moment cannot replace the app's, and a process that was
+not chosen does not read back, even if it only now starts the page-out request it was sent
+before the suspend. Both leave `2 0` in the control file before they remove the hold files, so a
+request that is only delivered after that asks for nothing. The suspend page-out answers `1`
 in `/tmp/.dd-zram.ack.<pid>` and a trim answers its kB in `/tmp/.dd-zram.trim.<pid>`, so the
 monitor never removes or reads an answer the app is waiting for, and the app never takes a
 trim's answer for its own. A trim budget smaller than a chunk covers the stretch of the chunk
@@ -173,6 +192,10 @@ still leaves three fifths of zRAM for the client. It does not stop
 other swap use from crossing those lines: a game and launcher with enough memory of their own can
 still take free swap below 30.5% on such a device.
 
+A forced pass keeps the same reserve. An exception that let it compress the client down to one
+eighth was tried on a 7.5 GiB device with zRAM filled past three fifths before the game started:
+the session ended after about the same amount of extra memory use with and without it.
+
 ## Measurements behind the levels
 
 
@@ -208,6 +231,15 @@ Without root an app cannot write its memory cgroup's `memory.reclaim` (owned by 
 `process_madvise` on another process returns `EPERM`, `PAGEMAP_SCAN` is absent before Linux 6.7,
 and KGSL's per-process GPU reclaim `state` is root-only. Page-out therefore runs inside each
 process through the preload, and GPU memory itself cannot be compressed from userspace.
+
+## Read-back after a suspend
+
+A hidden or screen-off suspend pages the session out before it stops it. After the resume, the
+processes that were paged out are read back largest first, as long as their swap fits the
+budget: half of `MemAvailable`, while leaving the larger of 1 GiB and a tenth of RAM available.
+Only the chosen processes get a read-back request. Processes that do not fit keep their memory
+in zram and fault it back on demand, so one large process no longer stops the read-back of every
+other one.
 
 ## CRAM and the bounded pager experiment
 
@@ -280,6 +312,36 @@ device:
   session's activity therefore moves its task back to the front whenever it loses the focus, at
   most once every 250 ms. It does not while the session is in picture-in-picture or the session's
   typing window holds the focus, and leaves the focus alone when memory does not stall.
+- That stall test misses it on the Thor: the focus goes about 35 ms after the launcher is killed,
+  before it restarts, and the session dies 100 to 200 ms later, while `full` avg10 reads under 0.5.
+  When one of DroidDeck's pages covers the second screen (a companion, the stats), nothing there can
+  take the focus on purpose except a touch on that page, since the page lies over every activity
+  on that screen. So while it covers the screen and has not been touched for 1.5 s, the session
+  takes the focus back at once whatever the pressure.
+- A touch on that page moves the focus too, to the launcher underneath, and the session used to get
+  it back only when the page closed, which with a companion is the end of the game. It now takes it
+  back 0.4 s after the touch, unless the touch put the cursor in a text field there or the page is
+  the terminal.
+- Taking the focus back still leaves a gap: the workers stay at 50 for about 80 ms after it, and
+  lmkd killed them there. So while a page covers the second screen, a transparent DroidDeck activity
+  (`KeepTopActivity`) sits on that screen under it. A killed launcher then restarts below it, the
+  focus stays with DroidDeck, and a touch on the page that moves the focus moves it to DroidDeck,
+  so the app stays at 0 throughout. The activity takes no touches or focus of its own, and it goes
+  when the page closes, the session leaves the front or goes into picture-in-picture, so the
+  launcher there and apps opened over it are never covered. This guard was tried once before and
+  dropped for three side effects: it swallowed touches meant for the launcher, apps that track the
+  top activity of that screen saw it, and the Thor played the game at the bottom screen's volume.
+  The first two came from leaving it up without a page over it.
+- The Thor's Game Assistant plays every app with a task on the second screen at that screen's
+  volume, unless the app holds the audio focus it asked for while focused on the first screen. On
+  devices with the Game Assistant the session therefore asks for transient audio focus (game usage,
+  so music from other apps is ducked rather than stopped) when it comes to the front with a page
+  up, keeps it until it leaves the front, and only then raises the guard.
+- With no page up, an app on the second screen (Cocoon, a browser) takes the focus when it is
+  touched, and the session drops to 50 for as long as it keeps it. On the Thor lmkd killed a session
+  there 2.5 minutes after a touch on Cocoon. The session now takes the focus back 5 s after such a
+  touch. A touch on that app within 10 s of that means it is being used (a keyboard open there
+  closes when the focus leaves), so it then keeps the focus until the session is next in front.
 
 What a game does to the zone, measured with a probe that takes GPU memory through the same ioctl:
 
@@ -302,3 +364,21 @@ session with snapshots on (`DD_SNAPSHOTS=1`); any other session allocates as it 
 not paced while they draw: they allocate on the thread that draws, so emptying ahead of one Big Picture
 hero image held the next frame for about 850 ms (AYN Thor, 1080p: 1-2 presses in 20, none with pacing
 off). A thaw's rebuild of their GPU memory runs on vkshim's control thread and is still paced.
+
+File reads fill the same zone: page cache comes only from the Normal zone, and kswapd keeps that
+zone's free pages near its high watermark. Skyrim's launch and save load on the Thor read about
+1 GB/s, which brought the critical event and killed the session at every launch until the cache was
+dropped by hand first. `PageCacheTrim` drops the page cache of the session's big files
+(`fadvise(DONTNEED)` on every file of 8 MB or more under the guest tree and the game storage) once
+the cache has grown 256 MB since the last trim, polling every 0.5 s. Each trim gives the zone back
+as many free pages as it drops. MemFree is no guide: it counts the Movable zone, and a session was
+killed in a load with 3.7 GB of it free. The files are listed when the session starts: the guest
+tree holds over half a million entries and takes 15 to 20 s to walk, so a list made on demand left
+the first trim 40 s late. The walks run on their own thread, so a trim never waits for one, and
+files a later walk finds are advised as soon as it ends. Android's storage service does most of a
+card walk's work, at normal priority and on the cores of the thread that walks: about 0.85 of a core
+for 48 s on the Thor. When the card is listed again, that thread is therefore bound to cores that
+neither "Game cores" nor a game's own `DROIDDECK_GAME_CORES` gives to a game, or to such little
+cores if games may use every core. Only the saved settings count: `DROIDDECK_GAME_CORES` in a game's
+Steam launch options reaches the game, but not the app. With the list ready a trim takes 0.1 to
+0.4 s. Trimming makes the critical event rarer; it cannot stop every one in a 1 GB/s read.

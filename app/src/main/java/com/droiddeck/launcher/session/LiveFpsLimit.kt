@@ -144,8 +144,11 @@ object LiveFpsLimit {
 
     /** Sessions without the Steam client (or without its DevTools): gamescope's root-window property. */
     private fun viaProperty(context: Context, value: Int): Boolean {
+        // Without Steam the session's own limit sits in the same place: never lift or raise past it.
+        val own = if (SessionState.noSteam) SessionState.fpsLimit else 0
+        val held = if (own > 0 && (value <= 0 || value > own)) own else value
         val script = "n=0; for d in \$DISPLAY \$STEAM_GAME_DISPLAY_0; do " +
-            "DISPLAY=\$d xprop -root -f GAMESCOPE_FPS_LIMIT 32c -set GAMESCOPE_FPS_LIMIT $value && n=\$((n+1)); done; [ \$n -gt 0 ]"
+            "DISPLAY=\$d xprop -root -f GAMESCOPE_FPS_LIMIT 32c -set GAMESCOPE_FPS_LIMIT $held && n=\$((n+1)); done; [ \$n -gt 0 ]"
         val answer = runCatching {
             AgentGuest.call(context, JSONObject().put("kind", "exec").put("argv", JSONArray(listOf("sh", "-c", script))).put("timeout", 8),
                 10_000, trusted = true)

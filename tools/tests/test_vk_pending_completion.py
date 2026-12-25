@@ -152,7 +152,7 @@ typedef int VkResult;
 #define VK_ERROR_DEVICE_LOST -4
 #define VK_ERROR_OUT_OF_HOST_MEMORY -1
 #define VK_NULL_HANDLE 0
-static int g_dev_state, g_base_black, g_swap_md_identity;
+static int g_dev_state, g_base_black, g_swap_md_identity, g_swap_released;
 static uintptr_t g_dev=1, g_inst=1, g_swapchain, g_surface, *g_images;
 static uint32_t g_nimg;
 static unsigned resets, forgotten, destroyed, errors, lost;
@@ -168,21 +168,24 @@ static struct {
     void (*DestroySurfaceKHR)(uintptr_t, uintptr_t, void *);
 } g_vk={idle_fn, destroy_fn, destroy_fn};
 static void reset_sync(void) { ++resets; }
+static int g_fifo_fault;
 /* The swapchain test isolates idle-failure behavior; semaphore cleanup is tested separately. */
 static void destroy_present_semaphores(void) {}
 static void blendp_forget_image(uintptr_t img) { (void)img; ++forgotten; }
 static void device_lost(const char *where) { (void)where; ++lost; g_dev_state=-2; }
 /* PRODUCTION_FUNCTIONS */
 static void setup(void) {
-    g_dev_state=1; g_base_black=1; g_swap_md_identity=1;
+    g_dev_state=1; g_base_black=1; g_swap_md_identity=1; g_fifo_fault=1;
     g_swapchain=2; g_surface=3; g_nimg=1;
     g_images=calloc(1,sizeof(*g_images)); assert(g_images); *g_images=4;
 }
 int main(void) {
-    setup(); answer=VK_SUCCESS; destroy_swapchain();
+    setup(); g_swap_released=1; answer=VK_SUCCESS; destroy_swapchain();
+    assert(!g_fifo_fault && !g_swap_released);
     assert(resets==1 && destroyed==2 && forgotten==1);
     assert(!g_swapchain && !g_surface && !g_images && !g_nimg && !g_swap_md_identity);
     setup(); answer=VK_ERROR_OUT_OF_HOST_MEMORY; destroy_swapchain();
+    assert(g_fifo_fault);
     assert(g_dev_state==-3 && errors==1);
     assert(resets==1 && destroyed==2 && forgotten==1);
     assert(g_swapchain && g_surface && g_images && g_nimg);

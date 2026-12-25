@@ -32,6 +32,42 @@ import java.util.zip.ZipFile
 class PortsTest {
     @get:Rule val tmp = TemporaryFolder()
 
+    private fun failThenCancel(sha256: String, whenFailed: () -> Unit, done: () -> Boolean) {
+        val app = RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
+        val apk = PortCatalog.Apk("a/b", null, "http://127.0.0.1:1/kept.apk", "kept.apk", 4_000_000L, sha256, "1", "", null, emptySet())
+        val port = PortCatalog.Port("kept-port", "Kept", "Kept", emptyList(), "pc", "port", "", null, emptyList(), listOf(apk), emptyList(),
+            emptyList(), 24, false, emptySet(), emptyList(), 0L, "", "")
+        val key = DownloadEntry(Store.STEAM, PortsState.jobId(port.id, PortsState.JobKind.APK), "").key
+        fun until(what: String, check: () -> Boolean) {
+            val end = System.nanoTime() + 20_000_000_000L
+            while (!check()) { assertTrue("$what: ${DownloadQueue.entry(key)}", System.nanoTime() < end); Thread.sleep(20) }
+        }
+        PortsState.installApk(app, port, apk)
+        until("fails") { DownloadQueue.entry(key)?.state == DownloadState.FAILED }
+        whenFailed()
+        DownloadQueue.cancel(app, key)
+        until("cancelled") { DownloadQueue.entry(key)?.state.let { it == null || it == DownloadState.CANCELLED } && done() }
+    }
+
+    private val keptDir get() = File(RuntimeEnvironment.getApplication().cacheDir, "port-downloads/%08x".format("kept-port".hashCode()))
+
+    @Test fun cancellingAFailedDownloadDeletesWhatItKept() {
+        val sha256 = "a".repeat(64)
+        val part = File(keptDir, "$sha256-part").apply { parentFile?.mkdirs(); writeText("saved") }
+        failThenCancel(sha256, { assertTrue("a failed download is kept for the next try", part.isFile) }) { !keptDir.exists() }
+    }
+
+    @Test fun aChecksumThatIsAPathDeletesNothing() {
+        val app = RuntimeEnvironment.getApplication()
+        keptDir.mkdirs()
+        val saves = File(app.cacheDir, "other").apply { mkdirs() }
+        val save = File(saves, "save.dat").apply { writeText("save") }
+        failThenCancel("../../other/keep", { assertTrue("the sweep leaves other folders alone", save.isFile) }) { true }
+        Thread.sleep(500)
+        assertEquals("save", save.readText())
+    }
+
     private val recompa = """
     {"schema_version":1,"ports":[
       {"id":"sonic-cd","name":"Sonic CD RSDKv3","game":"Sonic CD","original_platform":"pc","type":"decomp",
@@ -524,9 +560,33 @@ class PortsTest {
 
     @Test fun steamIdsComeFromStoreLinksAndAppNumbers() {
         assertEquals(setOf("10150"), PortCatalog.steamIdsIn("You need PC Prototype (Steam, app 10150, build 19788432)."))
+        assertEquals(setOf("480490"), PortCatalog.steamIdsIn("Your own PC copy of the base game (Steam App ID 480490), Danielle build."))
         assertEquals(setOf("382900"), PortCatalog.steamIdsIn("FINAL FANTASY VI (PC, Steam 2015, app 382900)"))
         assertEquals(setOf("517790"), PortCatalog.steamIdsIn("see https://store.steampowered.com/app/517790/Caesar_3/"))
         assertTrue(PortCatalog.steamIdsIn("Copy the app folder 1234 times").isEmpty())
+    }
+
+    @Test fun recompSteamMatchesUseTheCatalogAppIdInsteadOfSameTitle() {
+        val feed = JSONObject("""
+            {"ports":[{"id":"pc-decomp-pr-2k17","name":"Prey","game":"Prey","original_platform":"pc","type":"recomp",
+              "steam":{"appid":480490,"installdir":"Prey"},
+              "forks":[{"repo":"phys-winner/pc_decomp_pr_2k17","release":{"tag":"v0.2-dev","asset":{"url":"https://example.invalid/prey.apk"}}}]}]}
+        """.trimIndent())
+        val prey = PortCatalog.fromRecompa(feed, listOf("arm64-v8a")).single()
+        val wrongInstalled = PortMatch.Copy(Store.STEAM, "3970", "Prey", tmp.newFolder(), null)
+        val rightOwned = PortMatch.Copy(Store.STEAM, "480490", "Prey", null, null)
+        assertEquals(setOf("480490"), prey.steamAppIds)
+        assertTrue(PortMatch.find(prey, listOf(wrongInstalled)).isEmpty())
+        val match = PortMatch.find(prey, listOf(wrongInstalled, rightOwned)).single()
+        assertEquals(rightOwned, match.copy)
+        assertEquals(PortMatch.How.EXACT, match.how)
+    }
+
+    @Test fun invalidStructuredSteamIdStillLetsInstructionsSupplyAnId() {
+        val feed = JSONObject(recompa)
+        feed.getJSONArray("ports").getJSONObject(0).put("steam", JSONObject().put("appid", "0"))
+        val sonic = PortCatalog.fromRecompa(feed, listOf("arm64-v8a")).first()
+        assertEquals(setOf("200940"), sonic.steamAppIds)
     }
 
     @Test fun titlesFollowDecompBuddysRules() {

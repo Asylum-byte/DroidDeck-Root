@@ -41,6 +41,60 @@ int main(int argc, char **argv) {
 }
 """
 
+RESTORED_WAIT = r"""
+#define _GNU_SOURCE
+#include <pthread.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#define SHIFT 100000000
+
+static atomic_int translating, waiting, started;
+static int may_end[2];
+
+__attribute__((visibility("default"))) int dd_pid_translating(void) {
+  int now = translating;
+  if (waiting) started = 1;
+  return now;
+}
+__attribute__((visibility("default"))) int dd_pid_virtual(int real) { return real > 0 && real < SHIFT ? real + SHIFT : real; }
+__attribute__((visibility("default"))) int dd_pid_real(int virt) { return virt > SHIFT ? virt - SHIFT : virt; }
+
+static void *restored(void *arg) {
+  while (!started) usleep(1000);
+  translating = 1;
+  return write(may_end[1], "", 1) == 1 ? arg : NULL;
+}
+
+int main(int argc, char **argv) {
+  if (pipe(may_end) != 0) return 1;
+  pid_t child = fork();
+  if (child == 0) {
+    char end;
+    _exit(read(may_end[0], &end, 1) == 1 ? 5 : 6);
+  }
+  pthread_t thread;
+  pthread_create(&thread, NULL, restored, NULL);
+  int status = -1;
+  siginfo_t info;
+  memset(&info, 0, sizeof(info));
+  pid_t got;
+  waiting = 1;
+  if (argc > 1 && !strcmp(argv[1], "waitid")) {
+    got = waitid(P_ALL, 0, &info, WEXITED) == 0 ? info.si_pid : -1;
+    status = info.si_status;
+  } else {
+    got = wait(&status);
+    status = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+  }
+  printf("same\t%d\nexit\t%d\n", got == dd_pid_virtual(child), status);
+  return 0;
+}
+"""
+
 PARENT = r"""
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -54,12 +108,23 @@ PARENT = r"""
 #include <stdlib.h>
 #include <string.h>
 #include <sys/prctl.h>
+#include <sys/resource.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
 extern char **environ;
+
+// longwait: the program runs eight seconds before another thread ends it, as a game under a shell runs
+static pid_t long_child;
+
+static void *long_ender(void *unused) {
+  (void)unused;
+  usleep(8000000);
+  kill(long_child, SIGTERM);
+  return NULL;
+}
 
 static int gate[2] = {-1, -1};
 
@@ -432,8 +497,10 @@ static int reported(pid_t child) {
 // nohangtwo: a handed-off child A whose program has exited while its forked child is held (the hook's
 // test switch), and a child B that is ready: a WNOHANG wait reports B. kind 0: B ordinary, any child;
 // 1: B handed off too (its program exited, its forked child free to go); 2: a wait for our group
-// (waitpid(0)), with B ordinary and an exited child D in a group of its own, which it must not take.
+// (waitpid(0)), with B ordinary and an exited child D in a group of its own, which it must not take;
+// 3: both handed off, but release A's earlier slot before looking for B.
 static int nohang_two(const char *arg, int kind) {
+  int handed = kind == 1 || kind == 3;
   int hold[2];
   if (pipe(hold) != 0) return 1;
   char fd[16];
@@ -466,7 +533,7 @@ static int nohang_two(const char *arg, int kind) {
   }
   pid_t b = fork();
   if (b == 0) {
-    if (kind == 1) {
+    if (handed) {
       execl("/bin/target", "target", "5", (char *)NULL);
       _exit(127);
     }
@@ -475,9 +542,9 @@ static int nohang_two(const char *arg, int kind) {
   if (b < 0) return 1;
   int ready = 0;
   for (int i = 0; i < 1000 && !ready; i++) {
-    int st = kind == 1 ? entry_state_of(b, NULL) : 0;
+    int st = handed ? entry_state_of(b, NULL) : 0;
     // a handed-off B: its exit in the table and its forked child exited, so nothing holds it back
-    ready = zombie(b) && (kind != 1 || st == 2 || (st == 1 && reported(b))) && (!d || zombie(d));
+    ready = zombie(b) && (!handed || st == 2 || (st == 1 && reported(b))) && (!d || zombie(d));
     if (!ready) usleep(10000);
   }
   printf("bwaitable\t%d\n", ready);
@@ -486,6 +553,16 @@ static int nohang_two(const char *arg, int kind) {
   printf("aheld\t%d\n", access(path, F_OK) == 0 && !zombie(a));
   pid_t which = kind == 2 ? 0 : -1;
   int status = 0;
+  if (kind == 3) {
+    if (write(hold[1], "1", 1) != 1) return 1;
+    if (waitpid(a, &status, 0) != a || !WIFEXITED(status) || WEXITSTATUS(status) != 3) return 1;
+    siginfo_t info = {0};
+    if (waitid(P_ALL, 0, &info, WEXITED | WNOHANG | WNOWAIT) != 0) return 1;
+    printf("found\t%d\n", info.si_pid == b && info.si_status == 5);
+    pid_t got = waitpid(b, &status, WNOHANG);
+    printf("exit\t%d\n", got == b && WIFEXITED(status) ? WEXITSTATUS(status) : -1);
+    return 0;
+  }
   pid_t r = waitpid(which, &status, WNOHANG);
   printf("first\t%d\n", r == b);
   printf("firstexit\t%d\n", r == b && WIFEXITED(status) ? WEXITSTATUS(status) : -1);
@@ -674,6 +751,7 @@ int main(int argc, char **argv) {
   }
   if (strcmp(argv[1], "nohangtwo") == 0) return nohang_two(argv[2], 0);
   if (strcmp(argv[1], "nohangtwohanded") == 0) return nohang_two(argv[2], 1);
+  if (strcmp(argv[1], "waitpastfree") == 0) return nohang_two(argv[2], 3);
   if (strcmp(argv[1], "nohangtwogroup") == 0) return nohang_two(argv[2], 2);
   if (strcmp(argv[1], "reapbeforerecord") == 0) return reap_before_record(argv[2]);
   if (strcmp(argv[1], "waitidblocked") == 0) return waitid_blocked(argv[2]);
@@ -934,6 +1012,16 @@ int main(int argc, char **argv) {
     int err = posix_spawn(&pid, argc > 3 ? argv[3] : "/bin/target", &actions, NULL, args, environ);
     printf("spawned\t%d\n", err);
     if (err) return 0;
+  } else if (strcmp(argv[1], "spawnchdir") == 0) {
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_addchdir_np(&actions, argv[2]);
+    posix_spawn_file_actions_addopen(&actions, 1, argv[3], O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    char *args[] = {"target", argc > 4 ? argv[4] : "cwd", NULL};
+    int err = posix_spawn(&pid, "/bin/target", &actions, NULL, args, environ);
+    posix_spawn_file_actions_destroy(&actions);
+    printf("spawned\t%d\n", err);
+    if (err) return 0;
   } else if ((pid = fork()) == 0) {
     if (strcmp(argv[1], "closefds") == 0) {
       // as Python's subprocess does before exec; an ordinary fd shows that it closed them
@@ -1148,6 +1236,20 @@ int main(int argc, char **argv) {
     usleep(300000);
     printf("kill\t%d\n", kill(pid, SIGTERM));
   }
+  if (strcmp(argv[1], "longwait") == 0) {
+    pthread_t ender;
+    long_child = pid;
+    pthread_create(&ender, NULL, long_ender, NULL);
+    struct rusage before, after;
+    getrusage(RUSAGE_THREAD, &before);
+    pid_t r = waitpid(pid, &status, 0);
+    getrusage(RUSAGE_THREAD, &after);
+    pthread_join(ender, NULL);
+    printf("same\t%d\n", r == pid);
+    if (WIFSIGNALED(status)) printf("signal\t%d\n", WTERMSIG(status));
+    printf("switches\t%ld\n", after.ru_nvcsw - before.ru_nvcsw);
+    return 0;
+  }
   pid_t r = waitpid(group ? -pid : pid, &status, 0);
   printf("same\t%d\n", r == pid);
   if (WIFEXITED(status)) printf("exit\t%d\n", WEXITSTATUS(status));
@@ -1164,6 +1266,13 @@ TARGET = r"""
 
 int main(int argc, char **argv) {
   if (strcmp(argv[1], "sleep") == 0) for (;;) pause();
+  if (strcmp(argv[1], "cwd") == 0) {
+    char buf[4096];
+    if (!getcwd(buf, sizeof(buf) - 1)) return 2;
+    size_t len = strlen(buf);
+    buf[len++] = '\n';
+    return write(1, buf, len) == (ssize_t)len ? 0 : 3;
+  }
   return atoi(argv[1]);
 }
 """
@@ -1639,6 +1748,9 @@ class NativeHookHandoffTest(unittest.TestCase):
         (tmp / "parent.c").write_text(PARENT)
         cls.parent = tmp / "parent"
         subprocess.run([cls.cc, "-O1", "-pthread", "-o", str(cls.parent), str(tmp / "parent.c")], check=True)
+        (tmp / "restored.c").write_text(RESTORED_WAIT)
+        cls.restored = tmp / "restored"
+        subprocess.run([cls.cc, "-O1", "-pthread", "-rdynamic", "-o", str(cls.restored), str(tmp / "restored.c")], check=True)
         cls.root = tmp / "root"
         (cls.root / "bin").mkdir(parents=True)
         (tmp / "target.c").write_text(TARGET)
@@ -1678,7 +1790,7 @@ class NativeHookHandoffTest(unittest.TestCase):
             raise RuntimeError("workers that may still run: %s" % failed)
 
     def run_parent(self, *argv, handoff="target", hook=True, reports=True, pressure=None, as_shell=False, terminal=False,
-                   delay=0, extra_env=None, parent_name=None):
+                   delay=0, extra_env=None, parent_name=None, program=None):
         name = "dd-handoff-test-%d-%s-%s-%d" % (os.getpid(), self.id().rsplit(".", 1)[-1], handoff, hook)
         self.runs = getattr(self, "runs", 0) + 1  # subtests run the fixture again under the same test id
         if self.runs > 1:
@@ -1696,7 +1808,7 @@ class NativeHookHandoffTest(unittest.TestCase):
             # a dynamic program a child execs runs through binfmt_misc, whose qemu-user takes its sysroot from here
             hook_env["QEMU_LD_PREFIX"] = self.prefix[self.prefix.index("-L") + 1]
         env = {k: v for k, v in os.environ.items() if k not in hook_env}
-        prefix, parent = list(self.prefix or []), str(self.parent)
+        prefix, parent = list(self.prefix or []), str(program or self.parent)
         if as_shell or parent_name:
             # the hook tells a shell's or a launcher's child by its parent's name (qemu-user takes the program's)
             shell = Path(self.tmp.name) / ("shell-%s" % self.id().rsplit(".", 1)[-1]) / (parent_name or "bash")
@@ -1841,6 +1953,23 @@ class NativeHookHandoffTest(unittest.TestCase):
         self.assertEqual([], requests)
         self.assertEqual(str(errno.ENOENT), result.get("spawned"), out.stdout)
 
+    def test_posix_spawn_addchdir_and_addopen_translate_guest_paths(self):
+        work = self.root / "root/spawn-work"
+        work.mkdir(parents=True, exist_ok=True)
+        if self.child_status == "3":
+            result, requests, out = self.run_parent("spawnchdir", "/root/spawn-work", "/root/spawn-work/direct.txt", handoff="other")
+            self.assertEqual("0", result.get("spawned"), out.stdout + out.stderr)
+            self.assertEqual("0", result.get("exit"), out.stdout + out.stderr)
+            self.assertEqual([], requests)
+            self.assertEqual(str(work), (work / "direct.txt").read_text().strip())
+
+        result, requests, out = self.run_parent("spawnchdir", "/root/spawn-work", "handoff.txt", "0", handoff="target")
+        self.assertEqual("0", result.get("spawned"), out.stdout + out.stderr)
+        self.assertEqual("0", result.get("exit"), out.stdout + out.stderr)
+        self.assertEqual(1, len(requests), out.stderr)
+        self.assertEqual(str(work), requests[0].get("cwd"))
+        self.assertTrue((work / "handoff.txt").is_file())
+
     def test_a_wait_for_a_group_takes_only_that_groups_children(self):
         result, requests, out = self.run_parent("group", "4")
         self.assertEqual(1, len(requests), out.stderr)
@@ -1854,6 +1983,14 @@ class NativeHookHandoffTest(unittest.TestCase):
         self.assertEqual("0", result.get("nohang"), out.stdout)
         self.assertEqual("0", result.get("kill"), out.stdout)
         self.assertEqual(str(int(signal.SIGTERM)), result.get("signal"), out.stdout)
+
+    def test_a_long_wait_for_a_handed_off_program_wakes_rarely(self):
+        # 20 ms pauses for eight seconds would be 400 wakeups; past the first second they are 100 ms
+        result, requests, out = self.run_parent("longwait", "sleep")
+        self.assertEqual(1, len(requests), out.stderr)
+        self.assertEqual("1", result.get("same"), out.stdout)
+        self.assertEqual(str(int(signal.SIGTERM)), result.get("signal"), out.stdout)
+        self.assertLess(int(result.get("switches", "100000")), 280, out.stdout)
 
     def test_waitid_for_exits_and_stops_reports_the_program(self):
         result, requests, out = self.run_parent("waitid", "7")
@@ -1880,6 +2017,12 @@ class NativeHookHandoffTest(unittest.TestCase):
         self.assertEqual(str(CLD_EXITED), result.get("code"), out.stdout)
         self.assertEqual(self.child_status, result.get("exit"), out.stdout)
         self.assertEqual(str(os.getuid()), result.get("uid"), out.stdout)
+
+    def test_a_wait_that_a_restore_interrupts_reports_the_childs_old_pid(self):
+        for call in ("wait", "waitid"):
+            with self.subTest(call=call):
+                result, _, out = self.run_parent(call, program=self.restored)
+                self.assertEqual({"same": "1", "exit": "5"}, result, out.stderr)
 
     def test_near_the_limit_a_shells_child_is_handed_off(self):
         result, requests, out = self.run_parent("wait", "7", handoff="other", pressure=0, as_shell=True)
@@ -2290,6 +2433,17 @@ class NativeHookHandoffTest(unittest.TestCase):
         self.addCleanup(forker.kill)
         self.assertEqual(str(forker.pid), self.ppid_in_worker(forker.pid))
 
+    def test_a_restored_parent_from_a_longer_boot_keeps_its_new_child(self):
+        # The saved identity exceeds this boot's child_start. Only the live times are ordered.
+        source = PIDFDPPID + """
+long dd_pid_start(int pid, long live) {
+  return pid == getpid() ? live : (1L << 62) + 1;
+}
+"""
+        parent, result, out = self.run_worker_program("restoredparent", source, cflags=("-rdynamic",))
+        self.assertEqual(str(parent), result.get("parent"), out.stdout + out.stderr)
+        self.assertEqual("1", result.get("pidfd"), out.stdout + out.stderr)
+
     def test_a_handed_off_program_whose_forking_process_is_gone_has_init_as_parent(self):
         self.assertEqual("1", self.ppid_in_worker(4194303))
 
@@ -2360,6 +2514,13 @@ class NativeHookHandoffTest(unittest.TestCase):
         self.assertEqual("1", result.get("second"), out.stdout)
         self.assertEqual("3", result.get("exit"), out.stdout)
         self.assertEqual("-1", result.get("again"), out.stdout)
+
+    def test_waitid_and_waitpid_find_a_handoff_past_a_released_slot(self):
+        result, requests, out = self.run_parent("waitpastfree", "3")
+        self.assertEqual([0, 1], [r["slot"] for r in requests], out.stderr)
+        self.assertEqual("1", result.get("bwaitable"), out.stdout)
+        self.assertEqual("1", result.get("found"), out.stdout)
+        self.assertEqual("5", result.get("exit"), out.stdout)
 
     def test_wnohang_for_the_group_reports_its_ready_child_while_a_forked_child_runs(self):
         result, requests, out = self.run_parent("nohangtwogroup", "3")
@@ -2519,14 +2680,14 @@ class NativeHookHandoffTest(unittest.TestCase):
     def test_any_other_program_has_its_real_parent(self):
         self.assertEqual(str(os.getpid()), self.ppid_in_worker(None))
 
-    def run_worker_program(self, name, source, table_fd=None, parent=None):
+    def run_worker_program(self, name, source, table_fd=None, parent=None, cflags=()):
         # As a worker's program with a table of its own: slot 0 for a child that started after any
         # parent, which is a live process here. Returns the parent's pid, what the program printed
         # and the run.
         tmp = Path(self.tmp.name)
         probe = tmp / name
         (tmp / (name + ".c")).write_text(source)
-        subprocess.run([self.cc, "-O1", "-pthread", "-o", str(probe), str(tmp / (name + ".c"))], check=True)
+        subprocess.run([self.cc, "-O1", "-pthread", *cflags, "-o", str(probe), str(tmp / (name + ".c"))], check=True)
         table = os.memfd_create("ddh-test-table", 0)
         self.addCleanup(os.close, table)
         os.ftruncate(table, 64 + 1024 * 64)
