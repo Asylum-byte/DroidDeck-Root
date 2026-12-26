@@ -860,15 +860,23 @@ class NativeHookMountTest(unittest.TestCase):
             self.assertEqual((kit / "Kit").read_bytes(), (kit / "kept").read_bytes())
 
     def test_a_hard_link_to_a_link_on_a_card_is_refused_on_another_filesystem(self):
+        if not os.access("/dev/shm", os.W_OK | os.X_OK):
+            self.skipTest("needs a second filesystem")
         with self.card() as (card, given), tempfile.TemporaryDirectory(dir="/dev/shm") as other:
             if os.stat(card).st_dev == os.stat(other).st_dev:
                 self.skipTest("needs a second filesystem")
             given["binds"] += f"|{other}:/mnt/other"
             given["mounts"].append((other, "tmpfs", "tmpfs"))
+            self.run_probe(*self.KIT_LINKS, **given)
+            link = card / "game/Kit.framework/Kit"
+            marker = link.read_bytes()
             self.try_all({f"try:link-nofollow|{self.KIT}/Kit|/mnt/other/kept": (errno.EXDEV, ""),
-                          f"try:link-follow|{self.KIT}/Kit|/mnt/other/followed": (0, "")}, *self.KIT_LINKS, **given)
+                          f"try:link-follow|{self.KIT}/Kit|/mnt/other/followed": (0, "")}, **given)
             self.assertEqual(["followed"], os.listdir(other))
             self.assertEqual("code", (Path(other) / "followed").read_text())
+            self.assertEqual(marker, link.read_bytes())
+            shown = self.run_probe(f"show:{self.KIT}/Kit", **given)
+            self.assertEqual("Versions/Current/Kit", shown[f"show:{self.KIT}/Kit"][1])
 
     def test_openat2_with_a_short_structure_is_refused_as_one(self):
         with self.card() as (_, given):
