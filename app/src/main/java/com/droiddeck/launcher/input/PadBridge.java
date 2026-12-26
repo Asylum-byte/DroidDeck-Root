@@ -219,19 +219,9 @@ public final class PadBridge {
     }
 
     private static volatile int firstSlot;
-    private static volatile boolean ignoreTriton;
 
     public static void setFirstSlot(int slot) {
         firstSlot = slot;
-    }
-
-    public static void setIgnoreTriton(boolean ignore) {
-        ignoreTriton = ignore;
-    }
-
-    public static boolean isTritonController(InputDevice device) {
-        if (device == null) return false;
-        return SteamControllerUsb.isSupportedUsbIds(device.getVendorId(), device.getProductId());
     }
 
     private int firstPlayerSlot() {
@@ -351,7 +341,6 @@ public final class PadBridge {
     public static boolean isFromController(InputDevice device) {
         if (device == null) return false;
         if (isVirtualInput(device)) return false;
-        if (ignoreTriton && isTritonController(device)) return false;
         if (device.supportsSource(InputDevice.SOURCE_GAMEPAD)) return true;
         // Touch/stylus digitizers (e.g. Xiaomi tablet stylus nodes) can also advertise SOURCE_JOYSTICK.
         if (isDigitizer(device)) return false;
@@ -377,7 +366,7 @@ public final class PadBridge {
     }
 
     static boolean isControllerKeyEvent(KeyEvent event, InputDevice device) {
-        if (device == null || isVirtualInput(device) || (ignoreTriton && isTritonController(device))) return false;
+        if (device == null || isVirtualInput(device)) return false;
         if (KeyEvent.isGamepadButton(event.getKeyCode())) {
             return device.supportsSource(InputDevice.SOURCE_GAMEPAD)
                     || (device.supportsSource(InputDevice.SOURCE_JOYSTICK) && !isDigitizer(device));
@@ -424,7 +413,6 @@ public final class PadBridge {
 
     static boolean isControllerMotionEvent(MotionEvent event, InputDevice device) {
         return event.isFromSource(InputDevice.SOURCE_JOYSTICK) && device != null && !isVirtualInput(device)
-                && !(ignoreTriton && isTritonController(device))
                 && (device.supportsSource(InputDevice.SOURCE_GAMEPAD)
                 || (device.supportsSource(InputDevice.SOURCE_JOYSTICK) && !isDigitizer(device)));
     }

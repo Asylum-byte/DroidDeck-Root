@@ -355,6 +355,9 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private val tritonPadListener: () -> Unit = {
         steamControllerUsb?.onRouteChanged()
     }
+    private val suspendedListener: () -> Unit = {
+        steamControllerUsb?.onSuspendChanged()
+    }
     private var steamController: SteamControllerBle? = null
     private var steamControllerUsb: SteamControllerUsb? = null
     private var onScreenControls: OnScreenControls? = null
@@ -1312,6 +1315,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         padMotion = com.droiddeck.launcher.input.PadMotion(this, ::displayRotation)
         SessionState.deckPadListener = deckPadListener
         SessionState.tritonPadListener = tritonPadListener
+        SessionState.suspendedListener = suspendedListener
         openDeckRing("activity created")
         bridge.setOnPlayerInput(::onPadInput)
         onScreenControls = OnScreenControls(this, bridge).also { controls ->
@@ -1863,7 +1867,6 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                     SessionAchievements(inFront.game, inFront.title, onClose = ::closeAchievements)
                 }
                 com.droiddeck.launcher.ui.AchievementNotificationOverlay()
-                LaunchedEffect(SessionState.suspended) { steamControllerUsb?.onSuspendChanged() }
                 LaunchedEffect(SessionState.manualPause, SessionState.suspended) {
                     if (!SessionState.manualPause && !SessionState.suspended) pauseAnimated = false
                 }
@@ -9019,6 +9022,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         padMotion?.stop()
         if (SessionState.deckPadListener === deckPadListener) SessionState.deckPadListener = null
         if (SessionState.tritonPadListener === tritonPadListener) SessionState.tritonPadListener = null
+        if (SessionState.suspendedListener === suspendedListener) SessionState.suspendedListener = null
         if (SessionState.endListener === endListener) SessionState.endListener = null
         if (SessionState.closeEndedScreen === closeEndedScreen) SessionState.closeEndedScreen = null
         WaylandCompositor.clearFirstFrameListener(firstFrameListener)

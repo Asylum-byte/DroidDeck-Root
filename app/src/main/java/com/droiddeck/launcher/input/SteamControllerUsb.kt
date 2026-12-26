@@ -25,7 +25,6 @@ import java.nio.ByteOrder
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Semaphore
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 class SteamControllerUsb(
@@ -96,7 +95,6 @@ class SteamControllerUsb(
                         maybeScan()
                     } else if (device != null) {
                         failedDevices.add(device.deviceName)
-                        restoreFallbackIfIdle()
                     }
                 }
                 UsbManager.ACTION_USB_DEVICE_ATTACHED -> {
@@ -129,7 +127,10 @@ class SteamControllerUsb(
         started = true
         synchronized(slotLock) {
             // A relaunched session starts this before the previous activity stops its own.
-            slotOwner?.let(TritonSlot::release)
+            slotOwner?.let { previous ->
+                TritonSlot.release(previous)
+                previous.postIfWorker { previous.closeSession("replaced by a new session") }
+            }
             slotOwner = this
             connected = false
             if (!TritonSlot.hasOtherActiveOwner(this)) {
@@ -153,8 +154,19 @@ class SteamControllerUsb(
         }
     }
 
+    /** Runs on every change of [SessionState.suspended]: nothing here wakes up on its own while that is set. */
     fun onSuspendChanged() {
-        if (!SessionState.suspended) activeSession?.wake()
+        if (stopped || SessionState.suspended) return
+        activeSession?.wake()
+        postIfWorker(::resumePolling)
+        onRouteChanged()
+    }
+
+    private fun resumePolling() {
+        val session = activeSession ?: return
+        if (session.activeSlot < 0) return
+        handler?.removeCallbacks(pollTask)
+        handler?.post(pollTask)
     }
 
     fun stop() {
@@ -212,11 +224,8 @@ class SteamControllerUsb(
             .getOrDefault(false)
     }
 
-    private fun restoreFallbackIfIdle() {
-        if (activeSession == null && !SteamControllerBle.connected && !hasAttachedCandidate()) {
-            PadBridge.setIgnoreTriton(false)
-        }
-    }
+    private fun reservesDevice(device: UsbDevice): Boolean =
+        running && !stopped && routeActive() && isSupportedDevice(device) && device.deviceName !in failedDevices
 
     private fun maybeScan() {
         if (stopped || slotOwner !== this || !running) return
@@ -269,11 +278,7 @@ class SteamControllerUsb(
             closeSession("native Steam Controller route inactive")
             return
         }
-        if (SessionState.suspended) {
-            handler?.let { scheduleScan(it, RETRY_MS) }
-            return
-        }
-        if (activeSession != null) return
+        if (SessionState.suspended || activeSession != null) return
         val manager = usb ?: return
         val device = manager.deviceList.values.firstOrNull { isSupportedDevice(it) && it.deviceName !in failedDevices }
             ?: return
@@ -284,7 +289,6 @@ class SteamControllerUsb(
         val transport = transportFactory(manager, device)
         if (transport == null) {
             failedDevices.add(device.deviceName)
-            restoreFallbackIfIdle()
             Log.w(TAG, String.format(Locale.ROOT, "could not open USB Steam Controller %04x:%04x", device.vendorId, device.productId))
             return
         }
@@ -292,19 +296,22 @@ class SteamControllerUsb(
     }
 
     internal fun openTransport(transport: UsbTransport) {
-        if (stopped || slotOwner !== this || !running) {
+        if (stopped || slotOwner !== this || !running || ensureWorker() == null) {
             transport.close()
             return
         }
-        if (ensureWorker() == null) {
+        // Android refuses a claim while the instance this one replaces still has the interfaces. Its close scans again.
+        if (heldDevices.putIfAbsent(transport.deviceName, this) != null) {
             transport.close()
             return
         }
-        val claimed = transport.claimAll()
+        val claimed = runCatching { transport.claimAll() }
+            .onFailure { Log.w(TAG, "claiming the USB Steam Controller failed", it) }
+            .getOrDefault(emptyList())
         if (claimed.isEmpty()) {
+            heldDevices.remove(transport.deviceName, this)
             transport.close()
             failedDevices.add(transport.deviceName)
-            restoreFallbackIfIdle()
             Log.w(TAG, String.format(Locale.ROOT, "could not claim HID interfaces on USB Steam Controller %04x:%04x",
                 transport.vendorId, transport.productId))
             return
@@ -327,7 +334,11 @@ class SteamControllerUsb(
         val session = activeSession ?: return
         activeSession = null
         handler?.removeCallbacks(pollTask)
-        session.stop()
+        try {
+            session.stop()
+        } finally {
+            heldDevices.remove(session.transport.deviceName, this)
+        }
         lastFeatureCmd = 0
         featureRead = 0L
         synchronized(inputLock) {
@@ -344,6 +355,7 @@ class SteamControllerUsb(
         }
         Log.i(TAG, "closed USB Steam Controller: $why")
         listener?.invoke()
+        slotOwner?.takeIf { it !== this }?.onRouteChanged()
     }
 
     private fun askPermission(manager: UsbManager, device: UsbDevice) {
@@ -367,9 +379,12 @@ class SteamControllerUsb(
         if (activeSession !== session || !routeActive()) return
         var acquired = false
         withSlot {
+            val takesOver = !TritonSlot.isOwnedBy(this)
             if (TritonSlot.acquire(this, TritonSlot.Transport.USB)) {
                 acquired = true
                 connected = true
+                // What the Bluetooth controller last reported is not this controller's state.
+                if (takesOver) FakeInputWriter.writeTritonState(SLOT, lastReportId, ByteArray(STATE_BYTES))
                 FakeInputWriter.setTritonConnected(SLOT, true)
             }
         }
@@ -466,7 +481,6 @@ class SteamControllerUsb(
         if (stopped || slotOwner !== this || !running || slotId < 0) return
         if (SessionState.suspended) {
             session.lastLizardRefreshMs = 0L
-            handler?.postDelayed(pollTask, RETRY_MS)
             return
         }
         if (TritonSlot.isOwnedBy(this)) {
@@ -507,7 +521,7 @@ class SteamControllerUsb(
                 wroteFeature = true
                 lastFeatureCmd = packet[1].toInt() and 0xFF
                 sendFeatureWithRetries(session.transport, slotId, packet)
-            } else {
+            } else if (isHapticReport(report)) {
                 session.transport.writeOutput(slotId, report, OUTPUT_TIMEOUT_MS)
             }
         }
@@ -549,8 +563,8 @@ class SteamControllerUsb(
             while (active && !stopped) {
                 if (SessionState.suspended) {
                     wakeups.drainPermits()
-                    while (active && SessionState.suspended) wakeups.tryAcquire(RETRY_MS, TimeUnit.MILLISECONDS)
-                    postIfWorker { recheckDongleSlot(this) }
+                    if (active && SessionState.suspended) wakeups.acquireUninterruptibly()
+                    if (active && !SessionState.suspended) postIfWorker { recheckDongleSlot(this) }
                     continue
                 }
                 if (!runCatching { transport.awaitInput(report) }.getOrDefault(false)) break
@@ -713,6 +727,7 @@ class SteamControllerUsb(
     companion object {
         private val slotLock = Any()
         @Volatile private var slotOwner: SteamControllerUsb? = null
+        private val heldDevices = ConcurrentHashMap<String, SteamControllerUsb>()
 
         private const val TAG = "SteamControllerUsb"
         private const val SLOT = TritonSlot.SLOT
@@ -745,6 +760,8 @@ class SteamControllerUsb(
         internal const val REPORT_ID_WIRELESS_X = 0x46
         internal const val REPORT_ID_STATE_TIMESTAMP = 0x47
         internal const val REPORT_ID_WIRELESS = 0x79
+        private const val REPORT_ID_HAPTIC_FIRST = 0x80
+        private const val REPORT_ID_HAPTIC_LAST = 0x85
 
         private const val CMD_SET_SETTINGS_VALUES = 0x87
         private const val CMD_DONGLE_GET_WIRELESS_STATE = 0xB4
@@ -770,6 +787,10 @@ class SteamControllerUsb(
         @JvmStatic
         fun isSupportedDevice(device: UsbDevice): Boolean =
             isSupportedUsbIds(device.vendorId, device.productId)
+
+        /** While this driver has the device or may still claim it, nothing else may take one of its interfaces. */
+        @JvmStatic
+        fun reserves(device: UsbDevice): Boolean = slotOwner?.reservesDevice(device) == true
 
         @JvmStatic
         fun hasController(context: Context): Boolean {
@@ -811,6 +832,10 @@ class SteamControllerUsb(
             this[2] = 0x03
             this[3] = SETTING_LIZARD_MODE.toByte()
         }
+
+        // The output reports /dev/hidraw18 advertises, which are also the only ones Bluetooth has a characteristic for.
+        internal fun isHapticReport(report: ByteArray): Boolean =
+            (report[0].toInt() and 0xFF) in REPORT_ID_HAPTIC_FIRST..REPORT_ID_HAPTIC_LAST
 
         // /dev/hidraw18 advertises only the controller's feature report; the dongle's own one stays with this driver.
         internal fun buildFeaturePacket(report: ByteArray): ByteArray? {
