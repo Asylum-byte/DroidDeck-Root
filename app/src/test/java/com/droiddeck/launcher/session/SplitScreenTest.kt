@@ -14,6 +14,12 @@ class SplitScreenTest {
         assertFalse(SplitScreen.available(sdk = 35, supported = true, gameElsewhere = true))
     }
 
+    @Test fun aTouchBesideTheSessionKeepsTheFocusOnASingleDisplay() {
+        assertTrue(SplitScreen.focusWentBeside(splitScreen = true, otherDisplay = false))
+        assertFalse(SplitScreen.focusWentBeside(splitScreen = true, otherDisplay = true))
+        assertFalse(SplitScreen.focusWentBeside(splitScreen = false, otherDisplay = false))
+    }
+
     @Test fun pictureInPictureIsNotSplitScreen() {
         assertTrue(SplitScreen.active(multiWindow = true, pictureInPicture = false))
         assertFalse(SplitScreen.active(multiWindow = true, pictureInPicture = true))

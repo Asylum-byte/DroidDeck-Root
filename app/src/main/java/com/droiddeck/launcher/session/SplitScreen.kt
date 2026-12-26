@@ -15,6 +15,8 @@ object SplitScreen {
     // Android reports picture in picture as multi-window too.
     fun active(multiWindow: Boolean, pictureInPicture: Boolean): Boolean = multiWindow && !pictureInPicture
 
+    fun focusWentBeside(splitScreen: Boolean, otherDisplay: Boolean): Boolean = splitScreen && !otherDisplay
+
     private fun supportedBySystem(): Boolean =
         listOf("config_supportsMultiWindow", "config_supportsSplitScreenMultiWindow").all(::systemFlag)
 

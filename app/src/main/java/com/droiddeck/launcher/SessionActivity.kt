@@ -8109,10 +8109,13 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         val now = SystemClock.uptimeMillis()
         val keepTop = com.droiddeck.launcher.session.KeepTopActivity
         // In split screen the focus can go to the app beside the session, and an app just opened from the menu was
-        // chosen; only a memory stall answers those.
+        // chosen; only a memory stall answers those, and in split screen only with another display to lose it to:
+        // without one the focus went to a touch beside the session, which taking it back would cancel.
         val chosen = isInMultiWindowMode || now - menuAppLaunchedAt < FOCUS_RECLAIM_WINDOW_MS
         val startWindow = !chosen && now - keepTopShownAt < KEEP_TOP_START_MS && now - otherDisplayTouchedAt >= FOCUS_RECLAIM_WINDOW_MS
-        val pressed = com.droiddeck.launcher.core.MemoryStall.now() || (!chosen && bottomPageCovers())
+        val beside = com.droiddeck.launcher.session.SplitScreen.focusWentBeside(isInMultiWindowMode,
+            com.droiddeck.launcher.input.DualScreen.sessionDisplay(this, displayManager, shownOnDisplayId) != null)
+        val pressed = (!beside && com.droiddeck.launcher.core.MemoryStall.now()) || (!chosen && bottomPageCovers())
         // Android takes the focus for the guard before its onCreate runs here; only a guard that exists counts.
         if (!pressed && startWindow && keepTop.up && !keepTop.created) {
             uiHandler.postDelayed(topBackRetry, 50L)
