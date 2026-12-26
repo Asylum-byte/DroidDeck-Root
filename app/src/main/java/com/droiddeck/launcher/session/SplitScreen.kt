@@ -7,10 +7,10 @@ object SplitScreen {
     // Older versions only honour FLAG_ACTIVITY_LAUNCH_ADJACENT once the task is already in split screen.
     private const val OPENS_FROM_FULLSCREEN = 32
 
-    fun available(sdk: Int, supported: Boolean, gameOnMonitor: Boolean): Boolean =
-        sdk >= OPENS_FROM_FULLSCREEN && supported && !gameOnMonitor
+    fun available(sdk: Int, supported: Boolean, gameElsewhere: Boolean): Boolean =
+        sdk >= OPENS_FROM_FULLSCREEN && supported && !gameElsewhere
 
-    fun available(gameOnMonitor: Boolean): Boolean = available(Build.VERSION.SDK_INT, supportedBySystem(), gameOnMonitor)
+    fun available(gameElsewhere: Boolean): Boolean = available(Build.VERSION.SDK_INT, supportedBySystem(), gameElsewhere)
 
     // Android reports picture in picture as multi-window too.
     fun active(multiWindow: Boolean, pictureInPicture: Boolean): Boolean = multiWindow && !pictureInPicture

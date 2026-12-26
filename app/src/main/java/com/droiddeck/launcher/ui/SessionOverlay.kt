@@ -101,6 +101,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -431,7 +432,7 @@ class DrawerActions(
     val onLaunchAndroidApp: (HomeApp.LaunchableApp, Int?) -> Unit,
     val besideApps: List<HomeApp.LaunchableApp> = emptyList(),
     val onOpenBeside: (HomeApp.LaunchableApp) -> Unit = {},
-    val onSessionPageShown: () -> Unit = {},
+    val onSessionPageShown: (Boolean) -> Unit = {},
     val onBackground: () -> Unit,
     val pipSupported: Boolean = false,
     val pipAutoEnter: Boolean = false,
@@ -578,6 +579,11 @@ internal fun SessionDrawer(open: Boolean, requestedPage: SessionDrawerPage, cont
     }
     LaunchedEffect(a.selectedGameProfileId) {
         if (host.open == "fex" || host.open == "locale") host.open = null
+    }
+    val sessionPageShown = open && page == SessionDrawerPage.SESSION
+    DisposableEffect(sessionPageShown) {
+        if (sessionPageShown) a.onSessionPageShown(true)
+        onDispose { if (sessionPageShown) a.onSessionPageShown(false) }
     }
     LaunchedEffect(open, page, a.componentDownloadRevision) {
         if (open && page == SessionDrawerPage.GAMES) {
@@ -1301,7 +1307,6 @@ private fun DrawerSessionPage(host: MenuHost, a: DrawerActions, track: (String) 
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
         } else for (app in a.androidApps) DrawerAppItem(app, track("app:${app.packageName}/${app.className}")) { onLaunch(app) }
     }
-    LaunchedEffect(Unit) { a.onSessionPageShown() }
     if (a.besideApps.isNotEmpty()) SettingsGroup(stringResource(R.string.split_open_beside), key = "session-beside",
         detail = a.besideApps.take(3).joinToString(", ") { it.label }) {
         for (app in a.besideApps) DrawerAppItem(app, track("beside:${app.packageName}/${app.className}")) {
