@@ -790,7 +790,13 @@ static const char *rewrite_path(const char *path, char *buffer, size_t bufsize) 
 // followed in the guest's view first. The rootfs's own links were made relative already.
 static const char *rewrite_real_path_follow(const char *path, char *buffer, size_t bufsize) {
     if (!path) return NULL;
-    if (path[0] != '/') return rewrite_real_path(path, buffer, bufsize);
+    if (path[0] != '/') {
+        const char *real = rewrite_real_path(path, buffer, bufsize);
+        char on_card[PATH_MAX];
+        if (!card_link_size(real, on_card, sizeof(on_card))) return real;
+        ddnatv_copy_cstr(on_card, sizeof(on_card), real);
+        return rewrite_real_path_follow(on_card, buffer, bufsize);
+    }
     init_ddnatv_hook();
     if (path[1] == 'p' && strncmp(path, "/proc/", 6) == 0 && (path[6] == '.' || (path[6] >= '1' && path[6] <= '9'))) {
         const char *other = proc_root_host(path, buffer, bufsize, 0, 1);

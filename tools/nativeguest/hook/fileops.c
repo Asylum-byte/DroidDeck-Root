@@ -468,6 +468,11 @@ ssize_t readlink(const char *pathname, char *buf, size_t bufsiz) {
         const char *retry = usrmerge_retry_path(target, alt, sizeof(alt));
         if (retry) ret = orig_readlink(retry, out, outsiz);
     }
+    if (ret < 0 && errno == EINVAL) {
+        size_t len = card_link_size(target, out, outsiz);
+        if (len) return copy_readlink_result(buf, bufsiz, out, (ssize_t)len);
+        errno = EINVAL;
+    }
     return copy_readlink_result(buf, bufsiz, out, postprocess_readlink(pathname, out, ret, outsiz));
 }
 
@@ -499,6 +504,11 @@ ssize_t readlinkat(int dirfd, const char *pathname, char *buf, size_t bufsiz) {
         char alt[PATH_MAX];
         const char *retry = usrmerge_retry_path(target, alt, sizeof(alt));
         if (retry) ret = orig_readlinkat(dirfd, retry, out, outsiz);
+    }
+    if (ret < 0 && errno == EINVAL) {
+        size_t len = card_link_size(target, out, outsiz);
+        if (len) return copy_readlink_result(buf, bufsiz, out, (ssize_t)len);
+        errno = EINVAL;
     }
     return copy_readlink_result(buf, bufsiz, out, postprocess_named_readlink(pathname, pathname == given ? pathname : NULL, out, ret, outsiz));
 }
@@ -632,6 +642,8 @@ int symlink(const char *target, const char *linkpath) {
     char pbuf[PATH_MAX], tbuf[PATH_MAX];
     const char *newlink = rewrite_path(linkpath, pbuf, sizeof(pbuf));
     const char *newtarget = (target && target[0] == '/') ? rewrite_path(target, tbuf, sizeof(tbuf)) : target;
+    int on_card = symlink_on_card(target, AT_FDCWD, newlink);
+    if (on_card) return on_card > 0 ? 0 : -1;
     int ret = orig_symlink ? orig_symlink(newtarget, newlink) : -1;
     if (ret != 0 && orig_symlink && refused_in_repaired_dir(AT_FDCWD, newlink)) ret = orig_symlink(newtarget, newlink);
     return ret;
@@ -645,6 +657,8 @@ int symlinkat(const char *target, int newdirfd, const char *linkpath) {
     char pbuf[PATH_MAX], tbuf[PATH_MAX];
     const char *newlink = (linkpath && linkpath[0] == '/') ? rewrite_path(linkpath, pbuf, sizeof(pbuf)) : linkpath;
     const char *newtarget = (target && target[0] == '/') ? rewrite_path(target, tbuf, sizeof(tbuf)) : target;
+    int on_card = symlink_on_card(target, newdirfd, newlink);
+    if (on_card) return on_card > 0 ? 0 : -1;
     int ret = orig_symlinkat ? orig_symlinkat(newtarget, newdirfd, newlink) : -1;
     if (ret != 0 && orig_symlinkat && refused_in_repaired_dir(newdirfd, newlink)) ret = orig_symlinkat(newtarget, newdirfd, newlink);
     return ret;
@@ -834,6 +848,8 @@ char *realpath(const char *path, char *resolved_path) {
     }
     char pbuf[PATH_MAX];
     const char *target = rewrite_path(path, pbuf, sizeof(pbuf));
+    char on_card[PATH_MAX];
+    if (card_link_size(target, on_card, sizeof(on_card))) target = rewrite_path_follow(path, pbuf, sizeof(pbuf));
     char *res = orig_realpath ? orig_realpath(target, resolved_path) : NULL;
     if (res && g_ddnatv_root[0] != '\0' && !is_rootfs_real_path(path)) {
         size_t rlen = g_ddnatv_root_len;

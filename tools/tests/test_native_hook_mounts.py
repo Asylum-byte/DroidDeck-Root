@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import re
@@ -11,7 +12,9 @@ from tools.tests.test_usr2_preload import runner
 HOOK_BUILD = Path(__file__).resolve().parents[1] / "nativeguest/build.sh"
 
 PROBE = r"""
+#define _GNU_SOURCE
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,6 +43,59 @@ int main(int argc, char **argv) {
       printf("%s\t%d\t%d\t%d\t%d\n", argv[i], can_run, removed, replacement, child >= 0);
       if (child >= 0) close(child);
       if (fd >= 0) close(fd);
+      continue;
+    }
+    if (strncmp(argv[i], "in:", 3) == 0) {
+      printf("%s\t%d\n", argv[i], chdir(argv[i] + 3) == 0);
+      continue;
+    }
+    if (strncmp(argv[i], "link:", 5) == 0) {
+      char target[8192];
+      snprintf(target, sizeof(target), "%s", argv[i] + 5);
+      char *path = strchr(target, '|');
+      if (path) *path++ = 0;
+      errno = 0;
+      int made = symlink(target, path);
+      printf("%s\t%d\t%d\n", argv[i], made == 0, errno);
+      continue;
+    }
+    if (strncmp(argv[i], "show:", 5) == 0) {
+      const char *path = argv[i] + 5;
+      char target[4096] = "", part[4] = "";
+      struct statx sx = {0};
+      struct stat at;
+      int lst = lstat(path, &st) == 0;
+      ssize_t n = readlink(path, target, sizeof(target) - 1);
+      if (n >= 0) target[n] = 0;
+      ssize_t cut = readlink(path, part, sizeof(part));
+      int sxt = statx(AT_FDCWD, path, AT_SYMLINK_NOFOLLOW, STATX_BASIC_STATS, &sx) == 0;
+      int att = fstatat(AT_FDCWD, path, &at, AT_SYMLINK_NOFOLLOW) == 0;
+      errno = 0;
+      int fd = open(path, O_RDONLY | O_NOFOLLOW);
+      printf("%s\t%d%d%d\t%s\t%ld\t%ld\t%d\n", argv[i], lst && S_ISLNK(st.st_mode) && st.st_size == n,
+             sxt && S_ISLNK(sx.stx_mode) && (long long)sx.stx_size == n, att && S_ISLNK(at.st_mode) && at.st_size == n,
+             target, (long)n, (long)cut, fd < 0 && errno == ELOOP);
+      if (fd >= 0) close(fd);
+      continue;
+    }
+    if (strncmp(argv[i], "real:", 5) == 0) {
+      char *real = realpath(argv[i] + 5, NULL);
+      printf("%s\t%s\n", argv[i], real ? real : "-");
+      free(real);
+      continue;
+    }
+    if (strncmp(argv[i], "write:", 6) == 0) {
+      int fd = open(argv[i] + 6, O_WRONLY | O_CREAT, 0644);
+      printf("%s\t%d\n", argv[i], fd >= 0 && write(fd, "new", 3) == 3);
+      if (fd >= 0) close(fd);
+      continue;
+    }
+    if (strncmp(argv[i], "move:", 5) == 0 || strncmp(argv[i], "drop:", 5) == 0) {
+      char from[4096];
+      snprintf(from, sizeof(from), "%s", argv[i] + 5);
+      char *to = strchr(from, '|');
+      if (to) *to++ = 0;
+      printf("%s\t%d\n", argv[i], (to ? rename(from, to) : unlink(from)) == 0);
       continue;
     }
     if (strncmp(argv[i], "parent:", 7) == 0) {
@@ -563,6 +619,128 @@ class NativeHookMountTest(unittest.TestCase):
             result = self.run_probe(*paths, binds=binds, mounts=table)
             for path, want in paths.items():
                 self.assertEqual(result[path], want, (path, table))
+
+    @contextmanager
+    def card(self):
+        with tempfile.TemporaryDirectory(dir=self.tmp.name) as made:
+            card = Path(os.path.realpath(made))
+            mark = self.root / "var/lib/ddnatv/cardlinks"
+            versions = card / "game/Kit.framework/Versions/A"
+            versions.mkdir(parents=True)
+            mark.parent.parent.mkdir(parents=True, exist_ok=True)
+            (versions / "Kit").write_text("code")
+            (versions / "Resources").mkdir()
+            (versions / "Resources/info.txt").write_text("info")
+            try:
+                yield card, {"binds": f"{card}:/mnt/card",
+                             "mounts": [("/", "ext4", "/dev/root"), (str(card), "exfat", "/dev/sdb1")]}
+            finally:
+                mark.unlink(missing_ok=True)
+
+    KIT = "/mnt/card/game/Kit.framework"
+    KIT_LINKS = (f"link:A|{KIT}/Versions/Current", f"link:Versions/Current/Kit|{KIT}/Kit",
+                 f"link:Versions/Current/Resources|{KIT}/Resources")
+
+    def test_links_made_on_a_card_that_holds_none_work_in_the_same_and_later_programs(self):
+        with self.card() as (card, given):
+            look = (f"show:{self.KIT}/Kit", f"show:{self.KIT}/Versions/Current", f"{self.KIT}/Kit",
+                    f"{self.KIT}/Resources/info.txt", f"{self.KIT}/Versions/Current/Kit",
+                    f"real:{self.KIT}/Kit", f"real:{self.KIT}/Resources/info.txt", f"ls:{self.KIT}/Resources",
+                    f"show:{self.KIT}/Versions/A/Kit", f"{self.KIT}/Kit/more", f"{self.KIT}/Versions/Current/missing",
+                    f"{card}/game/Kit.framework/Kit", f"{card}/game/Kit.framework/Resources/info.txt")
+            made = self.run_probe(*self.KIT_LINKS, *look, **given)
+            later = self.run_probe(*look, **given)
+            for link in self.KIT_LINKS:
+                self.assertEqual(["1", "0"], made[link], link)
+            self.assertFalse((card / "game/Kit.framework/Kit").is_symlink())
+            for result in (made, later):
+                self.assertEqual(["111", "Versions/Current/Kit", "20", "4", "1"], result[look[0]])
+                self.assertEqual(["111", "A", "1", "1", "1"], result[look[1]])
+                self.assertEqual(["1", "code"], result[look[2]])
+                self.assertEqual(["1", "info"], result[look[3]])
+                self.assertEqual(["1", "code"], result[look[4]])
+                self.assertEqual([f"{self.KIT}/Versions/A/Kit"], result[look[5]])
+                self.assertEqual([f"{self.KIT}/Versions/A/Resources/info.txt"], result[look[6]])
+                self.assertIn("info.txt", "\t".join(result[look[7]]))
+                self.assertEqual(["000", "", "-1", "-1", "0"], result[look[8]])
+                self.assertEqual(["0", "-"], result[look[9]])
+                self.assertEqual(["0", "-"], result[look[10]])
+                self.assertEqual(["1", "code"], result[look[11]])
+                self.assertEqual(["1", "info"], result[look[12]])
+
+    def test_links_on_a_card_are_followed_from_the_current_folder_and_a_folder_descriptor(self):
+        with self.card() as (_, given):
+            self.run_probe(*self.KIT_LINKS, **given)
+            result = self.run_probe("in:" + self.KIT, "Kit", "Resources/info.txt", "show:Kit", "real:Kit",
+                                    "link:A/Kit|Versions/Straight", "Versions/Straight", "in:Resources", "info.txt",
+                                    **given)
+            self.assertEqual(["1", "code"], result["Kit"])
+            self.assertEqual(["1", "info"], result["Resources/info.txt"])
+            self.assertEqual(["111", "Versions/Current/Kit", "20", "4", "1"], result["show:Kit"])
+            self.assertEqual([f"{self.KIT}/Versions/A/Kit"], result["real:Kit"])
+            self.assertEqual(["1", "0"], result["link:A/Kit|Versions/Straight"])
+            self.assertEqual(["1", "code"], result["Versions/Straight"])
+            self.assertEqual(["1"], result["in:Resources"])
+            self.assertEqual(["1", "info"], result["info.txt"])
+
+    def test_links_on_a_card_can_be_moved_removed_written_through_and_not_made_twice(self):
+        with self.card() as (card, given):
+            result = self.run_probe(*self.KIT_LINKS, f"link:B|{self.KIT}/Versions/Current", f"write:{self.KIT}/Kit",
+                                    f"move:{self.KIT}/Kit|{self.KIT}/Moved", f"{self.KIT}/Moved",
+                                    f"drop:{self.KIT}/Resources", f"show:{self.KIT}/Resources",
+                                    "link:loop|/mnt/card/loop", "write:/mnt/card/loop", **given)
+            self.assertEqual(["0", "17"], result[f"link:B|{self.KIT}/Versions/Current"])
+            self.assertEqual(["1"], result[f"write:{self.KIT}/Kit"])
+            self.assertEqual("newe", (card / "game/Kit.framework/Versions/A/Kit").read_text())
+            self.assertEqual(["1", "newe"], result[f"{self.KIT}/Moved"])
+            self.assertEqual(["1"], result[f"drop:{self.KIT}/Resources"])
+            self.assertEqual("info", (card / "game/Kit.framework/Versions/A/Resources/info.txt").read_text())
+            self.assertEqual("000", result[f"show:{self.KIT}/Resources"][0])
+            self.assertEqual(["1", "0"], result["link:loop|/mnt/card/loop"])
+            self.assertEqual(["0"], result["write:/mnt/card/loop"])
+
+    def test_a_link_on_a_card_to_a_guest_path_leaves_the_card(self):
+        with self.card() as (_, given):
+            result = self.run_probe("link:/mnt/card/game|/mnt/card/again", "/mnt/card/again/Kit.framework/Versions/A/Kit",
+                                    "show:/mnt/card/again", **given)
+            self.assertEqual(["1", "code"], result["/mnt/card/again/Kit.framework/Versions/A/Kit"])
+            self.assertEqual("/mnt/card/game", result["show:/mnt/card/again"][1])
+
+    def test_a_card_with_links_works_with_another_installation(self):
+        with self.card() as (_, given):
+            self.run_probe(*self.KIT_LINKS, **given)
+            (self.root / "var/lib/ddnatv/cardlinks").unlink()
+            result = self.run_probe(f"{self.KIT}/Kit", **given)
+            self.assertEqual(["1", "code"], result[f"{self.KIT}/Kit"])
+
+    def test_a_file_that_only_has_the_size_of_a_card_link_stays_a_file(self):
+        with self.card() as (card, given):
+            self.run_probe(*self.KIT_LINKS, **given)
+            (card / "game/plain").write_bytes(b"x" * 4111)
+            result = self.run_probe("show:/mnt/card/game/plain", "/mnt/card/game/plain/more", **given)
+            self.assertEqual(["000", "", "-1", "-1", "0"], result["show:/mnt/card/game/plain"])
+            self.assertEqual(["0", "-"], result["/mnt/card/game/plain/more"])
+
+    def test_links_elsewhere_stay_links_of_the_filesystem(self):
+        with self.card() as (_, given):
+            result = self.run_probe("link:made-target|/made-link", "link:real|/mnt/links/made", "show:/made-link",
+                                    binds=given["binds"] + f"|{self.links}:/mnt/links", mounts=given["mounts"])
+            try:
+                self.assertEqual(["1", "0"], result["link:made-target|/made-link"])
+                self.assertEqual(["1", "0"], result["link:real|/mnt/links/made"])
+                self.assertEqual("made-target", os.readlink(self.root / "made-link"))
+                self.assertEqual("real", os.readlink(self.links / "made"))
+                self.assertFalse((self.root / "var/lib/ddnatv/cardlinks").exists())
+            finally:
+                (self.root / "made-link").unlink(missing_ok=True)
+                (self.links / "made").unlink(missing_ok=True)
+
+    def test_a_card_without_links_costs_one_more_lookup_per_program(self):
+        with self.card() as (card, given):
+            _, log = self.run_probe(*[f"{self.KIT}/Versions/A/Kit"] * 5, syscalls=True, **given)
+            self.assertNotIn("SIGSEGV", log)
+            self.assertEqual(0, len(re.findall(r"readlinkat\(AT_FDCWD,\"" + re.escape(str(card)), log)))
+            self.assertFalse((card / ".droiddeck-links").exists())
 
     def test_mounts_on_filesystems_without_links_skip_the_link_walk(self):
         real, parent, _ = self.links_volume()
