@@ -11,6 +11,27 @@ object SessionState {
     var phase = SessionPhase.IDLE
 
     @Volatile
+    var pageOpenedAt = 0L
+        private set
+
+    @Synchronized
+    private fun markPage(at: Long, replacing: Long? = null) {
+        if (replacing == null || replacing == pageOpenedAt) pageOpenedAt = at
+    }
+
+    fun pageClosed() = markPage(0L)
+
+    fun openPage(now: Long, open: () -> Unit) {
+        markPage(now)
+        try {
+            open()
+        } catch (e: Exception) {
+            markPage(0L, replacing = now)
+            throw e
+        }
+    }
+
+    @Volatile
     var sessionId: String? = null
         set(value) {
             field = value
@@ -53,6 +74,14 @@ object SessionState {
     @Volatile
     var gameLaunchPending = false
 
+    /** Whether Android's child-process limit ended the last session. */
+    @Volatile
+    var endedByChildLimit = false
+
+    /** A Steam start asked for again under that limit: the launcher takes it through its fix page. */
+    @Volatile
+    var limitedRetry: android.content.Intent? = null
+
     val closing: Boolean
         get() = running && stopRequested
 
@@ -80,6 +109,8 @@ object SessionState {
     var manualPause by mutableStateOf(false)
     /** The session is being saved to storage (SessionSnapshots). */
     var savingSnapshot by mutableStateOf(false)
+    var automaticSnapshot by mutableStateOf(false)
+    var autoThawSlot by mutableStateOf<String?>(null)
     /** How far the save has got, 0..1, and whether it finished (until the session it ended is gone). */
     var snapshotProgress by mutableStateOf(0f)
     var snapshotSealed by mutableStateOf(false)
