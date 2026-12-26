@@ -1647,7 +1647,12 @@ static const char *map_card_link(int dirfd, const char *rel, char *buf, size_t s
     long n = raw_readlinkat(AT_FDCWD, link, host, sizeof(host) - 1);
     if (n <= 0) return NULL;
     host[n] = '\0';
-    if (!on_marked_card(host) && !(real_place(dirfd, rel, guest, sizeof(guest)) && on_marked_card(guest))) return NULL;
+    if (!on_marked_card(host) && !(real_place(dirfd, rel, guest, sizeof(guest)) && on_marked_card(guest))) {
+        if ((size_t)snprintf(guest, sizeof(guest), "%s/%s", host, rel) >= sizeof(guest) || !on_marked_card(guest)) return NULL;
+        const char *below = rewrite_path_in_root(guest, buf, size);
+        if (below != buf) ddnatv_copy_cstr(buf, size, below);
+        return buf;
+    }
     const char *dir = guest_path_of_host_dir(host, dir_buf, sizeof(dir_buf));
     if (!dir) {
         if (!real_place(dirfd, rel, host, sizeof(host))) return NULL;

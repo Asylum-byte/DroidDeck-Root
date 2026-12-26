@@ -994,6 +994,25 @@ class NativeHookMountTest(unittest.TestCase):
             finally:
                 outer.unlink(missing_ok=True)
 
+    def test_a_chain_of_links_elsewhere_that_leads_to_a_link_on_a_card_is_followed_to_the_file(self):
+        with self.card() as (card, given):
+            kit = card / "game/Kit.framework"
+            chain = {"to-kit": f"{self.KIT}/Kit", "next-kit": "to-kit", "own-kit": f"{self.root}/to-kit"}
+            for name, target in chain.items():
+                (self.root / name).symlink_to(target)
+            try:
+                self.run_probe(*self.KIT_LINKS, **given)
+                marker = (kit / "Kit").read_bytes()
+                for name in ("next-kit", "own-kit"):
+                    (kit / "Versions/A/Kit").write_text("code")
+                    self.try_all({f"try:openat2|/{name}": (0, "code"), f"try:openat2-nofollow|/{name}": (40, "")}, **given)
+                    self.try_all({f"try:openat2-empty|/{name}": (0, "")}, **given)
+                    self.assertEqual("", (kit / "Versions/A/Kit").read_text())
+                    self.assertEqual(marker, (kit / "Kit").read_bytes())
+            finally:
+                for name in chain:
+                    (self.root / name).unlink(missing_ok=True)
+
     def test_a_link_on_a_card_is_followed_from_a_folder_above_the_mounted_one(self):
         with self.card() as (card, given):
             given["binds"] = f"{card}:{card}|{card / 'game'}:/mnt/card"
@@ -1011,6 +1030,8 @@ class NativeHookMountTest(unittest.TestCase):
             link = card / "game/Kit.framework/Kit"
             marker = link.read_bytes()
             link.chmod(0o200)
+            if os.access(link, os.R_OK):
+                self.skipTest("this user reads every file")
             self.try_all({f"try:openat2-empty|{self.KIT}/Kit": (errno.EACCES, "")}, **given)
             link.chmod(0o600)
             self.assertEqual(marker, link.read_bytes())
@@ -1020,7 +1041,8 @@ class NativeHookMountTest(unittest.TestCase):
             given["binds"] = f"{card / 'game'}:/mnt/card"
             links = [link.replace("/mnt/card/game/", "/mnt/card/") for link in self.KIT_LINKS]
             self.run_probe(*links, **given)
-            self.try_all({f"try:from|/proc/self/root{card}|game/Kit.framework/Kit": (0, "code")}, **given)
+            self.try_all({f"try:from|/proc/self/root{card}|game/Kit.framework/Kit": (0, "code"),
+                          f"try:from|/proc/self/root{card}|game/Kit.framework/Versions/Current/Kit": (0, "code")}, **given)
 
     def test_a_link_on_a_card_is_followed_when_a_path_open_also_asks_for_a_new_file(self):
         with self.card() as (_, given):
