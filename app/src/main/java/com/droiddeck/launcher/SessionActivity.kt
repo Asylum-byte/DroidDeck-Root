@@ -1309,7 +1309,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             joyConVr = vr
         }
         SteamControllerBle.listener = steamControllerListener
-        SteamControllerUsb.listener = steamControllerListener
+        SteamControllerUsb.listener = steamControllerUsbListener
         steamController = SteamControllerBle(this, inputRouter).also { it.start() }
         steamControllerUsb = SteamControllerUsb(this, inputRouter).also { it.start() }
         padMotion = com.droiddeck.launcher.input.PadMotion(this, ::displayRotation)
@@ -8925,6 +8925,15 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         finish()
     }
     private val steamControllerListener: () -> Unit = { uiHandler.post { updatePadMotion(); refreshControls() } }
+    // The USB driver also reports a device or interface that it gives back. The USB mouse fallback may have been
+    // refused that one while it was reserved, so it looks again.
+    private val steamControllerUsbListener: () -> Unit = {
+        uiHandler.post {
+            updatePadMotion()
+            refreshControls()
+            if (!isDestroyed && pointerCaptureWanted == true) updateUsbMouse(true)
+        }
+    }
     private val fpsTargetListener: (Int) -> Unit = { fps ->
         runOnUiThread {
             val value = if (fps > 0) fps else SessionPrefs.savedFpsLimit(this, fpsLimitKey())
@@ -8959,7 +8968,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         com.droiddeck.launcher.agent.AgentDrawer.detach(agentDrawerHost)
         com.droiddeck.launcher.power.PowerManager.clearTargetListener(fpsTargetListener)
         if (SteamControllerBle.listener === steamControllerListener) SteamControllerBle.listener = null
-        if (SteamControllerUsb.listener === steamControllerListener) SteamControllerUsb.listener = null
+        if (SteamControllerUsb.listener === steamControllerUsbListener) SteamControllerUsb.listener = null
         releasePictureHolds()
         releaseFreezeHold()
         com.droiddeck.launcher.session.xr.XrPanels.clearMenuHost(this)

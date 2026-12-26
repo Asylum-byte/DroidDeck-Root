@@ -92,10 +92,11 @@ class UsbMouse(private val context: Context, private val listener: Listener) {
         val androidMice = InputDevice.getDeviceIds().asList().mapNotNull { InputDevice.getDevice(it) }
             .filter { !it.isVirtual && it.supportsSource(InputDevice.SOURCE_MOUSE) }
             .map { it.vendorId to it.productId }.toSet()
-        return usb.deviceList.values.filter {
-            !SteamControllerUsb.reserves(it) && (it.vendorId to it.productId) in androidMice
-        }.firstNotNullOfOrNull { device ->
-            (0 until device.interfaceCount).map(device::getInterface).firstOrNull(::isBootMouse)?.let { device to it }
+        val mice = usb.deviceList.values.filter { (it.vendorId to it.productId) in androidMice }
+        return mice.firstNotNullOfOrNull { device ->
+            // Not an interface that the Steam Controller driver reads or is about to claim. The others are free.
+            (0 until device.interfaceCount).map(device::getInterface)
+                .firstOrNull { isBootMouse(it) && !SteamControllerUsb.reserves(device, it) }?.let { device to it }
         }
     }
 

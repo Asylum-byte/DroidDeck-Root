@@ -66,6 +66,7 @@ class SteamControllerUsbTest {
         }
         SessionState.suspendedListener = null
         SessionState.suspended = false
+        SteamControllerUsb.listener = null
     }
 
     @Test fun recognizesSupportedValveUsbIds() {
@@ -759,7 +760,7 @@ class SteamControllerUsbTest {
         assertEquals(0, reads)
     }
 
-    @Test fun aRequestThatWaitedForTheWorkerGetsOnlyTheRestOfItsWait() {
+    @Test fun aRequestThatWaitedForTheWorkerStillGetsItsRead() {
         val transport = FakeTransport(productId = 0x1302, slots = listOf(0))
         val controller = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true })
         usb = controller
@@ -771,20 +772,47 @@ class SteamControllerUsbTest {
         worker.idle()
         assertTrue(readTimeouts.isEmpty())
 
-        // The guest asks right after that pass, and the worker gets to the next one 400 ms later.
+        // The worker gets to its next pass 600 ms later. When the guest asked in that time is not known, so the
+        // request is not taken for one that has run out.
         Writer.featureRequest = 7L
-        ShadowSystemClock.advanceBy(Duration.ofMillis(400))
-        worker.idle()
-        assertEquals(listOf(100), readTimeouts)
-        assertEquals(7L, Writer.featureReplies.single().first)
-
-        // One that has waited longer than 500 ms is answered without a read.
-        Writer.featureRequest = 8L
         ShadowSystemClock.advanceBy(Duration.ofMillis(600))
         worker.idle()
-        assertEquals(listOf(100), readTimeouts)
-        assertEquals(8L, Writer.featureReplies.last().first)
-        assertNull(Writer.featureReplies.last().second)
+        assertEquals(listOf(250), readTimeouts)
+        assertEquals(7L, Writer.featureReplies.single().first)
+        assertEquals(0x83.toByte(), Writer.featureReplies.single().second!![1])
+    }
+
+    @Test fun aRequestMadeLateInASlowFeatureWriteStillGetsItsRead() {
+        val transport = FakeTransport(productId = 0x1302, slots = listOf(0))
+        val controller = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true })
+        usb = controller
+        open(controller, transport)
+        val readTimeouts = mutableListOf<Int>()
+        transport.onGetFeatureTimeout = { readTimeouts += it }
+        transport.featureReplyProvider = { _, _ -> ByteArray(64).apply { this[0] = 0x01; this[1] = 0x83.toByte() } }
+        val worker = shadowOf(handler!!.looper)
+        worker.idle()
+        assertTrue(readTimeouts.isEmpty())
+
+        // No request when the pass starts. The guest asks 490 ms into a write that takes 500 ms.
+        var taken = false
+        Writer.tritonOutputProvider = {
+            if (taken) null else {
+                taken = true
+                outputEnvelope(seq = 2L, feature = true, payload = byteArrayOf(0x01, 0x83.toByte(), 0x00))
+            }
+        }
+        transport.onSendFeature = {
+            ShadowSystemClock.advanceBy(Duration.ofMillis(490))
+            Writer.featureRequest = 7L
+            ShadowSystemClock.advanceBy(Duration.ofMillis(10))
+            64
+        }
+        worker.idleFor(Duration.ofMillis(4))
+        assertTrue(taken)
+        assertEquals(listOf(250), readTimeouts)
+        assertEquals(7L, Writer.featureReplies.single().first)
+        assertEquals(0x83.toByte(), Writer.featureReplies.single().second!![1])
     }
 
     @Test fun readsThatKeepFailingAreNotRetriedForever() {
@@ -880,6 +908,56 @@ class SteamControllerUsbTest {
         // A dongle that turns up while the controller on the cable is served stays with Android.
         val later = attach(SteamControllerUsb.PID_PROTEUS_DONGLE, name = "/dev/bus/usb/001/004")
         assertFalse(SteamControllerUsb.reserves(later))
+    }
+
+    @Test fun usbMouseMayTakeAnInterfaceThatTheClaimDidNotGet() {
+        val app = RuntimeEnvironment.getApplication()
+        androidMouse(SteamControllerUsb.PID_PROTEUS_DONGLE)
+        val device = attach(SteamControllerUsb.PID_PROTEUS_DONGLE)
+        ReflectionHelpers.setField(device, "mInterfaces", arrayOf(bootMouse(id = 3)))
+        val mouse = usbMouse()
+        fun found(): Any? = ReflectionHelpers.callInstanceMethod(mouse, "findMouse")
+        val heard = ArrayList<Boolean>()
+        SteamControllerUsb.listener = { heard += found() != null }
+        var route = false
+        val controller = SteamControllerUsb(app, router, routeActive = { route }) { _, usbDevice ->
+            transportFor(usbDevice).also { it.claimable = listOf(2) }
+        }
+        usb = controller
+        controller.start()
+        handler = ReflectionHelpers.callInstanceMethod(controller, "ensureWorker")
+        shadowOf(handler!!.looper).pause()
+
+        // Before the claim, every controller interface of the dongle is left to the driver.
+        route = true
+        assertNull(found())
+        controller.onRouteChanged()
+        shadowOf(app.mainLooper).idle()
+        shadowOf(handler!!.looper).idle()
+
+        // The claim got interface 2 only. Android still has interface 3, and the session is told that it is free.
+        assertTrue(SteamControllerUsb.reserves(device))
+        assertNotNull(found())
+        assertEquals(true, heard.lastOrNull())
+    }
+
+    @Test fun theSessionHearsOfADeviceThatCouldNotBeClaimedOnceTheUsbMouseMayTakeIt() {
+        val app = RuntimeEnvironment.getApplication()
+        androidMouse(SteamControllerUsb.PID_TRITON_WIRED)
+        val device = attach(SteamControllerUsb.PID_TRITON_WIRED)
+        ReflectionHelpers.setField(device, "mInterfaces", arrayOf(bootMouse(id = 0)))
+        val mouse = usbMouse()
+        fun found(): Any? = ReflectionHelpers.callInstanceMethod(mouse, "findMouse")
+        val heard = ArrayList<Boolean>()
+        SteamControllerUsb.listener = { heard += found() != null }
+        val controller = SteamControllerUsb(app, router, routeActive = { true }) { _, usbDevice ->
+            transportFor(usbDevice).also { it.busy = { true } }
+        }
+        usb = controller
+        startAndScan(controller)
+        assertFalse(SteamControllerUsb.reserves(device))
+        assertNotNull(found())
+        assertEquals(true, heard.lastOrNull())
     }
 
     @Test fun usbMouseFindsTheControllersMouseOnlyWhileThisDriverLeavesTheDeviceAlone() {
@@ -1050,6 +1128,30 @@ class SteamControllerUsbTest {
         return device
     }
 
+    /** In lizard mode the controller is a mouse to Android, on a boot mouse interface that UsbMouse would read. */
+    private fun androidMouse(productId: Int) {
+        val app = RuntimeEnvironment.getApplication()
+        shadowOf(app.getSystemService(InputManager::class.java)).addInputDevice(
+            InputDeviceBuilder.newBuilder().setId(32).setName("Steam Controller").setDescriptor("steam-controller-mouse")
+                .setExternal(true).setSources(InputDevice.SOURCE_MOUSE).setVendorId(SteamControllerUsb.VALVE_VENDOR_ID)
+                .setProductId(productId).build())
+    }
+
+    private fun bootMouse(id: Int): UsbInterface = Shadow.newInstanceOf(UsbInterface::class.java).also {
+        ReflectionHelpers.setField(it, "mId", id)
+        ReflectionHelpers.setField(it, "mClass", UsbConstants.USB_CLASS_HID)
+        ReflectionHelpers.setField(it, "mSubclass", 1)
+        ReflectionHelpers.setField(it, "mProtocol", 2)
+    }
+
+    private fun usbMouse() = UsbMouse(RuntimeEnvironment.getApplication(), object : UsbMouse.Listener {
+        override fun onMove(dx: Int, dy: Int) {}
+        override fun onButton(index: Int, down: Boolean) {}
+        override fun onWheel(steps: Int) {}
+        override fun onChanged() {}
+        override fun onLost() {}
+    })
+
     private fun transportFor(device: UsbDevice) = FakeTransport(
         productId = device.productId,
         slots = if (SteamControllerUsb.isProteusDongle(device.productId)) listOf(2, 3, 4, 5) else listOf(0),
@@ -1140,13 +1242,16 @@ class SteamControllerUsbTest {
 
         fun deliver(slotId: Int, report: ByteArray) { reports.put(slotId to report) }
 
+        /** The interfaces a claim gets, when it does not get them all. */
+        var claimable: List<Int>? = null
+
         override fun claimAll(): List<Int> {
             if (busy()) {
                 claimRefused = true
                 return emptyList()
             }
             claimed = true
-            return slots
+            return claimable ?: slots
         }
 
         override fun awaitInput(report: SteamControllerUsb.InputReport): Boolean {
