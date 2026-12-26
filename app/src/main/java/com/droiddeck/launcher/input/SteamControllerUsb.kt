@@ -90,12 +90,18 @@ class SteamControllerUsb(
             val device = usbDeviceExtra(intent)
             when (intent.action) {
                 permissionAction -> {
-                    val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
-                    Log.i(TAG, "USB Steam Controller access ${if (granted) "granted" else "denied"}")
-                    if (granted) {
-                        device?.let { forgetFailures(it) }
-                    } else if (device != null) {
-                        failedDevices.add(device.deviceName)
+                    // Below API 33 this receiver is exported, so the broadcast may be another app's. It counts only
+                    // for a controller this driver asked about, and its answer is not taken: Android is asked about
+                    // the controller that is attached under that name.
+                    val attached = device?.let { sent ->
+                        runCatching {
+                            usb?.deviceList?.values?.firstOrNull { it.deviceName == sent.deviceName }
+                        }.getOrNull()?.takeIf(::isSupportedDevice)
+                    }
+                    if (attached != null && attached.deviceName in askedDevices) {
+                        val granted = runCatching { usb?.hasPermission(attached) == true }.getOrDefault(false)
+                        Log.i(TAG, "USB Steam Controller access ${if (granted) "granted" else "denied"}")
+                        if (granted) forgetFailures(attached) else failedDevices.add(attached.deviceName)
                     }
                     maybeScan()
                 }
@@ -572,16 +578,23 @@ class SteamControllerUsb(
             // go out before a request is found share 500 ms from the start of the pass.
             var request = pendingFeatureRequest()
             var deadline = SystemClock.uptimeMillis() + GUEST_FEATURE_BUDGET_MS
-            val wroteFeature = consumeOutputs(session, slotId, deadline)
-            if (request == 0L) {
-                request = pendingFeatureRequest()
-                if (request != 0L) deadline = SystemClock.uptimeMillis() + GUEST_FEATURE_BUDGET_MS
+            // The request is looked up again after each drain. The guest may have made one meanwhile, or have given
+            // up on the one found before and made the next, whose command went out with the drain: the answer is
+            // that one's. A request that is first seen here has its 500 ms from here.
+            fun lookAgain() {
+                val latest = pendingFeatureRequest()
+                if (latest == 0L || latest == request) return
+                request = latest
+                deadline = SystemClock.uptimeMillis() + GUEST_FEATURE_BUDGET_MS
             }
+            val wroteFeature = consumeOutputs(session, slotId, deadline)
+            lookAgain()
             if (request != 0L) {
-                featureRead = request
                 // Drain any SET_FEATURE published right before GET_FEATURE. It shares the request's deadline with
                 // the read.
                 consumeOutputs(session, slotId, deadline)
+                lookAgain()
+                featureRead = request
                 val budget = deadline - SystemClock.uptimeMillis()
                 val reply = readFeatureWithRetries(session.transport, slotId, lastFeatureCmd, budget, stillWanted = ::holdsSlot)
                 if (reply == null) Log.w(TAG, "USB feature read failed on interface $slotId (cmd 0x%02x)".format(lastFeatureCmd))

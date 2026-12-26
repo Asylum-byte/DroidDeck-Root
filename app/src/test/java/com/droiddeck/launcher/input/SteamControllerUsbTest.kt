@@ -1,6 +1,7 @@
 package com.droiddeck.launcher.input
 
 import android.content.Context
+import android.content.Intent
 import android.hardware.usb.UsbConstants
 import android.hardware.input.InputManager
 import android.hardware.usb.UsbDevice
@@ -813,6 +814,79 @@ class SteamControllerUsbTest {
         assertEquals(listOf(250), readTimeouts)
         assertEquals(7L, Writer.featureReplies.single().first)
         assertEquals(0x83.toByte(), Writer.featureReplies.single().second!![1])
+    }
+
+    @Test fun aRequestThatReplacesAnotherDuringTheWritesGetsTheAnswer() {
+        val transport = FakeTransport(productId = 0x1302, slots = listOf(0))
+        val controller = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true })
+        usb = controller
+        open(controller, transport)
+        val readTimeouts = mutableListOf<Int>()
+        transport.onGetFeatureTimeout = { readTimeouts += it }
+        transport.featureReplyProvider = { _, _ -> ByteArray(64).apply { this[0] = 0x01; this[1] = 0x87.toByte() } }
+        val worker = shadowOf(handler!!.looper)
+        worker.idle()
+
+        // Request 7 is there when the pass starts. During the first write the guest gives up on it and makes
+        // request 8, whose command goes out in the same drain.
+        val outputs = ArrayDeque<ByteArray>()
+        outputs += outputEnvelope(seq = 2L, feature = true, payload = byteArrayOf(0x01, 0x83.toByte(), 0x00))
+        Writer.tritonOutputProvider = { outputs.removeFirstOrNull() }
+        Writer.featureRequest = 7L
+        var writes = 0
+        transport.onSendFeature = {
+            if (++writes == 1) {
+                ShadowSystemClock.advanceBy(Duration.ofMillis(100))
+                Writer.featureRequest = 8L
+                outputs += outputEnvelope(seq = 4L, feature = true, payload = byteArrayOf(0x01, 0x87.toByte(), 0x00))
+            }
+            64
+        }
+        worker.idleFor(Duration.ofMillis(4))
+        assertEquals(2, writes)
+        assertEquals(listOf(250), readTimeouts)
+        // The answer to command 0x87 is request 8's, and request 7 gets none.
+        assertEquals(8L, Writer.featureReplies.single().first)
+        assertEquals(0x87.toByte(), Writer.featureReplies.single().second!![1])
+    }
+
+    @Test fun aPermissionResultIsCheckedWithAndroidAndNotTakenFromTheBroadcast() {
+        val app = RuntimeEnvironment.getApplication()
+        val authorized = attach(SteamControllerUsb.PID_TRITON_WIRED)
+        val refused = attach(SteamControllerUsb.PID_PROTEUS_DONGLE, name = "/dev/bus/usb/001/003", permission = false)
+        var route = false
+        val controller = SteamControllerUsb(app, router, routeActive = { route }) { _, device -> transportFor(device) }
+        usb = controller
+        startAndScan(controller)
+        assertFalse(SteamControllerUsb.connected)
+
+        fun result(device: UsbDevice, granted: Boolean) {
+            app.sendBroadcast(Intent(app.packageName + ".STEAM_CONTROLLER_USB_PERMISSION")
+                .putExtra(UsbManager.EXTRA_DEVICE, device)
+                .putExtra(UsbManager.EXTRA_PERMISSION_GRANTED, granted))
+            shadowOf(app.mainLooper).idle()
+            shadowOf(handler!!.looper).idle()
+        }
+        fun givenUp() = ReflectionHelpers.getField<Set<String>>(controller, "failedDevices").toSet()
+        val asked = ReflectionHelpers.getField<MutableSet<String>>(controller, "askedDevices")
+
+        // Below API 33 any app can send a result. One for a controller that this driver did not ask about is ignored.
+        result(authorized, granted = false)
+        result(refused, granted = false)
+        assertTrue(givenUp().isEmpty())
+
+        // For one it asked about, what Android says counts, and here the broadcast says the opposite.
+        asked += listOf(authorized.deviceName, refused.deviceName)
+        result(authorized, granted = false)
+        result(refused, granted = true)
+        assertEquals(setOf(refused.deviceName), givenUp())
+        assertEquals(setOf(refused.deviceName), asked.toSet())
+
+        route = true
+        controller.onRouteChanged()
+        shadowOf(app.mainLooper).idle()
+        shadowOf(handler!!.looper).idle()
+        assertTrue(SteamControllerUsb.connected)
     }
 
     @Test fun readsThatKeepFailingAreNotRetriedForever() {
