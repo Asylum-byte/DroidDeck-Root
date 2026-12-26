@@ -691,6 +691,58 @@ class SteamControllerUsbTest {
         assertTrue(SteamControllerUsb.connected)
     }
 
+    @Test fun everyDongleIsHeldUntilOneOfThemHasAController() {
+        attach(SteamControllerUsb.PID_PROTEUS_DONGLE)
+        attach(SteamControllerUsb.PID_PROTEUS_DONGLE, name = "/dev/bus/usb/001/003")
+        val opened = ArrayList<FakeTransport>()
+        val controller = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true }) { _, device ->
+            transportFor(device).also { opened += it }
+        }
+        usb = controller
+        startAndScan(controller)
+        val worker = shadowOf(handler!!.looper)
+        assertEquals(2, opened.size)
+        assertTrue(opened.all { it.claimed && !it.closed })
+        assertFalse(SteamControllerUsb.connected)
+
+        // The controller connects to the dongle that was found second. Android gets the other one back.
+        opened[1].deliver(3, byteArrayOf(0x79, 2))
+        assertTrue(waitUntil { worker.idle(); SteamControllerUsb.connected })
+        assertTrue(opened[0].closed)
+        assertFalse(opened[1].closed)
+
+        // It goes away again, and the dongle that was given back is held once more.
+        opened[1].deliver(3, byteArrayOf(0x79, 1))
+        assertTrue(waitUntil { worker.idle(); opened.size == 3 })
+        assertFalse(SteamControllerUsb.connected)
+        assertEquals(opened[0].deviceName, opened[2].deviceName)
+        assertTrue(opened[2].claimed)
+        assertFalse(opened[1].closed)
+    }
+
+    @Test fun usbMouseIsKeptOffOnlyWhatThisDriverHoldsOrIsAboutToClaim() {
+        val cable = attach(SteamControllerUsb.PID_TRITON_WIRED)
+        val notPermitted = attach(SteamControllerUsb.PID_PROTEUS_DONGLE, name = "/dev/bus/usb/001/003", permission = false)
+        val controller = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true }) { _, device ->
+            transportFor(device)
+        }
+        usb = controller
+        controller.start()
+        handler = ReflectionHelpers.callInstanceMethod(controller, "ensureWorker")
+        shadowOf(handler!!.looper).pause()
+        assertTrue(SteamControllerUsb.reserves(cable))
+        assertFalse(SteamControllerUsb.reserves(notPermitted))
+
+        shadowOf(RuntimeEnvironment.getApplication().mainLooper).idle()
+        shadowOf(handler!!.looper).idle()
+        assertTrue(SteamControllerUsb.connected)
+        assertTrue(SteamControllerUsb.reserves(cable))
+
+        // A dongle that turns up while the controller on the cable is served stays with Android.
+        val later = attach(SteamControllerUsb.PID_PROTEUS_DONGLE, name = "/dev/bus/usb/001/004")
+        assertFalse(SteamControllerUsb.reserves(later))
+    }
+
     @Test fun anAuthorizedControllerIsTriedWhenAnotherOneHasNoPermission() {
         attach(SteamControllerUsb.PID_TRITON_WIRED, permission = false)
         attach(SteamControllerUsb.PID_PROTEUS_DONGLE, name = "/dev/bus/usb/001/003")
@@ -709,7 +761,7 @@ class SteamControllerUsbTest {
         val controller = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true })
         usb = controller
         open(controller, transport)
-        val reader = ReflectionHelpers.getField<Thread>(ReflectionHelpers.getField(controller, "activeSession"), "reader")
+        val reader = ReflectionHelpers.getField<Thread>(session(controller), "reader")
         assertTrue(waitUntil { transport.waits.get() == 1 })
         controller.stop()
         shadowOf(handler!!.looper).idle()
@@ -727,7 +779,7 @@ class SteamControllerUsbTest {
         val worker = shadowOf(handler!!.looper)
         worker.idleFor(Duration.ofMillis(20))
         assertTrue(Writer.outputPolls.get() > 0)
-        val reader = ReflectionHelpers.getField<Thread>(ReflectionHelpers.getField(controller, "activeSession"), "reader")
+        val reader = ReflectionHelpers.getField<Thread>(session(controller), "reader")
         assertTrue(waitUntil { transport.waits.get() == 1 })
 
         SessionState.suspended = true
@@ -836,12 +888,17 @@ class SteamControllerUsbTest {
         controller.openTransport(transport)
     }
 
+    /** The device that serves the controller, or else the first one that is held without one. */
+    private fun session(controller: SteamControllerUsb): Any =
+        ReflectionHelpers.getField<Any?>(controller, "activeSession")
+            ?: ReflectionHelpers.getField<List<Any>>(controller, "waiting").first()
+
     private fun packet(controller: SteamControllerUsb, slotId: Int, data: ByteArray) = ReflectionHelpers.callInstanceMethod<Unit>(
         controller,
         "onPacket",
         ReflectionHelpers.ClassParameter.from(
             Class.forName("com.droiddeck.launcher.input.SteamControllerUsb\$DeviceSession"),
-            ReflectionHelpers.getField<Any>(controller, "activeSession"),
+            session(controller),
         ),
         ReflectionHelpers.ClassParameter.from(Int::class.javaPrimitiveType, slotId),
         ReflectionHelpers.ClassParameter.from(ByteArray::class.java, data),

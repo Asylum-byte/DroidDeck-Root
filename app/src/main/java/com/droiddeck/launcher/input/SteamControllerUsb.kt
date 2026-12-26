@@ -24,6 +24,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -72,7 +73,10 @@ class SteamControllerUsb(
     private val failedDevices = ConcurrentHashMap.newKeySet<String>()
     private val readFailures = ConcurrentHashMap<String, Int>()
 
+    /** The device that serves the controller. One controller is served at a time: the first one that shows up. */
     @Volatile private var activeSession: DeviceSession? = null
+    /** Held devices with no controller yet. A dongle reports a controller that connects only while it is held. */
+    private val waiting = CopyOnWriteArrayList<DeviceSession>()
     private var outputSequence = 0L
     private var featureRead = 0L
     private var lastFeatureCmd = 0
@@ -105,7 +109,10 @@ class SteamControllerUsb(
                     if (device != null && isSupportedDevice(device)) {
                         forgetFailures(device)
                         postIfWorker {
-                            if (activeSession?.transport?.deviceName == device.deviceName) {
+                            val gone = waiting.firstOrNull { it.transport.deviceName == device.deviceName }
+                            if (gone != null) {
+                                closeWaiting(gone, "USB device detached")
+                            } else if (activeSession?.transport?.deviceName == device.deviceName) {
                                 closeSession("USB device detached")
                                 scan()
                             }
@@ -152,6 +159,7 @@ class SteamControllerUsb(
     fun onSuspendChanged() {
         if (stopped || SessionState.suspended) return
         activeSession?.wake()
+        for (session in waiting) session.wake()
         postIfWorker(::resumePolling)
         onRouteChanged()
     }
@@ -224,8 +232,13 @@ class SteamControllerUsb(
         readFailures.remove(device.deviceName)
     }
 
-    private fun reservesDevice(device: UsbDevice): Boolean =
-        running && !stopped && routeActive() && isSupportedDevice(device) && device.deviceName !in failedDevices
+    /** True while this driver holds [device], or is about to: it may claim it now and serves no controller yet. */
+    private fun reservesDevice(device: UsbDevice): Boolean {
+        if (!running || stopped || !isSupportedDevice(device)) return false
+        if (heldDevices[device.deviceName] === this) return true
+        return routeActive() && activeSession == null && !SessionState.suspended && device.deviceName !in failedDevices &&
+            runCatching { usb?.hasPermission(device) == true }.getOrDefault(false)
+    }
 
     private fun maybeScan() {
         if (stopped || slotOwner !== this || !running) return
@@ -236,7 +249,7 @@ class SteamControllerUsb(
             }
             return
         }
-        if (activeSession?.idleDongle != false && hasAttachedCandidate()) ensureWorker()?.let { scheduleScan(it, 0L) }
+        if (activeSession == null && hasAttachedCandidate()) ensureWorker()?.let { scheduleScan(it, 0L) }
     }
 
     private fun scheduleScan(worker: Handler, delayMs: Long) {
@@ -284,12 +297,11 @@ class SteamControllerUsb(
         if (SessionState.suspended) return
         // The instance this one replaces releases its keys when it closes, and its close scans again.
         if (heldDevices.values.any { it !== this }) return
-        // A claimed dongle is not a controller: with none connected to it, one on a cable is still looked for.
-        val idle = activeSession
-        if (idle != null && !idle.idleDongle) return
+        // Until a controller is served, every device is taken: a claimed dongle is not a controller yet.
+        if (activeSession != null) return
         val manager = usb ?: return
         val candidates = manager.deviceList.values
-            .filter { isSupportedDevice(it) && it.deviceName !in failedDevices && (idle == null || !isProteusDongle(it.productId)) }
+            .filter { isSupportedDevice(it) && it.deviceName !in failedDevices && heldDevices[it.deviceName] !== this }
             .sortedBy { isProteusDongle(it.productId) }
         for (device in candidates) {
             if (!manager.hasPermission(device)) {
@@ -302,7 +314,7 @@ class SteamControllerUsb(
                 Log.w(TAG, String.format(Locale.ROOT, "could not open USB Steam Controller %04x:%04x", device.vendorId, device.productId))
                 continue
             }
-            if (openTransport(transport)) return
+            if (openTransport(transport) && activeSession != null) return
         }
     }
 
@@ -329,10 +341,8 @@ class SteamControllerUsb(
         }
         Log.i(TAG, String.format(Locale.ROOT, "opened USB Steam Controller %04x:%04x (interfaces %s)",
             transport.vendorId, transport.productId, claimed.joinToString()))
-        closeSession("a controller on a cable takes over")
         val session = DeviceSession(transport)
-        activeSession = session
-        outputSequence = 0L
+        waiting.add(session)
         if (!transport.isDongle) {
             selectSlot(session, claimed.first(), "wired")
         } else {
@@ -343,33 +353,49 @@ class SteamControllerUsb(
         return true
     }
 
+    /** Gives back every device this instance holds. */
     private fun closeSession(why: String) {
-        val session = activeSession ?: return
+        val session = activeSession
+        if (session == null && waiting.isEmpty()) return
         activeSession = null
         handler?.removeCallbacks(pollTask)
-        try {
-            session.stop()
-            lastFeatureCmd = 0
-            featureRead = 0L
-            synchronized(inputLock) {
-                if (!stopped) {
-                    routedInput?.release()
-                    withSlot {
-                        if (TritonSlot.release(this)) {
-                            FakeInputWriter.writeTritonState(SLOT, lastReportId, ByteArray(STATE_BYTES))
-                            FakeInputWriter.setTritonConnected(SLOT, false)
+        for (other in waiting) closeWaiting(other, why)
+        if (session != null) {
+            try {
+                session.stop()
+                lastFeatureCmd = 0
+                featureRead = 0L
+                synchronized(inputLock) {
+                    if (!stopped) {
+                        routedInput?.release()
+                        withSlot {
+                            if (TritonSlot.release(this)) {
+                                FakeInputWriter.writeTritonState(SLOT, lastReportId, ByteArray(STATE_BYTES))
+                                FakeInputWriter.setTritonConnected(SLOT, false)
+                            }
+                            connected = false
                         }
-                        connected = false
                     }
                 }
+            } finally {
+                // Last, so that a successor's first key press cannot come before this instance's releases.
+                heldDevices.remove(session.transport.deviceName, this)
             }
-        } finally {
-            // Last, so that a successor's first key press cannot come before this instance's releases.
-            heldDevices.remove(session.transport.deviceName, this)
         }
         Log.i(TAG, "closed USB Steam Controller: $why")
         listener?.invoke()
         slotOwner?.takeIf { it !== this }?.onRouteChanged()
+    }
+
+    /** Gives back one device that serves no controller. */
+    private fun closeWaiting(session: DeviceSession, why: String) {
+        if (!waiting.remove(session)) return
+        try {
+            session.stop()
+        } finally {
+            heldDevices.remove(session.transport.deviceName, this)
+        }
+        Log.i(TAG, "released a USB Steam Controller device with no controller on it: $why")
     }
 
     private fun askPermission(manager: UsbManager, device: UsbDevice) {
@@ -390,7 +416,10 @@ class SteamControllerUsb(
     }
 
     private fun selectSlot(session: DeviceSession, slotId: Int, reason: String) {
-        if (activeSession !== session || !routeActive()) return
+        val serving = activeSession
+        // While a controller is served, one that shows up on another device is not taken.
+        val eligible = if (serving == null) session in waiting else serving === session
+        if (!eligible || !routeActive()) return
         var acquired = false
         withSlot {
             val takesOver = !TritonSlot.isOwnedBy(this)
@@ -403,6 +432,13 @@ class SteamControllerUsb(
             }
         }
         if (!acquired) return
+        if (serving == null) {
+            waiting.remove(session)
+            activeSession = session
+            outputSequence = 0L
+            // While this controller is served, Android has the other devices back.
+            for (other in waiting) closeWaiting(other, "another controller is served")
+        }
         val changed = session.activeSlot != slotId
         session.activeSlot = slotId
         session.lastLizardRefreshMs = 0L
@@ -418,6 +454,8 @@ class SteamControllerUsb(
     private fun disconnectSlot(session: DeviceSession, slotId: Int, reason: String) {
         if (activeSession !== session || session.activeSlot != slotId) return
         session.activeSlot = -1
+        activeSession = null
+        waiting.add(session)
         handler?.removeCallbacks(pollTask)
         lastFeatureCmd = 0
         synchronized(inputLock) {
@@ -558,7 +596,6 @@ class SteamControllerUsb(
     private inner class DeviceSession(val transport: UsbTransport) {
         @Volatile private var active = true
         @Volatile var activeSlot = -1
-        val idleDongle: Boolean get() = transport.isDongle && activeSlot < 0
         var lastLizardRefreshMs = 0L
         private var delivered = false
         private val connectPost = AtomicBoolean(false)
@@ -601,10 +638,10 @@ class SteamControllerUsb(
             }
             val worked = delivered
             if (active) postIfWorker {
-                if (activeSession === this) {
-                    closeSession("USB read error")
-                    retryAfterReadError(transport.deviceName, worked)
-                }
+                if (activeSession === this) closeSession("USB read error")
+                else if (this in waiting) closeWaiting(this, "USB read error")
+                else return@postIfWorker
+                retryAfterReadError(transport.deviceName, worked)
             }
         }
     }
