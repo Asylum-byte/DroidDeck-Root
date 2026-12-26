@@ -1005,6 +1005,23 @@ class NativeHookMountTest(unittest.TestCase):
             self.try_all({f"try:from-empty|{card}|game/Kit.framework/Kit": (0, "")}, **given)
             self.assertEqual((marker, ""), ((kit / "Kit").read_bytes(), (kit / "Versions/A/Kit").read_text()))
 
+    def test_a_link_on_a_card_that_cannot_be_read_is_not_emptied(self):
+        with self.card() as (card, given):
+            self.run_probe(*self.KIT_LINKS, **given)
+            link = card / "game/Kit.framework/Kit"
+            marker = link.read_bytes()
+            link.chmod(0o200)
+            self.try_all({f"try:openat2-empty|{self.KIT}/Kit": (errno.EACCES, "")}, **given)
+            link.chmod(0o600)
+            self.assertEqual(marker, link.read_bytes())
+
+    def test_a_link_on_a_card_is_followed_from_an_unmounted_folder_above_it(self):
+        with self.card() as (card, given):
+            given["binds"] = f"{card / 'game'}:/mnt/card"
+            links = [link.replace("/mnt/card/game/", "/mnt/card/") for link in self.KIT_LINKS]
+            self.run_probe(*links, **given)
+            self.try_all({f"try:from|/proc/self/root{card}|game/Kit.framework/Kit": (0, "code")}, **given)
+
     def test_a_link_on_a_card_is_followed_when_a_path_open_also_asks_for_a_new_file(self):
         with self.card() as (_, given):
             self.try_all({f"try:path-excl|{self.KIT}/Kit": (0, "code")}, *self.KIT_LINKS, **given)

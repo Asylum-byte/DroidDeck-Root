@@ -802,16 +802,18 @@ static long read_card_link(const char *host, char *target, size_t size) {
     if (raw_fstatat(AT_FDCWD, host, &st, AT_SYMLINK_NOFOLLOW) != 0 || !S_ISREG(st.st_mode) || st.st_size != CARD_LINK_SIZE)
         return -EINVAL;
     long fd = raw_open_read(host);
-    if (fd < 0) return -EINVAL;
+    if (fd < 0) return fd;
     char data[CARD_LINK_SIZE + 1];
     size_t used = 0;
+    long n = 0;
     while (used < CARD_LINK_SIZE) {
-        long n = raw_read_fd(fd, data + used, CARD_LINK_SIZE - used);
+        n = raw_read_fd(fd, data + used, CARD_LINK_SIZE - used);
         if (n == -EINTR) continue;
         if (n <= 0) break;
         used += (size_t)n;
     }
     raw_close_fd(fd);
+    if (n < 0) return n;
     data[CARD_LINK_SIZE] = '\0';
     if (used != CARD_LINK_SIZE || memcmp(data, card_link_magic, sizeof(card_link_magic)) != 0) return -EINVAL;
     size_t len = strlen(data + sizeof(card_link_magic));
@@ -821,21 +823,24 @@ static long read_card_link(const char *host, char *target, size_t size) {
     return (long)len;
 }
 
-static int is_empty_file(long fd, const char *host) {
-    struct stat held, named;
-    return raw_fstatat((int)fd, "", &held, AT_EMPTY_PATH) == 0 &&
-           raw_fstatat(AT_FDCWD, host, &named, AT_SYMLINK_NOFOLLOW) == 0 && S_ISREG(named.st_mode) &&
-           held.st_dev == named.st_dev && held.st_ino == named.st_ino && named.st_size == 0;
-}
-
-static long publish_card_link(const char *made, const char *host) {
-    long failed = raw_call5(SYS_renameat2, AT_FDCWD, (long)made, AT_FDCWD, (long)host, RENAME_NOREPLACE);
-    if (failed != -EINVAL && failed != -ENOSYS && failed != -EOPNOTSUPP) return failed;
+static long fill_card_link(const char *host, const char *data) {
     long fd = raw_call4(SYS_openat, AT_FDCWD, (long)host, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0644);
     if (fd < 0) return fd;
-    failed = is_empty_file(fd, host) ? raw_call5(SYS_renameat2, AT_FDCWD, (long)made, AT_FDCWD, (long)host, 0) : -EEXIST;
-    if (failed && is_empty_file(fd, host)) raw_call4(SYS_unlinkat, AT_FDCWD, (long)host, 0, 0);
-    raw_close_fd(fd);
+    size_t used = 0;
+    long n = 0;
+    while (used < CARD_LINK_SIZE) {
+        n = raw_call4(SYS_write, fd, (long)(data + used), (long)(CARD_LINK_SIZE - used), 0);
+        if (n == -EINTR) continue;
+        if (n <= 0) break;
+        used += (size_t)n;
+    }
+    struct stat made, named;
+    int known = raw_fstatat((int)fd, "", &made, AT_EMPTY_PATH) == 0;
+    long failed = raw_close_fd(fd);
+    if (used < CARD_LINK_SIZE) failed = n < 0 ? n : -ENOSPC;
+    if (failed && known && raw_fstatat(AT_FDCWD, host, &named, AT_SYMLINK_NOFOLLOW) == 0 &&
+        made.st_dev == named.st_dev && made.st_ino == named.st_ino)
+        raw_call4(SYS_unlinkat, AT_FDCWD, (long)host, 0, 0);
     return failed;
 }
 
@@ -848,26 +853,17 @@ static long write_card_link(const char *host, const char *target) {
     memcpy(data, card_link_magic, sizeof(card_link_magic));
     ddnatv_copy_cstr(data + sizeof(card_link_magic), sizeof(data) - sizeof(card_link_magic), target);
     int dir_len = (int)(strrchr(host, '/') - host);
-    long fd = -EEXIST;
-    for (int tries = 0; tries < 16 && fd == -EEXIST; tries++) {
+    long failed = -EEXIST;
+    for (int tries = 0; tries < 16 && failed == -EEXIST; tries++) {
         int len = snprintf(made, sizeof(made), "%.*s/.droiddeck-link-%ld-%u", dir_len, host,
                            raw_call4(SYS_gettid, 0, 0, 0, 0), __atomic_fetch_add(&made_count, 1, __ATOMIC_RELAXED));
         if (len >= (int)sizeof(made)) return -ENAMETOOLONG;
-        fd = raw_call4(SYS_openat, AT_FDCWD, (long)made, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0644);
+        failed = fill_card_link(made, data);
     }
-    if (fd < 0) return fd;
-    size_t used = 0;
-    long n = 0;
-    while (used < sizeof(data)) {
-        n = raw_call4(SYS_write, fd, (long)(data + used), (long)(sizeof(data) - used), 0);
-        if (n == -EINTR) continue;
-        if (n <= 0) break;
-        used += (size_t)n;
-    }
-    long failed = raw_close_fd(fd);
-    if (used < sizeof(data)) failed = n < 0 ? n : -ENOSPC;
-    if (!failed) failed = publish_card_link(made, host);
+    if (failed) return failed;
+    failed = raw_call5(SYS_renameat2, AT_FDCWD, (long)made, AT_FDCWD, (long)host, RENAME_NOREPLACE);
     if (failed) raw_call4(SYS_unlinkat, AT_FDCWD, (long)made, 0, 0);
+    if (failed == -EINVAL || failed == -ENOSYS || failed == -EOPNOTSUPP) failed = fill_card_link(host, data);
     return failed;
 }
 
@@ -1653,7 +1649,14 @@ static const char *map_card_link(int dirfd, const char *rel, char *buf, size_t s
     host[n] = '\0';
     if (!on_marked_card(host) && !(real_place(dirfd, rel, guest, sizeof(guest)) && on_marked_card(guest))) return NULL;
     const char *dir = guest_path_of_host_dir(host, dir_buf, sizeof(dir_buf));
-    if (!dir) return NULL;
+    if (!dir) {
+        if (!real_place(dirfd, rel, host, sizeof(host))) return NULL;
+        char *name = strrchr(host, '/');
+        *name = '\0';
+        rel = name + 1;
+        dir = guest_path_of_host_dir(host, dir_buf, sizeof(dir_buf));
+        if (!dir) return NULL;
+    }
     size_t used = ddnatv_append(guest, sizeof(guest), 0, dir, strlen(dir));
     used = ddnatv_append(guest, sizeof(guest), used, "/", 1);
     used = ddnatv_append(guest, sizeof(guest), used, rel, strlen(rel));
@@ -1763,10 +1766,17 @@ static int opens_last_link(int flags) {
 }
 
 static int refuses_card_link(const char *host, int flags) {
+#if defined(__aarch64__)
     char target[PATH_MAX];
-    if ((flags & O_PATH) || (flags & (O_CREAT | O_EXCL)) == (O_CREAT | O_EXCL) || !card_link_size(host, target, sizeof(target))) return 0;
-    errno = ELOOP;
+    if ((flags & O_PATH) || (flags & (O_CREAT | O_EXCL)) == (O_CREAT | O_EXCL) || !on_marked_card(host)) return 0;
+    long n = read_card_link(host, target, sizeof(target));
+    if (n == 0 || n == -EINVAL || n == -ENOENT) return 0;
+    errno = n > 0 ? ELOOP : (int)-n;
     return 1;
+#else
+    (void)host; (void)flags;
+    return 0;
+#endif
 }
 
 static int symlink_on_card(const char *target, int dirfd, const char *link) {
