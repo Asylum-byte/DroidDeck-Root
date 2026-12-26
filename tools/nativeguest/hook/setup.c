@@ -846,13 +846,13 @@ static const char *rewrite_real_path_follow(const char *path, char *buffer, size
             // \\?\unix\ names, which an NW.js game could not load its DLLs from.
             if (is_android_host_path(path) || known_plain(host)) return host;
             char target[PATH_MAX];
-            long n = raw_readlinkat(AT_FDCWD, host, target, sizeof(target) - 1);
+            unsigned card_links_before = t_card_links_followed;
+            long n = read_link_or_card_link(host, target, sizeof(target) - 1);
             if (n <= 0) return host;
             target[n] = '\0';
             int opened_by_kernel = target[0] != '/' || is_android_host_path(target) ||
                 (g_ddnatv_root_len && strncmp(target, g_ddnatv_root, g_ddnatv_root_len) == 0);
             if (opened_by_kernel && !card_links_exist()) return host;
-            unsigned card_links_before = t_card_links_followed;
             char guest_path[PATH_MAX];
             ddnatv_copy_cstr(guest_path, sizeof(guest_path), path);
             char guest_target[PATH_MAX];

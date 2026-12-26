@@ -1013,6 +1013,26 @@ class NativeHookMountTest(unittest.TestCase):
                 for name in chain:
                     (self.root / name).unlink(missing_ok=True)
 
+    def test_a_link_on_a_card_is_followed_through_a_folder_link_elsewhere(self):
+        with self.card() as (card, given):
+            kit = card / "game/Kit.framework"
+            links = {"to-game": str(card / "game"), "to-kit-dir": "to-game/Kit.framework", "to-current": str(kit / "Versions/Current")}
+            for name, target in links.items():
+                (self.root / name).symlink_to(target)
+            try:
+                self.run_probe(*self.KIT_LINKS, **given)
+                marker = (kit / "Kit").read_bytes()
+                for path in ("to-game/Kit.framework/Kit", "to-game/Kit.framework/Versions/Current/Kit",
+                             "to-kit-dir/Kit", "to-kit-dir/Versions/Current/Kit", "to-current/Kit"):
+                    self.try_all({f"try:openat2|/{path}": (0, "code"), f"try:from|/|{path}": (0, "code")}, **given)
+                self.assertEqual("Versions/Current/Kit", self.run_probe("show:/to-game/Kit.framework/Kit", **given)
+                                 ["show:/to-game/Kit.framework/Kit"][1])
+                self.try_all({"try:openat2-empty|/to-kit-dir/Kit": (0, "")}, **given)
+                self.assertEqual((marker, ""), ((kit / "Kit").read_bytes(), (kit / "Versions/A/Kit").read_text()))
+            finally:
+                for name in links:
+                    (self.root / name).unlink(missing_ok=True)
+
     def test_a_link_on_a_card_is_followed_from_a_folder_above_the_mounted_one(self):
         with self.card() as (card, given):
             given["binds"] = f"{card}:{card}|{card / 'game'}:/mnt/card"

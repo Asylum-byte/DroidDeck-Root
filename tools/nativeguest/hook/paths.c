@@ -1035,6 +1035,47 @@ static int meet_card_link(const char *host, size_t src_len, char *buffer, size_t
     }
     return found == 0 && S_ISREG(st.st_mode) && st.st_size == CARD_LINK_SIZE ? CARD_LINK_LAST : 0;
 }
+
+static int real_path_of(const char *path, char *out, size_t size) {
+    long fd = raw_open_path(path, 0);
+    if (fd < 0) return 0;
+    char link[32];
+    snprintf(link, sizeof(link), "/proc/self/fd/%ld", fd);
+    long n = raw_readlinkat(AT_FDCWD, link, out, size - 1);
+    raw_close_fd(fd);
+    if (n <= 0 || out[0] != '/') return 0;
+    out[n] = '\0';
+    return 1;
+}
+
+static const char *meet_card_link_through_links(const char *host, char *buffer, size_t bufsize) {
+    if (t_bind_link_depth >= 8 || !card_links_exist()) return NULL;
+    struct stat st;
+    long found = raw_fstatat(AT_FDCWD, host, &st, AT_SYMLINK_NOFOLLOW);
+    if (found != -ENOTDIR && (found != 0 || !S_ISREG(st.st_mode) || st.st_size != CARD_LINK_SIZE)) return NULL;
+    char prefix[PATH_MAX], real[PATH_MAX];
+    size_t len = ddnatv_copy_cstr(prefix, sizeof(prefix), host);
+    for (size_t i = 1; i <= len; i++) {
+        if (i < len && prefix[i] != '/') continue;
+        prefix[i] = '\0';
+        if (raw_fstatat(AT_FDCWD, prefix, &st, 0) != 0) return NULL;
+        if (S_ISDIR(st.st_mode)) {
+            if (i < len) prefix[i] = '/';
+            continue;
+        }
+        if (!S_ISREG(st.st_mode) || st.st_size != CARD_LINK_SIZE || !real_path_of(prefix, real, sizeof(real)) ||
+            !on_marked_card(real)) return NULL;
+        size_t used = strlen(real);
+        if (used + len - i >= sizeof(real)) return NULL;
+        ddnatv_append(real, sizeof(real), used, host + i, len - i);
+        t_bind_link_depth++;
+        const char *mapped = rewrite_path_in_root(real, buffer, bufsize);
+        if (mapped != buffer) ddnatv_copy_cstr(buffer, bufsize, mapped);
+        t_bind_link_depth--;
+        return buffer;
+    }
+    return NULL;
+}
 #endif
 
 static const char *resolve_bind_links(const char *host, size_t src_len, char *buffer, size_t bufsize) {
@@ -1048,6 +1089,14 @@ static const char *resolve_drive_links(const char *host, char *buffer, size_t bu
     const char *devices = strstr(host, "/dosdevices/");
     if (!devices) return host;
     return resolve_links_after(host, (size_t)(devices - host) + 11, buffer, bufsize, 0);
+}
+
+static const char *resolve_root_links(const char *host, char *buffer, size_t bufsize) {
+#if defined(__aarch64__)
+    const char *card = meet_card_link_through_links(host, buffer, bufsize);
+    if (card) return card;
+#endif
+    return resolve_drive_links(host, buffer, bufsize);
 }
 
 // Maps an absolute Ubuntu path into the rootfs. Returns `path` (possibly advanced past
@@ -1142,9 +1191,9 @@ static const char *rewrite_at_in_root(const char *path, char *buffer, size_t buf
             if (g_ddnatv_root_len >= bufsize || suffix_len >= bufsize - g_ddnatv_root_len) return path;
             size_t len = ddnatv_append(buffer, bufsize, 0, g_ddnatv_root, g_ddnatv_root_len);
             ddnatv_append(buffer, bufsize, len, alias, suffix_len);
-            return resolve_drive_links(buffer, buffer, bufsize);
+            return resolve_root_links(buffer, buffer, bufsize);
         }
-        return resolve_drive_links(path, buffer, bufsize);
+        return resolve_root_links(path, buffer, bufsize);
     }
 
     // The real place of a mounted folder, which getcwd() and /proc/self/fd links answer for it: Steam
@@ -1175,7 +1224,7 @@ static const char *rewrite_at_in_root(const char *path, char *buffer, size_t buf
     // Any other absolute path belongs to The native userland rootfs (/boot, /media, /snap, /etc, /usr, ...)
     size_t n = ddnatv_append(buffer, bufsize, 0, g_ddnatv_root, g_ddnatv_root_len);
     ddnatv_append(buffer, bufsize, n, path, strlen(path));
-    return resolve_drive_links(buffer, buffer, bufsize);
+    return resolve_root_links(buffer, buffer, bufsize);
 }
 
 static const char *rewrite_path_in_root(const char *path, char *buffer, size_t bufsize) {
@@ -1648,7 +1697,8 @@ static const char *map_card_link(int dirfd, const char *rel, char *buf, size_t s
     if (n <= 0) return NULL;
     host[n] = '\0';
     if (!on_marked_card(host) && !(real_place(dirfd, rel, guest, sizeof(guest)) && on_marked_card(guest))) {
-        if ((size_t)snprintf(guest, sizeof(guest), "%s/%s", host, rel) >= sizeof(guest) || !on_marked_card(guest)) return NULL;
+        if ((size_t)snprintf(guest, sizeof(guest), "%s/%s", host, rel) >= sizeof(guest)) return NULL;
+        if (!on_marked_card(guest)) return meet_card_link_through_links(guest, buf, size);
         const char *below = rewrite_path_in_root(guest, buf, size);
         if (below != buf) ddnatv_copy_cstr(buf, size, below);
         return buf;
