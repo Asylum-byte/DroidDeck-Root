@@ -457,20 +457,36 @@ static int openat2_or_reopen_memfd(int fd, const char *pathname, const struct dd
     return open_or_reopen_memfd(fd, pathname, (int)how->flags);
 }
 
+static int ends_at_card_link(const char *path, char *buf, size_t size) {
+#if defined(__aarch64__)
+    if (!card_links_exist()) return 0;
+    char name[PATH_MAX];
+    const char *own = rewrite_path(path, name, sizeof(name));
+    struct stat st;
+    if (raw_fstatat(AT_FDCWD, own, &st, AT_SYMLINK_NOFOLLOW) != 0 || !(S_ISLNK(st.st_mode) || S_ISREG(st.st_mode))) return 0;
+    if (S_ISREG(st.st_mode) && !card_link_size(own, buf, size)) return 0;
+    unsigned followed = t_card_links_followed;
+    const char *target = rewrite_path_follow(path, buf, size);
+    if (followed == t_card_links_followed) return 0;
+    if (target != buf) ddnatv_copy_cstr(buf, size, target);
+    return 1;
+#else
+    (void)path; (void)buf; (void)size;
+    return 0;
+#endif
+}
+
 static const char *rewrite_for_metadata(const char *path, int flags, char *buf, size_t size) {
-    char link[PATH_MAX];
-    const char *target = rewrite_path(path, buf, size);
-    if ((flags & AT_SYMLINK_NOFOLLOW) || !card_link_size(target, link, sizeof(link))) return target;
-    return rewrite_path_follow(path, buf, size);
+    if (!(flags & AT_SYMLINK_NOFOLLOW) && ends_at_card_link(path, buf, size)) return buf;
+    return rewrite_path(path, buf, size);
 }
 
 static const char *rewrite_card_open(const char *path, const struct ddnatv_open_how *how, char *buf, size_t size) {
 #if defined(__aarch64__)
     unsigned followed = t_card_links_followed;
-    const char *target = rewrite_path(path, buf, size);
-    char link[PATH_MAX];
+    int last = how && !opens_last_link((int)how->flags) && ends_at_card_link(path, buf, size);
+    const char *target = last ? buf : rewrite_path(path, buf, size);
     if (!how || !card_links_exist()) return target;
-    if (!opens_last_link((int)how->flags) && card_link_size(target, link, sizeof(link))) target = rewrite_path_follow(path, buf, size);
     return (how->resolve & RESOLVE_NO_SYMLINKS) && followed != t_card_links_followed ? NULL : target;
 #else
     (void)how;

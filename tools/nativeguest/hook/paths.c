@@ -871,6 +871,10 @@ static long write_card_link(const char *host, const char *target) {
     return failed;
 }
 
+static void meet_marked_card(void) {
+    if (!announce_card_links()) __atomic_store_n(&g_card_links, 2, __ATOMIC_RELAXED);
+}
+
 static int bind_holds_no_links(struct ddnatv_bind *b) {
     int state = __atomic_load_n(&b->links, __ATOMIC_RELAXED);
     if (state == 0) {
@@ -879,12 +883,12 @@ static int bind_holds_no_links(struct ddnatv_bind *b) {
         if (top) __atomic_store_n(&b->card_len, top, __ATOMIC_RELAXED);
         if (top && card_is_marked(b->src, top)) {
             state = 3;
-            announce_card_links();
+            meet_marked_card();
         }
         state = settle_state(&b->links, state);
     } else if (state == 4 && __atomic_load_n(&g_card_links, __ATOMIC_RELAXED) == 2) {
         int marked = card_is_marked(b->src, __atomic_load_n(&b->card_len, __ATOMIC_RELAXED));
-        if (marked) announce_card_links();
+        if (marked) meet_marked_card();
         __atomic_compare_exchange_n(&b->links, &state, marked ? 3 : 2, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED);
     }
     return state != 1;
@@ -1647,7 +1651,7 @@ static const char *map_card_link(int dirfd, const char *rel, char *buf, size_t s
     long n = raw_readlinkat(AT_FDCWD, link, host, sizeof(host) - 1);
     if (n <= 0) return NULL;
     host[n] = '\0';
-    if (!on_marked_card(host)) return NULL;
+    if (!on_marked_card(host) && !(real_place(dirfd, rel, guest, sizeof(guest)) && on_marked_card(guest))) return NULL;
     const char *dir = guest_path_of_host_dir(host, dir_buf, sizeof(dir_buf));
     if (!dir) return NULL;
     size_t used = ddnatv_append(guest, sizeof(guest), 0, dir, strlen(dir));
@@ -1755,7 +1759,7 @@ static void present_card_link(const char *host, struct stat *st) {
 }
 
 static int opens_last_link(int flags) {
-    return (flags & O_NOFOLLOW) || (flags & (O_CREAT | O_EXCL)) == (O_CREAT | O_EXCL);
+    return (flags & O_NOFOLLOW) || (flags & (O_CREAT | O_EXCL | O_PATH)) == (O_CREAT | O_EXCL);
 }
 
 static int refuses_card_link(const char *host, int flags) {

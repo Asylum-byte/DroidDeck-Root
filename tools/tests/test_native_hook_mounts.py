@@ -147,6 +147,15 @@ int main(int argc, char **argv) {
       if (!strcmp(op, "openat2-short")) how.resolve = 4;
       if (!strcmp(op, "openat2-nofollow")) how.flags = O_NOFOLLOW;
       if (!strcmp(op, "openat2-nolinks")) how.resolve = 4;
+      if (!strcmp(op, "openat2-empty")) how.flags = O_WRONLY | O_TRUNC;
+      if (!strcmp(op, "path-excl")) done = open(path, O_PATH | O_CREAT | O_EXCL, 0644);
+      if (!strncmp(op, "path-", 5) && done > 0) {
+        char again[64];
+        snprintf(again, sizeof(again), "/proc/self/fd/%ld", done);
+        done = open(again, O_RDONLY);
+      }
+      if (!strcmp(op, "from")) done = openat(open(path, O_RDONLY | O_DIRECTORY), to, O_RDONLY);
+      if (!strcmp(op, "from-empty")) done = openat(open(path, O_RDONLY | O_DIRECTORY), to, O_WRONLY | O_TRUNC);
       if (!strncmp(op, "openat2", 7)) done = syscall(437, AT_FDCWD, path, &how, strcmp(op, "openat2-short") ? sizeof(how) : 8);
       int failed = done < 0 ? errno : 0;
       char data[8] = "";
@@ -951,6 +960,55 @@ class NativeHookMountTest(unittest.TestCase):
             self.assertEqual(["1", "code"], result["Kit"])
             self.assertEqual(["1", "info"], result["Resources/info.txt"])
 
+    def test_a_marked_card_works_where_the_system_folder_cannot_be_written(self):
+        with self.card() as (card, given):
+            self.run_probe(*self.KIT_LINKS, **given)
+            mark = self.root / "var/lib/ddnatv/card-links"
+            mark.unlink()
+            mark.parent.chmod(0o500)
+            try:
+                if os.access(mark.parent, os.W_OK):
+                    self.skipTest("needs a folder that refuses writes")
+                result = self.run_probe("Kit", "show:Kit", cwd=card / "game/Kit.framework", **given)
+                self.assertFalse(os.path.lexists(mark))
+            finally:
+                mark.parent.chmod(0o700)
+            self.assertEqual(["1", "code"], result["Kit"])
+            self.assertEqual("Versions/Current/Kit", result["show:Kit"][1])
+
+    def test_a_link_elsewhere_that_leads_to_a_link_on_a_card_is_followed_to_the_file(self):
+        with self.card() as (card, given):
+            kit = card / "game/Kit.framework"
+            outer = self.root / "to-kit"
+            outer.symlink_to(f"{self.KIT}/Kit")
+            try:
+                self.run_probe(*self.KIT_LINKS, **given)
+                marker = (kit / "Kit").read_bytes()
+                before = (kit / "Kit").stat().st_mtime_ns
+                self.try_all({"try:openat2|/to-kit": (0, "code"), "try:openat2-nofollow|/to-kit": (40, ""),
+                              "try:openat2-nolinks|/to-kit": (40, ""), "try:utimensat|/to-kit": (0, "")}, **given)
+                self.assertEqual(1000, (kit / "Versions/A/Kit").stat().st_mtime)
+                self.try_all({"try:openat2-empty|/to-kit": (0, "")}, **given)
+                self.assertEqual("", (kit / "Versions/A/Kit").read_text())
+                self.assertEqual((marker, before), ((kit / "Kit").read_bytes(), (kit / "Kit").stat().st_mtime_ns))
+            finally:
+                outer.unlink(missing_ok=True)
+
+    def test_a_link_on_a_card_is_followed_from_a_folder_above_the_mounted_one(self):
+        with self.card() as (card, given):
+            given["binds"] = f"{card}:{card}|{card / 'game'}:/mnt/card"
+            links = [link.replace("/mnt/card/game/", "/mnt/card/") for link in self.KIT_LINKS]
+            self.run_probe(*links, **given)
+            kit = card / "game/Kit.framework"
+            marker = (kit / "Kit").read_bytes()
+            self.try_all({f"try:from|{card}|game/Kit.framework/Kit": (0, "code")}, **given)
+            self.try_all({f"try:from-empty|{card}|game/Kit.framework/Kit": (0, "")}, **given)
+            self.assertEqual((marker, ""), ((kit / "Kit").read_bytes(), (kit / "Versions/A/Kit").read_text()))
+
+    def test_a_link_on_a_card_is_followed_when_a_path_open_also_asks_for_a_new_file(self):
+        with self.card() as (_, given):
+            self.try_all({f"try:path-excl|{self.KIT}/Kit": (0, "code")}, *self.KIT_LINKS, **given)
+
     def test_making_links_on_a_card_leaves_only_whole_links(self):
         with self.card() as (card, given):
             self.run_probe(*self.KIT_LINKS, *self.KIT_LINKS, **given)
@@ -985,7 +1043,9 @@ class NativeHookMountTest(unittest.TestCase):
         with self.card() as (card, given):
             _, log = self.run_probe(*[f"{self.KIT}/Versions/A/Kit"] * 5, syscalls=True, **given)
             self.assertNotIn("SIGSEGV", log)
-            self.assertEqual(0, len(re.findall(r"readlinkat\(AT_FDCWD,\"" + re.escape(str(card)), log)))
+            read = re.findall(r'readlinkat\([^,"]*,\s*"([^"]*)"', log)
+            self.assertTrue(read)
+            self.assertEqual([], [path for path in read if path.startswith(str(card))])
             self.assertFalse((card / ".droiddeck-links").exists())
 
     def test_mounts_on_filesystems_without_links_skip_the_link_walk(self):
