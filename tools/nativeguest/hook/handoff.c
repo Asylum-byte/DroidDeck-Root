@@ -2573,9 +2573,12 @@ static int ddh_waitid(idtype_t idtype, id_t id, siginfo_t *info, int options) {
 int waitid(idtype_t idtype, id_t id, siginfo_t *info, int options) {
     pid_t outer = t_ddh_only_thread;
     t_ddh_only_thread = (options & __WNOTHREAD) ? (pid_t)syscall(SYS_gettid) : 0;
-    int r = ddh_waitid(idtype, id, info, options);
+    siginfo_t own;
+    own.si_pid = 0;
+    siginfo_t *seen = info ? info : &own;
+    int r = ddh_waitid(idtype, id, seen, options);
     int saved = errno;
-    if (r == 0 && (!info || info->si_pid)) recheck_card_links();
+    if (r == 0 && seen->si_pid) recheck_card_links();
     t_ddh_only_thread = outer;
     errno = saved;
     return r;
