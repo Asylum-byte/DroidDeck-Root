@@ -98,6 +98,8 @@ static int g_pid_virtual(int pid) { return pid; }
 static void ddnatv_manage_sigchld(void) {}
 static void ddh_reap_unclaimed(void) __attribute__((unused));
 
+static void recheck_card_links(void) {}
+
 #include "bionic_compat.h"
 #include "../nativeguest/hook/kept.c"
 #include "../nativeguest/hook/handoff.c"
