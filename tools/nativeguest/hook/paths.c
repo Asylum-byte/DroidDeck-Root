@@ -892,8 +892,7 @@ static void recheck_card_links(void) {
     int unmarked = 0;
     for (int i = 0; i < g_nbinds; i++) {
         int state = 2;
-        if (__atomic_load_n(&g_binds[i].links, __ATOMIC_RELAXED) == state)
-            unmarked |= __atomic_compare_exchange_n(&g_binds[i].links, &state, 4, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED);
+        unmarked |= __atomic_compare_exchange_n(&g_binds[i].links, &state, 4, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED) || state == 4;
     }
     int none = 1;
     if (unmarked) __atomic_compare_exchange_n(&g_card_links, &none, 0, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED);
@@ -1216,9 +1215,15 @@ static const char *follow_guest_link_host(const char *path, char *out, size_t ou
         if (target[0] == '/') {
             ddnatv_copy_cstr(joined, sizeof(joined), target);
         } else {
-            const char *slash = strrchr(cur, '/');
+            const char *slash = strrchr(cur, '/'), *dir = cur;
             size_t dir_len = slash ? (size_t)(slash - cur) : 0;
-            size_t used = ddnatv_append(joined, sizeof(joined), 0, cur, dir_len);
+            char real_dir[PATH_MAX], guest_dir[PATH_MAX];
+            if (on_marked_card(host) && raw_link_dir(host, real_dir, sizeof(real_dir)) > 0 &&
+                guest_path_of_host_dir(real_dir, guest_dir, sizeof(guest_dir))) {
+                dir = guest_dir;
+                dir_len = strlen(guest_dir);
+            }
+            size_t used = ddnatv_append(joined, sizeof(joined), 0, dir, dir_len);
             used = ddnatv_append(joined, sizeof(joined), used, "/", 1);
             ddnatv_append(joined, sizeof(joined), used, target, strlen(target));
         }

@@ -120,6 +120,7 @@ int main(int argc, char **argv) {
       char *rest = given;
       char *op = strsep(&rest, "|"), *path = strsep(&rest, "|"), *to = strsep(&rest, "|");
       struct { unsigned long long flags, mode, resolve; } how = {0};
+      struct timespec old[2] = {{1000, 0}, {1000, 0}};
       long done = -1;
       errno = 0;
       if (!strcmp(op, "excl")) done = open(path, O_WRONLY | O_CREAT | O_EXCL, 0644);
@@ -133,6 +134,9 @@ int main(int argc, char **argv) {
       if (!strcmp(op, "rename")) done = rename(path, to);
       if (!strcmp(op, "renameat")) done = renameat(AT_FDCWD, path, AT_FDCWD, to);
       if (!strcmp(op, "exchange")) done = renameat2(AT_FDCWD, path, AT_FDCWD, to, RENAME_EXCHANGE);
+      if (!strcmp(op, "utimensat")) done = utimensat(AT_FDCWD, path, old, 0);
+      if (!strcmp(op, "utimensat-nofollow")) done = utimensat(AT_FDCWD, path, old, AT_SYMLINK_NOFOLLOW);
+      if (!strcmp(op, "fchmodat")) done = fchmodat(AT_FDCWD, path, 0600, 0);
       if (!strcmp(op, "openat2-nofollow")) how.flags = O_NOFOLLOW;
       if (!strcmp(op, "openat2-nolinks")) how.resolve = 4;
       if (!strncmp(op, "openat2", 7)) done = syscall(437, AT_FDCWD, path, &how, sizeof(how));
@@ -797,6 +801,38 @@ class NativeHookMountTest(unittest.TestCase):
                     self.assertEqual(["1"], result[link])
                     self.assertEqual(["1"], result[f"in:{self.KIT}/Versions/Current"])
                     self.assertEqual(["1", "code"], result["Kit"])
+
+    def test_a_link_made_by_a_later_child_works_after_another_child_made_none(self):
+        for wait in ("p", "i"):
+            with self.subTest(wait=wait), self.card() as (_, given):
+                plain = f"{self.KIT}/Versions/A/Kit"
+                result = self.run_probe(plain, f"child:{wait}:A|/elsewhere/none", plain,
+                                        f"child:{wait}:A|{self.KIT}/Versions/Current", f"{self.KIT}/Versions/Current/Kit",
+                                        **given)
+                self.assertEqual(["1", "code"], result[f"{self.KIT}/Versions/Current/Kit"])
+
+    def test_a_link_reached_through_another_link_leads_from_its_real_folder(self):
+        with self.card() as (card, given):
+            (card / "real/sub").mkdir(parents=True)
+            (card / "real/target").write_text("right")
+            (card / "target").write_text("wrong")
+            result = self.run_probe("link:real/sub|/mnt/card/alias", "link:../target|/mnt/card/real/sub/pick",
+                                    "/mnt/card/alias/pick", "write:/mnt/card/alias/pick", **given)
+            self.assertEqual("right"[:len(result["/mnt/card/alias/pick"][1])], result["/mnt/card/alias/pick"][1])
+            self.assertEqual("wrong", (card / "target").read_text())
+            self.assertTrue((card / "real/target").read_text().startswith("new"))
+
+    def test_times_and_modes_set_through_a_link_on_a_card_reach_its_target(self):
+        with self.card() as (card, given):
+            target, link = card / "game/Kit.framework/Versions/A/Kit", card / "game/Kit.framework/Kit"
+            self.try_all({f"try:utimensat-nofollow|{self.KIT}/Kit": (0, "")}, *self.KIT_LINKS, **given)
+            self.assertEqual(1000, int(link.stat().st_mtime))
+            self.assertNotEqual(1000, int(target.stat().st_mtime))
+            link_mode = link.stat().st_mode
+            self.try_all({f"try:utimensat|{self.KIT}/Kit": (0, ""), f"try:fchmodat|{self.KIT}/Kit": (0, "")}, **given)
+            self.assertEqual(1000, int(target.stat().st_mtime))
+            self.assertEqual(0o600, target.stat().st_mode & 0o777)
+            self.assertEqual(link_mode, link.stat().st_mode)
 
     def test_a_path_below_a_looping_link_moves_and_removes_nothing(self):
         with self.card() as (_, given):

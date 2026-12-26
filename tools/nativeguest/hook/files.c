@@ -498,12 +498,12 @@ int openat2(int dirfd, const char *pathname, struct ddnatv_open_how *how, size_t
         }
     }
     char buf[PATH_MAX];
-    const char *target = (pathname[0] == '/') ? rewrite_card_open(pathname, how, buf, sizeof(buf)) : pathname;
+    const char *target = (pathname[0] == '/') ? rewrite_card_open(pathname, usize < sizeof(*how) ? NULL : how, buf, sizeof(buf)) : pathname;
     if (!target) {
         errno = ELOOP;
         return -1;
     }
-    if (how && refuses_card_link(target, (int)how->flags)) return -1;
+    if (how && usize >= sizeof(*how) && refuses_card_link(target, (int)how->flags)) return -1;
     if (orig_openat2) {
         int ret = orig_openat2(dirfd, target, how, usize);
         if (ret >= 0 || errno != ENOSYS) return openat2_or_reopen_memfd(ret, pathname, how);
