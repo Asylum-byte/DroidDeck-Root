@@ -684,6 +684,11 @@ int linkat(int olddirfd, const char *oldpath, int newdirfd, const char *newpath,
     int ret = orig_linkat ? orig_linkat(olddirfd, rold, newdirfd, rnew, flags) : -1;
     if (ret != 0 && orig_linkat && refused_in_repaired_dir(newdirfd, rnew)) ret = orig_linkat(olddirfd, rold, newdirfd, rnew, flags);
     if (ret != 0 && (errno == EXDEV || errno == EPERM || errno == EACCES || errno == ENOTSUP || errno == ENOSYS)) {
+        int refused = errno;
+        if (refused == EXDEV && !(flags & AT_SYMLINK_FOLLOW) && is_card_link_at(olddirfd, rold)) {
+            errno = refused;
+            return -1;
+        }
         ret = ddnatv_emulate_hardlinkat(olddirfd, rold, newdirfd, rnew);
     }
     return ret;

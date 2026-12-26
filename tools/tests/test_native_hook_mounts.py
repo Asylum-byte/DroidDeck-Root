@@ -859,6 +859,17 @@ class NativeHookMountTest(unittest.TestCase):
             self.assertEqual("code", (kit / "followed").read_text())
             self.assertEqual((kit / "Kit").read_bytes(), (kit / "kept").read_bytes())
 
+    def test_a_hard_link_to_a_link_on_a_card_is_refused_on_another_filesystem(self):
+        with self.card() as (card, given), tempfile.TemporaryDirectory(dir="/dev/shm") as other:
+            if os.stat(card).st_dev == os.stat(other).st_dev:
+                self.skipTest("needs a second filesystem")
+            given["binds"] += f"|{other}:/mnt/other"
+            given["mounts"].append((other, "tmpfs", "tmpfs"))
+            self.try_all({f"try:link-nofollow|{self.KIT}/Kit|/mnt/other/kept": (errno.EXDEV, ""),
+                          f"try:link-follow|{self.KIT}/Kit|/mnt/other/followed": (0, "")}, *self.KIT_LINKS, **given)
+            self.assertEqual(["followed"], os.listdir(other))
+            self.assertEqual("code", (Path(other) / "followed").read_text())
+
     def test_openat2_with_a_short_structure_is_refused_as_one(self):
         with self.card() as (_, given):
             result = self.run_probe(*self.KIT_LINKS, f"in:{self.KIT}", "try:openat2-short|Kit", **given)

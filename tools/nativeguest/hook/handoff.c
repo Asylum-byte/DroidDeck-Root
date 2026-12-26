@@ -2575,7 +2575,7 @@ int waitid(idtype_t idtype, id_t id, siginfo_t *info, int options) {
     t_ddh_only_thread = (options & __WNOTHREAD) ? (pid_t)syscall(SYS_gettid) : 0;
     int r = ddh_waitid(idtype, id, info, options);
     int saved = errno;
-    if (r == 0) recheck_card_links();
+    if (r == 0 && (!info || info->si_pid)) recheck_card_links();
     t_ddh_only_thread = outer;
     errno = saved;
     return r;

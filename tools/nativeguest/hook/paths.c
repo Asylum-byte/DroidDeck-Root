@@ -465,10 +465,11 @@ static long raw_open_path(const char *path, long flags) {
     return x0;
 }
 
-static void raw_close_fd(long fd) {
+static long raw_close_fd(long fd) {
     register long x8 __asm__("x8") = 57;
     register long x0 __asm__("x0") = fd;
     __asm__ volatile("svc #0" : "+r"(x0) : "r"(x8) : "memory");
+    return x0;
 }
 
 static __thread const char *t_plain_host = NULL;
@@ -863,8 +864,9 @@ static long write_card_link(const char *host, const char *target) {
         if (n <= 0) break;
         used += (size_t)n;
     }
-    raw_close_fd(fd);
-    long failed = used == sizeof(data) ? publish_card_link(made, host) : n < 0 ? n : -ENOSPC;
+    long failed = raw_close_fd(fd);
+    if (used < sizeof(data)) failed = n < 0 ? n : -ENOSPC;
+    if (!failed) failed = publish_card_link(made, host);
     if (failed) raw_call4(SYS_unlinkat, AT_FDCWD, (long)made, 0, 0);
     return failed;
 }
@@ -1727,6 +1729,18 @@ static size_t card_link_size(const char *host, char *target, size_t size) {
     return n > 0 ? (size_t)n : 0;
 #else
     (void)host; (void)target; (void)size;
+    return 0;
+#endif
+}
+
+static int is_card_link_at(int dirfd, const char *path) {
+#if defined(__aarch64__)
+    char host[PATH_MAX], target[PATH_MAX];
+    if (!card_links_exist() || !path || !path[0]) return 0;
+    if (path[0] != '/') path = real_place(dirfd, path, host, sizeof(host)) ? host : NULL;
+    return path && card_link_size(path, target, sizeof(target)) > 0;
+#else
+    (void)dirfd; (void)path;
     return 0;
 #endif
 }
