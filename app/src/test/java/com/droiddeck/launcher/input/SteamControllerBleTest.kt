@@ -455,6 +455,28 @@ class SteamControllerBleTest {
         assertEquals(reports, Writer.reports.size)
     }
 
+    @Test fun outputPollStopsWhileUsbHasTheSlotAndStartsAgainWithIt() {
+        var polls = 0
+        Writer.tritonOutputProvider = { polls++; null }
+        ReflectionHelpers.setField(controller, "running", true)
+        subscribe(controller)
+        val looper = shadowOf(handler.looper)
+        looper.idleFor(40, TimeUnit.MILLISECONDS)
+        assertTrue(polls >= 10)
+
+        val usbOwner = Any()
+        assertTrue(TritonSlot.acquire(usbOwner, TritonSlot.Transport.USB))
+        looper.idleFor(40, TimeUnit.MILLISECONDS)
+        val displaced = polls
+        looper.idleFor(10, TimeUnit.SECONDS)
+        assertEquals(displaced, polls)
+
+        TritonSlot.release(usbOwner)
+        state(ByteArray(45))
+        looper.idleFor(40, TimeUnit.MILLISECONDS)
+        assertTrue(polls >= displaced + 10)
+    }
+
     @Test fun relaunchedControllerTakesTheSlotFromThePreviousOne() {
         subscribe(controller)
         assertTrue(TritonSlot.isOwnedBy(controller))

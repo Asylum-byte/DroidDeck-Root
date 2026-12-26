@@ -486,9 +486,118 @@ class SteamControllerUsbTest {
             assertTrue(opened.none { it.claimRefused })
         } finally {
             previous.stop()
-            runCatching { shadowOf(previousHandler.looper).idle() }
-            previousHandler.looper.quit()
+            quit(previousHandler)
         }
+    }
+
+    @Test fun replacedControllerReleasesItsKeysBeforeItFreesTheDevice() {
+        val held = ReflectionHelpers.getStaticField<Map<String, Any>>(SteamControllerUsb::class.java, "heldDevices")
+        val heldAtRelease = ArrayList<Boolean>()
+        val previousRouter = InputRouter(object : InputOutput {
+            override fun key(code: Int, down: Boolean) { if (!down) heldAtRelease += held.isNotEmpty() }
+            override fun button(code: Int, down: Boolean) {}
+            override fun pointer(dx: Float, dy: Float) {}
+            override fun scroll(steps: Int) {}
+            override fun command(command: InputCommand) {}
+            override fun requestMotion() {}
+        })
+        previousRouter.setProfile(InputProfile.defaults(InputProfile.GAME)
+            .withBinding(InputRole.PHYSICAL, InputControl.A, InputAction.Keys(listOf(57))))
+        val previous = SteamControllerUsb(RuntimeEnvironment.getApplication(), previousRouter, routeActive = { true })
+        open(previous, FakeTransport(productId = 0x1302, slots = listOf(0)))
+        val previousHandler = handler!!
+        packet(previous, 0, ByteArray(54).apply { this[0] = 0x42; this[2] = 0x01 })
+        val next = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true })
+        usb = next
+        try {
+            next.start()
+            shadowOf(previousHandler.looper).idle()
+            assertEquals(listOf(true), heldAtRelease)
+            assertTrue(held.isEmpty())
+        } finally {
+            previous.stop()
+            quit(previousHandler)
+        }
+    }
+
+    @Test fun replacedControllerTakesNoMoreGuestOutput() {
+        val transport = FakeTransport(productId = 0x1302, slots = listOf(0))
+        val previous = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true })
+        open(previous, transport)
+        val previousHandler = handler!!
+        val next = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true })
+        usb = next
+        var taken = 0
+        Writer.tritonOutputProvider = {
+            taken++
+            // The session is replaced while the old instance is in the middle of a burst.
+            if (taken == 1) next.start()
+            outputEnvelope(seq = 2L * taken, feature = false, payload = byteArrayOf(0x80.toByte(), 0, 0, 0, 1, 2, 0, 3, 4, 0))
+        }
+        try {
+            shadowOf(previousHandler.looper).idleFor(Duration.ofMillis(20))
+            assertEquals(1, taken)
+            assertEquals(1, transport.sentOutputs.size)
+        } finally {
+            previous.stop()
+            quit(previousHandler)
+        }
+    }
+
+    @Test fun readsThatKeepFailingAreNotRetriedForever() {
+        attach(SteamControllerUsb.PID_TRITON_WIRED)
+        val opened = ArrayList<FakeTransport>()
+        val controller = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true }) { _, device ->
+            transportFor(device).also { it.failReads = true; opened += it }
+        }
+        usb = controller
+        startAndScan(controller)
+        val worker = shadowOf(handler!!.looper)
+        repeat(6) {
+            ReflectionHelpers.getField<Any?>(controller, "activeSession")?.let { session ->
+                ReflectionHelpers.getField<Thread>(session, "reader").join(5_000)
+            }
+            worker.idleFor(Duration.ofSeconds(2))
+        }
+        assertEquals(4, opened.size)
+        assertTrue(opened.all { it.closed })
+        worker.idleFor(Duration.ofMinutes(1))
+        assertEquals(4, opened.size)
+        assertFalse(SteamControllerUsb.connected)
+    }
+
+    @Test fun controllerOnACableTakesOverFromADongleWithNoControllerOnIt() {
+        attach(SteamControllerUsb.PID_PROTEUS_DONGLE)
+        val opened = ArrayList<FakeTransport>()
+        val controller = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true }) { _, device ->
+            transportFor(device).also { opened += it }
+        }
+        usb = controller
+        startAndScan(controller)
+        assertEquals(listOf(0x1304), opened.map { it.productId })
+        assertTrue(opened[0].claimed)
+        assertFalse(SteamControllerUsb.connected)
+
+        attach(SteamControllerUsb.PID_TRITON_WIRED, name = "/dev/bus/usb/001/003")
+        controller.onRouteChanged()
+        shadowOf(RuntimeEnvironment.getApplication().mainLooper).idle()
+        shadowOf(handler!!.looper).idle()
+        assertEquals(listOf(0x1304, 0x1302), opened.map { it.productId })
+        assertTrue(opened[0].closed)
+        assertTrue(SteamControllerUsb.connected)
+    }
+
+    @Test fun anAuthorizedControllerIsTriedWhenAnotherOneHasNoPermission() {
+        attach(SteamControllerUsb.PID_TRITON_WIRED, permission = false)
+        attach(SteamControllerUsb.PID_PROTEUS_DONGLE, name = "/dev/bus/usb/001/003")
+        val opened = ArrayList<FakeTransport>()
+        val controller = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true }) { _, device ->
+            transportFor(device).also { opened += it }
+        }
+        usb = controller
+        startAndScan(controller)
+        assertEquals(listOf(0x1304), opened.map { it.productId })
+        assertTrue(opened[0].claimed)
     }
 
     @Test fun stopEndsAReaderThatWaitsForInput() {
@@ -584,15 +693,35 @@ class SteamControllerUsbTest {
         assertTrue(TritonSlot.release(bleOwner))
     }
 
-    private fun attach(productId: Int): UsbDevice {
+    private fun attach(productId: Int, name: String = "/dev/bus/usb/001/002", permission: Boolean = true): UsbDevice {
         val manager = RuntimeEnvironment.getApplication().getSystemService(Context.USB_SERVICE) as UsbManager
         val device = Shadow.newInstanceOf(UsbDevice::class.java).also {
-            ReflectionHelpers.setField(it, "mName", "/dev/bus/usb/001/002")
+            ReflectionHelpers.setField(it, "mName", name)
             ReflectionHelpers.setField(it, "mVendorId", SteamControllerUsb.VALVE_VENDOR_ID)
             ReflectionHelpers.setField(it, "mProductId", productId)
         }
-        shadowOf(manager).addOrUpdateUsbDevice(device, true)
+        shadowOf(manager).addOrUpdateUsbDevice(device, permission)
         return device
+    }
+
+    private fun transportFor(device: UsbDevice) = FakeTransport(
+        productId = device.productId,
+        slots = if (SteamControllerUsb.isProteusDongle(device.productId)) listOf(2, 3, 4, 5) else listOf(0),
+        deviceName = device.deviceName,
+    )
+
+    /** Starts [controller] with a worker the test steps by hand, and runs the scan its start asks for. */
+    private fun startAndScan(controller: SteamControllerUsb) {
+        controller.start()
+        handler = ReflectionHelpers.callInstanceMethod(controller, "ensureWorker")
+        shadowOf(handler!!.looper).pause()
+        shadowOf(RuntimeEnvironment.getApplication().mainLooper).idle()
+        shadowOf(handler!!.looper).idle()
+    }
+
+    private fun quit(worker: Handler) {
+        runCatching { shadowOf(worker.looper).idle() }
+        worker.looper.quit()
     }
 
     private fun open(controller: SteamControllerUsb, transport: FakeTransport) {
@@ -634,8 +763,8 @@ class SteamControllerUsbTest {
     private class FakeTransport(
         override val productId: Int,
         private val slots: List<Int>,
+        override val deviceName: String = "/dev/bus/usb/001/002",
     ) : SteamControllerUsb.UsbTransport {
-        override val deviceName: String = "/dev/bus/usb/001/002"
         override val vendorId: Int = SteamControllerUsb.VALVE_VENDOR_ID
         override val isDongle: Boolean = SteamControllerUsb.isProteusDongle(productId)
         override val slotIds: List<Int> = slots
@@ -654,6 +783,7 @@ class SteamControllerUsbTest {
         var busy: () -> Boolean = { false }
         @Volatile var claimed = false
         @Volatile var claimRefused = false
+        @Volatile var failReads = false
 
         fun deliver(slotId: Int, report: ByteArray) { reports.put(slotId to report) }
 
@@ -668,6 +798,7 @@ class SteamControllerUsbTest {
 
         override fun awaitInput(report: SteamControllerUsb.InputReport): Boolean {
             waits.incrementAndGet()
+            if (failReads) return false
             val (slotId, data) = reports.take()
             if (cancelled) return false
             report.slotId = slotId

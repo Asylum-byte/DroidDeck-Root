@@ -52,6 +52,7 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
     private var lastImuModeCmd2015: ByteArray? = null
     private var lastStateEmitMs = 0L
     private val keepAliveTask = Runnable { keepAlive2015() }
+    private val pollTask = Runnable { pollOutput() }
     private val lizardRetryTask = Runnable { refreshLizardMode() }
     private val fwTimestamp2015 by lazy { resolveFwTimestamp() }
     private var lizardOffSent = false
@@ -418,9 +419,13 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         if (TritonSlot.hasOtherActiveOwner(this)) return@withSlot
         if (connected && !TritonSlot.isOwnedBy(this) && TritonSlot.acquire(this, TritonSlot.Transport.BLE, ::onDisplaced)) {
             FakeInputWriter.setTritonConnected(SLOT, true)
+            handler.removeCallbacks(pollTask)
+            handler.post(pollTask)
         }
         val timing = InputTiming.begin()
-        FakeInputWriter.writeTritonState(SLOT, reportId, routedInput?.route(data) ?: data)
+        val report = routedInput?.route(data) ?: data
+        // USB can take the slot from another thread between the check above and this write.
+        TritonSlot.unlessDisplaced(this) { FakeInputWriter.writeTritonState(SLOT, reportId, report) }
         InputTiming.end(timing)
     }
 
@@ -446,29 +451,29 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         }
     }
 
-    private fun pollOutput() = withSlot {
+    private fun pollOutput(): Unit = withSlot {
         if (!running || !connected || gatt == null) return@withSlot
-        if (!TritonSlot.hasOtherActiveOwner(this)) {
-            consumeOutput()
-            val request = FakeInputWriter.readTritonFeatureRequest(SLOT)
-            if (request != 0L && request != featureRead) {
-                featureRead = request
-                if (model == SteamControllerModel.ORIGINAL_2015) {
-                    // Drain any SET_FEATURE command published after the initial poll and before GET_FEATURE.
-                    consumeOutput()
-                    val reply = Sc2015ReportParser.buildFeatureReply(
-                        command = pendingFeatureCmd2015,
-                        batteryMv = state2015.batteryVoltageMv,
-                        fwTimestamp = fwTimestamp2015
-                    )
-                    FakeInputWriter.writeTritonFeatureReply(SLOT, featureRead, reply)
-                } else {
-                    queuedWrites.addLast(REPORT to null)
-                    writeNextOutput()
-                }
+        // While USB has the slot there is nothing to forward. onState starts this again with the slot.
+        if (TritonSlot.hasOtherActiveOwner(this)) return@withSlot
+        consumeOutput()
+        val request = FakeInputWriter.readTritonFeatureRequest(SLOT)
+        if (request != 0L && request != featureRead) {
+            featureRead = request
+            if (model == SteamControllerModel.ORIGINAL_2015) {
+                // Drain any SET_FEATURE command published after the initial poll and before GET_FEATURE.
+                consumeOutput()
+                val reply = Sc2015ReportParser.buildFeatureReply(
+                    command = pendingFeatureCmd2015,
+                    batteryMv = state2015.batteryVoltageMv,
+                    fwTimestamp = fwTimestamp2015
+                )
+                FakeInputWriter.writeTritonFeatureReply(SLOT, featureRead, reply)
+            } else {
+                queuedWrites.addLast(REPORT to null)
+                writeNextOutput()
             }
         }
-        handler.postDelayed(::pollOutput, OUTPUT_POLL_MS)
+        handler.postDelayed(pollTask, OUTPUT_POLL_MS)
     }
 
     private fun resolveFwTimestamp(): Int {

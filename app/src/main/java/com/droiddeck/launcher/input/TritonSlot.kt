@@ -5,7 +5,7 @@ internal object TritonSlot {
 
     enum class Transport { BLE, USB }
 
-    private val lock = Any()
+    @PublishedApi internal val lock = Any()
     @Volatile private var activeOwner: Any? = null
     @Volatile private var activeTransport: Transport? = null
     private var activeOnDisplaced: (() -> Unit)? = null
@@ -36,6 +36,11 @@ internal object TritonSlot {
         }
         displaced?.invoke()
         return true
+    }
+
+    /** Runs [write] unless another owner has the slot. The slot cannot change hands while it runs. */
+    inline fun unlessDisplaced(owner: Any, write: () -> Unit) = synchronized(lock) {
+        if (!hasOtherActiveOwner(owner)) write()
     }
 
     fun release(owner: Any): Boolean = synchronized(lock) {
