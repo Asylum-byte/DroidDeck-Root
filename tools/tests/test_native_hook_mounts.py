@@ -15,6 +15,7 @@ HOOK_BUILD = Path(__file__).resolve().parents[1] / "nativeguest/build.sh"
 PROBE = r"""
 #define _GNU_SOURCE
 #include <dirent.h>
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -137,9 +138,16 @@ int main(int argc, char **argv) {
       if (!strcmp(op, "utimensat")) done = utimensat(AT_FDCWD, path, old, 0);
       if (!strcmp(op, "utimensat-nofollow")) done = utimensat(AT_FDCWD, path, old, AT_SYMLINK_NOFOLLOW);
       if (!strcmp(op, "fchmodat")) done = fchmodat(AT_FDCWD, path, 0600, 0);
+      if (!strcmp(op, "fchmodat2")) {
+        int (*change)(int, const char *, mode_t, int) = (int (*)(int, const char *, mode_t, int))dlsym(RTLD_DEFAULT, "fchmodat2");
+        if (change) done = change(AT_FDCWD, path, 0600, 0);
+      }
+      if (!strcmp(op, "link-follow")) done = linkat(AT_FDCWD, path, AT_FDCWD, to, AT_SYMLINK_FOLLOW);
+      if (!strcmp(op, "link-nofollow")) done = linkat(AT_FDCWD, path, AT_FDCWD, to, 0);
+      if (!strcmp(op, "openat2-short")) how.resolve = 4;
       if (!strcmp(op, "openat2-nofollow")) how.flags = O_NOFOLLOW;
       if (!strcmp(op, "openat2-nolinks")) how.resolve = 4;
-      if (!strncmp(op, "openat2", 7)) done = syscall(437, AT_FDCWD, path, &how, sizeof(how));
+      if (!strncmp(op, "openat2", 7)) done = syscall(437, AT_FDCWD, path, &how, strcmp(op, "openat2-short") ? sizeof(how) : 8);
       int failed = done < 0 ? errno : 0;
       char data[8] = "";
       if (done > 0 && read(done, data, sizeof(data) - 1) < 0) data[0] = 0;
@@ -833,6 +841,28 @@ class NativeHookMountTest(unittest.TestCase):
             self.assertEqual(1000, int(target.stat().st_mtime))
             self.assertEqual(0o600, target.stat().st_mode & 0o777)
             self.assertEqual(link_mode, link.stat().st_mode)
+
+    def test_fchmodat2_through_a_link_on_a_card_reaches_its_target(self):
+        with self.card() as (card, given):
+            target, link = card / "game/Kit.framework/Versions/A/Kit", card / "game/Kit.framework/Kit"
+            self.run_probe(*self.KIT_LINKS, **given)
+            link_mode = link.stat().st_mode
+            self.try_all({f"try:fchmodat2|{self.KIT}/Kit": (0, "")}, **given)
+            self.assertEqual(0o600, target.stat().st_mode & 0o777)
+            self.assertEqual(link_mode, link.stat().st_mode)
+
+    def test_a_hard_link_to_a_link_on_a_card_follows_it_only_when_asked(self):
+        with self.card() as (card, given):
+            kit = card / "game/Kit.framework"
+            self.try_all({f"try:link-follow|{self.KIT}/Kit|{self.KIT}/followed": (0, ""),
+                          f"try:link-nofollow|{self.KIT}/Kit|{self.KIT}/kept": (0, "")}, *self.KIT_LINKS, **given)
+            self.assertEqual("code", (kit / "followed").read_text())
+            self.assertEqual((kit / "Kit").read_bytes(), (kit / "kept").read_bytes())
+
+    def test_openat2_with_a_short_structure_is_refused_as_one(self):
+        with self.card() as (_, given):
+            result = self.run_probe(*self.KIT_LINKS, f"in:{self.KIT}", "try:openat2-short|Kit", **given)
+            self.assertEqual([str(errno.EINVAL), ""], result["try:openat2-short|Kit"])
 
     def test_a_path_below_a_looping_link_moves_and_removes_nothing(self):
         with self.card() as (_, given):

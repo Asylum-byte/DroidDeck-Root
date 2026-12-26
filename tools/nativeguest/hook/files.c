@@ -457,6 +457,13 @@ static int openat2_or_reopen_memfd(int fd, const char *pathname, const struct dd
     return open_or_reopen_memfd(fd, pathname, (int)how->flags);
 }
 
+static const char *rewrite_for_metadata(const char *path, int flags, char *buf, size_t size) {
+    char link[PATH_MAX];
+    const char *target = rewrite_path(path, buf, size);
+    if ((flags & AT_SYMLINK_NOFOLLOW) || !card_link_size(target, link, sizeof(link))) return target;
+    return rewrite_path_follow(path, buf, size);
+}
+
 static const char *rewrite_card_open(const char *path, const struct ddnatv_open_how *how, char *buf, size_t size) {
 #if defined(__aarch64__)
     unsigned followed = t_card_links_followed;
@@ -485,7 +492,7 @@ int openat2(int dirfd, const char *pathname, struct ddnatv_open_how *how, size_t
     const char *given = pathname;
     DDNATV_AT_REMAP(dirfd, pathname);
     // a remapped path is absolute, which RESOLVE_BENEATH and the like refuse: the caller walks it itself
-    if (pathname != given && how && how->resolve != 0) {
+    if (pathname != given && how && usize >= sizeof(*how) && how->resolve != 0) {
         errno = ENOSYS;
         return -1;
     }
@@ -546,8 +553,9 @@ int fchmodat2(int dirfd, const char *pathname, mode_t mode, int flags) {
         errno = EFAULT;
         return -1;
     }
+    DDNATV_AT_REMAP(dirfd, pathname);
     char buf[PATH_MAX];
-    const char *target = (pathname[0] == '/') ? rewrite_path(pathname, buf, sizeof(buf)) : pathname;
+    const char *target = (pathname[0] == '/') ? rewrite_for_metadata(pathname, flags, buf, sizeof(buf)) : pathname;
     if (orig_fchmodat2) {
         int ret = orig_fchmodat2(dirfd, target, mode, flags);
         if (ret == 0 || errno != ENOSYS) return ret;

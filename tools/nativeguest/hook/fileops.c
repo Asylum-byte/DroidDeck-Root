@@ -88,13 +88,6 @@ int fchmod(int fd, mode_t mode) {
     return ret;
 }
 
-static const char *rewrite_for_metadata(const char *path, int flags, char *buf, size_t size) {
-    char link[PATH_MAX];
-    const char *target = rewrite_path(path, buf, size);
-    if ((flags & AT_SYMLINK_NOFOLLOW) || !card_link_size(target, link, sizeof(link))) return target;
-    return rewrite_path_follow(path, buf, size);
-}
-
 // Hook fchmodat
 int fchmodat(int dirfd, const char *pathname, mode_t mode, int flags) {
     static int (*orig_fchmodat)(int, const char *, mode_t, int) = NULL;
@@ -686,7 +679,7 @@ int linkat(int olddirfd, const char *oldpath, int newdirfd, const char *newpath,
     DDNATV_AT_REMAP_NAMED(olddirfd, oldpath, ddnatv_at_old);
     DDNATV_AT_REMAP_NAMED(newdirfd, newpath, ddnatv_at_new);
     char obuf[PATH_MAX], nbuf[PATH_MAX];
-    const char *rold = (oldpath && oldpath[0] == '/') ? rewrite_path(oldpath, obuf, sizeof(obuf)) : oldpath;
+    const char *rold = (oldpath && oldpath[0] == '/') ? rewrite_for_metadata(oldpath, (flags & AT_SYMLINK_FOLLOW) ? 0 : AT_SYMLINK_NOFOLLOW, obuf, sizeof(obuf)) : oldpath;
     const char *rnew = (newpath && newpath[0] == '/') ? rewrite_path(newpath, nbuf, sizeof(nbuf)) : newpath;
     int ret = orig_linkat ? orig_linkat(olddirfd, rold, newdirfd, rnew, flags) : -1;
     if (ret != 0 && orig_linkat && refused_in_repaired_dir(newdirfd, rnew)) ret = orig_linkat(olddirfd, rold, newdirfd, rnew, flags);
