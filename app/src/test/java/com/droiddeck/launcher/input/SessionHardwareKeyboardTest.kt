@@ -1,10 +1,16 @@
 package com.droiddeck.launcher.input
 
+import android.hardware.display.DisplayManager
 import android.hardware.input.InputManager
 import android.os.Looper
+import android.view.Display
 import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.View
+import androidx.compose.runtime.MutableState
 import com.droiddeck.launcher.SessionActivity
+import com.droiddeck.launcher.ui.BottomDesktopPanel
+import com.droiddeck.launcher.ui.BottomGameScreen
 import com.droiddeck.launcher.wayland.CompositorHost
 import com.droiddeck.launcher.wayland.WaylandCompositor
 import org.junit.After
@@ -20,6 +26,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.InputDeviceBuilder
+import org.robolectric.shadows.ShadowDisplayManager
 import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
@@ -117,6 +124,53 @@ class SessionHardwareKeyboardTest {
 
         assertTrue(CompositorShadow.texts.isEmpty())
         assertEquals(listOf("30:1", "30:0"), CompositorShadow.orderedKeys)
+    }
+
+    @Test fun physicalTypingReachesTheMonitorWhileThePhoneDesktopHasFocus() {
+        val typedOnPhone = focusPhoneDesktop(monitor = true)
+
+        assertTrue(activity.dispatchKeyEvent(physical(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A)))
+        assertTrue(activity.dispatchKeyEvent(physical(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_A)))
+        assertEquals(listOf(30 to 1, 30 to 0), CompositorShadow.keys)
+        assertTrue(typedOnPhone.isEmpty())
+
+        val onScreen = KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_B, 0)
+        assertTrue(activity.dispatchKeyEvent(onScreen))
+        assertEquals(listOf(KeyEvent.KEYCODE_B), typedOnPhone)
+    }
+
+    @Test fun physicalTypingStaysOnTheDesktopOfADualScreenHandheld() {
+        val typedOnPhone = focusPhoneDesktop(monitor = false)
+
+        assertTrue(activity.dispatchKeyEvent(physical(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A)))
+
+        assertEquals(listOf(KeyEvent.KEYCODE_A), typedOnPhone)
+        assertTrue(CompositorShadow.keys.isEmpty())
+    }
+
+    private fun focusPhoneDesktop(monitor: Boolean): List<Int> {
+        val typed = mutableListOf<Int>()
+        val panel = BottomDesktopPanel(activity, onClose = null, onMenu = null, steamButtons = null)
+        val field = View(activity).apply {
+            isFocusableInTouchMode = true
+            setOnKeyListener { _, _, event -> typed += event.keyCode; true }
+        }
+        panel.removeAllViews()
+        panel.addView(field)
+        activity.setContentView(panel)
+        activity.window.decorView.apply {
+            measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY))
+            layout(0, 0, 1080, 1920)
+        }
+        assertTrue(field.requestFocus())
+        shadowOf(activity).setCurrentFocus(field)
+        val type = ReflectionHelpers.getStaticField<Int>(Display::class.java, if (monitor) "TYPE_EXTERNAL" else "TYPE_INTERNAL")
+        val displayId = ShadowDisplayManager.addDisplay("w1920dp-h1080dp", type)
+        val display = activity.getSystemService(DisplayManager::class.java).getDisplay(displayId)
+        ReflectionHelpers.setField(activity, "bottomGame",
+            BottomGameScreen(activity, display, activity, { false }, { false }, { false }))
+        ReflectionHelpers.getField<MutableState<Boolean>>(activity, "bottomOutputActive\$delegate").value = true
+        return typed
     }
 
     private fun showAndroidKeyboard() {

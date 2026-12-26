@@ -1490,7 +1490,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             androidx.compose.runtime.DisposableEffect(Unit) {
                 onDispose { com.droiddeck.launcher.glasses.GlassesMenuMirror.setSessionMenuVisible(this@SessionActivity, false) }
             }
-            androidx.compose.runtime.LaunchedEffect(drawerOpen, pcKeyboardOpen, achievementsOpen, inputSettingsOpen, pipUi, bottomOutputActive, secondScreenMode, wowChatOnTop) { updatePointerCapture() }
+            androidx.compose.runtime.LaunchedEffect(drawerOpen, pcKeyboardOpen, achievementsOpen, inputSettingsOpen, pipUi, bottomOutputActive, wowChatOnTop) { updatePointerCapture() }
             androidx.compose.runtime.LaunchedEffect(bottomOutputActive) { hud.setHidden(pipUi || bottomOutputActive) }
             androidx.compose.runtime.LaunchedEffect(drawerOpen, bottomOutputActive, phoneOffRequested) { updatePhoneScreen() }
             androidx.compose.runtime.LaunchedEffect(pipUi) {
@@ -4939,7 +4939,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
 
     private fun sendToTopDesktop(event: KeyEvent): Boolean {
         val key = event.deviceId to event.keyCode
-        val owned = if (event.action == KeyEvent.ACTION_UP) topDesktopKeys.remove(key) else topDesktopFocused()
+        val owned = if (event.action == KeyEvent.ACTION_UP) topDesktopKeys.remove(key)
+            else topDesktopFocused() && (event.deviceId <= 0 || panelOwnsInput())
         if (!owned || !super.dispatchKeyEvent(event)) return false
         if (event.action == KeyEvent.ACTION_DOWN) topDesktopKeys += key
         return true
@@ -7015,14 +7016,13 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             !pipUi && !panelOwnsInput() && !touchEditorOpen && !wowChatOnTop
 
     private fun systemKeysToGuest(): Boolean =
-        hasWindowFocus() && sessionOwnsInput() && !glassesOutputActive && !topDesktopFocused() && CompositorHost.isStarted
+        hasWindowFocus() && sessionOwnsInput() && !glassesOutputActive && CompositorHost.isStarted
 
     private fun gameOnMonitor(): Boolean =
         bottomOutputActive && bottomGame?.display?.let(com.droiddeck.launcher.input.DualScreen::builtIn) == false
 
     private fun panelOwnsInput(): Boolean = com.droiddeck.launcher.ui.GameScreenSwap.panelOwnsInput(
-        bottomOutputActive, !gameOnMonitor(),
-        secondScreenMode == SecondScreenMode.DESKTOP && com.droiddeck.launcher.session.BottomDesktop.available())
+        bottomOutputActive, !gameOnMonitor())
 
     private fun updatePhoneScreen() {
         val off = com.droiddeck.launcher.ui.PhoneScreenOff.off(phoneOffRequested, gameOnMonitor(), drawerOpen, phonePeeking)
