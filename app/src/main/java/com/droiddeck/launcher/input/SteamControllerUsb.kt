@@ -244,6 +244,9 @@ class SteamControllerUsb(
         worker.postDelayed(scanTask, delayMs)
     }
 
+    /** False once another instance has replaced this one or the slot is no longer its own. */
+    private fun holdsSlot(): Boolean = slotOwner === this && TritonSlot.isOwnedBy(this)
+
     private inline fun withSlot(block: () -> Unit) = synchronized(inputLock) {
         synchronized(slotLock) {
             if (!stopped && slotOwner === this) block()
@@ -279,6 +282,8 @@ class SteamControllerUsb(
             return
         }
         if (SessionState.suspended) return
+        // The instance this one replaces releases its keys when it closes, and its close scans again.
+        if (heldDevices.values.any { it !== this }) return
         // A claimed dongle is not a controller: with none connected to it, one on a cable is still looked for.
         val idle = activeSession
         if (idle != null && !idle.idleDongle) return
@@ -494,13 +499,16 @@ class SteamControllerUsb(
             return
         }
         if (TritonSlot.isOwnedBy(this)) {
+            val started = SystemClock.uptimeMillis()
             val wroteFeature = consumeOutputs(session, slotId)
             val request = FakeInputWriter.readTritonFeatureRequest(SLOT)
             if (request != 0L && request != featureRead) {
                 featureRead = request
                 // Drain any SET_FEATURE published right before GET_FEATURE.
                 consumeOutputs(session, slotId)
-                val reply = readFeatureWithRetries(session.transport, slotId, lastFeatureCmd)
+                // The guest has waited for its reply since before those writes, so their time is gone from its 500 ms.
+                val budget = GUEST_FEATURE_BUDGET_MS - (SystemClock.uptimeMillis() - started)
+                val reply = readFeatureWithRetries(session.transport, slotId, lastFeatureCmd, budget, stillWanted = ::holdsSlot)
                 if (reply == null) Log.w(TAG, "USB feature read failed on interface $slotId (cmd 0x%02x)".format(lastFeatureCmd))
                 withSlot {
                     if (activeSession === session && TritonSlot.isOwnedBy(this)) {
@@ -523,7 +531,7 @@ class SteamControllerUsb(
         while (count++ < MAX_OUTPUT_BURST) {
             // Reading a report acknowledges it for every transport, so only the slot's holder may.
             val output = synchronized(slotLock) {
-                if (slotOwner === this && TritonSlot.isOwnedBy(this)) FakeInputWriter.readTritonOutput(SLOT, outputSequence) else null
+                if (holdsSlot()) FakeInputWriter.readTritonOutput(SLOT, outputSequence) else null
             } ?: break
             outputSequence = ByteBuffer.wrap(output, 0, 8).order(ByteOrder.LITTLE_ENDIAN).long
             val feature = output[8] != 0.toByte()
@@ -533,7 +541,7 @@ class SteamControllerUsb(
                 val packet = buildFeaturePacket(report) ?: continue
                 wroteFeature = true
                 lastFeatureCmd = packet[1].toInt() and 0xFF
-                sendFeatureWithRetries(session.transport, slotId, packet)
+                sendFeatureWithRetries(session.transport, slotId, packet, stillWanted = ::holdsSlot)
             } else if (isHapticReport(report)) {
                 session.transport.writeOutput(slotId, report, OUTPUT_TIMEOUT_MS)
             }
@@ -542,7 +550,7 @@ class SteamControllerUsb(
     }
 
     private fun sendLizardOff(session: DeviceSession, slotId: Int) {
-        val sent = sendFeatureWithRetries(session.transport, slotId, buildLizardOffPacket())
+        val sent = sendFeatureWithRetries(session.transport, slotId, buildLizardOffPacket(), stillWanted = ::holdsSlot)
         session.lastLizardRefreshMs = SystemClock.uptimeMillis()
         if (!sent) Log.w(TAG, "lizard mode off write failed on USB interface $slotId")
     }
@@ -925,15 +933,27 @@ class SteamControllerUsb(
             return (reply[offset + 2].toInt() and 0xFF) == WIRELESS_EVENT_CONNECT
         }
 
+        // A write that fails is tried again only while the guest can still be waiting for what follows it,
+        // and only while [stillWanted]: a replaced instance sends nothing more to the controller it had.
         internal fun sendFeatureWithRetries(
             transport: UsbTransport,
             slotId: Int,
             packet: ByteArray,
+            budgetMs: Long = GUEST_FEATURE_BUDGET_MS,
+            nowMs: () -> Long = SystemClock::uptimeMillis,
             sleep: (Long) -> Unit = { Thread.sleep(it) },
+            stillWanted: () -> Boolean = { true },
         ): Boolean {
+            val deadline = nowMs() + budgetMs
             for (attempt in 0 until FEATURE_SEND_RETRIES) {
-                if (transport.sendFeature(slotId, packet, CONTROL_TIMEOUT_MS) >= 0) return true
-                if (attempt + 1 < FEATURE_SEND_RETRIES) runCatching { sleep(FEATURE_RETRY_SLEEP_MS) }
+                val remaining = (deadline - nowMs()).toInt()
+                if (remaining <= 0 || (attempt > 0 && !stillWanted())) break
+                if (transport.sendFeature(slotId, packet, minOf(CONTROL_TIMEOUT_MS, remaining)) >= 0) return true
+                if (attempt + 1 < FEATURE_SEND_RETRIES) {
+                    val sleepRemaining = deadline - nowMs()
+                    if (sleepRemaining <= 0L) break
+                    runCatching { sleep(minOf(FEATURE_RETRY_SLEEP_MS, sleepRemaining)) }
+                }
             }
             return false
         }
@@ -947,11 +967,12 @@ class SteamControllerUsb(
             budgetMs: Long = GUEST_FEATURE_BUDGET_MS,
             nowMs: () -> Long = SystemClock::uptimeMillis,
             sleep: (Long) -> Unit = { Thread.sleep(it) },
+            stillWanted: () -> Boolean = { true },
         ): ByteArray? {
             val deadline = nowMs() + budgetMs
             for (attempt in 0 until FEATURE_GET_RETRIES) {
                 val remaining = (deadline - nowMs()).toInt()
-                if (remaining <= 0) break
+                if (remaining <= 0 || (attempt > 0 && !stillWanted())) break
                 val buf = ByteArray(FEATURE_REPORT_BYTES)
                 val read = transport.getFeature(slotId, REPORT_ID_FEATURES_CONTROLLER, buf, minOf(CONTROL_TIMEOUT_MS, remaining))
                 if (read > 1) {

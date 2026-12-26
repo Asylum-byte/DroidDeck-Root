@@ -18,6 +18,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowSystemClock
 import org.robolectric.util.ReflectionHelpers
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -193,6 +194,30 @@ class SteamControllerUsbTest {
         )
         assertNull(reply)
         assertEquals(listOf(250, 250, 70), timeouts)
+    }
+
+    @Test fun featureWriteIsNotRetriedPastTheGuestsWaitOrOnceItIsNoLongerWanted() {
+        val transport = FakeTransport(productId = 0x1304, slots = listOf(2))
+        val packet = SteamControllerUsb.buildLizardOffPacket()
+        var now = 1_000L
+        val timeouts = mutableListOf<Int>()
+        // A transfer that fails at once is tried five times.
+        transport.onSendFeature = { timeouts += it; -1 }
+        assertFalse(SteamControllerUsb.sendFeatureWithRetries(transport, 2, packet, nowMs = { now }, sleep = { now += it }))
+        assertEquals(listOf(250, 250, 250, 250, 250), timeouts)
+
+        // One that runs into its timeout has used up the guest's 500 ms after two.
+        timeouts.clear()
+        transport.onSendFeature = { timeouts += it; now += it; -1 }
+        assertFalse(SteamControllerUsb.sendFeatureWithRetries(transport, 2, packet, nowMs = { now }, sleep = { now += it }))
+        assertEquals(listOf(250, 235), timeouts)
+
+        // An instance that has been replaced stops after the attempt it had started.
+        timeouts.clear()
+        transport.onSendFeature = { timeouts += it; -1 }
+        assertFalse(SteamControllerUsb.sendFeatureWithRetries(
+            transport, 2, packet, nowMs = { now }, sleep = { now += it }, stillWanted = { false }))
+        assertEquals(1, timeouts.size)
     }
 
     @Test fun startCreatesNoWorkerThreadWhenNoUsbDeviceAttached() {
@@ -544,6 +569,85 @@ class SteamControllerUsbTest {
         }
     }
 
+    @Test fun replacedControllerStopsRetryingAFeatureWrite() {
+        val transport = FakeTransport(productId = 0x1302, slots = listOf(0))
+        val previous = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true })
+        open(previous, transport)
+        val previousHandler = handler!!
+        val next = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true })
+        usb = next
+        var attempts = 0
+        // The session is replaced while the old instance's first attempt fails.
+        transport.onSendFeature = { if (attempts++ == 0) next.start(); -1 }
+        var taken = false
+        Writer.tritonOutputProvider = {
+            if (taken) null else {
+                taken = true
+                outputEnvelope(seq = 2L, feature = true, payload = byteArrayOf(0x01, 0x83.toByte(), 0x00))
+            }
+        }
+        try {
+            shadowOf(previousHandler.looper).idleFor(Duration.ofMillis(20))
+            assertEquals(1, attempts)
+        } finally {
+            previous.stop()
+            quit(previousHandler)
+        }
+    }
+
+    @Test fun relaunchedControllerClaimsNothingUntilThePreviousOneHasReleasedItsKeys() {
+        attach(SteamControllerUsb.PID_TRITON_WIRED)
+        val opened = ArrayList<FakeTransport>()
+        val factory = { _: UsbManager, device: UsbDevice -> transportFor(device).also { opened += it } }
+        val previous = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true }, transportFactory = factory)
+        val next = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true }, transportFactory = factory)
+        startAndScan(previous)
+        val previousHandler = handler!!
+        usb = next
+        try {
+            assertTrue(TritonSlot.isOwnedBy(previous))
+            packet(previous, 0, ByteArray(54).apply { this[0] = 0x42; this[2] = 0x01 })
+            assertEquals(listOf(57 to true), keys)
+
+            // A second controller is attached by the time the session is relaunched.
+            attach(SteamControllerUsb.PID_PROTEUS_DONGLE, name = "/dev/bus/usb/001/003")
+            startAndScan(next)
+            assertEquals(1, opened.size)
+
+            shadowOf(previousHandler.looper).idle()
+            assertEquals(listOf(57 to true, 57 to false), keys)
+            shadowOf(RuntimeEnvironment.getApplication().mainLooper).idle()
+            shadowOf(handler!!.looper).idle()
+            assertEquals(listOf(0x1302, 0x1302), opened.map { it.productId })
+            assertTrue(TritonSlot.isOwnedBy(next))
+        } finally {
+            previous.stop()
+            quit(previousHandler)
+        }
+    }
+
+    @Test fun aSlowFeatureWriteLeavesTheReadOnlyTheRestOfTheGuestsWait() {
+        val transport = FakeTransport(productId = 0x1302, slots = listOf(0))
+        val controller = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true })
+        usb = controller
+        open(controller, transport)
+        val readTimeouts = mutableListOf<Int>()
+        transport.onSendFeature = { ShadowSystemClock.advanceBy(Duration.ofMillis(300)); 64 }
+        transport.onGetFeatureTimeout = { readTimeouts += it }
+        transport.featureReplyProvider = { _, _ -> ByteArray(64).apply { this[0] = 0x01; this[1] = 0x83.toByte() } }
+        var taken = false
+        Writer.tritonOutputProvider = {
+            if (taken) null else {
+                taken = true
+                outputEnvelope(seq = 2L, feature = true, payload = byteArrayOf(0x01, 0x83.toByte(), 0x00))
+            }
+        }
+        Writer.featureRequest = 7L
+        shadowOf(handler!!.looper).idleFor(Duration.ofMillis(10))
+        assertEquals(listOf(200), readTimeouts)
+        assertEquals(0x83.toByte(), Writer.featureReplies.single().second!![1])
+    }
+
     @Test fun readsThatKeepFailingAreNotRetriedForever() {
         attach(SteamControllerUsb.PID_TRITON_WIRED)
         val opened = ArrayList<FakeTransport>()
@@ -774,6 +878,8 @@ class SteamControllerUsbTest {
         val sentOutputs = CopyOnWriteArrayList<Pair<Int, ByteArray>>()
         var featureReplyProvider: ((Int, Int) -> ByteArray?)? = null
         var onGetFeatureTimeout: ((Int) -> Unit)? = null
+        /** Stands in for the transfer of a feature write: it gets the timeout and gives the result. */
+        var onSendFeature: ((Int) -> Int)? = null
         private val reports = LinkedBlockingQueue<Pair<Int, ByteArray>>()
         val waits = AtomicInteger()
         val pending: Int get() = reports.size
@@ -819,7 +925,7 @@ class SteamControllerUsbTest {
 
         override fun sendFeature(slotId: Int, report: ByteArray, timeoutMs: Int): Int {
             sentFeatures.add(slotId to report.copyOf())
-            return report.size
+            return onSendFeature?.invoke(timeoutMs) ?: report.size
         }
 
         override fun getFeature(slotId: Int, reportId: Int, buffer: ByteArray, timeoutMs: Int): Int {
