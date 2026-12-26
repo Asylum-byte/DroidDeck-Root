@@ -1353,6 +1353,7 @@ static int ddh_spawn_child_setup(const posix_spawn_file_actions_t *fa, const pos
             const char *real = nofollow
                 ? rewrite_path(a[i].action.open_action.path, path, sizeof(path))
                 : rewrite_path_follow(a[i].action.open_action.path, path, sizeof(path));
+            if (refuses_card_link(real, oflag)) return errno;
             // as glibc: the target goes first, so a full fd table still has room for the open
             if (!is_kept_fd(a[i].action.open_action.fd))
                 call_orig_syscall(SYS_close, (unsigned long)a[i].action.open_action.fd, 0, 0, 0, 0, 0);

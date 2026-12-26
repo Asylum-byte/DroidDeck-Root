@@ -483,11 +483,11 @@ static const char *rewrite_for_metadata(const char *path, int flags, char *buf, 
 
 static const char *rewrite_card_open(const char *path, const struct ddnatv_open_how *how, char *buf, size_t size) {
 #if defined(__aarch64__)
-    unsigned followed = t_card_links_followed;
+    unsigned followed = t_card_links_followed + t_folder_links_removed;
     int last = how && !opens_last_link((int)how->flags) && ends_at_card_link(path, buf, size);
     const char *target = last ? buf : rewrite_path(path, buf, size);
     if (!how || !card_links_exist()) return target;
-    return (how->resolve & RESOLVE_NO_SYMLINKS) && followed != t_card_links_followed ? NULL : target;
+    return (how->resolve & RESOLVE_NO_SYMLINKS) && followed != t_card_links_followed + t_folder_links_removed ? NULL : target;
 #else
     (void)how;
     return rewrite_path(path, buf, size);

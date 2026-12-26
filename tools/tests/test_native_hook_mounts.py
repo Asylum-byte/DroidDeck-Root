@@ -18,9 +18,11 @@ PROBE = r"""
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
@@ -144,6 +146,33 @@ int main(int argc, char **argv) {
       }
       if (!strcmp(op, "link-follow")) done = linkat(AT_FDCWD, path, AT_FDCWD, to, AT_SYMLINK_FOLLOW);
       if (!strcmp(op, "link-nofollow")) done = linkat(AT_FDCWD, path, AT_FDCWD, to, 0);
+      if (!strcmp(op, "truncate")) done = truncate(path, 0);
+      if (!strcmp(op, "truncate-full")) {
+        struct rlimit limit;
+        int opened[64], used = 0;
+        getrlimit(RLIMIT_NOFILE, &limit);
+        limit.rlim_cur = 64;
+        setrlimit(RLIMIT_NOFILE, &limit);
+        while (used < 64 && (opened[used] = dup(1)) >= 0) used++;
+        done = truncate(path, 0);
+        int why = errno;
+        while (used) close(opened[--used]);
+        errno = why;
+      }
+      if (!strcmp(op, "spawn-empty")) {
+        extern char **environ;
+        char *args[] = {"/proc/self/exe", NULL};
+        pid_t pid = 0;
+        posix_spawn_file_actions_t actions;
+        posix_spawn_file_actions_init(&actions);
+        int why = posix_spawn_file_actions_addopen(&actions, 1, path, O_WRONLY | O_TRUNC, 0);
+        fflush(stdout);
+        if (!why) why = posix_spawn(&pid, args[0], &actions, NULL, args, environ);
+        posix_spawn_file_actions_destroy(&actions);
+        if (!why) waitpid(pid, NULL, 0);
+        done = why ? -1 : 0;
+        errno = why;
+      }
       if (!strcmp(op, "openat2-short")) how.resolve = 4;
       if (!strcmp(op, "openat2-nofollow")) how.flags = O_NOFOLLOW;
       if (!strcmp(op, "openat2-nolinks")) how.resolve = 4;
@@ -162,6 +191,11 @@ int main(int argc, char **argv) {
       if (done > 0 && read(done, data, sizeof(data) - 1) < 0) data[0] = 0;
       if (done > 0) close(done);
       printf("%s\t%d\t%s\n", argv[i], failed, data);
+      continue;
+    }
+    if (strncmp(argv[i], "mode:", 5) == 0) {
+      char *path = strchr(argv[i], '|');
+      printf("%s\t%d\n", argv[i], path && syscall(SYS_fchmodat, AT_FDCWD, path + 1, strtol(argv[i] + 5, NULL, 8)) == 0);
       continue;
     }
     if (strncmp(argv[i], "parent:", 7) == 0) {
@@ -1055,6 +1089,85 @@ class NativeHookMountTest(unittest.TestCase):
             self.try_all({f"try:openat2-empty|{self.KIT}/Kit": (errno.EACCES, "")}, **given)
             link.chmod(0o600)
             self.assertEqual(marker, link.read_bytes())
+
+    def test_a_link_on_a_card_that_cannot_be_read_is_not_truncated_or_emptied_by_a_new_program(self):
+        with self.card() as (card, given):
+            self.run_probe(*self.KIT_LINKS, **given)
+            link = card / "game/Kit.framework/Kit"
+            marker = link.read_bytes()
+            outer = self.root / "to-kit"
+            outer.symlink_to(f"{self.KIT}/Kit")
+            try:
+                self.try_all({f"try:truncate-full|{self.KIT}/Kit": (errno.EMFILE, ""),
+                              "try:truncate-full|/to-kit": (errno.EMFILE, "")}, **given)
+                self.assertEqual(marker, link.read_bytes())
+                link.chmod(0o200)
+                if os.access(link, os.R_OK):
+                    self.skipTest("this user reads every file")
+                self.try_all({f"try:{op}|{self.KIT}/Kit": (errno.EACCES, "") for op in ("truncate", "spawn-empty")}, **given)
+                link.chmod(0o600)
+                self.assertEqual(marker, link.read_bytes())
+                self.try_all({f"try:truncate|{self.KIT}/Kit": (0, "")}, **given)
+                self.assertEqual((marker, ""), (link.read_bytes(), (card / "game/Kit.framework/Versions/A/Kit").read_text()))
+            finally:
+                outer.unlink(missing_ok=True)
+
+    def test_a_file_the_size_of_a_card_link_can_still_be_truncated(self):
+        with self.card() as (card, given):
+            self.run_probe(*self.KIT_LINKS, **given)
+            for plain in (card / "game/plain", self.root / "plain"):
+                plain.write_bytes(b"x" * 4111)
+            (self.root / "plain").chmod(0o200)
+            try:
+                self.try_all({"try:truncate|/mnt/card/game/plain": (0, ""), "try:truncate|/plain": (0, "")}, **given)
+                self.assertEqual([0, 0], [p.stat().st_size for p in (card / "game/plain", self.root / "plain")])
+            finally:
+                (self.root / "plain").unlink(missing_ok=True)
+
+    def test_a_link_elsewhere_that_leads_to_a_link_on_a_card_moves_nothing_when_named_with_a_slash(self):
+        for inside in (False, True):
+            with self.subTest(inside=inside), self.card() as (card, given):
+                outer = self.root / "to-resources"
+                outer.symlink_to(f"{self.KIT}/Resources" if inside else str(card / "game/Kit.framework/Resources"))
+                try:
+                    self.run_probe(*self.KIT_LINKS, **given)
+                    self.try_all({"try:rename|/to-resources/|/mnt/card/taken": (20, ""),
+                                  "try:renameat|/to-resources/|/mnt/card/taken": (20, ""),
+                                  "try:exchange|/to-resources/|/mnt/card/game": (20, ""),
+                                  "try:rmdir|/to-resources/": (20, ""), "try:rmdirat|/to-resources/": (20, "")}, **given)
+                    self.assertTrue(outer.is_symlink())
+                    self.assertFalse((card / "taken").exists())
+                    self.assertTrue((card / "game/Kit.framework/Versions/A/Resources/info.txt").exists())
+                    if not inside:
+                        self.try_all({"try:read|/to-resources/info.txt": (0, "info")}, **given)
+                finally:
+                    outer.unlink(missing_ok=True)
+
+    def test_openat2_that_allows_no_links_counts_a_folder_link_elsewhere(self):
+        with self.card() as (card, given):
+            outer = self.root / "to-kit-dir"
+            outer.symlink_to(str(card / "game/Kit.framework"))
+            (card / "game/Kit.framework/plain").write_bytes(b"x" * 4111)
+            try:
+                self.try_all({"try:openat2-nolinks|/to-kit-dir/plain": (40, ""), "try:openat2|/to-kit-dir/plain": (0, "xxxxxxx")},
+                             *self.KIT_LINKS, **given)
+            finally:
+                outer.unlink(missing_ok=True)
+
+    def test_a_link_is_announced_once_the_system_folder_can_be_written_again(self):
+        with self.card() as (card, given):
+            self.run_probe(*self.KIT_LINKS, **given)
+            mark = self.root / "var/lib/ddnatv/card-links"
+            mark.unlink()
+            mark.parent.chmod(0o500)
+            try:
+                if os.access(mark.parent, os.W_OK):
+                    self.skipTest("needs a folder that refuses writes")
+                self.run_probe("Kit", f"mode:0700|{mark.parent}", "link:Kit|/mnt/card/game/Kit.framework/more",
+                               cwd=card / "game/Kit.framework", **given)
+            finally:
+                mark.parent.chmod(0o700)
+            self.assertTrue(mark.is_symlink())
 
     def test_a_link_on_a_card_is_followed_from_an_unmounted_folder_above_it(self):
         with self.card() as (card, given):

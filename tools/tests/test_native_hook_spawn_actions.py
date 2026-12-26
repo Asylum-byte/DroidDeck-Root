@@ -159,6 +159,10 @@ static const char *rewrite_path(const char *path, char *buf, size_t size) {
 static const char *rewrite_path_follow(const char *path, char *buf, size_t size) {
   return rewrite_stub(path, buf, size, 1);
 }
+static int refuses_card_link(const char *host, int flags) {
+  (void)host; (void)flags;
+  return 0;
+}
 static void closefrom_note_target(posix_spawn_file_actions_t *actions, int fd) {
   (void)actions; g_noted_fd = fd;
 }

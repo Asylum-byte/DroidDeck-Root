@@ -793,7 +793,9 @@ static int slash_after_card_link(int dirfd, const char *path) {
     memcpy(name, path, len);
     name[len] = '\0';
     const char *host = name[0] == '/' ? rewrite_path(name, real, sizeof(real)) : map_at(dirfd, name, real, sizeof(real));
-    if (!host || !card_link_size(host, target, sizeof(target))) return 0;
+    struct stat st;
+    int plain_link = raw_fstatat(host ? AT_FDCWD : dirfd, host ? host : name, &st, AT_SYMLINK_NOFOLLOW) == 0 && S_ISLNK(st.st_mode);
+    if (!plain_link && !card_link_size(host, target, sizeof(target))) return 0;
     errno = ENOTDIR;
     return 1;
 #else

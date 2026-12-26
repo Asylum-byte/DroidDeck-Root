@@ -682,7 +682,9 @@ static size_t mount_holds_no_links(const char *src, size_t src_len) {
 #define CARD_LINK_SIZE 4111
 static const char card_link_magic[16] = {'\0', 'D', 'r', 'o', 'i', 'd', 'D', 'e', 'c', 'k', ' ', 'l', 'i', 'n', 'k', '\n'};
 static int g_card_links = 0;
+static int g_card_links_unannounced = 0;
 static __thread unsigned t_card_links_followed = 0;
+static __thread unsigned t_folder_links_removed = 0;
 #define CARD_LINKS_GUEST "/var/lib/ddnatv/card-links"
 
 static long raw_call5(long number, long a, long b, long c, long d, long e) {
@@ -784,7 +786,8 @@ static int card_links_exist(void) {
 }
 
 static int announce_card_links(void) {
-    if (__atomic_load_n(&g_card_links, __ATOMIC_RELAXED) == 2) return 1;
+    if (__atomic_load_n(&g_card_links, __ATOMIC_RELAXED) == 2 &&
+        !__atomic_load_n(&g_card_links_unannounced, __ATOMIC_RELAXED)) return 1;
     char path[PATH_MAX];
     size_t n = card_links_path(path, sizeof(path));
     char *name = path + n - 10;
@@ -793,6 +796,7 @@ static int announce_card_links(void) {
     name[-1] = '/';
     long made = raw_call4(SYS_symlinkat, (long)name, AT_FDCWD, (long)path, 0);
     if (made != 0 && made != -EEXIST) return 0;
+    __atomic_store_n(&g_card_links_unannounced, 0, __ATOMIC_RELAXED);
     __atomic_store_n(&g_card_links, 2, __ATOMIC_RELAXED);
     return 1;
 }
@@ -868,7 +872,9 @@ static long write_card_link(const char *host, const char *target) {
 }
 
 static void meet_marked_card(void) {
-    if (!announce_card_links()) __atomic_store_n(&g_card_links, 2, __ATOMIC_RELAXED);
+    if (announce_card_links()) return;
+    __atomic_store_n(&g_card_links_unannounced, 1, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_card_links, 2, __ATOMIC_RELAXED);
 }
 
 static int bind_holds_no_links(struct ddnatv_bind *b) {
@@ -1065,6 +1071,8 @@ static const char *meet_card_link_through_links(const char *host, char *buffer, 
         }
         if (!S_ISREG(st.st_mode) || st.st_size != CARD_LINK_SIZE || !real_path_of(prefix, real, sizeof(real)) ||
             !on_marked_card(real)) return NULL;
+        normalize_path(prefix);
+        if (strcmp(prefix, real) != 0) t_folder_links_removed++;
         size_t used = strlen(real);
         if (used + len - i >= sizeof(real)) return NULL;
         ddnatv_append(real, sizeof(real), used, host + i, len - i);
@@ -1830,6 +1838,24 @@ static int refuses_card_link(const char *host, int flags) {
     return 1;
 #else
     (void)host; (void)flags;
+    return 0;
+#endif
+}
+
+static int would_empty_card_link(const char *host) {
+#if defined(__aarch64__)
+    struct stat st;
+    if (!card_links_exist() || raw_fstatat(AT_FDCWD, host, &st, 0) != 0 || !S_ISREG(st.st_mode) || st.st_size != CARD_LINK_SIZE) return 0;
+    char real[PATH_MAX], data[sizeof(card_link_magic)];
+    if (real_path_of(host, real, sizeof(real)) && !on_marked_card(real)) return 0;
+    long fd = raw_open_read(host);
+    long n = fd < 0 ? fd : raw_read_fd(fd, data, sizeof(data));
+    if (fd >= 0) raw_close_fd(fd);
+    if (n >= 0 && (n != sizeof(data) || memcmp(data, card_link_magic, sizeof(data)) != 0)) return 0;
+    errno = n < 0 ? (int)-n : ELOOP;
+    return 1;
+#else
+    (void)host;
     return 0;
 #endif
 }

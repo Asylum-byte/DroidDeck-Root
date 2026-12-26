@@ -748,6 +748,7 @@ int truncate(const char *path, off_t length) {
     if (!orig_truncate) orig_truncate = (int (*)(const char *, off_t))dlsym(RTLD_NEXT, "truncate");
     char buf[PATH_MAX];
     const char *target = rewrite_path_follow(path, buf, sizeof(buf));
+    if (would_empty_card_link(target)) return -1;
     return orig_truncate(target, length);
 }
 
