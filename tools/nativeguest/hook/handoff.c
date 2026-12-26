@@ -2443,6 +2443,7 @@ static pid_t ddh_wait_as_thread(pid_t pid, int *status, int options, struct rusa
     t_ddh_only_thread = (options & __WNOTHREAD) ? (pid_t)syscall(SYS_gettid) : 0;
     pid_t r = ddh_wait(pid, status, options, ru);
     int saved = errno;
+    if (r > 0) recheck_card_links();
     t_ddh_only_thread = outer;
     errno = saved;
     return r;
@@ -2574,6 +2575,7 @@ int waitid(idtype_t idtype, id_t id, siginfo_t *info, int options) {
     t_ddh_only_thread = (options & __WNOTHREAD) ? (pid_t)syscall(SYS_gettid) : 0;
     int r = ddh_waitid(idtype, id, info, options);
     int saved = errno;
+    if (r == 0) recheck_card_links();
     t_ddh_only_thread = outer;
     errno = saved;
     return r;

@@ -61,6 +61,20 @@ int main(int argc, char **argv) {
       printf("%s\t%d\t%d\n", argv[i], made == 0, errno);
       continue;
     }
+    if (strncmp(argv[i], "child:", 6) == 0) {
+      char *made = strchr(argv[i] + 6, ':') + 1, *path = strchr(made, '|');
+      pid_t pid = fork();
+      if (pid == 0) {
+        *path = 0;
+        _exit(symlink(made, path + 1) != 0);
+      }
+      siginfo_t info = {0};
+      int status = 1;
+      if (argv[i][6] == 'p') status = waitpid(pid, &status, 0) == pid ? status : 1;
+      else status = waitid(P_PID, pid, &info, WEXITED) == 0 ? info.si_status : 1;
+      printf("%s\t%d\n", argv[i], status == 0);
+      continue;
+    }
     if (strncmp(argv[i], "show:", 5) == 0) {
       const char *path = argv[i] + 5;
       char target[4096] = "", part[4] = "";
@@ -773,6 +787,44 @@ class NativeHookMountTest(unittest.TestCase):
             self.try_all({f"try:{op}|{path}": (40, "") for op in ("read", "stat", "access", "chdir", "openat2")
                           for path in paths},
                          "link:self|/mnt/card/self", "link:two|/mnt/card/one", "link:one|/mnt/card/two", **given)
+
+    def test_links_made_by_a_child_work_in_the_program_that_waited_for_it(self):
+        for wait in ("p", "i"):
+            for before in ("/first", f"{self.KIT}/Versions/A/Kit"):
+                with self.subTest(wait=wait, before=before), self.card() as (_, given):
+                    link = f"child:{wait}:A|{self.KIT}/Versions/Current"
+                    result = self.run_probe(before, link, f"in:{self.KIT}/Versions/Current", "Kit", **given)
+                    self.assertEqual(["1"], result[link])
+                    self.assertEqual(["1"], result[f"in:{self.KIT}/Versions/Current"])
+                    self.assertEqual(["1", "code"], result["Kit"])
+
+    def test_a_path_below_a_looping_link_moves_and_removes_nothing(self):
+        with self.card() as (_, given):
+            kept = self.root / "kept"
+            kept.write_text("kept")
+            try:
+                result = self.try_all({"try:rename|/mnt/card/self/child|/kept": (40, ""),
+                                       "try:renameat|/mnt/card/self/child|/kept": (40, ""),
+                                       "try:rename|/kept|/mnt/card/self/child": (40, "")},
+                                      "link:self|/mnt/card/self", "drop:/mnt/card/self/child", **given)
+                self.assertEqual(["0"], result["drop:/mnt/card/self/child"])
+                self.assertEqual("kept", kept.read_text())
+                self.assertTrue((self.root / "var/lib/ddnatv/card-links").is_symlink())
+            finally:
+                kept.unlink(missing_ok=True)
+
+    def test_links_on_a_card_work_when_another_folder_of_it_is_mounted_later(self):
+        for made, later in (("library", "library/Games"), ("library/Games", "library")):
+            with self.subTest(made=made), self.card() as (card, given):
+                (card / "library/Games/kit").mkdir(parents=True)
+                (card / "library/Games/kit/file").write_text("code")
+                inside = {"library": "Games/kit/alias", "library/Games": "kit/alias"}
+                given["binds"] = f"{card / made}:/mnt/card"
+                self.run_probe(f"link:file|/mnt/card/{inside[made]}", **given)
+                given["binds"] = f"{card / later}:/mnt/other"
+                result = self.run_probe(f"/mnt/other/{inside[later]}", f"show:/mnt/other/{inside[later]}", **given)
+                self.assertEqual(["1", "code"], result[f"/mnt/other/{inside[later]}"])
+                self.assertEqual("file", result[f"show:/mnt/other/{inside[later]}"][1])
 
     def test_a_link_on_a_card_named_with_a_slash_is_no_folder_to_remove_or_move(self):
         with self.card() as (card, given):

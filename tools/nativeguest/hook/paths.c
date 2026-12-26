@@ -80,6 +80,7 @@ struct ddnatv_bind {
     size_t src_len, dst_len;
     int identity;
     int links;
+    size_t card_len;
     int resolved;
     int order; // position in DDNATV_BINDS: the earlier of two mounts of one folder is its guest path
 };
@@ -631,7 +632,7 @@ static long raw_read_fd(long fd, char *buf, size_t size) {
     return x0;
 }
 
-static int mount_holds_no_links(const char *src, size_t src_len) {
+static size_t mount_holds_no_links(const char *src, size_t src_len) {
     // Android's private data and virtual filesystems support links. Walk them normally
     // instead of reading the entire mount table in every short-lived guest process.
     if (is_path_prefix(src, "/data", 5) || is_path_prefix(src, "/proc", 5) ||
@@ -667,11 +668,11 @@ static int mount_holds_no_links(const char *src, size_t src_len) {
         }
     }
     raw_close_fd(fd);
-    int none = 0;
+    size_t none = 0;
     if (n == 0 && used == 0 && !scan->incomplete && !scan->ambiguous && scan->best_len && !scan->nested_links) {
-        if (scan->best_plain) none = 1;
+        if (scan->best_plain) none = scan->best_len;
         else if (scan->best_fuse && scan->best_name[0])
-            for (int i = 0; i < scan->lower_count && !none; i++) none = strcmp(scan->lower[i], scan->best_name) == 0;
+            for (int i = 0; i < scan->lower_count && !none; i++) none = strcmp(scan->lower[i], scan->best_name) == 0 ? scan->best_len : 0;
     }
     free(scan);
     return none;
@@ -708,21 +709,38 @@ static int create_empty(const char *path) {
     return fd < 0 ? (int)fd : 0;
 }
 
-static size_t card_mark_path(const char *src, char *out, size_t size) {
-    size_t n = ddnatv_append(out, size, 0, src, strlen(src));
+static size_t card_mark_path(const char *dir, size_t len, char *out, size_t size) {
+    size_t n = ddnatv_append(out, size, 0, dir, len);
     return ddnatv_append(out, size, n, "/.droiddeck-links", 17);
 }
 
-static int card_is_marked(const char *src) {
-    char mark[PATH_MAX];
-    card_mark_path(src, mark, sizeof(mark));
-    return raw_call4(SYS_faccessat, AT_FDCWD, (long)mark, F_OK, 0) == 0;
+static size_t next_folder(const char *path, size_t len) {
+    if (path[len] == '/') len++;
+    while (path[len] && path[len] != '/') len++;
+    return len;
 }
 
-static int mark_card(const char *src) {
+static int card_is_marked(const char *src, size_t top) {
     char mark[PATH_MAX];
-    card_mark_path(src, mark, sizeof(mark));
-    return create_empty(mark);
+    for (size_t len = top, last = 0; len != last; last = len, len = next_folder(src, len)) {
+        card_mark_path(src, len, mark, sizeof(mark));
+        if (raw_call4(SYS_faccessat, AT_FDCWD, (long)mark, F_OK, 0) == 0) return 1;
+    }
+    return 0;
+}
+
+static int mark_card(const char *src, size_t top) {
+    char mark[PATH_MAX];
+    int failed = 0;
+    for (size_t len = top, last = 0; len != last; last = len, len = next_folder(src, len)) {
+        card_mark_path(src, len, mark, sizeof(mark));
+        failed = create_empty(mark);
+        if (!failed) break;
+    }
+    if (failed) return failed;
+    card_mark_path(src, strlen(src), mark, sizeof(mark));
+    create_empty(mark);
+    return 0;
 }
 
 static int bind_holds_no_links(struct ddnatv_bind *b);
@@ -802,16 +820,21 @@ static long read_card_link(const char *host, char *target, size_t size) {
     return (long)len;
 }
 
+static int is_empty_file(long fd, const char *host) {
+    struct stat held, named;
+    return raw_fstatat((int)fd, "", &held, AT_EMPTY_PATH) == 0 &&
+           raw_fstatat(AT_FDCWD, host, &named, AT_SYMLINK_NOFOLLOW) == 0 && S_ISREG(named.st_mode) &&
+           held.st_dev == named.st_dev && held.st_ino == named.st_ino && named.st_size == 0;
+}
+
 static long publish_card_link(const char *made, const char *host) {
     long failed = raw_call5(SYS_renameat2, AT_FDCWD, (long)made, AT_FDCWD, (long)host, RENAME_NOREPLACE);
     if (failed != -EINVAL && failed != -ENOSYS && failed != -EOPNOTSUPP) return failed;
     long fd = raw_call4(SYS_openat, AT_FDCWD, (long)host, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0644);
     if (fd < 0) return fd;
+    failed = is_empty_file(fd, host) ? raw_call5(SYS_renameat2, AT_FDCWD, (long)made, AT_FDCWD, (long)host, 0) : -EEXIST;
+    if (failed && is_empty_file(fd, host)) raw_call4(SYS_unlinkat, AT_FDCWD, (long)host, 0, 0);
     raw_close_fd(fd);
-    failed = raw_call5(SYS_renameat2, AT_FDCWD, (long)made, AT_FDCWD, (long)host, 0);
-    struct stat st;
-    if (failed && raw_fstatat(AT_FDCWD, host, &st, AT_SYMLINK_NOFOLLOW) == 0 && S_ISREG(st.st_mode) && st.st_size == 0)
-        raw_call4(SYS_unlinkat, AT_FDCWD, (long)host, 0, 0);
     return failed;
 }
 
@@ -849,14 +872,31 @@ static long write_card_link(const char *host, const char *target) {
 static int bind_holds_no_links(struct ddnatv_bind *b) {
     int state = __atomic_load_n(&b->links, __ATOMIC_RELAXED);
     if (state == 0) {
-        state = mount_holds_no_links(b->src, b->src_len) ? 2 : 1;
-        if (state == 2 && card_is_marked(b->src)) {
+        size_t top = mount_holds_no_links(b->src, b->src_len);
+        state = top ? 2 : 1;
+        if (top) __atomic_store_n(&b->card_len, top, __ATOMIC_RELAXED);
+        if (top && card_is_marked(b->src, top)) {
             state = 3;
             announce_card_links();
         }
         state = settle_state(&b->links, state);
+    } else if (state == 4 && __atomic_load_n(&g_card_links, __ATOMIC_RELAXED) == 2) {
+        int marked = card_is_marked(b->src, __atomic_load_n(&b->card_len, __ATOMIC_RELAXED));
+        if (marked) announce_card_links();
+        __atomic_compare_exchange_n(&b->links, &state, marked ? 3 : 2, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED);
     }
     return state != 1;
+}
+
+static void recheck_card_links(void) {
+    int unmarked = 0;
+    for (int i = 0; i < g_nbinds; i++) {
+        int state = 2;
+        if (__atomic_load_n(&g_binds[i].links, __ATOMIC_RELAXED) == state)
+            unmarked |= __atomic_compare_exchange_n(&g_binds[i].links, &state, 4, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED);
+    }
+    int none = 1;
+    if (unmarked) __atomic_compare_exchange_n(&g_card_links, &none, 0, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED);
 }
 
 static int on_marked_card(const char *host) {
@@ -897,7 +937,7 @@ static long mark_cards_of(const char *host) {
         struct ddnatv_bind *cover = &g_binds[i];
         if (cover->identity || !is_path_prefix(host, cover->src, cover->src_len) || !bind_holds_no_links(cover)) continue;
         if (__atomic_load_n(&cover->links, __ATOMIC_RELAXED) == 3) continue;
-        long failed = mark_card(cover->src);
+        long failed = mark_card(cover->src, __atomic_load_n(&cover->card_len, __ATOMIC_RELAXED));
         if (failed) return failed;
         __atomic_store_n(&cover->links, 3, __ATOMIC_RELAXED);
     }
@@ -942,7 +982,8 @@ static const char *resolve_links_after(const char *host, size_t src_len, char *b
     if (t_bind_link_depth >= 8) {
         struct stat st;
         if (!on_marked_card(host) || raw_fstatat(AT_FDCWD, host, &st, AT_SYMLINK_NOFOLLOW) != -ENOTDIR) return host;
-        card_links_path(buffer, bufsize);
+        size_t n = card_links_path(buffer, bufsize);
+        ddnatv_append(buffer, bufsize, n, "/loop", 5);
         return buffer;
     }
     const char *last = strrchr(host, '/');
