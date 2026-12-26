@@ -1863,6 +1863,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                     SessionAchievements(inFront.game, inFront.title, onClose = ::closeAchievements)
                 }
                 com.droiddeck.launcher.ui.AchievementNotificationOverlay()
+                LaunchedEffect(SessionState.suspended) { steamControllerUsb?.onSuspendChanged() }
                 LaunchedEffect(SessionState.manualPause, SessionState.suspended) {
                     if (!SessionState.manualPause && !SessionState.suspended) pauseAnimated = false
                 }

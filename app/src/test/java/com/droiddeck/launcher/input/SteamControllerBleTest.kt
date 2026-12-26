@@ -441,6 +441,40 @@ class SteamControllerBleTest {
         }
     }
 
+    @Test fun lateTakeoverReleaseKeepsKeysHeldAfterBleRegainsTheSlot() {
+        subscribe(controller)
+        state(ByteArray(45).apply { this[1] = 1 })
+        val usbOwner = Any()
+        assertTrue(TritonSlot.acquire(usbOwner, TritonSlot.Transport.USB))
+        TritonSlot.release(usbOwner)
+        state(ByteArray(45).apply { this[1] = 1 })
+        val reports = Writer.reports.size
+        shadowOf(handler.looper).idle()
+        assertTrue(TritonSlot.isOwnedBy(controller))
+        assertEquals(listOf(57 to true), keys)
+        assertEquals(reports, Writer.reports.size)
+    }
+
+    @Test fun relaunchedControllerTakesTheSlotFromThePreviousOne() {
+        subscribe(controller)
+        assertTrue(TritonSlot.isOwnedBy(controller))
+        val next = SteamControllerBle(RuntimeEnvironment.getApplication(), router)
+        val looper = ReflectionHelpers.getField<Handler>(next, "handler").looper
+        shadowOf(looper).pause()
+        try {
+            next.start()
+            controller.stop()
+            subscribe(next)
+            assertTrue(TritonSlot.isOwnedBy(next))
+            assertTrue(Writer.connections.last())
+            state(ByteArray(45).apply { this[1] = 1 }, next)
+            assertEquals(listOf(57 to true), keys)
+        } finally {
+            next.stop()
+            drain(looper)
+        }
+    }
+
     private fun connect2015() {
         val device = BluetoothAdapter.getDefaultAdapter().getRemoteDevice("00:11:22:33:44:66")
         val gatt = ShadowBluetoothGatt.newInstance(device)

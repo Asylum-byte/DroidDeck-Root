@@ -231,10 +231,7 @@ public final class PadBridge {
 
     public static boolean isTritonController(InputDevice device) {
         if (device == null) return false;
-        int vendor = device.getVendorId(), product = device.getProductId();
-        return vendor == SteamControllerUsb.VALVE_VENDOR_ID
-                && product >= SteamControllerUsb.PID_TRITON_WIRED
-                && product <= SteamControllerUsb.PID_NEREID_DONGLE;
+        return SteamControllerUsb.isSupportedUsbIds(device.getVendorId(), device.getProductId());
     }
 
     private int firstPlayerSlot() {

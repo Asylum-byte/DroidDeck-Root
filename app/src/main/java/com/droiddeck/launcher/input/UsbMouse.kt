@@ -17,6 +17,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.InputDevice
+import com.droiddeck.launcher.session.SessionState
 
 /**
  * Reads a USB mouse from its HID interface, detaching it from Android meanwhile. Android only grants pointer
@@ -93,7 +94,7 @@ class UsbMouse(private val context: Context, private val listener: Listener) {
             .filter { !it.isVirtual && it.supportsSource(InputDevice.SOURCE_MOUSE) }
             .map { it.vendorId to it.productId }.toSet()
         return usb.deviceList.values.filter {
-            !SteamControllerUsb.isSupportedDevice(it) && (it.vendorId to it.productId) in androidMice
+            !(SessionState.tritonPad && SteamControllerUsb.isSupportedDevice(it)) && (it.vendorId to it.productId) in androidMice
         }.firstNotNullOfOrNull { device ->
             (0 until device.interfaceCount).map(device::getInterface).firstOrNull(::isBootMouse)?.let { device to it }
         }
@@ -248,7 +249,7 @@ class UsbMouse(private val context: Context, private val listener: Listener) {
                 runCatching {
                     val usb = context.getSystemService(Context.USB_SERVICE) as UsbManager
                     for (device in usb.deviceList.values) {
-                        if (SteamControllerUsb.isSupportedDevice(device) || !usb.hasPermission(device)) continue
+                        if (!usb.hasPermission(device)) continue
                         val mouse = (0 until device.interfaceCount).map(device::getInterface).firstOrNull(::isBootMouse) ?: continue
                         val connection = usb.openDevice(device) ?: continue
                         if (connection.claimInterface(mouse, false)) {

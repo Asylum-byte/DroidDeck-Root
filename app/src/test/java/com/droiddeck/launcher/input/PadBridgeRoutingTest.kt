@@ -167,6 +167,10 @@ class PadBridgeRoutingTest {
             InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK, InputDevice.KEYBOARD_TYPE_NONE,
             name = "Xbox Controller", external = true, vendor = 0x045e, product = 0x028e,
         )
+        val bluetooth = device(
+            InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK, InputDevice.KEYBOARD_TYPE_NONE,
+            name = "Steam Controller", external = true, vendor = 0x28de, product = 0x1303,
+        )
         assertTrue(PadBridge.isTritonController(puck))
         assertFalse(PadBridge.isTritonController(xbox))
         PadBridge.setIgnoreTriton(false)
@@ -177,6 +181,7 @@ class PadBridgeRoutingTest {
             assertFalse(PadBridge.isFromController(puck))
             assertFalse(PadBridge.isControllerKeyEvent(key(puck, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.ACTION_DOWN)))
             assertTrue(PadBridge.isFromController(xbox))
+            assertTrue(PadBridge.isFromController(bluetooth))
         } finally {
             PadBridge.setIgnoreTriton(false)
         }

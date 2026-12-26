@@ -1,7 +1,11 @@
 package com.droiddeck.launcher.input
 
+import android.content.Context
 import android.hardware.usb.UsbConstants
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbManager
 import android.os.Handler
+import com.droiddeck.launcher.session.SessionState
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -13,6 +17,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
+import org.robolectric.shadow.api.Shadow
 import org.robolectric.util.ReflectionHelpers
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -20,6 +25,7 @@ import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], manifest = Config.NONE, shadows = [SteamControllerUsbTest.Writer::class])
@@ -40,6 +46,7 @@ class SteamControllerUsbTest {
         Writer.reset()
         keys.clear()
         PadBridge.setIgnoreTriton(false)
+        SessionState.suspended = false
         router.setProfile(InputProfile.defaults(InputProfile.GAME)
             .withBinding(InputRole.PHYSICAL, InputControl.A, InputAction.Keys(listOf(57))))
     }
@@ -52,6 +59,7 @@ class SteamControllerUsbTest {
             looper.quit()
         }
         PadBridge.setIgnoreTriton(false)
+        SessionState.suspended = false
     }
 
     @Test fun recognizesSupportedValveUsbIds() {
@@ -131,14 +139,12 @@ class SteamControllerUsbTest {
         assertEquals(0x00.toByte(), lizardOff[4])
         assertEquals(0x00.toByte(), lizardOff[5])
 
-        val fromZero = SteamControllerUsb.buildFeaturePacket(byteArrayOf(0x00, 0x83.toByte(), 0x00))
+        val fromZero = SteamControllerUsb.buildFeaturePacket(byteArrayOf(0x00, 0x83.toByte(), 0x00))!!
         assertEquals(64, fromZero.size)
         assertEquals(0x01.toByte(), fromZero[0])
         assertEquals(0x83.toByte(), fromZero[1])
 
-        val fromDongle = SteamControllerUsb.buildFeaturePacket(byteArrayOf(0x02, 0xB4.toByte()))
-        assertEquals(0x02.toByte(), fromDongle[0])
-        assertEquals(0xB4.toByte(), fromDongle[1])
+        assertNull(SteamControllerUsb.buildFeaturePacket(byteArrayOf(0x02, 0xB4.toByte())))
     }
 
     @Test fun retriesFeatureReadAcrossEpipeAndStaleCommand() {
@@ -220,11 +226,7 @@ class SteamControllerUsbTest {
 
         val controller = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true })
         usb = controller
-        controller.start()
-        shadowOf(RuntimeEnvironment.getApplication().mainLooper).idle()
-        handler = ReflectionHelpers.callInstanceMethod(controller, "ensureWorker")
-        shadowOf(handler!!.looper).pause()
-        controller.openTransport(transport)
+        open(controller, transport)
 
         assertTrue(SteamControllerUsb.connected)
         assertTrue(Writer.connections.last())
@@ -235,29 +237,9 @@ class SteamControllerUsbTest {
         // Deliver a 54-byte 0x42 input packet on slot 3 with A pressed, and one on inactive slot 2.
         val inactive = ByteArray(54).apply { this[0] = 0x42; this[2] = 0x02 }
         val active = ByteArray(54).apply { this[0] = 0x42; this[1] = 0x12; this[2] = 0x01 }
-        ReflectionHelpers.callInstanceMethod<Unit>(
-            controller,
-            "onPacket",
-            ReflectionHelpers.ClassParameter.from(
-                Class.forName("com.droiddeck.launcher.input.SteamControllerUsb\$DeviceSession"),
-                ReflectionHelpers.getField<Any>(controller, "activeSession"),
-            ),
-            ReflectionHelpers.ClassParameter.from(Int::class.javaPrimitiveType, 2),
-            ReflectionHelpers.ClassParameter.from(ByteArray::class.java, inactive),
-            ReflectionHelpers.ClassParameter.from(Int::class.javaPrimitiveType, inactive.size),
-        )
+        packet(controller, 2, inactive)
         assertTrue(keys.isEmpty())
-        ReflectionHelpers.callInstanceMethod<Unit>(
-            controller,
-            "onPacket",
-            ReflectionHelpers.ClassParameter.from(
-                Class.forName("com.droiddeck.launcher.input.SteamControllerUsb\$DeviceSession"),
-                ReflectionHelpers.getField<Any>(controller, "activeSession"),
-            ),
-            ReflectionHelpers.ClassParameter.from(Int::class.javaPrimitiveType, 3),
-            ReflectionHelpers.ClassParameter.from(ByteArray::class.java, active),
-            ReflectionHelpers.ClassParameter.from(Int::class.javaPrimitiveType, active.size),
-        )
+        packet(controller, 3, active)
         assertEquals(listOf(57 to true), keys)
         assertEquals(0x45, Writer.reportIds.last())
         assertEquals(45, Writer.reports.last().size)
@@ -285,40 +267,180 @@ class SteamControllerUsbTest {
         assertEquals(0x83.toByte(), Writer.featureReplies[0].second!![1])
 
         // Wireless disconnect on slot 3 releases keys and drops connection; slot 4 connect brings it back.
-        val sessionObj = ReflectionHelpers.getField<Any>(controller, "activeSession")
-        ReflectionHelpers.callInstanceMethod<Unit>(
-            controller,
-            "onPacket",
-            ReflectionHelpers.ClassParameter.from(
-                Class.forName("com.droiddeck.launcher.input.SteamControllerUsb\$DeviceSession"),
-                sessionObj,
-            ),
-            ReflectionHelpers.ClassParameter.from(Int::class.javaPrimitiveType, 3),
-            ReflectionHelpers.ClassParameter.from(ByteArray::class.java, byteArrayOf(0x79, 1)),
-            ReflectionHelpers.ClassParameter.from(Int::class.javaPrimitiveType, 2),
-        )
+        packet(controller, 3, byteArrayOf(0x79, 1))
         shadowOf(handler!!.looper).idle()
         assertFalse(SteamControllerUsb.connected)
         assertFalse(Writer.connections.last())
         assertEquals(listOf(57 to true, 57 to false), keys)
 
-        ReflectionHelpers.callInstanceMethod<Unit>(
-            controller,
-            "onPacket",
-            ReflectionHelpers.ClassParameter.from(
-                Class.forName("com.droiddeck.launcher.input.SteamControllerUsb\$DeviceSession"),
-                sessionObj,
-            ),
-            ReflectionHelpers.ClassParameter.from(Int::class.javaPrimitiveType, 4),
-            ReflectionHelpers.ClassParameter.from(ByteArray::class.java, byteArrayOf(0x79, 2)),
-            ReflectionHelpers.ClassParameter.from(Int::class.javaPrimitiveType, 2),
-        )
+        packet(controller, 4, byteArrayOf(0x79, 2))
         shadowOf(handler!!.looper).idle()
         assertTrue(SteamControllerUsb.connected)
         assertTrue(Writer.connections.last())
         assertTrue(transport.sentFeatures.any { (slot, pkt) ->
             slot == 4 && pkt[0] == 0x01.toByte() && pkt[1] == 0x87.toByte() && pkt[3] == 0x09.toByte()
         })
+    }
+
+    @Test fun outputIsPolledOnlyWhileAControllerIsConnected() {
+        val controller = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true })
+        usb = controller
+        open(controller, FakeTransport(productId = 0x1304, slots = listOf(2, 3, 4, 5)))
+        shadowOf(handler!!.looper).idleFor(Duration.ofSeconds(10))
+        assertFalse(SteamControllerUsb.connected)
+        assertEquals(0, Writer.outputPolls.get())
+
+        packet(controller, 3, byteArrayOf(0x79, 2))
+        shadowOf(handler!!.looper).idleFor(Duration.ofMillis(40))
+        assertTrue(SteamControllerUsb.connected)
+        assertTrue(Writer.outputPolls.get() >= 10)
+
+        packet(controller, 3, byteArrayOf(0x79, 1))
+        shadowOf(handler!!.looper).idle()
+        val polls = Writer.outputPolls.get()
+        shadowOf(handler!!.looper).idleFor(Duration.ofSeconds(10))
+        assertEquals(polls, Writer.outputPolls.get())
+    }
+
+    @Test fun guestCannotReachTheDongleFeatureReport() {
+        val transport = FakeTransport(productId = 0x1302, slots = listOf(0))
+        val controller = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true })
+        usb = controller
+        open(controller, transport)
+        val outputs = ArrayDeque<ByteArray>()
+        outputs.add(outputEnvelope(seq = 2L, feature = true, payload = byteArrayOf(0x02, 0xB4.toByte(), 0x00)))
+        outputs.add(outputEnvelope(seq = 4L, feature = true, payload = byteArrayOf(0x01, 0x83.toByte(), 0x00)))
+        Writer.tritonOutputProvider = { outputs.removeFirstOrNull() }
+        shadowOf(handler!!.looper).idleFor(Duration.ofMillis(10))
+        assertFalse(transport.sentFeatures.any { (_, pkt) -> pkt[0] == 0x02.toByte() })
+        assertTrue(transport.sentFeatures.any { (_, pkt) -> pkt[1] == 0x83.toByte() })
+    }
+
+    @Test fun wiredControllerFollowsTheInterfaceThatReportsItsState() {
+        val transport = FakeTransport(productId = 0x1302, slots = listOf(0, 1))
+        val controller = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true })
+        usb = controller
+        open(controller, transport)
+        val pressed = ByteArray(54).apply { this[0] = 0x42; this[2] = 0x01 }
+        packet(controller, 1, pressed)
+        shadowOf(handler!!.looper).idle()
+        packet(controller, 1, pressed)
+        assertEquals(listOf(57 to true), keys)
+        assertTrue(transport.sentFeatures.any { (slot, pkt) -> slot == 1 && pkt[1] == 0x87.toByte() })
+    }
+
+    @Test fun routeThatReturnsBeforeTheQueuedCloseReopensTheController() {
+        var route = true
+        val opened = ArrayList<FakeTransport>()
+        val manager = RuntimeEnvironment.getApplication().getSystemService(Context.USB_SERVICE) as UsbManager
+        val device = Shadow.newInstanceOf(UsbDevice::class.java).also {
+            ReflectionHelpers.setField(it, "mName", "/dev/bus/usb/001/002")
+            ReflectionHelpers.setField(it, "mVendorId", SteamControllerUsb.VALVE_VENDOR_ID)
+            ReflectionHelpers.setField(it, "mProductId", SteamControllerUsb.PID_TRITON_WIRED)
+        }
+        shadowOf(manager).addOrUpdateUsbDevice(device, true)
+        val controller = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { route }) { _, _ ->
+            FakeTransport(productId = 0x1302, slots = listOf(0)).also { opened += it }
+        }
+        usb = controller
+        val main = shadowOf(RuntimeEnvironment.getApplication().mainLooper)
+        controller.start()
+        handler = ReflectionHelpers.callInstanceMethod(controller, "ensureWorker")
+        shadowOf(handler!!.looper).pause()
+        main.idle()
+        shadowOf(handler!!.looper).idle()
+        assertTrue(SteamControllerUsb.connected)
+
+        route = false
+        controller.onRouteChanged()
+        main.idle()
+        route = true
+        controller.onRouteChanged()
+        main.idle()
+        shadowOf(handler!!.looper).idle()
+        assertEquals(2, opened.size)
+        assertTrue(opened[0].closed)
+        assertTrue(SteamControllerUsb.connected)
+    }
+
+    @Test fun controllerThatConnectsAfterTheRouteEndedIsLeftAlone() {
+        var route = true
+        val transport = FakeTransport(productId = 0x1304, slots = listOf(2, 3, 4, 5))
+        val controller = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { route })
+        usb = controller
+        open(controller, transport)
+        transport.sentFeatures.clear()
+        packet(controller, 3, byteArrayOf(0x79, 2))
+        route = false
+        shadowOf(handler!!.looper).idle()
+        assertFalse(SteamControllerUsb.connected)
+        assertTrue(transport.sentFeatures.isEmpty())
+        assertFalse(ReflectionHelpers.getStaticField<Boolean>(PadBridge::class.java, "ignoreTriton"))
+    }
+
+    @Test fun relaunchedControllerTakesTheSlotFromThePreviousOne() {
+        val previous = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true })
+        open(previous, FakeTransport(productId = 0x1302, slots = listOf(0)))
+        val previousHandler = handler!!
+        assertTrue(TritonSlot.isOwnedBy(previous))
+
+        val next = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true })
+        usb = next
+        next.start()
+        previous.stop()
+        shadowOf(previousHandler.looper).idle()
+        previousHandler.looper.quit()
+        open(next, FakeTransport(productId = 0x1302, slots = listOf(0)))
+        assertTrue(TritonSlot.isOwnedBy(next))
+        assertTrue(SteamControllerUsb.connected)
+        packet(next, 0, ByteArray(54).apply { this[0] = 0x42; this[2] = 0x01 })
+        assertEquals(listOf(57 to true), keys)
+    }
+
+    @Test fun stopEndsAReaderThatWaitsForInput() {
+        val transport = FakeTransport(productId = 0x1304, slots = listOf(2, 3, 4, 5))
+        val controller = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true })
+        usb = controller
+        open(controller, transport)
+        val reader = ReflectionHelpers.getField<Thread>(ReflectionHelpers.getField(controller, "activeSession"), "reader")
+        assertTrue(waitUntil { transport.waits.get() == 1 })
+        controller.stop()
+        shadowOf(handler!!.looper).idle()
+        assertTrue(transport.closed)
+        assertFalse(reader.isAlive)
+        assertEquals(1, transport.waits.get())
+    }
+
+    @Test fun suspendPausesReadsAndResumeNoticesAControllerThatWentAway() {
+        val transport = FakeTransport(productId = 0x1304, slots = listOf(2, 3, 4, 5))
+        transport.dongleConnectedSlots.add(3)
+        transport.featureReplyProvider = { slotId, _ ->
+            ByteArray(64).apply {
+                this[0] = 0x02
+                this[1] = 0xB4.toByte()
+                this[2] = 0x01
+                this[3] = if (slotId in transport.dongleConnectedSlots) 2 else 1
+            }
+        }
+        val controller = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true })
+        usb = controller
+        open(controller, transport)
+        assertTrue(SteamControllerUsb.connected)
+        assertTrue(waitUntil { transport.waits.get() == 1 })
+
+        SessionState.suspended = true
+        repeat(3) { transport.deliver(3, ByteArray(54).apply { this[0] = 0x42 }) }
+        assertTrue(waitUntil { transport.pending == 2 })
+        Thread.sleep(200)
+        assertEquals(2, transport.pending)
+        assertEquals(1, transport.waits.get())
+
+        transport.dongleConnectedSlots.clear()
+        SessionState.suspended = false
+        controller.onSuspendChanged()
+        assertTrue(waitUntil { transport.pending == 0 })
+        shadowOf(handler!!.looper).idle()
+        assertFalse(SteamControllerUsb.connected)
     }
 
     @Test fun tritonSlotPrefersUsbOverBleAndDoesNotClobberOnBleRelease() {
@@ -336,6 +458,35 @@ class SteamControllerUsbTest {
         assertFalse(TritonSlot.connected)
         assertTrue(TritonSlot.acquire(bleOwner, TritonSlot.Transport.BLE))
         assertTrue(TritonSlot.release(bleOwner))
+    }
+
+    private fun open(controller: SteamControllerUsb, transport: FakeTransport) {
+        controller.start()
+        shadowOf(RuntimeEnvironment.getApplication().mainLooper).idle()
+        handler = ReflectionHelpers.callInstanceMethod(controller, "ensureWorker")
+        shadowOf(handler!!.looper).pause()
+        controller.openTransport(transport)
+    }
+
+    private fun packet(controller: SteamControllerUsb, slotId: Int, data: ByteArray) = ReflectionHelpers.callInstanceMethod<Unit>(
+        controller,
+        "onPacket",
+        ReflectionHelpers.ClassParameter.from(
+            Class.forName("com.droiddeck.launcher.input.SteamControllerUsb\$DeviceSession"),
+            ReflectionHelpers.getField<Any>(controller, "activeSession"),
+        ),
+        ReflectionHelpers.ClassParameter.from(Int::class.javaPrimitiveType, slotId),
+        ReflectionHelpers.ClassParameter.from(ByteArray::class.java, data),
+        ReflectionHelpers.ClassParameter.from(Int::class.javaPrimitiveType, data.size),
+    )
+
+    private fun waitUntil(condition: () -> Boolean): Boolean {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (!condition()) {
+            if (System.nanoTime() > deadline) return false
+            Thread.sleep(5)
+        }
+        return true
     }
 
     private fun outputEnvelope(seq: Long, feature: Boolean, payload: ByteArray): ByteArray =
@@ -359,17 +510,29 @@ class SteamControllerUsbTest {
         val sentOutputs = CopyOnWriteArrayList<Pair<Int, ByteArray>>()
         var featureReplyProvider: ((Int, Int) -> ByteArray?)? = null
         var onGetFeatureTimeout: ((Int) -> Unit)? = null
-        private val queues = slots.associateWith { LinkedBlockingQueue<ByteArray>() }
+        private val reports = LinkedBlockingQueue<Pair<Int, ByteArray>>()
+        val waits = AtomicInteger()
+        val pending: Int get() = reports.size
+        @Volatile private var cancelled = false
         @Volatile var closed = false
+
+        fun deliver(slotId: Int, report: ByteArray) { reports.put(slotId to report) }
 
         override fun claimAll(): List<Int> = slots
 
-        override fun readInput(slotId: Int, buffer: ByteArray, timeoutMs: Int): Int {
-            if (closed) return -1
-            val pkt = queues[slotId]?.poll(timeoutMs.toLong(), TimeUnit.MILLISECONDS) ?: return 0
-            val len = minOf(pkt.size, buffer.size)
-            System.arraycopy(pkt, 0, buffer, 0, len)
-            return len
+        override fun awaitInput(report: SteamControllerUsb.InputReport): Boolean {
+            waits.incrementAndGet()
+            val (slotId, data) = reports.take()
+            if (cancelled) return false
+            report.slotId = slotId
+            report.length = data.size
+            data.copyInto(report.data)
+            return true
+        }
+
+        override fun cancelInput() {
+            cancelled = true
+            reports.put(-1 to ByteArray(0))
         }
 
         override fun writeOutput(slotId: Int, report: ByteArray, timeoutMs: Int): Int {
@@ -404,6 +567,7 @@ class SteamControllerUsbTest {
             val featureReplies = CopyOnWriteArrayList<Pair<Long, ByteArray?>>()
             var featureRequest = 0L
             var tritonOutputProvider: ((Long) -> ByteArray?)? = null
+            val outputPolls = AtomicInteger()
 
             fun reset() {
                 reports.clear()
@@ -412,6 +576,7 @@ class SteamControllerUsbTest {
                 featureReplies.clear()
                 featureRequest = 0L
                 tritonOutputProvider = null
+                outputPolls.set(0)
             }
 
             @JvmStatic @Implementation fun writeTritonState(slot: Int, reportId: Int, report: ByteArray) {
@@ -423,8 +588,10 @@ class SteamControllerUsbTest {
                 featureReplies += request to report?.copyOf()
             }
             @JvmStatic @Implementation fun readTritonFeatureRequest(slot: Int): Long = featureRequest
-            @JvmStatic @Implementation fun readTritonOutput(slot: Int, lastSequence: Long): ByteArray? =
-                tritonOutputProvider?.invoke(lastSequence)
+            @JvmStatic @Implementation fun readTritonOutput(slot: Int, lastSequence: Long): ByteArray? {
+                outputPolls.incrementAndGet()
+                return tritonOutputProvider?.invoke(lastSequence)
+            }
         }
     }
 }

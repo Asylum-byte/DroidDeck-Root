@@ -672,7 +672,8 @@ public class FakeInputWriter {
             if (ring == null || ring.getInt(TRITON_OFFSET) != TRITON_MAGIC) return null;
             nativeStoreFence();
             long seq = ring.getLong(TRITON_OUTPUT_SEQ_OFFSET);
-            if ((seq & 1) != 0 || seq <= lastSequence) return null;
+            // The acknowledgment is shared, so a transport that takes over does not repeat what the last one sent.
+            if ((seq & 1) != 0 || seq <= lastSequence || (int) seq == ring.getInt(TRITON_OUTPUT_ACK_OFFSET)) return null;
             int length = ring.getShort(TRITON_OUTPUT_LENGTH_OFFSET) & 0xffff;
             if (length <= 0 || length > TRITON_REPORT_MAX) return null;
             byte[] output = new byte[9 + length];

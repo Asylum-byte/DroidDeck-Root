@@ -11,6 +11,7 @@ import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
+import android.hardware.usb.UsbRequest
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
@@ -23,6 +24,9 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 class SteamControllerUsb(
     private val context: Context,
@@ -37,11 +41,19 @@ class SteamControllerUsb(
         val isDongle: Boolean
         val slotIds: List<Int>
         fun claimAll(): List<Int>
-        fun readInput(slotId: Int, buffer: ByteArray, timeoutMs: Int): Int
+        /** Blocks until an interface delivers a report; false once the device is gone or [cancelInput] was called. */
+        fun awaitInput(report: InputReport): Boolean
+        fun cancelInput()
         fun writeOutput(slotId: Int, report: ByteArray, timeoutMs: Int): Int
         fun sendFeature(slotId: Int, report: ByteArray, timeoutMs: Int): Int
         fun getFeature(slotId: Int, reportId: Int, buffer: ByteArray, timeoutMs: Int): Int
         fun close()
+    }
+
+    class InputReport {
+        val data = ByteArray(USB_PACKET_MAX)
+        var slotId = -1
+        var length = 0
     }
 
     private val inputLock = router ?: Any()
@@ -60,13 +72,14 @@ class SteamControllerUsb(
     private val askedDevices = ConcurrentHashMap.newKeySet<String>()
     private val failedDevices = ConcurrentHashMap.newKeySet<String>()
 
-    private var activeSession: DeviceSession? = null
+    @Volatile private var activeSession: DeviceSession? = null
     private var outputSequence = 0L
     private var featureRead = 0L
     private var lastFeatureCmd = 0
     private var lastReportId = REPORT_ID_STATE_BLE
 
     private val pollTask = Runnable { pollAndMaintain() }
+    private val scanTask = Runnable { scan() }
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -115,9 +128,11 @@ class SteamControllerUsb(
         if (stopped || started) return@synchronized
         started = true
         synchronized(slotLock) {
+            // A relaunched session starts this before the previous activity stops its own.
+            slotOwner?.let(TritonSlot::release)
             slotOwner = this
+            connected = false
             if (!TritonSlot.hasOtherActiveOwner(this)) {
-                connected = false
                 FakeInputWriter.writeTritonState(SLOT, REPORT_ID_STATE_BLE, ByteArray(STATE_BYTES))
                 FakeInputWriter.setTritonConnected(SLOT, false)
             }
@@ -136,6 +151,10 @@ class SteamControllerUsb(
             if (stopped || slotOwner !== this || !running) return@post
             maybeScan()
         }
+    }
+
+    fun onSuspendChanged() {
+        if (!SessionState.suspended) activeSession?.wake()
     }
 
     fun stop() {
@@ -202,11 +221,18 @@ class SteamControllerUsb(
     private fun maybeScan() {
         if (stopped || slotOwner !== this || !running) return
         if (!routeActive()) {
-            postIfWorker { closeSession("native Steam Controller route inactive") }
+            postIfWorker {
+                closeSession("native Steam Controller route inactive")
+                if (routeActive()) scan()
+            }
             return
         }
-        if (activeSession != null) return
-        if (hasAttachedCandidate()) ensureWorker()?.post(::scan)
+        if (activeSession == null && hasAttachedCandidate()) ensureWorker()?.let { scheduleScan(it, 0L) }
+    }
+
+    private fun scheduleScan(worker: Handler, delayMs: Long) {
+        worker.removeCallbacks(scanTask)
+        worker.postDelayed(scanTask, delayMs)
     }
 
     private inline fun withSlot(block: () -> Unit) = synchronized(inputLock) {
@@ -244,7 +270,7 @@ class SteamControllerUsb(
             return
         }
         if (SessionState.suspended) {
-            handler?.postDelayed(::scan, RETRY_MS)
+            handler?.let { scheduleScan(it, RETRY_MS) }
             return
         }
         if (activeSession != null) return
@@ -270,8 +296,7 @@ class SteamControllerUsb(
             transport.close()
             return
         }
-        val workerHandler = ensureWorker()
-        if (workerHandler == null) {
+        if (ensureWorker() == null) {
             transport.close()
             return
         }
@@ -286,17 +311,16 @@ class SteamControllerUsb(
         }
         Log.i(TAG, String.format(Locale.ROOT, "opened USB Steam Controller %04x:%04x (interfaces %s)",
             transport.vendorId, transport.productId, claimed.joinToString()))
-        val session = DeviceSession(transport, claimed)
+        val session = DeviceSession(transport)
         activeSession = session
+        outputSequence = 0L
         if (!transport.isDongle) {
             selectSlot(session, claimed.first(), "wired")
         } else {
-            val initiallyConnected = claimed.firstOrNull { queryDongleSlotConnected(transport, it) }
+            val initiallyConnected = claimed.firstOrNull { queryDongleSlotConnected(transport, it) == true }
             if (initiallyConnected != null) selectSlot(session, initiallyConnected, "dongle query")
         }
         session.start()
-        workerHandler.removeCallbacks(pollTask)
-        workerHandler.post(pollTask)
     }
 
     private fun closeSession(why: String) {
@@ -340,20 +364,22 @@ class SteamControllerUsb(
     }
 
     private fun selectSlot(session: DeviceSession, slotId: Int, reason: String) {
-        if (activeSession !== session || stopped || slotOwner !== this) return
-        val changed = session.activeSlot != slotId
-        session.activeSlot = slotId
-        session.lastLizardRefreshMs = 0L
-        var becameConnected = false
+        if (activeSession !== session || !routeActive()) return
+        var acquired = false
         withSlot {
             if (TritonSlot.acquire(this, TritonSlot.Transport.USB)) {
-                if (!connected) becameConnected = true
+                acquired = true
                 connected = true
-                PadBridge.setIgnoreTriton(true)
                 FakeInputWriter.setTritonConnected(SLOT, true)
             }
         }
-        if (changed || becameConnected) {
+        if (!acquired) return
+        val changed = session.activeSlot != slotId
+        session.activeSlot = slotId
+        session.lastLizardRefreshMs = 0L
+        handler?.removeCallbacks(pollTask)
+        handler?.post(pollTask)
+        if (changed) {
             Log.i(TAG, "USB Steam Controller connected on interface $slotId ($reason)")
             sendLizardOff(session, slotId)
             listener?.invoke()
@@ -363,7 +389,7 @@ class SteamControllerUsb(
     private fun disconnectSlot(session: DeviceSession, slotId: Int, reason: String) {
         if (activeSession !== session || session.activeSlot != slotId) return
         session.activeSlot = -1
-        session.lastLizardRefreshMs = 0L
+        handler?.removeCallbacks(pollTask)
         lastFeatureCmd = 0
         synchronized(inputLock) {
             if (!stopped) {
@@ -379,6 +405,13 @@ class SteamControllerUsb(
         }
         Log.i(TAG, "USB Steam Controller disconnected on interface $slotId ($reason)")
         listener?.invoke()
+    }
+
+    /** A controller switched off while reads were paused may have sent its disconnect report to nobody. */
+    private fun recheckDongleSlot(session: DeviceSession) {
+        val slotId = session.activeSlot
+        if (activeSession !== session || slotId < 0 || !session.transport.isDongle) return
+        if (queryDongleSlotConnected(session.transport, slotId) == false) disconnectSlot(session, slotId, "dongle query")
     }
 
     private fun onPacket(session: DeviceSession, slotId: Int, data: ByteArray, length: Int) {
@@ -406,13 +439,16 @@ class SteamControllerUsb(
                 }
             }
             is ParsedPacket.State -> {
-                if (session.activeSlot < 0 && session.claimConnectPost()) {
-                    postIfWorker {
-                        session.clearConnectPost()
-                        if (session.activeSlot < 0) selectSlot(session, slotId, "input report")
+                if (session.activeSlot != slotId) {
+                    // A wired controller can have more HID interfaces than the one that reports its state.
+                    if ((session.activeSlot < 0 || !session.transport.isDongle) && session.claimConnectPost()) {
+                        postIfWorker {
+                            session.clearConnectPost()
+                            if (session.activeSlot < 0 || !session.transport.isDongle) selectSlot(session, slotId, "input report")
+                        }
                     }
+                    return
                 }
-                if (session.activeSlot != slotId) return
                 withSlot {
                     if (activeSession !== session || !TritonSlot.isOwnedBy(this)) return@withSlot
                     lastReportId = parsed.reportId
@@ -426,14 +462,14 @@ class SteamControllerUsb(
 
     private fun pollAndMaintain() {
         val session = activeSession ?: return
-        if (stopped || slotOwner !== this || !running) return
+        val slotId = session.activeSlot
+        if (stopped || slotOwner !== this || !running || slotId < 0) return
         if (SessionState.suspended) {
             session.lastLizardRefreshMs = 0L
             handler?.postDelayed(pollTask, RETRY_MS)
             return
         }
-        val slotId = session.activeSlot
-        if (slotId >= 0 && TritonSlot.isOwnedBy(this)) {
+        if (TritonSlot.isOwnedBy(this)) {
             val wroteFeature = consumeOutputs(session, slotId)
             val request = FakeInputWriter.readTritonFeatureRequest(SLOT)
             if (request != 0L && request != featureRead) {
@@ -467,8 +503,8 @@ class SteamControllerUsb(
             val report = output.copyOfRange(9, output.size)
             if (report.size < 2) continue
             if (feature) {
+                val packet = buildFeaturePacket(report) ?: continue
                 wroteFeature = true
-                val packet = buildFeaturePacket(report)
                 lastFeatureCmd = packet[1].toInt() and 0xFF
                 sendFeatureWithRetries(session.transport, slotId, packet)
             } else {
@@ -484,60 +520,51 @@ class SteamControllerUsb(
         if (!sent) Log.w(TAG, "lizard mode off write failed on USB interface $slotId")
     }
 
-    private inner class DeviceSession(
-        val transport: UsbTransport,
-        private val claimedSlots: List<Int>,
-    ) {
-        @Volatile var active = true
+    private inner class DeviceSession(val transport: UsbTransport) {
+        @Volatile private var active = true
         @Volatile var activeSlot = -1
         var lastLizardRefreshMs = 0L
-        private val connectPost = java.util.concurrent.atomic.AtomicBoolean(false)
-        private val threads = ArrayList<Thread>(claimedSlots.size)
+        private val connectPost = AtomicBoolean(false)
+        private val wakeups = Semaphore(0)
+        private val reader = Thread(::readLoop, "sc-usb-reader").apply { isDaemon = true }
 
         fun claimConnectPost(): Boolean = connectPost.compareAndSet(false, true)
         fun clearConnectPost() = connectPost.set(false)
 
-        fun start() {
-            for (slotId in claimedSlots) {
-                val reader = Thread({ readLoop(slotId) }, "sc-usb-$slotId").apply {
-                    isDaemon = true
-                    start()
-                }
-                threads.add(reader)
-            }
-        }
+        fun start() = reader.start()
+        fun wake() = wakeups.release()
 
+        // Closing the connection frees it under a pending request, so the reader has to be out of it first.
         fun stop() {
             active = false
-            for (t in threads) {
-                t.interrupt()
-                runCatching { t.join(READ_JOIN_TIMEOUT_MS) }
-            }
-            threads.clear()
+            wake()
+            transport.cancelInput()
+            reader.join()
             transport.close()
         }
 
-        private fun readLoop(slotId: Int) {
-            val buffer = ByteArray(USB_PACKET_MAX)
-            var fastFailures = 0
+        private fun readLoop() {
+            val report = InputReport()
+            val failures = HashMap<Int, Int>()
             while (active && !stopped) {
-                val startedAt = SystemClock.uptimeMillis()
-                val length = runCatching { transport.readInput(slotId, buffer, READ_TIMEOUT_MS) }.getOrDefault(-1)
-                if (length > 0) {
-                    fastFailures = 0
-                    onPacket(this, slotId, buffer, length)
-                } else if (active && !stopped && SystemClock.uptimeMillis() - startedAt < READ_TIMEOUT_MS / 2) {
-                    if (++fastFailures >= MAX_FAST_FAILURES) {
-                        postIfWorker {
-                            if (activeSession === this) {
-                                closeSession("USB read error on interface $slotId")
-                                handler?.postDelayed(::scan, RETRY_MS)
-                            }
-                        }
-                        return
-                    }
-                } else {
-                    fastFailures = 0
+                if (SessionState.suspended) {
+                    wakeups.drainPermits()
+                    while (active && SessionState.suspended) wakeups.tryAcquire(RETRY_MS, TimeUnit.MILLISECONDS)
+                    postIfWorker { recheckDongleSlot(this) }
+                    continue
+                }
+                if (!runCatching { transport.awaitInput(report) }.getOrDefault(false)) break
+                if (report.length > 0) {
+                    if (failures.isNotEmpty()) failures.remove(report.slotId)
+                    onPacket(this, report.slotId, report.data, report.length)
+                } else if (failures.merge(report.slotId, 1, Int::plus)!! >= MAX_FAST_FAILURES) {
+                    break
+                }
+            }
+            if (active) postIfWorker {
+                if (activeSession === this) {
+                    closeSession("USB read error")
+                    handler?.let { scheduleScan(it, RETRY_MS) }
                 }
             }
         }
@@ -557,29 +584,56 @@ class SteamControllerUsb(
         private val bySlot = interfaces.associateBy { it.usbInterface.id }
         private var connection: UsbDeviceConnection? = null
         private val claimed = mutableListOf<UsbInterface>()
+        private val requestLock = Any()
+        private val inputs = mutableListOf<InputRequest>()
+        private var inputCancelled = false
 
         override fun claimAll(): List<Int> {
             val conn = manager.openDevice(device) ?: return emptyList()
             connection = conn
             val ok = mutableListOf<Int>()
             for (entry in interfaces) {
-                if (conn.claimInterface(entry.usbInterface, true)) {
-                    claimed.add(entry.usbInterface)
-                    ok.add(entry.usbInterface.id)
+                if (!conn.claimInterface(entry.usbInterface, true)) continue
+                claimed.add(entry.usbInterface)
+                val request = UsbRequest()
+                if (!request.initialize(conn, entry.inEndpoint)) {
+                    request.close()
+                    continue
                 }
-            }
-            if (ok.isEmpty()) {
-                conn.close()
-                connection = null
+                val size = entry.inEndpoint.maxPacketSize.takeIf { it in 1..USB_PACKET_MAX } ?: USB_PACKET_MAX
+                inputs.add(InputRequest(entry.usbInterface.id, request, ByteBuffer.allocateDirect(size)))
+                ok.add(entry.usbInterface.id)
             }
             return ok
         }
 
-        override fun readInput(slotId: Int, buffer: ByteArray, timeoutMs: Int): Int {
-            val conn = connection ?: return -1
-            val endpoint = bySlot[slotId]?.inEndpoint ?: return -1
-            val maxSize = endpoint.maxPacketSize.takeIf { it > 0 } ?: buffer.size
-            return conn.bulkTransfer(endpoint, buffer, minOf(buffer.size, maxSize), timeoutMs)
+        override fun awaitInput(report: InputReport): Boolean {
+            val conn = connection ?: return false
+            synchronized(requestLock) {
+                if (inputCancelled) return false
+                for (input in inputs) {
+                    if (input.queued) continue
+                    input.buffer.clear()
+                    if (!input.request.queue(input.buffer)) return false
+                    input.queued = true
+                }
+            }
+            val completed = conn.requestWait() ?: return false
+            synchronized(requestLock) {
+                val input = inputs.firstOrNull { it.request === completed } ?: return false
+                input.queued = false
+                if (inputCancelled) return false
+                input.buffer.flip()
+                report.slotId = input.slotId
+                report.length = input.buffer.remaining()
+                input.buffer.get(report.data, 0, report.length)
+            }
+            return true
+        }
+
+        override fun cancelInput() = synchronized(requestLock) {
+            inputCancelled = true
+            for (input in inputs) if (input.queued) input.request.cancel()
         }
 
         override fun writeOutput(slotId: Int, report: ByteArray, timeoutMs: Int): Int {
@@ -635,6 +689,12 @@ class SteamControllerUsb(
             for (iface in claimed) runCatching { conn.releaseInterface(iface) }
             claimed.clear()
             runCatching { conn.close() }
+            for (input in inputs) input.request.close()
+            inputs.clear()
+        }
+
+        private class InputRequest(val slotId: Int, val request: UsbRequest, val buffer: ByteBuffer) {
+            var queued = false
         }
     }
 
@@ -659,8 +719,6 @@ class SteamControllerUsb(
         private const val RETRY_MS = 2_000L
         private const val LIZARD_REFRESH_MS = 3_000L
         private const val OUTPUT_POLL_MS = 4L
-        private const val READ_TIMEOUT_MS = 100
-        private const val READ_JOIN_TIMEOUT_MS = 400L
         private const val CONTROL_TIMEOUT_MS = 250
         private const val OUTPUT_TIMEOUT_MS = 50
         private const val GUEST_FEATURE_BUDGET_MS = 500L
@@ -673,7 +731,6 @@ class SteamControllerUsb(
 
         const val VALVE_VENDOR_ID = 0x28DE
         const val PID_TRITON_WIRED = 0x1302
-        const val PID_TRITON_BLE = 0x1303
         const val PID_PROTEUS_DONGLE = 0x1304
         const val PID_NEREID_DONGLE = 0x1305
 
@@ -755,10 +812,12 @@ class SteamControllerUsb(
             this[3] = SETTING_LIZARD_MODE.toByte()
         }
 
-        internal fun buildFeaturePacket(report: ByteArray): ByteArray {
-            val packet = ByteArray(FEATURE_REPORT_BYTES)
+        // /dev/hidraw18 advertises only the controller's feature report; the dongle's own one stays with this driver.
+        internal fun buildFeaturePacket(report: ByteArray): ByteArray? {
             val id = report[0].toInt() and 0xFF
-            packet[0] = (if (id == 0) REPORT_ID_FEATURES_CONTROLLER else id).toByte()
+            if (id != 0 && id != REPORT_ID_FEATURES_CONTROLLER) return null
+            val packet = ByteArray(FEATURE_REPORT_BYTES)
+            packet[0] = REPORT_ID_FEATURES_CONTROLLER.toByte()
             val copyLen = minOf(report.size - 1, FEATURE_REPORT_BYTES - 1)
             if (copyLen > 0) System.arraycopy(report, 1, packet, 1, copyLen)
             return packet
@@ -793,20 +852,19 @@ class SteamControllerUsb(
             }
         }
 
-        internal fun queryDongleSlotConnected(transport: UsbTransport, slotId: Int): Boolean {
+        /** Null when the dongle gave no usable answer. */
+        internal fun queryDongleSlotConnected(transport: UsbTransport, slotId: Int): Boolean? {
             val cmd = ByteArray(FEATURE_REPORT_BYTES).apply {
                 this[0] = REPORT_ID_FEATURES_DONGLE.toByte()
                 this[1] = CMD_DONGLE_GET_WIRELESS_STATE.toByte()
             }
-            if (transport.sendFeature(slotId, cmd, CONTROL_TIMEOUT_MS) < 0) return false
+            if (transport.sendFeature(slotId, cmd, CONTROL_TIMEOUT_MS) < 0) return null
             val reply = ByteArray(FEATURE_REPORT_BYTES)
             val read = transport.getFeature(slotId, REPORT_ID_FEATURES_DONGLE, reply, CONTROL_TIMEOUT_MS)
-            if (read < 4) return false
+            if (read < 4) return null
             val offset = if ((reply[0].toInt() and 0xFF) == REPORT_ID_FEATURES_DONGLE) 1 else 0
-            if (offset + 3 > read) return false
-            return (reply[offset].toInt() and 0xFF) == CMD_DONGLE_GET_WIRELESS_STATE &&
-                (reply[offset + 1].toInt() and 0xFF) >= 1 &&
-                (reply[offset + 2].toInt() and 0xFF) == WIRELESS_EVENT_CONNECT
+            if ((reply[offset].toInt() and 0xFF) != CMD_DONGLE_GET_WIRELESS_STATE || reply[offset + 1].toInt() == 0) return null
+            return (reply[offset + 2].toInt() and 0xFF) == WIRELESS_EVENT_CONNECT
         }
 
         internal fun sendFeatureWithRetries(
