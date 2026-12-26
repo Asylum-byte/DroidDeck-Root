@@ -79,6 +79,8 @@ class SteamControllerUsb(
     private val waiting = CopyOnWriteArrayList<DeviceSession>()
     private var outputSequence = 0L
     private var featureRead = 0L
+    /** A feature request this thread has not seen yet was made after this uptime. 0 when polling has just started. */
+    private var featureAskedAfterMs = 0L
     private var lastFeatureCmd = 0
     private var lastReportId = REPORT_ID_STATE_BLE
 
@@ -167,6 +169,7 @@ class SteamControllerUsb(
     private fun resumePolling() {
         val session = activeSession ?: return
         if (session.activeSlot < 0) return
+        featureAskedAfterMs = 0L
         handler?.removeCallbacks(pollTask)
         handler?.post(pollTask)
     }
@@ -328,12 +331,15 @@ class SteamControllerUsb(
             transport.close()
             return false
         }
-        val claimed = runCatching { transport.claimAll() }
-            .onFailure { Log.w(TAG, "claiming the USB Steam Controller failed", it) }
-            .getOrDefault(emptyList())
+        // Not while returnLeftover() has an interface of this device for a moment: the claim would miss that one.
+        val claimed = synchronized(claimLock) {
+            runCatching { transport.claimAll() }
+                .onFailure { Log.w(TAG, "claiming the USB Steam Controller failed", it) }
+                .getOrDefault(emptyList())
+        }
         if (claimed.isEmpty()) {
-            heldDevices.remove(transport.deviceName, this)
             transport.close()
+            unhold(transport.deviceName)
             failedDevices.add(transport.deviceName)
             Log.w(TAG, String.format(Locale.ROOT, "could not claim HID interfaces on USB Steam Controller %04x:%04x",
                 transport.vendorId, transport.productId))
@@ -379,12 +385,11 @@ class SteamControllerUsb(
                 }
             } finally {
                 // Last, so that a successor's first key press cannot come before this instance's releases.
-                heldDevices.remove(session.transport.deviceName, this)
+                unhold(session.transport.deviceName)
             }
         }
         Log.i(TAG, "closed USB Steam Controller: $why")
         listener?.invoke()
-        slotOwner?.takeIf { it !== this }?.onRouteChanged()
     }
 
     /** Gives back one device that serves no controller. */
@@ -393,9 +398,17 @@ class SteamControllerUsb(
         try {
             session.stop()
         } finally {
-            heldDevices.remove(session.transport.deviceName, this)
+            unhold(session.transport.deviceName)
         }
         Log.i(TAG, "released a USB Steam Controller device with no controller on it: $why")
+    }
+
+    /**
+     * Gives a device back, by whichever path. An instance that has replaced this one claims nothing while this one
+     * holds a device, so it is told of every one that is given back and looks again.
+     */
+    private fun unhold(deviceName: String) {
+        if (heldDevices.remove(deviceName, this)) slotOwner?.takeIf { it !== this }?.onRouteChanged()
     }
 
     private fun askPermission(manager: UsbManager, device: UsbDevice) {
@@ -442,8 +455,7 @@ class SteamControllerUsb(
         val changed = session.activeSlot != slotId
         session.activeSlot = slotId
         session.lastLizardRefreshMs = 0L
-        handler?.removeCallbacks(pollTask)
-        handler?.post(pollTask)
+        resumePolling()
         if (changed) {
             Log.i(TAG, "USB Steam Controller connected on interface $slotId ($reason)")
             sendLizardOff(session, slotId)
@@ -538,14 +550,19 @@ class SteamControllerUsb(
         }
         if (TritonSlot.isOwnedBy(this)) {
             val started = SystemClock.uptimeMillis()
-            val wroteFeature = consumeOutputs(session, slotId)
-            val request = FakeInputWriter.readTritonFeatureRequest(SLOT)
-            if (request != 0L && request != featureRead) {
+            val askedAfter = featureAskedAfterMs
+            // One deadline for all that this pass writes and reads: the end of the guest's 500 ms wait for a feature
+            // report. A request that is already there was made after this thread last saw none, which is longer ago
+            // than the start of this pass if the thread was busy.
+            val waitingSince = if (pendingFeatureRequest() != 0L && askedAfter != 0L) askedAfter else started
+            val deadline = waitingSince + GUEST_FEATURE_BUDGET_MS
+            val wroteFeature = consumeOutputs(session, slotId, deadline)
+            val request = pendingFeatureRequest()
+            if (request != 0L) {
                 featureRead = request
                 // Drain any SET_FEATURE published right before GET_FEATURE.
-                consumeOutputs(session, slotId)
-                // The guest has waited for its reply since before those writes, so their time is gone from its 500 ms.
-                val budget = GUEST_FEATURE_BUDGET_MS - (SystemClock.uptimeMillis() - started)
+                consumeOutputs(session, slotId, deadline)
+                val budget = deadline - SystemClock.uptimeMillis()
                 val reply = readFeatureWithRetries(session.transport, slotId, lastFeatureCmd, budget, stillWanted = ::holdsSlot)
                 if (reply == null) Log.w(TAG, "USB feature read failed on interface $slotId (cmd 0x%02x)".format(lastFeatureCmd))
                 withSlot {
@@ -553,20 +570,37 @@ class SteamControllerUsb(
                         FakeInputWriter.writeTritonFeatureReply(SLOT, request, reply)
                     }
                 }
+                // The guest asks again once it has this answer or has given up, and neither is earlier than this.
+                featureAskedAfterMs = minOf(SystemClock.uptimeMillis(), deadline)
             } else if (!wroteFeature) {
                 val now = SystemClock.uptimeMillis()
                 if (session.lastLizardRefreshMs == 0L || now - session.lastLizardRefreshMs >= LIZARD_REFRESH_MS) {
+                    // A request that comes during this write was made after the look above, so it is still waited for
+                    // when the write's own 500 ms are over.
                     sendLizardOff(session, slotId)
                 }
             }
+        } else {
+            featureAskedAfterMs = 0L
         }
         handler?.postDelayed(pollTask, OUTPUT_POLL_MS)
     }
 
-    private fun consumeOutputs(session: DeviceSession, slotId: Int): Boolean {
+    /** The feature request the guest waits on, or 0 after noting the time: one that is found later was made after it. */
+    private fun pendingFeatureRequest(): Long {
+        val now = SystemClock.uptimeMillis()
+        val request = FakeInputWriter.readTritonFeatureRequest(SLOT)
+        if (request != 0L && request != featureRead) return request
+        featureAskedAfterMs = now
+        return 0L
+    }
+
+    private fun consumeOutputs(session: DeviceSession, slotId: Int, deadline: Long): Boolean {
         var count = 0
         var wroteFeature = false
         while (count++ < MAX_OUTPUT_BURST) {
+            // What is left in the ring once the time is up goes out on the next pass.
+            if (SystemClock.uptimeMillis() >= deadline) break
             // Reading a report acknowledges it for every transport, so only the slot's holder may.
             val output = synchronized(slotLock) {
                 if (holdsSlot()) FakeInputWriter.readTritonOutput(SLOT, outputSequence) else null
@@ -579,7 +613,8 @@ class SteamControllerUsb(
                 val packet = buildFeaturePacket(report) ?: continue
                 wroteFeature = true
                 lastFeatureCmd = packet[1].toInt() and 0xFF
-                sendFeatureWithRetries(session.transport, slotId, packet, stillWanted = ::holdsSlot)
+                sendFeatureWithRetries(
+                    session.transport, slotId, packet, deadline - SystemClock.uptimeMillis(), stillWanted = ::holdsSlot)
             } else if (isHapticReport(report)) {
                 session.transport.writeOutput(slotId, report, OUTPUT_TIMEOUT_MS)
             }
@@ -805,6 +840,8 @@ class SteamControllerUsb(
         private val slotLock = Any()
         @Volatile private var slotOwner: SteamControllerUsb? = null
         private val heldDevices = ConcurrentHashMap<String, SteamControllerUsb>()
+        /** Held for the moment in which interfaces of one device are claimed, here or by [returnLeftover]. */
+        private val claimLock = Any()
 
         private const val TAG = "SteamControllerUsb"
         private const val SLOT = TritonSlot.SLOT
@@ -970,8 +1007,8 @@ class SteamControllerUsb(
             return (reply[offset + 2].toInt() and 0xFF) == WIRELESS_EVENT_CONNECT
         }
 
-        // A write that fails is tried again only while the guest can still be waiting for what follows it,
-        // and only while [stillWanted]: a replaced instance sends nothing more to the controller it had.
+        // A write that fails is tried again only while the guest can still be waiting for what follows it. No attempt
+        // starts unless [stillWanted]: a replaced instance sends nothing more to the controller it had.
         internal fun sendFeatureWithRetries(
             transport: UsbTransport,
             slotId: Int,
@@ -984,7 +1021,7 @@ class SteamControllerUsb(
             val deadline = nowMs() + budgetMs
             for (attempt in 0 until FEATURE_SEND_RETRIES) {
                 val remaining = (deadline - nowMs()).toInt()
-                if (remaining <= 0 || (attempt > 0 && !stillWanted())) break
+                if (remaining <= 0 || !stillWanted()) break
                 if (transport.sendFeature(slotId, packet, minOf(CONTROL_TIMEOUT_MS, remaining)) >= 0) return true
                 if (attempt + 1 < FEATURE_SEND_RETRIES) {
                     val sleepRemaining = deadline - nowMs()
@@ -1009,7 +1046,7 @@ class SteamControllerUsb(
             val deadline = nowMs() + budgetMs
             for (attempt in 0 until FEATURE_GET_RETRIES) {
                 val remaining = (deadline - nowMs()).toInt()
-                if (remaining <= 0 || (attempt > 0 && !stillWanted())) break
+                if (remaining <= 0 || !stillWanted()) break
                 val buf = ByteArray(FEATURE_REPORT_BYTES)
                 val read = transport.getFeature(slotId, REPORT_ID_FEATURES_CONTROLLER, buf, minOf(CONTROL_TIMEOUT_MS, remaining))
                 if (read > 1) {
@@ -1039,15 +1076,18 @@ class SteamControllerUsb(
                         if (!isSupportedDevice(device) || !usb.hasPermission(device)) continue
                         val interfaces = findControllerInterfaces(device)
                         if (interfaces.isEmpty()) continue
-                        val connection = usb.openDevice(device) ?: continue
                         var returned = false
-                        for (entry in interfaces) {
-                            if (connection.claimInterface(entry.usbInterface, false)) {
-                                connection.releaseInterface(entry.usbInterface)
-                                returned = true
+                        // A session that starts now claims this device before or after this, not in the middle of it.
+                        synchronized(claimLock) {
+                            val connection = usb.openDevice(device) ?: return@synchronized
+                            for (entry in interfaces) {
+                                if (connection.claimInterface(entry.usbInterface, false)) {
+                                    connection.releaseInterface(entry.usbInterface)
+                                    returned = true
+                                }
                             }
+                            connection.close()
                         }
-                        connection.close()
                         if (returned) Log.i(TAG, "returned USB Steam Controller \"${device.productName}\" to Android")
                     }
                 }.onFailure { Log.w(TAG, "returning USB Steam Controller to Android failed", it) }
