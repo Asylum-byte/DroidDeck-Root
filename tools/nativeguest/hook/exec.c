@@ -899,6 +899,7 @@ static int run_spawn(orig_posix_spawn_f_type f, pid_t *pid, const char *path, co
     return ret;
 }
 
+static int spawn_opens_card_link(const posix_spawn_file_actions_t *file_actions);
 static int ddnatv_posix_spawn(pid_t *pid, const char *path,
                               const posix_spawn_file_actions_t *file_actions,
                               const posix_spawnattr_t *attrp,
@@ -1138,6 +1139,9 @@ static int ddnatv_posix_spawn(pid_t *pid, const char *path,
 
     init_ddnatv_hook();
 
+    int refused = depth == 0 ? spawn_opens_card_link(file_actions) : 0;
+    if (refused) return refused;
+
     const char *f_base = (path != NULL) ? strrchr(path, '/') : NULL;
     f_base = (f_base != NULL) ? f_base + 1 : (path != NULL ? path : "");
 
@@ -1293,6 +1297,18 @@ static int ddnatv_posix_spawn(pid_t *pid, const char *path,
     }
     free_modified_env(new_envp, orig_ep);
     return ret;
+}
+
+static int spawn_opens_card_link(const posix_spawn_file_actions_t *fa) {
+    if (!fa || !card_links_exist()) return 0;
+    const struct ddh_spawn_action *a = (const struct ddh_spawn_action *)fa->__actions;
+    int saved = errno, refused = 0;
+    for (int i = 0; a && !refused && i < fa->__used; i++) {
+        if (a[i].tag != DDH_DO_OPEN || a[i].action.open_action.path[0] != '/') continue;
+        if (refuses_card_link(a[i].action.open_action.path, a[i].action.open_action.oflag)) refused = errno;
+    }
+    errno = saved;
+    return refused;
 }
 
 static int apply_closefrom(posix_spawn_file_actions_t *actions);

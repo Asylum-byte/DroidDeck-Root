@@ -862,9 +862,7 @@ char *realpath(const char *path, char *resolved_path) {
         }
     }
     char pbuf[PATH_MAX];
-    const char *target = rewrite_path(path, pbuf, sizeof(pbuf));
-    char on_card[PATH_MAX];
-    if (card_link_size(target, on_card, sizeof(on_card))) target = rewrite_path_follow(path, pbuf, sizeof(pbuf));
+    const char *target = rewrite_for_metadata(path, 0, pbuf, sizeof(pbuf));
     char *res = orig_realpath ? orig_realpath(target, resolved_path) : NULL;
     if (res && g_ddnatv_root[0] != '\0' && !is_rootfs_real_path(path)) {
         size_t rlen = g_ddnatv_root_len;

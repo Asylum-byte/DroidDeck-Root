@@ -159,13 +159,14 @@ int main(int argc, char **argv) {
         while (used) close(opened[--used]);
         errno = why;
       }
-      if (!strcmp(op, "spawn-empty")) {
+      if (!strcmp(op, "spawn-empty") || !strcmp(op, "spawn-empty-late")) {
         extern char **environ;
         char *args[] = {"/proc/self/exe", NULL};
         pid_t pid = 0;
         posix_spawn_file_actions_t actions;
         posix_spawn_file_actions_init(&actions);
         int why = posix_spawn_file_actions_addopen(&actions, 1, path, O_WRONLY | O_TRUNC, 0);
+        if (!why && to && symlink(to, path) != 0) why = errno;
         fflush(stdout);
         if (!why) why = posix_spawn(&pid, args[0], &actions, NULL, args, environ);
         posix_spawn_file_actions_destroy(&actions);
@@ -1089,6 +1090,43 @@ class NativeHookMountTest(unittest.TestCase):
             self.try_all({f"try:openat2-empty|{self.KIT}/Kit": (errno.EACCES, "")}, **given)
             link.chmod(0o600)
             self.assertEqual(marker, link.read_bytes())
+
+    def test_a_hard_link_to_a_card_link_stays_a_link_in_another_mount(self):
+        with self.card() as (card, given):
+            first, second = card / "first", card / "second"
+            first.mkdir()
+            second.mkdir()
+            (first / "file").write_text("first")
+            (second / "file").write_text("second")
+            given["binds"] = f"{first}:/mnt/first|{second}:/mnt/second"
+            given["mounts"] = [("/", "ext4", "/dev/root"), (str(card), "exfat", "/dev/sdb1")]
+            self.try_all({"try:link-nofollow|/mnt/first/alias|/mnt/second/copy": (0, "")}, "link:file|/mnt/first/alias", **given)
+            result = self.run_probe("/mnt/second/copy", "show:/mnt/second/copy", **given)
+            self.assertEqual(["1", "second"], result["/mnt/second/copy"])
+            self.assertEqual("file", result["show:/mnt/second/copy"][1])
+
+    def test_realpath_goes_through_a_system_link_that_leads_to_a_card_link(self):
+        with self.card() as (card, given):
+            self.run_probe(*self.KIT_LINKS, **given)
+            made = {"by-name": f"{self.KIT}/Kit", "by-storage": str(card / "game/Kit.framework/Kit"), "plain": str(card / "game/Kit.framework/Versions/A/Kit")}
+            try:
+                for name, target in made.items():
+                    (self.root / name).symlink_to(target)
+                want = self.run_probe(f"real:{self.KIT}/Versions/A/Kit", **given)[f"real:{self.KIT}/Versions/A/Kit"]
+                result = self.run_probe(*(f"real:/{name}" for name in made), **given)
+                self.assertEqual({f"real:/{name}": want for name in made}, {f"real:/{name}": result[f"real:/{name}"] for name in made})
+            finally:
+                for name in made:
+                    (self.root / name).unlink(missing_ok=True)
+
+    def test_a_new_program_does_not_empty_a_card_link_made_after_its_output_was_chosen(self):
+        with self.card() as (card, given):
+            self.run_probe(*self.KIT_LINKS, **given)
+            late = f"{self.KIT}/Late"
+            result = self.run_probe(f"try:spawn-empty-late|{late}|Versions/A/Kit", late, f"show:{late}", **given)
+            self.assertEqual(str(errno.ELOOP), result[f"try:spawn-empty-late|{late}|Versions/A/Kit"][0])
+            self.assertEqual("Versions/A/Kit", result[f"show:{late}"][1])
+            self.assertEqual("code", (card / "game/Kit.framework/Versions/A/Kit").read_text())
 
     def test_a_link_on_a_card_that_cannot_be_read_is_not_truncated_or_emptied_by_a_new_program(self):
         with self.card() as (card, given):
