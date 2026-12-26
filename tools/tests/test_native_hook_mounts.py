@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+import errno
 import os
 from pathlib import Path
 import re
@@ -20,6 +21,7 @@ PROBE = r"""
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -96,6 +98,35 @@ int main(int argc, char **argv) {
       char *to = strchr(from, '|');
       if (to) *to++ = 0;
       printf("%s\t%d\n", argv[i], (to ? rename(from, to) : unlink(from)) == 0);
+      continue;
+    }
+    if (strncmp(argv[i], "try:", 4) == 0) {
+      char given[4096];
+      snprintf(given, sizeof(given), "%s", argv[i] + 4);
+      char *rest = given;
+      char *op = strsep(&rest, "|"), *path = strsep(&rest, "|"), *to = strsep(&rest, "|");
+      struct { unsigned long long flags, mode, resolve; } how = {0};
+      long done = -1;
+      errno = 0;
+      if (!strcmp(op, "excl")) done = open(path, O_WRONLY | O_CREAT | O_EXCL, 0644);
+      if (!strcmp(op, "exclat")) done = openat(AT_FDCWD, path, O_WRONLY | O_CREAT | O_EXCL, 0644);
+      if (!strcmp(op, "read")) done = open(path, O_RDONLY);
+      if (!strcmp(op, "stat")) done = stat(path, &st);
+      if (!strcmp(op, "access")) done = access(path, F_OK);
+      if (!strcmp(op, "chdir")) done = chdir(path);
+      if (!strcmp(op, "rmdir")) done = rmdir(path);
+      if (!strcmp(op, "rmdirat")) done = unlinkat(AT_FDCWD, path, AT_REMOVEDIR);
+      if (!strcmp(op, "rename")) done = rename(path, to);
+      if (!strcmp(op, "renameat")) done = renameat(AT_FDCWD, path, AT_FDCWD, to);
+      if (!strcmp(op, "exchange")) done = renameat2(AT_FDCWD, path, AT_FDCWD, to, RENAME_EXCHANGE);
+      if (!strcmp(op, "openat2-nofollow")) how.flags = O_NOFOLLOW;
+      if (!strcmp(op, "openat2-nolinks")) how.resolve = 4;
+      if (!strncmp(op, "openat2", 7)) done = syscall(437, AT_FDCWD, path, &how, sizeof(how));
+      int failed = done < 0 ? errno : 0;
+      char data[8] = "";
+      if (done > 0 && read(done, data, sizeof(data) - 1) < 0) data[0] = 0;
+      if (done > 0) close(done);
+      printf("%s\t%d\t%s\n", argv[i], failed, data);
       continue;
     }
     if (strncmp(argv[i], "parent:", 7) == 0) {
@@ -282,7 +313,7 @@ class NativeHookMountTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def run_probe(self, *args, binds=None, mounts=None, syscalls=False, table=None):
+    def run_probe(self, *args, binds=None, mounts=None, syscalls=False, table=None, cwd=None):
         if binds is None:
             binds = f"{self.library}:/mnt/library|{self.private}:/mnt/private|{self.eqlen_src}:{self.eqlen_dst}"
         hook_env = {"DDNATV_ROOT": str(self.root), "DDNATV_BINDS": binds, "LD_PRELOAD": str(self.hook)}
@@ -307,7 +338,7 @@ class NativeHookMountTest(unittest.TestCase):
                 cmd = []
                 env.update(hook_env)
         out = subprocess.run(cmd + [str(self.probe), *args], env=env, capture_output=True, text=True, timeout=120,
-                             cwd=self.tmp.name)
+                             cwd=cwd or self.tmp.name)
         self.assertEqual(out.returncode, 0, out.stderr)
         result = {line.split("\t")[0]: line.split("\t")[1:] for line in out.stdout.splitlines()}
         return (result, out.stderr) if syscalls else result
@@ -624,7 +655,7 @@ class NativeHookMountTest(unittest.TestCase):
     def card(self):
         with tempfile.TemporaryDirectory(dir=self.tmp.name) as made:
             card = Path(os.path.realpath(made))
-            mark = self.root / "var/lib/ddnatv/cardlinks"
+            mark = self.root / "var/lib/ddnatv/card-links"
             versions = card / "game/Kit.framework/Versions/A"
             versions.mkdir(parents=True)
             mark.parent.parent.mkdir(parents=True, exist_ok=True)
@@ -709,9 +740,87 @@ class NativeHookMountTest(unittest.TestCase):
     def test_a_card_with_links_works_with_another_installation(self):
         with self.card() as (_, given):
             self.run_probe(*self.KIT_LINKS, **given)
-            (self.root / "var/lib/ddnatv/cardlinks").unlink()
+            (self.root / "var/lib/ddnatv/card-links").unlink()
             result = self.run_probe(f"{self.KIT}/Kit", **given)
             self.assertEqual(["1", "code"], result[f"{self.KIT}/Kit"])
+
+    def try_all(self, wanted, *before, **given):
+        result = self.run_probe(*before, *wanted, **given)
+        self.assertEqual(wanted, {case: (int(result[case][0]), result[case][1]) for case in wanted})
+        return result
+
+    def test_links_on_a_card_refuse_an_exclusive_create(self):
+        with self.card() as (card, given):
+            self.try_all({f"try:excl|{self.KIT}/Kit": (17, ""), f"try:exclat|{self.KIT}/Kit": (17, ""),
+                          "try:excl|/mnt/card/dangling": (17, ""), "try:excl|/mnt/card/fresh": (0, "")},
+                         *self.KIT_LINKS, "link:nowhere|/mnt/card/dangling", **given)
+            self.assertFalse((card / "nowhere").exists())
+            self.assertEqual("code", (card / "game/Kit.framework/Versions/A/Kit").read_text())
+
+    def test_openat2_treats_links_on_a_card_as_links(self):
+        with self.card() as (_, given):
+            self.try_all({f"try:openat2|{self.KIT}/Kit": (0, "code"),
+                          f"try:openat2-nofollow|{self.KIT}/Kit": (40, ""),
+                          f"try:openat2-nofollow|{self.KIT}/Versions/A/Kit": (0, "code"),
+                          f"try:openat2-nolinks|{self.KIT}/Kit": (40, ""),
+                          f"try:openat2-nolinks|{self.KIT}/Versions/Current/Kit": (40, "")}, *self.KIT_LINKS, **given)
+            plain = f"try:openat2-nolinks|{self.KIT}/Versions/A/Kit"
+            self.assertIn(self.run_probe(plain, **given)[plain], (["0", "code"], [str(errno.ENOSYS), ""]))
+
+    def test_links_on_a_card_that_only_lead_to_each_other_report_a_loop(self):
+        with self.card() as (_, given):
+            paths = ("/mnt/card/self", "/mnt/card/one", "/mnt/card/one/more")
+            self.try_all({f"try:{op}|{path}": (40, "") for op in ("read", "stat", "access", "chdir", "openat2")
+                          for path in paths},
+                         "link:self|/mnt/card/self", "link:two|/mnt/card/one", "link:one|/mnt/card/two", **given)
+
+    def test_a_link_on_a_card_named_with_a_slash_is_no_folder_to_remove_or_move(self):
+        with self.card() as (card, given):
+            result = self.try_all({f"try:rmdir|{self.KIT}/Resources/": (20, ""),
+                                   f"try:rmdirat|{self.KIT}/Resources/": (20, ""),
+                                   f"try:rename|{self.KIT}/Resources/|/mnt/card/taken": (20, ""),
+                                   f"try:renameat|{self.KIT}/Resources//|/mnt/card/taken": (20, ""),
+                                   "try:rmdir|/mnt/card/empty/": (0, "")},
+                                  *self.KIT_LINKS, "link:game|/mnt/card/again",
+                                  **self.with_folder(card / "empty", given))
+            self.assertEqual(["1", "0"], result["link:game|/mnt/card/again"])
+            self.assertTrue((card / "game/Kit.framework/Versions/A/Resources/info.txt").exists())
+            self.assertFalse((card / "empty").exists())
+
+    def with_folder(self, folder, given):
+        folder.mkdir()
+        return given
+
+    def test_links_keep_working_when_moved_to_another_mount_of_the_same_card(self):
+        for op in ("rename", "renameat", "exchange"):
+            with self.subTest(op), self.card() as (card, given):
+                first, second = card / "first", card / "second"
+                (first / "tree").mkdir(parents=True)
+                (second / "tree").mkdir(parents=True)
+                (first / "tree/file").write_text("first")
+                given["binds"] = f"{first}:/mnt/first|{second}:/mnt/second"
+                given["mounts"] = [("/", "ext4", "/dev/root"), (str(card), "exfat", "/dev/sdb1")]
+                target = "/mnt/second/tree" if op == "exchange" else "/mnt/second/moved"
+                self.try_all({f"try:{op}|/mnt/first/tree|{target}": (0, "")}, "link:file|/mnt/first/tree/alias", **given)
+                result = self.run_probe(f"{target}/alias", f"show:{target}/alias", **given)
+                self.assertEqual(["1", "first"], result[f"{target}/alias"])
+                self.assertEqual("file", result[f"show:{target}/alias"][1])
+
+    def test_a_card_from_another_installation_works_from_its_current_folder(self):
+        with self.card() as (card, given):
+            self.run_probe(*self.KIT_LINKS, **given)
+            (self.root / "var/lib/ddnatv/card-links").unlink()
+            result = self.run_probe("Kit", "Resources/info.txt", cwd=card / "game/Kit.framework", **given)
+            self.assertEqual(["1", "code"], result["Kit"])
+            self.assertEqual(["1", "info"], result["Resources/info.txt"])
+
+    def test_making_links_on_a_card_leaves_only_whole_links(self):
+        with self.card() as (card, given):
+            self.run_probe(*self.KIT_LINKS, *self.KIT_LINKS, **given)
+            kit = card / "game/Kit.framework"
+            self.assertEqual(["Kit", "Resources", "Versions"], sorted(p.name for p in kit.iterdir()))
+            self.assertEqual({4111}, {(kit / name).stat().st_size for name in ("Kit", "Resources")})
+            self.assertEqual([], [p for p in card.rglob(".droiddeck-link-*")])
 
     def test_a_file_that_only_has_the_size_of_a_card_link_stays_a_file(self):
         with self.card() as (card, given):
@@ -730,7 +839,7 @@ class NativeHookMountTest(unittest.TestCase):
                 self.assertEqual(["1", "0"], result["link:real|/mnt/links/made"])
                 self.assertEqual("made-target", os.readlink(self.root / "made-link"))
                 self.assertEqual("real", os.readlink(self.links / "made"))
-                self.assertFalse((self.root / "var/lib/ddnatv/cardlinks").exists())
+                self.assertFalse(os.path.lexists(self.root / "var/lib/ddnatv/card-links"))
             finally:
                 (self.root / "made-link").unlink(missing_ok=True)
                 (self.links / "made").unlink(missing_ok=True)

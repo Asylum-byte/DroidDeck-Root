@@ -784,6 +784,24 @@ static const char *rewrite_path(const char *path, char *buffer, size_t bufsize) 
     return pid_path_result(rewrite_real_path(real, buffer, bufsize), pid, sizeof(pid), buffer, bufsize);
 }
 
+static int slash_after_card_link(int dirfd, const char *path) {
+#if defined(__aarch64__)
+    size_t len = path ? strlen(path) : 0;
+    if (len < 2 || len >= PATH_MAX || path[len - 1] != '/' || !card_links_exist()) return 0;
+    char name[PATH_MAX], real[PATH_MAX], target[PATH_MAX];
+    while (len > 1 && path[len - 1] == '/') len--;
+    memcpy(name, path, len);
+    name[len] = '\0';
+    const char *host = name[0] == '/' ? rewrite_path(name, real, sizeof(real)) : map_at(dirfd, name, real, sizeof(real));
+    if (!host || !card_link_size(host, target, sizeof(target))) return 0;
+    errno = ENOTDIR;
+    return 1;
+#else
+    (void)dirfd; (void)path;
+    return 0;
+#endif
+}
+
 // rewrite_path() for calls that follow a symbolic link in the last component. In a mount whose
 // source is elsewhere the kernel would follow the link's absolute guest target on Android's own
 // tree (a Flatpak app's /app/bin/PINBALL.DAT -> /app/extra/Pinball/PINBALL.DAT), so the link is

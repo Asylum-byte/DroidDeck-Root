@@ -133,6 +133,7 @@ int unlink(const char *pathname) {
 int unlinkat(int dirfd, const char *pathname, int flags) {
     static int (*orig_unlinkat)(int, const char *, int) = NULL;
     if (!orig_unlinkat) orig_unlinkat = (int (*)(int, const char *, int))dlsym(RTLD_NEXT, "unlinkat");
+    if ((flags & AT_REMOVEDIR) && slash_after_card_link(dirfd, pathname)) return -1;
     DDNATV_AT_REMAP(dirfd, pathname);
     char buf[PATH_MAX];
     char stable[PATH_MAX];
@@ -159,6 +160,7 @@ int unlinkat(int dirfd, const char *pathname, int flags) {
 int rmdir(const char *pathname) {
     static int (*orig_rmdir)(const char *) = NULL;
     if (!orig_rmdir) orig_rmdir = (int (*)(const char *))dlsym(RTLD_NEXT, "rmdir");
+    if (slash_after_card_link(AT_FDCWD, pathname)) return -1;
     char buf[PATH_MAX];
     const char *target = rewrite_path(pathname, buf, sizeof(buf));
     int ret = orig_rmdir(target);
@@ -355,10 +357,12 @@ int inotify_add_watch(int fd, const char *pathname, uint32_t mask) {
 int rename(const char *oldpath, const char *newpath) {
     static int (*orig_rename)(const char *, const char *) = NULL;
     if (!orig_rename) orig_rename = (int (*)(const char *, const char *))dlsym(RTLD_NEXT, "rename");
+    if (slash_after_card_link(AT_FDCWD, oldpath) || slash_after_card_link(AT_FDCWD, newpath)) return -1;
     char buf1[PATH_MAX];
     char buf2[PATH_MAX];
     const char *target_old = rewrite_path(oldpath, buf1, sizeof(buf1));
     const char *target_new = rewrite_path(newpath, buf2, sizeof(buf2));
+    if (!can_rename(AT_FDCWD, target_old, AT_FDCWD, target_new, 0)) return -1;
     dev_t hl_dev = 0;
     ino_t hl_ino = 0;
     int hardlinked = lookup_emulated_hardlink_at(AT_FDCWD, target_new, &hl_dev, &hl_ino);
@@ -382,12 +386,14 @@ int rename(const char *oldpath, const char *newpath) {
 int renameat(int olddirfd, const char *oldpath, int newdirfd, const char *newpath) {
     static int (*orig_renameat)(int, const char *, int, const char *) = NULL;
     if (!orig_renameat) orig_renameat = (int (*)(int, const char *, int, const char *))dlsym(RTLD_NEXT, "renameat");
+    if (slash_after_card_link(olddirfd, oldpath) || slash_after_card_link(newdirfd, newpath)) return -1;
     DDNATV_AT_REMAP_NAMED(olddirfd, oldpath, ddnatv_at_old);
     DDNATV_AT_REMAP_NAMED(newdirfd, newpath, ddnatv_at_new);
     char buf1[PATH_MAX];
     char buf2[PATH_MAX];
     const char *target_old = (oldpath && oldpath[0] == '/') ? rewrite_path(oldpath, buf1, sizeof(buf1)) : oldpath;
     const char *target_new = (newpath && newpath[0] == '/') ? rewrite_path(newpath, buf2, sizeof(buf2)) : newpath;
+    if (!can_rename(olddirfd, target_old, newdirfd, target_new, 0)) return -1;
     dev_t hl_dev = 0;
     ino_t hl_ino = 0;
     int hardlinked = lookup_emulated_hardlink_at(newdirfd, target_new, &hl_dev, &hl_ino);
@@ -413,12 +419,14 @@ int renameat2(int olddirfd, const char *oldpath, int newdirfd, const char *newpa
         orig_renameat2 = (int (*)(int, const char *, int, const char *, unsigned int))dlsym(RTLD_NEXT, "renameat2");
         if (!orig_renameat2) return renameat(olddirfd, oldpath, newdirfd, newpath);
     }
+    if (slash_after_card_link(olddirfd, oldpath) || slash_after_card_link(newdirfd, newpath)) return -1;
     DDNATV_AT_REMAP_NAMED(olddirfd, oldpath, ddnatv_at_old);
     DDNATV_AT_REMAP_NAMED(newdirfd, newpath, ddnatv_at_new);
     char buf1[PATH_MAX];
     char buf2[PATH_MAX];
     const char *target_old = (oldpath && oldpath[0] == '/') ? rewrite_path(oldpath, buf1, sizeof(buf1)) : oldpath;
     const char *target_new = (newpath && newpath[0] == '/') ? rewrite_path(newpath, buf2, sizeof(buf2)) : newpath;
+    if (!can_rename(olddirfd, target_old, newdirfd, target_new, (flags & RENAME_EXCHANGE) != 0)) return -1;
     dev_t hl_dev = 0;
     ino_t hl_ino = 0;
     // RENAME_EXCHANGE keeps both files, so nothing is replaced.

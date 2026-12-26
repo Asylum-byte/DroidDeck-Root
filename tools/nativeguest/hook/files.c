@@ -341,7 +341,7 @@ int open(const char *pathname, int flags, ...) {
     if (status_fd != -2) return status_fd;
     char buf[PATH_MAX];
     const char *target = proc_root_host(pathname, buf, sizeof(buf), !(flags & O_NOFOLLOW), !(flags & O_NOFOLLOW));
-    if (!target) target = ((flags & O_NOFOLLOW) ? rewrite_real_path : rewrite_real_path_follow)(pathname, buf, sizeof(buf));
+    if (!target) target = (opens_last_link(flags) ? rewrite_real_path : rewrite_real_path_follow)(pathname, buf, sizeof(buf));
     if (refuses_card_link(target, flags)) return -1;
     if (open_needs_mode(flags)) {
         va_list args;
@@ -381,7 +381,7 @@ int openat(int dirfd, const char *pathname, int flags, ...) {
     if (status_fd != -2) return status_fd;
     char buf[PATH_MAX];
     const char *target = proc_root_host(pathname, buf, sizeof(buf), !(flags & O_NOFOLLOW), !(flags & O_NOFOLLOW));
-    if (!target) target = (pathname && pathname[0] == '/') ? ((flags & O_NOFOLLOW) ? rewrite_real_path : rewrite_real_path_follow)(pathname, buf, sizeof(buf)) : pathname;
+    if (!target) target = (pathname && pathname[0] == '/') ? (opens_last_link(flags) ? rewrite_real_path : rewrite_real_path_follow)(pathname, buf, sizeof(buf)) : pathname;
     if (refuses_card_link(target, flags)) return -1;
     if (open_needs_mode(flags)) {
         va_list args;
@@ -420,6 +420,9 @@ struct ddnatv_open_how {
     uint64_t mode;
     uint64_t resolve;
 };
+#ifndef RESOLVE_NO_SYMLINKS
+#define RESOLVE_NO_SYMLINKS 0x04
+#endif
 #ifndef RESOLVE_BENEATH
 #define RESOLVE_BENEATH 0x08
 #endif
@@ -454,6 +457,20 @@ static int openat2_or_reopen_memfd(int fd, const char *pathname, const struct dd
     return open_or_reopen_memfd(fd, pathname, (int)how->flags);
 }
 
+static const char *rewrite_card_open(const char *path, const struct ddnatv_open_how *how, char *buf, size_t size) {
+#if defined(__aarch64__)
+    unsigned followed = t_card_links_followed;
+    const char *target = rewrite_path(path, buf, size);
+    char link[PATH_MAX];
+    if (!how || !card_links_exist()) return target;
+    if (!opens_last_link((int)how->flags) && card_link_size(target, link, sizeof(link))) target = rewrite_path_follow(path, buf, size);
+    return (how->resolve & RESOLVE_NO_SYMLINKS) && followed != t_card_links_followed ? NULL : target;
+#else
+    (void)how;
+    return rewrite_path(path, buf, size);
+#endif
+}
+
 // Hook openat2 (used by GNU tar 1.35+/gnulib for RESOLVE_BENEATH traversal).
 // Rewrites absolute paths like openat, then delegates; on ENOSYS (kernels
 // without openat2, e.g. Android < 5.6) emulates with plain openat instead of
@@ -481,7 +498,12 @@ int openat2(int dirfd, const char *pathname, struct ddnatv_open_how *how, size_t
         }
     }
     char buf[PATH_MAX];
-    const char *target = (pathname[0] == '/') ? rewrite_path(pathname, buf, sizeof(buf)) : pathname;
+    const char *target = (pathname[0] == '/') ? rewrite_card_open(pathname, how, buf, sizeof(buf)) : pathname;
+    if (!target) {
+        errno = ELOOP;
+        return -1;
+    }
+    if (how && refuses_card_link(target, (int)how->flags)) return -1;
     if (orig_openat2) {
         int ret = orig_openat2(dirfd, target, how, usize);
         if (ret >= 0 || errno != ENOSYS) return openat2_or_reopen_memfd(ret, pathname, how);
