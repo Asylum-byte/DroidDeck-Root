@@ -79,6 +79,9 @@ class SteamControllerUsb(
     private val waiting = CopyOnWriteArrayList<DeviceSession>()
     private var outputSequence = 0L
     private var featureRead = 0L
+    /** The request this thread has seen and not answered, and the end of the guest's wait for it. */
+    private var featureSeen = 0L
+    private var featureSeenDeadlineMs = 0L
     private var lastFeatureCmd = 0
     private var lastReportId = REPORT_ID_STATE_BLE
 
@@ -391,6 +394,7 @@ class SteamControllerUsb(
                 session.stop()
                 lastFeatureCmd = 0
                 featureRead = 0L
+                featureSeen = 0L
                 synchronized(inputLock) {
                     if (!stopped) {
                         routedInput?.release()
@@ -573,34 +577,34 @@ class SteamControllerUsb(
         }
         if (TritonSlot.isOwnedBy(this)) {
             // The ring has no time for a request, so the guest's 500 ms wait for it is counted from the look that
-            // first finds it. The request was made no later than that, so one that the guest may still wait for
-            // always gets a transfer, and the guest ignores an answer that comes after it gave up. The writes that
-            // go out before a request is found share 500 ms from the start of the pass.
-            var request = pendingFeatureRequest()
-            var deadline = SystemClock.uptimeMillis() + GUEST_FEATURE_BUDGET_MS
-            // The request is looked up again after each drain. The guest may have made one meanwhile, or have given
-            // up on the one found before and made the next, whose command went out with the drain: the answer is
-            // that one's. A request that is first seen here has its 500 ms from here.
-            fun lookAgain() {
-                val latest = pendingFeatureRequest()
-                if (latest == 0L || latest == request) return
-                request = latest
-                deadline = SystemClock.uptimeMillis() + GUEST_FEATURE_BUDGET_MS
-            }
-            val wroteFeature = consumeOutputs(session, slotId, deadline)
-            lookAgain()
+            // first finds it, also over more than one pass. The request was made no later than that, so one that
+            // the guest may still wait for always gets a transfer, and the guest ignores an answer that comes after
+            // it gave up. The writes that go out before a request is found share 500 ms from the start of the pass.
+            val started = SystemClock.uptimeMillis()
+            val atStart = pendingFeatureRequest()
+            val wroteFeature = consumeOutputs(
+                session, slotId, if (atStart != 0L) featureSeenDeadlineMs else started + GUEST_FEATURE_BUDGET_MS)
+            // The guest may have made a request meanwhile, or have given up on the one above and made the next.
+            val request = pendingFeatureRequest()
             if (request != 0L) {
-                // Drain any SET_FEATURE published right before GET_FEATURE. It shares the request's deadline with
+                // The guest puts a request's command into the ring before it makes the request, so this drain,
+                // which starts with the request known, sends that command. It shares the request's deadline with
                 // the read.
-                consumeOutputs(session, slotId, deadline)
-                lookAgain()
-                featureRead = request
-                val budget = deadline - SystemClock.uptimeMillis()
-                val reply = readFeatureWithRetries(session.transport, slotId, lastFeatureCmd, budget, stillWanted = ::holdsSlot)
-                if (reply == null) Log.w(TAG, "USB feature read failed on interface $slotId (cmd 0x%02x)".format(lastFeatureCmd))
-                withSlot {
-                    if (activeSession === session && TritonSlot.isOwnedBy(this)) {
-                        FakeInputWriter.writeTritonFeatureReply(SLOT, request, reply)
+                consumeOutputs(session, slotId, featureSeenDeadlineMs)
+                // A request that has replaced this one during that drain may still have its command in the ring.
+                // Nothing is read for it and it is not marked as read: the next pass drains first.
+                if (pendingFeatureRequest() == request) {
+                    featureRead = request
+                    val budget = featureSeenDeadlineMs - SystemClock.uptimeMillis()
+                    val reply = readFeatureWithRetries(
+                        session.transport, slotId, lastFeatureCmd, budget, stillWanted = ::holdsSlot)
+                    if (reply == null) {
+                        Log.w(TAG, "USB feature read failed on interface $slotId (cmd 0x%02x)".format(lastFeatureCmd))
+                    }
+                    withSlot {
+                        if (activeSession === session && TritonSlot.isOwnedBy(this)) {
+                            FakeInputWriter.writeTritonFeatureReply(SLOT, request, reply)
+                        }
                     }
                 }
             } else if (!wroteFeature) {
@@ -614,10 +618,15 @@ class SteamControllerUsb(
         handler?.postDelayed(pollTask, OUTPUT_POLL_MS)
     }
 
-    /** The feature request that has no answer yet, or 0. */
+    /** The feature request that has no answer yet, or 0. One that is seen for the first time gets its deadline. */
     private fun pendingFeatureRequest(): Long {
         val request = FakeInputWriter.readTritonFeatureRequest(SLOT)
-        return if (request != featureRead) request else 0L
+        if (request == 0L || request == featureRead) return 0L
+        if (request != featureSeen) {
+            featureSeen = request
+            featureSeenDeadlineMs = SystemClock.uptimeMillis() + GUEST_FEATURE_BUDGET_MS
+        }
+        return request
     }
 
     private fun consumeOutputs(session: DeviceSession, slotId: Int, deadline: Long): Boolean {

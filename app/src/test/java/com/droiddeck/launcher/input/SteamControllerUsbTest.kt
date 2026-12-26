@@ -850,6 +850,51 @@ class SteamControllerUsbTest {
         assertEquals(0x87.toByte(), Writer.featureReplies.single().second!![1])
     }
 
+    @Test fun aRequestThatTurnsUpAfterTheLastDrainIsAnsweredOnceItsCommandIsOut() {
+        val transport = FakeTransport(productId = 0x1302, slots = listOf(0))
+        val controller = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true })
+        usb = controller
+        open(controller, transport)
+        val readTimeouts = mutableListOf<Int>()
+        transport.onGetFeatureTimeout = { readTimeouts += it }
+        // The controller answers for the command it was sent last.
+        transport.featureReplyProvider = { _, _ ->
+            ByteArray(64).apply { this[0] = 0x01; this[1] = transport.sentFeatures.last().second[1] }
+        }
+        val worker = shadowOf(handler!!.looper)
+        worker.idle()
+
+        // Request 7 with command 0x83 is there when the pass starts. Right after the pass has found the ring empty
+        // for the last time, the guest gives up on 7, puts command 0x87 into the ring and makes request 8.
+        Writer.featureRequest = 7L
+        var looks = 0
+        val later = ArrayDeque<ByteArray>()
+        Writer.tritonOutputProvider = {
+            when (++looks) {
+                1 -> outputEnvelope(seq = 2L, feature = true, payload = byteArrayOf(0x01, 0x83.toByte(), 0x00))
+                2 -> null
+                3 -> {
+                    later += outputEnvelope(seq = 4L, feature = true, payload = byteArrayOf(0x01, 0x87.toByte(), 0x00))
+                    Writer.featureRequest = 8L
+                    null
+                }
+                else -> later.removeFirstOrNull()
+            }
+        }
+        worker.idleFor(Duration.ofMillis(4))
+        // Command 0x87 is not out yet, so nothing is read and no answer to 0x83 is written as reply 8.
+        assertEquals(3, looks)
+        assertTrue(readTimeouts.isEmpty())
+        assertTrue(Writer.featureReplies.isEmpty())
+
+        // The next pass sends the command first. Request 8 keeps the 500 ms from when it was first seen.
+        ShadowSystemClock.advanceBy(Duration.ofMillis(300))
+        worker.idle()
+        assertEquals(listOf(200), readTimeouts)
+        assertEquals(8L, Writer.featureReplies.single().first)
+        assertEquals(0x87.toByte(), Writer.featureReplies.single().second!![1])
+    }
+
     @Test fun aPermissionResultIsCheckedWithAndroidAndNotTakenFromTheBroadcast() {
         val app = RuntimeEnvironment.getApplication()
         val authorized = attach(SteamControllerUsb.PID_TRITON_WIRED)
