@@ -148,6 +148,13 @@ int main(int argc, char **argv) {
         if (made) fclose(made);
         errno = why;
       }
+      if (!strncmp(op, "fopen-r", 7) || !strncmp(op, "freopen-r", 9)) {
+        FILE *opened = op[0] == 'f' && op[1] == 'o' ? fopen(path, op + 6) : freopen(path, op + 8, fopen("/dev/null", "r"));
+        int why = errno;
+        done = opened ? dup(fileno(opened)) : -1;
+        if (opened) fclose(opened);
+        errno = why;
+      }
       if (!strcmp(op, "run") || !strcmp(op, "spawn")) {
         extern char **environ;
         char *args[] = {path, "ran", NULL};
@@ -163,19 +170,28 @@ int main(int argc, char **argv) {
         done = why || status ? -1 : 0;
         errno = why ? why : WIFEXITED(status) ? WEXITSTATUS(status) : 255;
       }
-      if (!strcmp(op, "spawn-swap") || !strcmp(op, "spawn-from")) {
+      if (!strcmp(op, "spawn-swap") || !strncmp(op, "spawn-from", 10)) {
         extern char **environ;
         char *args[] = {"/bin/still", NULL};
         pid_t pid = 0;
         posix_spawn_file_actions_t actions;
         posix_spawn_file_actions_init(&actions);
-        if (!strcmp(op, "spawn-from")) posix_spawn_file_actions_addchdir_np(&actions, path);
+        if (op[6] == 'f') posix_spawn_file_actions_addchdir_np(&actions, path);
+        posix_spawnattr_t attr;
+        struct sched_param param = {0};
+        posix_spawnattr_init(&attr);
+        if (!strcmp(op, "spawn-from-scheduled")) {
+          posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSCHEDULER);
+          posix_spawnattr_setschedpolicy(&attr, SCHED_OTHER);
+          posix_spawnattr_setschedparam(&attr, &param);
+        }
         int why = posix_spawn_file_actions_addopen(&actions, 1, op[6] == 'f' ? to : path,
                                                       O_WRONLY | O_TRUNC | (op[6] == 's' ? O_NOFOLLOW : 0), 0);
         if (!why && op[6] == 's' && rename(to, path) != 0) why = errno;
         fflush(stdout);
-        if (!why) why = posix_spawn(&pid, args[0], &actions, NULL, args, environ);
+        if (!why) why = posix_spawn(&pid, args[0], &actions, &attr, args, environ);
         posix_spawn_file_actions_destroy(&actions);
+        posix_spawnattr_destroy(&attr);
         if (!why) waitpid(pid, NULL, 0);
         done = why ? -1 : 0;
         errno = why;
@@ -889,6 +905,11 @@ class NativeHookMountTest(unittest.TestCase):
             self.assertFalse((card / "nowhere").exists())
             self.assertEqual("code", (card / "game/Kit.framework/Versions/A/Kit").read_text())
 
+    def test_streams_opened_for_reading_follow_a_link_on_a_card(self):
+        with self.card() as (card, given):
+            self.try_all({f"try:{op}|{self.KIT}/Kit": (0, "code") for op in ("fopen-rx", "fopen-r+x", "freopen-rx", "freopen-r+x")},
+                         *self.KIT_LINKS, **given)
+
     def test_a_card_from_another_installation_shows_its_links_to_the_first_call(self):
         first = {f"try:rename|{self.KIT}/Resources/|/mnt/card/taken": (20, ""), f"try:rmdir|{self.KIT}/Resources/": (20, ""),
                  f"try:openat2|{self.KIT}/Kit": (0, "code"), f"try:openat2-nolinks|{self.KIT}/Kit": (40, ""),
@@ -1252,9 +1273,11 @@ class NativeHookMountTest(unittest.TestCase):
             self.try_all({"try:spawn-swap|/mnt/card/output|/mnt/card/plain": (0, "")}, **given)
             self.assertEqual("", (card / "output").read_text())
             marker = (kit / "Kit").read_bytes()
-            self.try_all({f"try:spawn-from|{self.KIT}|Kit": (0, "")}, **given)
-            self.assertEqual(marker, (kit / "Kit").read_bytes())
-            self.assertEqual("", (kit / "Versions/A/Kit").read_text())
+            for op in ("spawn-from", "spawn-from-scheduled"):
+                (kit / "Versions/A/Kit").write_text("code")
+                self.try_all({f"try:{op}|{self.KIT}|Kit": (0, "")}, **given)
+                self.assertEqual(marker, (kit / "Kit").read_bytes())
+                self.assertEqual("", (kit / "Versions/A/Kit").read_text())
 
     def test_a_link_on_a_card_that_cannot_be_read_is_not_truncated_or_emptied_by_a_new_program(self):
         with self.card() as (card, given):

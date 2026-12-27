@@ -1438,8 +1438,8 @@ static int ddh_spawn_child_setup(const posix_spawn_file_actions_t *fa, const pos
 
 // posix_spawn() as fork() and execve(), so that ddh_try() sees the exec. -1 when it cannot be.
 static int ddh_spawn_forked(pid_t *pid, const char *path, const posix_spawn_file_actions_t *fa,
-                            const posix_spawnattr_t *attr, char *const argv[], char *const envp[]) {
-    if (fa) {
+                            const posix_spawnattr_t *attr, char *const argv[], char *const envp[], int required) {
+    if (fa && !required) {
         const struct ddh_spawn_action *a = (const struct ddh_spawn_action *)fa->__actions;
         // A terminal action stays with glibc, which blocks signals around the file actions: here a
         // SIGTTOU could stop the child at tcsetpgrp() with the parent waiting on its report.
@@ -1449,7 +1449,7 @@ static int ddh_spawn_forked(pid_t *pid, const char *path, const posix_spawn_file
     }
     // A scheduling policy or priority would apply to this child, not to the worker that runs the program
     short spawn_flags = 0;
-    if (attr && posix_spawnattr_getflags(attr, &spawn_flags) == 0 &&
+    if (!required && attr && posix_spawnattr_getflags(attr, &spawn_flags) == 0 &&
         (spawn_flags & (POSIX_SPAWN_SETSCHEDULER | POSIX_SPAWN_SETSCHEDPARAM)))
         return -1;
     // Not cancelled while the child is being started (its report is read, and its failure reaped):
@@ -1458,8 +1458,9 @@ static int ddh_spawn_forked(pid_t *pid, const char *path, const posix_spawn_file
     pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &cancel);
     int report[2];
     if (pipe2(report, O_CLOEXEC) != 0) {
+        int err = errno;
         pthread_setcancelstate(cancel, NULL);
-        return -1;
+        return required ? err : -1;
     }
     // Every signal blocked from the fork to the exec, as glibc's posix_spawn() does: a signal to the
     // group during a file action (an open of a FIFO that blocks) would otherwise run the caller's
@@ -1538,8 +1539,9 @@ int posix_spawn(pid_t *pid, const char *path,
     }
     posix_spawnattr_t sanitized;
     const posix_spawnattr_t *attr = spawn_attr_for_android(attrp, &sanitized);
-    if (ddh_spawn_wanted(path, argv, envp ? envp : environ) || spawn_opens_from_its_folder(file_actions)) {
-        int ret = ddh_spawn_forked(pid, path, file_actions, attr, argv, envp ? envp : environ);
+    int from_its_folder = spawn_opens_from_its_folder(file_actions);
+    if (from_its_folder || ddh_spawn_wanted(path, argv, envp ? envp : environ)) {
+        int ret = ddh_spawn_forked(pid, path, file_actions, attr, argv, envp ? envp : environ, from_its_folder);
         if (ret != -1) return ret;
     }
     pid_t child = 0;

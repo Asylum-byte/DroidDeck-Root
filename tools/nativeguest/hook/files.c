@@ -594,7 +594,7 @@ int fchmodat2(int dirfd, const char *pathname, mode_t mode, int flags) {
 
 
 static int mode_makes_new_file(const char *mode) {
-    return mode && mode[strcspn(mode, "x,")] == 'x';
+    return mode && mode[0] != 'r' && mode[strcspn(mode, "x,")] == 'x';
 }
 
 // Hook fopen
