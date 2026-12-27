@@ -593,13 +593,20 @@ class RockstarTest {
     }
 
     private fun wrapper(): Pair<Process, Int> {
+        org.junit.Assume.assumeTrue(java.io.File("/proc/self/stat").isFile)
         val process = ProcessBuilder("sh", "-c", "echo \$\$; exec sleep 60").start()
         return process to process.inputStream.bufferedReader().readLine().toInt()
     }
 
     private fun rockstar(app: android.content.Context, op: String, id: String, owner: Int,
-                         started: Long = com.droiddeck.launcher.session.GuestProcesses.startedAt(owner) ?: 0L) {
-        StoreLaunchRequests.handle(app, JSONObject().put("op", "rockstar-$op").put("id", id).put("owner", owner).put("started", started))
+                         started: Long = com.droiddeck.launcher.session.GuestProcesses.startedAt(owner) ?: 0L, accepted: Boolean = true) {
+        val launcher = StoreLaunchRequests.rockstarLauncher
+        StoreLaunchRequests.rockstarLauncher = { _, _ -> JSONObject().put("ok", accepted) }
+        try {
+            StoreLaunchRequests.handle(app, JSONObject().put("op", "rockstar-$op").put("id", id).put("owner", owner).put("started", started))
+        } finally {
+            StoreLaunchRequests.rockstarLauncher = launcher
+        }
     }
 
     @Test fun aDownloadNeverReplacesTheTicketOfAGameBeingPlayed() = signedIn { app ->
@@ -691,6 +698,49 @@ class RockstarTest {
         } finally {
             game.destroyForcibly()
             rockstar(app, "exited", "gta5", owner, 0L)
+            StoreLaunchRequests.lastLaunched = launched
+        }
+    }
+
+    @Test fun aLaunchWithoutAKnownStartIsReleasedWhenItsEndNamesTheStart() = signedIn { app ->
+        val launched = StoreLaunchRequests.lastLaunched
+        val (game, owner) = wrapper()
+        try {
+            rockstar(app, "launch", "gta5", owner, 0L)
+            assertTrue(StoreLaunchRequests.rockstarRunning())
+            rockstar(app, "exited", "gta5", owner)
+            assertFalse(StoreLaunchRequests.rockstarRunning())
+        } finally {
+            game.destroyForcibly()
+            StoreLaunchRequests.lastLaunched = launched
+        }
+    }
+
+    @Test fun aRefusedLaunchDoesNotHoldTheTicket() = signedIn { app ->
+        val launched = StoreLaunchRequests.lastLaunched
+        val (game, owner) = wrapper()
+        try {
+            rockstar(app, "launch", "gta5", owner, accepted = false)
+            assertFalse(StoreLaunchRequests.rockstarRunning())
+            rockstar(app, "launch", "gta5", owner)
+            rockstar(app, "launch", "other", owner, accepted = false)
+            assertTrue(StoreLaunchRequests.rockstarRunning())
+        } finally {
+            game.destroyForcibly()
+            rockstar(app, "exited", "gta5", owner)
+            StoreLaunchRequests.lastLaunched = launched
+        }
+    }
+
+    @Test fun aLaunchThatDoesNotNameItsProcessHoldsTheTicketUntilItEnds() = signedIn { app ->
+        val launched = StoreLaunchRequests.lastLaunched
+        try {
+            rockstar(app, "launch", "gta5", 0, 0L)
+            assertTrue(StoreLaunchRequests.rockstarRunning())
+            rockstar(app, "exited", "gta5", 0, 0L)
+            assertFalse(StoreLaunchRequests.rockstarRunning())
+        } finally {
+            rockstar(app, "exited", "gta5", 0, 0L)
             StoreLaunchRequests.lastLaunched = launched
         }
     }

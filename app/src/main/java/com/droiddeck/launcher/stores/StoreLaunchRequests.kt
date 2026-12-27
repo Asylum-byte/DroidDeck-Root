@@ -16,13 +16,29 @@ object StoreLaunchRequests {
     private val rockstarOwners = java.util.concurrent.ConcurrentHashMap.newKeySet<Pair<Int, Long>>()
 
     @Volatile private var restoredSession = false
+    internal var rockstarLauncher: (Context, String) -> JSONObject = com.droiddeck.launcher.stores.rockstar.RockstarLaunch::prepare
 
     internal fun rockstarRunning(): Boolean = restoredSession || rockstarOwners.any { (pid, startedAt) ->
-        val now = com.droiddeck.launcher.session.GuestProcesses.startedAt(pid)
-        now != null && (startedAt == 0L || now == startedAt)
+        pid == 0 || com.droiddeck.launcher.session.GuestProcesses.startedAt(pid) == startedAt
     }
 
-    private fun rockstarOwner(request: JSONObject) = request.optInt("owner") to request.optLong("started")
+    private fun rockstarOwner(request: JSONObject): Pair<Int, Long> {
+        val pid = request.optInt("owner")
+        val started = request.optLong("started")
+        if (pid == 0 || started != 0L) return pid to started
+        return pid to (com.droiddeck.launcher.session.GuestProcesses.startedAt(pid) ?: 0L)
+    }
+
+    private fun rockstarPrepare(request: JSONObject, prepare: () -> JSONObject): JSONObject {
+        val owner = rockstarOwner(request)
+        val added = rockstarOwners.add(owner)
+        var ready = false
+        try {
+            return prepare().also { ready = it.optBoolean("ok") }
+        } finally {
+            if (added && !ready) rockstarOwners.remove(owner)
+        }
+    }
 
     fun dir(context: Context) = File(LinuxRuntime.sessionRoot(context), "stores")
 
@@ -117,8 +133,7 @@ object StoreLaunchRequests {
             }
             "rockstar-launch" -> runCatching {
                 lastLaunched = Store.ROCKSTAR to request.optString("id")
-                rockstarOwners.add(rockstarOwner(request))
-                com.droiddeck.launcher.stores.rockstar.RockstarLaunch.prepare(app, request.optString("id"))
+                rockstarPrepare(request) { rockstarLauncher(app, request.optString("id")) }
             }.getOrElse { JSONObject().put("ok", false).put("reason", "error-" + it.javaClass.simpleName) }
             "store-service" -> runCatching {
                 val root = com.droiddeck.launcher.runtime.LinuxRuntime.rootDir(app)
