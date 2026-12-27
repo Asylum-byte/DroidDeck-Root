@@ -196,7 +196,7 @@ int main(int argc, char **argv) {
         done = why ? -1 : 0;
         errno = why;
       }
-      if (!strcmp(op, "spawn-low") || !strcmp(op, "spawn-onto")) {
+      if (!strcmp(op, "spawn-low") || !strcmp(op, "spawn-onto") || !strcmp(op, "spawn-top")) {
         extern char **environ;
         char *args[] = {"/bin/missing", NULL};
         pid_t pid = 0;
@@ -211,6 +211,7 @@ int main(int argc, char **argv) {
           if (op[6] == 'o') why = posix_spawn_file_actions_adddup2(&actions, 1, fd);
           else why = posix_spawn_file_actions_addclose(&actions, fd);
         }
+        if (!why && op[6] == 't') why = posix_spawn_file_actions_adddup2(&actions, 1, 63);
         getrlimit(RLIMIT_NOFILE, &before);
         limit = before;
         limit.rlim_cur = 64;
@@ -997,7 +998,7 @@ class NativeHookMountTest(unittest.TestCase):
     def test_a_program_that_cannot_start_is_reported_whatever_its_file_actions_close(self):
         with self.card() as (_, given):
             self.run_probe(*self.KIT_LINKS, **given)
-            self.try_all({f"try:{op}|{self.KIT}|Kit": (errno.ENOENT, "") for op in ("spawn-low", "spawn-onto")}, **given)
+            self.try_all({f"try:{op}|{self.KIT}|Kit": (errno.ENOENT, "") for op in ("spawn-low", "spawn-onto", "spawn-top")}, **given)
 
     def test_openat2_treats_links_on_a_card_as_links(self):
         with self.card() as (_, given):

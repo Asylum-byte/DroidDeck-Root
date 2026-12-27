@@ -681,7 +681,7 @@ int linkat(int olddirfd, const char *oldpath, int newdirfd, const char *newpath,
     char obuf[PATH_MAX], nbuf[PATH_MAX];
     const char *rold = (oldpath && oldpath[0] == '/') ? rewrite_for_metadata(oldpath, (flags & AT_SYMLINK_FOLLOW) ? 0 : AT_SYMLINK_NOFOLLOW, obuf, sizeof(obuf)) : oldpath;
     const char *rnew = (newpath && newpath[0] == '/') ? rewrite_path(newpath, nbuf, sizeof(nbuf)) : newpath;
-    int card_link = !(flags & AT_SYMLINK_FOLLOW) && is_card_link_at(olddirfd, rold);
+    int card_link = (flags & AT_SYMLINK_FOLLOW) ? 0 : is_card_link_at(olddirfd, rold);
 #if defined(__aarch64__)
     if (card_link < 0) return -1;
     if (card_link && !card_links_can_move(olddirfd, rold, newdirfd, rnew)) return -1;

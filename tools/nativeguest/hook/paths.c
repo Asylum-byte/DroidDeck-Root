@@ -804,10 +804,15 @@ static int announce_card_links(void) {
     return 1;
 }
 
+static int is_no_card_link(long read) {
+    return read == -EINVAL || read == -ENOENT || read == -ENOTDIR;
+}
+
 static long read_card_link(const char *host, char *target, size_t size) {
     struct stat st;
-    if (raw_fstatat(AT_FDCWD, host, &st, AT_SYMLINK_NOFOLLOW) != 0 || !S_ISREG(st.st_mode) || st.st_size != CARD_LINK_SIZE)
-        return -EINVAL;
+    long looked = raw_fstatat(AT_FDCWD, host, &st, AT_SYMLINK_NOFOLLOW);
+    if (looked != 0) return looked;
+    if (!S_ISREG(st.st_mode) || st.st_size != CARD_LINK_SIZE) return -EINVAL;
     long fd = raw_open_read(host);
     if (fd < 0) return fd;
     char data[CARD_LINK_SIZE + 1];
@@ -1801,7 +1806,7 @@ static long card_link_size(const char *host, char *target, size_t size) {
 #if defined(__aarch64__)
     long n = on_marked_card(host) ? read_card_link(host, target, size) : 0;
     if (n > 0) t_card_links_read++;
-    return n == -EINVAL || n == -ENOENT ? 0 : n;
+    return is_no_card_link(n) ? 0 : n;
 #else
     (void)host; (void)target; (void)size;
     return 0;
@@ -1845,7 +1850,7 @@ static int refuses_card_link(const char *host, int flags) {
     char target[PATH_MAX];
     if ((flags & O_PATH) || (flags & (O_CREAT | O_EXCL)) == (O_CREAT | O_EXCL) || !on_marked_card(host)) return 0;
     long n = read_card_link(host, target, sizeof(target));
-    if (n == 0 || n == -EINVAL || n == -ENOENT) return 0;
+    if (n == 0 || is_no_card_link(n)) return 0;
     errno = n > 0 ? ELOOP : (int)-n;
     return 1;
 #else

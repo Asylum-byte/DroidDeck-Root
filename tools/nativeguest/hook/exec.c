@@ -1343,31 +1343,52 @@ static int spawn_opens_from_its_folder(const posix_spawn_file_actions_t *fa) {
 }
 #endif
 
+static void spawn_action_fds(const struct ddh_spawn_action *a, int fds[2]) {
+    fds[0] = fds[1] = -1;
+    if (a->tag == DDH_DO_CLOSE) fds[0] = a->action.close_action.fd;
+    if (a->tag == DDH_DO_OPEN) fds[0] = a->action.open_action.fd;
+    if (a->tag == DDH_DO_FCHDIR) fds[0] = a->action.fchdir_action.fd;
+    if (a->tag == DDH_DO_TCSETPGRP) fds[0] = a->action.setpgrp_action.fd;
+    if (a->tag == DDH_DO_DUP2) {
+        fds[0] = a->action.dup2_action.fd;
+        fds[1] = a->action.dup2_action.newfd;
+    }
+}
+
 static int spawn_actions_end(const posix_spawn_file_actions_t *fa) {
     const struct ddh_spawn_action *a = fa ? (const struct ddh_spawn_action *)fa->__actions : NULL;
-    int end = 0;
+    int end = 0, fds[2];
     for (int i = 0; a && i < fa->__used; i++) {
-        int first = -1, second = -1;
-        if (a[i].tag == DDH_DO_CLOSE) first = a[i].action.close_action.fd;
-        if (a[i].tag == DDH_DO_OPEN) first = a[i].action.open_action.fd;
-        if (a[i].tag == DDH_DO_FCHDIR) first = a[i].action.fchdir_action.fd;
-        if (a[i].tag == DDH_DO_TCSETPGRP) first = a[i].action.setpgrp_action.fd;
-        if (a[i].tag == DDH_DO_DUP2) {
-            first = a[i].action.dup2_action.fd;
-            second = a[i].action.dup2_action.newfd;
-        }
-        if (first >= end) end = first + 1;
-        if (second >= end) end = second + 1;
+        spawn_action_fds(&a[i], fds);
+        if (fds[0] >= end) end = fds[0] + 1;
+        if (fds[1] >= end) end = fds[1] + 1;
     }
     return end;
+}
+
+static int spawn_actions_use(const posix_spawn_file_actions_t *fa, int fd) {
+    const struct ddh_spawn_action *a = fa ? (const struct ddh_spawn_action *)fa->__actions : NULL;
+    int fds[2];
+    for (int i = 0; a && i < fa->__used; i++) {
+        spawn_action_fds(&a[i], fds);
+        if (fds[0] == fd || fds[1] == fd) return 1;
+    }
+    return 0;
 }
 
 static int move_past_spawn_actions(int fd, const posix_spawn_file_actions_t *fa) {
     int end = spawn_actions_end(fa);
     long moved = call_orig_syscall(SYS_fcntl, (unsigned long)fd, F_DUPFD_CLOEXEC, (unsigned long)(end > 1000 ? end : 1000), 0, 0, 0);
-    if (moved < 0 && end <= 1000) {
-        if (fd >= end) return fd;
-        moved = call_orig_syscall(SYS_fcntl, (unsigned long)fd, F_DUPFD_CLOEXEC, (unsigned long)end, 0, 0, 0);
+    if (moved < 0) {
+        if (!spawn_actions_use(fa, fd)) return fd;
+        for (int from = 0; from <= end; from++) {
+            moved = call_orig_syscall(SYS_fcntl, (unsigned long)fd, F_DUPFD_CLOEXEC, (unsigned long)from, 0, 0, 0);
+            if (moved < 0 || !spawn_actions_use(fa, (int)moved)) break;
+            from = (int)moved;
+            call_orig_syscall(SYS_close, (unsigned long)moved, 0, 0, 0, 0, 0);
+            moved = -1;
+            errno = EMFILE;
+        }
     }
     int failed = moved < 0 ? (errno == EINVAL ? EMFILE : errno) : 0;
     if (!failed) call_orig_syscall(SYS_close, (unsigned long)fd, 0, 0, 0, 0, 0);
