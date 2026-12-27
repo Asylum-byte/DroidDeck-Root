@@ -1319,11 +1319,16 @@ static int spawn_opens_in_the_child(const posix_spawn_file_actions_t *fa) {
     const struct ddh_spawn_action *a = (const struct ddh_spawn_action *)fa->__actions;
     int saved = errno, in_child = 0;
     for (int i = 0; a && !in_child && i < fa->__used; i++) {
+        char buf[PATH_MAX];
+        if (a[i].tag == DDH_DO_CHDIR) {
+            const char *dir = a[i].action.chdir_action.path;
+            in_child = strcmp(rewrite_path_follow(dir, buf, sizeof(buf)), dir) != 0;
+        }
         if (a[i].tag != DDH_DO_OPEN) continue;
         const char *path = a[i].action.open_action.path;
         int oflag = a[i].action.open_action.oflag;
-        char buf[PATH_MAX];
         in_child = path[0] != '/' || refuses_card_link(path, oflag) ||
+                   (opens_last_link(oflag) && strcmp(rewrite_path(path, buf, sizeof(buf)), path) != 0) ||
                    (!opens_last_link(oflag) && card_link_reached(AT_FDCWD, path, buf, sizeof(buf)) != path) ||
                    (!opens_last_link(oflag) && strcmp(rewrite_path_follow(path, buf, sizeof(buf)), path) != 0);
     }

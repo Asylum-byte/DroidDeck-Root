@@ -982,7 +982,8 @@ long syscall(long number, ...) {
 #endif
 
     long ret = call_orig_syscall(number, arg1, arg2, arg3, arg4, arg5, arg6);
-    if (ret >= 0 && (number == SYS_wait4 || number == SYS_waitid)) recheck_card_links();
+    if ((number == SYS_wait4 && ret > 0) || (number == SYS_waitid && ret == 0 && (!arg3 || ((siginfo_t *)arg3)->si_pid)))
+        recheck_card_links();
     return ret;
 }
 

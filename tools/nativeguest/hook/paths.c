@@ -978,14 +978,13 @@ static int make_card_link(const char *target, int dirfd, const char *link) {
 static int card_links_can_move(int from_fd, const char *from, int to_fd, const char *to) {
     if (!card_links_exist() || !from || !to || !from[0] || !to[0]) return 1;
     char from_host[PATH_MAX], to_host[PATH_MAX];
-    if (from[0] != '/') from = real_place(from_fd, from, from_host, sizeof(from_host)) ? from_host : NULL;
-    if (to[0] != '/') to = real_place(to_fd, to, to_host, sizeof(to_host)) ? to_host : NULL;
-    if (!from || !to || !on_marked_card(from)) return 1;
-    struct ddnatv_bind *source = bind_of_source(from), *place = bind_of_source(to);
+    if (!real_place(from_fd, from, from_host, sizeof(from_host)) || !on_marked_card(from_host) ||
+        !real_place(to_fd, to, to_host, sizeof(to_host))) return 1;
+    struct ddnatv_bind *source = bind_of_source(from_host), *place = bind_of_source(to_host);
     struct stat a, b;
     if (!place || place == source || raw_fstatat(AT_FDCWD, source->src, &a, 0) != 0 ||
         raw_fstatat(AT_FDCWD, place->src, &b, 0) != 0 || a.st_dev != b.st_dev) return 1;
-    long failed = mark_cards_of(to);
+    long failed = mark_cards_of(to_host);
     if (failed) errno = (int)-failed;
     return !failed;
 }

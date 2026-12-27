@@ -84,18 +84,17 @@ int posix_spawn_file_actions_addclosefrom_np(posix_spawn_file_actions_t *actions
 static const char *rewrite_spawn_action_path(const char *path, int follow, char *buf, size_t size) {
     if (!path || path[0] != '/') return path;
     int saved = errno;
+    unsigned card_links_before = t_card_links_followed;
     const char *target = follow ? rewrite_path_follow(path, buf, size) : rewrite_path(path, buf, size);
     errno = saved;
-    return target;
+    return t_card_links_followed == card_links_before ? target : path;
 }
 
 int posix_spawn_file_actions_addopen(posix_spawn_file_actions_t *actions, int fd, const char *path, int oflag, mode_t mode) {
     static int (*orig)(posix_spawn_file_actions_t *, int, const char *, int, mode_t) = NULL;
     if (!orig) orig = (int (*)(posix_spawn_file_actions_t *, int, const char *, int, mode_t))dlsym(RTLD_NEXT, "posix_spawn_file_actions_addopen");
     char buf[PATH_MAX];
-    unsigned card_links_before = t_card_links_followed;
     const char *target = rewrite_spawn_action_path(path, !opens_last_link(oflag), buf, sizeof(buf));
-    if (t_card_links_followed != card_links_before) target = rewrite_spawn_action_path(path, 0, buf, sizeof(buf));
     int ret = orig ? orig(actions, fd, target, oflag, mode) : ENOSYS;
     if (ret == 0) closefrom_note_target(actions, fd);
     return ret;

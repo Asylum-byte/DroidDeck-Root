@@ -80,6 +80,28 @@ int main(int argc, char **argv) {
       printf("%s\t%d\n", argv[i], status == 0);
       continue;
     }
+    if (strncmp(argv[i], "poll:", 5) == 0) {
+      int hold[2];
+      if (pipe(hold)) return 1;
+      pid_t pid = fork();
+      if (pid == 0) {
+        char end;
+        close(hold[1]);
+        _exit(read(hold[0], &end, 1) != 0);
+      }
+      siginfo_t info = {0};
+      int polls = 0;
+      for (; polls < 5; polls++) {
+        long got = argv[i][5] == 'w' ? syscall(SYS_wait4, pid, NULL, WNOHANG, NULL)
+                                     : syscall(SYS_waitid, P_PID, pid, &info, WEXITED | WNOHANG, NULL);
+        if (got || info.si_pid || access(argv[i] + 7, F_OK)) break;
+      }
+      printf("%s\t%d\n", argv[i], polls == 5);
+      fflush(stdout);
+      close(hold[1]);
+      waitpid(pid, NULL, 0);
+      continue;
+    }
     if (strncmp(argv[i], "show:", 5) == 0) {
       const char *path = argv[i] + 5;
       char target[4096] = "", part[4] = "";
@@ -194,6 +216,25 @@ int main(int argc, char **argv) {
         if (!why) why = posix_spawn(&pid, args[0], &actions, &attr, args, environ);
         posix_spawn_file_actions_destroy(&actions);
         posix_spawnattr_destroy(&attr);
+        if (!why) waitpid(pid, NULL, 0);
+        done = why ? -1 : 0;
+        errno = why;
+      }
+      if (!strncmp(op, "spawn-turn", 10)) {
+        extern char **environ;
+        char *args[] = {"/bin/still", NULL}, file[4096];
+        int from = !strcmp(op, "spawn-turn-from");
+        pid_t pid = 0;
+        posix_spawn_file_actions_t actions;
+        posix_spawn_file_actions_init(&actions);
+        snprintf(file, sizeof(file), "%s/file", path);
+        int why = from ? posix_spawn_file_actions_addchdir_np(&actions, path) : 0;
+        if (!why) why = posix_spawn_file_actions_addopen(&actions, 1, from ? "file" : file,
+                                                         O_WRONLY | O_TRUNC | (!strcmp(op, "spawn-turn-nofollow") ? O_NOFOLLOW : 0), 0);
+        if (!why && (unlink(path) || symlink(to, path))) why = errno;
+        fflush(stdout);
+        if (!why) why = posix_spawn(&pid, args[0], &actions, NULL, args, environ);
+        posix_spawn_file_actions_destroy(&actions);
         if (!why) waitpid(pid, NULL, 0);
         done = why ? -1 : 0;
         errno = why;
@@ -1232,6 +1273,29 @@ class NativeHookMountTest(unittest.TestCase):
                 self.assertEqual(["1", "first"], result[f"{target}/alias"])
                 self.assertEqual("file", result[f"show:{target}/alias"][1])
 
+    def test_links_keep_working_when_moved_through_a_system_link_into_another_mount(self):
+        outer = self.root / "to-second"
+        for op in ("rename", "renameat", "exchange"):
+            with self.subTest(op), self.card() as (card, given):
+                first, second = card / "first", card / "second"
+                (first / "tree").mkdir(parents=True)
+                (second / "tree").mkdir(parents=True)
+                (first / "tree/file").write_text("first")
+                given["binds"] = f"{first}:/mnt/first|{second}:/mnt/second"
+                given["mounts"] = [("/", "ext4", "/dev/root"), (str(first), "exfat", "/dev/sdb1"),
+                                   (str(second), "exfat", "/dev/sdb1")]
+                name = "tree" if op == "exchange" else "moved"
+                outer.symlink_to(second)
+                try:
+                    self.try_all({f"try:{op}|/mnt/first/tree|/to-second/{name}": (0, "")},
+                                 "link:file|/mnt/first/tree/alias", **given)
+                finally:
+                    outer.unlink()
+                alias = f"/mnt/second/{name}/alias"
+                result = self.run_probe(alias, f"show:{alias}", **given)
+                self.assertEqual(["1", "first"], result[alias])
+                self.assertEqual("file", result[f"show:{alias}"][1])
+
     def test_a_card_from_another_installation_works_from_its_current_folder(self):
         with self.card() as (card, given):
             self.run_probe(*self.KIT_LINKS, **given)
@@ -1463,6 +1527,16 @@ class NativeHookMountTest(unittest.TestCase):
                 self.assertEqual(marker, (kit / "Kit").read_bytes())
                 self.assertEqual("", (kit / "Versions/A/Kit").read_text())
 
+    def test_a_new_program_opens_through_the_folder_link_that_is_there_when_it_starts(self):
+        for op in ("spawn-turn", "spawn-turn-nofollow", "spawn-turn-from"):
+            with self.subTest(op), self.card() as (card, given):
+                self.static_program()
+                for name in ("old", "new"):
+                    (card / name).mkdir()
+                    (card / name / "file").write_text(name)
+                self.try_all({f"try:{op}|/mnt/card/dir|new": (0, "")}, "link:old|/mnt/card/dir", **given)
+                self.assertEqual(("old", ""), ((card / "old/file").read_text(), (card / "new/file").read_text()))
+
     def test_a_link_on_a_card_that_cannot_be_read_is_not_truncated_or_emptied_by_a_new_program(self):
         with self.card() as (card, given):
             self.run_probe(*self.KIT_LINKS, **given)
@@ -1598,6 +1672,15 @@ class NativeHookMountTest(unittest.TestCase):
             self.assertTrue(read)
             self.assertEqual([], [path for path in read if path.startswith(str(card))])
             self.assertFalse((card / ".droiddeck-links").exists())
+
+    def test_waiting_for_a_child_that_still_runs_looks_for_no_new_links(self):
+        plain = f"{self.KIT}/Versions/A/Kit"
+        for wait in ("w", "s"):
+            with self.subTest(wait=wait), self.card() as (_, given):
+                asked = f"poll:{wait}:{plain}"
+                result, log = self.run_probe(plain, asked, syscalls=True, **given)
+                self.assertEqual(["1"], result[asked])
+                self.assertEqual(1, log.count("/var/lib/ddnatv/card-links"))
 
     def test_mounts_on_filesystems_without_links_skip_the_link_walk(self):
         real, parent, _ = self.links_volume()
