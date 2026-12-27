@@ -65,6 +65,16 @@ class Jackify(unittest.TestCase):
         self.assertTrue((Path(guard) / "pkill").is_symlink())
         self.assertTrue(kw["start_new_session"])
 
+    def test_start_holds_the_lock_while_it_launches(self):
+        app = self.image()
+
+        def popen(argv, **kw):
+            with open(self.root / "cache/droiddeck/jackify.lock") as other:
+                with self.assertRaises(BlockingIOError):
+                    J["fcntl"].flock(other, J["fcntl"].LOCK_EX | J["fcntl"].LOCK_NB)
+            return self.runner()
+        self.assertEqual(0, self.start(app, popen))
+
     def test_start_reports_a_runner_that_ends_at_once(self):
         self.assertEqual(5, self.start(self.image(), lambda argv, **kw: self.runner(126)))
 
