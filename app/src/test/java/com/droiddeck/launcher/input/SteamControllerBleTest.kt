@@ -497,6 +497,61 @@ class SteamControllerBleTest {
         }
     }
 
+    @Test fun bleFailsDanglingFeatureRequestAfterUsbSentTheSetFeature() {
+        val usbOwner = Any()
+        assertTrue(TritonSlot.acquire(usbOwner, TritonSlot.Transport.USB))
+        TritonSlot.recordFeatureSet(usbOwner)
+        assertTrue(TritonSlot.release(usbOwner))
+
+        ReflectionHelpers.setField(controller, "pendingFeatureCmd2015", 0x83)
+        Writer.featureRequest = 51L
+        connect2015()
+        assertEquals(1, Writer.featureReplies.size)
+        assertEquals(51L, Writer.featureReplies[0].first)
+        assertNull(Writer.featureReplies[0].second)
+
+        var sent = false
+        Writer.tritonOutputProvider = {
+            if (sent) null else {
+                sent = true
+                ByteArray(11).apply {
+                    this[0] = 2
+                    this[8] = 1
+                    this[9] = 0x00
+                    this[10] = 0x83.toByte()
+                }
+            }
+        }
+        Writer.featureRequest = 52L
+        shadowOf(handler.looper).idleFor(10, TimeUnit.MILLISECONDS)
+        assertEquals(2, Writer.featureReplies.size)
+        assertEquals(52L, Writer.featureReplies[1].first)
+        assertEquals(0x83, Writer.featureReplies[1].second!![0].toInt() and 0xFF)
+    }
+
+    @Test fun staleGattFeatureReplyFromBeforeUsbTakeoverIsDroppedAfterBleReacquires() {
+        ReflectionHelpers.setField(controller, "running", true)
+        subscribe(controller)
+        Writer.featureRequest = 61L
+        shadowOf(handler.looper).idleFor(10, TimeUnit.MILLISECONDS)
+        assertEquals(61L, ReflectionHelpers.getField<Long>(controller, "featureRead"))
+
+        val usbOwner = Any()
+        assertTrue(TritonSlot.acquire(usbOwner, TritonSlot.Transport.USB))
+        assertTrue(TritonSlot.release(usbOwner))
+        Writer.featureRequest = 0L
+        state(ByteArray(45))
+        assertTrue(TritonSlot.isOwnedBy(controller))
+
+        val repliesBefore = Writer.featureReplies.size
+        ReflectionHelpers.callInstanceMethod<Unit>(
+            controller,
+            "onFeatureRead",
+            ReflectionHelpers.ClassParameter.from(ByteArray::class.java, byteArrayOf(0x01, 0x83.toByte())),
+        )
+        assertEquals(repliesBefore, Writer.featureReplies.size)
+    }
+
     private fun connect2015() {
         val device = BluetoothAdapter.getDefaultAdapter().getRemoteDevice("00:11:22:33:44:66")
         val gatt = ShadowBluetoothGatt.newInstance(device)

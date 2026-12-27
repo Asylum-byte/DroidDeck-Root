@@ -775,6 +775,13 @@ class SteamControllerUsbTest {
 
         // The worker gets to its next pass 600 ms later. When the guest asked in that time is not known, so the
         // request is not taken for one that has run out.
+        var taken = false
+        Writer.tritonOutputProvider = {
+            if (taken) null else {
+                taken = true
+                outputEnvelope(seq = 2L, feature = true, payload = byteArrayOf(0x01, 0x83.toByte(), 0x00))
+            }
+        }
         Writer.featureRequest = 7L
         ShadowSystemClock.advanceBy(Duration.ofMillis(600))
         worker.idle()
@@ -1234,6 +1241,82 @@ class SteamControllerUsbTest {
         assertFalse(TritonSlot.connected)
         assertTrue(TritonSlot.acquire(bleOwner, TritonSlot.Transport.BLE))
         assertTrue(TritonSlot.release(bleOwner))
+    }
+
+    @Test fun takingOverFromBluetoothFailsDanglingFeatureRequestInsteadOfReadingUsbReply() {
+        val bleOwner = Any()
+        assertTrue(TritonSlot.acquire(bleOwner, TritonSlot.Transport.BLE))
+        TritonSlot.recordFeatureSet(bleOwner)
+        val transport = FakeTransport(productId = 0x1302, slots = listOf(0))
+        var reads = 0
+        transport.onGetFeatureTimeout = { reads++ }
+        transport.featureReplyProvider = { _, _ -> ByteArray(64).apply { this[0] = 0x01; this[1] = 0x87.toByte() } }
+        Writer.featureRequest = 7L
+
+        val controller = SteamControllerUsb(RuntimeEnvironment.getApplication(), router, routeActive = { true })
+        usb = controller
+        try {
+            open(controller, transport)
+            val worker = shadowOf(handler!!.looper)
+            worker.idle()
+            assertEquals(0, reads)
+            assertEquals(listOf(7L to null), Writer.featureReplies.map { it.first to it.second })
+
+            var sent = false
+            Writer.tritonOutputProvider = {
+                if (sent) null else {
+                    sent = true
+                    outputEnvelope(seq = 2L, feature = true, payload = byteArrayOf(0x01, 0x83.toByte(), 0x00))
+                }
+            }
+            transport.featureReplyProvider = { _, _ -> ByteArray(64).apply { this[0] = 0x01; this[1] = 0x83.toByte() } }
+            Writer.featureRequest = 8L
+            worker.idleFor(Duration.ofMillis(10))
+            assertEquals(1, reads)
+            assertEquals(8L, Writer.featureReplies.last().first)
+            assertEquals(0x83.toByte(), Writer.featureReplies.last().second!![1])
+        } finally {
+            TritonSlot.release(bleOwner)
+        }
+    }
+
+    @Test fun featureReadRejectsZeroExpectedCommandWithoutTransfer() {
+        val transport = FakeTransport(productId = 0x1302, slots = listOf(0))
+        var reads = 0
+        transport.onGetFeatureTimeout = { reads++ }
+        transport.featureReplyProvider = { _, _ -> ByteArray(64).apply { this[0] = 0x01; this[1] = 0x87.toByte() } }
+        assertNull(SteamControllerUsb.readFeatureWithRetries(transport, 0, expectedCmd = 0))
+        assertEquals(0, reads)
+    }
+
+    @Test fun tritonSlotSerializesReleaseAndConcurrentAcquirePublication() {
+        val usbOwner = Any()
+        val bleOwner = Any()
+        val events = CopyOnWriteArrayList<Boolean>()
+        val inRelease = java.util.concurrent.CountDownLatch(1)
+        val bleStarted = java.util.concurrent.CountDownLatch(1)
+        assertTrue(TritonSlot.acquire(usbOwner, TritonSlot.Transport.USB))
+        val bleThread = Thread {
+            inRelease.await(5, TimeUnit.SECONDS)
+            bleStarted.countDown()
+            assertTrue(TritonSlot.acquire(bleOwner, TritonSlot.Transport.BLE) { events += true })
+        }
+        bleThread.start()
+        try {
+            assertTrue(TritonSlot.release(usbOwner) {
+                inRelease.countDown()
+                bleStarted.await(5, TimeUnit.SECONDS)
+                Thread.sleep(30)
+                events += false
+            })
+            bleThread.join(5_000)
+            assertFalse(bleThread.isAlive)
+            assertEquals(listOf(false, true), events)
+            assertTrue(TritonSlot.isOwnedBy(bleOwner))
+        } finally {
+            TritonSlot.release(usbOwner)
+            TritonSlot.release(bleOwner)
+        }
     }
 
     private fun attach(productId: Int, name: String = "/dev/bus/usb/001/002", permission: Boolean = true): UsbDevice {

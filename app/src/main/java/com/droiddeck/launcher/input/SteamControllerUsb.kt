@@ -137,15 +137,20 @@ class SteamControllerUsb(
         started = true
         synchronized(slotLock) {
             // A relaunched session starts this before the previous activity stops its own.
-            slotOwner?.let { previous ->
-                TritonSlot.release(previous)
-                previous.postIfWorker { previous.closeSession("replaced by a new session") }
-            }
+            val previous = slotOwner
             slotOwner = this
             connected = false
-            if (!TritonSlot.hasOtherActiveOwner(this)) {
-                FakeInputWriter.writeTritonState(SLOT, REPORT_ID_STATE_BLE, ByteArray(STATE_BYTES))
-                FakeInputWriter.setTritonConnected(SLOT, false)
+            if (previous != null) {
+                TritonSlot.releaseOrClear(previous) {
+                    FakeInputWriter.writeTritonState(SLOT, REPORT_ID_STATE_BLE, ByteArray(STATE_BYTES))
+                    FakeInputWriter.setTritonConnected(SLOT, false)
+                }
+                previous.postIfWorker { previous.closeSession("replaced by a new session") }
+            } else {
+                TritonSlot.resetIfUnowned {
+                    FakeInputWriter.writeTritonState(SLOT, REPORT_ID_STATE_BLE, ByteArray(STATE_BYTES))
+                    FakeInputWriter.setTritonConnected(SLOT, false)
+                }
             }
         }
         running = true
@@ -189,7 +194,7 @@ class SteamControllerUsb(
             routedInput = null
             synchronized(slotLock) {
                 if (slotOwner === this) {
-                    if (TritonSlot.release(this)) {
+                    TritonSlot.release(this) {
                         FakeInputWriter.writeTritonState(SLOT, lastReportId, ByteArray(STATE_BYTES))
                         FakeInputWriter.setTritonConnected(SLOT, false)
                     }
@@ -399,7 +404,7 @@ class SteamControllerUsb(
                     if (!stopped) {
                         routedInput?.release()
                         withSlot {
-                            if (TritonSlot.release(this)) {
+                            TritonSlot.release(this) {
                                 FakeInputWriter.writeTritonState(SLOT, lastReportId, ByteArray(STATE_BYTES))
                                 FakeInputWriter.setTritonConnected(SLOT, false)
                             }
@@ -461,15 +466,15 @@ class SteamControllerUsb(
         val eligible = if (serving == null) session in waiting else serving === session
         if (!eligible || !routeActive()) return
         var acquired = false
+        var tookOver = false
         withSlot {
-            val takesOver = !TritonSlot.isOwnedBy(this)
-            if (TritonSlot.acquire(this, TritonSlot.Transport.USB)) {
-                acquired = true
-                connected = true
+            acquired = TritonSlot.acquire(this, TritonSlot.Transport.USB) { changedOwner ->
+                tookOver = changedOwner
                 // What the Bluetooth controller last reported is not this controller's state.
-                if (takesOver) FakeInputWriter.writeTritonState(SLOT, lastReportId, ByteArray(STATE_BYTES))
+                if (changedOwner) FakeInputWriter.writeTritonState(SLOT, lastReportId, ByteArray(STATE_BYTES))
                 FakeInputWriter.setTritonConnected(SLOT, true)
             }
+            if (acquired) connected = true
         }
         if (!acquired) return
         if (serving == null) {
@@ -480,6 +485,10 @@ class SteamControllerUsb(
             for (other in waiting) closeWaiting(other, "another controller is served")
         }
         val changed = session.activeSlot != slotId
+        if (serving == null || tookOver || changed) {
+            lastFeatureCmd = 0
+            featureSeen = 0L
+        }
         session.activeSlot = slotId
         session.lastLizardRefreshMs = 0L
         resumePolling()
@@ -497,11 +506,12 @@ class SteamControllerUsb(
         waiting.add(session)
         handler?.removeCallbacks(pollTask)
         lastFeatureCmd = 0
+        featureSeen = 0L
         synchronized(inputLock) {
             if (!stopped) {
                 routedInput?.release()
                 withSlot {
-                    if (TritonSlot.release(this)) {
+                    TritonSlot.release(this) {
                         FakeInputWriter.writeTritonState(SLOT, lastReportId, ByteArray(STATE_BYTES))
                         FakeInputWriter.setTritonConnected(SLOT, false)
                     }
@@ -560,7 +570,8 @@ class SteamControllerUsb(
                     if (activeSession !== session || !TritonSlot.isOwnedBy(this)) return@withSlot
                     lastReportId = parsed.reportId
                     val timing = InputTiming.begin()
-                    FakeInputWriter.writeTritonState(SLOT, parsed.reportId, routedInput?.route(parsed.payload) ?: parsed.payload)
+                    val report = routedInput?.route(parsed.payload) ?: parsed.payload
+                    TritonSlot.ifOwnedBy(this) { FakeInputWriter.writeTritonState(SLOT, parsed.reportId, report) }
                     InputTiming.end(timing)
                 }
             }
@@ -595,15 +606,24 @@ class SteamControllerUsb(
                 // Nothing is read for it and it is not marked as read: the next pass drains first.
                 if (pendingFeatureRequest() == request) {
                     featureRead = request
-                    val budget = featureSeenDeadlineMs - SystemClock.uptimeMillis()
-                    val reply = readFeatureWithRetries(
-                        session.transport, slotId, lastFeatureCmd, budget, stillWanted = ::holdsSlot)
-                    if (reply == null) {
-                        Log.w(TAG, "USB feature read failed on interface $slotId (cmd 0x%02x)".format(lastFeatureCmd))
+                    val reply = if (lastFeatureCmd == 0) {
+                        Log.w(TAG, "USB feature read skipped on interface $slotId (no feature command sent)")
+                        null
+                    } else {
+                        val budget = featureSeenDeadlineMs - SystemClock.uptimeMillis()
+                        readFeatureWithRetries(
+                            session.transport, slotId, lastFeatureCmd, budget, stillWanted = ::holdsSlot
+                        ).also {
+                            if (it == null) {
+                                Log.w(TAG, "USB feature read failed on interface $slotId (cmd 0x%02x)".format(lastFeatureCmd))
+                            }
+                        }
                     }
                     withSlot {
-                        if (activeSession === session && TritonSlot.isOwnedBy(this)) {
-                            FakeInputWriter.writeTritonFeatureReply(SLOT, request, reply)
+                        if (activeSession === session) {
+                            TritonSlot.ifOwnedBy(this) {
+                                FakeInputWriter.writeTritonFeatureReply(SLOT, request, reply)
+                            }
                         }
                     }
                 }
@@ -637,18 +657,31 @@ class SteamControllerUsb(
             if (SystemClock.uptimeMillis() >= deadline) break
             // Reading a report acknowledges it for every transport, so only the slot's holder may.
             val output = synchronized(slotLock) {
-                if (holdsSlot()) FakeInputWriter.readTritonOutput(SLOT, outputSequence) else null
+                var read: ByteArray? = null
+                if (slotOwner === this) {
+                    TritonSlot.ifOwnedBy(this) {
+                        read = FakeInputWriter.readTritonOutput(SLOT, outputSequence)?.also {
+                            if (it[8] != 0.toByte()) TritonSlot.recordFeatureSet(this)
+                        }
+                    }
+                }
+                read
             } ?: break
             outputSequence = ByteBuffer.wrap(output, 0, 8).order(ByteOrder.LITTLE_ENDIAN).long
             val feature = output[8] != 0.toByte()
             val report = output.copyOfRange(9, output.size)
             if (report.size < 2) continue
             if (feature) {
-                val packet = buildFeaturePacket(report) ?: continue
+                val packet = buildFeaturePacket(report)
+                if (packet == null) {
+                    lastFeatureCmd = 0
+                    continue
+                }
                 wroteFeature = true
-                lastFeatureCmd = packet[1].toInt() and 0xFF
-                sendFeatureWithRetries(
+                val cmd = packet[1].toInt() and 0xFF
+                val sent = sendFeatureWithRetries(
                     session.transport, slotId, packet, deadline - SystemClock.uptimeMillis(), stillWanted = ::holdsSlot)
+                lastFeatureCmd = if (sent) cmd else 0
             } else if (isHapticReport(report)) {
                 session.transport.writeOutput(slotId, report, OUTPUT_TIMEOUT_MS)
             }
@@ -1083,6 +1116,7 @@ class SteamControllerUsb(
             sleep: (Long) -> Unit = { Thread.sleep(it) },
             stillWanted: () -> Boolean = { true },
         ): ByteArray? {
+            if (expectedCmd == 0) return null
             val deadline = nowMs() + budgetMs
             for (attempt in 0 until FEATURE_GET_RETRIES) {
                 val remaining = (deadline - nowMs()).toInt()
@@ -1093,7 +1127,7 @@ class SteamControllerUsb(
                     val reply = if (read == buf.size) buf else buf.copyOf(read)
                     val cmdOffset = if ((reply[0].toInt() and 0xFF) == REPORT_ID_FEATURES_CONTROLLER) 1 else 0
                     val replyCmd = if (cmdOffset < reply.size) reply[cmdOffset].toInt() and 0xFF else 0
-                    if (expectedCmd == 0 || replyCmd == expectedCmd) return reply
+                    if (replyCmd == expectedCmd) return reply
                 }
                 if (attempt + 1 < FEATURE_GET_RETRIES) {
                     val sleepRemaining = deadline - nowMs()
