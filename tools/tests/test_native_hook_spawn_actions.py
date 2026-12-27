@@ -102,6 +102,8 @@ class NativeHookSpawnActionsHostTest(unittest.TestCase):
             shm.index("int posix_spawn_file_actions_adddup2(")
         ]
         exec_src = EXEC_C.read_text()
+        follows_start = exec_src.index("static int spawn_open_follows(")
+        follows_helper = exec_src[follows_start:exec_src.index("\n}\n", follows_start) + 3]
         abs_start = exec_src.index("struct ddh_spawn_action {")
         abs_helpers = exec_src[
             abs_start:
@@ -125,6 +127,7 @@ extern char **environ;
 
 static char g_root[PATH_MAX];
 static int g_follow_calls, g_nofollow_calls, g_noted_fd = -1;
+static unsigned t_card_links_followed;
 
 static void ddnatv_copy_cstr(char *dst, size_t size, const char *src) {
   if (!size) return;
@@ -163,7 +166,7 @@ static void closefrom_note_target(posix_spawn_file_actions_t *actions, int fd) {
   (void)actions; g_noted_fd = fd;
 }
 
-""" + add_helpers + "\n" + abs_helpers + r"""
+""" + follows_helper + "\n" + add_helpers + "\n" + abs_helpers + r"""
 
 int main(int argc, char **argv) {
   if (argc != 3) return 1;

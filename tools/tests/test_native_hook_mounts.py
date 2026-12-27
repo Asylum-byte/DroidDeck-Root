@@ -74,6 +74,8 @@ int main(int argc, char **argv) {
       siginfo_t info = {0};
       int status = 1;
       if (argv[i][6] == 'p') status = waitpid(pid, &status, 0) == pid ? status : 1;
+      else if (argv[i][6] == 'w') status = syscall(SYS_wait4, pid, &status, 0, NULL) == pid ? status : 1;
+      else if (argv[i][6] == 's') status = syscall(SYS_waitid, P_PID, pid, &info, WEXITED, NULL) == 0 ? info.si_status : 1;
       else status = waitid(P_PID, pid, &info, WEXITED) == 0 ? info.si_status : 1;
       printf("%s\t%d\n", argv[i], status == 0);
       continue;
@@ -141,14 +143,7 @@ int main(int argc, char **argv) {
         while (used) close(opened[--used]);
         errno = why;
       }
-      if (!strcmp(op, "fopen-excl") || !strcmp(op, "freopen-excl")) {
-        FILE *made = op[1] == 'o' ? fopen(path, "wx") : freopen(path, "wx", fopen("/dev/null", "w"));
-        int why = errno;
-        done = made ? 0 : -1;
-        if (made) fclose(made);
-        errno = why;
-      }
-      if (!strncmp(op, "fopen-r", 7) || !strncmp(op, "freopen-r", 9)) {
+      if (!strncmp(op, "fopen-", 6) || !strncmp(op, "freopen-", 8)) {
         FILE *opened = op[0] == 'f' && op[1] == 'o' ? fopen(path, op + 6) : freopen(path, op + 8, fopen("/dev/null", "r"));
         int why = errno;
         done = opened ? dup(fileno(opened)) : -1;
@@ -170,7 +165,7 @@ int main(int argc, char **argv) {
         done = why || status ? -1 : 0;
         errno = why ? why : WIFEXITED(status) ? WEXITSTATUS(status) : 255;
       }
-      if (!strcmp(op, "spawn-swap") || !strncmp(op, "spawn-from", 10)) {
+      if (!strncmp(op, "spawn-swap", 10) || !strncmp(op, "spawn-from", 10)) {
         extern char **environ;
         char *args[] = {"/bin/still", NULL};
         pid_t pid = 0;
@@ -186,7 +181,7 @@ int main(int argc, char **argv) {
           posix_spawnattr_setschedparam(&attr, &param);
         }
         int why = posix_spawn_file_actions_addopen(&actions, 1, op[6] == 'f' ? to : path,
-                                                      O_WRONLY | O_TRUNC | (op[6] == 's' ? O_NOFOLLOW : 0), 0);
+                                                      O_WRONLY | O_TRUNC | (!strcmp(op, "spawn-swap") ? O_NOFOLLOW : 0), 0);
         if (!why && op[6] == 's' && rename(to, path) != 0) why = errno;
         fflush(stdout);
         if (!why) why = posix_spawn(&pid, args[0], &actions, &attr, args, environ);
@@ -927,8 +922,8 @@ class NativeHookMountTest(unittest.TestCase):
 
     def test_new_streams_refuse_the_name_of_a_link_on_a_card(self):
         with self.card() as (card, given):
-            self.try_all({f"try:{op}|{path}": (17, "") for op in ("fopen-excl", "freopen-excl")
-                          for path in (f"{self.KIT}/Kit", "/mnt/card/dangling")} | {"try:fopen-excl|/mnt/card/fresh": (0, "")},
+            self.try_all({f"try:{op}|{path}": (17, "") for op in ("fopen-wx", "freopen-wx")
+                          for path in (f"{self.KIT}/Kit", "/mnt/card/dangling")} | {"try:fopen-wx|/mnt/card/fresh": (0, "")},
                          *self.KIT_LINKS, "link:nowhere|/mnt/card/dangling", **given)
             self.assertFalse((card / "nowhere").exists())
             self.assertEqual("code", (card / "game/Kit.framework/Versions/A/Kit").read_text())
@@ -958,11 +953,11 @@ class NativeHookMountTest(unittest.TestCase):
             self.assertEqual("Versions/Current/Kit", result[f"show:{self.KIT}/Kit"][1])
             self.assertEqual(["1", "code"], result[f"{self.KIT}/Kit"])
 
-    def static_program(self):
+    def static_program(self, code="int main(int argc, char **argv) { return argc == 2 ? 0 : 9; }\n", built=None):
         source = Path(self.tmp.name) / "still.c"
-        source.write_text("int main(int argc, char **argv) { return argc == 2 ? 0 : 9; }\n")
+        source.write_text(code)
         (self.root / "bin").mkdir(exist_ok=True)
-        built = self.root / "bin/still"
+        built = built or self.root / "bin/still"
         subprocess.run([self.cc, "-static", "-O1", "-o", str(built), str(source)], check=True)
         self.needs_a_host_that_starts(built)
         return built
@@ -977,6 +972,17 @@ class NativeHookMountTest(unittest.TestCase):
             same = self.run_probe(*(f"try:{op}|/mnt/card/{name}" for op in ("run", "spawn") for name in ("script", "script-link")), **given)
             for op in ("run", "spawn"):
                 self.assertEqual(same[f"try:{op}|/mnt/card/script"], same[f"try:{op}|/mnt/card/script-link"])
+
+    def test_a_script_started_by_an_android_program_through_a_link_on_a_card_is_named_by_its_own_file(self):
+        with self.card() as (card, given):
+            self.static_program('#include <stdio.h>\nint main(int argc, char **argv) { FILE *f = argc == 3 ? fopen(argv[1], "r") : 0; return f && fgetc(f) == '
+                                "'#' ? 0 : 9; }\n", card / "reader")
+            (card / "tool").write_text("#!/proc/self/cwd/reader\n")
+            (card / "tool").chmod(0o755)
+            (self.root / "to-tool").symlink_to("/mnt/card/tool-link")
+            self.addCleanup((self.root / "to-tool").unlink)
+            self.try_all({f"try:{op}|{path}": (0, "") for op in ("run", "spawn") for path in ("/mnt/card/tool", "/mnt/card/tool-link", "/to-tool")},
+                         "link:tool|/mnt/card/tool-link", cwd=card, **given)
 
     def test_programs_started_through_a_link_elsewhere_that_leads_to_a_link_on_a_card_run(self):
         with self.card() as (card, given):
@@ -1018,7 +1024,7 @@ class NativeHookMountTest(unittest.TestCase):
                          "link:self|/mnt/card/self", "link:two|/mnt/card/one", "link:one|/mnt/card/two", **given)
 
     def test_links_made_by_a_child_work_in_the_program_that_waited_for_it(self):
-        for wait in ("p", "i"):
+        for wait in ("p", "i", "w", "s"):
             for before in ("/first", f"{self.KIT}/Versions/A/Kit"):
                 with self.subTest(wait=wait, before=before), self.card() as (_, given):
                     link = f"child:{wait}:A|{self.KIT}/Versions/Current"
@@ -1028,7 +1034,7 @@ class NativeHookMountTest(unittest.TestCase):
                     self.assertEqual(["1", "code"], result["Kit"])
 
     def test_a_link_made_by_a_later_child_works_after_another_child_made_none(self):
-        for wait in ("p", "i"):
+        for wait in ("p", "i", "w", "s"):
             with self.subTest(wait=wait), self.card() as (_, given):
                 plain = f"{self.KIT}/Versions/A/Kit"
                 result = self.run_probe(plain, f"child:{wait}:A|/elsewhere/none", plain,
@@ -1305,14 +1311,15 @@ class NativeHookMountTest(unittest.TestCase):
                 for name in made:
                     (self.root / name).unlink(missing_ok=True)
 
-    def test_a_new_program_does_not_empty_a_card_link_made_after_its_output_was_chosen(self):
+    def test_a_new_program_writes_through_a_card_link_made_after_its_output_was_chosen(self):
         with self.card() as (card, given):
+            self.static_program()
             self.run_probe(*self.KIT_LINKS, **given)
             late = f"{self.KIT}/Late"
             result = self.run_probe(f"try:spawn-empty-late|{late}|Versions/A/Kit", late, f"show:{late}", **given)
-            self.assertEqual(str(errno.ELOOP), result[f"try:spawn-empty-late|{late}|Versions/A/Kit"][0])
+            self.assertEqual("0", result[f"try:spawn-empty-late|{late}|Versions/A/Kit"][0])
             self.assertEqual("Versions/A/Kit", result[f"show:{late}"][1])
-            self.assertEqual("code", (card / "game/Kit.framework/Versions/A/Kit").read_text())
+            self.assertEqual("", (card / "game/Kit.framework/Versions/A/Kit").read_text())
 
     def test_a_new_program_writes_to_the_file_that_replaced_a_card_link(self):
         with self.card() as (card, given):
@@ -1322,6 +1329,17 @@ class NativeHookMountTest(unittest.TestCase):
             (card / "plain").write_text("old")
             self.try_all({"try:spawn-swap|/mnt/card/output|/mnt/card/plain": (0, "")}, **given)
             self.assertEqual("", (card / "output").read_text())
+            for name in ("/mnt/card/chosen", "/to-chosen"):
+                (self.root / "to-chosen").unlink(missing_ok=True)
+                (self.root / "to-chosen").symlink_to("/mnt/card/chosen")
+                self.addCleanup((self.root / "to-chosen").unlink, missing_ok=True)
+                (card / "old").write_text("old")
+                (card / "plain").write_text("new")
+                (card / "chosen").unlink(missing_ok=True)
+                case = f"try:spawn-swap-through|{name}|/mnt/card/plain"
+                self.try_all({case: (0, "")}, "link:old|/mnt/card/chosen", **given)
+                self.assertEqual("old", (card / "old").read_text())
+                self.assertFalse((card / "plain").exists())
             marker = (kit / "Kit").read_bytes()
             for op in ("spawn-from", "spawn-from-scheduled"):
                 (kit / "Versions/A/Kit").write_text("code")
@@ -1343,7 +1361,9 @@ class NativeHookMountTest(unittest.TestCase):
                 link.chmod(0o200)
                 if os.access(link, os.R_OK):
                     self.skipTest("this user reads every file")
-                self.try_all({f"try:{op}|{self.KIT}/Kit": (errno.EACCES, "") for op in ("truncate", "spawn-empty")}, **given)
+                self.try_all({f"try:{op}|{self.KIT}/Kit": (errno.EACCES, "") for op in ("truncate", "spawn-empty", "fopen-w", "freopen-w", "fopen-a")}, **given)
+                near = self.run_probe(f"in:{self.KIT}", "try:fopen-w|Kit", "try:freopen-w|Kit", **given)
+                self.assertEqual([[str(errno.EACCES), ""]] * 2, [near[f"try:{op}|Kit"] for op in ("fopen-w", "freopen-w")])
                 link.chmod(0o600)
                 self.assertEqual(marker, link.read_bytes())
                 self.try_all({f"try:truncate|{self.KIT}/Kit": (0, "")}, **given)

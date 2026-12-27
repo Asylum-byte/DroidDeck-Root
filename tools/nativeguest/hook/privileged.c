@@ -981,7 +981,9 @@ long syscall(long number, ...) {
     if (number == __NR_fchown) return (long)fchown((int)arg1, (uid_t)arg2, (gid_t)arg3);
 #endif
 
-    return call_orig_syscall(number, arg1, arg2, arg3, arg4, arg5, arg6);
+    long ret = call_orig_syscall(number, arg1, arg2, arg3, arg4, arg5, arg6);
+    if (ret >= 0 && (number == SYS_wait4 || number == SYS_waitid)) recheck_card_links();
+    return ret;
 }
 
 #endif /* !DDNATV_HOST_TEST */

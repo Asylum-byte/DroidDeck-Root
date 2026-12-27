@@ -617,6 +617,7 @@ FILE *fopen(const char *pathname, const char *mode) {
     char buf[PATH_MAX];
     const char *target = mode_makes_new_file(mode) ? rewrite_real_path(pathname, buf, sizeof(buf))
                                                    : rewrite_real_path_follow(pathname, buf, sizeof(buf));
+    if (!mode_makes_new_file(mode) && refuses_card_link(target, 0)) return NULL;
     return orig_fopen(target, mode);
 }
 
@@ -627,6 +628,12 @@ FILE *freopen(const char *pathname, const char *mode, FILE *stream) {
     char buf[PATH_MAX];
     const char *target = mode_makes_new_file(mode) ? rewrite_path(pathname, buf, sizeof(buf))
                                                    : rewrite_path_follow(pathname, buf, sizeof(buf));
+    if (!mode_makes_new_file(mode) && refuses_card_link(target, 0)) {
+        int refused = errno;
+        fclose(stream);
+        errno = refused;
+        return NULL;
+    }
     return orig_freopen(target, mode, stream);
 }
 
