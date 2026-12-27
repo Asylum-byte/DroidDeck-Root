@@ -4083,6 +4083,7 @@
     <string name="game_launch_shortcut">Steam 快捷方式</string>
     <string name="game_install_version">版本</string>
     <string name="game_install_played">上次游玩</string>
+    <string name="game_install_play_time">游戏时长</string>
     <string name="game_install_access">访问权限</string>
     <string name="game_install_access_owned">已拥有</string>
     <string name="game_stream">串流</string>

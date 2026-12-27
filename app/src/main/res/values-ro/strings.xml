@@ -4143,6 +4143,7 @@
     <string name="game_launch_shortcut">Scurtătură Steam</string>
     <string name="game_install_version">Versiune</string>
     <string name="game_install_played">Jucat ultima dată</string>
+    <string name="game_install_play_time">Timp de joc</string>
     <string name="game_install_access">Acces</string>
     <string name="game_install_access_owned">Deținut</string>
     <string name="game_stream">Redă în flux</string>

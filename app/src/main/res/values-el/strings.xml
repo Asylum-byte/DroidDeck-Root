@@ -4106,6 +4106,7 @@
     <string name="game_launch_shortcut">Συντόμευση Steam</string>
     <string name="game_install_version">Έκδοση</string>
     <string name="game_install_played">Τελευταίο παιχνίδι</string>
+    <string name="game_install_play_time">Χρόνος παιχνιδιού</string>
     <string name="game_install_access">Πρόσβαση</string>
     <string name="game_install_access_owned">Δικό σας</string>
     <string name="game_stream">Ροή</string>

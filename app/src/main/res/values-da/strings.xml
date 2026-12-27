@@ -4106,6 +4106,7 @@
     <string name="game_launch_shortcut">Steam-genvej</string>
     <string name="game_install_version">Version</string>
     <string name="game_install_played">Sidst spillet</string>
+    <string name="game_install_play_time">Spilletid</string>
     <string name="game_install_access">Adgang</string>
     <string name="game_install_access_owned">Ejet</string>
     <string name="game_stream">Stream</string>

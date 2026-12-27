@@ -4254,6 +4254,7 @@
     <string name="game_launch_shortcut">اختصار Steam</string>
     <string name="game_install_version">الإصدار</string>
     <string name="game_install_played">آخر لعب</string>
+    <string name="game_install_play_time">وقت اللعب</string>
     <string name="game_install_access">الوصول</string>
     <string name="game_install_access_owned">مملوكة</string>
     <string name="game_stream">بث</string>

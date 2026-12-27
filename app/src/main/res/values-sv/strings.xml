@@ -4106,6 +4106,7 @@
     <string name="game_launch_shortcut">Steam-genväg</string>
     <string name="game_install_version">Version</string>
     <string name="game_install_played">Senast spelat</string>
+    <string name="game_install_play_time">Speltid</string>
     <string name="game_install_access">Åtkomst</string>
     <string name="game_install_access_owned">Ägt</string>
     <string name="game_stream">Strömma</string>

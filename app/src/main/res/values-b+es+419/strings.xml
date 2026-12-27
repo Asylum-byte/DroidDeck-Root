@@ -4142,6 +4142,7 @@
     <string name="game_launch_shortcut">Acceso directo de Steam</string>
     <string name="game_install_version">Versión</string>
     <string name="game_install_played">Jugado por última vez</string>
+    <string name="game_install_play_time">Tiempo jugado</string>
     <string name="game_install_access">Acceso</string>
     <string name="game_install_access_owned">Comprado</string>
     <string name="game_stream">Transmitir</string>

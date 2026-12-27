@@ -4106,6 +4106,7 @@
     <string name="game_launch_shortcut">Steam-pikakuvake</string>
     <string name="game_install_version">Versio</string>
     <string name="game_install_played">Viimeksi pelattu</string>
+    <string name="game_install_play_time">Peliaika</string>
     <string name="game_install_access">Käyttöoikeus</string>
     <string name="game_install_access_owned">Omistettu</string>
     <string name="game_stream">Striimaa</string>

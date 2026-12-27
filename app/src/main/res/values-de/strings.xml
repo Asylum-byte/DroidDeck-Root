@@ -4106,6 +4106,7 @@
     <string name="game_launch_shortcut">Steam-Verknüpfung</string>
     <string name="game_install_version">Version</string>
     <string name="game_install_played">Zuletzt gespielt</string>
+    <string name="game_install_play_time">Spielzeit</string>
     <string name="game_install_access">Zugang</string>
     <string name="game_install_access_owned">Gekauft</string>
     <string name="game_stream">Streamen</string>

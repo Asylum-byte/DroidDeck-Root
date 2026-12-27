@@ -118,6 +118,7 @@ import com.droiddeck.launcher.frontend.SoundtrackCollections
 import com.droiddeck.launcher.frontend.SoundtrackIndex
 import com.droiddeck.launcher.frontend.SoundtrackTracks
 import com.droiddeck.launcher.playback.SoundtrackController
+import com.droiddeck.launcher.session.PlayTime
 import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.stores.CatalogItem
 import com.droiddeck.launcher.stores.LibraryScores
@@ -1411,7 +1412,9 @@ private fun LibraryRow(e: LibraryEntry, first: Boolean, navigation: Modifier, ch
         e.game != null -> playedSpan(e.game.lastPlayed)?.replaceFirstChar { it.uppercase() } ?: stringResource(R.string.games_never_played)
         else -> stringResource(R.string.stores_installed_chip)
     }
-    val meta = listOfNotNull(status, size?.let { formatBytes(it) }?.takeIf { it.isNotEmpty() })
+    val rowContext = LocalContext.current
+    val playTime = remember(e.game) { e.game?.let { PlayTime.of(rowContext, it) }?.let { PlayTime.label(it) } }
+    val meta = listOfNotNull(status, playTime, size?.let { formatBytes(it) }?.takeIf { it.isNotEmpty() })
     Row(
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).onGloballyPositioned { placed[0] = it }.then(navigation).paneItem("card:${e.key}")
