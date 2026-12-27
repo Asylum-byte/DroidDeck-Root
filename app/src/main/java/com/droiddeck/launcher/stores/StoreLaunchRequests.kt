@@ -16,11 +16,12 @@ object StoreLaunchRequests {
     private data class RockstarHold(val pid: Int, val startedAt: Long, val id: String)
 
     private val rockstarHolds = java.util.concurrent.ConcurrentHashMap.newKeySet<RockstarHold>()
+    private val rockstarPreparations = java.util.concurrent.ConcurrentHashMap.newKeySet<Any>()
 
     @Volatile private var restoredSession = false
     internal var rockstarLauncher: (Context, String) -> JSONObject = com.droiddeck.launcher.stores.rockstar.RockstarLaunch::prepare
 
-    internal fun rockstarRunning(): Boolean = restoredSession || rockstarHolds.any {
+    internal fun rockstarRunning(): Boolean = restoredSession || rockstarPreparations.isNotEmpty() || rockstarHolds.any {
         if (it.pid == 0) lastLaunched?.first == Store.ROCKSTAR
         else com.droiddeck.launcher.session.GuestProcesses.startedAt(it.pid) == it.startedAt
     }
@@ -34,18 +35,20 @@ object StoreLaunchRequests {
 
     private fun rockstarPrepare(request: JSONObject, prepare: () -> JSONObject): JSONObject {
         if (lastLaunched?.first != Store.ROCKSTAR) rockstarHolds.removeAll { it.pid == 0 }
-        lastLaunched = Store.ROCKSTAR to request.optString("id")
+        val launch = Store.ROCKSTAR to request.optString("id")
+        lastLaunched = launch
         val hold = rockstarHold(request)
-        val added = rockstarHolds.add(hold)
-        var ready = false
+        val preparation = Any()
+        rockstarPreparations.add(preparation)
         try {
-            return prepare().also { ready = it.optBoolean("ok") }
-        } finally {
-            if (ready && hold.pid == 0) {
-                rockstarHolds.removeAll { it.pid == 0 && it != hold }
+            val reply = prepare()
+            if (reply.optBoolean("ok")) {
+                if (hold.pid == 0 && lastLaunched === launch) rockstarHolds.removeAll { it.pid == 0 && it != hold }
                 rockstarHolds.add(hold)
             }
-            if (added && !ready) rockstarHolds.remove(hold)
+            return reply
+        } finally {
+            rockstarPreparations.remove(preparation)
         }
     }
 

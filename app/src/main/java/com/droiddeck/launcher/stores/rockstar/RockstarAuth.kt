@@ -162,7 +162,10 @@ object RockstarAuth {
 
     fun renewed(context: Context, signedInAt: Long, refused: String?): Ticket? = synchronized(lock) {
         val current = StoreAccounts.read(context.applicationContext, Store.ROCKSTAR)?.takeIf { it.optLong("signed_in_at") == signedInAt } ?: return null
-        if (refused == null || current.optString("ticket") != refused) return ticket(context)
+        if (refused == null) return ticket(context)
+        if (current.optString("ticket") != refused) {
+            return stored(current)?.takeIf { it.expiresAt > System.currentTimeMillis() } ?: ticket(context)
+        }
         if (playing()) null else ticket(context, fresh = true)
     }
 

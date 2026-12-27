@@ -593,6 +593,12 @@ class RockstarTest {
         assertEquals("t", RockstarAuth.renewed(app, 20L, "older")?.ticket)
     }
 
+    @Test fun aTicketRenewedElsewhereIsUsedUntilItExpires() = signedIn { app ->
+        val account = StoreAccounts.read(app, Store.ROCKSTAR)!!
+        StoreAccounts.write(app, Store.ROCKSTAR, account.put("ticket_expires_at", System.currentTimeMillis() + 600_000L))
+        assertEquals("t", RockstarAuth.renewed(app, 20L, "older")?.ticket)
+    }
+
     private fun wrapper(): Pair<Process, Int> {
         org.junit.Assume.assumeTrue(java.io.File("/proc/self/stat").isFile)
         val process = ProcessBuilder("sh", "-c", "echo \$\$; exec sleep 60").start()
@@ -745,6 +751,53 @@ class RockstarTest {
             assertFalse(StoreLaunchRequests.rockstarRunning())
         } finally {
             rockstar(app, "exited", "gta5", 0, 0L)
+            StoreLaunchRequests.lastLaunched = launched
+        }
+    }
+
+    private fun overlapping(app: android.content.Context, first: String, firstAccepted: Boolean, second: String, secondAccepted: Boolean) {
+        val launcher = StoreLaunchRequests.rockstarLauncher
+        fun launch(id: String) = StoreLaunchRequests.handle(app, JSONObject().put("op", "rockstar-launch").put("id", id))
+        try {
+            StoreLaunchRequests.rockstarLauncher = { _, _ ->
+                StoreLaunchRequests.rockstarLauncher = { _, _ -> JSONObject().put("ok", secondAccepted) }
+                launch(second)
+                assertTrue(StoreLaunchRequests.rockstarRunning())
+                JSONObject().put("ok", firstAccepted)
+            }
+            launch(first)
+        } finally {
+            StoreLaunchRequests.rockstarLauncher = launcher
+        }
+    }
+
+    @Test fun aRefusedLaunchKeepsTheHoldOfAnotherLaunchOfTheSameGame() = signedIn { app ->
+        val launched = StoreLaunchRequests.lastLaunched
+        try {
+            overlapping(app, "gta5", false, "gta5", true)
+            assertTrue(StoreLaunchRequests.rockstarRunning())
+            rockstar(app, "exited", "gta5", 0, 0L)
+            assertFalse(StoreLaunchRequests.rockstarRunning())
+            overlapping(app, "gta5", false, "gta5", false)
+            assertFalse(StoreLaunchRequests.rockstarRunning())
+        } finally {
+            rockstar(app, "exited", "gta5", 0, 0L)
+            StoreLaunchRequests.lastLaunched = launched
+        }
+    }
+
+    @Test fun launchesThatFinishOutOfOrderKeepAHold() = signedIn { app ->
+        val launched = StoreLaunchRequests.lastLaunched
+        try {
+            overlapping(app, "gta5", true, "other", true)
+            assertTrue(StoreLaunchRequests.rockstarRunning())
+            rockstar(app, "exited", "gta5", 0, 0L)
+            assertTrue(StoreLaunchRequests.rockstarRunning())
+            rockstar(app, "exited", "other", 0, 0L)
+            assertFalse(StoreLaunchRequests.rockstarRunning())
+        } finally {
+            rockstar(app, "exited", "gta5", 0, 0L)
+            rockstar(app, "exited", "other", 0, 0L)
             StoreLaunchRequests.lastLaunched = launched
         }
     }
