@@ -369,6 +369,71 @@ private fun BottomCompanionPackages(game: String?, allTab: Boolean = false) = Pr
 
 @DroidDeckPreviews @Composable private fun BottomCompanionPackagesPreview() = BottomCompanionPackages("Stardew Valley")
 
+@Composable
+private fun UpdatesDownloadPreview(paused: Boolean) = PreviewHost {
+    val now = System.currentTimeMillis()
+    val installed = com.droiddeck.launcher.update.AppUpdates.Installed(
+        commit = "1234567890abcdef1234567890abcdef12345678",
+        pr = 0,
+        version = "0.9.0",
+        versionCode = 900,
+        updatable = true,
+        committedAt = now - 5L * 86_400_000L,
+    )
+    val release = com.droiddeck.launcher.update.AppUpdates.Release(
+        tag = "v0.9.1",
+        title = "DroidDeck 0.9.1",
+        summary = "Adds pause, resume and cancel controls for in-app update downloads along with faster resume recovery.",
+        commit = "abcdef1234567890abcdef1234567890abcdef12",
+        pr = 0,
+        version = "0.9.1",
+        versionCode = 901,
+        publishedAt = now - 2L * 3_600_000L,
+        url = "https://github.com/Droid-Deck/DroidDeck/releases/tag/v0.9.1",
+        apk = com.droiddeck.launcher.update.AppUpdates.Apk(
+            name = "droiddeck-0.9.1.apk",
+            url = "https://example.invalid/droiddeck-0.9.1.apk",
+            size = 94L * 1_048_576L,
+            sha256 = "0".repeat(64),
+            packageName = "com.droiddeck.launcher",
+            versionCode = 901,
+            signerSha256 = "0".repeat(64),
+        ),
+        author = "droiddeck",
+        committedAt = now - 3L * 3_600_000L,
+    )
+    val catalog = com.droiddeck.launcher.update.AppUpdates.Catalog(
+        stable = release,
+        preview = release,
+        tests = emptyList(),
+        checkedAt = now - 5 * 60_000L,
+    )
+    val stage = androidx.compose.ui.res.stringResource(if (paused) R.string.upd_stage_paused else R.string.upd_stage_downloading)
+    val updates = UpdatesState(
+        catalog = catalog,
+        follow = com.droiddeck.launcher.update.AppUpdates.Follow(com.droiddeck.launcher.update.AppUpdates.Channel.STABLE),
+        stage = stage,
+        percent = 42,
+        downloading = !paused,
+        paused = paused,
+        downloadRelease = release,
+    )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val narrow = maxWidth < NarrowPaneWidth
+        CompositionLocalProvider(LocalNarrowPane provides narrow) {
+            UpdatesPage(
+                sampleState(updates = updates),
+                sampleActions,
+                Modifier.fillMaxSize().padding(horizontal = if (narrow) 14.dp else 28.dp, vertical = if (narrow) 12.dp else 18.dp),
+                me = installed,
+            )
+        }
+    }
+}
+
+@DroidDeckPreviews @Composable private fun UpdatesDownloadingPreview() = UpdatesDownloadPreview(paused = false)
+@DroidDeckPreviews @Composable private fun UpdatesPausedPreview() = UpdatesDownloadPreview(paused = true)
+
 /** The Library and Stores tabs read store accounts, which load on a background thread. */
 private val storesLoaded = { com.droiddeck.launcher.stores.StoresState.accountsLoaded }
 
@@ -424,6 +489,8 @@ internal val previewCases: List<PreviewCase> = com.droiddeck.launcher.files.expl
     PreviewCase("session-ended-inet-blocked") { SessionEndedInetBlocked() },
     PreviewCase("bottom-companion-game") { BottomCompanionPackages("Stardew Valley") },
     PreviewCase("bottom-companion-all") { BottomCompanionPackages(null, allTab = true) },
+    PreviewCase("updates-downloading") { UpdatesDownloadPreview(paused = false) },
+    PreviewCase("updates-paused") { UpdatesDownloadPreview(paused = true) },
 ) + powerPreviewCases + gogPreviewCases
 
 /** A stand-in for a game's picture: sky, hills and a sun. */

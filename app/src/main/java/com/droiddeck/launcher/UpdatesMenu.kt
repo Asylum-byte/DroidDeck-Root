@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.droiddeck.launcher.core.Downloader
 import com.droiddeck.launcher.session.SessionSnapshots
 import com.droiddeck.launcher.session.SessionState
 import com.droiddeck.launcher.ui.UpdatesActions
@@ -21,13 +22,36 @@ import com.droiddeck.launcher.update.SelfInstaller
 import com.droiddeck.launcher.update.UpdateLink
 import com.droiddeck.launcher.update.UpdateWatch
 import java.io.File
+import java.io.IOException
+import java.util.concurrent.CancellationException
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 internal class UpdatesMenu(
     private val activity: Activity,
     private val ui: Handler,
     private val lookUpLink: (Runnable) -> Unit = { Thread(it, "app-update-link").start() },
     private val refresh: (Context) -> AppUpdates.Catalog = AppUpdates::refresh,
+    private val runCheck: (Runnable) -> Unit = { Thread(it, "app-updates").start() },
+    private val runDownload: (Runnable) -> Unit = downloadExecutor::execute,
+    private val downloadApk: (Context, AppUpdates.Apk, Downloader.Cancellation, (Int) -> Unit) -> File = SelfInstaller::download,
+    private val clearApk: (Context, AppUpdates.Apk) -> Unit = SelfInstaller::clearDownload,
+    private val installApk: (Context, File, (Int) -> Unit) -> Unit = { context, file, onSession ->
+        SelfInstaller.install(context, file, onSession = onSession)
+    },
+    private val canInstall: (Context) -> Boolean = SelfInstaller::canInstall,
 ) {
+    private data class DownloadTarget(val release: AppUpdates.Release, val apk: AppUpdates.Apk)
+
+    private class ActiveDownload(
+        val initialApk: AppUpdates.Apk,
+        @Volatile var target: DownloadTarget,
+        val cancellation: Downloader.Cancellation = Downloader.Cancellation(),
+    )
+
+    private data class PausedDownload(val target: DownloadTarget, val percent: Int)
+
     var catalog by mutableStateOf<AppUpdates.Catalog?>(null)
     var follow by mutableStateOf(AppUpdates.Follow(AppUpdates.Channel.STABLE))
     var checking by mutableStateOf(false)
@@ -38,6 +62,9 @@ internal class UpdatesMenu(
         set(value) { stageState.value = value; if (value == null) ui.post(::openWaitingLink) }
     var percent by mutableIntStateOf(-1)
     var askPermission by mutableStateOf(false)
+    private var activeDownload by mutableStateOf<ActiveDownload?>(null)
+    private var pausedDownload by mutableStateOf<PausedDownload?>(null)
+    private var downloadRelease by mutableStateOf<AppUpdates.Release?>(null)
     private var pending: AppUpdates.Release? = null
     private data class SaveStateWarning(val file: File, val commit: String, val slots: Set<String>)
     private val saveStateWarningState = mutableStateOf<SaveStateWarning?>(null)
@@ -50,15 +77,24 @@ internal class UpdatesMenu(
     private var pendingConfirm: Intent? = null
     private var linked: UpdateLink? = null
     private var request = 0
+    private var downloadToken = 0
     @Volatile private var session = -1
 
-    fun state() = UpdatesState(catalog, follow, checking, error, stage, percent, askPermission,
-        saveStatesAtRisk = saveStateWarning?.slots?.size ?: 0)
+    fun state() = UpdatesState(
+        catalog, follow, checking, error, stage, percent, askPermission,
+        saveStatesAtRisk = saveStateWarning?.slots?.size ?: 0,
+        downloading = activeDownload != null,
+        paused = pausedDownload != null,
+        downloadRelease = downloadRelease,
+    )
 
     fun actions() = UpdatesActions(
         onCheck = { check(force = true) },
         onFollow = ::pick,
         onInstall = ::install,
+        onPauseDownload = ::pauseDownload,
+        onResumeDownload = ::resumeDownload,
+        onCancelDownload = ::cancelDownload,
         onAllowInstalls = {
             askPermission = false
             runCatching { activity.startActivity(SelfInstaller.permissionIntent(activity)) }
@@ -85,7 +121,10 @@ internal class UpdatesMenu(
             return
         }
         pending?.let { r ->
-            if (SelfInstaller.canInstall(activity)) { pending = null; install(r) }
+            if (canInstall(activity)) {
+                pending = null
+                if (pausedDownload != null) resumeDownload() else install(r)
+            }
         }
         if (!SessionState.running) check(force = false)
     }
@@ -102,24 +141,25 @@ internal class UpdatesMenu(
     }
 
     fun check(force: Boolean) {
-        if (checking || stage != null) return
+        if (checking || stage != null || saveStateWarning != null) return
         val now = System.currentTimeMillis()
         if (!force && now - lastCheck < 60_000) return
         lastCheck = now
         val id = ++request
         checking = true
-        Thread({
-            val result = runCatching { AppUpdates.refresh(activity) }
+        runCheck {
+            val result = runCatching { refresh(activity) }
             ui.post {
                 if (id != request) return@post
                 checking = false
+                if (stage != null || saveStateWarning != null) return@post
                 result.onSuccess {
                     catalog = it
                     follow = AppUpdates.follow(activity, it)
                     error = null
                 }.onFailure { if (force) error = activity.getString(R.string.upd_couldnt_check, it.message ?: it.javaClass.simpleName) }
             }
-        }, "app-updates").start()
+        }
     }
 
     /** Follows the linked build and installs it, after reading the newest catalog so a test link gets the PR's latest push. */
@@ -172,6 +212,8 @@ internal class UpdatesMenu(
         request++
         checking = false
         linked = null
+        if (activeDownload != null && f != follow) return
+        if (f != follow && pausedDownload != null) clearPausedDownload()
         choose(f)
     }
 
@@ -187,30 +229,138 @@ internal class UpdatesMenu(
         val apk = r.apk ?: run { error = activity.getString(R.string.upd_no_download); return }
         AppUpdates.installBlock(r)?.let { error = it.message(activity); return }
         if (sessionBlocksInstall()) return
-        if (!SelfInstaller.canInstall(activity)) { pending = r; askPermission = true; return }
+        if (!canInstall(activity)) { pending = r; askPermission = true; return }
+        startDownload(r, apk, initialPercent = 0)
+    }
+
+    private fun pauseDownload() {
+        val active = activeDownload ?: return
+        downloadToken++
+        active.cancellation.cancel()
+        val snapshot = active.target
+        activeDownload = null
+        pausedDownload = PausedDownload(snapshot, percent)
+        downloadRelease = snapshot.release
+        error = null
+        stage = activity.getString(R.string.upd_stage_paused)
+    }
+
+    private fun resumeDownload() {
+        val paused = pausedDownload ?: return
+        if (activeDownload != null || saveStateWarning != null) return
+        AppUpdates.installBlock(paused.target.release)?.let {
+            clearPausedDownload()
+            error = it.message(activity)
+            return
+        }
+        if (SessionState.running || SessionState.savingSnapshot) {
+            error = activity.getString(R.string.upd_stop_first)
+            return
+        }
+        if (!canInstall(activity)) {
+            pending = paused.target.release
+            askPermission = true
+            return
+        }
+        startDownload(paused.target.release, paused.target.apk, initialPercent = paused.percent.coerceAtLeast(0))
+    }
+
+    private fun cancelDownload() {
+        val active = activeDownload
+        val paused = pausedDownload
+        if (active == null && paused == null) return
+        downloadToken++
+        activeDownload = null
+        pausedDownload = null
+        downloadRelease = null
+        pending = null
+        askPermission = false
+        error = null
+        percent = -1
+        if (active != null) {
+            active.cancellation.cancel()
+            // Queue cleanup behind the active task so it runs after unwind or late completion without racing Downloader.
+            runDownload {
+                val currentApk = active.target.apk
+                runCatching { clearApk(activity, active.initialApk) }
+                if (currentApk.name != active.initialApk.name) runCatching { clearApk(activity, currentApk) }
+            }
+        } else if (paused != null) {
+            runDownload { runCatching { clearApk(activity, paused.target.apk) } }
+        }
+        stage = null
+    }
+
+    private fun clearPausedDownload() {
+        val paused = pausedDownload ?: return
+        downloadToken++
+        pausedDownload = null
+        downloadRelease = null
+        pending = null
+        askPermission = false
+        percent = -1
+        stage = null
+        runDownload { runCatching { clearApk(activity, paused.target.apk) } }
+    }
+
+    private fun startDownload(r: AppUpdates.Release, apk: AppUpdates.Apk, initialPercent: Int) {
+        request++
+        checking = false
+        val id = ++downloadToken
+        val active = ActiveDownload(apk, DownloadTarget(r, apk))
+        activeDownload = active
+        pausedDownload = null
+        downloadRelease = r
         error = null
         pendingConfirm = null
         session = -1
+        percent = initialPercent
         stage = activity.getString(R.string.upd_stage_downloading)
-        percent = 0
-        Thread({
-            val result = runCatching {
+        runDownload {
+            val initialApk = active.initialApk
+            try {
                 val (file, commit) = try {
-                    SelfInstaller.download(activity, apk) { pct -> ui.post { percent = pct } } to r.commit
-                } catch (e: java.io.IOException) {
+                    downloadApk(activity, initialApk, active.cancellation) { pct ->
+                        ui.post { if (id == downloadToken) percent = pct }
+                    } to r.commit
+                } catch (e: IOException) {
+                    if (active.cancellation.asBoolean) throw CancellationException()
                     // Each push replaces a test build's APK, so a list read before the push names a file that is gone.
                     if (r.pr <= 0) throw e
-                    val fresh = runCatching { AppUpdates.refresh(activity) }.getOrNull() ?: throw e
-                    ui.post { catalog = fresh }
-                    val newer = fresh.tests.firstOrNull { it.tag == r.tag && it.apk?.url != apk.url } ?: throw e
+                    val fresh = runCatching { refresh(activity) }.getOrNull() ?: throw e
+                    val newer = fresh.tests.firstOrNull { it.tag == r.tag && it.apk?.url != initialApk.url } ?: throw e
                     val newerApk = newer.apk ?: throw e
-                    ui.post { percent = 0 }
-                    SelfInstaller.download(activity, newerApk) { pct -> ui.post { percent = pct } } to newer.commit
+                    if (active.cancellation.asBoolean) throw CancellationException()
+                    active.target = DownloadTarget(newer, newerApk)
+                    ui.post {
+                        if (id == downloadToken) {
+                            catalog = fresh
+                            downloadRelease = newer
+                            percent = 0
+                        }
+                    }
+                    downloadApk(activity, newerApk, active.cancellation) { pct ->
+                        ui.post { if (id == downloadToken) percent = pct }
+                    } to newer.commit
                 }
-                ui.post { installDownloaded(file, commit) }
+                ui.post {
+                    if (id != downloadToken) return@post
+                    activeDownload = null
+                    downloadRelease = null
+                    installDownloaded(file, commit)
+                }
+            } catch (_: CancellationException) {
+            } catch (e: Throwable) {
+                ui.post {
+                    if (id != downloadToken) return@post
+                    activeDownload = null
+                    downloadRelease = null
+                    percent = -1
+                    stage = null
+                    error = e.message ?: activity.getString(R.string.upd_failed)
+                }
             }
-            result.onFailure { e -> ui.post { stage = null; error = e.message ?: activity.getString(R.string.upd_failed) } }
-        }, "app-update-download").start()
+        }
     }
 
     private fun sessionBlocksInstall(): Boolean {
@@ -234,7 +384,7 @@ internal class UpdatesMenu(
         stage = activity.getString(R.string.upd_stage_installing)
         percent = -1
         Thread({
-            runCatching { SelfInstaller.install(activity, file) { id -> session = id } }
+            runCatching { installApk(activity, file) { id -> session = id } }
                 .onFailure { e -> ui.post { stage = null; error = e.message ?: activity.getString(R.string.upd_failed) } }
         }, "app-update-install").start()
     }
@@ -278,8 +428,24 @@ internal class UpdatesMenu(
 
     fun unregister() {
         request++
+        downloadToken++
+        activeDownload?.cancellation?.cancel()
+        activeDownload = null
+        pausedDownload = null
+        downloadRelease = null
+        pending = null
+        askPermission = false
         resumed = false
         pendingConfirm = null
         runCatching { activity.unregisterReceiver(receiver) }
+    }
+
+    companion object {
+        // Shared single-threaded worker serializes download unwind, partial cleanup, and rapid pause/resume across activity instances.
+        internal val downloadExecutor: ThreadPoolExecutor = ThreadPoolExecutor(
+            1, 1, 30L, TimeUnit.SECONDS, LinkedBlockingQueue(),
+        ) { runnable -> Thread(runnable, "app-update-download").apply { isDaemon = true } }.apply {
+            allowCoreThreadTimeOut(true)
+        }
     }
 }

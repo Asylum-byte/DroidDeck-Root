@@ -16,6 +16,8 @@ import com.droiddeck.launcher.core.Hashes
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.CancellationException
+import java.util.function.BooleanSupplier
 
 object SelfInstaller {
     const val ACTION_STATUS = "com.droiddeck.launcher.update.INSTALL_STATUS"
@@ -27,24 +29,54 @@ object SelfInstaller {
         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
 
     fun download(context: Context, apk: AppUpdates.Apk, progress: (Int) -> Unit): File =
-        download(context, apk, progress, ::validateDownloaded)
+        download(context, apk, null, progress)
+
+    fun download(
+        context: Context,
+        apk: AppUpdates.Apk,
+        cancelled: BooleanSupplier?,
+        progress: (Int) -> Unit,
+    ): File = download(context, apk, cancelled, progress, ::validateDownloaded)
+
+    fun clearDownload(context: Context, apk: AppUpdates.Apk) {
+        val dir = File(context.cacheDir, "updates")
+        FileUtils.delete(File(dir, apk.name))
+        FileUtils.delete(File(dir, "${apk.name}.resume.properties"))
+        FileUtils.delete(File(dir, "${apk.name}.resume.properties.tmp"))
+    }
 
     internal fun download(
         context: Context,
         apk: AppUpdates.Apk,
         progress: (Int) -> Unit,
         validate: (Context, File, AppUpdates.Apk) -> Unit,
+    ): File = download(context, apk, null, progress, validate)
+
+    internal fun download(
+        context: Context,
+        apk: AppUpdates.Apk,
+        cancelled: BooleanSupplier?,
+        progress: (Int) -> Unit,
+        validate: (Context, File, AppUpdates.Apk) -> Unit,
     ): File {
+        if (cancelled?.asBoolean == true) throw CancellationException()
         val dir = File(context.cacheDir, "updates")
         val resumeName = "${apk.name}.resume.properties"
-        dir.listFiles()?.forEach { if (it.name != apk.name && it.name != resumeName) FileUtils.delete(it) }
+        val resumeTmpName = "$resumeName.tmp"
+        dir.listFiles()?.forEach {
+            if (it.name != apk.name && it.name != resumeName && it.name != resumeTmpName) FileUtils.delete(it)
+        }
         dir.mkdirs()
         val target = File(dir, apk.name)
         if (cachedDownloadValid(context, target, apk, validate)) {
+            if (cancelled?.asBoolean == true) throw CancellationException()
             progress(100)
             return target
         }
-        val ok = Downloader.downloadFile(apk.url, target, true, apk.sha256) { f -> progress(if (f < 0) -1 else (f * 100).toInt()) }
+        val ok = Downloader.downloadFile(apk.url, target, true, apk.sha256, cancelled) { f ->
+            progress(if (f < 0) -1 else (f * 100).toInt())
+        }
+        if (cancelled?.asBoolean == true) throw CancellationException()
         if (!ok) throw IOException(context.getString(R.string.selfinst_download_failed))
         try {
             if (apk.size > 0 && target.length() != apk.size) {
@@ -58,6 +90,7 @@ object SelfInstaller {
             FileUtils.delete(target)
             throw e
         }
+        if (cancelled?.asBoolean == true) throw CancellationException()
         return target
     }
 

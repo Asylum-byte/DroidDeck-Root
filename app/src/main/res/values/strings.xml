@@ -1361,6 +1361,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">Update%1$s</string>
     <string name="upd_install_button">Install%1$s</string>
     <string name="upd_install_anyway">Install Stable %1$s anyway</string>
@@ -2171,6 +2172,7 @@
     <string name="upd_no_download">This build has no download for this copy of DroidDeck</string>
     <string name="upd_stop_first">Stop the running session first, then update</string>
     <string name="upd_stage_downloading">Downloading</string>
+    <string name="upd_stage_paused">Download paused</string>
     <string name="upd_stage_installing">Installing</string>
     <string name="upd_stage_confirm">Waiting for you to confirm</string>
     <string name="epic_copy_code">Long-press the letters and numbers after authorizationCode, copy them, then come back here</string>

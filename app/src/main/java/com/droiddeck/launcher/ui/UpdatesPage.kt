@@ -57,6 +57,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +67,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -92,6 +96,9 @@ class UpdatesState(
     val percent: Int = -1,
     val askPermission: Boolean = false,
     val saveStatesAtRisk: Int = 0,
+    val downloading: Boolean = false,
+    val paused: Boolean = false,
+    val downloadRelease: Release? = null,
 ) {
     val hasUpdate: Boolean get() = AppUpdates.hasUpdate(catalog, follow)
 }
@@ -100,6 +107,9 @@ class UpdatesActions(
     val onCheck: () -> Unit = {},
     val onFollow: (Follow) -> Unit = {},
     val onInstall: (Release) -> Unit = {},
+    val onPauseDownload: () -> Unit = {},
+    val onResumeDownload: () -> Unit = {},
+    val onCancelDownload: () -> Unit = {},
     val onAllowInstalls: () -> Unit = {},
     val onDismissPermission: () -> Unit = {},
     val onConfirmSaveStateLoss: () -> Unit = {},
@@ -109,11 +119,15 @@ class UpdatesActions(
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-internal fun UpdatesPage(s: FrontEndState, a: FrontEndActions, modifier: Modifier) {
+internal fun UpdatesPage(
+    s: FrontEndState,
+    a: FrontEndActions,
+    modifier: Modifier,
+    me: AppUpdates.Installed = remember { AppUpdates.installed() },
+) {
     val host = rememberMenuHost()
     val u = s.updates
     val ua = a.updates
-    val me = remember { AppUpdates.installed() }
     val colors = MaterialTheme.colorScheme
     Column(modifier = modifier) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -134,7 +148,7 @@ internal fun UpdatesPage(s: FrontEndState, a: FrontEndActions, modifier: Modifie
             }
             val channel: @Composable () -> Unit = {
                 SectionLabel(stringResource(R.string.upd_channel))
-                ChannelPicker(u, ua) { StatusPanel(s, u, ua, me, embedded = it) }
+                ChannelPicker(u, ua, me) { StatusPanel(s, u, ua, me, embedded = it) }
             }
             val testers: @Composable () -> Unit = {
                 SectionLabel(stringResource(R.string.upd_testers), top = 22.dp)
@@ -321,15 +335,27 @@ private fun StatusPanel(s: FrontEndState, u: UpdatesState, ua: UpdatesActions, m
     val colors = MaterialTheme.colorScheme
     val pal = LocalPalette.current
     val catalog = u.catalog
-    val release = catalog?.let { AppUpdates.release(it, u.follow) }
+    val channelRelease = catalog?.let { AppUpdates.release(it, u.follow) }
+    val activeRelease = u.downloadRelease
+    val release = activeRelease ?: channelRelease
     val offer = if (me.updatable) catalog?.let { AppUpdates.offer(it, u.follow, me) } else null
     val name = channelName(u.follow)
-    val offered = release != null && (offer == Offer.UPDATE || offer == Offer.SWITCH)
+    val customRelease = activeRelease != null && (
+        channelRelease == null || activeRelease.commit != channelRelease.commit || activeRelease.apk?.url != channelRelease.apk?.url
+    )
+    val offered = activeRelease != null || (release != null && (offer == Offer.UPDATE || offer == Offer.SWITCH))
     val installBlock = release?.let { AppUpdates.installBlock(it, me) }
     class Look(val tint: Color, val status: String, val headline: String, val detail: String?)
     val look = when {
         !me.updatable -> Look(colors.onSurfaceVariant, stringResource(R.string.upd_signed_status), stringResource(R.string.upd_signed_headline),
             stringResource(R.string.upd_signed_detail))
+        activeRelease != null && (customRelease || (offer != Offer.UPDATE && offer != Offer.SWITCH)) -> Look(
+            if (u.paused) colors.onSurfaceVariant else pal.signal,
+            if (u.paused) stringResource(R.string.upd_stage_paused) else stringResource(R.string.upd_stage_downloading),
+            if (u.follow.channel == Channel.NIGHTLY) changeTitle(activeRelease.title.ifBlank { activeRelease.shortCommit })
+            else newBuild(u.follow, activeRelease),
+            null,
+        )
         catalog == null -> Look(colors.onSurfaceVariant, if (u.checking) stringResource(R.string.common_checking) else stringResource(R.string.upd_not_checked), stringResource(R.string.upd_title), null)
         offered && installBlock != null -> Look(colors.onSurfaceVariant, stringResource(R.string.upd_blocked_status), newBuild(u.follow, release!!), null)
         offer == Offer.UPDATE -> Look(AttentionAmber, stringResource(R.string.upd_available), newBuild(u.follow, release!!), null)
@@ -377,9 +403,76 @@ private fun StatusPanel(s: FrontEndState, u: UpdatesState, ua: UpdatesActions, m
         Box(Modifier.padding(top = 14.dp)) {
             when {
                 u.stage != null -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(if (u.percent >= 0) stringResource(R.string.upd_stage_percent, u.stage, u.percent) else stringResource(R.string.upd_stage, u.stage), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground)
-                    if (u.percent >= 0) LinearProgressIndicator(progress = { u.percent / 100f }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape))
-                    else LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape))
+                    val label = when {
+                        u.paused && u.percent >= 0 -> stringResource(R.string.upd_stage_paused_percent, u.stage, u.percent)
+                        u.paused -> u.stage
+                        u.percent >= 0 -> stringResource(R.string.upd_stage_percent, u.stage, u.percent)
+                        else -> stringResource(R.string.upd_stage, u.stage)
+                    }
+                    Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground)
+                    when {
+                        u.paused -> LinearProgressIndicator(
+                            progress = { if (u.percent >= 0) u.percent / 100f else 0f },
+                            color = colors.onSurfaceVariant.copy(alpha = 0.65f),
+                            trackColor = colors.surfaceVariant,
+                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                        )
+                        u.percent >= 0 -> LinearProgressIndicator(
+                            progress = { u.percent / 100f },
+                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                        )
+                        else -> LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape))
+                    }
+                    if (u.downloading || u.paused) {
+                        val toggleFocus = remember { FocusRequester() }
+                        var toggleFocused by remember { mutableStateOf(false) }
+                        var restoreToggleFocus by remember { mutableStateOf(false) }
+                        LaunchedEffect(u.paused) {
+                            if (!restoreToggleFocus) return@LaunchedEffect
+                            restoreToggleFocus = false
+                            if (!u.paused || !s.sessionRunning) runCatching { toggleFocus.requestFocus() }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            val toggleModifier = Modifier.weight(1f)
+                                .focusRequester(toggleFocus)
+                                .onFocusChanged { toggleFocused = it.isFocused }
+                            if (u.paused) {
+                                val resume = {
+                                    if (toggleFocused) restoreToggleFocus = true
+                                    ua.onResumeDownload()
+                                }
+                                PrimaryButton(
+                                    stringResource(R.string.stores_dl_resume),
+                                    enabled = !s.sessionRunning,
+                                    main = true,
+                                    compact = true,
+                                    fill = true,
+                                    modifier = toggleModifier.controllerConfirm(enabled = !s.sessionRunning, onClick = resume),
+                                    onClick = resume,
+                                )
+                            } else {
+                                val pause = {
+                                    if (toggleFocused) restoreToggleFocus = true
+                                    ua.onPauseDownload()
+                                }
+                                SecondaryButton(
+                                    stringResource(R.string.stores_dl_pause),
+                                    compact = true,
+                                    main = true,
+                                    modifier = toggleModifier,
+                                    onClick = pause,
+                                )
+                            }
+                            SecondaryButton(
+                                stringResource(R.string.common_cancel),
+                                compact = true,
+                                modifier = Modifier.weight(1f),
+                            ) { ua.onCancelDownload() }
+                        }
+                    }
                 }
                 offered && installBlock != null -> Unit
                 offer == Offer.UPDATE -> PrimaryButton(stringResource(R.string.upd_update_button, button), enabled = installable, main = true, fill = true,
@@ -391,7 +484,7 @@ private fun StatusPanel(s: FrontEndState, u: UpdatesState, ua: UpdatesActions, m
                 offer == Offer.GONE -> PrimaryButton(stringResource(R.string.upd_follow_preview), main = true) { ua.onFollow(Follow(Channel.NIGHTLY)) }
             }
         }
-        if (s.sessionRunning && (offered || offer == Offer.AHEAD)) {
+        if (s.sessionRunning && (offered || offer == Offer.AHEAD || u.paused)) {
             Text(stringResource(R.string.upd_stop_session), fontSize = 12.5.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         }
         if (offered) ReleaseFacts(release!!)
@@ -471,31 +564,43 @@ private fun changeTitle(t: String): String =
 private fun megabytes(bytes: Long) = stringResource(R.string.upd_mb, ((bytes + 524_288) / 1_048_576).toInt())
 
 @Composable
-private fun ChannelPicker(u: UpdatesState, ua: UpdatesActions, status: @Composable (embedded: Boolean) -> Unit) {
+private fun ChannelPicker(
+    u: UpdatesState,
+    ua: UpdatesActions,
+    me: AppUpdates.Installed,
+    status: @Composable (embedded: Boolean) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val pal = LocalPalette.current
     val catalog = u.catalog
     val tests = catalog?.tests.orEmpty()
-    val me = remember { AppUpdates.installed() }
     val ready = tests.count { AppUpdates.installable(it, me) }
     var showTests by rememberSaveable { mutableStateOf(false) }
     val listing = (showTests || u.follow.channel == Channel.TEST) && tests.isNotEmpty()
     val shown = if (listing || showTests) Channel.TEST else u.follow.channel
+    val lockChannel = u.downloading
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier.fillMaxWidth().clip(CircleShape).background(colors.surface).border(1.dp, pal.line, CircleShape)
                 .padding(4.dp).selectableGroup(),
         ) {
-            ChannelSegment(Icons.Outlined.Verified, stringResource(R.string.upd_stable), null, shown == Channel.STABLE) {
+            ChannelSegment(
+                Icons.Outlined.Verified, stringResource(R.string.upd_stable), null, shown == Channel.STABLE,
+                enabled = !lockChannel || shown == Channel.STABLE,
+            ) {
                 showTests = false; ua.onFollow(Follow(Channel.STABLE))
             }
-            ChannelSegment(Icons.Outlined.Bolt, stringResource(R.string.upd_preview), null, shown == Channel.NIGHTLY) {
+            ChannelSegment(
+                Icons.Outlined.Bolt, stringResource(R.string.upd_preview), null, shown == Channel.NIGHTLY,
+                enabled = !lockChannel || shown == Channel.NIGHTLY,
+            ) {
                 showTests = false; ua.onFollow(Follow(Channel.NIGHTLY))
             }
             ChannelSegment(
                 Icons.Outlined.Science, stringResource(R.string.upd_tests_short), ready.takeIf { it > 0 }?.toString(),
-                shown == Channel.TEST, enabled = tests.isNotEmpty() || u.follow.channel == Channel.TEST,
+                shown == Channel.TEST,
+                enabled = (tests.isNotEmpty() || u.follow.channel == Channel.TEST) && (!lockChannel || shown == Channel.TEST),
             ) { showTests = !showTests }
         }
         val hint = when {
@@ -752,11 +857,13 @@ private fun TestList(tests: List<Release>, me: AppUpdates.Installed, u: UpdatesS
                 placeholder = stringResource(R.string.upd_tests_find), modifier = Modifier.fillMaxWidth(),
             )
             if (matches.isEmpty()) Text(stringResource(R.string.upd_tests_no_match), fontSize = 12.5.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(4.dp))
-            ready.forEach { t -> TestRow(t, followed == t.pr, status = status) { ua.onFollow(Follow(Channel.TEST, t.pr)) } }
+            ready.forEach { t ->
+                TestRow(t, followed == t.pr, enabled = !u.downloading || followed == t.pr, status = status) { ua.onFollow(Follow(Channel.TEST, t.pr)) }
+            }
             if (old.isNotEmpty()) {
                 MoreLink(stringResource(R.string.upd_tests_old, old.size, me.versionCode), "tests:old") { showOld = !showOld }
                 if (oldShown) old.forEach { t ->
-                    TestRow(t, followed == t.pr, tooOld = true, status = status) { ua.onFollow(Follow(Channel.TEST, t.pr)) }
+                    TestRow(t, followed == t.pr, tooOld = true, enabled = !u.downloading || followed == t.pr, status = status) { ua.onFollow(Follow(Channel.TEST, t.pr)) }
                 }
             }
         }
@@ -772,11 +879,18 @@ private fun RadioDot(selected: Boolean, size: androidx.compose.ui.unit.Dp = 22.d
 }
 
 @Composable
-private fun TestRow(t: Release, selected: Boolean, tooOld: Boolean = false, status: @Composable (embedded: Boolean) -> Unit, onClick: () -> Unit) {
+private fun TestRow(
+    t: Release,
+    selected: Boolean,
+    tooOld: Boolean = false,
+    enabled: Boolean = true,
+    status: @Composable (embedded: Boolean) -> Unit,
+    onClick: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val pal = LocalPalette.current
     val src = remember { MutableInteractionSource() }
-    val hot = rememberHot(src)
+    val hot = rememberHot(src) && enabled
     Column(
         Modifier.fillMaxWidth().clip(Shape12).background(colors.surface)
             .glideBorder(hot, Shape12, pal.signal, if (selected) pal.signal.copy(alpha = 0.5f) else pal.line),
@@ -787,10 +901,10 @@ private fun TestRow(t: Release, selected: Boolean, tooOld: Boolean = false, stat
             modifier = Modifier.fillMaxWidth().paneItem("test:${t.pr}")
                 .heightIn(min = 52.dp)
                 .background(if (hot) pal.signal.copy(alpha = 0.14f) else Color.Transparent)
-                .alpha(if (tooOld && !selected) 0.6f else 1f)
+                .alpha(if ((!enabled || tooOld) && !selected) 0.6f else 1f)
                 .hoverable(src)
-                .clickable(interactionSource = src, indication = null, role = Role.RadioButton, onClick = onClick)
-                .controllerConfirm(onClick = onClick)
+                .clickable(interactionSource = src, indication = null, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+                .controllerConfirm(enabled = enabled, onClick = onClick)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
             Text("#${t.pr}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (selected) pal.signal else colors.onSurfaceVariant)
