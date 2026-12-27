@@ -219,6 +219,14 @@ internal class RockstarSession(first: RockstarAccess, private val renew: (refuse
     }
 }
 
+internal fun <T> askWithTicket(first: RockstarAuth.Ticket, renew: (refused: String) -> RockstarAuth.Ticket?, request: (RockstarAuth.Ticket) -> T): Pair<RockstarAuth.Ticket, T> = try {
+    first to request(first)
+} catch (e: RockstarRos.RosException) {
+    if (!e.code.startsWith("Expired") || !e.code.contains("Ticket")) throw e
+    val next = renew(first.ticket) ?: throw e
+    next to request(next)
+}
+
 internal class RockstarInstaller(
     private val app: Context,
     private val item: CatalogItem,
@@ -330,9 +338,10 @@ internal class RockstarInstaller(
 
     private fun renewAccess(signedInAt: Long, title: RockstarTitle, owned: RockstarApp, branch: RockstarBranch, refused: String?, handle: DownloadQueue.JobHandle): RockstarAccess? {
         if (cancelled.get()) return null
-        val renewed = RockstarAuth.renewed(app, signedInAt, refused) ?: return null
+        val first = RockstarAuth.renewed(app, signedInAt, refused) ?: return null
         if (cancelled.get()) return null
-        val token = RockstarApps.accessToken(RockstarApps.fetch(renewed.ticket) { handle.log(it) }, title, owned, branch) ?: return null
+        val (renewed, apps) = askWithTicket(first, { RockstarAuth.renewed(app, signedInAt, it) }) { ticket -> RockstarApps.fetch(ticket.ticket) { handle.log(it) } }
+        val token = RockstarApps.accessToken(apps, title, owned, branch) ?: return null
         if (cancelled.get() || !RockstarAuth.signedInAs(app, signedInAt)) return null
         handle.log("rockstar: download access renewed")
         return RockstarAccess(renewed.ticket, token)

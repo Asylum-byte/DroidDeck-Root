@@ -10,6 +10,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -813,6 +814,47 @@ class RockstarTest {
         assertFalse(RockstarAuth.signedInAs(app, 10L))
         RockstarAuth.signOut(app)
         assertFalse(RockstarAuth.signedInAs(app, 20L))
+    }
+
+    @Test fun aTicketThatExpiresWhileAccessIsRenewedIsReplacedOnce() {
+        fun ticket(name: String) = RockstarAuth.Ticket(name, "", "", "", "", 0L)
+        val asked = mutableListOf<String>()
+        val refused = mutableListOf<String>()
+        fun ask(answers: Map<String, String>, next: String?) = askWithTicket(ticket("old"), { refused += it; next?.let(::ticket) }) {
+            asked += it.ticket
+            answers[it.ticket]?.let { code -> throw RockstarRos.RosException(code, code) } ?: "apps"
+        }
+        val (used, answer) = ask(mapOf("old" to "ExpiredTicket"), "new")
+        assertEquals("new", used.ticket)
+        assertEquals("apps", answer)
+        assertEquals(listOf("old", "new"), asked)
+        assertEquals(listOf("old"), refused)
+        assertThrows(RockstarRos.RosException::class.java) { ask(mapOf("old" to "ExpiredTicket", "new" to "ExpiredTicket"), "new") }
+        assertThrows(RockstarRos.RosException::class.java) { ask(mapOf("old" to "ExpiredTicket"), null) }
+        refused.clear()
+        assertThrows(RockstarRos.RosException::class.java) { ask(mapOf("old" to "NotAllowed"), "new") }
+        assertTrue(refused.isEmpty())
+    }
+
+    @Test fun launchesWithoutAnOwnerKeepTheTicketWhenTheyFinishOutOfOrder() = signedIn { app ->
+        val launched = StoreLaunchRequests.lastLaunched
+        val launcher = StoreLaunchRequests.rockstarLauncher
+        fun request(op: String, id: String) = StoreLaunchRequests.handle(app, JSONObject().put("op", "rockstar-$op").put("id", id))
+        try {
+            StoreLaunchRequests.rockstarLauncher = { _, id ->
+                if (id == "gta5") request("launch", "gtavc")
+                JSONObject().put("ok", true)
+            }
+            request("launch", "gta5")
+            assertTrue(StoreLaunchRequests.rockstarRunning())
+            request("exited", "gta5")
+            assertFalse(StoreLaunchRequests.rockstarRunning())
+        } finally {
+            request("exited", "gta5")
+            request("exited", "gtavc")
+            StoreLaunchRequests.rockstarLauncher = launcher
+            StoreLaunchRequests.lastLaunched = launched
+        }
     }
 
     @Test fun renewedAccessBelongsToTheBuildBeingDownloaded() {

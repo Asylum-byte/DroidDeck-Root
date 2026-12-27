@@ -41,7 +41,10 @@ object StoreLaunchRequests {
         try {
             return prepare().also { ready = it.optBoolean("ok") }
         } finally {
-            if (ready && hold.pid == 0) rockstarHolds.removeAll { it.pid == 0 && it != hold }
+            if (ready && hold.pid == 0) {
+                rockstarHolds.removeAll { it.pid == 0 && it != hold }
+                rockstarHolds.add(hold)
+            }
             if (added && !ready) rockstarHolds.remove(hold)
         }
     }
