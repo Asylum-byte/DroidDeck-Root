@@ -29,7 +29,7 @@ object RockstarAuth {
     private const val TICKET_MARGIN_MS = 15 * 60 * 1000L
     private val lock = Any()
 
-    class Ticket(val ticket: String, val sessionKey: String, val sessionTicket: String, val rockstarId: String, val nickname: String, val expiresAt: Long, val email: String = "", val sdkTicket: String = "")
+    class Ticket(val ticket: String, val sessionKey: String, val sessionTicket: String, val rockstarId: String, val nickname: String, val expiresAt: Long, val email: String = "", val sdkTicket: String = "", val signedInAt: Long = 0L)
 
     internal fun fingerprint(context: Context): JSONObject {
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -148,13 +148,11 @@ object RockstarAuth {
         return null
     }
 
-    fun ticket(context: Context, fresh: Boolean = false, owner: String? = null): Ticket? = synchronized(lock) {
+    fun ticket(context: Context, fresh: Boolean = false): Ticket? = synchronized(lock) {
         val o = StoreAccounts.read(context.applicationContext, Store.ROCKSTAR) ?: return null
-        if (owner != null && o.optString("rockstar_id") != owner) return null
         if (!fresh) {
             val current = stored(o)
-            if (com.droiddeck.launcher.session.SessionState.running &&
-                com.droiddeck.launcher.stores.StoreLaunchRequests.lastLaunched?.first == Store.ROCKSTAR) {
+            if (playing()) {
                 return current?.takeIf { it.expiresAt > System.currentTimeMillis() }
             }
             current?.takeIf { it.expiresAt - System.currentTimeMillis() > TICKET_MARGIN_MS }?.let { return it }
@@ -162,9 +160,18 @@ object RockstarAuth {
         runCatching { mint(context) }.onFailure { Log.w(TAG, "ticket: ${it.message}") }.getOrNull()
     }
 
+    fun renewed(context: Context, signedInAt: Long, refused: String?): Ticket? = synchronized(lock) {
+        val current = StoreAccounts.read(context.applicationContext, Store.ROCKSTAR)?.takeIf { it.optLong("signed_in_at") == signedInAt } ?: return null
+        if (refused == null || current.optString("ticket") != refused) return ticket(context)
+        if (playing()) null else ticket(context, fresh = true)
+    }
+
+    private fun playing() = com.droiddeck.launcher.session.SessionState.running &&
+        com.droiddeck.launcher.stores.StoreLaunchRequests.lastLaunched?.first == Store.ROCKSTAR
+
     private fun stored(o: JSONObject): Ticket? {
         val t = o.optString("ticket").takeIf { it.isNotEmpty() } ?: return null
-        return Ticket(t, o.optString("session_key"), o.optString("session_ticket"), o.optString("rockstar_id"), o.optString("display_name"), o.optLong("ticket_expires_at"), o.optString("email"), o.optString("sdk_ticket").takeIf { o.optInt("sdk_ticket_version") == 1 }.orEmpty())
+        return Ticket(t, o.optString("session_key"), o.optString("session_ticket"), o.optString("rockstar_id"), o.optString("display_name"), o.optLong("ticket_expires_at"), o.optString("email"), o.optString("sdk_ticket").takeIf { o.optInt("sdk_ticket_version") == 1 }.orEmpty(), o.optLong("signed_in_at"))
     }
 
     private fun mint(context: Context): Ticket {
@@ -179,7 +186,7 @@ object RockstarAuth {
             if (e.code.startsWith("AuthenticationFailed")) com.droiddeck.launcher.stores.StoresState.markSignInExpired(Store.ROCKSTAR)
             throw e
         }
-        val t = parseTicket(root) ?: throw IllegalStateException("no ticket in the answer")
+        val t = parseTicket(root, signedInAt = o.optLong("signed_in_at")) ?: throw IllegalStateException("no ticket in the answer")
         o.put("ticket", t.ticket).put("session_key", t.sessionKey).put("session_ticket", t.sessionTicket)
             .put("rockstar_id", t.rockstarId).put("ticket_expires_at", t.expiresAt).put("email", t.email).put("sdk_ticket", t.sdkTicket).put("sdk_ticket_version", 1)
         if (t.nickname.isNotEmpty()) o.put("display_name", t.nickname)
@@ -187,7 +194,7 @@ object RockstarAuth {
         return t
     }
 
-    internal fun parseTicket(root: org.w3c.dom.Element, now: Long = System.currentTimeMillis()): Ticket? {
+    internal fun parseTicket(root: org.w3c.dom.Element, now: Long = System.currentTimeMillis(), signedInAt: Long = 0L): Ticket? {
         val ticket = RockstarRos.text(root, "Ticket")?.takeIf { it.isNotEmpty() } ?: return null
         val account = RockstarRos.first(root, "RockstarAccount")
         val secs = RockstarRos.text(root, "SecsUntilExpiration")?.toLongOrNull() ?: 3600L
@@ -198,6 +205,7 @@ object RockstarAuth {
             now + secs * 1000L,
             account?.let { RockstarRos.text(it, "Email") }.orEmpty(),
             sdkTicket(root),
+            signedInAt,
         )
     }
 

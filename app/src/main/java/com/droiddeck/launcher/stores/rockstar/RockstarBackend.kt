@@ -127,8 +127,9 @@ internal object RockstarApps {
 
     fun branch(app: RockstarApp): RockstarBranch? = app.branches.firstOrNull { it.isDefault && it.hasBuild } ?: app.branches.firstOrNull { it.hasBuild }
 
-    fun accessToken(apps: List<RockstarApp>, app: RockstarApp, branch: RockstarBranch): String? = apps
-        .firstOrNull { it.id == app.id }?.branches
+    fun accessToken(account: RockstarAccountApps, title: RockstarTitle, app: RockstarApp, branch: RockstarBranch): String? = account
+        .takeIf { title in RockstarLibrary.owned(it) }?.apps
+        ?.firstOrNull { it.id == app.id }?.branches
         ?.firstOrNull { it.id == branch.id && it.buildId == branch.buildId }?.accessToken?.takeIf { it.isNotEmpty() }
 
     fun deliverer(apps: List<RockstarApp>, title: RockstarTitle): RockstarApp? = apps

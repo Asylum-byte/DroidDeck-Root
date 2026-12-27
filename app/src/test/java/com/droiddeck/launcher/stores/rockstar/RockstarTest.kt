@@ -1,9 +1,11 @@
 package com.droiddeck.launcher.stores.rockstar
 
+import com.droiddeck.launcher.session.SessionState
 import com.droiddeck.launcher.stores.StoreGameSidecar
 import com.droiddeck.launcher.stores.CredentialCipher
 import com.droiddeck.launcher.stores.Store
 import com.droiddeck.launcher.stores.StoreAccounts
+import com.droiddeck.launcher.stores.StoreLaunchRequests
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -478,19 +480,19 @@ class RockstarTest {
     private fun expired(code: String = "Expired/BranchAccessToken") = RockstarRos.RosException("app.asmx/RetrieveFileChunkMulti: $code", code, 200)
 
     @Test fun anExpiredDownloadAccessIsRenewedAndTheRequestRepeated() {
-        val renewals = ArrayList<Boolean>()
+        val renewals = ArrayList<String?>()
         val session = RockstarSession(RockstarAccess("ticket", "old")) { renewals += it; RockstarAccess("ticket", "new") }
         val used = ArrayList<String>()
         repeat(2) { assertEquals("urls", session.use { a -> used += a.branchToken; if (a.branchToken == "old") throw expired(); "urls" }) }
         assertEquals(listOf("old", "new", "new"), used)
-        assertEquals(listOf(false), renewals)
+        assertEquals(listOf<String?>(null), renewals)
     }
 
     @Test fun anExpiredTicketAsksForAFreshOne() {
-        val renewals = ArrayList<Boolean>()
+        val renewals = ArrayList<String?>()
         val session = RockstarSession(RockstarAccess("old", "branch")) { renewals += it; RockstarAccess("new", "branch") }
         assertEquals("new", session.use { if (it.ticket == "old") throw expired("Expired/Ticket"); it.ticket })
-        assertEquals(listOf(true), renewals)
+        assertEquals(listOf<String?>("old"), renewals)
     }
 
     @Test fun workersThatExpireTogetherRenewOnce() {
@@ -548,8 +550,8 @@ class RockstarTest {
     }
 
     @Test fun anExpiredTicketIsRenewedEvenAfterAnotherWorkerRenewedTheBranch() {
-        val renewals = ArrayList<Boolean>()
-        val session = RockstarSession(RockstarAccess("old", "a")) { fresh -> renewals += fresh; RockstarAccess(if (fresh) "new" else "old", "b${renewals.size}") }
+        val renewals = ArrayList<String?>()
+        val session = RockstarSession(RockstarAccess("old", "a")) { refused -> renewals += refused; RockstarAccess(if (refused != null) "new" else "old", "b${renewals.size}") }
         var calls = 0
         val used = session.use {
             if (calls++ == 0) {
@@ -558,21 +560,19 @@ class RockstarTest {
             }
             it
         }
-        assertEquals(listOf(false, true), renewals)
+        assertEquals(listOf(null, "old"), renewals)
         assertEquals("new", used.ticket)
     }
 
-    @Test fun aTicketIsOnlyGivenToTheAccountThatAskedForIt() {
+    private fun signedIn(body: (android.app.Application) -> Unit) {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         val key = javax.crypto.spec.SecretKeySpec(ByteArray(32) { 7 }, "AES")
         StoreAccounts.keys = CredentialCipher.KeyProvider { key }
         StoreAccounts.keystoreFailed = false
         try {
-            StoreAccounts.write(app, Store.ROCKSTAR, org.json.JSONObject().put("access_token", "x").put("rockstar_id", "2")
+            StoreAccounts.write(app, Store.ROCKSTAR, org.json.JSONObject().put("access_token", "x").put("rockstar_id", "2").put("signed_in_at", 20L)
                 .put("ticket", "t").put("ticket_expires_at", System.currentTimeMillis() + 3_600_000L))
-            assertEquals("t", RockstarAuth.ticket(app, owner = "2")?.ticket)
-            assertNull(RockstarAuth.ticket(app, owner = "1"))
-            assertNull(RockstarAuth.ticket(app, fresh = true, owner = "1"))
+            body(app)
         } finally {
             StoreAccounts.clear(app, Store.ROCKSTAR)
             StoreAccounts.keys = CredentialCipher.Keystore
@@ -580,15 +580,45 @@ class RockstarTest {
         }
     }
 
+    @Test fun aDownloadOnlyRenewsTheSignInItStartedWith() = signedIn { app ->
+        assertEquals(20L, RockstarAuth.ticket(app)?.signedInAt)
+        assertEquals("t", RockstarAuth.renewed(app, 20L, null)?.ticket)
+        assertNull(RockstarAuth.renewed(app, 10L, null))
+        assertNull(RockstarAuth.renewed(app, 10L, "t"))
+    }
+
+    @Test fun aTicketRenewedElsewhereIsUsedInsteadOfAnotherOne() = signedIn { app ->
+        assertEquals("t", RockstarAuth.renewed(app, 20L, "older")?.ticket)
+    }
+
+    @Test fun aDownloadNeverReplacesTheTicketOfAGameBeingPlayed() = signedIn { app ->
+        val launched = StoreLaunchRequests.lastLaunched
+        val running = SessionState.running
+        try {
+            StoreLaunchRequests.lastLaunched = Store.ROCKSTAR to "gta5"
+            SessionState.running = true
+            assertNull(RockstarAuth.renewed(app, 20L, "t"))
+            assertEquals("t", RockstarAuth.renewed(app, 20L, null)?.ticket)
+            assertEquals("t", StoreAccounts.read(app, Store.ROCKSTAR)?.optString("ticket"))
+        } finally {
+            StoreLaunchRequests.lastLaunched = launched
+            SessionState.running = running
+        }
+    }
+
     @Test fun renewedAccessBelongsToTheBuildBeingDownloaded() {
         val branch = RockstarBranch("7", "default", "100", true, "old")
         val app = RockstarApp("1", "game", "11", listOf(branch))
-        fun token(vararg branches: RockstarBranch) = RockstarApps.accessToken(listOf(RockstarApp("2", "other", "12", listOf(branch)), app.copy(branches = branches.toList())), app, branch)
+        val account = account()
+        val title = RockstarLibrary.owned(account).first()
+        fun token(vararg branches: RockstarBranch, packages: RockstarAccountApps = account) = RockstarApps.accessToken(
+            RockstarAccountApps(listOf(RockstarApp("2", "other", "12", listOf(branch)), app.copy(branches = branches.toList())), packages.packages), title, app, branch)
         assertEquals("new", token(branch.copy(accessToken = "new")))
         assertNull(token(branch.copy(accessToken = "new", buildId = "101")))
         assertNull(token(branch.copy(accessToken = "new", id = "8")))
         assertNull(token(branch.copy(accessToken = "")))
-        assertNull(RockstarApps.accessToken(emptyList(), app, branch))
+        assertNull(token(branch.copy(accessToken = "new"), packages = RockstarAccountApps(emptyList(), emptyList())))
+        assertNull(token())
     }
 
     @Test fun rosErrorsNameTheirCode() {
