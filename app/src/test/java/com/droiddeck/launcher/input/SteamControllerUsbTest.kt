@@ -1319,6 +1319,26 @@ class SteamControllerUsbTest {
         }
     }
 
+    @Test fun malformedDeviceExtraIsIgnoredWithoutCrashing() {
+        val app = RuntimeEnvironment.getApplication()
+        val intent = Intent(app.packageName + ".STEAM_CONTROLLER_USB_PERMISSION")
+            .putExtra(UsbManager.EXTRA_DEVICE, android.os.Bundle())
+        assertNull(SteamControllerUsb.usbDeviceExtra(intent))
+
+        val controller = SteamControllerUsb(app, router, routeActive = { true })
+        usb = controller
+        startAndScan(controller)
+        app.sendBroadcast(intent)
+        shadowOf(app.mainLooper).idle()
+        assertFalse(SteamControllerUsb.connected)
+    }
+
+    @Test @Config(sdk = [31]) fun legacyMalformedDeviceExtraIsIgnoredWithoutCrashing() {
+        val intent = Intent(UsbManager.ACTION_USB_DEVICE_ATTACHED)
+            .putExtra(UsbManager.EXTRA_DEVICE, android.os.Bundle())
+        assertNull(SteamControllerUsb.usbDeviceExtra(intent))
+    }
+
     private fun attach(productId: Int, name: String = "/dev/bus/usb/001/002", permission: Boolean = true): UsbDevice {
         val manager = RuntimeEnvironment.getApplication().getSystemService(Context.USB_SERVICE) as UsbManager
         val device = Shadow.newInstanceOf(UsbDevice::class.java).also {

@@ -529,27 +529,103 @@ class SteamControllerBleTest {
         assertEquals(0x83, Writer.featureReplies[1].second!![0].toInt() and 0xFF)
     }
 
-    @Test fun staleGattFeatureReplyFromBeforeUsbTakeoverIsDroppedAfterBleReacquires() {
-        ReflectionHelpers.setField(controller, "running", true)
-        subscribe(controller)
+    @Test
+    @Config(sdk = [34], manifest = Config.NONE, shadows = [SteamControllerBleTest.Writer::class, SteamControllerBleTest.ReadableGatt::class])
+    fun staleGattFeatureReplyFromBeforeUsbTakeoverIsDroppedAfterBleReacquires() {
+        val (gatt, report, callback) = subscribeWithReport()
+        callback.onCharacteristicWrite(gatt, report, BluetoothGatt.GATT_SUCCESS)
+
         Writer.featureRequest = 61L
         shadowOf(handler.looper).idleFor(10, TimeUnit.MILLISECONDS)
-        assertEquals(61L, ReflectionHelpers.getField<Long>(controller, "featureRead"))
+        assertEquals(61L, ReflectionHelpers.getField<Long>(controller, "activeFeatureReadRequest"))
 
         val usbOwner = Any()
         assertTrue(TritonSlot.acquire(usbOwner, TritonSlot.Transport.USB))
         assertTrue(TritonSlot.release(usbOwner))
-        Writer.featureRequest = 0L
+        Writer.featureRequest = 62L
         state(ByteArray(45))
+        shadowOf(handler.looper).idleFor(10, TimeUnit.MILLISECONDS)
         assertTrue(TritonSlot.isOwnedBy(controller))
 
-        val repliesBefore = Writer.featureReplies.size
+        // Request 61's late GATT completion must be dropped rather than answering request 62.
         ReflectionHelpers.callInstanceMethod<Unit>(
             controller,
             "onFeatureRead",
             ReflectionHelpers.ClassParameter.from(ByteArray::class.java, byteArrayOf(0x01, 0x83.toByte())),
         )
-        assertEquals(repliesBefore, Writer.featureReplies.size)
+        assertTrue(Writer.featureReplies.isEmpty())
+        assertEquals(62L, ReflectionHelpers.getField<Long>(controller, "activeFeatureReadRequest"))
+
+        // Request 62's own GATT completion answers request 62.
+        ReflectionHelpers.callInstanceMethod<Unit>(
+            controller,
+            "onFeatureRead",
+            ReflectionHelpers.ClassParameter.from(ByteArray::class.java, byteArrayOf(0x01, 0x87.toByte())),
+        )
+        assertEquals(1, Writer.featureReplies.size)
+        assertEquals(62L, Writer.featureReplies[0].first)
+        assertEquals(0x87.toByte(), Writer.featureReplies[0].second!![1])
+    }
+
+    @Test
+    @Config(sdk = [34], manifest = Config.NONE, shadows = [SteamControllerBleTest.Writer::class, SteamControllerBleTest.ReadableGatt::class])
+    fun secondFeatureRequestDoesNotStealInFlightGattReadReply() {
+        val (gatt, report, callback) = subscribeWithReport()
+        callback.onCharacteristicWrite(gatt, report, BluetoothGatt.GATT_SUCCESS)
+
+        Writer.featureRequest = 71L
+        shadowOf(handler.looper).idleFor(10, TimeUnit.MILLISECONDS)
+        assertEquals(71L, ReflectionHelpers.getField<Long>(controller, "activeFeatureReadRequest"))
+
+        Writer.featureRequest = 72L
+        shadowOf(handler.looper).idleFor(10, TimeUnit.MILLISECONDS)
+        assertEquals(71L, ReflectionHelpers.getField<Long>(controller, "activeFeatureReadRequest"))
+
+        ReflectionHelpers.callInstanceMethod<Unit>(
+            controller,
+            "onFeatureRead",
+            ReflectionHelpers.ClassParameter.from(ByteArray::class.java, byteArrayOf(0x01, 0x83.toByte())),
+        )
+        assertEquals(1, Writer.featureReplies.size)
+        assertEquals(71L, Writer.featureReplies[0].first)
+        assertEquals(0x83.toByte(), Writer.featureReplies[0].second!![1])
+        assertEquals(72L, ReflectionHelpers.getField<Long>(controller, "activeFeatureReadRequest"))
+
+        ReflectionHelpers.callInstanceMethod<Unit>(
+            controller,
+            "onFeatureRead",
+            ReflectionHelpers.ClassParameter.from(ByteArray::class.java, byteArrayOf(0x01, 0x87.toByte())),
+        )
+        assertEquals(2, Writer.featureReplies.size)
+        assertEquals(72L, Writer.featureReplies[1].first)
+        assertEquals(0x87.toByte(), Writer.featureReplies[1].second!![1])
+    }
+
+    private fun subscribeWithReport(): Triple<BluetoothGatt, BluetoothGattCharacteristic, BluetoothGattCallback> {
+        val device = BluetoothAdapter.getDefaultAdapter().getRemoteDevice("00:11:22:33:44:55")
+        val gatt = ShadowBluetoothGatt.newInstance(device)
+        val service = BluetoothGattService(SteamControllerUuids.SERVICE, BluetoothGattService.SERVICE_TYPE_PRIMARY)
+        val input = BluetoothGattCharacteristic(SteamControllerUuids.INPUT_0X45, BluetoothGattCharacteristic.PROPERTY_NOTIFY, 0)
+        val descriptor = BluetoothGattDescriptor(SteamControllerUuids.CCCD, 0)
+        input.addDescriptor(descriptor)
+        val report = BluetoothGattCharacteristic(
+            SteamControllerUuids.REPORT,
+            BluetoothGattCharacteristic.PROPERTY_READ or BluetoothGattCharacteristic.PROPERTY_WRITE,
+            0,
+        )
+        service.addCharacteristic(input)
+        service.addCharacteristic(report)
+        shadowOf(gatt).addDiscoverableService(service)
+        shadowOf(gatt).setGattCallback(object : BluetoothGattCallback() {})
+        gatt.discoverServices()
+
+        ReflectionHelpers.setField(controller, "gatt", gatt)
+        ReflectionHelpers.setField(controller, "input", SteamControllerUuids.INPUT_0X45)
+        ReflectionHelpers.setField(controller, "reportId", 0x45)
+        ReflectionHelpers.setField(controller, "running", true)
+        val callback = ReflectionHelpers.getField<BluetoothGattCallback>(controller, "callback")
+        callback.onDescriptorWrite(gatt, descriptor, BluetoothGatt.GATT_SUCCESS)
+        return Triple(gatt, report, callback)
     }
 
     private fun connect2015() {
@@ -601,5 +677,10 @@ class SteamControllerBleTest {
             @JvmStatic @Implementation fun readTritonFeatureRequest(slot: Int): Long = featureRequestProvider?.invoke() ?: featureRequest
             @JvmStatic @Implementation fun readTritonOutput(slot: Int, lastSequence: Long): ByteArray? = tritonOutputProvider?.invoke(lastSequence) ?: tritonOutput
         }
+    }
+
+    @Implements(BluetoothGatt::class)
+    class ReadableGatt : ShadowBluetoothGatt() {
+        @Implementation fun readCharacteristic(characteristic: BluetoothGattCharacteristic): Boolean = true
     }
 }

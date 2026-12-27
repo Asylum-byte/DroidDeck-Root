@@ -36,8 +36,15 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
     private var started = false
     private val thread = HandlerThread("steam-controller-ble").apply { start() }
     private val handler = Handler(thread.looper)
+    private class QueuedGattOp(
+        val uuid: UUID,
+        val value: ByteArray?,
+        val featureRequest: Long = 0L,
+        val featureGeneration: Long = -1L,
+    )
+
     private val outputReports = mutableMapOf<Int, UUID>()
-    private val queuedWrites = ArrayDeque<Pair<UUID, ByteArray?>>()
+    private val queuedWrites = ArrayDeque<QueuedGattOp>()
     private var gatt: BluetoothGatt? = null
     private var running = false
     private var input: UUID? = null
@@ -62,7 +69,8 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
     private var outputSequence = 0L
     private var outputWritePending = false
     private var featureRead = 0L
-    private var featureReadGeneration = -1L
+    private var activeFeatureReadRequest = 0L
+    private var activeFeatureReadGeneration = -1L
 
     fun start(): Unit = synchronized(inputLock) {
         if (stopped || started) return@synchronized
@@ -161,7 +169,8 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         handler.removeCallbacks(lizardRetryTask)
         outputWritePending = false
         featureRead = 0L
-        featureReadGeneration = -1L
+        activeFeatureReadRequest = 0L
+        activeFeatureReadGeneration = -1L
         pendingFeatureCmd2015 = 0
         lastImuModeCmd2015 = null
         reassembler2015.reset()
@@ -371,7 +380,7 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         if (!connected) return@withSlot
         if (model == SteamControllerModel.ORIGINAL_2015) {
             if (lizardOffSent || lizardWriteInFlight ||
-                queuedWrites.any { it.first == REPORT && it.second?.contentEquals(SteamControllerUuids.VALVE_MODE_2015) == true }) {
+                queuedWrites.any { it.uuid == REPORT && it.value?.contentEquals(SteamControllerUuids.VALVE_MODE_2015) == true }) {
                 return@withSlot
             }
             enqueueOutput(REPORT, SteamControllerUuids.VALVE_MODE_2015.copyOf())
@@ -490,8 +499,7 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
                     FakeInputWriter.writeTritonFeatureReply(SLOT, featureRead, reply)
                 }
             } else {
-                featureReadGeneration = generation
-                queuedWrites.addLast(REPORT to null)
+                queuedWrites.addLast(QueuedGattOp(REPORT, null, request, generation))
                 writeNextOutput()
             }
         }
@@ -516,8 +524,10 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
 
     private fun onFeatureRead(value: ByteArray?) = withSlot {
         outputWritePending = false
-        val request = featureRead
-        val generation = featureReadGeneration
+        val request = activeFeatureReadRequest
+        val generation = activeFeatureReadGeneration
+        activeFeatureReadRequest = 0L
+        activeFeatureReadGeneration = -1L
         if (request != 0L) {
             TritonSlot.ifOwnedGeneration(this, generation) {
                 if (value == null) Log.w(TAG, "feature read failed")
@@ -552,42 +562,48 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
     }
 
     private fun enqueueOutput(characteristic: UUID, value: ByteArray?) {
-        queuedWrites.addLast(characteristic to value)
+        queuedWrites.addLast(QueuedGattOp(characteristic, value))
         writeNextOutput()
     }
 
     private fun writeNextOutput() = withSlot {
         if (outputWritePending) return@withSlot
         val g = gatt ?: return@withSlot
-        val (uuid, value) = queuedWrites.pollFirst() ?: return@withSlot
-        val characteristic = g.getService(SERVICE)?.getCharacteristic(uuid)
-        if (characteristic == null) {
-            Log.w(TAG, "BLE output characteristic $uuid disappeared")
-            return@withSlot
-        }
-        if (value == null) {
-            if (g.readCharacteristic(characteristic)) {
-                outputWritePending = true
-            } else {
-                queuedWrites.addFirst(uuid to null)
+        while (true) {
+            val op = queuedWrites.pollFirst() ?: return@withSlot
+            if (op.value == null && op.featureRequest != 0L && TritonSlot.ownedGeneration(this) != op.featureGeneration) continue
+            val characteristic = g.getService(SERVICE)?.getCharacteristic(op.uuid)
+            if (characteristic == null) {
+                Log.w(TAG, "BLE output characteristic ${op.uuid} disappeared")
+                return@withSlot
+            }
+            if (op.value == null) {
+                if (g.readCharacteristic(characteristic)) {
+                    activeFeatureReadRequest = op.featureRequest
+                    activeFeatureReadGeneration = op.featureGeneration
+                    outputWritePending = true
+                } else {
+                    queuedWrites.addFirst(op)
+                    handler.postDelayed(::writeNextOutput, OUTPUT_RETRY_MS)
+                }
+                return@withSlot
+            }
+            @Suppress("DEPRECATION")
+            characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+            @Suppress("DEPRECATION")
+            characteristic.value = op.value
+            @Suppress("DEPRECATION")
+            if (!g.writeCharacteristic(characteristic)) {
+                queuedWrites.addFirst(op)
                 handler.postDelayed(::writeNextOutput, OUTPUT_RETRY_MS)
+            } else {
+                lizardWriteInFlight = op.uuid == REPORT && !lizardOffSent && (
+                    model != SteamControllerModel.ORIGINAL_2015 ||
+                        op.value.contentEquals(SteamControllerUuids.VALVE_MODE_2015)
+                    )
+                outputWritePending = true
             }
             return@withSlot
-        }
-        @Suppress("DEPRECATION")
-        characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-        @Suppress("DEPRECATION")
-        characteristic.value = value
-        @Suppress("DEPRECATION")
-        if (!g.writeCharacteristic(characteristic)) {
-            queuedWrites.addFirst(uuid to value)
-            handler.postDelayed(::writeNextOutput, OUTPUT_RETRY_MS)
-        } else {
-            lizardWriteInFlight = uuid == REPORT && !lizardOffSent && (
-                model != SteamControllerModel.ORIGINAL_2015 ||
-                    value.contentEquals(SteamControllerUuids.VALVE_MODE_2015)
-                )
-            outputWritePending = true
         }
     }
 

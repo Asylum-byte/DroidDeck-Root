@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import android.os.Parcelable
 import android.os.SystemClock
 import android.util.Log
 import com.droiddeck.launcher.input.steamcontroller.SteamControllerModel
@@ -1138,9 +1139,10 @@ class SteamControllerUsb(
             return null
         }
 
-        private fun usbDeviceExtra(intent: Intent): UsbDevice? =
+        internal fun usbDeviceExtra(intent: Intent): UsbDevice? = runCatching {
             if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
-            else @Suppress("DEPRECATION") intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
+            else @Suppress("DEPRECATION") (intent.getParcelableExtra<Parcelable>(UsbManager.EXTRA_DEVICE) as? UsbDevice)
+        }.getOrNull()
 
         fun returnLeftover(context: Context) {
             Thread({
