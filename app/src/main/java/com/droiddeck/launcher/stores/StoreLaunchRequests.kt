@@ -19,7 +19,7 @@ object StoreLaunchRequests {
 
     private val rockstarHolds = java.util.concurrent.ConcurrentHashMap.newKeySet<RockstarHold>()
     private val rockstarPreparations = java.util.concurrent.ConcurrentHashMap.newKeySet<Any>()
-    private val rockstarPreparationsBegun = java.util.concurrent.atomic.AtomicLong()
+    private var rockstarPreparationsBegun = 0L
     private val rockstarLock = ReentrantLock()
     private val rockstarPrepared = rockstarLock.newCondition()
 
@@ -33,7 +33,7 @@ object StoreLaunchRequests {
 
     internal fun rockstarPreparing(): Boolean = rockstarPreparations.isNotEmpty()
 
-    internal fun rockstarPreparationsBegun(): Long = rockstarPreparationsBegun.get()
+    internal fun rockstarPreparationsBegun(): Long = rockstarLock.withLock { rockstarPreparationsBegun }
 
     internal fun wakeRockstarWaiters() = rockstarLock.withLock { rockstarPrepared.signalAll() }
 
@@ -64,8 +64,10 @@ object StoreLaunchRequests {
         lastLaunched = Store.ROCKSTAR to request.optString("id")
         val hold = rockstarHold(request)
         val preparation = Any()
-        rockstarPreparations.add(preparation)
-        rockstarPreparationsBegun.incrementAndGet()
+        rockstarLock.withLock {
+            rockstarPreparations.add(preparation)
+            rockstarPreparationsBegun++
+        }
         try {
             val reply = prepare()
             rockstarLock.withLock {
