@@ -164,10 +164,9 @@ object RockstarAuth {
     fun renewed(context: Context, signedInAt: Long, refused: String?, stopped: () -> Boolean = { false }): Ticket? {
         val until = System.nanoTime() + PREPARATION_WAIT_NANOS
         while (!stopped()) {
-            val preparing = com.droiddeck.launcher.session.SessionState.running &&
-                com.droiddeck.launcher.stores.StoreLaunchRequests.rockstarPreparing()
+            val preparing = launching()
             renewedNow(context, signedInAt, refused, stopped)?.let { return it }
-            if (!preparing || refused == null) return null
+            if (refused == null || !(preparing || launching())) return null
             if (!com.droiddeck.launcher.stores.StoreLaunchRequests.awaitRockstarPrepared(until, stopped)) return null
         }
         return null
@@ -186,6 +185,9 @@ object RockstarAuth {
     fun signedInAs(context: Context, signedInAt: Long): Boolean = synchronized(lock) {
         StoreAccounts.read(context.applicationContext, Store.ROCKSTAR)?.optLong("signed_in_at") == signedInAt
     }
+
+    private fun launching() = com.droiddeck.launcher.session.SessionState.running &&
+        com.droiddeck.launcher.stores.StoreLaunchRequests.rockstarPreparing()
 
     private fun playing() = com.droiddeck.launcher.session.SessionState.running &&
         com.droiddeck.launcher.stores.StoreLaunchRequests.rockstarRunning()
