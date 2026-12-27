@@ -395,13 +395,16 @@ internal fun LibraryPage(
     val androidAdded = HomeLibrary.added
     val androidRemoved = HomeLibrary.removed
     val androidApps = if (s.shortcutPicker) emptyList() else s.androidApps
+    remember { EntryNames.load(ctx) }
+    val entryNames = EntryNames.names
     var appMenu by remember { mutableStateOf<LibraryEntry?>(null) }
-    val all = remember(soundMode, s.steamGames, s.soundtracks, s.soundtracksEnabled, cloudRows, owned, installedStore, savedSnapshot, favoritesLabel, preview, androidApps, androidAdded, androidRemoved) {
+    var renaming by remember { mutableStateOf<LibraryEntry?>(null) }
+    val all = remember(soundMode, s.steamGames, s.soundtracks, s.soundtracksEnabled, cloudRows, owned, installedStore, savedSnapshot, favoritesLabel, preview, androidApps, androidAdded, androidRemoved, entryNames) {
         if (soundMode) s.soundtracks.map { LibraryEntry("sound:${it.appId}", it.source, it.name, it, null, true) } +
             (if (s.soundtracks.isEmpty() && savedSnapshot.favorites.isEmpty() && savedSnapshot.collections.isEmpty()) emptyList() else SoundtrackCollections.games(ctx, favoritesLabel, skipEmptyFavorites = true))
                 .map { LibraryEntry("sound:${it.appId}", it.source, it.name, it, null, true) }
         else (libraryEntries(s.steamGames + cloudRows + if (s.soundtracksEnabled) emptyList() else s.soundtracks.filter { it.library != Library.ADDED }, owned, installedStore) +
-            androidEntries(androidApps, androidAdded, androidRemoved))
+            renamedEntries(androidEntries(androidApps, androidAdded, androidRemoved), entryNames))
             .let { rows -> if (preview == LibraryPreview.NOTHING_INSTALLED) rows.map { LibraryEntry(it.key, it.source, it.title, it.game, it.item, false, it.app) } else rows }
     }
     var addingSoundtrack by remember { mutableStateOf(false) }
@@ -525,7 +528,7 @@ internal fun LibraryPage(
     val sizesPending = sizeSort && !sizesWaited && candidates.any { sizeOf(it) == null && sizeComing(it) }
     val ratingSort = !soundMode && sort in SessionPrefs.RATING_SORTS
     val wantRatings = ratingSort || (!soundMode && LibraryDisplay.ratings)
-    LaunchedEffect(wantRatings, candidates.map { it.key }) {
+    LaunchedEffect(wantRatings, candidates.map { it.key to it.title }) {
         if (!wantRatings) return@LaunchedEffect
         val wants = candidates.map { scoreWant(it) }
         var token = 0
@@ -678,10 +681,17 @@ internal fun LibraryPage(
     appMenu?.takeIf { preview == LibraryPreview.OFF }?.let { entry ->
         val app = entry.app
         if (app != null) AndroidEntryDialog(
-            app, favorite = entry.favoriteKey in LibraryFavorites.keys,
+            entry.title, favorite = entry.favoriteKey in LibraryFavorites.keys,
             onFavorite = { appMenu = null; LibraryFavorites.toggle(ctx, entry.favoriteKey) },
+            onRename = { appMenu = null; renaming = entry },
             onRemove = { appMenu = null; HomeLibrary.set(ctx, app, false) },
         ) { appMenu = null }
+    }
+    renaming?.let { entry ->
+        TextEntryDialog(stringResource(R.string.edit_name), entry.title, onDismiss = { renaming = null }) { name ->
+            EntryNames.set(ctx, entry.key, name.takeIf { it != entry.app?.label })
+            LibraryScores.forget(entry.key)
+        }
     }
     if (savedDialog) SavedDialog(emptyList(), onOpen = { id -> onSelect("sound:$id") }) { savedDialog = false }
     if (addingSoundtrack) SyncFolderPicker(stringResource(R.string.soundtracks_add_title), null, sharedStorage = true, onDismiss = { addingSoundtrack = false }) { dir ->

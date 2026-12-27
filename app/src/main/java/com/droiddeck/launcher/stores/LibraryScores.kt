@@ -55,6 +55,12 @@ object LibraryScores {
         return token
     }
 
+    /** Drops the scores of an entry whose title changed, so the next [request] looks them up again. */
+    fun forget(key: String) {
+        metacritic.remove(key)
+        steam.remove(key)
+    }
+
     /** Ends the demand of the [request] that returned [token], unless a newer request replaced it. */
     fun release(token: Int) {
         synchronized(queued) { if (token == generation) demand = emptySet() }
