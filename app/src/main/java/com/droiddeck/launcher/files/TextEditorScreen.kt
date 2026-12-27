@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -76,6 +77,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -104,13 +106,11 @@ internal const val EDITOR_MAX_EDIT_BYTES = 512L * 1024
 internal val EDITOR_HIGHLIGHT = Color(0xFFFFEB3B)
 
 // Compose packs one layout dimension into 18 bits (262143px). The estimate over-counts so a
-// document the gate admits cannot exceed that limit, and under-counts when locating a match.
+// document the gate admits cannot exceed that limit.
 internal const val EDITOR_READING_MODE_MAX_HEIGHT_PX = 240_000f
 internal const val EDITOR_READING_MAX_SEGMENT_CHARS = 8_000
 private const val EDITOR_ESTIMATE_CHAR_WIDTH_EM = 0.65f
 private const val EDITOR_ESTIMATE_WIDE_CHAR_WIDTH_EM = 1.15f
-private const val EDITOR_SCROLL_CHAR_WIDTH_EM = 0.55f
-private const val EDITOR_SCROLL_WIDE_CHAR_WIDTH_EM = 1.0f
 
 internal enum class EditorCharset(val label: String, private val charsetName: String) {
     UTF8("UTF-8", "UTF-8"),
@@ -194,7 +194,7 @@ internal fun expandEditorTabs(text: String, width: Int = EDITOR_TAB_WIDTH): Stri
 
 internal fun lineCountOf(text: String): Int {
     var lines = 1
-    for (i in text.indices) if (text[i] == '\n') lines++
+    for (i in text.indices) if (editorIsHardBreak(text, i)) lines++
     return lines
 }
 
@@ -531,20 +531,24 @@ internal fun TextEditorScreen(
 
     LaunchedEffect(text) { matchIndex = 0 }
 
-    LaunchedEffect(readingMode, matchIndex, matches, readingSegments, viewportWidth, fontSizePx) {
+    LaunchedEffect(readingMode, matchIndex, matches, readingSegments, viewportWidth, bodyStyle) {
         if (!readingMode || matches.isEmpty()) return@LaunchedEffect
         val match = matches[matchIndex.coerceIn(matches.indices)]
         val segmentIndex = editorSegmentIndexForOffset(readingSegments, match.first)
         val segment = readingSegments.getOrNull(segmentIndex) ?: return@LaunchedEffect
         val textWidthPx = viewportWidth - with(density) { gutterWidth.toPx() }
         if (textWidthPx <= 0f) return@LaunchedEffect
-        val rowsBefore = editorWrappedRows(
-            text, segment.start, match.first,
-            textWidthPx.toDouble(),
-            fontSizePx * EDITOR_SCROLL_CHAR_WIDTH_EM.toDouble(),
-            fontSizePx * EDITOR_SCROLL_WIDE_CHAR_WIDTH_EM.toDouble(),
+        val segmentLayout = textMeasurer.measure(
+            text.substring(segment.start, segment.end),
+            style = bodyStyle,
+            constraints = Constraints(maxWidth = textWidthPx.roundToInt().coerceAtLeast(1)),
         )
-        readingListState.scrollToItem(segmentIndex, (rowsBefore - 1).coerceAtLeast(0) * lineHeightPx.roundToInt())
+        val offsetInSegment = (match.first - segment.start).coerceIn(0, segment.end - segment.start)
+        val lineTop = segmentLayout.getLineTop(segmentLayout.getLineForOffset(offsetInSegment))
+        readingListState.scrollToItem(
+            segmentIndex,
+            (lineTop - lineHeightPx).roundToInt().coerceAtLeast(0),
+        )
     }
 
     fun gotoMatch(delta: Int) {
@@ -586,7 +590,7 @@ internal fun TextEditorScreen(
     }
 
     fun save() {
-        if (readOnly || saving || loadState != EditorLoadState.READY) return
+        if (lock != EditorLock.NONE || saving || loadState != EditorLoadState.READY) return
         val snapshot = text
         val bytes = snapshot.toByteArray(charset.charset)
         saving = true
@@ -709,7 +713,7 @@ internal fun TextEditorScreen(
             }
             IconButton(
                 onClick = { save() },
-                enabled = loadState == EditorLoadState.READY && !readOnly && dirty && !saving,
+                enabled = loadState == EditorLoadState.READY && lock == EditorLock.NONE && dirty && !saving,
                 modifier = Modifier.focusGlide(CircleShape),
             ) {
                 Icon(
@@ -1028,16 +1032,18 @@ private fun EditorReadingBody(
     style: TextStyle,
     modifier: Modifier = Modifier,
 ) {
-    LazyColumn(
-        state = state,
-        modifier = modifier.fillMaxSize().padding(start = gutterWidth),
-    ) {
-        items(count = segments.size, key = { it }) { index ->
-            Text(
-                text = editorReadingAnnotated(text, segments[index], matches),
-                style = style,
-                modifier = Modifier.fillMaxWidth().heightIn(min = lineHeightDp),
-            )
+    SelectionContainer {
+        LazyColumn(
+            state = state,
+            modifier = modifier.fillMaxSize().padding(start = gutterWidth),
+        ) {
+            items(count = segments.size, key = { it }) { index ->
+                Text(
+                    text = editorReadingAnnotated(text, segments[index], matches),
+                    style = style,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = lineHeightDp),
+                )
+            }
         }
     }
 }
@@ -1066,7 +1072,7 @@ private fun EditorReadingGutter(
         )
         for (item in state.layoutInfo.visibleItemsInfo) {
             val segment = segments.getOrNull(item.index) ?: continue
-            val beginsLine = segment.start == 0 || text[segment.start - 1] == '\n'
+            val beginsLine = segment.start == 0 || editorIsHardBreak(text, segment.start - 1)
             if (!beginsLine) continue
             Box(
                 modifier = Modifier
