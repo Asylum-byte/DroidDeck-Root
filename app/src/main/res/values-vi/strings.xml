@@ -444,6 +444,8 @@
     <string name="mode_audio">Âm thanh</string>
     <string name="mode_directaudio">DirectAudio cho game</string>
     <string name="mode_directaudio_hint">Bỏ qua PulseAudio để giảm độ trễ.</string>
+    <string name="mode_surround">Âm thanh vòm</string>
+    <string name="mode_surround_hint">Cho game dùng 5.1 hoặc 7.1 khi âm thanh không gian của Android đang bật cho đầu ra này.</string>
     <string name="mode_mic">Micro</string>
     <string name="mode_mic_hint">Dùng cho chat bằng giọng nói.</string>
     <string name="drawer_mic_hint">Bật hoặc tắt thu micro cho phiên này.</string>

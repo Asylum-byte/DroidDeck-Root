@@ -447,6 +447,8 @@
     <string name="mode_audio">Dźwięk</string>
     <string name="mode_directaudio">DirectAudio dla gier</string>
     <string name="mode_directaudio_hint">Omija PulseAudio, aby zmniejszyć opóźnienie.</string>
+    <string name="mode_surround">Dźwięk przestrzenny</string>
+    <string name="mode_surround_hint">Daje grom dźwięk 5.1 lub 7.1, gdy dźwięk przestrzenny Androida jest włączony dla tego wyjścia.</string>
     <string name="mode_mic">Mikrofon</string>
     <string name="mode_mic_hint">Do czatu głosowego.</string>
     <string name="drawer_mic_hint">Włącz lub wyłącz przechwytywanie mikrofonu w tej sesji.</string>

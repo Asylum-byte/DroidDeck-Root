@@ -447,6 +447,8 @@
     <string name="mode_audio">Zvuk</string>
     <string name="mode_directaudio">DirectAudio pro hry</string>
     <string name="mode_directaudio_hint">Obchází PulseAudio pro nižší latenci.</string>
+    <string name="mode_surround">Prostorový zvuk</string>
+    <string name="mode_surround_hint">Hry dostanou 5.1 nebo 7.1, když je pro tento výstup v Androidu zapnutý prostorový zvuk.</string>
     <string name="mode_mic">Mikrofon</string>
     <string name="mode_mic_hint">Pro hlasový chat.</string>
     <string name="drawer_mic_hint">Zapnout nebo vypnout snímání mikrofonu pro tuto relaci.</string>

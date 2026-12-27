@@ -10,6 +10,7 @@ import android.os.PowerManager
 import android.os.StatFs
 import android.provider.Settings
 import android.util.Log
+import com.droiddeck.launcher.audio.SurroundSound
 import com.droiddeck.launcher.gpu.DeviceInfo
 import com.droiddeck.launcher.gpu.SystemVulkanDriver
 import android.view.Display
@@ -325,6 +326,8 @@ object DeviceReport {
         k("proot fast path (eligible)", com.droiddeck.launcher.runtime.ProotFastPath.enabled(context))
         k("Guest host name", SessionPrefs.guestHostname(context))
         k("DirectAudio for games", SessionPrefs.directAudio(context))
+        k("Surround sound", SessionPrefs.surroundSound(context))
+        k("Speakers Android renders on this output", "0x" + SurroundSound.current(context).toString(16))
         k("Stretch 16:9 to panel", SessionPrefs.stretch16x9(context))
         k("Avoid notch", SessionPrefs.avoidNotch(context))
         for ((label, m) in listOf("Steam" to SessionService.MODE_STEAM, "Desktop" to SessionService.MODE_DESKTOP)) {

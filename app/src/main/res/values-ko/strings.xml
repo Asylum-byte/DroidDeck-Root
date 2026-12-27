@@ -444,6 +444,8 @@
     <string name="mode_audio">오디오</string>
     <string name="mode_directaudio">게임에서 DirectAudio 사용</string>
     <string name="mode_directaudio_hint">PulseAudio를 우회하여 지연 시간을 줄입니다.</string>
+    <string name="mode_surround">서라운드 사운드</string>
+    <string name="mode_surround_hint">이 출력에서 Android 공간 음향이 켜져 있으면 게임에 5.1 또는 7.1을 제공합니다.</string>
     <string name="mode_mic">마이크</string>
     <string name="mode_mic_hint">음성 채팅에 사용됩니다.</string>
     <string name="drawer_mic_hint">이 세션의 마이크 캡처를 켜거나 끕니다.</string>

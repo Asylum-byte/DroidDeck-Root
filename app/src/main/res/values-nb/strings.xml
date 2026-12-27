@@ -445,6 +445,8 @@
     <string name="mode_audio">Lyd</string>
     <string name="mode_directaudio">DirectAudio for spill</string>
     <string name="mode_directaudio_hint">Går forbi PulseAudio for lavere ventetid.</string>
+    <string name="mode_surround">Surroundlyd</string>
+    <string name="mode_surround_hint">Gir spill 5.1 eller 7.1 når Androids romlige lyd er på for denne utgangen.</string>
     <string name="mode_mic">Mikrofon</string>
     <string name="mode_mic_hint">For talechat.</string>
     <string name="drawer_mic_hint">Slå mikrofonopptak av eller på for denne sesjonen.</string>

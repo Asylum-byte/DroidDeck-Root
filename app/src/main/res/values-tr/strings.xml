@@ -445,6 +445,8 @@
     <string name="mode_audio">Ses</string>
     <string name="mode_directaudio">Oyunlar için DirectAudio</string>
     <string name="mode_directaudio_hint">Daha düşük gecikme için PulseAudio\'yu atlar.</string>
+    <string name="mode_surround">Surround ses</string>
+    <string name="mode_surround_hint">Bu çıkış için Android uzamsal ses açıkken oyunlara 5.1 veya 7.1 verir.</string>
     <string name="mode_mic">Mikrofon</string>
     <string name="mode_mic_hint">Sesli sohbet için.</string>
     <string name="drawer_mic_hint">Bu oturum için mikrofon kaydını açın veya kapatın.</string>

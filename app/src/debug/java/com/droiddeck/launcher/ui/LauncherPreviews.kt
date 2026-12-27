@@ -436,6 +436,7 @@ internal val previewCases: List<PreviewCase> = com.droiddeck.launcher.files.expl
     PreviewCase("session-menu-docked") { DockedMenu(SessionDrawerPage.CONTROLLER) },
     PreviewCase("session-menu-docked-display") { DockedMenu(SessionDrawerPage.DISPLAY) },
     PreviewCase("bottom-panel-bar") { BottomPanelBar() },
+    PreviewCase("steam-audio-settings") { SteamAudioSettings() },
     PreviewCase("controller-settings") { ControllerSettings() },
     PreviewCase("controller-corner-tap") { CornerTapPreview() },
     PreviewCase("controller-buttons") { ControllerButtons() },

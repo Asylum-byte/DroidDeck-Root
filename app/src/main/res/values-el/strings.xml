@@ -445,6 +445,8 @@
     <string name="mode_audio">Ήχος</string>
     <string name="mode_directaudio">DirectAudio για παιχνίδια</string>
     <string name="mode_directaudio_hint">Παρακάμπτει το PulseAudio για μικρότερη καθυστέρηση.</string>
+    <string name="mode_surround">Ήχος surround</string>
+    <string name="mode_surround_hint">Δίνει στα παιχνίδια 5.1 ή 7.1 όταν ο χωρικός ήχος του Android είναι ενεργός για αυτήν την έξοδο.</string>
     <string name="mode_mic">Μικρόφωνο</string>
     <string name="mode_mic_hint">Για φωνητική συνομιλία.</string>
     <string name="drawer_mic_hint">Ενεργοποίηση ή απενεργοποίηση της λήψης μικροφώνου για αυτή τη συνεδρία.</string>

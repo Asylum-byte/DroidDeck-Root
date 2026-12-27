@@ -446,6 +446,8 @@
     <string name="mode_audio">Sunet</string>
     <string name="mode_directaudio">DirectAudio pentru jocuri</string>
     <string name="mode_directaudio_hint">Evită PulseAudio pentru o latență mai mică.</string>
+    <string name="mode_surround">Sunet surround</string>
+    <string name="mode_surround_hint">Oferă jocurilor 5.1 sau 7.1 când sunetul spațial din Android este activat pentru această ieșire.</string>
     <string name="mode_mic">Microfon</string>
     <string name="mode_mic_hint">Pentru chat vocal.</string>
     <string name="drawer_mic_hint">Activează sau dezactivează captarea microfonului pentru această sesiune.</string>

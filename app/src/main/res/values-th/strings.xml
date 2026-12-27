@@ -444,6 +444,8 @@
     <string name="mode_audio">เสียง</string>
     <string name="mode_directaudio">DirectAudio สำหรับเกม</string>
     <string name="mode_directaudio_hint">ข้าม PulseAudio เพื่อลดความหน่วง</string>
+    <string name="mode_surround">เสียงรอบทิศทาง</string>
+    <string name="mode_surround_hint">ให้เกมใช้ 5.1 หรือ 7.1 เมื่อเปิดเสียงตามตำแหน่งของ Android สำหรับเอาต์พุตนี้</string>
     <string name="mode_mic">ไมโครโฟน</string>
     <string name="mode_mic_hint">สำหรับการแชทด้วยเสียง</string>
     <string name="drawer_mic_hint">เปิดหรือปิดการรับเสียงจากไมโครโฟนสำหรับเซสชันนี้</string>

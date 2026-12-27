@@ -1,0 +1,108 @@
+package com.droiddeck.launcher.audio
+
+import android.content.Context
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.media.Spatializer
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import com.droiddeck.launcher.core.SessionPart
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
+
+/** Keeps [control] at the speakers Android renders on the current output for as long as the session runs. */
+class SurroundComponent(
+    val control: File,
+    private val debounceMs: Long = AudioTimingComponent.ROUTE_DEBOUNCE_MS,
+    private val probe: () -> Int,
+    private val onSpeakers: (Int) -> Unit,
+) : SessionPart() {
+    private val lock = Any()
+    private var executor: ScheduledExecutorService? = null
+    private var unwatch: List<() -> Unit> = emptyList()
+    private var stopped = false
+
+    @Volatile
+    private var published: Int? = null
+
+    val speakers: Int
+        get() = published ?: SurroundSound.STEREO
+
+    fun publish() {
+        val found = probe()
+        synchronized(lock) {
+            if (stopped || found == published) return
+            if (!SurroundSound.write(control, found)) {
+                Log.w(TAG, "could not write $control")
+                return
+            }
+            published = found
+        }
+        Log.i(TAG, "audio: this output renders speakers 0x${found.toString(16)}")
+        onSpeakers(found)
+    }
+
+    internal fun onRouteChanged() {
+        val exec = synchronized(lock) { executor.takeUnless { stopped } } ?: return
+        runCatching { exec.schedule(::publish, debounceMs, TimeUnit.MILLISECONDS) }
+    }
+
+    override fun start() {
+        synchronized(lock) {
+            if (stopped) return
+            executor = Executors.newSingleThreadScheduledExecutor { Thread(it, "surround-sound").apply { isDaemon = true } }
+        }
+        val context = app() ?: return
+        try {
+            val watched = listOfNotNull(watchDevices(context), if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S_V2) watchSpatializer(context) else null)
+            val late = synchronized(lock) {
+                if (!stopped) unwatch = watched
+                stopped
+            }
+            if (late) watched.forEach { it() }
+        } catch (e: Exception) {
+            Log.w(TAG, "audio: could not watch the output's speakers", e)
+        }
+    }
+
+    private fun watchDevices(context: Context): (() -> Unit)? {
+        val manager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return null
+        val callback = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<AudioDeviceInfo>) = onRouteChanged()
+            override fun onAudioDevicesRemoved(removedDevices: Array<AudioDeviceInfo>) = onRouteChanged()
+        }
+        manager.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
+        return { manager.unregisterAudioDeviceCallback(callback) }
+    }
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.S_V2)
+    private fun watchSpatializer(context: Context): () -> Unit {
+        val spatializer = SurroundSound.spatializer(context)
+        val listener = object : Spatializer.OnSpatializerStateChangedListener {
+            override fun onSpatializerEnabledChanged(spat: Spatializer, enabled: Boolean) = onRouteChanged()
+            override fun onSpatializerAvailableChanged(spat: Spatializer, available: Boolean) = onRouteChanged()
+        }
+        spatializer.addOnSpatializerStateChangedListener({ it.run() }, listener)
+        return { spatializer.removeOnSpatializerStateChangedListener(listener) }
+    }
+
+    override fun stop() {
+        val watched = synchronized(lock) {
+            stopped = true
+            executor?.shutdownNow()
+            executor = null
+            unwatch.also { unwatch = emptyList() }
+        }
+        watched.forEach { runCatching(it) }
+        control.delete()
+    }
+
+    private companion object {
+        const val TAG = "SurroundSound"
+    }
+}

@@ -446,6 +446,8 @@
     <string name="mode_audio">Audio</string>
     <string name="mode_directaudio">DirectAudio per i giochi</string>
     <string name="mode_directaudio_hint">Bypassa PulseAudio per ridurre la latenza.</string>
+    <string name="mode_surround">Audio surround</string>
+    <string name="mode_surround_hint">Dà ai giochi il 5.1 o il 7.1 quando l\'audio spaziale di Android è attivo per questa uscita.</string>
     <string name="mode_mic">Microfono</string>
     <string name="mode_mic_hint">Per la chat vocale.</string>
     <string name="drawer_mic_hint">Attiva o disattiva l\'acquisizione del microfono per questa sessione.</string>

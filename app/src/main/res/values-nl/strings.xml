@@ -445,6 +445,8 @@
     <string name="mode_audio">Audio</string>
     <string name="mode_directaudio">DirectAudio voor games</string>
     <string name="mode_directaudio_hint">Omzeilt PulseAudio voor minder vertraging.</string>
+    <string name="mode_surround">Surroundgeluid</string>
+    <string name="mode_surround_hint">Geeft games 5.1 of 7.1 als ruimtelijke audio van Android aanstaat voor deze uitvoer.</string>
     <string name="mode_mic">Microfoon</string>
     <string name="mode_mic_hint">Voor spraakchat.</string>
     <string name="drawer_mic_hint">Zet microfoonopname aan of uit voor deze sessie.</string>

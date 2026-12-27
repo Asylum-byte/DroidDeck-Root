@@ -444,6 +444,8 @@
     <string name="mode_audio">Audio</string>
     <string name="mode_directaudio">DirectAudio untuk permainan</string>
     <string name="mode_directaudio_hint">Memintas PulseAudio untuk kependaman yang lebih rendah.</string>
+    <string name="mode_surround">Bunyi keliling</string>
+    <string name="mode_surround_hint">Memberi permainan 5.1 atau 7.1 apabila audio ruang Android dihidupkan untuk output ini.</string>
     <string name="mode_mic">Mikrofon</string>
     <string name="mode_mic_hint">Untuk sembang suara.</string>
     <string name="drawer_mic_hint">Hidupkan atau matikan tangkapan mikrofon untuk sesi ini.</string>
