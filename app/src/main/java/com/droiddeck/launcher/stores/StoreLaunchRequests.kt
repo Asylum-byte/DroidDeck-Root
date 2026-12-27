@@ -157,8 +157,11 @@ object StoreLaunchRequests {
             "open-url" -> {
                 val url = request.optString("url")
                 if (!(url.startsWith("https://") || url.startsWith("http://"))) JSONObject().put("ok", false).put("reason", "not-http")
+                else if (runCatching { com.droiddeck.launcher.stores.epic.EpicClient.activate(app, url) }.getOrDefault(false)) JSONObject().put("ok", true)
                 else try {
-                    app.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    com.droiddeck.launcher.session.SessionState.openPage(android.os.SystemClock.uptimeMillis()) {
+                        app.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
                     com.droiddeck.launcher.session.SessionService.holdForBrowserHandoff(app)
                     Log.i(TAG, "open-url: " + StoreLog.redactUrl(url))
                     JSONObject().put("ok", true)

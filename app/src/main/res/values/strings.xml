@@ -379,6 +379,16 @@
     <string name="mode_suspend_never_confirm">Use Never</string>
     <string name="mode_background_downloads">Keep downloads running</string>
     <string name="mode_background_downloads_hint">Delay background suspension while Steam is actively downloading.</string>
+    <string name="mode_hibernate">Hibernate in background</string>
+    <string name="mode_hibernate_hint">Save the paused game to storage after switching apps so you can resume if Android closes it. Turning off the screen cancels the timer.</string>
+    <string name="mode_hibernate_requires_states">Open Save states, turn it on in Settings, then start a new Steam session.</string>
+    <string name="mode_hibernate_note">Only the latest automatic save is kept. Manual save states are separate.</string>
+    <string name="mode_hibernate_minutes">%1$d min</string>
+    <string name="mode_hibernate_low_memory">Hibernate early on low memory</string>
+    <string name="mode_hibernate_low_memory_hint">Save sooner if Android runs low on memory while you use another app.</string>
+    <string name="hibernated_title">%1$s suspended to storage</string>
+    <string name="hibernated_resume">Tap to resume where you left off</string>
+    <string name="frozen_hibernated">Auto-suspended</string>
     <string name="session_snapshots">Save states</string>
     <string name="session_snapshots_hint">Adds Save state and quit to the session menu. The whole session, game included, waits in Save states until you load it, even after a restart. Takes effect at the next start.</string>
     <string name="drawer_save_quit">Save state and quit</string>
@@ -751,12 +761,14 @@
     <string name="perf_game_cores_group">Game cores</string>
     <string name="perf_game_cores">Game cores</string>
     <string name="perf_game_cores_hint">Cores for games. With all selected, Android schedules freely.</string>
+    <string name="perf_steam_sleep">Free Steam’s memory while playing</string>
+    <string name="perf_steam_sleep_hint">Puts Steam’s menus away a minute into a game. The Steam menu then opens a little later.</string>
     <string name="perf_pace_cores">Save power on steady games</string>
     <string name="perf_pace_cores_hint">Runs a game on the slower cores while it holds a steady frame rate, and back on its usual cores once it falls behind.</string>
     <string name="perf_client_ui">Client interface</string>
     <string name="perf_steam_ui">Steam interface</string>
     <string name="perf_steam_ui_lite">Lighter Steam interface</string>
-    <string name="perf_steam_ui_lite_hint">Turns off Steam’s blur and long decorative animations, which slow Big Picture down where Steam draws without the GPU (most Mali devices). Auto turns them off there. Applies when Steam starts.</string>
+    <string name="perf_steam_ui_lite_hint">Disables Steam’s blur and long decorative animations to reduce Big Picture overhead. In Auto mode, this setting is enabled only after software compositing is confirmed; it remains disabled when GPU compositing is active. Applies when Steam starts.</string>
     <string name="perf_steam_download_pause">Pause downloads while you use the controls</string>
     <string name="perf_steam_download_pause_hint">Steam downloads pause when you press a button and continue 30 seconds after your last press, so Big Picture keeps up. Not while the Downloads page is open. Auto does this where Steam draws without the GPU. Applies when Steam starts.</string>
     <string name="perf_glthread">Threaded GL</string>
@@ -1994,6 +2006,8 @@
     <string name="proton_remove_body">Games set to this version must be switched to another Proton.</string>
     <string name="proton_install_now">Install now</string>
     <string name="proton_cancel_queued">Cancel queued</string>
+    <string name="proton_auto_updates_title">Automatic Proton updates</string>
+    <string name="proton_auto_updates_hint">New builds download and install in the background. Turn off to update manually.</string>
     <string name="pckb_android">Android keyboard</string>
     <string name="pckb_hide">Hide  ✕</string>
     <string name="pckb_size">Size on screen</string>
@@ -4716,6 +4730,8 @@
     <string name="setup_adb_pair">Wireless debugging</string>
     <string name="setup_adb_pair_hint">Pairs DroidDeck with Android\'s Wireless debugging for the options above. The child-process limit stays off.</string>
     <string name="setup_adb_pair_button">Pair</string>
+    <string name="setup_adb_pair_paired_hint">Paired with Android\'s Wireless debugging. Pair again if DroidDeck was removed from Android\'s paired devices.</string>
+    <string name="setup_adb_pair_again_button">Pair again</string>
     <string name="stores_xbox_update">Update / verify</string>
     <string name="stores_xbox_manage">Manage content</string>
     <string name="stores_xbox_close_first">Close this Xbox game before updating it.</string>
@@ -4771,6 +4787,7 @@
     <string name="stores_itch_update_replaced">The developer replaced this build with %1$s. Update to it?</string>
     <string name="xbox_filter_cloud">Cloud</string>
     <string name="stores_xbox_cloud_settings">Cloud settings</string>
+    <string name="xbox_cloud_settings_save_failed">Could not save Xbox Cloud settings</string>
     <string name="xbox_cloud_gaming" translatable="false">Xbox Cloud Gaming</string>
     <string name="xbox_filter_game_pass" translatable="false">Game Pass</string>
     <string name="setup_bridge_dxvk">DXVK</string>

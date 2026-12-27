@@ -121,7 +121,11 @@ def addonPacks = ['proot', 'directaudio', 'tracking', 'xbox', 'comet', 'butler',
         int n
         while ((n = input.read(buffer)) > 0) digest.update(buffer, 0, n)
     }
-    [(name): [sha256: digest.digest().encodeHex().toString(), size: pack.length()]]
+    def sha256 = digest.digest().encodeHex().toString()
+    if (name == 'proot' && !ciBuild && sha256 != prootPackPin.PROOT_PACK_SHA256) {
+        logger.warn("${pack} is not the pack pinned in tools/packs/proot/release.env: rebuild it, or delete it to use the pinned one")
+    }
+    [(name): [sha256: sha256, size: pack.length()]]
 }
 def desktopRemovalSources = new groovy.json.JsonSlurper().parse(file('src/main/assets/desktop-removal/sources.json'))
 if (desktopRemovalSources.archives[desktopKde.DESKTOP_KDE_TAG] != desktopKde.DESKTOP_KDE_SHA256) {
@@ -215,7 +219,9 @@ android {
             }
         }
         release {
-            minifyEnabled false
+            // Local builds skip this step, so the quick dex-only loop keeps working; -PshrinkCode=true turns it on.
+            minifyEnabled ciBuild || project.hasProperty('shrinkCode')
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig signingConfigs.testkey
         }
     }
@@ -304,7 +310,7 @@ def stageRuntimeAssets = tasks.register('stageRuntimeAssets', Sync) {
     from(rootProject.file('tools/linuxfs/innoextract'))
     from(rootProject.file('tools')) { include 'droiddeckctl', 'droiddeck-scenario', 'adb_device.py', 'device_reservation.py', 'proot_profile.py'; into('agent/ctl') }
     from(rootProject.file('tools/agent/AGENTS.md')) { into('agent/ctl') }
-    from(rootProject.file('docs/agent-control.md')) { into('agent/ctl') }
+    from(rootProject.file('docs')) { include 'agent-control.md', 'device-reservations.md'; into('agent/ctl') }
     from(rootProject.file('tools/agent/skills')) { into('agent/skills') }
     from(layout.buildDirectory.dir('prepared-assets'))
     // stageSessionScripts verifies the archive before this sync. A checkout without the pin cannot pick it up.

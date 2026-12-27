@@ -266,7 +266,9 @@ if [ -z "${DD_INSIDE:-}" ]; then
   if [ "${DD_ZRAM:-0}" = 1 ]; then printf 0 > /tmp/.dd-zram; else rm -f /tmp/.dd-zram; fi
   # Without this file nothing moves memory, and no write into another process has to wait for a move.
   if [ "${DD_CLIENT_STORE:-1}" = 0 ]; then rm -f /tmp/.dd-zram.move; else : >> /tmp/.dd-zram.move; fi
-  rm -f /tmp/.dd-zram.hold /tmp/.dd-zram.hold.*
+  rm -f /tmp/.dd-zram.hold /tmp/.dd-zram.hold.* /tmp/.dd-zram.awake
+  # A device that lost power can leave it full of zeros, and nobody asks or wakes without a count.
+  [ ! -e /tmp/.dd-zram.resume ] || grep -qxE '[0-9]+' /tmp/.dd-zram.resume || echo 0 > /tmp/.dd-zram.resume
   dd if=/dev/zero of=/tmp/.dd-clock bs=8 count=1 conv=notrunc status=none
 fi
 
@@ -316,6 +318,9 @@ run_gamescope() {
     [ "$child_status" -eq 0 ] || return "$child_status"
   else
     echo "== gamescope ended (status $compositor_status) before the Steam session reported an exit"
+    if [ -d "${DD_LAUNCH_DIR:-}" ]; then
+      printf '%s\n%s\n' "$compositor_status" "${dd_session_icd:-}" > "$DD_LAUNCH_DIR/gamescope-status.tmp" && mv -f "$DD_LAUNCH_DIR/gamescope-status.tmp" "$DD_LAUNCH_DIR/gamescope-status"
+    fi
     if [ "${DROIDDECK_ENHANCED_DIAGNOSTICS:-0}" = 1 ]; then
       printf 'DROIDDECK_DIAGNOSTICS event=session_exit compositor_status=%s steam_status=unavailable\n' "$compositor_status"
     fi
@@ -498,6 +503,7 @@ if [ "${DD_VKBRIDGE:-0}" = 1 ]; then
   fi
   unset dd_vkb_icd dd_vkb_missing
 fi
+dd_session_icd=${VK_DRIVER_FILES:-${VK_ICD_FILENAMES:-}}
 # Session snapshots: every Vulkan program loads the snapshot shim, which loads the session's driver
 # and can rebuild its objects after a restore. The Mali bridge keeps its state in the app instead.
 dd_shim_icd=/usr/local/lib/droiddeck-snapshot/vkshim_icd.json
@@ -1740,12 +1746,14 @@ case $mode in
           dd_game_windows
           for _p in "${_dd_client[@]}" "${_dd_others[@]}" "${_dd_pids[@]:${#_dd_client[@]}}"; do
             ! dd_of_front "$_p" || continue
+            # dd_steam_sleep() has them in storage already, stopped by a helper of their own.
+            [[ " ${_dd_slept:-} " != *" $_p "* ]] || continue
             { IFS= read -r _name < "/proc/$_p/comm"; } 2>/dev/null || continue
             case $_name in
               steamwebhelper) _helpers+=("$_p") ;;
               steam) _steam+=("$_p") ;;
               steam.exe|explorer.exe|services.exe|winedevice.exe|plugplay.exe|svchost.exe|rpcss.exe|\
-              UnityCrashHandl|crashpad_handle|python3) _rest+=("$_p") ;;
+              UnityCrashHandl|crashpad_handle|python3|cmd.exe|conhost.exe) _rest+=("$_p") ;;
               *) continue ;;
             esac
             _dd_store_names[$_p]=$_name
@@ -1864,6 +1872,124 @@ case $mode in
             _dd_store_pid=$!
           fi
         }
+        # Writes the web helpers' memory to storage while a game is in front, and holds them until the resume count changes:
+        # the app changes it for the Steam and quick-access buttons, before a suspend and at the end of the session, this
+        # loop once the game is no longer in front. .dd-zram.asleep names who was asked; whoever wakes them removes it.
+        dd_steam_wake() {
+          [ -e /tmp/.dd-zram.asleep ] || return 0
+          local _count=0
+          { read -r _count < /tmp/.dd-zram.resume; } 2>/dev/null || :
+          [[ $_count =~ ^[0-9]+$ ]] || return 0
+          echo $((_count + 1)) > /tmp/.dd-zram.resume.new && mv /tmp/.dd-zram.resume.new /tmp/.dd-zram.resume || return 0
+          rm -f /tmp/.dd-zram.asleep
+        }
+        dd_steam_sleep() {
+          case ${DD_STEAM_SLEEP:-} in 1|auto) ;; *) return 0 ;; esac
+          [ "${DD_STEAM_CLIENT_ARCH:-}" != x86_64 ] || return 0
+          local _p _type= _count=0 _ask=()
+          if [ -e /tmp/.dd-zram.asleep ]; then
+            if [ "$_dd_game" != 1 ] || [ -e /tmp/.dd-zram.hold ] || [ -e /tmp/.dd-zram.awake ] ||
+               ! kill -0 "${_dd_reaper:-0}" 2>/dev/null || ! dd_game_focused 1; then
+              step "memory: Steam's web helpers wake: the game is not in front"
+              dd_steam_wake
+            elif [ -n "$_dd_slow" ]; then
+              dd_steam_wake
+            elif [ "$DD_STEAM_SLEEP" = auto ] && [ -z "$_dd_held" ]; then
+              # Reading back would keep the Steam menu waiting as well. Whoever turned the setting on has it regardless.
+              _dd_held=1
+              for _p in $_dd_slept; do [ -s "/tmp/.dd-zram.ack.s$_p" ] || ! kill -0 "$_p" 2>/dev/null || _dd_held=; done
+              if [ -n "$_dd_held" ]; then
+                # kB written by all of them, and the time of the last answer.
+                _type=$(for _p in $_dd_slept; do stat -c "%.3Y $(cat "/tmp/.dd-zram.ack.s$_p")" "/tmp/.dd-zram.ack.s$_p"; done 2>/dev/null |
+                  awk -v from="$(stat -c %.3Y /tmp/.dd-zram.asleep 2>/dev/null)" -v least="${DD_STEAM_SLEEP_MBPS:-120}" '
+                    { kb += $2; if ($1 > to) to = $1 }
+                    END { if (from && to - from > 2 && kb / 1000 / (to - from) < least) print "slow" }')
+              elif [ $((SECONDS - _dd_held_at)) -ge 10 ]; then
+                _type=slow
+              fi
+              if [ "$_type" = slow ]; then
+                step "memory: Steam's web helpers stay in memory: this device's storage is slow"
+                _dd_slow=1
+                dd_steam_wake
+              fi
+            fi
+            return 0
+          fi
+          if [ -n "$_dd_slept" ]; then
+            # Woken, by the app or above, but one that wrote its memory may still be reading it back.
+            for _p in $_dd_slept; do
+              _type=none
+              [ ! -e "/tmp/.dd-zram.ack.s$_p" ] || { read -r _type < "/tmp/.dd-zram.ack.s$_p"; } 2>/dev/null || :
+              case $_type in
+                # Empty: still writing.
+                ''|[1-9]*) [ -e "/tmp/.dd-zram.restored.s$_p" ] || ! kill -0 "$_p" 2>/dev/null || return 0 ;;
+              esac
+            done
+            for _p in $_dd_slept; do rm -f "/tmp/.dd-zram.hold.s$_p" "/tmp/.dd-zram.ack.s$_p" "/tmp/.dd-zram.restored.s$_p"; done
+            _dd_slept= _dd_sleep_from=
+          fi
+          [ -z "$_dd_slow" ] || return 0
+          [ "$_dd_game" = 1 ] || { _dd_loud=0; [ ! -e /tmp/.dd-zram.loud ] || rm -f /tmp/.dd-zram.loud; }
+          if [ "$_dd_game" != 1 ] || [ "$_dd_focus" != 0 ] || [ -e /tmp/.dd-zram.hold ] || [ -e /tmp/.dd-zram.awake ] ||
+             ! dd_game_focused 1; then
+            _dd_sleep_from=
+            return 0
+          fi
+          # The count also moves when a suspended session goes on. Steam then shows its top bar for some seconds, and held
+          # helpers could not take it away again.
+          { read -r _count < /tmp/.dd-zram.resume; } 2>/dev/null || :
+          [ "$_count" = "$_dd_resumed" ] || _dd_resumed=$_count _dd_sleep_from=
+          [ -n "$_dd_sleep_from" ] || _dd_sleep_from=$SECONDS
+          [ $((SECONDS - _dd_sleep_from)) -ge "${DD_STEAM_SLEEP_AFTER:-60}" ] || return 0
+          # A move to storage must not be in one of them.
+          [ -z "$_dd_store_pid" ] || ! kill -0 "$_dd_store_pid" 2>/dev/null || return 0
+          for _p in $(pgrep -x steamwebhelper); do
+            _type=$(tr '\0' '\n' 2>/dev/null < "/proc/$_p/cmdline" | sed -n 's/^--type=//p')
+            # The small ones are not worth a process each, zygotes do not answer, and the GPU process can hang once it goes on.
+            case $_type in ''|renderer) _ask+=("$_p") ;; esac
+          done
+          [ "${#_ask[@]}" -gt 0 ] || return 0
+          # What they write is a few hundred MB, and must not be the last of the storage a game saves to.
+          if [ "$(df -Pk /tmp 2>/dev/null | awk 'NR == 2 { print $4 }')" -lt $((2 * 1024 * 1024)) ] 2>/dev/null; then
+            _dd_sleep_from=
+            return 0
+          fi
+          # droiddeck-steam-compat: so much arrives for them that they would soon wake again. Wait a minute longer, and twice
+          # as long each time it happens again, up to ten minutes.
+          if [ -e /tmp/.dd-zram.loud ]; then
+            rm -f /tmp/.dd-zram.loud
+            _dd_loud=$((_dd_loud ? _dd_loud * 2 : 60))
+            [ "$_dd_loud" -le 600 ] || _dd_loud=600
+            _dd_sleep_from=$((SECONDS + _dd_loud - ${DD_STEAM_SLEEP_AFTER:-60}))
+            step "memory: too many messages for Steam's web helpers: next try in $_dd_loud s"
+            return 0
+          fi
+          # droiddeck-steam-compat first stops what the client would keep sending them, and removes the file.
+          if [ "$_dd_quiet" != "$_dd_sleep_from" ]; then
+            _dd_quiet=$_dd_sleep_from
+            : > /tmp/.dd-zram.quiet
+            return 0
+          fi
+          [ ! -e /tmp/.dd-zram.quiet ] || [ $((SECONDS - _dd_sleep_from)) -ge $((${DD_STEAM_SLEEP_AFTER:-60} + 15)) ] || return 0
+          # The count comes first: a wake from the marker on moves it, and what is asked below is then out of date.
+          { read -r _count < /tmp/.dd-zram.resume; } 2>/dev/null || :
+          [[ $_count =~ ^[0-9]+$ ]] || return 0
+          _dd_slept="${_ask[*]}"
+          echo "$_dd_slept" > /tmp/.dd-zram.asleep || return 0
+          for _p in "${_ask[@]}"; do
+            rm -f "/tmp/.dd-zram.ack.s$_p" "/tmp/.dd-zram.restored.s$_p"
+            echo "4 $_count" > "/tmp/.dd-zram.hold.s$_p"
+          done
+          _dd_held= _dd_held_at=$SECONDS
+          [ -e /tmp/.dd-zram.asleep ] || return 0
+          if [ -e /tmp/.dd-zram.awake ]; then
+            # The count moves on as well: another request may already have made one of them read this one.
+            dd_steam_wake
+            return 0
+          fi
+          kill -URG "${_ask[@]}" 2>/dev/null || :
+          step "memory: Steam's web helpers $_dd_slept to storage while the game is in front"
+        }
         dd_game_focused() {
           if [ "${DD_DESKTOP:-}" = 1 ] || [ -z "${DD_LAUNCH_DIR:-}" ]; then
             return 0
@@ -1898,7 +2024,10 @@ case $mode in
         }
         dd_memory_poll_interval() {
           _dd_poll_seconds=5
-          if [ "$_dd_available" -ge 0 ] &&
+          if [ -e /tmp/.dd-zram.asleep ]; then
+            # A game that ends must not leave Steam's window unanswered for long.
+            _dd_poll_seconds=1
+          elif [ "$_dd_available" -ge 0 ] &&
              { [ "$_dd_available" -lt $((_dd_mem_total * 2 / 5)) ] ||
                [ "$_dd_rate" -ge $((16 * 1024)) ] ||
                { [ "$_dd_game" = 1 ] && [ "$SECONDS" -lt "$_dd_launch_poll_until" ]; }; }; then
@@ -1938,6 +2067,7 @@ case $mode in
           dd_memory_note
           [ "$_dd_need" -gt 0 ] || dd_client_readback
           dd_client_store
+          dd_steam_sleep
         }
         declare -A _dd_store_names=()
         declare -A _dd_deaf=() _dd_preloaded=() _dd_added=()
@@ -1949,6 +2079,8 @@ case $mode in
         _dd_rest=0 _dd_rest_until=0 _dd_rest_available=0
         _dd_game=0 _dd_launch_poll_until=0
         _dd_store_apps= _dd_store_from=0 _dd_store_step=0 _dd_store_pid= _dd_store_asked=-30 _dd_store_by= _dd_store_why= _dd_store_off= _dd_file=-1
+        _dd_slept= _dd_sleep_from= _dd_quiet= _dd_held= _dd_held_at=0 _dd_slow= _dd_loud=0 _dd_resumed=
+        rm -f /tmp/.dd-zram.asleep /tmp/.dd-zram.loud /tmp/.dd-zram.quiet
         while kill -0 "$dd_session_pid" 2>/dev/null; do
           dd_memory_tick
           dd_memory_poll_interval
