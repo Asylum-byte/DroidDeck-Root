@@ -14,6 +14,8 @@ is removed after initialization unless `LSE_EMU=1` is set. With `LSE_EMU_PATCH=1
 `LDAPR` site writes a stub nearby and replaces the instruction with a branch to it, so later runs do not
 trap. Every other form keeps trapping, because its stub would save registers on the guest stack, and
 `LSE_EMU_LOG` lists those sites as `trap-only`, or as `unsupported-form` when no stub exists for them.
+The log is optional and lists, per process, at most 256 `trap-only` sites and 256 sites for all the
+other reasons except `patched`; further sites trap without a log line.
 Patching is off by default. It is restricted to private file-backed executable mappings whose
 live file and offset still match the original mapping. Leave patching off for programs that
 can remap executable pages concurrently: checking the mapping cannot lock it against a remap.

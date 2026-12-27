@@ -69,7 +69,10 @@ caller may have no room left there. Those sites keep trapping and are logged as 
 `unsupported-form` when no stub exists for them (such as an address in `sp`), so do not
 expect patching to speed up code that mostly uses the other forms. With a session debug folder,
 the script also sets `LSE_EMU_LOG=$DD_DEBUG_DIR/lse_emu.log`, and `session.log` gets a line
-starting with `== cpu: no LSE atomics`.
+starting with `== cpu: no LSE atomics`. The log is optional. Each
+process lists at most 256 `trap-only` sites, and at most 256 sites for all the other reasons except
+`patched`; a forked child does not repeat the sites its parent already logged. Further sites still
+trap: a missing line does not mean that a site did not trap.
 
 The test APK targets SDK 34. To verify the expected `mprotect` restriction, run a controlled
 test executable containing a file-backed `LDAPR` instruction with
