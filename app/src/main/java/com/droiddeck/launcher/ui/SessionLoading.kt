@@ -129,7 +129,12 @@ fun LoadingOverlay(
     val detail = if (percent >= 0 || readable) step.replaceFirstChar { it.uppercase() } else stringResource(stages[active].detail)
     val context = LocalContext.current
     val games by produceState(emptyList<Library.SteamGame>()) {
-        value = withContext(Dispatchers.IO) { runCatching { Library.steamGames(context).sortedByDescending { it.lastPlayed } }.getOrDefault(emptyList()) }
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                LibraryHidden.load(context)
+                Library.steamGames(context).filterNot { LibraryHidden.isHidden(hideKey(it), it) }.sortedByDescending { it.lastPlayed }
+            }.getOrDefault(emptyList())
+        }
     }
     Box(
         modifier = Modifier
