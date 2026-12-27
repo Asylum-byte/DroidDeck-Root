@@ -921,4 +921,43 @@ class UpdatesMenuTest {
             menuB.unregister()
         }
     }
+
+    @Test
+    fun pauseAfterPrRotationBeforeUiResetDoesNotCarryOldPercentAndCleansSupersededApk() {
+        val oldRelease = sampleRelease(name = "pr-4092-old.apk", pr = 4092, url = "https://example.invalid/old.apk")
+        val newRelease = sampleRelease(
+            name = "pr-4092-new.apk",
+            pr = 4092,
+            url = "https://example.invalid/new.apk",
+            commit = "9999999999999999999999999999999999999999",
+            title = "PR 4092 updated",
+        )
+        refreshHandler = { AppUpdates.Catalog(null, null, listOf(newRelease), 0L) }
+        downloadHandler = { apk, _, progress ->
+            if (apk.url == oldRelease.apk!!.url) {
+                progress(42)
+                idle()
+                throw IOException("404")
+            }
+            assertFalse("Expected superseded APK lease released before retry download", SelfInstaller.isApkProtected(oldRelease.apk!!.name))
+            menu.actions().onPauseDownload()
+            throw CancellationException()
+        }
+
+        menu.actions().onInstall(oldRelease)
+        downloadTasks.removeAt(0).run()
+        idle()
+
+        assertTrue(menu.state().paused)
+        assertEquals(newRelease, menu.state().downloadRelease)
+        assertEquals(0, menu.percent)
+        assertTrue(downloadTasks.isEmpty())
+        assertEquals(listOf(oldRelease.apk!!), clearedApks.toList())
+        assertTrue(SelfInstaller.isApkProtected(newRelease.apk!!.name))
+
+        menu.actions().onCancelDownload()
+        downloadTasks.removeAt(0).run()
+        assertEquals(listOf(oldRelease.apk!!, newRelease.apk!!), clearedApks.toList())
+        assertFalse(SelfInstaller.isApkProtected(newRelease.apk!!.name))
+    }
 }

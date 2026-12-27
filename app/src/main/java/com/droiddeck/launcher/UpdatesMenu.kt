@@ -66,6 +66,7 @@ internal class UpdatesMenu(
         @Volatile var target: DownloadTarget,
         val cancellation: Downloader.Cancellation = Downloader.Cancellation(),
     ) {
+        @Volatile var cleanupQueued = false
         private val leaseLock = Any()
         private val workerLeases = ArrayList<ApkLease>(2)
         private var handoffLease: ApkLease? = null
@@ -79,6 +80,15 @@ internal class UpdatesMenu(
             synchronized(leaseLock) {
                 if (workerLeases.none { it.name == apkName }) workerLeases.add(ApkLease(apkName))
             }
+        }
+
+        fun releaseWorker(apkName: String) {
+            val matching = synchronized(leaseLock) {
+                val found = workerLeases.filter { it.name == apkName }
+                workerLeases.removeAll { it.name == apkName }
+                found
+            }
+            matching.forEach { it.release() }
         }
 
         fun acquireHandoff(fileName: String): ApkLease? = synchronized(leaseLock) {
@@ -119,6 +129,7 @@ internal class UpdatesMenu(
         get() = stageState.value
         set(value) { stageState.value = value; if (value == null) ui.post(::openWaitingLink) }
     var percent by mutableIntStateOf(-1)
+    private var percentApkName: String? = null
     var askPermission by mutableStateOf(false)
     private var activeDownload by mutableStateOf<ActiveDownload?>(null)
     private var pausedDownload by mutableStateOf<PausedDownload?>(null)
@@ -307,8 +318,11 @@ internal class UpdatesMenu(
         downloadToken++
         active.cancellation.cancel()
         val snapshot = active.target
+        val pausedPercent = if (percentApkName == snapshot.apk.name) percent else 0
+        percent = pausedPercent
+        percentApkName = snapshot.apk.name
         activeDownload = null
-        pausedDownload = PausedDownload(snapshot, percent, ApkLease(snapshot.apk.name))
+        pausedDownload = PausedDownload(snapshot, pausedPercent, ApkLease(snapshot.apk.name))
         active.disableAndReleaseHandoff()
         downloadRelease = snapshot.release
         error = null
@@ -348,11 +362,14 @@ internal class UpdatesMenu(
         activeDownload = null
         pausedDownload = null
         downloadRelease = null
+        percentApkName = null
         pending = null
         askPermission = false
         error = null
         percent = -1
+        percentApkName = null
         if (active != null) {
+            active.cleanupQueued = true
             active.cancellation.cancel()
             active.disableAndReleaseHandoff()
             // Queue cleanup behind the active task so it runs after unwind or late completion without racing Downloader.
@@ -373,9 +390,11 @@ internal class UpdatesMenu(
         downloadToken++
         pausedDownload = null
         downloadRelease = null
+        percentApkName = null
         pending = null
         askPermission = false
         percent = -1
+        percentApkName = null
         paused.lease.release()
         stage = null
         runDownload { clearIfUnprotected(paused.target.apk) }
@@ -395,13 +414,19 @@ internal class UpdatesMenu(
         pendingConfirm = null
         session = -1
         percent = initialPercent
+        percentApkName = apk.name
         stage = activity.getString(R.string.upd_stage_downloading)
         runDownload {
             val initialApk = active.initialApk
             try {
                 val (file, commit) = try {
                     downloadApk(activity, initialApk, active.cancellation) { pct ->
-                        ui.post { if (id == downloadToken) percent = pct }
+                        ui.post {
+                            if (id == downloadToken) {
+                                percent = pct
+                                percentApkName = initialApk.name
+                            }
+                        }
                     } to r.commit
                 } catch (e: IOException) {
                     if (active.cancellation.asBoolean) throw CancellationException()
@@ -412,16 +437,23 @@ internal class UpdatesMenu(
                     val newerApk = newer.apk ?: throw e
                     if (active.cancellation.asBoolean) throw CancellationException()
                     active.retainWorker(newerApk.name)
+                    if (newerApk.name != initialApk.name) active.releaseWorker(initialApk.name)
                     active.target = DownloadTarget(newer, newerApk)
                     ui.post {
                         if (id == downloadToken) {
                             catalog = fresh
                             downloadRelease = newer
                             percent = 0
+                            percentApkName = newerApk.name
                         }
                     }
                     downloadApk(activity, newerApk, active.cancellation) { pct ->
-                        ui.post { if (id == downloadToken) percent = pct }
+                        ui.post {
+                            if (id == downloadToken) {
+                                percent = pct
+                                percentApkName = newerApk.name
+                            }
+                        }
                     } to newer.commit
                 }
                 val handoffLease = active.acquireHandoff(file.name) ?: return@runDownload
@@ -443,11 +475,15 @@ internal class UpdatesMenu(
                     activeDownload = null
                     downloadRelease = null
                     percent = -1
+                    percentApkName = null
                     stage = null
                     error = e.message ?: activity.getString(R.string.upd_failed)
                 }
             } finally {
                 active.releaseWorkerLeases()
+                if (active.target.apk.name != initialApk.name && active.cancellation.asBoolean && !active.cleanupQueued) {
+                    clearIfUnprotected(initialApk)
+                }
             }
         }
     }
@@ -476,6 +512,7 @@ internal class UpdatesMenu(
         pendingConfirm = null
         stage = activity.getString(R.string.upd_stage_installing)
         percent = -1
+        percentApkName = null
         runInstall {
             try {
                 runCatching { installApk(activity, file) { id -> session = id } }
@@ -537,6 +574,7 @@ internal class UpdatesMenu(
         saveStateWarningLease = null
         saveStateWarning = null
         downloadRelease = null
+        percentApkName = null
         pending = null
         askPermission = false
         resumed = false
