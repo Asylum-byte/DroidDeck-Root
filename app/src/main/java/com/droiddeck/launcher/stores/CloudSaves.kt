@@ -31,6 +31,7 @@ import org.json.JSONObject
 object CloudSaves {
     private const val SINCE = "_since"
     private const val FOLDER = "_dir"
+    private const val RULES = "_rules"
     private const val LEFT_BY = "_left_by"
     private const val LEFT = "_left"
     private val ownership = Any()
@@ -411,7 +412,12 @@ object CloudSaves {
         steamSync(context, id, steam, "up") { dir, cloud, turn, _, _ -> steamUp(context, id, dir, turn, cloud) }
 
     internal class LeftSaves(val since: Long = Long.MAX_VALUE, val files: Map<String, CloudPlan.Entry>? = null) {
-        fun of(dir: File): Map<String, CloudPlan.Entry> = files ?: localFiles(dir).filterValues { it.lastModified() <= since }.mapValues { CloudPlan.inherited(md5(it.value)) }
+        fun of(dir: File, wants: (String) -> Boolean, now: Long = System.currentTimeMillis()): Map<String, CloudPlan.Entry> =
+            files?.filterKeys(wants) ?: localFiles(dir).filterKeys(wants).filterValues { it.lastModified() <= since || storedAt(it) !in since + 1..now }
+                .mapValues { CloudPlan.inherited(md5(it.value)) }
+
+        private fun storedAt(file: File): Long =
+            runCatching { (java.nio.file.Files.getAttribute(file.toPath(), "unix:ctime") as java.nio.file.attribute.FileTime).toMillis() }.getOrDefault(file.lastModified())
     }
 
     internal fun steamDown(context: Context, id: String, dir: File, turn: Int, cloud: CloudTransport, left: LeftSaves = LeftSaves(), claim: () -> Boolean = { true }): Result {
@@ -420,7 +426,7 @@ object CloudSaves {
         // A Steam copy may already hold saves when it first syncs: an empty baseline keeps a local file that
         // differs from the cloud as a conflict instead of replacing it, while missing files still come down.
         if (baseline(context, Store.EA, key) == null) {
-            val found = if (turn > 0) left.of(dir).filterKeys(cloud::wants) else emptyMap()
+            val found = if (turn > 0) left.of(dir, cloud::wants) else emptyMap()
             saveBaseline(context, Store.EA, key, found)
             val stale = prefs(context, Store.EA).edit()
             for (old in 0 until turn - 1) scope(Store.EA, steamScope(id, dir, old), dir).let { stale.remove("cloud_baseline_$it").remove("cloud_conflicts_$it") }
@@ -439,7 +445,9 @@ object CloudSaves {
         val owner = prefs.getString(key, null)
         val turn = owner?.substringBefore(':')?.toIntOrNull()?.plus(1) ?: 0
         val dir = prefs.getString(key + FOLDER, null)?.let(::File)
-        val found = dir?.let { d -> localFiles(d).mapValues { CloudPlan.inherited(md5(it.value)) } }
+        val rules = prefs.getString(key + RULES, null)?.let(EaSaveRules::parse)
+        val base = rules?.base()
+        val found = if (dir != null && base != null) localFiles(dir).filterKeys { rules.matches(base + it) }.mapValues { CloudPlan.inherited(md5(it.value)) } else null
         val before = prefs.getString(key + LEFT_BY, null)
         val edit = prefs.edit()
         val earlier = before?.takeIf { it.substringAfter(':') == uid }?.substringBefore(':')?.toIntOrNull()
@@ -456,8 +464,10 @@ object CloudSaves {
         turn
     }
 
-    internal fun rememberSteamSaves(context: Context, id: String, prefix: File, dir: File) =
-        prefs(context, Store.EA).edit().putString("cloud_owner_" + steamScope(id, prefix) + FOLDER, dir.path).apply()
+    internal fun rememberSteamSaves(context: Context, id: String, prefix: File, dir: File, rules: String) {
+        val key = "cloud_owner_" + steamScope(id, prefix)
+        prefs(context, Store.EA).edit().putString(key + FOLDER, dir.path).putString(key + RULES, rules).apply()
+    }
 
     internal fun steamSavesLeft(context: Context, id: String, prefix: File): LeftSaves {
         val prefs = prefs(context, Store.EA)
@@ -529,7 +539,7 @@ object CloudSaves {
                             if (caseCollision(localFiles(dir).keys, cloud::wants)) Result("failed", 0, 0, "case-collision")
                             else if (!current()) Result("skipped", 0, 0, "account-changed")
                             else {
-                                rememberSteamSaves(app, id, prefix, dir)
+                                rememberSteamSaves(app, id, prefix, dir, offer.cloudSaves)
                                 body(dir, cloud, turn, steamSavesLeft(app, id, prefix), ::current).also { if (it.result == "ok") markSynced(app, Store.EA, id) }
                             }
                         }
@@ -606,9 +616,22 @@ object CloudSaves {
         return found
     }
 
-    internal fun md5(f: File): String = md5(f.readBytes())
+    internal fun md5(f: File): String {
+        val digest = MessageDigest.getInstance("MD5")
+        f.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        return hex(digest.digest())
+    }
 
-    internal fun md5(data: ByteArray): String = MessageDigest.getInstance("MD5").digest(data).joinToString("") { "%02x".format(it) }
+    internal fun md5(data: ByteArray): String = hex(MessageDigest.getInstance("MD5").digest(data))
+
+    private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
 
     private class Listing(val live: Map<String, CloudFile>, val deleted: Set<String>)
 
@@ -643,6 +666,7 @@ object CloudSaves {
             if (!File(dir, name).canonicalPath.startsWith(dir.canonicalPath + File.separator)) { blocked += name; continue }
             fetched[name] = f to cloud.get(f)
         }
+        val left: List<String>
         synchronized(ownership) {
             if (fetched.isNotEmpty() && !claim()) return Result("skipped", 0, 0, "launch-moved-on")
             val replaced = fetched.keys.mapNotNull { name -> files[name] ?: File(dir, name).takeIf { it.isFile } }
@@ -659,12 +683,12 @@ object CloudSaves {
                 written += name
                 next[name] = CloudPlan.Entry(md5(data), f.md5, if (modified > 0) modified else f.modifiedMs)
             }
+            for (name in plan.same) remote[name]?.let { r -> next[name] = CloudPlan.Entry(local.getValue(name).md5, r.md5, r.modifiedMs) }
+            saveBaseline(context, store, key, next)
+            left = (if (force) take.filter { it !in written } else plan.conflicts + saved.filter { it !in written } + changed)
+                .filter { it !in blocked }.distinct()
+            saveConflicts(context, store, key, left)
         }
-        for (name in plan.same) remote[name]?.let { r -> next[name] = CloudPlan.Entry(local.getValue(name).md5, r.md5, r.modifiedMs) }
-        saveBaseline(context, store, key, next)
-        val left = (if (force) take.filter { it !in written } else plan.conflicts + saved.filter { it !in written } + changed)
-            .filter { it !in blocked }.distinct()
-        saveConflicts(context, store, key, left)
         val reason = when {
             take.isEmpty() -> "up-to-date"
             changed.isNotEmpty() -> "changed-locally"
