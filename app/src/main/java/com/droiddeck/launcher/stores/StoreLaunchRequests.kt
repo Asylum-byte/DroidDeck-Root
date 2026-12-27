@@ -13,6 +13,7 @@ object StoreLaunchRequests {
     private var observer: FileObserver? = null
 
     @Volatile var lastLaunched: Pair<Store, String>? = null
+    @Volatile internal var rockstarPlaying: String? = null
 
     fun dir(context: Context) = File(LinuxRuntime.sessionRoot(context), "stores")
 
@@ -23,6 +24,7 @@ object StoreLaunchRequests {
             val root = dir(app)
             root.deleteRecursively()
             lastLaunched = null
+            rockstarPlaying = null
             val req = File(root, "req").apply { mkdirs() }
             File(root, "resp").mkdirs()
             @Suppress("DEPRECATION")
@@ -104,6 +106,7 @@ object StoreLaunchRequests {
             }
             "rockstar-launch" -> runCatching {
                 lastLaunched = Store.ROCKSTAR to request.optString("id")
+                rockstarPlaying = request.optString("id")
                 com.droiddeck.launcher.stores.rockstar.RockstarLaunch.prepare(app, request.optString("id"))
             }.getOrElse { JSONObject().put("ok", false).put("reason", "error-" + it.javaClass.simpleName) }
             "store-service" -> runCatching {
@@ -113,6 +116,7 @@ object StoreLaunchRequests {
             }.getOrElse { JSONObject().put("ok", false).put("reason", "error-" + it.javaClass.simpleName) }
             "rockstar-exited" -> {
                 if (lastLaunched == (Store.ROCKSTAR to request.optString("id"))) lastLaunched = null
+                if (rockstarPlaying == request.optString("id")) rockstarPlaying = null
                 JSONObject().put("ok", true)
             }
             "ubisoft-launch" -> {

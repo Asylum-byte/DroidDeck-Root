@@ -167,7 +167,7 @@ object RockstarAuth {
     }
 
     private fun playing() = com.droiddeck.launcher.session.SessionState.running &&
-        com.droiddeck.launcher.stores.StoreLaunchRequests.lastLaunched?.first == Store.ROCKSTAR
+        com.droiddeck.launcher.stores.StoreLaunchRequests.rockstarPlaying != null
 
     private fun stored(o: JSONObject): Ticket? {
         val t = o.optString("ticket").takeIf { it.isNotEmpty() } ?: return null

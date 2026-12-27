@@ -6,6 +6,7 @@ import com.droiddeck.launcher.stores.CredentialCipher
 import com.droiddeck.launcher.stores.Store
 import com.droiddeck.launcher.stores.StoreAccounts
 import com.droiddeck.launcher.stores.StoreLaunchRequests
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -593,29 +594,39 @@ class RockstarTest {
 
     @Test fun aDownloadNeverReplacesTheTicketOfAGameBeingPlayed() = signedIn { app ->
         val launched = StoreLaunchRequests.lastLaunched
+        val playing = StoreLaunchRequests.rockstarPlaying
         val running = SessionState.running
         try {
-            StoreLaunchRequests.lastLaunched = Store.ROCKSTAR to "gta5"
+            StoreLaunchRequests.rockstarPlaying = "gta5"
             SessionState.running = true
+            assertNull(RockstarAuth.renewed(app, 20L, "t"))
+            StoreLaunchRequests.handle(app, JSONObject().put("op", "epic-code").put("id", "other"), claim = { false })
+            assertEquals(Store.EPIC, StoreLaunchRequests.lastLaunched?.first)
             assertNull(RockstarAuth.renewed(app, 20L, "t"))
             assertEquals("t", RockstarAuth.renewed(app, 20L, null)?.ticket)
             assertEquals("t", StoreAccounts.read(app, Store.ROCKSTAR)?.optString("ticket"))
+            StoreLaunchRequests.handle(app, JSONObject().put("op", "rockstar-exited").put("id", "rdr2"))
+            assertEquals("gta5", StoreLaunchRequests.rockstarPlaying)
+            StoreLaunchRequests.handle(app, JSONObject().put("op", "rockstar-exited").put("id", "gta5"))
+            assertNull(StoreLaunchRequests.rockstarPlaying)
         } finally {
             StoreLaunchRequests.lastLaunched = launched
+            StoreLaunchRequests.rockstarPlaying = playing
             SessionState.running = running
         }
     }
 
     @Test fun renewedAccessBelongsToTheBuildBeingDownloaded() {
         val branch = RockstarBranch("7", "default", "100", true, "old")
-        val app = RockstarApp("1", "game", "11", listOf(branch))
         val account = account()
         val title = RockstarLibrary.owned(account).first()
+        val app = RockstarApp("1", title.id, "11", listOf(branch))
         fun token(vararg branches: RockstarBranch, packages: RockstarAccountApps = account) = RockstarApps.accessToken(
             RockstarAccountApps(listOf(RockstarApp("2", "other", "12", listOf(branch)), app.copy(branches = branches.toList())), packages.packages), title, app, branch)
         assertEquals("new", token(branch.copy(accessToken = "new")))
         assertNull(token(branch.copy(accessToken = "new", buildId = "101")))
         assertNull(token(branch.copy(accessToken = "new", id = "8")))
+        assertNull(token(branch.copy(accessToken = "new", isDefault = false), branch.copy(accessToken = "newer", id = "8", buildId = "101")))
         assertNull(token(branch.copy(accessToken = "")))
         assertNull(token(branch.copy(accessToken = "new"), packages = RockstarAccountApps(emptyList(), emptyList())))
         assertNull(token())
