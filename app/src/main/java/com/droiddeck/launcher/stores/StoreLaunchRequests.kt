@@ -35,15 +35,14 @@ object StoreLaunchRequests {
 
     private fun rockstarPrepare(request: JSONObject, prepare: () -> JSONObject): JSONObject {
         if (lastLaunched?.first != Store.ROCKSTAR) rockstarHolds.removeAll { it.pid == 0 }
-        val launch = Store.ROCKSTAR to request.optString("id")
-        lastLaunched = launch
+        lastLaunched = Store.ROCKSTAR to request.optString("id")
         val hold = rockstarHold(request)
         val preparation = Any()
         rockstarPreparations.add(preparation)
         try {
             val reply = prepare()
             if (reply.optBoolean("ok")) {
-                if (hold.pid == 0 && lastLaunched === launch) rockstarHolds.removeAll { it.pid == 0 && it != hold }
+                if (hold.pid == 0) rockstarHolds.removeAll { it.pid == 0 && it != hold }
                 rockstarHolds.add(hold)
             }
             return reply

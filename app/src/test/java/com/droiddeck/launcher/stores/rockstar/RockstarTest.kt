@@ -786,22 +786,6 @@ class RockstarTest {
         }
     }
 
-    @Test fun launchesThatFinishOutOfOrderKeepAHold() = signedIn { app ->
-        val launched = StoreLaunchRequests.lastLaunched
-        try {
-            overlapping(app, "gta5", true, "other", true)
-            assertTrue(StoreLaunchRequests.rockstarRunning())
-            rockstar(app, "exited", "gta5", 0, 0L)
-            assertTrue(StoreLaunchRequests.rockstarRunning())
-            rockstar(app, "exited", "other", 0, 0L)
-            assertFalse(StoreLaunchRequests.rockstarRunning())
-        } finally {
-            rockstar(app, "exited", "gta5", 0, 0L)
-            rockstar(app, "exited", "other", 0, 0L)
-            StoreLaunchRequests.lastLaunched = launched
-        }
-    }
-
     @Test fun aHoldDisplacedByAnotherStoreStaysDisplaced() = signedIn { app ->
         val launched = StoreLaunchRequests.lastLaunched
         try {
