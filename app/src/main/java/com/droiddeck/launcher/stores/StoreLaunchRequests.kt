@@ -5,10 +5,14 @@ import android.os.FileObserver
 import android.util.Log
 import com.droiddeck.launcher.runtime.LinuxRuntime
 import java.io.File
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import org.json.JSONObject
 
 object StoreLaunchRequests {
     private const val TAG = "StoreLaunchRequests"
+    private val CANCEL_CHECK_NANOS = TimeUnit.SECONDS.toNanos(1)
     private val lock = Any()
     private var observer: FileObserver? = null
 
@@ -17,6 +21,8 @@ object StoreLaunchRequests {
 
     private val rockstarHolds = java.util.concurrent.ConcurrentHashMap.newKeySet<RockstarHold>()
     private val rockstarPreparations = java.util.concurrent.ConcurrentHashMap.newKeySet<Any>()
+    private val rockstarLock = ReentrantLock()
+    private val rockstarPrepared = rockstarLock.newCondition()
 
     @Volatile private var restoredSession = false
     internal var rockstarLauncher: (Context, String) -> JSONObject = com.droiddeck.launcher.stores.rockstar.RockstarLaunch::prepare
@@ -27,6 +33,21 @@ object StoreLaunchRequests {
     }
 
     internal fun rockstarPreparing(): Boolean = rockstarPreparations.isNotEmpty()
+
+    internal fun awaitRockstarPrepared(until: Long, stopped: () -> Boolean): Boolean = rockstarLock.withLock {
+        while (rockstarPreparations.isNotEmpty()) {
+            val left = until - System.nanoTime()
+            if (stopped() || left <= 0L) return false
+            rockstarPrepared.awaitNanos(minOf(left, CANCEL_CHECK_NANOS))
+        }
+        !stopped()
+    }
+
+    private fun rockstarForget() = rockstarLock.withLock {
+        rockstarHolds.clear()
+        rockstarPreparations.clear()
+        rockstarPrepared.signalAll()
+    }
 
     private fun rockstarHold(request: JSONObject): RockstarHold {
         val pid = request.optInt("owner")
@@ -43,13 +64,18 @@ object StoreLaunchRequests {
         rockstarPreparations.add(preparation)
         try {
             val reply = prepare()
-            if (reply.optBoolean("ok")) {
-                if (hold.pid == 0) rockstarHolds.removeAll { it.pid == 0 && it != hold }
-                rockstarHolds.add(hold)
+            rockstarLock.withLock {
+                if (reply.optBoolean("ok") && preparation in rockstarPreparations) {
+                    if (hold.pid == 0) rockstarHolds.removeAll { it.pid == 0 && it != hold }
+                    rockstarHolds.add(hold)
+                }
             }
             return reply
         } finally {
-            rockstarPreparations.remove(preparation)
+            rockstarLock.withLock {
+                rockstarPreparations.remove(preparation)
+                if (rockstarPreparations.isEmpty()) rockstarPrepared.signalAll()
+            }
         }
     }
 
@@ -66,7 +92,7 @@ object StoreLaunchRequests {
             val root = dir(app)
             root.deleteRecursively()
             lastLaunched = null
-            rockstarHolds.clear()
+            rockstarForget()
             restoredSession = restored
             val req = File(root, "req").apply { mkdirs() }
             File(root, "resp").mkdirs()
@@ -88,6 +114,7 @@ object StoreLaunchRequests {
             observer?.stopWatching()
             observer = null
             restoredSession = false
+            rockstarForget()
         }
     }
 

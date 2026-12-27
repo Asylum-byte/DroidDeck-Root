@@ -566,6 +566,24 @@ class RockstarTest {
         assertEquals("new", used.ticket)
     }
 
+    @Test fun accessAnotherWorkerRenewedIsReplacedOnceItsTicketRanOut() {
+        val renewals = ArrayList<String?>()
+        val session = RockstarSession(RockstarAccess("old", "a")) { refused ->
+            renewals += refused
+            if (renewals.size == 1) RockstarAccess("short", "b", System.currentTimeMillis() - 1L) else RockstarAccess("new", "c")
+        }
+        var calls = 0
+        val used = session.use {
+            if (calls++ == 0) {
+                session.use { inner -> if (inner.branchToken == "a") throw expired() }
+                throw expired()
+            }
+            it
+        }
+        assertEquals(listOf(null, "short"), renewals)
+        assertEquals("new", used.ticket)
+    }
+
     private fun signedIn(body: (android.app.Application) -> Unit) {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         val key = javax.crypto.spec.SecretKeySpec(ByteArray(32) { 7 }, "AES")
@@ -665,6 +683,54 @@ class RockstarTest {
             rockstar(app, "exited", "gta5", 0, 0L)
             StoreLaunchRequests.lastLaunched = launched
             SessionState.running = running
+        }
+    }
+
+    @Test fun aCancelledDownloadAsksForNoTicket() = signedIn { app ->
+        assertNull(RockstarAuth.renewed(app, 20L, "older") { true })
+        assertEquals("t", RockstarAuth.renewed(app, 20L, "older") { false }?.ticket)
+    }
+
+    @Test fun aLaunchPreparedForAnEndedSessionLeavesNoHoldBehind() = signedIn { app ->
+        val launched = StoreLaunchRequests.lastLaunched
+        val launcher = StoreLaunchRequests.rockstarLauncher
+        val preparing = java.util.concurrent.CountDownLatch(1)
+        val finish = java.util.concurrent.CountDownLatch(1)
+        StoreLaunchRequests.rockstarLauncher = { _, _ ->
+            preparing.countDown()
+            finish.await()
+            JSONObject().put("ok", true)
+        }
+        val launch = Thread { StoreLaunchRequests.handle(app, JSONObject().put("op", "rockstar-launch").put("id", "gta5")) }
+        try {
+            launch.start()
+            preparing.await()
+            assertTrue(StoreLaunchRequests.rockstarRunning())
+            StoreLaunchRequests.stop()
+            assertFalse(StoreLaunchRequests.rockstarRunning())
+            finish.countDown()
+            launch.join()
+            assertFalse(StoreLaunchRequests.rockstarRunning())
+        } finally {
+            finish.countDown()
+            launch.join()
+            StoreLaunchRequests.rockstarLauncher = launcher
+            StoreLaunchRequests.stop()
+            StoreLaunchRequests.lastLaunched = launched
+        }
+    }
+
+    @Test fun stoppingTheSessionReleasesItsGame() = signedIn { app ->
+        val launched = StoreLaunchRequests.lastLaunched
+        val (game, owner) = wrapper()
+        try {
+            rockstar(app, "launch", "gta5", owner)
+            assertTrue(StoreLaunchRequests.rockstarRunning())
+            StoreLaunchRequests.stop()
+            assertFalse(StoreLaunchRequests.rockstarRunning())
+        } finally {
+            game.destroyForcibly()
+            StoreLaunchRequests.lastLaunched = launched
         }
     }
 

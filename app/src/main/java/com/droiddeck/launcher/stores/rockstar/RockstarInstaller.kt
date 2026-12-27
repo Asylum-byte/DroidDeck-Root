@@ -185,7 +185,7 @@ internal class RockstarGrowth(target: File, private val change: RockstarChange, 
     }
 }
 
-internal class RockstarAccess(val ticket: String, val branchToken: String)
+internal class RockstarAccess(val ticket: String, val branchToken: String, val expiresAt: Long = Long.MAX_VALUE)
 
 internal class RockstarSession(first: RockstarAccess, private val renew: (refusedTicket: String?) -> RockstarAccess?) {
     private var current = first
@@ -203,13 +203,14 @@ internal class RockstarSession(first: RockstarAccess, private val renew: (refuse
     }
 
     @Synchronized private fun renewed(used: RockstarAccess, freshTicket: Boolean): RockstarAccess? {
-        if (current !== used && !(freshTicket && current.ticket == used.ticket)) return current
+        val expired = current.expiresAt <= System.currentTimeMillis()
+        if (!expired && current !== used && !(freshTicket && current.ticket == used.ticket)) return current
         val stale = current
         if (refused === stale) failure?.let { throw it } ?: return null
         refused = stale
         failure = null
         val next = try {
-            renew(if (freshTicket) stale.ticket else null)
+            renew(if (freshTicket || expired) stale.ticket else null)
         } catch (e: Exception) {
             failure = e
             throw e
@@ -250,7 +251,7 @@ internal class RockstarInstaller(
         handle.log("rockstar: ${owned.name} branch ${branch.name} build ${branch.buildId}")
         val build = RockstarManifest.parse(RockstarRos.result("app.asmx/GetBuildManifestFull", listOf("ticket" to ticket, "branchAccessToken" to branch.accessToken)))
         if (build.preload) throw IllegalStateException("${item.title} is a preload Rockstar has not unlocked yet")
-        val session = RockstarSession(RockstarAccess(ticket, branch.accessToken)) { refused -> renewAccess(signedIn.signedInAt, title, owned, branch, refused, handle) }
+        val session = RockstarSession(RockstarAccess(ticket, branch.accessToken, signedIn.expiresAt)) { refused -> renewAccess(signedIn.signedInAt, title, owned, branch, refused, handle) }
         handle.log("rockstar: build ${build.buildId} ${build.version}, ${build.files.size} files, ${build.bytes} bytes")
         handle.diskSize(build.bytes)
         val cover = item.tallImageUrl ?: item.imageUrl
@@ -347,7 +348,7 @@ internal class RockstarInstaller(
         val token = RockstarApps.accessToken(apps, title, owned, branch) ?: return null
         if (cancelled.get() || !RockstarAuth.signedInAs(app, signedInAt)) return null
         handle.log("rockstar: download access renewed")
-        return RockstarAccess(renewed.ticket, token)
+        return RockstarAccess(renewed.ticket, token, renewed.expiresAt)
     }
 
     private fun chunkUrls(session: RockstarSession, batch: List<RockstarChunk>): Map<String, String> {
