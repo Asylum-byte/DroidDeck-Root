@@ -14,6 +14,10 @@ object StoreLaunchRequests {
 
     @Volatile var lastLaunched: Pair<Store, String>? = null
     @Volatile internal var rockstarPlaying: String? = null
+    @Volatile private var rockstarOwner: Pair<Int, Long>? = null
+
+    internal fun rockstarRunning(): Boolean =
+        rockstarPlaying != null && rockstarOwner.let { it == null || com.droiddeck.launcher.session.GuestProcesses.startedAt(it.first) == it.second }
 
     fun dir(context: Context) = File(LinuxRuntime.sessionRoot(context), "stores")
 
@@ -106,6 +110,7 @@ object StoreLaunchRequests {
             }
             "rockstar-launch" -> runCatching {
                 lastLaunched = Store.ROCKSTAR to request.optString("id")
+                rockstarOwner = request.optInt("owner").takeIf { it > 1 }?.let { pid -> com.droiddeck.launcher.session.GuestProcesses.startedAt(pid)?.let { pid to it } }
                 rockstarPlaying = request.optString("id")
                 com.droiddeck.launcher.stores.rockstar.RockstarLaunch.prepare(app, request.optString("id"))
             }.getOrElse { JSONObject().put("ok", false).put("reason", "error-" + it.javaClass.simpleName) }

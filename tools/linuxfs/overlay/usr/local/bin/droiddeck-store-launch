@@ -772,7 +772,7 @@ def prepare_rockstar(folder, sidecar, compat_data, launch_dir, proton="", ask_ap
             temporary_path.unlink(missing_ok=True)
             raise
     os.replace(temporary_path, target / "Launcher.exe")
-    answer = (ask_app or ask)(Path(launch_dir) / "stores", {"op": "rockstar-launch", "store": "rockstar", "id": str(sidecar.get("id"))}, timeout=120.0)
+    answer = (ask_app or ask)(Path(launch_dir) / "stores", {"op": "rockstar-launch", "store": "rockstar", "id": str(sidecar.get("id")), "owner": os.getppid()}, timeout=120.0)
     if not isinstance(answer, dict) or not answer.get("ok"):
         return "session-" + (str(answer.get("reason") or "refused") if isinstance(answer, dict) else "timeout")
     if legacy and (not isinstance(answer.get("material"), str) or not re.fullmatch(r"[0-9A-Fa-f]{640}", answer["material"])):

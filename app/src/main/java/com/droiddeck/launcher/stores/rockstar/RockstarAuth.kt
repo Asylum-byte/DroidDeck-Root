@@ -166,8 +166,12 @@ object RockstarAuth {
         if (playing()) null else ticket(context, fresh = true)
     }
 
+    fun signedInAs(context: Context, signedInAt: Long): Boolean = synchronized(lock) {
+        StoreAccounts.read(context.applicationContext, Store.ROCKSTAR)?.optLong("signed_in_at") == signedInAt
+    }
+
     private fun playing() = com.droiddeck.launcher.session.SessionState.running &&
-        com.droiddeck.launcher.stores.StoreLaunchRequests.rockstarPlaying != null
+        com.droiddeck.launcher.stores.StoreLaunchRequests.rockstarRunning()
 
     private fun stored(o: JSONObject): Ticket? {
         val t = o.optString("ticket").takeIf { it.isNotEmpty() } ?: return null

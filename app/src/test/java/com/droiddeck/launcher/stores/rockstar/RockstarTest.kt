@@ -616,6 +616,31 @@ class RockstarTest {
         }
     }
 
+    @Test fun aGameThatEndedWithoutSayingSoNoLongerHoldsTheTicket() = signedIn { app ->
+        val launched = StoreLaunchRequests.lastLaunched
+        val playing = StoreLaunchRequests.rockstarPlaying
+        val game = ProcessBuilder("sh", "-c", "echo \$\$; exec sleep 60").start()
+        val pid = game.inputStream.bufferedReader().readLine().toInt()
+        try {
+            StoreLaunchRequests.handle(app, JSONObject().put("op", "rockstar-launch").put("id", "gta5").put("owner", pid))
+            assertTrue(StoreLaunchRequests.rockstarRunning())
+            game.destroyForcibly().waitFor()
+            assertFalse(StoreLaunchRequests.rockstarRunning())
+        } finally {
+            game.destroyForcibly()
+            StoreLaunchRequests.handle(app, JSONObject().put("op", "rockstar-exited").put("id", "gta5"))
+            StoreLaunchRequests.lastLaunched = launched
+            StoreLaunchRequests.rockstarPlaying = playing
+        }
+    }
+
+    @Test fun signingOutEndsTheSignInADownloadBelongsTo() = signedIn { app ->
+        assertTrue(RockstarAuth.signedInAs(app, 20L))
+        assertFalse(RockstarAuth.signedInAs(app, 10L))
+        RockstarAuth.signOut(app)
+        assertFalse(RockstarAuth.signedInAs(app, 20L))
+    }
+
     @Test fun renewedAccessBelongsToTheBuildBeingDownloaded() {
         val branch = RockstarBranch("7", "default", "100", true, "old")
         val account = account()
