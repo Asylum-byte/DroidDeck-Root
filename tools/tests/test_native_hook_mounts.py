@@ -281,6 +281,19 @@ int main(int argc, char **argv) {
         while (used) close(opened[--used]);
         errno = why;
       }
+      if (!strcmp(op, "rename-full") || !strcmp(op, "exchange-full")) {
+        struct rlimit limit;
+        int opened[64], used = 0;
+        getrlimit(RLIMIT_NOFILE, &limit);
+        limit.rlim_cur = 64;
+        setrlimit(RLIMIT_NOFILE, &limit);
+        while (used < 64 && (opened[used] = dup(1)) >= 0) used++;
+        if (!strcmp(op, "rename-full")) done = rename(path, to);
+        else done = renameat2(AT_FDCWD, path, AT_FDCWD, to, RENAME_EXCHANGE);
+        int why = errno;
+        while (used) close(opened[--used]);
+        errno = why;
+      }
       if (!strcmp(op, "stat")) done = stat(path, &st);
       if (!strcmp(op, "access")) done = access(path, F_OK);
       if (!strcmp(op, "chdir")) done = chdir(path);
@@ -1295,6 +1308,55 @@ class NativeHookMountTest(unittest.TestCase):
                 result = self.run_probe(alias, f"show:{alias}", **given)
                 self.assertEqual(["1", "first"], result[alias])
                 self.assertEqual("file", result[f"show:{alias}"][1])
+
+    def test_a_move_whose_folders_cannot_be_looked_up_is_refused_only_on_a_card(self):
+        with self.card() as (card, given):
+            first, second = card / "first", card / "second"
+            (first / "tree").mkdir(parents=True)
+            (second / "tree").mkdir(parents=True)
+            (first / "tree/file").write_text("first")
+            given["binds"] = f"{first}:/mnt/first|{second}:/mnt/second"
+            given["mounts"] = [("/", "ext4", "/dev/root"), (str(first), "exfat", "/dev/sdb1"),
+                               (str(second), "exfat", "/dev/sdb1")]
+            on_card = {"try:rename-full|/mnt/first/tree|/mnt/second/moved": (24, ""),
+                       "try:exchange-full|/mnt/first/tree|/mnt/second/tree": (24, ""),
+                       "try:exchange-full|/mnt/second/tree|/mnt/first/tree": (24, ""),
+                       "try:rename-full|/mnt/first/gone|/mnt/second/moved": (2, "")}
+            self.try_all(on_card, "link:file|/mnt/first/tree/alias", **given)
+            self.assertTrue((first / "tree/alias").exists())
+            self.assertFalse((second / "moved").exists())
+            other = Path("/dev/shm")
+            if other.is_dir() and other.stat().st_dev != card.stat().st_dev:
+                with tempfile.TemporaryDirectory(dir=other) as elsewhere:
+                    (Path(elsewhere) / "a").write_text("a")
+                    self.try_all({"try:rename-full|/mnt/other/a|/mnt/other/b": (0, "")},
+                                 **{**given, "binds": f"{given['binds']}|{elsewhere}:/mnt/other"})
+                    self.assertEqual("a", (Path(elsewhere) / "b").read_text())
+
+    def test_links_stay_on_the_card_when_the_new_place_would_not_know_them(self):
+        with self.card() as (card, given):
+            (card / "tree").mkdir()
+            (card / "file").write_text("file")
+            (card / "plain").write_text("plain")
+            outside = self.root / "outside"
+            outside.mkdir()
+            self.addCleanup(shutil.rmtree, outside)
+            refused = {f"try:{op}|/mnt/card/{name}|/outside/{name}": (errno.EXDEV, "")
+                       for op, name in (("rename", "tree"), ("renameat", "alias"), ("link-nofollow", "alias"))}
+            self.try_all({**refused, "try:rename|/mnt/card/plain|/outside/plain": (0, "")},
+                         "link:file|/mnt/card/alias", **given)
+            self.assertEqual(["plain"], os.listdir(outside))
+            self.assertEqual("plain", (outside / "plain").read_text())
+
+    def test_a_new_link_brings_back_a_card_mark_that_was_deleted(self):
+        with self.card() as (card, given):
+            (card / "file").write_text("file")
+            self.run_probe("link:file|/mnt/card/first", "drop:/mnt/card/.droiddeck-links",
+                           "link:file|/mnt/card/second", **given)
+            self.assertTrue((card / ".droiddeck-links").exists())
+            result = self.run_probe("/mnt/card/first", "/mnt/card/second", **given)
+            self.assertEqual(["1", "file"], result["/mnt/card/first"])
+            self.assertEqual(["1", "file"], result["/mnt/card/second"])
 
     def test_a_card_from_another_installation_works_from_its_current_folder(self):
         with self.card() as (card, given):

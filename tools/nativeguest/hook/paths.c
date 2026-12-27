@@ -379,7 +379,7 @@ static long raw_link_dir(const char *link, char *out, size_t size) {
     register long x3 __asm__("x3") = 0;
     __asm__ volatile("svc #0" : "+r"(x0) : "r"(x8), "r"(x1), "r"(x2), "r"(x3) : "memory");
     long fd = x0;
-    if (fd < 0) return -1;
+    if (fd < 0) return fd;
     char proc[32];
     snprintf(proc, sizeof(proc), "/proc/self/fd/%ld", fd);
     long n = raw_readlinkat(AT_FDCWD, proc, out, size - 1);
@@ -929,7 +929,7 @@ static long read_link_or_card_link(const char *host, char *target, size_t size) 
     return n;
 }
 
-static int real_place(int dirfd, const char *path, char *host, size_t size) {
+static long find_real_place(int dirfd, const char *path, char *host, size_t size) {
     char given[PATH_MAX];
     size_t used = 0;
     if (path[0] != '/') {
@@ -938,22 +938,39 @@ static int real_place(int dirfd, const char *path, char *host, size_t size) {
     }
     size_t len = strlen(path);
     while (len > 1 && path[len - 1] == '/') len--;
-    if (used + len >= sizeof(given)) return 0;
+    if (used + len >= sizeof(given)) return -ENAMETOOLONG;
     memcpy(given + used, path, len);
     given[used + len] = '\0';
     long dir_len = raw_link_dir(given, host, size);
     const char *name = strrchr(given, '/');
-    if (dir_len <= 0 || (size_t)dir_len + strlen(name) >= size) return 0;
+    if (dir_len <= 0) return dir_len ? dir_len : -ENOENT;
+    if ((size_t)dir_len + strlen(name) >= size) return -ENAMETOOLONG;
     ddnatv_copy_cstr(host + dir_len, size - (size_t)dir_len, name);
-    return 1;
+    return 0;
+}
+
+static int real_place(int dirfd, const char *path, char *host, size_t size) {
+    return find_real_place(dirfd, path, host, size) == 0;
+}
+
+static int shares_a_marked_card(int dirfd, const char *path) {
+    struct stat entry, card;
+    if (raw_fstatat(dirfd, path, &entry, AT_SYMLINK_NOFOLLOW) != 0) return 0;
+    for (int i = 0; i < g_nbinds; i++) {
+        struct ddnatv_bind *b = &g_binds[i];
+        if (!b->identity && bind_holds_no_links(b) && __atomic_load_n(&b->links, __ATOMIC_RELAXED) == 3 &&
+            raw_fstatat(AT_FDCWD, b->src, &card, 0) == 0 && card.st_dev == entry.st_dev) return 1;
+    }
+    return 0;
 }
 
 static long mark_cards_of(const char *host) {
     for (int i = 0; i < g_nbinds; i++) {
         struct ddnatv_bind *cover = &g_binds[i];
         if (cover->identity || !is_path_prefix(host, cover->src, cover->src_len) || !bind_holds_no_links(cover)) continue;
-        if (__atomic_load_n(&cover->links, __ATOMIC_RELAXED) == 3) continue;
-        long failed = mark_card(cover->src, __atomic_load_n(&cover->card_len, __ATOMIC_RELAXED));
+        size_t top = __atomic_load_n(&cover->card_len, __ATOMIC_RELAXED);
+        if (__atomic_load_n(&cover->links, __ATOMIC_RELAXED) == 3 && card_is_marked(cover->src, top)) continue;
+        long failed = mark_card(cover->src, top);
         if (failed) return failed;
         __atomic_store_n(&cover->links, 3, __ATOMIC_RELAXED);
     }
@@ -978,13 +995,25 @@ static int make_card_link(const char *target, int dirfd, const char *link) {
 static int card_links_can_move(int from_fd, const char *from, int to_fd, const char *to) {
     if (!card_links_exist() || !from || !to || !from[0] || !to[0]) return 1;
     char from_host[PATH_MAX], to_host[PATH_MAX];
-    if (!real_place(from_fd, from, from_host, sizeof(from_host)) || !on_marked_card(from_host) ||
-        !real_place(to_fd, to, to_host, sizeof(to_host))) return 1;
+    long failed = find_real_place(from_fd, from, from_host, sizeof(from_host));
+    if (failed ? !shares_a_marked_card(from_fd, from) : !on_marked_card(from_host)) return 1;
+    if (!failed) failed = find_real_place(to_fd, to, to_host, sizeof(to_host));
+    if (failed) {
+        errno = (int)-failed;
+        return 0;
+    }
     struct ddnatv_bind *source = bind_of_source(from_host), *place = bind_of_source(to_host);
     struct stat a, b;
-    if (!place || place == source || raw_fstatat(AT_FDCWD, source->src, &a, 0) != 0 ||
+    if (!place) {
+        char target[PATH_MAX];
+        if (raw_fstatat(AT_FDCWD, from_host, &a, AT_SYMLINK_NOFOLLOW) != 0 ||
+            (!S_ISDIR(a.st_mode) && read_card_link(from_host, target, sizeof(target)) <= 0)) return 1;
+        errno = EXDEV;
+        return 0;
+    }
+    if (place == source || raw_fstatat(AT_FDCWD, source->src, &a, 0) != 0 ||
         raw_fstatat(AT_FDCWD, place->src, &b, 0) != 0 || a.st_dev != b.st_dev) return 1;
-    long failed = mark_cards_of(to_host);
+    failed = mark_cards_of(to_host);
     if (failed) errno = (int)-failed;
     return !failed;
 }
