@@ -166,7 +166,7 @@ object RockstarAuth {
         while (!stopped()) {
             val preparing = launching()
             renewedNow(context, signedInAt, refused, stopped)?.let { return it }
-            if (refused == null || !(preparing || launching())) return null
+            if (!(preparing || launching()) || !signedInAs(context, signedInAt)) return null
             if (!com.droiddeck.launcher.stores.StoreLaunchRequests.awaitRockstarPrepared(until, stopped)) return null
         }
         return null

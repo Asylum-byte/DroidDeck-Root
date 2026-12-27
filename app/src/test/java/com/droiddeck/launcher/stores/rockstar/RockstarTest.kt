@@ -721,6 +721,38 @@ class RockstarTest {
         }
     }
 
+    @Test fun aTicketThatRunsOutDuringALaunchIsWaitedForEvenWhenOnlyTheBranchWasRefused() = signedIn { app ->
+        val launched = StoreLaunchRequests.lastLaunched
+        val running = SessionState.running
+        val launcher = StoreLaunchRequests.rockstarLauncher
+        val preparing = java.util.concurrent.CountDownLatch(1)
+        val finish = java.util.concurrent.CountDownLatch(1)
+        val valid = StoreAccounts.read(app, Store.ROCKSTAR)!!.optLong("ticket_expires_at")
+        StoreAccounts.write(app, Store.ROCKSTAR, StoreAccounts.read(app, Store.ROCKSTAR)!!.put("ticket_expires_at", 1L))
+        StoreLaunchRequests.rockstarLauncher = { _, _ ->
+            preparing.countDown()
+            finish.await()
+            StoreAccounts.write(app, Store.ROCKSTAR, StoreAccounts.read(app, Store.ROCKSTAR)!!.put("ticket", "newer").put("ticket_expires_at", valid))
+            JSONObject().put("ok", true)
+        }
+        val launch = Thread { StoreLaunchRequests.handle(app, JSONObject().put("op", "rockstar-launch").put("id", "gta5")) }
+        try {
+            SessionState.running = true
+            launch.start()
+            preparing.await()
+            assertNull(RockstarAuth.renewed(app, 10L, null))
+            var asked = 0
+            assertEquals("newer", RockstarAuth.renewed(app, 20L, null) { if (++asked > 2) finish.countDown(); false }?.ticket)
+        } finally {
+            finish.countDown()
+            launch.join()
+            StoreLaunchRequests.rockstarLauncher = launcher
+            rockstar(app, "exited", "gta5", 0, 0L)
+            StoreLaunchRequests.lastLaunched = launched
+            SessionState.running = running
+        }
+    }
+
     @Test fun aCancelledDownloadAsksForNoTicket() = signedIn { app ->
         assertNull(RockstarAuth.renewed(app, 20L, "older") { true })
         assertEquals("t", RockstarAuth.renewed(app, 20L, "older") { false }?.ticket)
