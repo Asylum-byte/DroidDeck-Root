@@ -8,14 +8,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.unit.dp
 import com.droiddeck.launcher.ui.createRobolectricComposeRule
+import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 // Compose packs a single dimension into at most 18 bits (262143px), so a fixed document-height
@@ -57,5 +62,23 @@ class TextEditorTallLayoutTest {
             failed = true
         }
         assertTrue("a 300000px fixed height must exceed the representable limit", failed)
+    }
+
+    @Test
+    fun overLimitDocumentOpensInReadingMode() {
+        val context = RuntimeEnvironment.getApplication()
+        val file = File(context.cacheDir, "tall-reading.txt").apply { writeText(tallDocument) }
+        compose.setContent {
+            MaterialTheme {
+                TextEditorScreen(
+                    file = file,
+                    onExit = {},
+                )
+            }
+        }
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasText("line 5")).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue(compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isEmpty())
     }
 }

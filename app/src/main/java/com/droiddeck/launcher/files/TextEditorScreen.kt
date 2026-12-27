@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -59,6 +62,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -71,6 +76,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -87,6 +93,7 @@ import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
 import java.nio.file.Files
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 internal const val EDITOR_FONT_SIZE_SP = 13
@@ -95,6 +102,15 @@ internal const val EDITOR_TAB_WIDTH = 4
 internal const val EDITOR_MAX_OPEN_BYTES = 4L * 1024 * 1024
 internal const val EDITOR_MAX_EDIT_BYTES = 512L * 1024
 internal val EDITOR_HIGHLIGHT = Color(0xFFFFEB3B)
+
+// Compose packs one layout dimension into 18 bits (262143px). The estimate over-counts so a
+// document the gate admits cannot exceed that limit, and under-counts when locating a match.
+internal const val EDITOR_READING_MODE_MAX_HEIGHT_PX = 240_000f
+internal const val EDITOR_READING_MAX_SEGMENT_CHARS = 8_000
+private const val EDITOR_ESTIMATE_CHAR_WIDTH_EM = 0.65f
+private const val EDITOR_ESTIMATE_WIDE_CHAR_WIDTH_EM = 1.15f
+private const val EDITOR_SCROLL_CHAR_WIDTH_EM = 0.55f
+private const val EDITOR_SCROLL_WIDE_CHAR_WIDTH_EM = 1.0f
 
 internal enum class EditorCharset(val label: String, private val charsetName: String) {
     UTF8("UTF-8", "UTF-8"),
@@ -231,6 +247,166 @@ internal fun replaceEditorMatches(text: String, matches: List<IntRange>, replace
     return out.toString()
 }
 
+internal data class EditorReadingSegment(val lineIndex: Int, val start: Int, val end: Int)
+
+private fun editorIsWideCodePoint(code: Int): Boolean =
+    code >= 0x2E80 || code in 0x1100..0x11FF
+
+private fun editorWrappedRows(
+    text: String,
+    from: Int,
+    to: Int,
+    textWidthPx: Double,
+    charWidthPx: Double,
+    wideCharWidthPx: Double,
+): Int {
+    if (to <= from || textWidthPx <= 0.0) return 1
+    var rows = 1
+    var used = 0.0
+    var i = from
+    while (i < to) {
+        val code = text.codePointAt(i)
+        val whitespace = code == ' '.code || code == '\t'.code
+        var runWidth = 0.0
+        var j = i
+        while (j < to) {
+            val next = text.codePointAt(j)
+            if ((next == ' '.code || next == '\t'.code) != whitespace) break
+            runWidth += if (editorIsWideCodePoint(next)) wideCharWidthPx else charWidthPx
+            j += Character.charCount(next)
+        }
+        if (whitespace) {
+            when {
+                used == 0.0 && runWidth > textWidthPx -> {
+                    val extra = ceil(runWidth / textWidthPx).toInt() - 1
+                    rows += extra
+                    used = runWidth - extra * textWidthPx
+                }
+                used == 0.0 -> used = runWidth
+                used + runWidth <= textWidthPx -> used += runWidth
+                // A straddling run breaks the row; dropping it under-counts when a word follows.
+                else -> {
+                    rows++
+                    used = 0.0
+                }
+            }
+        } else {
+            when {
+                used + runWidth <= textWidthPx -> used += runWidth
+                runWidth > textWidthPx -> {
+                    if (used > 0.0) rows++
+                    val extra = ceil(runWidth / textWidthPx).toInt() - 1
+                    rows += extra
+                    used = runWidth - extra * textWidthPx
+                }
+                else -> {
+                    rows++
+                    used = runWidth
+                }
+            }
+        }
+        i = j
+    }
+    return rows
+}
+
+private fun editorIsHardBreak(text: String, index: Int): Boolean =
+    text[index] == '\n' || (text[index] == '\r' && text.getOrNull(index + 1) != '\n')
+
+internal fun editorEstimatedHeightPx(
+    text: String,
+    textWidthPx: Float,
+    lineHeightPx: Float,
+    charWidthPx: Float,
+    wideCharWidthPx: Float,
+): Float {
+    if (textWidthPx <= 0f) return Float.MAX_VALUE
+    var rows = 0
+    var lineStart = 0
+    for (i in text.indices) {
+        if (!editorIsHardBreak(text, i)) continue
+        rows += editorWrappedRows(
+            text, lineStart, i,
+            textWidthPx.toDouble(), charWidthPx.toDouble(), wideCharWidthPx.toDouble(),
+        )
+        lineStart = i + 1
+    }
+    rows += editorWrappedRows(
+        text, lineStart, text.length,
+        textWidthPx.toDouble(), charWidthPx.toDouble(), wideCharWidthPx.toDouble(),
+    )
+    return rows * lineHeightPx
+}
+
+internal fun editorReadingSegments(
+    text: String,
+    maxSegmentChars: Int = EDITOR_READING_MAX_SEGMENT_CHARS,
+): List<EditorReadingSegment> {
+    val out = ArrayList<EditorReadingSegment>()
+    fun emitLine(lineIndex: Int, start: Int, end: Int) {
+        if (start == end) {
+            out.add(EditorReadingSegment(lineIndex, start, end))
+            return
+        }
+        var chunkStart = start
+        while (chunkStart < end) {
+            var chunkEnd = minOf(chunkStart + maxSegmentChars, end)
+            if (chunkEnd > chunkStart && chunkEnd < end &&
+                text[chunkEnd].isLowSurrogate() && text[chunkEnd - 1].isHighSurrogate()
+            ) {
+                chunkEnd--
+            }
+            out.add(EditorReadingSegment(lineIndex, chunkStart, chunkEnd))
+            chunkStart = chunkEnd
+        }
+    }
+    var lineIndex = 0
+    var lineStart = 0
+    for (i in text.indices) {
+        if (!editorIsHardBreak(text, i)) continue
+        emitLine(lineIndex, lineStart, i)
+        lineStart = i + 1
+        lineIndex++
+    }
+    emitLine(lineIndex, lineStart, text.length)
+    return out
+}
+
+internal fun editorSegmentIndexForOffset(segments: List<EditorReadingSegment>, offset: Int): Int {
+    if (segments.isEmpty()) return 0
+    var low = 0
+    var high = segments.size - 1
+    var found = 0
+    while (low <= high) {
+        val mid = (low + high) ushr 1
+        if (segments[mid].start <= offset) {
+            found = mid
+            low = mid + 1
+        } else {
+            high = mid - 1
+        }
+    }
+    return found
+}
+
+internal fun editorReadingAnnotated(
+    text: String,
+    segment: EditorReadingSegment,
+    matches: List<IntRange>,
+): AnnotatedString {
+    val body = text.substring(segment.start, segment.end)
+    if (matches.isEmpty()) return AnnotatedString(body)
+    val builder = AnnotatedString.Builder(body)
+    for (m in matches) {
+        if (m.last < segment.start) continue
+        if (m.first >= segment.end) break
+        val from = maxOf(m.first, segment.start) - segment.start
+        val to = minOf(m.last + 1, segment.end) - segment.start
+        if (to > from) builder.addStyle(SpanStyle(background = EDITOR_HIGHLIGHT), from, to)
+    }
+    return builder.toAnnotatedString()
+}
+
 @Composable
 internal fun TextEditorScreen(
     file: File,
@@ -257,7 +433,9 @@ internal fun TextEditorScreen(
     var matchIndex by remember { mutableIntStateOf(0) }
 
     val scrollState = rememberScrollState()
+    val readingListState = rememberLazyListState()
     var viewportHeight by remember { mutableIntStateOf(0) }
+    var viewportWidth by remember { mutableIntStateOf(0) }
     var saveTarget by remember { mutableStateOf(file) }
     var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
     var layoutEditVersion by remember { mutableIntStateOf(-1) }
@@ -269,7 +447,6 @@ internal fun TextEditorScreen(
     val cursorLine = lineIndexOfOffset(text, selection.end)
     val cursorColumn = columnOfOffset(text, selection.end)
     val matches = remember(text, query, matchCase) { findEditorMatches(text, query, matchCase) }
-    val readOnly = lock != EditorLock.NONE
     val bodyStyle = TextStyle(
         fontFamily = FontFamily.Monospace,
         fontSize = EDITOR_FONT_SIZE_SP.sp,
@@ -282,6 +459,21 @@ internal fun TextEditorScreen(
     val digits = totalLines.toString().length
     val digitWidthPx = remember(gutterStyle) { textMeasurer.measure(text = "0", style = gutterStyle) }.size.width
     val gutterWidth = maxOf(40.dp, with(density) { (digitWidthPx * digits).toDp() } + 18.dp)
+
+    val fontSizePx = with(density) { EDITOR_FONT_SIZE_SP.sp.toPx() }
+    val readingMode = remember(text, viewportWidth, gutterWidth, lineHeightPx, fontSizePx) {
+        viewportWidth > 0 && editorEstimatedHeightPx(
+            text = text,
+            textWidthPx = viewportWidth - with(density) { gutterWidth.toPx() },
+            lineHeightPx = lineHeightPx,
+            charWidthPx = fontSizePx * EDITOR_ESTIMATE_CHAR_WIDTH_EM,
+            wideCharWidthPx = fontSizePx * EDITOR_ESTIMATE_WIDE_CHAR_WIDTH_EM,
+        ) > EDITOR_READING_MODE_MAX_HEIGHT_PX
+    }
+    val readingSegments = remember(text, readingMode) {
+        if (readingMode) editorReadingSegments(text) else emptyList()
+    }
+    val readOnly = lock != EditorLock.NONE || readingMode
 
     LaunchedEffect(file) {
         loadState = EditorLoadState.LOADING
@@ -338,6 +530,22 @@ internal fun TextEditorScreen(
     }
 
     LaunchedEffect(text) { matchIndex = 0 }
+
+    LaunchedEffect(readingMode, matchIndex, matches, readingSegments, viewportWidth, fontSizePx) {
+        if (!readingMode || matches.isEmpty()) return@LaunchedEffect
+        val match = matches[matchIndex.coerceIn(matches.indices)]
+        val segmentIndex = editorSegmentIndexForOffset(readingSegments, match.first)
+        val segment = readingSegments.getOrNull(segmentIndex) ?: return@LaunchedEffect
+        val textWidthPx = viewportWidth - with(density) { gutterWidth.toPx() }
+        if (textWidthPx <= 0f) return@LaunchedEffect
+        val rowsBefore = editorWrappedRows(
+            text, segment.start, match.first,
+            textWidthPx.toDouble(),
+            fontSizePx * EDITOR_SCROLL_CHAR_WIDTH_EM.toDouble(),
+            fontSizePx * EDITOR_SCROLL_WIDE_CHAR_WIDTH_EM.toDouble(),
+        )
+        readingListState.scrollToItem(segmentIndex, (rowsBefore - 1).coerceAtLeast(0) * lineHeightPx.roundToInt())
+    }
 
     fun gotoMatch(delta: Int) {
         if (matches.isEmpty()) return
@@ -414,7 +622,7 @@ internal fun TextEditorScreen(
 
     fun tryExit() {
         if (saving) return
-        if (dirty && !readOnly) showDiscard = true else onExit()
+        if (dirty) showDiscard = true else onExit()
     }
 
     BackHandler { tryExit() }
@@ -474,7 +682,7 @@ internal fun TextEditorScreen(
                     )
                 }
             }
-            if (loadState == EditorLoadState.READY && lock != EditorLock.NONE) {
+            if (loadState == EditorLoadState.READY && readOnly) {
                 Text(
                     text = stringResource(
                         if (lock == EditorLock.BINARY) R.string.fm_edit_binary else R.string.fm_edit_read_only,
@@ -612,7 +820,10 @@ internal fun TextEditorScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .onSizeChanged { viewportHeight = it.height },
+                .onSizeChanged {
+                    viewportHeight = it.height
+                    viewportWidth = it.width
+                },
         ) {
             when (loadState) {
                 EditorLoadState.LOADING -> CircularProgressIndicator(
@@ -643,52 +854,74 @@ internal fun TextEditorScreen(
                     ),
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(start = gutterWidth)
-                                .verticalScroll(scrollState),
-                        ) {
-                            Box(modifier = Modifier.fillMaxWidth()) {
-                                BasicTextField(
-                                    value = TextFieldValue(text = text, selection = selection, composition = composing),
-                                    onValueChange = { next ->
-                                        val changed = next.text != text
-                                        text = next.text
-                                        selection = next.selection
-                                        composing = next.composition
-                                        if (changed) {
-                                            dirty = true
-                                            editVersion++
-                                        }
-                                    },
-                                    readOnly = readOnly,
-                                    textStyle = bodyStyle,
-                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                    keyboardOptions = KeyboardOptions(
-                                        keyboardType = KeyboardType.Text,
-                                        capitalization = KeyboardCapitalization.None,
-                                    ),
-                                    onTextLayout = { result ->
-                                        textLayout = result
-                                        layoutEditVersion = editVersion
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
-                        // The layout trails an edit by a frame; hiding the gutter until it catches up would blink.
-                        textLayout?.let { measured ->
-                            EditorGutter(
-                                scrollState = scrollState,
-                                viewportHeight = viewportHeight,
-                                layout = measured,
-                                cursorLine = cursorLine,
+                        if (readingMode) {
+                            EditorReadingBody(
+                                text = text,
+                                segments = readingSegments,
+                                matches = matches,
+                                state = readingListState,
+                                gutterWidth = gutterWidth,
+                                lineHeightDp = lineHeightDp,
+                                style = bodyStyle,
+                            )
+                            EditorReadingGutter(
+                                text = text,
+                                segments = readingSegments,
+                                state = readingListState,
+                                lineHeightDp = lineHeightDp,
                                 style = gutterStyle,
                                 modifier = Modifier
                                     .width(gutterWidth)
                                     .align(Alignment.TopStart),
                             )
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(start = gutterWidth)
+                                    .verticalScroll(scrollState),
+                            ) {
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    BasicTextField(
+                                        value = TextFieldValue(text = text, selection = selection, composition = composing),
+                                        onValueChange = { next ->
+                                            val changed = next.text != text
+                                            text = next.text
+                                            selection = next.selection
+                                            composing = next.composition
+                                            if (changed) {
+                                                dirty = true
+                                                editVersion++
+                                            }
+                                        },
+                                        readOnly = readOnly,
+                                        textStyle = bodyStyle,
+                                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Text,
+                                            capitalization = KeyboardCapitalization.None,
+                                        ),
+                                        onTextLayout = { result ->
+                                            textLayout = result
+                                            layoutEditVersion = editVersion
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                            // The layout trails an edit by a frame; hiding the gutter until it catches up would blink.
+                            textLayout?.let { measured ->
+                                EditorGutter(
+                                    scrollState = scrollState,
+                                    viewportHeight = viewportHeight,
+                                    layout = measured,
+                                    cursorLine = cursorLine,
+                                    style = gutterStyle,
+                                    modifier = Modifier
+                                        .width(gutterWidth)
+                                        .align(Alignment.TopStart),
+                                )
+                            }
                         }
                     }
                 }
@@ -700,11 +933,12 @@ internal fun TextEditorScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.fm_edit_position, cursorLine + 1, cursorColumn),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp,
-                    maxLines = 1,
+                EditorPositionText(
+                    readingMode = readingMode,
+                    cursorLine = cursorLine,
+                    cursorColumn = cursorColumn,
+                    segments = readingSegments,
+                    state = readingListState,
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
@@ -781,4 +1015,98 @@ private fun EditorGutter(
             }
         }
     }
+}
+
+@Composable
+private fun EditorReadingBody(
+    text: String,
+    segments: List<EditorReadingSegment>,
+    matches: List<IntRange>,
+    state: LazyListState,
+    gutterWidth: Dp,
+    lineHeightDp: Dp,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(
+        state = state,
+        modifier = modifier.fillMaxSize().padding(start = gutterWidth),
+    ) {
+        items(count = segments.size, key = { it }) { index ->
+            Text(
+                text = editorReadingAnnotated(text, segments[index], matches),
+                style = style,
+                modifier = Modifier.fillMaxWidth().heightIn(min = lineHeightDp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun EditorReadingGutter(
+    text: String,
+    segments: List<EditorReadingSegment>,
+    state: LazyListState,
+    lineHeightDp: Dp,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .clipToBounds()
+            .background(MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .width(1.dp)
+                .fillMaxHeight()
+                .background(MaterialTheme.colorScheme.outlineVariant),
+        )
+        for (item in state.layoutInfo.visibleItemsInfo) {
+            val segment = segments.getOrNull(item.index) ?: continue
+            val beginsLine = segment.start == 0 || text[segment.start - 1] == '\n'
+            if (!beginsLine) continue
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset { IntOffset(0, item.offset) }
+                    .fillMaxWidth()
+                    .height(lineHeightDp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Text(
+                    text = (segment.lineIndex + 1).toString(),
+                    color = style.color,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    style = style,
+                    modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorPositionText(
+    readingMode: Boolean,
+    cursorLine: Int,
+    cursorColumn: Int,
+    segments: List<EditorReadingSegment>,
+    state: LazyListState,
+) {
+    val line = if (readingMode) {
+        segments.getOrNull(state.layoutInfo.visibleItemsInfo.firstOrNull()?.index ?: 0)?.lineIndex ?: 0
+    } else {
+        cursorLine
+    }
+    val column = if (readingMode) 1 else cursorColumn
+    Text(
+        text = stringResource(R.string.fm_edit_position, line + 1, column),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontSize = 12.sp,
+        maxLines = 1,
+    )
 }
