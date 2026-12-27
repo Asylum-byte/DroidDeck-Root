@@ -1,32 +1,43 @@
 package com.droiddeck.launcher.session
 
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import com.droiddeck.launcher.agent.AgentGuest
 import com.droiddeck.launcher.core.SessionPart
 
 class PlayTimeComponent : SessionPart() {
     private val clock = PlayClock(SAVE_MS) { game, ms -> PlayTime.add(app(), game, ms) }
+    private val handler = Handler(Looper.getMainLooper())
     private var running = false
-    private var thread: Thread? = null
+    private var stopped = false
+    private val look = object : Runnable {
+        override fun run() {
+            synchronized(clock) {
+                if (!running) return
+                clock.look(playing(), SystemClock.uptimeMillis())
+            }
+            handler.postDelayed(this, LOOK_MS)
+        }
+    }
 
     override fun start() {
-        running = true
-        thread = Thread({
-            while (!Thread.currentThread().isInterrupted) {
-                synchronized(clock) { if (running) clock.look(playing(), SystemClock.uptimeMillis()) }
-                try { Thread.sleep(LOOK_MS) } catch (e: InterruptedException) { break }
-            }
-        }, "play-time").apply { isDaemon = true; start() }
+        // A cancelled start can stop this part before starting it.
+        synchronized(clock) {
+            if (stopped) return
+            running = true
+        }
+        handler.post(look)
     }
 
     override fun stop() {
         synchronized(clock) {
+            stopped = true
             if (!running) return
             running = false
             if (SessionState.suspended) clock.look(null, SystemClock.uptimeMillis()) else clock.finish(SystemClock.uptimeMillis())
         }
-        thread?.interrupt()
-        thread = null
+        handler.removeCallbacks(look)
     }
 
     private fun playing() = PlayTime.playing(

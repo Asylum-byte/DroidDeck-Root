@@ -1806,7 +1806,7 @@ class SessionService : Service() {
         )
         battery.attach(this)
         components.add(battery)
-        components.add(PlayTimeComponent().also { it.attach(this) })
+        if (SessionState.mode != MODE_DESKTOP) components.add(PlayTimeComponent().also { it.attach(this) })
         binds.add(battery.dir.path + ":/sys/class/power_supply")
         val hwmon = HwmonComponent(File(filesDir, "session/sys/hwmon"), LinuxRuntime.rootDir(this))
         if (hwmon.prepare()) {
