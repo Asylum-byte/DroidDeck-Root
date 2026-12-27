@@ -4096,6 +4096,14 @@
     <string name="stores_owned_in_library">Omistetut pelit kirjastossa</string>
     <string name="library_filter_added">Lisätyt</string>
     <string name="library_filter">Suodatin</string>
+    <string name="library_tags">Tunnisteet</string>
+    <string name="library_tags_manage">Hallitse tunnisteita</string>
+    <string name="library_tags_manage_hint">Nimeä uudelleen tai poista peliesi tunnisteita.</string>
+    <string name="library_tags_search">Hae tai kirjoita uusi tunniste</string>
+    <string name="library_tags_delete_body">Se poistetaan kaikista peleistä, joilla se on. Pelit säilyvät.</string>
+    <string name="library_tags_clear">Tyhjennä kaikki</string>
+    <string name="library_tags_match_all">Pelit, joilla on kaikki valitut tunnisteet</string>
+    <string name="library_tags_match_any">Pelit, joilla on jokin valituista tunnisteista</string>
     <string name="library_random">Satunnainen peli</string>
     <string name="library_filter_installed">Vain asennetut</string>
     <string name="library_filter_all_owned">Kaikki omistetut pelit</string>

@@ -4096,6 +4096,14 @@
     <string name="stores_owned_in_library">Притежавани игри в Библиотека</string>
     <string name="library_filter_added">Добавени</string>
     <string name="library_filter">Филтър</string>
+    <string name="library_tags">Етикети</string>
+    <string name="library_tags_manage">Управление на етикетите</string>
+    <string name="library_tags_manage_hint">Преименувайте или изтрийте етикетите на игрите си.</string>
+    <string name="library_tags_search">Потърсете или въведете нов етикет</string>
+    <string name="library_tags_delete_body">Ще бъде премахнат от всички игри, които го имат. Игрите остават.</string>
+    <string name="library_tags_clear">Изчистване на всички</string>
+    <string name="library_tags_match_all">Игри с всички избрани етикети</string>
+    <string name="library_tags_match_any">Игри с някой от избраните етикети</string>
     <string name="library_random">Случайна игра</string>
     <string name="library_filter_installed">Само инсталирани</string>
     <string name="library_filter_all_owned">Всички притежавани игри</string>

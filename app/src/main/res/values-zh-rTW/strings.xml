@@ -4066,6 +4066,14 @@
     <string name="stores_owned_in_library">收藏庫中已擁有的遊戲</string>
     <string name="library_filter_added">已加入</string>
     <string name="library_filter">篩選</string>
+    <string name="library_tags">標籤</string>
+    <string name="library_tags_manage">管理標籤</string>
+    <string name="library_tags_manage_hint">重新命名或刪除遊戲的標籤。</string>
+    <string name="library_tags_search">搜尋或輸入新標籤</string>
+    <string name="library_tags_delete_body">它會從所有帶此標籤的遊戲中移除，遊戲本身會保留。</string>
+    <string name="library_tags_clear">全部清除</string>
+    <string name="library_tags_match_all">包含所有所選標籤的遊戲</string>
+    <string name="library_tags_match_any">包含任一所選標籤的遊戲</string>
     <string name="library_random">隨機選擇遊戲</string>
     <string name="library_filter_installed">僅限已安裝</string>
     <string name="library_filter_all_owned">所有擁有的遊戲</string>

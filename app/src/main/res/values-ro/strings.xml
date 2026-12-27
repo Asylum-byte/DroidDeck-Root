@@ -4133,6 +4133,14 @@
     <string name="stores_owned_in_library">Jocuri deținute în Bibliotecă</string>
     <string name="library_filter_added">Adăugate</string>
     <string name="library_filter">Filtru</string>
+    <string name="library_tags">Etichete</string>
+    <string name="library_tags_manage">Gestionează etichetele</string>
+    <string name="library_tags_manage_hint">Redenumește sau șterge etichetele jocurilor tale.</string>
+    <string name="library_tags_search">Caută sau scrie o etichetă nouă</string>
+    <string name="library_tags_delete_body">Va fi scoasă de la toate jocurile care o au. Jocurile rămân.</string>
+    <string name="library_tags_clear">Șterge tot</string>
+    <string name="library_tags_match_all">Jocuri cu toate etichetele alese</string>
+    <string name="library_tags_match_any">Jocuri cu oricare dintre etichetele alese</string>
     <string name="library_random">Joc aleatoriu</string>
     <string name="library_filter_installed">Doar instalate</string>
     <string name="library_filter_all_owned">Toate jocurile deținute</string>

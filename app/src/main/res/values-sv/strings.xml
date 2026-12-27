@@ -4096,6 +4096,14 @@
     <string name="stores_owned_in_library">Ägda spel i Bibliotek</string>
     <string name="library_filter_added">Tillagda</string>
     <string name="library_filter">Filter</string>
+    <string name="library_tags">Taggar</string>
+    <string name="library_tags_manage">Hantera taggar</string>
+    <string name="library_tags_manage_hint">Byt namn på eller ta bort taggar för dina spel.</string>
+    <string name="library_tags_search">Sök eller skriv en ny tagg</string>
+    <string name="library_tags_delete_body">Den tas bort från alla spel som har den. Spelen blir kvar.</string>
+    <string name="library_tags_clear">Rensa alla</string>
+    <string name="library_tags_match_all">Spel med alla valda taggar</string>
+    <string name="library_tags_match_any">Spel med någon av de valda taggarna</string>
     <string name="library_random">Slumpmässigt spel</string>
     <string name="library_filter_installed">Endast installerade</string>
     <string name="library_filter_all_owned">Alla ägda spel</string>

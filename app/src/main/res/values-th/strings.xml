@@ -4069,6 +4069,14 @@
     <string name="stores_owned_in_library">เกมที่เป็นเจ้าของในไลบรารี</string>
     <string name="library_filter_added">ที่เพิ่มเอง</string>
     <string name="library_filter">ตัวกรอง</string>
+    <string name="library_tags">แท็ก</string>
+    <string name="library_tags_manage">จัดการแท็ก</string>
+    <string name="library_tags_manage_hint">เปลี่ยนชื่อหรือลบแท็กของเกมของคุณ</string>
+    <string name="library_tags_search">ค้นหาหรือพิมพ์แท็กใหม่</string>
+    <string name="library_tags_delete_body">แท็กจะถูกนำออกจากทุกเกมที่มีแท็กนี้ เกมจะยังอยู่</string>
+    <string name="library_tags_clear">ล้างทั้งหมด</string>
+    <string name="library_tags_match_all">เกมที่มีแท็กที่เลือกครบทั้งหมด</string>
+    <string name="library_tags_match_any">เกมที่มีแท็กที่เลือกอย่างน้อยหนึ่งแท็ก</string>
     <string name="library_random">สุ่มเกม</string>
     <string name="library_filter_installed">เฉพาะที่ติดตั้ง</string>
     <string name="library_filter_all_owned">เกมทั้งหมดที่เป็นเจ้าของ</string>

@@ -4096,6 +4096,14 @@
     <string name="stores_owned_in_library">लाइब्रेरी में आपके गेम</string>
     <string name="library_filter_added">जोड़े गए</string>
     <string name="library_filter">फ़िल्टर</string>
+    <string name="library_tags">टैग</string>
+    <string name="library_tags_manage">टैग प्रबंधित करें</string>
+    <string name="library_tags_manage_hint">अपने गेम के टैग का नाम बदलें या उन्हें हटाएँ।</string>
+    <string name="library_tags_search">खोजें या नया टैग लिखें</string>
+    <string name="library_tags_delete_body">यह उन सभी गेम से हट जाएगा जिनमें यह है। गेम बने रहेंगे।</string>
+    <string name="library_tags_clear">सभी हटाएँ</string>
+    <string name="library_tags_match_all">सभी चुने गए टैग वाले गेम</string>
+    <string name="library_tags_match_any">चुने गए टैग में से कोई भी टैग वाले गेम</string>
     <string name="library_random">रैंडम गेम</string>
     <string name="library_filter_installed">सिर्फ़ इंस्टॉल किए</string>
     <string name="library_filter_all_owned">आपके सभी गेम</string>

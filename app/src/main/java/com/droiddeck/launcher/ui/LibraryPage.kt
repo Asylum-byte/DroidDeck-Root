@@ -365,6 +365,7 @@ internal fun LibraryPage(
     remember { LibraryDisplay.load(ctx) }
     remember { FolderSizes.load(ctx) }
     remember { LibraryFavorites.load(ctx) }
+    remember { LibraryTags.load(ctx) }
     rememberHiddenSync()
     val soundMode = selected == "soundtracks" || selected.startsWith("sound:")
     val favorites = if (soundMode) emptySet() else LibraryFavorites.keys
@@ -459,10 +460,14 @@ internal fun LibraryPage(
     }
     val collectionItems = collectionId?.let { if (source == Store.GAMEJOLT.id) GameJoltCollections.gamesOf(it) else ItchCollections.gamesOf(it) }
     val pool = if (collectionId == null) all else collectionEntries(all, collectionItems.orEmpty(), Store.byId(source) ?: Store.ITCH)
-    val matching = pool.filter {
-        inLibrarySource(source, it, favorites, concealed) && (q.isEmpty() || it.title.lowercase().contains(q)) && keepsXbox(xboxFilter, it)
-    }
     val listUninstalled = if (collectionId == null) showUninstalled else collectionShows?.takeIf { it.first == collectionId }?.second ?: true
+    val here = pool.filter { inLibrarySource(source, it, favorites, concealed) && keepsXbox(xboxFilter, it) }
+    val tags = if (soundMode || s.shortcutPicker) emptyList()
+        else tagCounts(here.filter { it.installed || listUninstalled || source == LIBRARY_HIDDEN }, LibraryTags.byGame)
+    val pickedTags = LibraryTags.filters[source].orEmpty().filter { picked -> tags.any { it.first == picked } }.toSet()
+    val matching = here.filter {
+        (q.isEmpty() || it.title.lowercase().contains(q)) && keepsTags(pickedTags, LibraryTags.matchAll, LibraryTags.byGame[it.favoriteKey].orEmpty())
+    }
     val trackHits by produceState<List<SoundtrackIndex.Hit>>(emptyList(), soundMode, q, source, s.soundtracks) {
         if (!soundMode || q.isEmpty()) {
             value = emptyList()
@@ -657,6 +662,7 @@ internal fun LibraryPage(
                     else if (e.app != null) appMenu = e
                 },
                 soundMode = soundMode,
+                tags = tags,
                 wallArt = { wallTiles(all.filterNot(concealed).mapNotNull { entryArt(it, tall = true) }) },
                 emptyText = when {
                     soundMode && all.isEmpty() -> R.string.soundtracks_empty
@@ -726,7 +732,7 @@ private fun LibraryGrid(
     soundMode: Boolean = false, emptyText: Int = R.string.stores_nothing_matches, onAddSoundtrack: () -> Unit = {},
     onCollections: () -> Unit = {}, trackHits: List<SoundtrackIndex.Hit> = emptyList(), onPlayHit: (SoundtrackIndex.Hit) -> Unit = {},
     signInStore: Store? = null, wallArt: () -> List<Any> = { emptyList() },
-    onMenu: (LibraryEntry) -> Unit = {},
+    onMenu: (LibraryEntry) -> Unit = {}, tags: List<Pair<String, Int>> = emptyList(),
 ) {
     val listMode = s.storesView == "list"
     val capsules = s.storesView == "capsules"
@@ -739,7 +745,7 @@ private fun LibraryGrid(
     var gridH by remember { mutableIntStateOf(0) }
     var chipsH by remember { mutableIntStateOf(0) }
     // A search that matches nothing keeps the toolbar, so the search can still be cleared.
-    val customEmpty = !soundMode && source == Library.ADDED && visible.isEmpty() && hiddenUninstalled == 0 && LibraryView.query.isBlank()
+    val customEmpty = !soundMode && source == Library.ADDED && visible.isEmpty() && hiddenUninstalled == 0 && LibraryView.query.isBlank() && tags.isEmpty()
     val splash = !soundMode && (signInStore != null || customEmpty)
     val showHeader = !splash || source == Store.BATTLENET.id
     val random = randomGameEntries(visible)
@@ -873,7 +879,7 @@ private fun LibraryGrid(
     ) {
         val header: @Composable () -> Unit = {
             LibraryHeader(s, a, if (soundMode) total else visible.size + hiddenUninstalled + hiddenNonSteam, searchCleared, source == Store.XBOX.id, showUninstalled, onShowUninstalled, collections = Store.byId(source)?.takeIf { it == Store.ITCH || it == Store.GAMEJOLT }, soundMode = soundMode, onAddSoundtrack = onAddSoundtrack, onCollections = onCollections, source = source,
-                canRandom = random.isNotEmpty(), onRandom = { random.randomOrNull()?.let { onOpen(it.key) } })
+                canRandom = random.isNotEmpty(), onRandom = { random.randomOrNull()?.let { onOpen(it.key) } }, tags = tags)
         }
         val filters: @Composable () -> Unit = { LibraryFilters(sources, source, onSource, manage) }
         item(key = if (soundMode) "header" else "filters", span = { GridItemSpan(maxLineSpan) }) {
@@ -979,7 +985,7 @@ private fun LibraryHeader(
     s: FrontEndState, a: FrontEndActions, total: Int, searchCleared: Boolean, xbox: Boolean,
     showUninstalled: Boolean?, onShowUninstalled: (Boolean) -> Unit, collections: Store?,
     soundMode: Boolean = false, onAddSoundtrack: () -> Unit = {}, onCollections: () -> Unit = {}, source: String = LIBRARY_ALL,
-    canRandom: Boolean = false, onRandom: () -> Unit = {},
+    canRandom: Boolean = false, onRandom: () -> Unit = {}, tags: List<Pair<String, Int>> = emptyList(),
 ) {
     val colors = MaterialTheme.colorScheme
     val narrow = LocalNarrowPane.current
@@ -1011,6 +1017,7 @@ private fun LibraryHeader(
         DisplayButton(ratings = !soundMode, storeNames = s.storesView != "list" && showsStoreBadges(source))
         if (!soundMode && xbox) LibraryFilterButton(null, onShowUninstalled, xbox)
         if (collections != null) CollectionsButton(collections)
+        if (tags.isNotEmpty()) TagFilterButton(source, tags)
         SortButton(s, a, ratings = !soundMode)
         ViewButton(s, a)
         if (!soundMode) GameFileFolderActions(s, a)

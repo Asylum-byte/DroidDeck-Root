@@ -72,6 +72,7 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | Warn when storage is low | Settings › Launcher (`droiddeck://settings/launcher`) |  |
 | Show my game on Discord | Settings › Launcher (`droiddeck://settings/launcher`) | discord, rich presence, status, activity |
 | SteamGridDB API key | Settings › Launcher (`droiddeck://settings/launcher`) | artwork, steamgriddb |
+| Manage tags | Settings › Launcher (`droiddeck://settings/launcher`) | genre, category, filter, custom games |
 | Source | Settings › Launcher (`droiddeck://settings/launcher`) | mirror, china |
 | HTTP proxy | Settings › Launcher (`droiddeck://settings/launcher`) |  |
 | Latest session logs | Settings › Developer (`droiddeck://settings/developer`) | logs, log, bug, report, crash, zip |

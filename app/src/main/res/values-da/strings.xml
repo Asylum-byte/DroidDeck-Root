@@ -4096,6 +4096,14 @@
     <string name="stores_owned_in_library">Ejede spil i Bibliotek</string>
     <string name="library_filter_added">Tilføjet</string>
     <string name="library_filter">Filter</string>
+    <string name="library_tags">Tags</string>
+    <string name="library_tags_manage">Administrer tags</string>
+    <string name="library_tags_manage_hint">Omdøb eller slet tags på dine spil.</string>
+    <string name="library_tags_search">Søg, eller skriv et nyt tag</string>
+    <string name="library_tags_delete_body">Det fjernes fra alle spil, der har det. Spillene bliver.</string>
+    <string name="library_tags_clear">Ryd alle</string>
+    <string name="library_tags_match_all">Spil med alle de valgte tags</string>
+    <string name="library_tags_match_any">Spil med mindst ét af de valgte tags</string>
     <string name="library_random">Tilfældigt spil</string>
     <string name="library_filter_installed">Kun installerede</string>
     <string name="library_filter_all_owned">Alle ejede spil</string>

@@ -4749,6 +4749,14 @@
     <string name="epic_client_install">Install</string>
     <string name="library_filter_added">Added</string>
     <string name="library_filter">Filter</string>
+    <string name="library_tags">Tags</string>
+    <string name="library_tags_manage">Manage tags</string>
+    <string name="library_tags_manage_hint">Rename or delete the tags of your games.</string>
+    <string name="library_tags_search">Search or type a new tag</string>
+    <string name="library_tags_delete_body">It comes off every game that has it. The games stay.</string>
+    <string name="library_tags_clear">Clear all</string>
+    <string name="library_tags_match_all">Games with all the chosen tags</string>
+    <string name="library_tags_match_any">Games with any of the chosen tags</string>
     <string name="library_random">Random game</string>
     <string name="library_filter_installed">Installed only</string>
     <string name="library_filter_all_owned">All owned games</string>

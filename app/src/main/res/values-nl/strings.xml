@@ -4096,6 +4096,14 @@
     <string name="stores_owned_in_library">Games in je Bibliotheek</string>
     <string name="library_filter_added">Toegevoegd</string>
     <string name="library_filter">Filteren</string>
+    <string name="library_tags">Tags</string>
+    <string name="library_tags_manage">Tags beheren</string>
+    <string name="library_tags_manage_hint">Hernoem of verwijder de tags van je games.</string>
+    <string name="library_tags_search">Zoek of typ een nieuwe tag</string>
+    <string name="library_tags_delete_body">De tag verdwijnt van alle games die hem hebben. De games blijven.</string>
+    <string name="library_tags_clear">Alles wissen</string>
+    <string name="library_tags_match_all">Games met alle gekozen tags</string>
+    <string name="library_tags_match_any">Games met een van de gekozen tags</string>
     <string name="library_random">Willekeurig spel</string>
     <string name="library_filter_installed">Alleen geïnstalleerd</string>
     <string name="library_filter_all_owned">Alle games in bezit</string>

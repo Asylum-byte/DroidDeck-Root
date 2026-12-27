@@ -4069,6 +4069,14 @@
     <string name="stores_owned_in_library">ライブラリの所有ゲーム</string>
     <string name="library_filter_added">追加したゲーム</string>
     <string name="library_filter">フィルター</string>
+    <string name="library_tags">タグ</string>
+    <string name="library_tags_manage">タグを管理</string>
+    <string name="library_tags_manage_hint">ゲームのタグの名前を変更または削除します。</string>
+    <string name="library_tags_search">検索または新しいタグを入力</string>
+    <string name="library_tags_delete_body">このタグが付いたすべてのゲームから外れます。ゲームは残ります。</string>
+    <string name="library_tags_clear">すべて外す</string>
+    <string name="library_tags_match_all">選んだタグがすべて付いたゲーム</string>
+    <string name="library_tags_match_any">選んだタグのいずれかが付いたゲーム</string>
     <string name="library_random">ランダムにゲームを選ぶ</string>
     <string name="library_filter_installed">インストール済みのみ</string>
     <string name="library_filter_all_owned">所有するすべてのゲーム</string>

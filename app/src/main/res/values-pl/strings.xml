@@ -4170,6 +4170,14 @@
     <string name="stores_owned_in_library">Posiadane gry w bibliotece</string>
     <string name="library_filter_added">Dodane</string>
     <string name="library_filter">Filtr</string>
+    <string name="library_tags">Tagi</string>
+    <string name="library_tags_manage">Zarządzaj tagami</string>
+    <string name="library_tags_manage_hint">Zmień nazwę lub usuń tagi swoich gier.</string>
+    <string name="library_tags_search">Wyszukaj lub wpisz nowy tag</string>
+    <string name="library_tags_delete_body">Zostanie usunięty ze wszystkich gier, które go mają. Gry pozostaną.</string>
+    <string name="library_tags_clear">Wyczyść wszystko</string>
+    <string name="library_tags_match_all">Gry ze wszystkimi wybranymi tagami</string>
+    <string name="library_tags_match_any">Gry z dowolnym z wybranych tagów</string>
     <string name="library_random">Losowa gra</string>
     <string name="library_filter_installed">Tylko zainstalowane</string>
     <string name="library_filter_all_owned">Wszystkie posiadane gry</string>

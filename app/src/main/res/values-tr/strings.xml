@@ -4096,6 +4096,14 @@
     <string name="stores_owned_in_library">Kütüphane içindeki oyunlarınız</string>
     <string name="library_filter_added">Eklenenler</string>
     <string name="library_filter">Filtre</string>
+    <string name="library_tags">Etiketler</string>
+    <string name="library_tags_manage">Etiketleri yönet</string>
+    <string name="library_tags_manage_hint">Oyunlarının etiketlerini yeniden adlandır veya sil.</string>
+    <string name="library_tags_search">Ara veya yeni bir etiket yaz</string>
+    <string name="library_tags_delete_body">Bu etiketi taşıyan tüm oyunlardan kaldırılır. Oyunlar kalır.</string>
+    <string name="library_tags_clear">Tümünü temizle</string>
+    <string name="library_tags_match_all">Seçilen tüm etiketlere sahip oyunlar</string>
+    <string name="library_tags_match_any">Seçilen etiketlerden herhangi birine sahip oyunlar</string>
     <string name="library_random">Rastgele oyun</string>
     <string name="library_filter_installed">Yalnızca yüklü</string>
     <string name="library_filter_all_owned">Sahip olunan tüm oyunlar</string>

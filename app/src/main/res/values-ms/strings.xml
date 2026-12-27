@@ -4069,6 +4069,14 @@
     <string name="stores_owned_in_library">Permainan dimiliki dalam Pustaka</string>
     <string name="library_filter_added">Ditambah</string>
     <string name="library_filter">Penapis</string>
+    <string name="library_tags">Tag</string>
+    <string name="library_tags_manage">Urus tag</string>
+    <string name="library_tags_manage_hint">Namakan semula atau padam tag permainan anda.</string>
+    <string name="library_tags_search">Cari atau taip tag baharu</string>
+    <string name="library_tags_delete_body">Tag ini akan ditanggalkan daripada semua permainan yang memilikinya. Permainan kekal.</string>
+    <string name="library_tags_clear">Kosongkan semua</string>
+    <string name="library_tags_match_all">Permainan dengan semua tag yang dipilih</string>
+    <string name="library_tags_match_any">Permainan dengan mana-mana tag yang dipilih</string>
     <string name="library_random">Permainan rawak</string>
     <string name="library_filter_installed">Dipasang sahaja</string>
     <string name="library_filter_all_owned">Semua permainan dimiliki</string>
