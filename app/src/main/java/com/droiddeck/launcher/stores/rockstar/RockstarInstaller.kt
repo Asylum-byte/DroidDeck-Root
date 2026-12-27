@@ -184,6 +184,27 @@ internal class RockstarGrowth(target: File, private val change: RockstarChange, 
     }
 }
 
+internal class RockstarAccess(val ticket: String, val branchToken: String)
+
+internal class RockstarSession(first: RockstarAccess, private val renew: (freshTicket: Boolean) -> RockstarAccess?) {
+    private var current = first
+
+    fun <T> use(request: (RockstarAccess) -> T): T {
+        val used = synchronized(this) { current }
+        return try {
+            request(used)
+        } catch (e: RockstarRos.RosException) {
+            if (!e.code.startsWith("Expired")) throw e
+            request(renewed(used, e.code.contains("Ticket")) ?: throw e)
+        }
+    }
+
+    @Synchronized private fun renewed(used: RockstarAccess, freshTicket: Boolean): RockstarAccess? {
+        if (current === used) current = renew(freshTicket) ?: return null
+        return current
+    }
+}
+
 internal class RockstarInstaller(
     private val app: Context,
     private val item: CatalogItem,
@@ -206,6 +227,7 @@ internal class RockstarInstaller(
         handle.log("rockstar: ${owned.name} branch ${branch.name} build ${branch.buildId}")
         val build = RockstarManifest.parse(RockstarRos.result("app.asmx/GetBuildManifestFull", listOf("ticket" to ticket, "branchAccessToken" to branch.accessToken)))
         if (build.preload) throw IllegalStateException("${item.title} is a preload Rockstar has not unlocked yet")
+        val session = RockstarSession(RockstarAccess(ticket, branch.accessToken)) { freshTicket -> renewAccess(owned, branch, freshTicket, handle) }
         handle.log("rockstar: build ${build.buildId} ${build.version}, ${build.files.size} files, ${build.bytes} bytes")
         handle.diskSize(build.bytes)
         val cover = item.tallImageUrl ?: item.imageUrl
@@ -244,11 +266,11 @@ internal class RockstarInstaller(
                 while (!cancelled.get() && failure.get() == null) {
                     val batch = queue.poll() ?: break
                     try {
-                        val urls = chunkUrls(ticket, branch.accessToken, batch)
+                        val urls = chunkUrls(session, batch)
                         for (c in batch) {
                             if (cancelled.get()) break
                             val f = fileOf.getValue("${c.fileEntryId}:${c.chunkId}")
-                            fetch({ retry -> (if (retry) null else urls[c.chunkId]) ?: chunkUrls(ticket, branch.accessToken, listOf(c)).getValue(c.chunkId) }, RockstarManifest.inside(folder, f.path), growths.getValue(f.entryId), c, progress) {
+                            fetch({ retry -> (if (retry) null else urls[c.chunkId]) ?: chunkUrls(session, listOf(c)).getValue(c.chunkId) }, RockstarManifest.inside(folder, f.path), growths.getValue(f.entryId), c, progress) {
                                 handle.progress(progress.get(), total, "Downloading (${build.files.size} files)")
                             }
                             synchronized(ledgerLock) { ledger.appendText(RockstarManifest.key(f, c) + "\n") }
@@ -291,9 +313,17 @@ internal class RockstarInstaller(
         }
     }
 
-    private fun chunkUrls(ticket: String, branchToken: String, batch: List<RockstarChunk>): Map<String, String> {
+    private fun renewAccess(owned: RockstarApp, branch: RockstarBranch, freshTicket: Boolean, handle: DownloadQueue.JobHandle): RockstarAccess? {
+        if (cancelled.get()) return null
+        val ticket = RockstarAuth.ticket(app, freshTicket)?.ticket ?: return null
+        val token = RockstarApps.accessToken(RockstarApps.fetch(ticket) { handle.log(it) }.apps, owned, branch) ?: return null
+        handle.log("rockstar: download access renewed")
+        return RockstarAccess(ticket, token)
+    }
+
+    private fun chunkUrls(session: RockstarSession, batch: List<RockstarChunk>): Map<String, String> {
         val csv = batch.joinToString(",") { "${it.fileEntryId}:${it.chunkId}" }
-        val root = RockstarRos.result("app.asmx/RetrieveFileChunkMulti", listOf("ticket" to ticket, "branchAccessToken" to branchToken, "fileEntryAndChunkIdCsv" to csv))
+        val root = session.use { RockstarRos.result("app.asmx/RetrieveFileChunkMulti", listOf("ticket" to it.ticket, "branchAccessToken" to it.branchToken, "fileEntryAndChunkIdCsv" to csv)) }
         return RockstarRos.all(root, "Chunk").mapNotNull { c -> RockstarRos.text(c, "RedirectUrl")?.let { c.getAttribute("FileChunkId") to it } }.toMap()
     }
 

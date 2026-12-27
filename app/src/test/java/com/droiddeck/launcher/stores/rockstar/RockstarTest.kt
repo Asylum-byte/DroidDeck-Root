@@ -473,6 +473,70 @@ class RockstarTest {
         assertEquals(listOf("b0", "b10", "b20", "s0"), RockstarManifest.inOrder(pending).map { it.chunkId })
     }
 
+    private fun expired(code: String = "Expired/BranchAccessToken") = RockstarRos.RosException("app.asmx/RetrieveFileChunkMulti: $code", code, 200)
+
+    @Test fun anExpiredDownloadAccessIsRenewedAndTheRequestRepeated() {
+        val renewals = ArrayList<Boolean>()
+        val session = RockstarSession(RockstarAccess("ticket", "old")) { renewals += it; RockstarAccess("ticket", "new") }
+        val used = ArrayList<String>()
+        repeat(2) { assertEquals("urls", session.use { a -> used += a.branchToken; if (a.branchToken == "old") throw expired(); "urls" }) }
+        assertEquals(listOf("old", "new", "new"), used)
+        assertEquals(listOf(false), renewals)
+    }
+
+    @Test fun anExpiredTicketAsksForAFreshOne() {
+        val renewals = ArrayList<Boolean>()
+        val session = RockstarSession(RockstarAccess("old", "branch")) { renewals += it; RockstarAccess("new", "branch") }
+        assertEquals("new", session.use { if (it.ticket == "old") throw expired("Expired/Ticket"); it.ticket })
+        assertEquals(listOf(true), renewals)
+    }
+
+    @Test fun workersThatExpireTogetherRenewOnce() {
+        val renewals = java.util.concurrent.atomic.AtomicInteger()
+        val session = RockstarSession(RockstarAccess("ticket", "old")) { renewals.incrementAndGet(); RockstarAccess("ticket", "new") }
+        val together = java.util.concurrent.CyclicBarrier(4)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+        try {
+            val answers = (1..4).map {
+                pool.submit<String> {
+                    session.use { a ->
+                        if (a.branchToken == "old") {
+                            together.await(30, java.util.concurrent.TimeUnit.SECONDS)
+                            throw expired()
+                        }
+                        a.branchToken
+                    }
+                }
+            }.map { it.get(60, java.util.concurrent.TimeUnit.SECONDS) }
+            assertEquals(List(4) { "new" }, answers)
+            assertEquals(1, renewals.get())
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    @Test fun downloadAccessThatCannotBeRenewedFailsWithRockstarsAnswer() {
+        fun failure(session: RockstarSession, code: String, calls: () -> Unit = {}) = org.junit.Assert.assertThrows(RockstarRos.RosException::class.java) {
+            session.use<Unit> { calls(); throw expired(code) }
+        }.code
+        var calls = 0
+        assertEquals("Expired/BranchAccessToken", failure(RockstarSession(RockstarAccess("t", "b")) { null }, "Expired/BranchAccessToken"))
+        assertEquals("Expired/BranchAccessToken", failure(RockstarSession(RockstarAccess("t", "b")) { RockstarAccess("t", "c") }, "Expired/BranchAccessToken") { calls++ })
+        assertEquals(2, calls)
+        assertEquals("NotAllowed", failure(RockstarSession(RockstarAccess("t", "b")) { throw AssertionError("renewed") }, "NotAllowed"))
+    }
+
+    @Test fun renewedAccessBelongsToTheBuildBeingDownloaded() {
+        val branch = RockstarBranch("7", "default", "100", true, "old")
+        val app = RockstarApp("1", "game", "11", listOf(branch))
+        fun token(vararg branches: RockstarBranch) = RockstarApps.accessToken(listOf(RockstarApp("2", "other", "12", listOf(branch)), app.copy(branches = branches.toList())), app, branch)
+        assertEquals("new", token(branch.copy(accessToken = "new")))
+        assertNull(token(branch.copy(accessToken = "new", buildId = "101")))
+        assertNull(token(branch.copy(accessToken = "new", id = "8")))
+        assertNull(token(branch.copy(accessToken = "")))
+        assertNull(RockstarApps.accessToken(emptyList(), app, branch))
+    }
+
     @Test fun rosErrorsNameTheirCode() {
         val root = RockstarRos.parse("<Response><Status>0</Status><Error Code=\"AuthenticationFailed\" CodeEx=\"Ticket\"/></Response>")
         assertEquals("AuthenticationFailed", RockstarRos.first(root, "Error")!!.getAttribute("Code"))
