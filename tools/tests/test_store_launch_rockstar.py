@@ -164,6 +164,8 @@ class RockstarLaunch(unittest.TestCase):
             self.assertNotIn('must-not-be-exported', path.read_text())
             self.assertEqual('rockstar-launch', requests[0]['op'])
             self.assertEqual(os.getppid(), requests[0]['owner'])
+            started = Path(f'/proc/{os.getppid()}/stat').read_text().rpartition(')')[2].split()[19]
+            self.assertEqual(int(started), requests[0]['started'])
             self.assertEqual(b'compiled-helper', path.with_name('Launcher.exe').read_bytes())
 
     def test_an_exit_names_the_same_owner_as_the_launch(self):

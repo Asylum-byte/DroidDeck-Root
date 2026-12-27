@@ -109,8 +109,7 @@ object StoreLaunchRequests {
             }
             "rockstar-launch" -> runCatching {
                 lastLaunched = Store.ROCKSTAR to request.optString("id")
-                val owner = request.getInt("owner")
-                com.droiddeck.launcher.session.GuestProcesses.startedAt(owner)?.let { rockstarOwners[owner] = it }
+                rockstarOwners[request.getInt("owner")] = request.getLong("started")
                 com.droiddeck.launcher.stores.rockstar.RockstarLaunch.prepare(app, request.optString("id"))
             }.getOrElse { JSONObject().put("ok", false).put("reason", "error-" + it.javaClass.simpleName) }
             "store-service" -> runCatching {

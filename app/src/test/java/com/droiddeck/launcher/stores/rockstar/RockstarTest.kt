@@ -597,8 +597,9 @@ class RockstarTest {
         return process to process.inputStream.bufferedReader().readLine().toInt()
     }
 
-    private fun rockstar(app: android.content.Context, op: String, id: String, owner: Int) {
-        StoreLaunchRequests.handle(app, JSONObject().put("op", "rockstar-$op").put("id", id).put("owner", owner))
+    private fun rockstar(app: android.content.Context, op: String, id: String, owner: Int,
+                         started: Long = com.droiddeck.launcher.session.GuestProcesses.startedAt(owner) ?: 0L) {
+        StoreLaunchRequests.handle(app, JSONObject().put("op", "rockstar-$op").put("id", id).put("owner", owner).put("started", started))
     }
 
     @Test fun aDownloadNeverReplacesTheTicketOfAGameBeingPlayed() = signedIn { app ->
@@ -654,6 +655,22 @@ class RockstarTest {
             assertFalse(StoreLaunchRequests.rockstarRunning())
         } finally {
             game.destroyForcibly()
+            rockstar(app, "exited", "gta5", owner)
+            StoreLaunchRequests.lastLaunched = launched
+        }
+    }
+
+    @Test fun aProcessThatTookOverTheNumberOfALaunchDoesNotHoldTheTicket() = signedIn { app ->
+        val launched = StoreLaunchRequests.lastLaunched
+        val (other, owner) = wrapper()
+        try {
+            val started = com.droiddeck.launcher.session.GuestProcesses.startedAt(owner)!!
+            rockstar(app, "launch", "gta5", owner, started - 1)
+            assertFalse(StoreLaunchRequests.rockstarRunning())
+            rockstar(app, "launch", "gta5", owner, started)
+            assertTrue(StoreLaunchRequests.rockstarRunning())
+        } finally {
+            other.destroyForcibly()
             rockstar(app, "exited", "gta5", owner)
             StoreLaunchRequests.lastLaunched = launched
         }
