@@ -942,6 +942,50 @@ class NativeHookMountTest(unittest.TestCase):
             self.assertFalse((card / "nowhere").exists())
             self.assertEqual("code", (card / "game/Kit.framework/Versions/A/Kit").read_text())
 
+    def test_links_on_a_card_refuse_an_exclusive_create_through_a_program_s_root(self):
+        with self.card() as (card, given):
+            view = {"DDNATV_ROOT": str(self.root), "DDNATV_BINDS": given["binds"]}
+            other = subprocess.Popen(["sleep", "60"], env={"PATH": os.environ["PATH"], **view})
+            self.addCleanup(other.wait)
+            self.addCleanup(other.kill)
+            root = f"/proc/{other.pid}/root"
+            self.try_all({f"try:excl|{root}/mnt/card/dangling": (17, ""), f"try:exclat|{root}/mnt/card/dangling": (17, ""),
+                          f"try:excl|{root}{self.KIT}/Kit": (17, ""), f"try:read|{root}{self.KIT}/Kit": (0, "code"),
+                          f"try:excl|{root}/mnt/card/fresh": (0, "")},
+                         *self.KIT_LINKS, "link:nowhere|/mnt/card/dangling", **given)
+            self.assertFalse((card / "nowhere").exists())
+            self.assertTrue((card / "fresh").exists())
+
+    def test_a_folder_link_on_a_card_is_followed_from_a_descriptor_s_own_path(self):
+        with self.card() as (card, given):
+            info = (card / "game/Kit.framework/Versions/A/Resources/info.txt").read_text()
+            self.try_all({f"try:fd-read|{self.KIT}|Resources/info.txt": (0, info),
+                          f"try:fd-read|{self.KIT}|Versions/Current/Kit": (0, "code"),
+                          f"try:fd-read|{self.KIT}|Versions/Current/chain": (0, "code"),
+                          f"try:fd-read-nofollow|{self.KIT}|Resources/info.txt": (0, info),
+                          f"try:fd-stat|{self.KIT}|Resources/info.txt": (0, ""),
+                          f"try:fd-stat|{self.KIT}|Resources/missing": (errno.ENOENT, ""),
+                          f"try:fd-stat|{self.KIT}|Versions/A/Kit/more": (errno.ENOTDIR, ""),
+                          f"try:fd-truncate|{self.KIT}|Versions/Current/Kit": (0, "")},
+                         *self.KIT_LINKS, f"link:Kit|{self.KIT}/Versions/A/chain", **given)
+            self.assertEqual("", (card / "game/Kit.framework/Versions/A/Kit").read_text())
+
+    def test_a_plain_file_of_a_card_link_s_size_is_changed_without_a_free_descriptor(self):
+        with self.card() as (card, given):
+            self.run_probe(*self.KIT_LINKS, **given)
+            for op in ("fchmodat-full", "truncate-full"):
+                with self.subTest(op):
+                    plain = self.root / "plain-of-that-size"
+                    plain.write_bytes(b"x" * 4111)
+                    plain.chmod(0o644)
+                    self.addCleanup(plain.unlink, missing_ok=True)
+                    case = f"try:{op}|plain-of-that-size"
+                    self.assertEqual(["0", ""], self.run_probe("in:/", case, **given)[case])
+                    self.assertEqual({"fchmodat-full": (4111, 0o600), "truncate-full": (0, 0o644)}[op],
+                                     (plain.stat().st_size, plain.stat().st_mode & 0o777))
+            near = self.run_probe(f"in:{self.KIT}", "try:truncate-full|Kit", **given)
+            self.assertEqual([str(errno.EMFILE), ""], near["try:truncate-full|Kit"])
+
     def test_new_streams_refuse_the_name_of_a_link_on_a_card(self):
         with self.card() as (card, given):
             self.try_all({f"try:{op}|{path}": (17, "") for op in ("fopen-wx", "freopen-wx")

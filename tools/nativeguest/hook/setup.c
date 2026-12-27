@@ -824,6 +824,12 @@ static const char *rewrite_real_path_follow(const char *path, char *buffer, size
         const char *other = proc_root_host(path, buffer, bufsize, 0, 1);
         if (other) return other;
     }
+    char past[PATH_MAX];
+    if (past_descriptor_link(path, past, sizeof(past))) {
+        const char *end = rewrite_real_path_follow(past, buffer, bufsize);
+        if (end != buffer) ddnatv_copy_cstr(buffer, bufsize, end);
+        return buffer;
+    }
     int moved = 0;
     for (int i = 0; i < g_nbinds; i++) {
         const struct ddnatv_bind *b = &g_binds[i];
@@ -904,6 +910,7 @@ static const char *card_link_reached(int dirfd, const char *path, char *buf, siz
     }
     long fd = raw_open_path(path, 0);
     long n = fd;
+    if ((fd == -EMFILE || fd == -ENFILE) && leads_off_cards_from(dirfd, asked)) return asked;
     if (fd >= 0) {
         char link[32];
         snprintf(link, sizeof(link), "/proc/self/fd/%ld", fd);

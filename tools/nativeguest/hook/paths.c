@@ -1095,6 +1095,20 @@ static const char *meet_card_link_through_links(const char *host, char *buffer, 
 }
 #endif
 
+static const char *past_descriptor_link(const char *path, char *buffer, size_t bufsize) {
+#if defined(__aarch64__)
+    if (!path || strncmp(path, "/proc/", 6) != 0 || !card_links_exist()) return NULL;
+    const char *fds = strstr(path, "/fd/");
+    if (!(fds && strchr(fds + 4, '/')) && !strstr(path, "/cwd/")) return NULL;
+    struct stat st;
+    if (raw_fstatat(AT_FDCWD, path, &st, AT_SYMLINK_NOFOLLOW) != -ENOTDIR) return NULL;
+    return meet_card_link_through_links(path, buffer, bufsize);
+#else
+    (void)path; (void)buffer; (void)bufsize;
+    return NULL;
+#endif
+}
+
 static const char *resolve_bind_links(const char *host, size_t src_len, char *buffer, size_t bufsize) {
     return resolve_links_after(host, src_len, buffer, bufsize, 1);
 }
@@ -1160,6 +1174,8 @@ static const char *rewrite_at_in_root(const char *path, char *buffer, size_t buf
         if (other) return other;
     }
 #endif
+    const char *past = past_descriptor_link(path, buffer, bufsize);
+    if (past) return past;
 
     for (int i = 0; i < g_nbinds; i++) {
         const struct ddnatv_bind *b = &g_binds[i];
@@ -1876,6 +1892,18 @@ static int leads_off_cards(const char *host) {
         if (raw_readlinkat(AT_FDCWD, prefix, target, sizeof(target)) != -EINVAL) return 0;
     }
     return 1;
+}
+
+static int leads_off_cards_from(int dirfd, const char *path) {
+    char link[32], place[PATH_MAX];
+    if (path[0] == '/' || strstr(path, "..")) return 0;
+    if (dirfd == AT_FDCWD) ddnatv_copy_cstr(link, sizeof(link), "/proc/self/cwd");
+    else snprintf(link, sizeof(link), "/proc/self/fd/%d", dirfd);
+    long n = raw_readlinkat(AT_FDCWD, link, place, sizeof(place) - 1);
+    if (n <= 0 || place[0] != '/' || (size_t)n + strlen(path) + 2 > sizeof(place)) return 0;
+    place[n] = '/';
+    ddnatv_copy_cstr(place + n + 1, sizeof(place) - (size_t)n - 1, path);
+    return leads_off_cards(place);
 }
 #endif
 

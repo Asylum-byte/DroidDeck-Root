@@ -340,7 +340,7 @@ int open(const char *pathname, int flags, ...) {
     int status_fd = open_proc_status(pathname, flags);
     if (status_fd != -2) return status_fd;
     char buf[PATH_MAX];
-    const char *target = proc_root_host(pathname, buf, sizeof(buf), !(flags & O_NOFOLLOW), !(flags & O_NOFOLLOW));
+    const char *target = proc_root_host(pathname, buf, sizeof(buf), !(flags & O_NOFOLLOW), !opens_last_link(flags));
     if (!target) target = (opens_last_link(flags) ? rewrite_real_path : rewrite_real_path_follow)(pathname, buf, sizeof(buf));
     char reached[PATH_MAX];
     if (!opens_last_link(flags)) target = card_link_reached(AT_FDCWD, target, reached, sizeof(reached));
@@ -382,7 +382,7 @@ int openat(int dirfd, const char *pathname, int flags, ...) {
     int status_fd = (pathname && pathname[0] == '/') ? open_proc_status(pathname, flags) : open_proc_status_at(dirfd, pathname, flags);
     if (status_fd != -2) return status_fd;
     char buf[PATH_MAX];
-    const char *target = proc_root_host(pathname, buf, sizeof(buf), !(flags & O_NOFOLLOW), !(flags & O_NOFOLLOW));
+    const char *target = proc_root_host(pathname, buf, sizeof(buf), !(flags & O_NOFOLLOW), !opens_last_link(flags));
     if (!target) target = (pathname && pathname[0] == '/') ? (opens_last_link(flags) ? rewrite_real_path : rewrite_real_path_follow)(pathname, buf, sizeof(buf)) : pathname;
     char reached[PATH_MAX];
     if (!opens_last_link(flags)) target = card_link_reached(dirfd, target, reached, sizeof(reached));
