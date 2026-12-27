@@ -2079,7 +2079,7 @@ def record_install_scripts(digest, env):
 
 
 AUDIO_TIMING_FILE = "audio-timing.json"
-AUDIO_TIMING_KEYS = ("AUDIO_DIRECT_PERIOD_MS", "AUDIO_DIRECT_MS", "PULSE_LATENCY_MSEC")
+AUDIO_TIMING_KEYS = ("AUDIO_DIRECT_PERIOD_MS", "AUDIO_DIRECT_MS", "AUDIO_DIRECT_SPEAKERS", "PULSE_LATENCY_MSEC")
 
 
 def apply_audio_timing(env, path=None):

@@ -33,7 +33,9 @@
 #include <pulsecore/thread-mq.h>
 #include <pulsecore/thread.h>
 
+#include "../da_layout.h"
 #include "../da_output_path.h"
+#include "../da_speakers.h"
 #include "da_relay_proto.h"
 
 PA_MODULE_AUTHOR("The412Banner");
@@ -44,6 +46,8 @@ PA_MODULE_USAGE(
         "control_dir=<Android media volume bridge directory> "
         "sink_name=<name for the sink> "
         "sink_properties=<properties for the sink> "
+        "speakers=<speaker mask the sink offers, decimal; 3 = stereo> "
+        "speakers_control=<file with the speaker mask Android renders on the current route> "
         "volume=<initial volume, linear, 1.0 = full> "
         "performance_mode=<0 none, 1 low latency, 2 power saving> "
         "buffer_ms=<device buffer to start with, ms; rounded up to whole bursts, never below two> "
@@ -57,9 +61,9 @@ PA_MODULE_USAGE(
 #define DEFAULT_SINK_NAME "DirectAudio"
 #define STATS_EVERY_USEC (30 * PA_USEC_PER_SEC)
 #define WATCHDOG_TICK_USEC (1 * PA_USEC_PER_SEC)
+#define SPEAKERS_TICK_USEC (100 * PA_USEC_PER_MSEC)
 #define AUDIO_NICE (-16)
 
-#define DA_KNEE               0.75f
 #define DA_DEFAULT_MS         12
 #define DA_DEFAULT_MAX_MS     100
 #define DA_DEFAULT_RING_MS    12
@@ -76,7 +80,7 @@ PA_MODULE_USAGE(
 static const char* const valid_modargs[] = {
     "control_dir",
     "sink_name", "sink_properties", "volume", "performance_mode", "buffer_ms", "max_ms", "ring_ms",
-    "adaptive", "decay", "limiter", "watchdog", NULL
+    "adaptive", "decay", "limiter", "watchdog", "speakers", "speakers_control", NULL
 };
 
 struct android_volume;
@@ -116,6 +120,13 @@ struct userdata {
     int suspended;
     volatile int dead;
 
+    uint32_t speakers;
+    struct da_remix remix;
+    uint32_t route_speakers, asked_speakers;
+    int surround;
+    char *speakers_control;
+    pa_time_event *speakers_timer;
+
     int32_t seen_target, seen_hw_buf;
     uint32_t seen_underruns;
     pa_usec_t next_watchdog, settled_at, stats_at;
@@ -133,30 +144,37 @@ static uint64_t now_ns(void) {
 
 static void request_reopen(struct userdata *u, const char *why);
 
-static void fade(float *p, uint32_t frames, int in) {
+static void fade(float *p, uint32_t frames, uint32_t channels, int in) {
     uint32_t i, ch;
 
     for (i = 0; i < frames; i++) {
         float g = (float) (in ? i + 1 : frames - i) / (float) (frames + 1);
 
-        for (ch = 0; ch < DA_RING_CHANNELS; ch++)
-            p[(size_t) i * DA_RING_CHANNELS + ch] *= g;
+        for (ch = 0; ch < channels; ch++)
+            p[(size_t) i * channels + ch] *= g;
     }
 }
 
-static void limit(float *p, uint32_t samples) {
-    uint32_t i;
+static void play(struct userdata *u, uint32_t slot, float *out, uint32_t frames) {
+    const float *in = &u->ring->data[(size_t) slot * u->remix.from_channels];
+    size_t samples = (size_t) frames * u->remix.to_channels;
 
-    for (i = 0; i < samples; i++) {
-        float x = p[i], a = x < 0.0f ? -x : x;
-
-        if (a > DA_KNEE) {
-            float t = (a - DA_KNEE) / (1.0f - DA_KNEE);
-            float y = DA_KNEE + (1.0f - DA_KNEE) * (t / (1.0f + t));
-
-            p[i] = x < 0.0f ? -y : y;
-        }
+    if (u->remix.from == u->remix.to)
+        memcpy(out, in, samples * sizeof(float));
+    else {
+        memset(out, 0, samples * sizeof(float));
+        da_remix_add(&u->remix, in, out, frames);
     }
+    if (u->limiter)
+        da_limit(out, (uint32_t) samples);
+    if (u->speakers != DA_STEREO && !u->surround && da_has_surround(in, frames, u->speakers))
+        __atomic_store_n(&u->surround, 1, __ATOMIC_RELEASE);
+}
+
+/* Most of what a surround sink is given is still stereo, and Android has its low-latency output only for that:
+ * the stream takes the route's speakers once something plays that stereo cannot place. */
+static uint32_t wanted_speakers(struct userdata *u) {
+    return __atomic_load_n(&u->surround, __ATOMIC_ACQUIRE) ? __atomic_load_n(&u->route_speakers, __ATOMIC_ACQUIRE) : DA_STEREO;
 }
 
 static void record_callback(struct userdata *u) {
@@ -179,13 +197,18 @@ static aaudio_data_callback_result_t out_cb(AAudioStream *aq, void *user, void *
     AAudioStream *live = __atomic_load_n(&u->aq, __ATOMIC_SEQ_CST);
     uint32_t cap = r->cap_frames;
     uint32_t frames = (uint32_t) numFrames;
-    uint32_t ridx, avail, n = 0, i;
+    uint32_t speakers = da_speakers_of(aq), channels = (uint32_t) da_channels(speakers);
+    uint32_t ridx, avail, n = 0;
     int fade_in = 0, short_read = 0, starving = 0;
     uint64_t now;
 
     if ((live && aq != live) || __atomic_exchange_n(&u->consuming, 1, __ATOMIC_ACQUIRE)) {
-        memset(out, 0, (size_t) frames * DA_RING_CHANNELS * sizeof(float));
+        memset(out, 0, (size_t) frames * channels * sizeof(float));
         return AAUDIO_CALLBACK_RESULT_CONTINUE;
+    }
+    if (u->remix.to != speakers) {
+        da_remix_init(&u->remix, u->speakers, speakers);
+        u->primed = u->starved = 0;     /* the queue still has the last stream's depth */
     }
 
     record_callback(u);
@@ -207,25 +230,22 @@ static aaudio_data_callback_result_t out_cb(AAudioStream *aq, void *user, void *
 
         n = frames < avail ? frames : avail;
         first = cap - slot < n ? cap - slot : n;
-        memcpy(out, &r->data[(size_t) slot * DA_RING_CHANNELS], (size_t) first * DA_RING_CHANNELS * sizeof(float));
+        play(u, slot, out, first);
         if (n > first)
-            memcpy(out + (size_t) first * DA_RING_CHANNELS, r->data, (size_t) (n - first) * DA_RING_CHANNELS * sizeof(float));
-        if (u->limiter)
-            limit(out, n * DA_RING_CHANNELS);
+            play(u, 0, out + (size_t) first * channels, n - first);
         if (fade_in)
-            fade(out, n < DA_FADE_FRAMES ? n : DA_FADE_FRAMES, 1);
+            fade(out, n < DA_FADE_FRAMES ? n : DA_FADE_FRAMES, channels, 1);
         if (n < frames) {
             uint32_t tail = n < DA_FADE_FRAMES ? n : DA_FADE_FRAMES;
 
-            fade(out + (size_t) (n - tail) * DA_RING_CHANNELS, tail, 0);
+            fade(out + (size_t) (n - tail) * channels, tail, channels, 0);
             u->primed = 0;
             u->starved = 1;
             short_read = 1;
         }
         __atomic_store_n(&r->ridx, ridx + n, __ATOMIC_RELEASE);
     }
-    for (i = n * DA_RING_CHANNELS; i < frames * DA_RING_CHANNELS; i++)
-        out[i] = 0.0f;
+    memset(out + (size_t) n * channels, 0, (size_t) (frames - n) * channels * sizeof(float));
     __atomic_store_n(&u->consuming, 0, __ATOMIC_RELEASE);
 
     now = now_ns();
@@ -308,7 +328,7 @@ static void out_error_cb(AAudioStream *aq, void *user, aaudio_result_t error) {
     request_reopen(u, "stream error");
 }
 
-static aaudio_result_t open_output(struct userdata *u, AAudioStream **out) {
+static aaudio_result_t open_speakers(struct userdata *u, uint32_t speakers, AAudioStream **out) {
     AAudioStreamBuilder *builder = NULL;
     AAudioStream *aq = NULL;
     aaudio_result_t res;
@@ -323,7 +343,7 @@ static aaudio_result_t open_output(struct userdata *u, AAudioStream **out) {
     if (__builtin_available(android 28, *))
         AAudioStreamBuilder_setUsage(builder, AAUDIO_USAGE_GAME);
     AAudioStreamBuilder_setFormat(builder, AAUDIO_FORMAT_PCM_FLOAT);
-    AAudioStreamBuilder_setChannelCount(builder, DA_RING_CHANNELS);
+    da_ask_for_speakers(builder, speakers);
     AAudioStreamBuilder_setSampleRate(builder, DA_RING_RATE);
     AAudioStreamBuilder_setDataCallback(builder, out_cb, u);
     AAudioStreamBuilder_setErrorCallback(builder, out_error_cb, u);
@@ -335,6 +355,10 @@ static aaudio_result_t open_output(struct userdata *u, AAudioStream **out) {
         if (res == AAUDIO_OK) res = AAUDIO_ERROR_INTERNAL;
         pa_log("directaudio-native-sink: opening stream failed: %s (%d)", AAudio_convertResultToText(res), res);
         return res;
+    }
+    if (da_speakers_of(aq) != speakers) {
+        AAudioStream_close(aq);
+        return AAUDIO_ERROR_INVALID_FORMAT;
     }
 
     capf = AAudioStream_getBufferCapacityInFrames(aq);
@@ -358,7 +382,8 @@ static aaudio_result_t open_output(struct userdata *u, AAudioStream **out) {
 
         if (floor < asked) floor = asked;
         if (floor > u->ring_max_target) floor = u->ring_max_target;
-        if (__atomic_load_n(&u->ring->target_frames, __ATOMIC_ACQUIRE) < floor)
+        if (__atomic_load_n(&u->ring->target_frames, __ATOMIC_ACQUIRE) < floor ||
+            (u->asked_speakers && speakers != u->asked_speakers))
             __atomic_store_n(&u->ring->target_frames, floor, __ATOMIC_RELEASE);
     }
     __atomic_store_n(&u->ring->hw_burst, burst, __ATOMIC_RELAXED);
@@ -371,8 +396,8 @@ static aaudio_result_t open_output(struct userdata *u, AAudioStream **out) {
     u->last_decay_ns = 0;
     __atomic_store_n(&u->ring->hw_buf_frames, u->base_buf_frames, __ATOMIC_RELAXED);
 
-    pa_log("directaudio-native-sink: open #%u: device buffer %d frames (%d ms), burst %d, capacity %d, performance mode %d (asked %d), ring target %d frames - Android adds its own output latency on top",
-           ++u->opens, u->base_buf_frames, u->base_buf_frames * 1000 / DA_RING_RATE, AAudioStream_getFramesPerBurst(aq),
+    pa_log("directaudio-native-sink: %sopen #%u: device buffer %d frames (%d ms), burst %d, capacity %d, performance mode %d (asked %d), ring target %d frames - Android adds its own output latency on top",
+           speakers == DA_STEREO ? "" : "surround ", ++u->opens, u->base_buf_frames, u->base_buf_frames * 1000 / DA_RING_RATE, AAudioStream_getFramesPerBurst(aq),
            capf, AAudioStream_getPerformanceMode(aq), u->perf, (int) u->ring->target_frames);
 
     res = AAudioStream_requestStart(aq);
@@ -387,6 +412,18 @@ static aaudio_result_t open_output(struct userdata *u, AAudioStream **out) {
     __atomic_store_n(&u->ring->state, DA_RING_PLAYING, __ATOMIC_RELEASE);
     *out = aq;
     return AAUDIO_OK;
+}
+
+static aaudio_result_t open_output(struct userdata *u, AAudioStream **out) {
+    uint32_t speakers = wanted_speakers(u);
+    aaudio_result_t res = open_speakers(u, speakers, out);
+
+    if (res != AAUDIO_OK && speakers != DA_STEREO) {
+        pa_log("directaudio-native-sink: no surround output on this route; folding to stereo");
+        res = open_speakers(u, DA_STEREO, out);
+    }
+    u->asked_speakers = speakers;
+    return res;
 }
 
 static void *reopen_thread(void *user) {
@@ -412,6 +449,9 @@ static void *reopen_thread(void *user) {
         if (old) {
             AAudioStream_requestStop(old);
             AAudioStream_close(old);
+            /* Its last callbacks may have counted an underrun and grown a buffer that is gone now. */
+            u->last_xrun = AAudioStream_getXRunCount(neu);
+            __atomic_store_n(&u->ring->hw_buf_frames, AAudioStream_getBufferSizeInFrames(neu), __ATOMIC_RELAXED);
             pa_log("directaudio-native-sink: reopened the output on the current route");
         }
 
@@ -508,6 +548,36 @@ static void close_output(struct userdata *u) {
         usleep(10000);
 }
 
+static void follow_speakers(pa_mainloop_api *api, pa_time_event *event, const struct timeval *tv, void *userdata) {
+    struct userdata *u = userdata;
+    uint32_t speakers = da_read_speakers(u->speakers_control);
+
+    if (speakers != u->route_speakers) {
+        pa_log("directaudio-native-sink: speakers on this route: 0x%x", speakers);
+        __atomic_store_n(&u->route_speakers, speakers, __ATOMIC_RELEASE);
+    }
+    if (!__atomic_load_n(&u->suspended, __ATOMIC_SEQ_CST) && !__atomic_load_n(&u->reopen_running, __ATOMIC_SEQ_CST) &&
+        __atomic_load_n(&u->aq, __ATOMIC_SEQ_CST) && wanted_speakers(u) != u->asked_speakers)
+        request_reopen(u, wanted_speakers(u) == DA_STEREO ? "stereo" : "surround");
+    pa_core_rttime_restart(u->core, event, pa_rtclock_now() + SPEAKERS_TICK_USEC);
+}
+
+static void channel_map(pa_channel_map *map, uint32_t speakers) {
+    static const pa_channel_position_t positions[] = {
+        PA_CHANNEL_POSITION_FRONT_LEFT, PA_CHANNEL_POSITION_FRONT_RIGHT, PA_CHANNEL_POSITION_FRONT_CENTER,
+        PA_CHANNEL_POSITION_LFE, PA_CHANNEL_POSITION_REAR_LEFT, PA_CHANNEL_POSITION_REAR_RIGHT,
+        PA_CHANNEL_POSITION_FRONT_LEFT_OF_CENTER, PA_CHANNEL_POSITION_FRONT_RIGHT_OF_CENTER,
+        PA_CHANNEL_POSITION_REAR_CENTER, PA_CHANNEL_POSITION_SIDE_LEFT, PA_CHANNEL_POSITION_SIDE_RIGHT,
+        PA_CHANNEL_POSITION_TOP_CENTER, PA_CHANNEL_POSITION_TOP_FRONT_LEFT, PA_CHANNEL_POSITION_TOP_FRONT_CENTER,
+        PA_CHANNEL_POSITION_TOP_FRONT_RIGHT, PA_CHANNEL_POSITION_TOP_REAR_LEFT, PA_CHANNEL_POSITION_TOP_REAR_CENTER,
+        PA_CHANNEL_POSITION_TOP_REAR_RIGHT,
+    };
+
+    pa_channel_map_init(map);
+    for (; speakers; speakers &= speakers - 1)
+        map->map[map->channels++] = positions[__builtin_ctz(speakers)];
+}
+
 static pa_usec_t frames_to_usec(const struct userdata *u, int64_t frames) {
     return (pa_usec_t) (frames * (int64_t) PA_USEC_PER_SEC / (int64_t) u->ss.rate);
 }
@@ -521,7 +591,7 @@ static void produce(struct userdata *u, uint32_t frames) {
     uint32_t w = __atomic_load_n(&r->widx, __ATOMIC_ACQUIRE);
     uint32_t pos = w % r->cap_frames;
     uint32_t first = PA_MIN(frames, r->cap_frames - pos);
-    float *dst = r->data + (size_t) pos * DA_RING_CHANNELS;
+    float *dst = r->data + (size_t) pos * u->ss.channels;
     size_t bytes = (size_t) frames * u->frame_size;
 
     if (PA_SINK_IS_OPENED(u->sink->thread_info.state)) {
@@ -568,7 +638,7 @@ static void service_ring(struct userdata *u) {
     }
     if (target != u->seen_target) {
         if (u->seen_target)
-            pa_log("directaudio-native-sink: ring grow: target %d -> %d frames (%d ms)", u->seen_target, target, target * 1000 / DA_RING_RATE);
+            pa_log("directaudio-native-sink: ring target %d -> %d frames (%d ms)", u->seen_target, target, target * 1000 / DA_RING_RATE);
         u->seen_target = target;
     }
     if (hw != u->seen_hw_buf) {
@@ -610,6 +680,7 @@ static int sink_set_state_in_io_thread_cb(pa_sink *s, pa_sink_state_t new_state,
     if (new_state == PA_SINK_SUSPENDED && !u->suspended) {
         pthread_mutex_lock(&u->lock);
         __atomic_store_n(&u->suspended, 1, __ATOMIC_SEQ_CST);
+        __atomic_store_n(&u->surround, 0, __ATOMIC_RELEASE);
         if (u->aq) {
             res = AAudioStream_requestStop(u->aq);
             if (res != AAUDIO_OK)
@@ -681,6 +752,7 @@ int pa__init(pa_module *m) {
     pa_channel_map map;
     pa_cvolume volume;
     uint32_t perf = 1, buffer_ms = DA_DEFAULT_MS, max_ms = DA_DEFAULT_MAX_MS, ring_ms = DA_DEFAULT_RING_MS;
+    uint32_t speakers = DA_STEREO;
     double linear_volume = 1.0;
     bool adaptive = true, decay = false, limiter = true, watchdog_on = true;
     AAudioStream *aq = NULL;
@@ -709,6 +781,10 @@ int pa__init(pa_module *m) {
         pa_log("ring_ms must be between 1 and 100");
         goto fail;
     }
+    if (pa_modargs_get_value_u32(ma, "speakers", &speakers) < 0 || da_layout_or_stereo(speakers) != speakers) {
+        pa_log("speakers must be a speaker mask with a front left and a front right");
+        goto fail;
+    }
     if (pa_modargs_get_value_boolean(ma, "adaptive", &adaptive) < 0 ||
         pa_modargs_get_value_boolean(ma, "decay", &decay) < 0 ||
         pa_modargs_get_value_boolean(ma, "limiter", &limiter) < 0 ||
@@ -734,19 +810,22 @@ int pa__init(pa_module *m) {
     u->watchdog_on = watchdog_on;
     u->ss.format = PA_SAMPLE_FLOAT32NE;
     u->ss.rate = DA_RING_RATE;
-    u->ss.channels = DA_RING_CHANNELS;
+    u->ss.channels = (uint8_t) da_channels(speakers);
+    u->speakers = speakers;
+    u->route_speakers = DA_STEREO;
     u->frame_size = pa_frame_size(&u->ss);
     u->burst = 192;
     pthread_mutex_init(&u->lock, NULL);
-    pa_channel_map_init_stereo(&map);
+    channel_map(&map, speakers);
 
     cap_frames = DA_RING_CAP_MS_LOCAL * DA_RING_RATE / 1000;
-    u->ring = pa_xmalloc0(da_ring_bytes(cap_frames));
+    u->ring = pa_xmalloc0(da_ring_bytes(cap_frames, u->ss.channels));
     u->ring->magic = DA_RING_MAGIC;
     u->ring->version = DA_RELAY_VERSION;
     u->ring->cap_frames = cap_frames;
     u->ring->rate = DA_RING_RATE;
-    u->ring->channels = DA_RING_CHANNELS;
+    u->ring->channels = u->ss.channels;
+    u->ring->speakers = speakers;
     u->ring->target_frames = 0;
 
     if ((res = open_output(u, &aq)) != AAUDIO_OK) {
@@ -801,6 +880,10 @@ int pa__init(pa_module *m) {
         goto fail;
     }
     u->android_volume = android_volume_new(u->sink, pa_modargs_get_value(ma, "control_dir", NULL));
+    if (speakers != DA_STEREO) {
+        u->speakers_control = pa_xstrdup(pa_modargs_get_value(ma, "speakers_control", NULL));
+        u->speakers_timer = pa_core_rttime_new(m->core, pa_rtclock_now(), follow_speakers, u);
+    }
     pa_sink_put(u->sink);
     pa_modargs_free(ma);
     return 0;
@@ -828,6 +911,8 @@ void pa__done(pa_module *m) {
         return;
     android_volume_free(u->android_volume);
     u->android_volume = NULL;
+    if (u->speakers_timer)
+        u->core->mainloop->time_free(u->speakers_timer);
     if (u->sink)
         pa_sink_unlink(u->sink);
     if (u->thread) {
@@ -841,6 +926,7 @@ void pa__done(pa_module *m) {
     if (u->rtpoll)
         pa_rtpoll_free(u->rtpoll);
     pthread_mutex_destroy(&u->lock);
+    pa_xfree(u->speakers_control);
     pa_xfree(u->ring);
     pa_xfree(u);
 }

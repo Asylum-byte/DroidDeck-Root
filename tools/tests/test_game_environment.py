@@ -1943,7 +1943,7 @@ class GameEnvironmentTest(unittest.TestCase):
             probe.write_text(
                 "#!" + sys.executable + "\nimport os\n"
                 "keys = ('AUDIO_DIRECT_MS', 'AUDIO_DIRECT_PERIOD_MS', 'BANNER_AUDIO_DIRECT_MS', "
-                "'BANNER_AUDIO_DIRECT_PERIOD_MS', 'PULSE_LATENCY_MSEC')\n"
+                "'BANNER_AUDIO_DIRECT_PERIOD_MS', 'BANNER_AUDIO_DIRECT_SPEAKERS', 'PULSE_LATENCY_MSEC')\n"
                 "print(' '.join(f'{k}={os.environ[k]}' for k in keys if k in os.environ))\n"
             )
             probe.chmod(0o755)
@@ -2018,6 +2018,13 @@ class GameEnvironmentTest(unittest.TestCase):
                                     env=dict(base, WINE_AUDIO_DRIVER="pulse"),
                                     text=True, capture_output=True, check=True)
             self.assertEqual(compat.stdout.strip(), "")
+
+            # A route Android renders surround on tells the game's driver which speakers it has.
+            timing.write_text(json.dumps({"version": 1, "lowLatency": True, "env": {"AUDIO_DIRECT_SPEAKERS": "1599"}}))
+            surround = subprocess.run([sys.executable, str(BIN / "droiddeck-game-env"), str(probe), "waitforexitandrun"],
+                                      env=dict(base, WINE_AUDIO_DRIVER="directaudio,pulse"),
+                                      text=True, capture_output=True, check=True)
+            self.assertEqual(surround.stdout.strip(), "BANNER_AUDIO_DIRECT_SPEAKERS=1599")
 
             # Returning to low-latency speakers clears the timing overrides on the next launch.
             timing.write_text(json.dumps({"version": 1, "lowLatency": True, "env": {}}))

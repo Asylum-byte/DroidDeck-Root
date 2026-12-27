@@ -43,7 +43,7 @@ struct da_ring
     uint32_t cap_frames;
     uint32_t rate;
     uint32_t channels;
-    uint32_t _pad0;
+    uint32_t speakers;
 
     volatile uint32_t widx;
     volatile uint32_t ridx;
@@ -63,9 +63,9 @@ struct da_ring
     float data[];
 };
 
-static inline size_t da_ring_bytes(uint32_t cap_frames)
+static inline size_t da_ring_bytes(uint32_t cap_frames, uint32_t channels)
 {
-    return sizeof(struct da_ring) + (size_t)cap_frames * DA_RING_CHANNELS * sizeof(float);
+    return sizeof(struct da_ring) + (size_t)cap_frames * channels * sizeof(float);
 }
 
 static inline uint32_t da_ring_avail(const struct da_ring *r)
@@ -85,6 +85,10 @@ static inline uint32_t da_ring_space(const struct da_ring *r)
 #define DA_HELLO_ADAPTIVE   0x04u
 #define DA_HELLO_DECAY      0x08u
 #define DA_HELLO_WATCHDOG   0x10u
+/* The speakers the driver told its game about, above the flags. A helper that does not know them, or a driver
+ * that sends none, leaves the ring stereo, so neither has to be newer than the other. */
+#define DA_HELLO_SPEAKERS_SHIFT 8
+#define DA_HELLO_SPEAKERS(flags) (((flags) >> DA_HELLO_SPEAKERS_SHIFT) & 0x3ffffu)
 
 struct da_hello
 {

@@ -245,7 +245,7 @@ class PipeWireHelperTest(unittest.TestCase):
         self.pulse = self.root / 'pulse.json'
         self.pulse.write_text(json.dumps({
             'default': 'DirectAudio', 'calls': [], 'inputs': [[7, 0], [8, 0]],
-            'sinks': [{'id': 0, 'name': 'DirectAudio', 'spec': 'float32le 2ch 48000Hz'}],
+            'sinks': [{'id': 0, 'name': 'DirectAudio', 'spec': 'float32le 8ch 48000Hz'}],
             'modules': [{'id': 0, 'name': 'module-native-protocol-unix', 'args': ''},
                         {'id': 1, 'name': 'module-directaudio-native-sink', 'args': 'sink_name=DirectAudio'}]}))
         self.feed = self.root / 'feed'
