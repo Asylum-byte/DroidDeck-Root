@@ -13,31 +13,37 @@ object StoreLaunchRequests {
     private var observer: FileObserver? = null
 
     @Volatile var lastLaunched: Pair<Store, String>? = null
-    private val rockstarOwners = java.util.concurrent.ConcurrentHashMap.newKeySet<Pair<Int, Long>>()
+    private data class RockstarHold(val pid: Int, val startedAt: Long, val id: String)
+
+    private val rockstarHolds = java.util.concurrent.ConcurrentHashMap.newKeySet<RockstarHold>()
 
     @Volatile private var restoredSession = false
     internal var rockstarLauncher: (Context, String) -> JSONObject = com.droiddeck.launcher.stores.rockstar.RockstarLaunch::prepare
 
-    internal fun rockstarRunning(): Boolean = restoredSession || rockstarOwners.any { (pid, startedAt) ->
-        pid == 0 || com.droiddeck.launcher.session.GuestProcesses.startedAt(pid) == startedAt
-    }
-
-    private fun rockstarOwner(request: JSONObject): Pair<Int, Long> {
-        val pid = request.optInt("owner")
-        val started = request.optLong("started")
-        if (pid == 0 || started != 0L) return pid to started
-        return pid to (com.droiddeck.launcher.session.GuestProcesses.startedAt(pid) ?: 0L)
+    internal fun rockstarRunning(): Boolean = restoredSession || rockstarHolds.any {
+        if (it.pid == 0) lastLaunched == (Store.ROCKSTAR to it.id)
+        else com.droiddeck.launcher.session.GuestProcesses.startedAt(it.pid) == it.startedAt
     }
 
     private fun rockstarPrepare(request: JSONObject, prepare: () -> JSONObject): JSONObject {
-        val owner = rockstarOwner(request)
-        val added = rockstarOwners.add(owner)
+        val pid = request.optInt("owner")
+        val started = request.optLong("started").takeIf { pid == 0 || it != 0L }
+            ?: com.droiddeck.launcher.session.GuestProcesses.startedAt(pid) ?: 0L
+        val hold = RockstarHold(pid, started, request.optString("id"))
+        val added = rockstarHolds.add(hold)
         var ready = false
         try {
             return prepare().also { ready = it.optBoolean("ok") }
         } finally {
-            if (added && !ready) rockstarOwners.remove(owner)
+            if (added && !ready) rockstarHolds.remove(hold)
         }
+    }
+
+    private fun rockstarExited(request: JSONObject) {
+        val pid = request.optInt("owner")
+        val started = request.optLong("started")
+        val id = request.optString("id")
+        rockstarHolds.removeAll { it.pid == pid && it.id == id && (started == 0L || it.startedAt == started) }
     }
 
     fun dir(context: Context) = File(LinuxRuntime.sessionRoot(context), "stores")
@@ -49,7 +55,7 @@ object StoreLaunchRequests {
             val root = dir(app)
             root.deleteRecursively()
             lastLaunched = null
-            rockstarOwners.clear()
+            rockstarHolds.clear()
             restoredSession = restored
             val req = File(root, "req").apply { mkdirs() }
             File(root, "resp").mkdirs()
@@ -142,7 +148,7 @@ object StoreLaunchRequests {
             }.getOrElse { JSONObject().put("ok", false).put("reason", "error-" + it.javaClass.simpleName) }
             "rockstar-exited" -> {
                 if (lastLaunched == (Store.ROCKSTAR to request.optString("id"))) lastLaunched = null
-                rockstarOwners.remove(rockstarOwner(request))
+                rockstarExited(request)
                 JSONObject().put("ok", true)
             }
             "ubisoft-launch" -> {

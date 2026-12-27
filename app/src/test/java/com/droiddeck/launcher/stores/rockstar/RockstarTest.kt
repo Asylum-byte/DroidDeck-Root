@@ -716,6 +716,21 @@ class RockstarTest {
         }
     }
 
+    @Test fun aLateEndWithoutAKnownStartReleasesOnlyItsOwnGame() = signedIn { app ->
+        val launched = StoreLaunchRequests.lastLaunched
+        val (next, owner) = wrapper()
+        try {
+            rockstar(app, "launch", "next", owner)
+            rockstar(app, "exited", "gta5", owner, 0L)
+            assertTrue(StoreLaunchRequests.rockstarRunning())
+            rockstar(app, "exited", "next", owner, 0L)
+            assertFalse(StoreLaunchRequests.rockstarRunning())
+        } finally {
+            next.destroyForcibly()
+            StoreLaunchRequests.lastLaunched = launched
+        }
+    }
+
     @Test fun aRefusedLaunchDoesNotHoldTheTicket() = signedIn { app ->
         val launched = StoreLaunchRequests.lastLaunched
         val (game, owner) = wrapper()
@@ -738,6 +753,9 @@ class RockstarTest {
             rockstar(app, "launch", "gta5", 0, 0L)
             assertTrue(StoreLaunchRequests.rockstarRunning())
             rockstar(app, "exited", "gta5", 0, 0L)
+            assertFalse(StoreLaunchRequests.rockstarRunning())
+            rockstar(app, "launch", "gta5", 0, 0L)
+            StoreLaunchRequests.handle(app, JSONObject().put("op", "epic-code").put("id", "other"), claim = { false })
             assertFalse(StoreLaunchRequests.rockstarRunning())
         } finally {
             rockstar(app, "exited", "gta5", 0, 0L)
