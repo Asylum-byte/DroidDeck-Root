@@ -456,7 +456,7 @@ def exited(argv, code=0):
                 steam_ea_cloud(launch_dir, "up", game, state.get("appId") or steam_ea_app_id(argv), state["folder"])
         return 0
     if found is not None and launch_dir and str(found[1].get("store")) == "rockstar":
-        ask(Path(launch_dir) / "stores", {"op": "rockstar-exited", "store": "rockstar", "id": str(found[1].get("id"))}, timeout=1.0)
+        ask(Path(launch_dir) / "stores", {"op": "rockstar-exited", "store": "rockstar", "id": str(found[1].get("id")), "owner": os.getppid()}, timeout=1.0)
         compat_data = os.environ.get("STEAM_COMPAT_DATA_PATH")
         if compat_data:
             (Path(compat_data) / "pfx" / ROCKSTAR_FOLDER / "launch.json").unlink(missing_ok=True)
@@ -2684,7 +2684,7 @@ def main(argv):
             state = "preparation-failed"
         log("rockstar %s: %s" % (game, state))
         if state != "ready" and launch_dir:
-            ask(Path(launch_dir) / "stores", {"op": "rockstar-exited", "store": "rockstar", "id": game}, timeout=1.0)
+            ask(Path(launch_dir) / "stores", {"op": "rockstar-exited", "store": "rockstar", "id": game, "owner": os.getppid()}, timeout=1.0)
         return STORE_GAME if state == "ready" else RAN_FAILED
     if store == "ubisoft":
         try:

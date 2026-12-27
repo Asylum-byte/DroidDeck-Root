@@ -592,12 +592,21 @@ class RockstarTest {
         assertEquals("t", RockstarAuth.renewed(app, 20L, "older")?.ticket)
     }
 
+    private fun wrapper(): Pair<Process, Int> {
+        val process = ProcessBuilder("sh", "-c", "echo \$\$; exec sleep 60").start()
+        return process to process.inputStream.bufferedReader().readLine().toInt()
+    }
+
+    private fun rockstar(app: android.content.Context, op: String, id: String, owner: Int) {
+        StoreLaunchRequests.handle(app, JSONObject().put("op", "rockstar-$op").put("id", id).put("owner", owner))
+    }
+
     @Test fun aDownloadNeverReplacesTheTicketOfAGameBeingPlayed() = signedIn { app ->
         val launched = StoreLaunchRequests.lastLaunched
-        val playing = StoreLaunchRequests.rockstarPlaying
         val running = SessionState.running
+        val (game, owner) = wrapper()
         try {
-            StoreLaunchRequests.rockstarPlaying = "gta5"
+            rockstar(app, "launch", "gta5", owner)
             SessionState.running = true
             assertNull(RockstarAuth.renewed(app, 20L, "t"))
             StoreLaunchRequests.handle(app, JSONObject().put("op", "epic-code").put("id", "other"), claim = { false })
@@ -605,32 +614,48 @@ class RockstarTest {
             assertNull(RockstarAuth.renewed(app, 20L, "t"))
             assertEquals("t", RockstarAuth.renewed(app, 20L, null)?.ticket)
             assertEquals("t", StoreAccounts.read(app, Store.ROCKSTAR)?.optString("ticket"))
-            StoreLaunchRequests.handle(app, JSONObject().put("op", "rockstar-exited").put("id", "rdr2"))
-            assertEquals("gta5", StoreLaunchRequests.rockstarPlaying)
-            StoreLaunchRequests.handle(app, JSONObject().put("op", "rockstar-exited").put("id", "gta5"))
-            assertNull(StoreLaunchRequests.rockstarPlaying)
+            rockstar(app, "exited", "gta5", owner)
+            assertFalse(StoreLaunchRequests.rockstarRunning())
         } finally {
+            game.destroyForcibly()
+            rockstar(app, "exited", "gta5", owner)
             StoreLaunchRequests.lastLaunched = launched
-            StoreLaunchRequests.rockstarPlaying = playing
             SessionState.running = running
+        }
+    }
+
+    @Test fun anEarlierLaunchEndingLateDoesNotReleaseTheTicketOfTheNextOne() = signedIn { app ->
+        val launched = StoreLaunchRequests.lastLaunched
+        val (first, firstOwner) = wrapper()
+        val (second, secondOwner) = wrapper()
+        try {
+            rockstar(app, "launch", "gta5", firstOwner)
+            rockstar(app, "launch", "gta5", secondOwner)
+            rockstar(app, "exited", "gta5", firstOwner)
+            assertTrue(StoreLaunchRequests.rockstarRunning())
+            rockstar(app, "exited", "gta5", secondOwner)
+            assertFalse(StoreLaunchRequests.rockstarRunning())
+        } finally {
+            first.destroyForcibly()
+            second.destroyForcibly()
+            StoreLaunchRequests.lastLaunched = launched
         }
     }
 
     @Test fun aGameThatEndedWithoutSayingSoNoLongerHoldsTheTicket() = signedIn { app ->
         val launched = StoreLaunchRequests.lastLaunched
-        val playing = StoreLaunchRequests.rockstarPlaying
-        val game = ProcessBuilder("sh", "-c", "echo \$\$; exec sleep 60").start()
-        val pid = game.inputStream.bufferedReader().readLine().toInt()
+        val (game, owner) = wrapper()
         try {
-            StoreLaunchRequests.handle(app, JSONObject().put("op", "rockstar-launch").put("id", "gta5").put("owner", pid))
+            rockstar(app, "launch", "gta5", owner)
             assertTrue(StoreLaunchRequests.rockstarRunning())
             game.destroyForcibly().waitFor()
             assertFalse(StoreLaunchRequests.rockstarRunning())
+            rockstar(app, "launch", "gta5", owner)
+            assertFalse(StoreLaunchRequests.rockstarRunning())
         } finally {
             game.destroyForcibly()
-            StoreLaunchRequests.handle(app, JSONObject().put("op", "rockstar-exited").put("id", "gta5"))
+            rockstar(app, "exited", "gta5", owner)
             StoreLaunchRequests.lastLaunched = launched
-            StoreLaunchRequests.rockstarPlaying = playing
         }
     }
 

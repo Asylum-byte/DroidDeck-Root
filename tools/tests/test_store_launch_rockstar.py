@@ -163,7 +163,18 @@ class RockstarLaunch(unittest.TestCase):
             self.assertEqual(['one argument', '&literal'], data['args'])
             self.assertNotIn('must-not-be-exported', path.read_text())
             self.assertEqual('rockstar-launch', requests[0]['op'])
+            self.assertEqual(os.getppid(), requests[0]['owner'])
             self.assertEqual(b'compiled-helper', path.with_name('Launcher.exe').read_bytes())
+
+    def test_an_exit_names_the_same_owner_as_the_launch(self):
+        with tempfile.TemporaryDirectory() as root:
+            requests = []
+            with patch.object(store, 'find_store_game', return_value=(Path(root), {'store': 'rockstar', 'id': 'gta5'})), \
+                    patch.object(store, 'ask', side_effect=lambda channel, request, timeout: requests.append(request)), \
+                    patch.dict(os.environ, {'DD_LAUNCH_DIR': root}):
+                os.environ.pop('STEAM_COMPAT_DATA_PATH', None)
+                store.exited([])
+            self.assertEqual([('rockstar-exited', os.getppid())], [(r['op'], r['owner']) for r in requests])
 
     def test_the_install_folder_waits_for_an_unfinished_registry_repair_and_the_game_still_starts(self):
         with tempfile.TemporaryDirectory() as root:

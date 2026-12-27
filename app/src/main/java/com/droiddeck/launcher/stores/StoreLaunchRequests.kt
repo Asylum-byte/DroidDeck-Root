@@ -13,11 +13,10 @@ object StoreLaunchRequests {
     private var observer: FileObserver? = null
 
     @Volatile var lastLaunched: Pair<Store, String>? = null
-    @Volatile internal var rockstarPlaying: String? = null
-    @Volatile private var rockstarOwner: Pair<Int, Long>? = null
+    private val rockstarOwners = java.util.concurrent.ConcurrentHashMap<Int, Long>()
 
     internal fun rockstarRunning(): Boolean =
-        rockstarPlaying != null && rockstarOwner.let { it == null || com.droiddeck.launcher.session.GuestProcesses.startedAt(it.first) == it.second }
+        rockstarOwners.any { (pid, startedAt) -> com.droiddeck.launcher.session.GuestProcesses.startedAt(pid) == startedAt }
 
     fun dir(context: Context) = File(LinuxRuntime.sessionRoot(context), "stores")
 
@@ -28,7 +27,7 @@ object StoreLaunchRequests {
             val root = dir(app)
             root.deleteRecursively()
             lastLaunched = null
-            rockstarPlaying = null
+            rockstarOwners.clear()
             val req = File(root, "req").apply { mkdirs() }
             File(root, "resp").mkdirs()
             @Suppress("DEPRECATION")
@@ -110,8 +109,8 @@ object StoreLaunchRequests {
             }
             "rockstar-launch" -> runCatching {
                 lastLaunched = Store.ROCKSTAR to request.optString("id")
-                rockstarOwner = request.optInt("owner").takeIf { it > 1 }?.let { pid -> com.droiddeck.launcher.session.GuestProcesses.startedAt(pid)?.let { pid to it } }
-                rockstarPlaying = request.optString("id")
+                val owner = request.getInt("owner")
+                com.droiddeck.launcher.session.GuestProcesses.startedAt(owner)?.let { rockstarOwners[owner] = it }
                 com.droiddeck.launcher.stores.rockstar.RockstarLaunch.prepare(app, request.optString("id"))
             }.getOrElse { JSONObject().put("ok", false).put("reason", "error-" + it.javaClass.simpleName) }
             "store-service" -> runCatching {
@@ -121,7 +120,7 @@ object StoreLaunchRequests {
             }.getOrElse { JSONObject().put("ok", false).put("reason", "error-" + it.javaClass.simpleName) }
             "rockstar-exited" -> {
                 if (lastLaunched == (Store.ROCKSTAR to request.optString("id"))) lastLaunched = null
-                if (rockstarPlaying == request.optString("id")) rockstarPlaying = null
+                rockstarOwners.remove(request.optInt("owner"))
                 JSONObject().put("ok", true)
             }
             "ubisoft-launch" -> {
