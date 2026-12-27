@@ -222,6 +222,33 @@ class SelfInstallerTest {
         assertFalse(pausedTmp.exists())
     }
 
+    @Test
+    fun clearDownloadRejectsPathTraversalAndDirectories() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val dir = File(context.cacheDir, "updates").apply { deleteRecursively(); mkdirs() }
+        val outside = File(context.cacheDir, "unrelated.txt").apply { writeText("keep") }
+        val nestedDir = File(dir, "nested-dir").apply { mkdirs() }
+        val nestedChild = File(nestedDir, "child.txt").apply { writeText("keep") }
+
+        for (badName in listOf("../unrelated.txt", "nested-dir/child.txt", ".", "..", "", "nested-dir")) {
+            val apk = AppUpdates.Apk(
+                name = badName,
+                url = "http://127.0.0.1:1/bad.apk",
+                size = 10L,
+                sha256 = "0".repeat(64),
+                packageName = context.packageName,
+                versionCode = 2,
+                signerSha256 = "unused",
+            )
+            SelfInstaller.clearDownload(context, apk)
+        }
+
+        assertTrue(outside.exists())
+        assertTrue(nestedDir.isDirectory)
+        assertTrue(nestedChild.exists())
+        outside.delete()
+    }
+
     private fun serve(
         socket: Socket,
         payload: ByteArray,

@@ -76,19 +76,33 @@ internal class UpdatesMenu(
             workerLeases.add(ApkLease(initialApk.name))
         }
 
-        fun retainWorker(apkName: String) {
-            synchronized(leaseLock) {
-                if (workerLeases.none { it.name == apkName }) workerLeases.add(ApkLease(apkName))
+        fun rotateTarget(next: DownloadTarget): Boolean {
+            val superseded = synchronized(leaseLock) {
+                if (cancellation.asBoolean) return false
+                if (workerLeases.none { it.name == next.apk.name }) workerLeases.add(ApkLease(next.apk.name))
+                val toRelease = if (next.apk.name != initialApk.name) {
+                    val found = workerLeases.filter { it.name == initialApk.name }
+                    workerLeases.removeAll { it.name == initialApk.name }
+                    found
+                } else emptyList()
+                target = next
+                toRelease
             }
+            superseded.forEach { it.release() }
+            return true
         }
 
-        fun releaseWorker(apkName: String) {
-            val matching = synchronized(leaseLock) {
-                val found = workerLeases.filter { it.name == apkName }
-                workerLeases.removeAll { it.name == apkName }
-                found
+        fun pauseAndLease(): Pair<DownloadTarget, ApkLease> {
+            val (snapshot, lease, oldHandoff) = synchronized(leaseLock) {
+                cancellation.cancel()
+                handoffDisabled = true
+                val currentHandoff = handoffLease
+                handoffLease = null
+                val current = target
+                Triple(current, ApkLease(current.apk.name), currentHandoff)
             }
-            matching.forEach { it.release() }
+            oldHandoff?.release()
+            return snapshot to lease
         }
 
         fun acquireHandoff(fileName: String): ApkLease? = synchronized(leaseLock) {
@@ -316,14 +330,12 @@ internal class UpdatesMenu(
     private fun pauseDownload() {
         val active = activeDownload ?: return
         downloadToken++
-        active.cancellation.cancel()
-        val snapshot = active.target
+        val (snapshot, pausedLease) = active.pauseAndLease()
         val pausedPercent = if (percentApkName == snapshot.apk.name) percent else 0
         percent = pausedPercent
         percentApkName = snapshot.apk.name
         activeDownload = null
-        pausedDownload = PausedDownload(snapshot, pausedPercent, ApkLease(snapshot.apk.name))
-        active.disableAndReleaseHandoff()
+        pausedDownload = PausedDownload(snapshot, pausedPercent, pausedLease)
         downloadRelease = snapshot.release
         error = null
         stage = activity.getString(R.string.upd_stage_paused)
@@ -435,10 +447,7 @@ internal class UpdatesMenu(
                     val fresh = runCatching { refresh(activity) }.getOrNull() ?: throw e
                     val newer = fresh.tests.firstOrNull { it.tag == r.tag && it.apk?.url != initialApk.url } ?: throw e
                     val newerApk = newer.apk ?: throw e
-                    if (active.cancellation.asBoolean) throw CancellationException()
-                    active.retainWorker(newerApk.name)
-                    if (newerApk.name != initialApk.name) active.releaseWorker(initialApk.name)
-                    active.target = DownloadTarget(newer, newerApk)
+                    if (!active.rotateTarget(DownloadTarget(newer, newerApk))) throw CancellationException()
                     ui.post {
                         if (id == downloadToken) {
                             catalog = fresh

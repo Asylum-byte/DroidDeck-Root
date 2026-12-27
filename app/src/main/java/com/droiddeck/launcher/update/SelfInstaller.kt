@@ -15,6 +15,8 @@ import com.droiddeck.launcher.core.FileUtils
 import com.droiddeck.launcher.core.Hashes
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.security.MessageDigest
 import java.util.concurrent.CancellationException
 import java.util.function.BooleanSupplier
@@ -74,12 +76,28 @@ object SelfInstaller {
         progress: (Int) -> Unit,
     ): File = download(context, apk, cancelled, progress, ::validateDownloaded)
 
+    private fun safeApkFile(dir: File, name: String): File? {
+        if (name.isBlank() || name == "." || name == ".." || name.contains('/') || name.contains('\\') || name.contains('\u0000')) {
+            return null
+        }
+        val file = File(dir, name)
+        return if (file.parentFile == dir) file else null
+    }
+
+    private fun deleteUpdateFile(file: File) {
+        val path = file.toPath()
+        if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) return
+        if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) return
+        runCatching { Files.deleteIfExists(path) }
+    }
+
     fun clearDownload(context: Context, apk: AppUpdates.Apk) {
         if (isApkProtected(apk.name)) return
         val dir = File(context.cacheDir, "updates")
-        FileUtils.delete(File(dir, apk.name))
-        FileUtils.delete(File(dir, "${apk.name}.resume.properties"))
-        FileUtils.delete(File(dir, "${apk.name}.resume.properties.tmp"))
+        val target = safeApkFile(dir, apk.name) ?: return
+        deleteUpdateFile(target)
+        deleteUpdateFile(File(dir, "${apk.name}.resume.properties"))
+        deleteUpdateFile(File(dir, "${apk.name}.resume.properties.tmp"))
     }
 
     internal fun download(
@@ -103,7 +121,7 @@ object SelfInstaller {
             if (it.name !in keep) FileUtils.delete(it)
         }
         dir.mkdirs()
-        val target = File(dir, apk.name)
+        val target = safeApkFile(dir, apk.name) ?: throw IOException(context.getString(R.string.selfinst_download_failed))
         if (cachedDownloadValid(context, target, apk, validate)) {
             if (cancelled?.asBoolean == true) throw CancellationException()
             progress(100)

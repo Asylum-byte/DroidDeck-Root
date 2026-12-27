@@ -475,6 +475,7 @@ class UpdatesMenuTest {
         assertEquals(activity.getString(R.string.upd_stage_installing), menu.stage)
         assertNull(menu.error)
         assertTrue(clearedApks.isEmpty())
+        assertTrue(installLatch.await(5, TimeUnit.SECONDS))
     }
 
     @Test
