@@ -200,6 +200,7 @@ internal object SettingsIndex {
         d(R.string.drawer_page_power, R.string.power_fan_mode, "fan", "quiet", "smart", "sport", "power"),
         d(R.string.drawer_page_power, R.string.power_back_to_stock, "reset", "restore", "power"),
         d(R.string.drawer_page_controller, R.string.input_touchscreen, "touch", "mouse", "direct", "touchpad", "click"),
+        d(R.string.drawer_page_controller, R.string.mode_touchpad_clicks, "touchpad", "tap", "hold", "click", "drag", "mouse"),
         d(R.string.drawer_page_controller, R.string.flow_touch_controls, "on-screen", "controls", "steam touch", "visibility", "opacity", "size"),
         d(R.string.drawer_page_controller, R.string.flow_layout, "touch layout", "edit layout", "on-screen", "osc"),
         d(R.string.drawer_page_controller, R.string.flow_buttons, "remap", "mapping", "bindings", "buttons", "per game", "profile"),

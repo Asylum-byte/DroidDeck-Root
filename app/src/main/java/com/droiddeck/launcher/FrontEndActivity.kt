@@ -666,6 +666,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     private var hdrReason by mutableStateOf<String?>(null)
     private var hdrDisplay by mutableStateOf(true)
     private var touchMode by mutableStateOf(SessionPrefs.TOUCH_AUTO)
+    private var touchpadClicks by mutableStateOf(true)
     private var pen by mutableStateOf<SessionPrefs.Pen?>(null)
     private var suspendPolicy by mutableStateOf(SessionPrefs.SUSPEND_MANUAL)
     private var steamDownloadsInBackground by mutableStateOf(false)
@@ -3356,6 +3357,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                 upscaleFrameGenOrder = upscaleFrameGenOrder, frameGen = frameGenMode,
                 gpuDrivers = drivers.summary(),
                 touchMode = touchMode,
+                touchpadClicks = touchpadClicks,
                 pen = pen,
                 suspendPolicy = suspendPolicy,
                 steamDownloadsInBackground = steamDownloadsInBackground,
@@ -3437,6 +3439,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                         com.droiddeck.launcher.wayland.WaylandCompositor.nativeSetUpscaleFrameGenOrder(upscaleFrameGenOrder)
                 },
                 onTouch = { t -> SessionPrefs.setTouchMode(this, t); touchMode = t },
+                onTouchpadClicks = { on -> SessionPrefs.setTouchpadClicks(this, on); touchpadClicks = on },
                 onPen = { key, value -> SessionPrefs.setPenSetting(this, key, value); pen = SessionPrefs.pen(this) },
                 onPenPalm = { on -> SessionPrefs.setPenPalm(this, on); pen = SessionPrefs.pen(this) },
                 onAdaptiveDelay = { seconds ->
@@ -3839,6 +3842,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         hdrReason = com.droiddeck.launcher.wayland.HdrSupport.blocked(this)
         hdrDisplay = com.droiddeck.launcher.wayland.HdrSupport.probe(this).reason == null
         touchMode = SessionPrefs.touchMode(this)
+        touchpadClicks = SessionPrefs.touchpadClicks(this)
         if (!SessionPrefs.penSeen(this) && com.droiddeck.launcher.input.PenStream.penConnected()) SessionPrefs.setPenSeen(this)
         pen = SessionPrefs.pen(this).takeIf { SessionPrefs.penSeen(this) }
         suspendPolicy = SessionPrefs.suspendPolicy(this, mode)

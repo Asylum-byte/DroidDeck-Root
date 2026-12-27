@@ -8,6 +8,8 @@ import com.droiddeck.launcher.session.SessionState
 import java.nio.file.Files
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -62,6 +64,25 @@ class SessionTouchRoutingTest {
             assertEquals(mode, ReflectionHelpers.getField<String>(activity, "routedTouchMode"))
             assertEquals(1.15f, touchpad.sensitivity, 0f)
         }
+    }
+
+    @Test fun touchpadClicksSettingUpdatesTouchpadLiveAndPersists() {
+        assertTrue(SessionPrefs.touchpadClicks(activity))
+        invoke("readPrefs")
+        assertTrue(touchpad.clicks)
+
+        val toggle = ReflectionHelpers.getField<(Boolean) -> Unit>(activity, "menuOnTouchpadClicks")
+        toggle(false)
+        assertFalse(SessionPrefs.touchpadClicks(activity))
+        assertFalse(touchpad.clicks)
+
+        toggle(true)
+        assertTrue(SessionPrefs.touchpadClicks(activity))
+        assertTrue(touchpad.clicks)
+
+        SessionPrefs.setTouchpadClicks(activity, false)
+        invoke("readPrefs")
+        assertFalse(touchpad.clicks)
     }
 
     private fun field(name: String, value: Any) = ReflectionHelpers.setField(activity, name, value)

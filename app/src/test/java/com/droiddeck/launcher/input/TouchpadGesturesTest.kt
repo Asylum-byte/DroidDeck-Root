@@ -309,7 +309,65 @@ class TouchpadGesturesTest {
         advance(TouchTiming.HOLD_MS + 100)
         touch(MotionEvent.ACTION_UP, 0, 1 to (400f to 300f))
         advance(200)
-        assertFalse(events.any { it.endsWith(" down") })
+        assertFalse(events.any { it.endsWith(" down") || it.endsWith(" up") || it == "long press" })
+    }
+
+    @Test fun longPressAndDoubleTapDragMoveWithoutClickingWhileClicksAreOff() {
+        touchpad.clicks = false
+        touch(MotionEvent.ACTION_DOWN, 0, 1 to (400f to 300f))
+        advance(TouchTiming.HOLD_MS + 100)
+        touch(MotionEvent.ACTION_MOVE, 0, 1 to (402f to 301f))
+        touch(MotionEvent.ACTION_UP, 0, 1 to (402f to 301f))
+        advance(20)
+        touch(MotionEvent.ACTION_DOWN, 0, 1 to (402f to 301f))
+        advance(10)
+        touch(MotionEvent.ACTION_MOVE, 0, 1 to (420f to 310f))
+        touch(MotionEvent.ACTION_UP, 0, 1 to (420f to 310f))
+        advance(200)
+        assertTrue(events.contains("move"))
+        assertFalse(events.any { it.endsWith(" down") || it.endsWith(" up") || it == "long press" })
+    }
+
+    @Test fun twoFingerHoldDragDoesNotEmitButtonsWhileClicksAreOff() {
+        touchpad.clicks = false
+        touch(MotionEvent.ACTION_DOWN, 0, 1 to (400f to 300f))
+        advance(10)
+        touch(MotionEvent.ACTION_POINTER_DOWN, 1, 1 to (400f to 300f), 2 to (600f to 300f))
+        advance(10)
+        touch(MotionEvent.ACTION_MOVE, 0, 1 to (400f to 300f), 2 to (620f to 300f))
+        advance(10)
+        touch(MotionEvent.ACTION_MOVE, 0, 1 to (400f to 300f), 2 to (640f to 300f))
+        touch(MotionEvent.ACTION_POINTER_UP, 0, 1 to (400f to 300f), 2 to (640f to 300f))
+        touch(MotionEvent.ACTION_UP, 0, 2 to (640f to 300f))
+        advance(200)
+        assertFalse(events.any { it.endsWith(" down") || it.endsWith(" up") })
+
+        events.clear()
+        touch(MotionEvent.ACTION_DOWN, 0, 1 to (400f to 300f))
+        advance(10)
+        touch(MotionEvent.ACTION_POINTER_DOWN, 1, 1 to (400f to 300f), 2 to (600f to 300f))
+        advance(10)
+        touch(MotionEvent.ACTION_MOVE, 0, 1 to (400f to 300f), 2 to (630f to 300f))
+        touch(MotionEvent.ACTION_POINTER_UP, 1, 1 to (400f to 300f), 2 to (630f to 300f))
+        touch(MotionEvent.ACTION_UP, 0, 1 to (400f to 300f))
+        advance(200)
+        assertFalse(events.any { it.endsWith(" down") || it.endsWith(" up") })
+    }
+
+    @Test fun disablingClicksCancelsAPendingLongPress() {
+        touch(MotionEvent.ACTION_DOWN, 0, 1 to (400f to 300f))
+        advance(TouchTiming.HOLD_MS / 2)
+        touchpad.clicks = false
+        advance(TouchTiming.HOLD_MS)
+        touch(MotionEvent.ACTION_UP, 0, 1 to (400f to 300f))
+        advance(200)
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test fun threeFingerTapDoesNotMiddleClickWhileClicksAreOff() {
+        touchpad.clicks = false
+        threeFingerTap()
+        assertEquals(listOf("three tap"), events)
     }
 
     @Test fun twoFingerTapDoesNotClickWhileClicksAreOff() {
@@ -322,7 +380,7 @@ class TouchpadGesturesTest {
         advance(10)
         touch(MotionEvent.ACTION_UP, 0, 1 to (400f to 300f))
         advance(200)
-        assertFalse(events.any { it.endsWith(" down") })
+        assertFalse(events.any { it.endsWith(" down") || it.endsWith(" up") })
     }
 
     @Test fun pointerStillMovesWhileClicksAreOff() {

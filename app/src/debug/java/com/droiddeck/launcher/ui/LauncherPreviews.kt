@@ -315,6 +315,16 @@ private fun SessionMenuWowChat() = PreviewHost {
 }
 
 @DroidDeckPreviews @Composable private fun SessionMenuWowChatPreview() = SessionMenuWowChat()
+
+@Composable
+private fun SessionMenuTouchpad() = PreviewHost {
+    val context = LocalContext.current
+    androidx.compose.runtime.remember { DrawerSectionState.openForPreview(context, listOf("controller-touch")) }
+    SessionDrawer(true, SessionDrawerPage.CONTROLLER, controllerActive = true, onPageChange = {},
+        a = sampleDrawerActions(touchMode = SessionPrefs.TOUCH_PAD, touchActive = SessionPrefs.TOUCH_PAD, touchpadClicks = false))
+}
+
+@DroidDeckPreviews @Composable private fun SessionMenuTouchpadPreview() = SessionMenuTouchpad()
 @DroidDeckPreviews @Composable private fun LayoutEditorSelectedPreview() = LayoutEditorSelected()
 @DroidDeckPreviews @Composable private fun ControllerSettingsPreview() = ControllerSettings()
 @DroidDeckPreviews @Composable private fun CornerTapPreview() = PreviewHost {
@@ -433,6 +443,7 @@ internal val previewCases: List<PreviewCase> = com.droiddeck.launcher.files.expl
     PreviewCase("layout-editor-selected") { LayoutEditorSelected() },
     PreviewCase("wow-chat-choice") { WowChatChoice() },
     PreviewCase("session-menu-wow-chat") { SessionMenuWowChat() },
+    PreviewCase("session-menu-touchpad") { SessionMenuTouchpad() },
     PreviewCase("frozen-tab") { FrozenTab() },
     PreviewCase("frost-growing") { FrostMoment(1f, 0.5f) },
     PreviewCase("frost-frozen") { FrostMoment(1f, 1f) },

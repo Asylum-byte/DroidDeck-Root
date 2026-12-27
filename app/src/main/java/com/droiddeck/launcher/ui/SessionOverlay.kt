@@ -298,6 +298,7 @@ class DrawerActions(
     val onSwitchProInput: () -> Unit = {},
     val touchMode: String,
     val touchAuto: String,
+    val touchpadClicks: Boolean = true,
     val pen: SessionPrefs.Pen? = null,
     val onPen: (key: String, value: String) -> Unit = { _, _ -> },
     val onPenPalm: (Boolean) -> Unit = {},
@@ -404,6 +405,7 @@ class DrawerActions(
     val directCursor: Boolean = false,
     val onDirectCursor: (Boolean) -> Unit = {},
     val onTouch: (String) -> Unit,
+    val onTouchpadClicks: (Boolean) -> Unit = {},
     val onInputSettings: () -> Unit = {},
     val onInputSelection: (com.droiddeck.launcher.input.InputRole?) -> Unit = {},
     /** The game in front, as its key and name, when its controls can differ from the profile's. */
@@ -930,7 +932,12 @@ private fun DrawerControllerPage(host: MenuHost, a: DrawerActions, padConnected:
     SettingsGroup(stringResource(R.string.flow_mouse_touch), key = "controller-touch", tag = noPadTag, detail = touchChoices.labelOf(a.touchMode)) {
         ChoiceRow(host, "touch", stringResource(R.string.input_touchscreen), stringResource(R.string.input_touchscreen_hint) + " " + stringResource(R.string.flow_scope_every_game),
             touchChoices, a.touchMode, chipModifier = track("touch"), onPick = a.onTouch)
-        if (a.touchActive == SessionPrefs.TOUCH_PAD) RelativeMouseRow(host, a, track("relative-mouse"))
+        if (a.touchActive == SessionPrefs.TOUCH_PAD) {
+            ToggleRow(host, "touchpad-clicks", stringResource(R.string.mode_touchpad_clicks),
+                stringResource(R.string.mode_touchpad_clicks_hint), a.touchpadClicks,
+                chipModifier = track("touchpad-clicks"), onChange = a.onTouchpadClicks)
+            RelativeMouseRow(host, a, track("relative-mouse"))
+        }
         if (a.touchActive == SessionPrefs.TOUCH_DIRECT)
             ToggleRow(host, "direct-cursor", stringResource(R.string.input_touch_cursor),
                 stringResource(R.string.input_touch_cursor_hint), a.directCursor,

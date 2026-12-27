@@ -80,6 +80,7 @@ internal val sampleActions: FrontEndActions = FrontEndActions(
 internal fun sampleDrawerActions(
     steam: Boolean = true, desktop: Boolean = false, secondScreen: SecondScreenMode? = null, inputGame: Pair<String, String>? = null,
     snapshotsOn: Boolean = false, wowChat: String? = null, picturePosition: String = "center",
+    touchMode: String = SessionPrefs.TOUCH_AUTO, touchActive: String = "", touchpadClicks: Boolean = true,
 ): DrawerActions = DrawerActions(
     snapshotsOn = snapshotsOn, adaptiveDelay = if (snapshotsOn) 120 else 0,
     steam = steam, desktop = desktop, title = if (!steam && !desktop) "Hades" else null,
@@ -90,7 +91,8 @@ internal fun sampleDrawerActions(
     oscMode = SessionPrefs.OSC_AUTO, onOsc = {},
     suspendPolicy = SessionPrefs.SUSPEND_MANUAL, onSuspendPolicy = {},
     backActionsInverted = false, onBackActionsInverted = {},
-    touchMode = SessionPrefs.TOUCH_AUTO, onTouch = {}, touchAuto = "direct",
+    touchMode = touchMode, onTouch = {}, touchAuto = "direct",
+    touchActive = touchActive, touchpadClicks = touchpadClicks,
     fexPreset = "", onFexPreset = {},
     picturePosition = picturePosition,
     secondScreenMode = secondScreen ?: SecondScreenMode.NONE, onSecondScreenMode = {}, secondScreenNone = secondScreen == null,
