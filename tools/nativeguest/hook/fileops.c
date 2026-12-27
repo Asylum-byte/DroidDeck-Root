@@ -95,7 +95,8 @@ int fchmodat(int dirfd, const char *pathname, mode_t mode, int flags) {
     if (!orig_fchmodat) return -1;
     DDNATV_AT_REMAP(dirfd, pathname);
     char buf[PATH_MAX];
-    const char *target = (pathname && pathname[0] == '/') ? rewrite_for_metadata(pathname, flags, buf, sizeof(buf)) : pathname;
+    const char *target = pathname;
+    if (!rewrite_for_metadata(dirfd, &target, flags, buf, sizeof(buf))) return -1;
     int ret = orig_fchmodat(dirfd, target, mode, flags);
     if (ret != 0 && ((mode & 06000) != 0 || errno == EPERM || errno == EACCES || errno == ENOSYS)) {
         ret = orig_fchmodat(dirfd, target, mode & 01777, flags);
@@ -679,7 +680,8 @@ int linkat(int olddirfd, const char *oldpath, int newdirfd, const char *newpath,
     DDNATV_AT_REMAP_NAMED(olddirfd, oldpath, ddnatv_at_old);
     DDNATV_AT_REMAP_NAMED(newdirfd, newpath, ddnatv_at_new);
     char obuf[PATH_MAX], nbuf[PATH_MAX];
-    const char *rold = (oldpath && oldpath[0] == '/') ? rewrite_for_metadata(oldpath, (flags & AT_SYMLINK_FOLLOW) ? 0 : AT_SYMLINK_NOFOLLOW, obuf, sizeof(obuf)) : oldpath;
+    const char *rold = oldpath;
+    if (!rewrite_for_metadata(olddirfd, &rold, (flags & AT_SYMLINK_FOLLOW) ? 0 : AT_SYMLINK_NOFOLLOW, obuf, sizeof(obuf))) return -1;
     const char *rnew = (newpath && newpath[0] == '/') ? rewrite_path(newpath, nbuf, sizeof(nbuf)) : newpath;
     int card_link = (flags & AT_SYMLINK_FOLLOW) ? 0 : is_card_link_at(olddirfd, rold);
 #if defined(__aarch64__)
@@ -734,7 +736,8 @@ int futimesat(int dirfd, const char *pathname, const struct timeval times[2]) {
     if (!orig_futimesat) orig_futimesat = (int (*)(int, const char *, const struct timeval[2]))dlsym(RTLD_NEXT, "futimesat");
     DDNATV_AT_REMAP(dirfd, pathname);
     char buf[PATH_MAX];
-    const char *target = (pathname && pathname[0] == '/') ? rewrite_for_metadata(pathname, 0, buf, sizeof(buf)) : pathname;
+    const char *target = pathname;
+    if (!rewrite_for_metadata(dirfd, &target, 0, buf, sizeof(buf))) return -1;
     return orig_futimesat ? orig_futimesat(dirfd, target, times) : -1;
 }
 
@@ -743,7 +746,8 @@ int utimensat(int dirfd, const char *pathname, const struct timespec times[2], i
     if (!orig_utimensat) orig_utimensat = (int (*)(int, const char *, const struct timespec[2], int))dlsym(RTLD_NEXT, "utimensat");
     DDNATV_AT_REMAP(dirfd, pathname);
     char buf[PATH_MAX];
-    const char *target = (pathname && pathname[0] == '/') ? rewrite_for_metadata(pathname, flags, buf, sizeof(buf)) : pathname;
+    const char *target = pathname;
+    if (!rewrite_for_metadata(dirfd, &target, flags, buf, sizeof(buf))) return -1;
     return orig_utimensat ? orig_utimensat(dirfd, target, times, flags) : -1;
 }
 
@@ -752,8 +756,9 @@ int truncate(const char *path, off_t length) {
     static int (*orig_truncate)(const char *, off_t) = NULL;
     if (!orig_truncate) orig_truncate = (int (*)(const char *, off_t))dlsym(RTLD_NEXT, "truncate");
     char buf[PATH_MAX];
-    const char *target = rewrite_path_follow(path, buf, sizeof(buf));
-    if (would_empty_card_link(target)) return -1;
+    char reached[PATH_MAX];
+    const char *target = card_link_reached(AT_FDCWD, rewrite_path_follow(path, buf, sizeof(buf)), reached, sizeof(reached));
+    if ((path && !target) || would_empty_card_link(target)) return -1;
     return orig_truncate(target, length);
 }
 
@@ -867,7 +872,8 @@ char *realpath(const char *path, char *resolved_path) {
         }
     }
     char pbuf[PATH_MAX];
-    const char *target = rewrite_for_metadata(path, 0, pbuf, sizeof(pbuf));
+    const char *target = path;
+    if (!rewrite_for_metadata(AT_FDCWD, &target, 0, pbuf, sizeof(pbuf))) return NULL;
     char *res = orig_realpath ? orig_realpath(target, resolved_path) : NULL;
     if (res && g_ddnatv_root[0] != '\0' && !is_rootfs_real_path(path)) {
         size_t rlen = g_ddnatv_root_len;

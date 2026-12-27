@@ -1312,9 +1312,6 @@ static int ddnatv_posix_spawn(pid_t *pid, const char *path,
     return ret;
 }
 
-static int spawn_open_follows(int oflag) {
-    return !(oflag & O_NOFOLLOW) && (oflag & (O_CREAT | O_EXCL)) != (O_CREAT | O_EXCL);
-}
 
 #if defined(__aarch64__)
 static int spawn_opens_in_the_child(const posix_spawn_file_actions_t *fa) {
@@ -1327,7 +1324,8 @@ static int spawn_opens_in_the_child(const posix_spawn_file_actions_t *fa) {
         int oflag = a[i].action.open_action.oflag;
         char buf[PATH_MAX];
         in_child = path[0] != '/' || refuses_card_link(path, oflag) ||
-                   (spawn_open_follows(oflag) && strcmp(rewrite_path_follow(path, buf, sizeof(buf)), path) != 0);
+                   (!opens_last_link(oflag) && card_link_reached(AT_FDCWD, path, buf, sizeof(buf)) != path) ||
+                   (!opens_last_link(oflag) && strcmp(rewrite_path_follow(path, buf, sizeof(buf)), path) != 0);
     }
     errno = saved;
     return in_child;
@@ -1446,9 +1444,11 @@ static int ddh_spawn_child_setup(const posix_spawn_file_actions_t *fa, const pos
             break;
         case DDH_DO_OPEN: {
             int oflag = a[i].action.open_action.oflag;
-            const char *real = spawn_open_follows(oflag)
-                ? rewrite_path_follow(a[i].action.open_action.path, path, sizeof(path))
-                : rewrite_path(a[i].action.open_action.path, path, sizeof(path));
+            char reached[PATH_MAX];
+            const char *real = opens_last_link(oflag)
+                ? rewrite_path(a[i].action.open_action.path, path, sizeof(path))
+                : card_link_reached(AT_FDCWD, rewrite_path_follow(a[i].action.open_action.path, path, sizeof(path)), reached, sizeof(reached));
+            if (!real) return errno;
             if (refuses_card_link(real, oflag)) return errno;
             // as glibc: the target goes first, so a full fd table still has room for the open
             if (!is_kept_fd(a[i].action.open_action.fd))

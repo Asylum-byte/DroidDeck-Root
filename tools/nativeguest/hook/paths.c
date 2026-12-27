@@ -1847,8 +1847,10 @@ static int opens_last_link(int flags) {
 
 static int refuses_card_link(const char *host, int flags) {
 #if defined(__aarch64__)
-    char target[PATH_MAX];
-    if ((flags & O_PATH) || (flags & (O_CREAT | O_EXCL)) == (O_CREAT | O_EXCL) || !on_marked_card(host)) return 0;
+    char target[PATH_MAX], place[PATH_MAX];
+    if ((flags & O_PATH) || (flags & (O_CREAT | O_EXCL)) == (O_CREAT | O_EXCL)) return 0;
+    if (card_links_exist() && host && strncmp(host, "/proc/", 6) == 0 && real_place(AT_FDCWD, host, place, sizeof(place))) host = place;
+    if (!on_marked_card(host)) return 0;
     long n = read_card_link(host, target, sizeof(target));
     if (n == 0 || is_no_card_link(n)) return 0;
     errno = n > 0 ? ELOOP : (int)-n;

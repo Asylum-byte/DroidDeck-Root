@@ -891,6 +891,46 @@ static const char *rewrite_path_follow(const char *path, char *buffer, size_t bu
     return pid_path_result(rewrite_real_path_follow(real, buffer, bufsize), pid, sizeof(pid), buffer, bufsize);
 }
 
+static const char *card_link_reached(int dirfd, const char *path, char *buf, size_t size) {
+#if defined(__aarch64__)
+    if (!card_links_exist() || !path || !path[0] || (path[0] == '/' && strncmp(path, "/proc/", 6) != 0)) return path;
+    struct stat st;
+    if (raw_fstatat(dirfd, path, &st, 0) != 0 || !S_ISREG(st.st_mode) || st.st_size != CARD_LINK_SIZE) return path;
+    char given[PATH_MAX], real[PATH_MAX], target[PATH_MAX];
+    const char *asked = path;
+    if (path[0] != '/' && dirfd != AT_FDCWD) {
+        if ((size_t)snprintf(given, sizeof(given), "/proc/self/fd/%d/%s", dirfd, path) >= sizeof(given)) return path;
+        path = given;
+    }
+    long fd = raw_open_path(path, 0);
+    long n = fd;
+    if (fd >= 0) {
+        char link[32];
+        snprintf(link, sizeof(link), "/proc/self/fd/%ld", fd);
+        n = raw_readlinkat(AT_FDCWD, link, real, sizeof(real) - 1);
+        raw_close_fd(fd);
+        if (n > 0) {
+            real[n] = '\0';
+            n = card_link_size(real, target, sizeof(target));
+        }
+    }
+    if (n < 0) {
+        errno = (int)-n;
+        return NULL;
+    }
+    if (n == 0) return asked;
+    if (raw_fstatat(AT_FDCWD, path, &st, AT_SYMLINK_NOFOLLOW) == 0 && S_ISLNK(st.st_mode) &&
+        real_place(AT_FDCWD, path, target, sizeof(target)) && strncmp(target, "/proc/", 6) == 0) {
+        errno = ELOOP;
+        return NULL;
+    }
+    return rewrite_real_path_follow(real, buf, size);
+#else
+    (void)dirfd; (void)buf; (void)size;
+    return path;
+#endif
+}
+
 // Whether the rootfs keeps bin (pair DDNATV_USRMERGE_BIN) or sbin as a symlink into /usr, as
 // Ubuntu 24.04 does. Checked once per process with one readlink().
 static int rootfs_pair_is_merged(int pair) {

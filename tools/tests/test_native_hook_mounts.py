@@ -127,6 +127,13 @@ int main(int argc, char **argv) {
       struct { unsigned long long flags, mode, resolve; } how = {0};
       struct timespec old[2] = {{1000, 0}, {1000, 0}};
       long done = -1;
+      char alias[4160];
+      if (!strncmp(op, "fd-", 3)) {
+        snprintf(alias, sizeof(alias), "/proc/self/fd/%d/%s", open(path, O_RDONLY | O_DIRECTORY), to);
+        path = alias;
+        to = NULL;
+        op += 3;
+      }
       errno = 0;
       if (!strcmp(op, "excl")) done = open(path, O_WRONLY | O_CREAT | O_EXCL, 0644);
       if (!strcmp(op, "exclat")) done = openat(AT_FDCWD, path, O_WRONLY | O_CREAT | O_EXCL, 0644);
@@ -219,6 +226,20 @@ int main(int argc, char **argv) {
         done = why ? -1 : 0;
         errno = why;
       }
+      if (!strcmp(op, "read-nofollow")) done = open(path, O_RDONLY | O_NOFOLLOW);
+      if (!strcmp(op, "empty")) done = open(path, O_WRONLY | O_TRUNC);
+      if (!strcmp(op, "fchmodat-full")) {
+        struct rlimit limit;
+        int opened[64], used = 0;
+        getrlimit(RLIMIT_NOFILE, &limit);
+        limit.rlim_cur = 64;
+        setrlimit(RLIMIT_NOFILE, &limit);
+        while (used < 64 && (opened[used] = dup(1)) >= 0) used++;
+        done = fchmodat(AT_FDCWD, path, 0600, 0);
+        int why = errno;
+        while (used) close(opened[--used]);
+        errno = why;
+      }
       if (!strcmp(op, "stat")) done = stat(path, &st);
       if (!strcmp(op, "access")) done = access(path, F_OK);
       if (!strcmp(op, "chdir")) done = chdir(path);
@@ -269,6 +290,7 @@ int main(int argc, char **argv) {
       if (!strcmp(op, "openat2-nolinks")) how.resolve = 4;
       if (!strcmp(op, "openat2-empty")) how.flags = O_WRONLY | O_TRUNC;
       if (!strcmp(op, "path-excl")) done = open(path, O_PATH | O_CREAT | O_EXCL, 0644);
+      if (!strcmp(op, "path-itself")) done = open(path, O_PATH | O_NOFOLLOW);
       if (!strncmp(op, "path-", 5) && done > 0) {
         char again[64];
         snprintf(again, sizeof(again), "/proc/self/fd/%ld", done);
@@ -1207,6 +1229,56 @@ class NativeHookMountTest(unittest.TestCase):
                 self.assertEqual((marker, before), ((kit / "Kit").read_bytes(), (kit / "Kit").stat().st_mtime_ns))
             finally:
                 outer.unlink(missing_ok=True)
+
+    EMPTYING = ("empty", "fopen-w", "freopen-w", "openat2-empty", "truncate", "spawn-empty")
+
+    def test_a_link_on_a_card_is_followed_through_the_descriptor_of_its_folder(self):
+        with self.card() as (card, given):
+            self.static_program()
+            kit = card / "game/Kit.framework"
+            self.run_probe(*self.KIT_LINKS, **given)
+            marker = (kit / "Kit").read_bytes()
+            self.try_all({f"try:fd-read|{self.KIT}|Kit": (0, "code"), f"try:fd-fopen-r|{self.KIT}|Kit": (0, "code"),
+                          f"try:fd-openat2|{self.KIT}|Kit": (0, "code"),
+                          f"try:fd-read-nofollow|{self.KIT}|Kit": (errno.ELOOP, ""),
+                          f"try:path-itself|{self.KIT}/Kit": (errno.ELOOP, "")}, **given)
+            for op in self.EMPTYING:
+                with self.subTest(op):
+                    (kit / "Versions/A/Kit").write_text("code")
+                    self.try_all({f"try:fd-{op}|{self.KIT}|Kit": (0, "")}, **given)
+                    self.assertEqual((marker, ""), ((kit / "Kit").read_bytes(), (kit / "Versions/A/Kit").read_text()))
+
+    def test_a_link_elsewhere_to_a_card_s_own_place_is_followed_by_a_relative_name(self):
+        with self.card() as (card, given):
+            self.static_program()
+            kit = card / "game/Kit.framework"
+            outer = self.root / "to-kit"
+            outer.symlink_to(kit / "Kit")
+            try:
+                self.run_probe(*self.KIT_LINKS, **given)
+                marker = (kit / "Kit").read_bytes()
+                before = (kit / "Kit").stat().st_mtime_ns
+                self.try_all({"try:from|/|to-kit": (0, "code"), "try:fd-read|/|to-kit": (0, "code")}, **given)
+                near = self.run_probe("in:/", "try:read|to-kit", "try:utimensat|to-kit", "try:openat2-nolinks|to-kit", **given)
+                self.assertEqual([["0", "code"], ["0", ""], [str(errno.ELOOP), ""]],
+                                 [near[f"try:{op}|to-kit"] for op in ("read", "utimensat", "openat2-nolinks")])
+                self.assertEqual(1000, (kit / "Versions/A/Kit").stat().st_mtime)
+                for op in self.EMPTYING:
+                    with self.subTest(op):
+                        (kit / "Versions/A/Kit").write_text("code")
+                        self.assertEqual(["0", ""], self.run_probe("in:/", f"try:{op}|to-kit", **given)[f"try:{op}|to-kit"])
+                        self.assertEqual("", (kit / "Versions/A/Kit").read_text())
+                self.assertEqual((marker, before), ((kit / "Kit").read_bytes(), (kit / "Kit").stat().st_mtime_ns))
+            finally:
+                outer.unlink(missing_ok=True)
+
+    def test_a_link_on_a_card_that_cannot_be_read_keeps_its_mode(self):
+        with self.card() as (card, given):
+            self.run_probe(*self.KIT_LINKS, **given)
+            link = card / "game/Kit.framework/Kit"
+            link.chmod(0o640)
+            self.try_all({f"try:fchmodat-full|{self.KIT}/Kit": (errno.EMFILE, "")}, f"show:{self.KIT}/Kit", **given)
+            self.assertEqual(0o640, link.stat().st_mode & 0o777)
 
     def test_a_chain_of_links_elsewhere_that_leads_to_a_link_on_a_card_is_followed_to_the_file(self):
         with self.card() as (card, given):
