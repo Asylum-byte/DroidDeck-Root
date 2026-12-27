@@ -540,12 +540,12 @@ class RockstarTest {
         assertEquals(1, renewals)
     }
 
-    @Test fun aRenewalThatFailsIsNotTriedByEveryWorker() {
+    @Test fun aRenewalThatFailsIsTriedOnceAndEveryWorkerReportsWhy() {
         var renewals = 0
         val session = RockstarSession(RockstarAccess("ticket", "old")) { renewals++; throw java.io.IOException("offline") }
-        org.junit.Assert.assertThrows(java.io.IOException::class.java) { session.use<Unit> { throw expired() } }
         repeat(3) {
-            org.junit.Assert.assertThrows(RockstarRos.RosException::class.java) { session.use<Unit> { throw expired() } }
+            val failure = org.junit.Assert.assertThrows(java.io.IOException::class.java) { session.use<Unit> { throw expired() } }
+            assertEquals("offline", failure.message)
         }
         assertEquals(1, renewals)
     }
@@ -676,6 +676,36 @@ class RockstarTest {
         } finally {
             other.destroyForcibly()
             rockstar(app, "exited", "gta5", owner)
+            StoreLaunchRequests.lastLaunched = launched
+        }
+    }
+
+    @Test fun aLaunchWithoutAKnownStartHoldsTheTicketUntilItsProcessEnds() = signedIn { app ->
+        val launched = StoreLaunchRequests.lastLaunched
+        val (game, owner) = wrapper()
+        try {
+            rockstar(app, "launch", "gta5", owner, 0L)
+            assertTrue(StoreLaunchRequests.rockstarRunning())
+            game.destroyForcibly().waitFor()
+            assertFalse(StoreLaunchRequests.rockstarRunning())
+        } finally {
+            game.destroyForcibly()
+            rockstar(app, "exited", "gta5", owner, 0L)
+            StoreLaunchRequests.lastLaunched = launched
+        }
+    }
+
+    @Test fun aRestoredSessionHoldsTheTicketUntilItStops() = signedIn { app ->
+        val launched = StoreLaunchRequests.lastLaunched
+        try {
+            StoreLaunchRequests.start(app)
+            assertFalse(StoreLaunchRequests.rockstarRunning())
+            StoreLaunchRequests.start(app, restored = true)
+            assertTrue(StoreLaunchRequests.rockstarRunning())
+            StoreLaunchRequests.stop()
+            assertFalse(StoreLaunchRequests.rockstarRunning())
+        } finally {
+            StoreLaunchRequests.stop()
             StoreLaunchRequests.lastLaunched = launched
         }
     }

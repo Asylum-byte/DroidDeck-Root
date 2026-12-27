@@ -15,14 +15,18 @@ object StoreLaunchRequests {
     @Volatile var lastLaunched: Pair<Store, String>? = null
     private val rockstarOwners = java.util.concurrent.ConcurrentHashMap.newKeySet<Pair<Int, Long>>()
 
-    internal fun rockstarRunning(): Boolean =
-        rockstarOwners.any { (pid, startedAt) -> com.droiddeck.launcher.session.GuestProcesses.startedAt(pid) == startedAt }
+    @Volatile private var restoredSession = false
+
+    internal fun rockstarRunning(): Boolean = restoredSession || rockstarOwners.any { (pid, startedAt) ->
+        val now = com.droiddeck.launcher.session.GuestProcesses.startedAt(pid)
+        now != null && (startedAt == 0L || now == startedAt)
+    }
 
     private fun rockstarOwner(request: JSONObject) = request.optInt("owner") to request.optLong("started")
 
     fun dir(context: Context) = File(LinuxRuntime.sessionRoot(context), "stores")
 
-    fun start(context: Context) {
+    fun start(context: Context, restored: Boolean = false) {
         val app = context.applicationContext
         synchronized(lock) {
             observer?.stopWatching()
@@ -30,6 +34,7 @@ object StoreLaunchRequests {
             root.deleteRecursively()
             lastLaunched = null
             rockstarOwners.clear()
+            restoredSession = restored
             val req = File(root, "req").apply { mkdirs() }
             File(root, "resp").mkdirs()
             @Suppress("DEPRECATION")
@@ -49,6 +54,7 @@ object StoreLaunchRequests {
         synchronized(lock) {
             observer?.stopWatching()
             observer = null
+            restoredSession = false
         }
     }
 

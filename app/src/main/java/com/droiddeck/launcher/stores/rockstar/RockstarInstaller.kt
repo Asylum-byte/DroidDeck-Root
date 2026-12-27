@@ -190,6 +190,7 @@ internal class RockstarAccess(val ticket: String, val branchToken: String)
 internal class RockstarSession(first: RockstarAccess, private val renew: (refusedTicket: String?) -> RockstarAccess?) {
     private var current = first
     private var refused: RockstarAccess? = null
+    private var failure: Throwable? = null
 
     fun <T> use(request: (RockstarAccess) -> T): T {
         val used = synchronized(this) { current }
@@ -204,10 +205,17 @@ internal class RockstarSession(first: RockstarAccess, private val renew: (refuse
     @Synchronized private fun renewed(used: RockstarAccess, freshTicket: Boolean): RockstarAccess? {
         if (current !== used && !(freshTicket && current.ticket == used.ticket)) return current
         val stale = current
-        if (refused === stale) return null
+        if (refused === stale) failure?.let { throw it } ?: return null
         refused = stale
-        current = renew(if (freshTicket) stale.ticket else null) ?: return null
-        return current
+        failure = null
+        val next = try {
+            renew(if (freshTicket) stale.ticket else null)
+        } catch (e: Exception) {
+            failure = e
+            throw e
+        } ?: return null
+        current = next
+        return next
     }
 }
 

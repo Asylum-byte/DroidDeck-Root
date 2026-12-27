@@ -750,7 +750,7 @@ class SessionService : Service() {
         VacDiagnostics.arm(this)
         com.droiddeck.launcher.agent.AgentGuest.reset(this, gameFocusListener)
         com.droiddeck.launcher.stores.gog.GogComet.begin()
-        com.droiddeck.launcher.stores.StoreLaunchRequests.start(this)
+        com.droiddeck.launcher.stores.StoreLaunchRequests.start(this, restored = restoreFrom != null)
         com.droiddeck.launcher.discord.DiscordPresence.start(this)
 
         com.droiddeck.launcher.runtime.HostWatchdog.acquire(this, gen)
