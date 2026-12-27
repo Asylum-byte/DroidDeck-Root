@@ -3,6 +3,7 @@ package com.droiddeck.launcher.ui
 import android.content.Context
 import com.droiddeck.launcher.HomeApp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,6 +27,16 @@ class EntryNamesTest {
         assertEquals(a.favoriteKey, renamed[0].favoriteKey)
         assertSame(a.app, renamed[0].app)
         assertSame(b, renamed[1])
+    }
+
+    @Test fun ratingsBelongToTheNameTheyWereLookedUpFor() {
+        val a = entries()[0]
+        val renamed = renamedEntries(listOf(a), mapOf(a.key to "Alpha"))[0]
+        assertNotEquals(a.scoreKey, renamed.scoreKey)
+        assertEquals(renamed.scoreKey, scoreWant(renamed).key)
+        assertEquals("Alpha", scoreWant(renamed).title)
+        assertEquals(a.scoreKey, renamedEntries(listOf(renamed), mapOf(a.key to a.title))[0].scoreKey)
+        assertEquals("steam:1", LibraryEntry("steam:1", "Steam", "Game", null, null, true).scoreKey)
     }
 
     @Test fun aNameIsSavedTrimmedAndABlankOneRestoresTheAppsOwn() {

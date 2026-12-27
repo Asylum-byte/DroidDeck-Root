@@ -1,7 +1,6 @@
 package com.droiddeck.launcher.stores
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,23 +26,5 @@ class LibraryScoresTest {
         assertTrue(LibraryScores.steamRating(100, 5) < LibraryScores.steamRating(95, 50_000))
         assertTrue(LibraryScores.steamRating(20, 5) > LibraryScores.steamRating(30, 50_000))
         assertEquals(-1.0, LibraryScores.steamRating(0, 0), 0.0)
-    }
-
-    @Test fun aRenamedEntrysScoresAreLookedUpAgain() {
-        LibraryScores.metacritic["app:a"] = 0
-        LibraryScores.steam["app:a"] = null
-        assertTrue(LibraryScores.known("app:a"))
-        LibraryScores.forget("app:a")
-        assertFalse(LibraryScores.known("app:a"))
-    }
-
-    @Test fun scoresFoundForTheOldTitleAreDroppedAfterARename() {
-        val found = listOf(Triple("app:b", 80, true to LibraryScores.Reviews(90, 100)))
-        val asked = mapOf("app:b" to LibraryScores.revision("app:b"))
-        LibraryScores.forget("app:b")
-        LibraryScores.store(found, asked)
-        assertFalse(LibraryScores.known("app:b"))
-        LibraryScores.store(found, mapOf("app:b" to LibraryScores.revision("app:b")))
-        assertEquals(80, LibraryScores.metacritic["app:b"])
     }
 }
