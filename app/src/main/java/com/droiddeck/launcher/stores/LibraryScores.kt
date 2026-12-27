@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import org.json.JSONObject
 import java.io.File
 import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import kotlin.math.log10
 import kotlin.math.pow
@@ -29,6 +30,7 @@ object LibraryScores {
 
     private val worker = Executors.newSingleThreadExecutor(com.droiddeck.launcher.stores.download.DownloadQueue.workerFactory("scores"))
     private val queued = HashSet<String>()
+    private val revisions = ConcurrentHashMap<String, Int>()
     private val reviewCache = HashMap<Long, Pair<Reviews?, Long>>()
     private var reviewsLoaded = false
     // Keys the Library currently shows; a batch skips the rest between lookups, so an old tab's scan ends early.
@@ -48,15 +50,20 @@ object LibraryScores {
         }
         if (fresh.isEmpty()) return token
         val app = context.applicationContext
+        val asked = fresh.associate { it.key to revision(it.key) }
         worker.execute {
-            runCatching { resolve(app, fresh) }.onFailure { Log.w(TAG, "score lookup failed", it) }
+            runCatching { resolve(app, fresh, asked) }.onFailure { Log.w(TAG, "score lookup failed", it) }
             synchronized(queued) { queued.removeAll(fresh.map { it.key }.toSet()) }
         }
         return token
     }
 
-    /** Drops the scores of an entry whose title changed, so the next [request] looks them up again. */
+    internal fun revision(key: String): Int = revisions[key] ?: 0
+
+    /** Drops the scores of an entry whose title changed, and those a running lookup still finds for the old title. */
     fun forget(key: String) {
+        revisions.merge(key, 1, Int::plus)
+        synchronized(queued) { queued.remove(key) }
         metacritic.remove(key)
         steam.remove(key)
     }
@@ -66,7 +73,7 @@ object LibraryScores {
         synchronized(queued) { if (token == generation) demand = emptySet() }
     }
 
-    private fun resolve(context: Context, wants: List<Want>) {
+    private fun resolve(context: Context, wants: List<Want>, asked: Map<String, Int>) {
         val apps = HashMap<String, Long?>()
         val scores = HashMap<String, Int>()
         val later = ArrayList<Want>()
@@ -83,7 +90,7 @@ object LibraryScores {
                 else -> later += w
             }
         }
-        publish(context, wants.filter { it.key in apps }, apps, scores)
+        publish(context, wants.filter { it.key in apps }, apps, scores, asked)
         val pending = ArrayList<Want>()
         for (w in later) {
             if (w.key !in demand) continue
@@ -99,31 +106,34 @@ object LibraryScores {
                 if (score != null) scores[w.key] = score
             }
             pending += w
-            if (pending.size >= PUBLISH_EVERY) { publish(context, pending, apps, scores); pending.clear() }
+            if (pending.size >= PUBLISH_EVERY) { publish(context, pending, apps, scores, asked); pending.clear() }
         }
-        publish(context, pending, apps, scores)
+        publish(context, pending, apps, scores, asked)
     }
 
     /** Posts what is remembered straight away, then refreshes stale Steam reviews and posts again. */
-    private fun publish(context: Context, wants: List<Want>, apps: Map<String, Long?>, scores: Map<String, Int>) {
+    private fun publish(context: Context, wants: List<Want>, apps: Map<String, Long?>, scores: Map<String, Int>, asked: Map<String, Int>) {
         if (wants.isEmpty()) return
         loadReviews(context)
-        post(wants, apps, scores)
+        post(wants, apps, scores, asked)
         val shown = { wants.filter { it.key in demand }.mapNotNullTo(HashSet()) { apps[it.key] } }
-        if (refreshReviews(context, wants.mapNotNull { apps[it.key] }.distinct(), shown)) post(wants, apps, scores)
+        if (refreshReviews(context, wants.mapNotNull { apps[it.key] }.distinct(), shown)) post(wants, apps, scores, asked)
     }
 
-    private fun post(wants: List<Want>, apps: Map<String, Long?>, scores: Map<String, Int>) {
+    private fun post(wants: List<Want>, apps: Map<String, Long?>, scores: Map<String, Int>, asked: Map<String, Int>) {
         // A game with no Steam app has no reviews; one whose reviews never loaded stays unknown.
         val found = wants.map { w ->
             val app = apps[w.key]
             Triple(w.key, scores[w.key], if (app == null) (w.key in apps) to null else reviewCache[app]?.let { true to it.first } ?: (false to null))
         }
-        StoresState.post {
-            for ((key, score, review) in found) {
-                score?.let { metacritic[key] = it }
-                if (review.first) steam[key] = review.second
-            }
+        StoresState.post { store(found, asked) }
+    }
+
+    internal fun store(found: List<Triple<String, Int?, Pair<Boolean, Reviews?>>>, asked: Map<String, Int>) {
+        for ((key, score, review) in found) {
+            if (asked[key] != revision(key)) continue
+            score?.let { metacritic[key] = it }
+            if (review.first) steam[key] = review.second
         }
     }
 

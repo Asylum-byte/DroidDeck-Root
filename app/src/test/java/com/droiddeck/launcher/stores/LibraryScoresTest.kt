@@ -36,4 +36,14 @@ class LibraryScoresTest {
         LibraryScores.forget("app:a")
         assertFalse(LibraryScores.known("app:a"))
     }
+
+    @Test fun scoresFoundForTheOldTitleAreDroppedAfterARename() {
+        val found = listOf(Triple("app:b", 80, true to LibraryScores.Reviews(90, 100)))
+        val asked = mapOf("app:b" to LibraryScores.revision("app:b"))
+        LibraryScores.forget("app:b")
+        LibraryScores.store(found, asked)
+        assertFalse(LibraryScores.known("app:b"))
+        LibraryScores.store(found, mapOf("app:b" to LibraryScores.revision("app:b")))
+        assertEquals(80, LibraryScores.metacritic["app:b"])
+    }
 }

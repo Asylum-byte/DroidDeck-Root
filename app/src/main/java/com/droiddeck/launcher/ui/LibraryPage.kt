@@ -690,7 +690,7 @@ internal fun LibraryPage(
     renaming?.let { entry ->
         TextEntryDialog(stringResource(R.string.edit_name), entry.title, onDismiss = { renaming = null }) { name ->
             EntryNames.set(ctx, entry.key, name.takeIf { it != entry.app?.label })
-            LibraryScores.forget(entry.key)
+            if ((EntryNames.names[entry.key] ?: entry.app?.label) != entry.title) LibraryScores.forget(entry.key)
         }
     }
     if (savedDialog) SavedDialog(emptyList(), onOpen = { id -> onSelect("sound:$id") }) { savedDialog = false }
