@@ -462,9 +462,9 @@ internal fun LibraryPage(
     val pool = if (collectionId == null) all else collectionEntries(all, collectionItems.orEmpty(), Store.byId(source) ?: Store.ITCH)
     val listUninstalled = if (collectionId == null) showUninstalled else collectionShows?.takeIf { it.first == collectionId }?.second ?: true
     val here = pool.filter { inLibrarySource(source, it, favorites, concealed) && keepsXbox(xboxFilter, it) }
+    val pickedTags = if (soundMode || s.shortcutPicker) emptySet() else LibraryTags.filters[source].orEmpty()
     val tags = if (soundMode || s.shortcutPicker) emptyList()
-        else tagCounts(here.filter { it.installed || listUninstalled || source == LIBRARY_HIDDEN }, LibraryTags.byGame)
-    val pickedTags = LibraryTags.filters[source].orEmpty().filter { picked -> tags.any { it.first == picked } }.toSet()
+        else tagCounts(here.filter { it.installed || listUninstalled || source == LIBRARY_HIDDEN }, LibraryTags.byGame, pickedTags)
     val matching = here.filter {
         (q.isEmpty() || it.title.lowercase().contains(q)) && keepsTags(pickedTags, LibraryTags.matchAll, LibraryTags.byGame[it.favoriteKey].orEmpty())
     }

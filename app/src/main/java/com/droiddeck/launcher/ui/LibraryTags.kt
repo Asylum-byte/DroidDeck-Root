@@ -109,15 +109,15 @@ internal fun searchTags(names: List<String>, query: String): List<String> {
 
 /** The tag [typed] stands for: one in use keeps its spelling, so "rpg" joins "RPG". */
 internal fun tagFor(typed: String, known: List<String>): String? {
-    val tag = typed.trim().replace(Regex("\\s+"), " ").take(TAG_LENGTH).trim()
+    val tag = typed.trim().replace(Regex("\\s+"), " ").take(TAG_LENGTH).dropLastWhile { it.isHighSurrogate() }.trim()
     return if (tag.isEmpty()) null else known.firstOrNull { it.equals(tag, ignoreCase = true) } ?: tag
 }
 
 internal fun keepsTags(picked: Set<String>, matchAll: Boolean, own: Set<String>): Boolean =
     picked.isEmpty() || if (matchAll) own.containsAll(picked) else picked.any { it in own }
 
-/** How many of [entries] carry each tag, in the order the filter lists them. */
-internal fun tagCounts(entries: List<LibraryEntry>, byGame: Map<String, Set<String>>): List<Pair<String, Int>> {
+/** How many of [entries] carry each tag, in the order the filter lists them. The [picked] ones stay listed at zero, so they can be let go. */
+internal fun tagCounts(entries: List<LibraryEntry>, byGame: Map<String, Set<String>>, picked: Set<String> = emptySet()): List<Pair<String, Int>> {
     val used = entries.associate { it.favoriteKey to byGame[it.favoriteKey].orEmpty() }.values
-    return sortedTags(used.flatten()).map { tag -> tag to used.count { tag in it } }
+    return sortedTags(used.flatten() + picked).map { tag -> tag to used.count { tag in it } }
 }
