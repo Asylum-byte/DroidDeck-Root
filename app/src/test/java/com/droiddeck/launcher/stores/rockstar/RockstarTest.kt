@@ -787,7 +787,9 @@ class RockstarTest {
         val launcher = StoreLaunchRequests.rockstarLauncher
         val preparing = java.util.concurrent.CountDownLatch(1)
         val finish = java.util.concurrent.CountDownLatch(1)
-        val cancelled = java.util.concurrent.atomic.AtomicBoolean()
+        val item = com.droiddeck.launcher.stores.CatalogItem(Store.ROCKSTAR, "gta5", "Grand Theft Auto V", imageUrl = null)
+        val place = com.droiddeck.launcher.stores.StoreJobFolder(app, item, java.io.File(app.filesDir, "rockstar-cancel"))
+        val installer = RockstarInstaller(app, item, place)
         val ticket = java.util.concurrent.atomic.AtomicReference(RockstarAuth.ticket(app))
         StoreLaunchRequests.rockstarLauncher = { _, _ ->
             preparing.countDown()
@@ -795,17 +797,14 @@ class RockstarTest {
             JSONObject().put("ok", true)
         }
         val launch = Thread { StoreLaunchRequests.handle(app, JSONObject().put("op", "rockstar-launch").put("id", "gta5")) }
-        val download = Thread { ticket.set(RockstarAuth.renewed(app, 20L, "t", cancelled::get)) }
+        val download = Thread { ticket.set(RockstarAuth.renewed(app, 20L, "t", installer.cancelled::get)) }
         try {
             SessionState.running = true
             launch.start()
             preparing.await()
             download.start()
             while (download.isAlive && download.state != Thread.State.TIMED_WAITING) Thread.yield()
-            cancelled.set(true)
-            val item = com.droiddeck.launcher.stores.CatalogItem(Store.ROCKSTAR, "gta5", "Grand Theft Auto V", imageUrl = null)
-            val place = com.droiddeck.launcher.stores.StoreJobFolder(app, item, java.io.File(app.filesDir, "rockstar-cancel"))
-            RockstarInstaller(app, item, place).cancel(deleteFiles = false)
+            installer.cancel(deleteFiles = false)
             download.join(30_000L)
             assertFalse(download.isAlive)
             assertNull(ticket.get())

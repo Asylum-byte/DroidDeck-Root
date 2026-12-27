@@ -233,7 +233,7 @@ internal class RockstarInstaller(
     private val item: CatalogItem,
     private val place: StoreJobFolder,
 ) : DownloadQueue.DownloadJob {
-    private val cancelled = AtomicBoolean(false)
+    internal val cancelled = AtomicBoolean(false)
 
     override fun run(handle: DownloadQueue.JobHandle): String? = place.whileWriting { install(handle) }
 
