@@ -15,6 +15,8 @@ object AndroidGameArt {
     var chosen by mutableStateOf<Map<String, Art>>(emptyMap())
         private set
 
+    private val changes = Any()
+
     private fun root(context: Context) = File(context.filesDir, "android-art")
 
     private fun dir(context: Context, app: HomeApp.LaunchableApp) = File(root(context), app.key)
@@ -47,15 +49,23 @@ object AndroidGameArt {
         return AddedGameArt.Choices(listOfNotNull(steamId?.let { AddedGameArt.steamOption(it, slot) }) + images, status)
     }
 
-    fun choose(context: Context, app: HomeApp.LaunchableApp, slot: AddedGameArt.Slot, option: AddedGameArt.Option): Boolean {
-        if (!AddedGameArt.store(dir(context, app), slot, option)) return false
-        sourceFile(context, app, slot).writeText(option.group + "|" + option.full)
+    fun choose(context: Context, app: HomeApp.LaunchableApp, slot: AddedGameArt.Slot, option: AddedGameArt.Option): Boolean = synchronized(changes) {
+        val folder = dir(context, app)
+        val fresh = AddedGameArt.storeNew(folder, slot, option) ?: return false
+        val source = sourceFile(context, app, slot)
+        val saved = File(folder, source.name + ".tmp")
+        if (runCatching { saved.writeText(option.group + "|" + option.full) }.isFailure || !saved.renameTo(source)) {
+            saved.delete()
+            fresh.delete()
+            return false
+        }
+        AddedGameArt.dropOlder(folder, slot, fresh)
         load(context)
         return true
     }
 
-    fun reset(context: Context, app: HomeApp.LaunchableApp, slot: AddedGameArt.Slot) {
-        AddedGameArt.chosen(dir(context, app), slot)?.delete()
+    fun reset(context: Context, app: HomeApp.LaunchableApp, slot: AddedGameArt.Slot) = synchronized(changes) {
+        AddedGameArt.dropOlder(dir(context, app), slot, null)
         sourceFile(context, app, slot).delete()
         load(context)
     }

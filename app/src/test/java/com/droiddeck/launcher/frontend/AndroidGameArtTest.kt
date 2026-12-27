@@ -69,4 +69,41 @@ class AndroidGameArtTest {
         assertFalse(AndroidGameArt.choose(context, app(), AddedGameArt.Slot.COVER, AddedGameArt.Option(AddedGameArt.FILE, missing, missing)))
         assertEquals(9L, AndroidGameArt.chosen.getValue(app().key).cover?.length())
     }
+
+    private fun folder() = File(context.filesDir, "android-art/${app().key}")
+
+    @Test fun choicesMadeAtTheSameTimeLeaveOneImage() {
+        val options = (1..8).map { image("$it.png", it) }
+        repeat(20) {
+            val start = java.util.concurrent.CountDownLatch(1)
+            val saves = options.map { Thread { start.await(); AndroidGameArt.choose(context, app(), AddedGameArt.Slot.COVER, it) }.apply { start() } }
+            start.countDown()
+            saves.forEach { it.join() }
+            val cover = AndroidGameArt.chosen.getValue(app().key).cover!!
+            assertEquals(listOf(cover.name), folder().list { _, name -> name.startsWith("chosen-") }!!.toList())
+            assertEquals(options[cover.length().toInt() - 1].full, AndroidGameArt.chosenSource(context, app(), AddedGameArt.Slot.COVER).second)
+        }
+    }
+
+    @Test fun aChoiceThatCannotBeSavedKeepsTheFormerOne() {
+        val former = image("one.png", 9)
+        AndroidGameArt.choose(context, app(), AddedGameArt.Slot.COVER, former)
+        File(folder(), "source-${AddedGameArt.Slot.COVER.key}.tmp").mkdirs()
+        assertFalse(AndroidGameArt.choose(context, app(), AddedGameArt.Slot.COVER, image("two.png", 7)))
+        AndroidGameArt.load(context)
+        assertEquals(9L, AndroidGameArt.chosen.getValue(app().key).cover?.length())
+        assertEquals(former.full, AndroidGameArt.chosenSource(context, app(), AddedGameArt.Slot.COVER).second)
+    }
+
+    @Test fun anImageThatCannotBeWrittenIsRefused() {
+        val blocked = File(tmp.root, "blocked").apply { writeText("") }
+        assertNull(AddedGameArt.storeNew(blocked, AddedGameArt.Slot.COVER, image("one.png", 9)))
+    }
+
+    @Test fun resettingAlsoDropsAnImageLeftByAnInterruptedChange() {
+        AndroidGameArt.choose(context, app(), AddedGameArt.Slot.COVER, image("one.png", 9))
+        File(folder(), "chosen-${AddedGameArt.Slot.COVER.key}-0000000000001.png").writeBytes(ByteArray(3))
+        AndroidGameArt.reset(context, app(), AddedGameArt.Slot.COVER)
+        assertNull(AndroidGameArt.chosen[app().key])
+    }
 }
