@@ -52,7 +52,7 @@ object CloudPlan {
                 r == null && (name in deleted || b?.inherited == true) && !localChanged(l, b) -> Unit
                 r == null -> transfer += name
                 same(l, r) -> same += name
-                localChanged(l, b) && cloudChanged(r, b) -> conflicts += name
+                cloudChanged(r, b) && (localChanged(l, b) || b?.inherited == true) -> conflicts += name
                 localChanged(l, b) -> transfer += name
             }
         }

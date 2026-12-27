@@ -139,7 +139,7 @@ object StoreLaunchRequests {
                 val steam = request.optJSONObject("steam")
                 if (store == null || id.isEmpty()) JSONObject().put("ok", false).put("reason", "no-game")
                 else if (store == Store.EA && steam != null)
-                    CloudSaves.steamDownload(app, id, steam, claim).let { JSONObject().put("ok", it.ok).put("result", it.result).put("files", it.files).put("reason", it.reason) }
+                    CloudSaves.steamDownload(app, id, steam, claim).let { JSONObject().put("ok", it.ok).put("result", it.result).put("files", it.files).put("reason", it.reason).put("conflicts", it.conflicts) }
                 else {
                     lastLaunched = store to id
                     CloudSaves.markDirty(app, store, id)
