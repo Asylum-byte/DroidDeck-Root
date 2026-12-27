@@ -135,11 +135,13 @@ object RockstarAuth {
             .put("login_guid", o.optString("LoginGuid").takeIf { it != "null" }.orEmpty())
             .put("display_name", "Rockstar Games")
             .put("signed_in_at", System.currentTimeMillis())
-        StoreAccounts.write(context.applicationContext, Store.ROCKSTAR, account)
-        val t = runCatching { mint(context) }.onFailure { Log.w(TAG, "first ticket: ${it.message}") }.getOrNull()
-        if (t == null) {
-            StoreAccounts.clear(context.applicationContext, Store.ROCKSTAR)
-            return "ticket"
+        synchronized(lock) {
+            StoreAccounts.write(context.applicationContext, Store.ROCKSTAR, account)
+            val t = runCatching { mint(context) }.onFailure { Log.w(TAG, "first ticket: ${it.message}") }.getOrNull()
+            if (t == null) {
+                StoreAccounts.clear(context.applicationContext, Store.ROCKSTAR)
+                return "ticket"
+            }
         }
         com.droiddeck.launcher.session.SessionFiles.ensureRockstarService(context)
         return null

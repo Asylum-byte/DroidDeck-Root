@@ -19,6 +19,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.file.Files
 import java.security.MessageDigest
+import java.util.concurrent.CancellationException
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -188,6 +189,7 @@ internal class RockstarAccess(val ticket: String, val branchToken: String)
 
 internal class RockstarSession(first: RockstarAccess, private val renew: (freshTicket: Boolean) -> RockstarAccess?) {
     private var current = first
+    private var refused: RockstarAccess? = null
 
     fun <T> use(request: (RockstarAccess) -> T): T {
         val used = synchronized(this) { current }
@@ -200,7 +202,9 @@ internal class RockstarSession(first: RockstarAccess, private val renew: (freshT
     }
 
     @Synchronized private fun renewed(used: RockstarAccess, freshTicket: Boolean): RockstarAccess? {
-        if (current === used) current = renew(freshTicket) ?: return null
+        if (current !== used) return current
+        if (refused === used) return null
+        current = renew(freshTicket) ?: run { refused = used; return null }
         return current
     }
 }
@@ -217,7 +221,8 @@ internal class RockstarInstaller(
     private fun install(handle: DownloadQueue.JobHandle): String? {
         if (cancelled.get() || handle.isCancelled) return null
         handle.stage(DownloadStage.MANIFEST, app.getString(R.string.stores_sync_sign_in))
-        val ticket = RockstarAuth.ticket(app)?.ticket ?: throw IllegalStateException("Not signed in to Rockstar Games")
+        val signedIn = RockstarAuth.ticket(app) ?: throw IllegalStateException("Not signed in to Rockstar Games")
+        val ticket = signedIn.ticket
         val title = RockstarTitles.byId(item.id) ?: throw IllegalStateException("Rockstar has no PC build of ${item.title}")
         val account = RockstarApps.fetch(ticket) { handle.log(it) }
         if (title !in RockstarLibrary.owned(account)) throw IllegalStateException("${item.title} is not in this Rockstar account's library")
@@ -227,7 +232,7 @@ internal class RockstarInstaller(
         handle.log("rockstar: ${owned.name} branch ${branch.name} build ${branch.buildId}")
         val build = RockstarManifest.parse(RockstarRos.result("app.asmx/GetBuildManifestFull", listOf("ticket" to ticket, "branchAccessToken" to branch.accessToken)))
         if (build.preload) throw IllegalStateException("${item.title} is a preload Rockstar has not unlocked yet")
-        val session = RockstarSession(RockstarAccess(ticket, branch.accessToken)) { freshTicket -> renewAccess(owned, branch, freshTicket, handle) }
+        val session = RockstarSession(RockstarAccess(ticket, branch.accessToken)) { freshTicket -> renewAccess(signedIn.rockstarId, owned, branch, freshTicket, handle) }
         handle.log("rockstar: build ${build.buildId} ${build.version}, ${build.files.size} files, ${build.bytes} bytes")
         handle.diskSize(build.bytes)
         val cover = item.tallImageUrl ?: item.imageUrl
@@ -313,17 +318,21 @@ internal class RockstarInstaller(
         }
     }
 
-    private fun renewAccess(owned: RockstarApp, branch: RockstarBranch, freshTicket: Boolean, handle: DownloadQueue.JobHandle): RockstarAccess? {
+    private fun renewAccess(rockstarId: String, owned: RockstarApp, branch: RockstarBranch, freshTicket: Boolean, handle: DownloadQueue.JobHandle): RockstarAccess? {
         if (cancelled.get()) return null
-        val ticket = RockstarAuth.ticket(app, freshTicket)?.ticket ?: return null
-        val token = RockstarApps.accessToken(RockstarApps.fetch(ticket) { handle.log(it) }.apps, owned, branch) ?: return null
+        val renewed = RockstarAuth.ticket(app, freshTicket)?.takeIf { it.rockstarId == rockstarId } ?: return null
+        if (cancelled.get()) return null
+        val token = RockstarApps.accessToken(RockstarApps.fetch(renewed.ticket) { handle.log(it) }.apps, owned, branch) ?: return null
         handle.log("rockstar: download access renewed")
-        return RockstarAccess(ticket, token)
+        return RockstarAccess(renewed.ticket, token)
     }
 
     private fun chunkUrls(session: RockstarSession, batch: List<RockstarChunk>): Map<String, String> {
         val csv = batch.joinToString(",") { "${it.fileEntryId}:${it.chunkId}" }
-        val root = session.use { RockstarRos.result("app.asmx/RetrieveFileChunkMulti", listOf("ticket" to it.ticket, "branchAccessToken" to it.branchToken, "fileEntryAndChunkIdCsv" to csv)) }
+        val root = session.use {
+            if (cancelled.get()) throw CancellationException()
+            RockstarRos.result("app.asmx/RetrieveFileChunkMulti", listOf("ticket" to it.ticket, "branchAccessToken" to it.branchToken, "fileEntryAndChunkIdCsv" to csv))
+        }
         return RockstarRos.all(root, "Chunk").mapNotNull { c -> RockstarRos.text(c, "RedirectUrl")?.let { c.getAttribute("FileChunkId") to it } }.toMap()
     }
 

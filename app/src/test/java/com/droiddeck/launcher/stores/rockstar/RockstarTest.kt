@@ -526,6 +526,15 @@ class RockstarTest {
         assertEquals("NotAllowed", failure(RockstarSession(RockstarAccess("t", "b")) { throw AssertionError("renewed") }, "NotAllowed"))
     }
 
+    @Test fun aRefusedRenewalIsNotAskedForAgain() {
+        var renewals = 0
+        val session = RockstarSession(RockstarAccess("ticket", "old")) { renewals++; null }
+        repeat(3) {
+            org.junit.Assert.assertThrows(RockstarRos.RosException::class.java) { session.use<Unit> { throw expired() } }
+        }
+        assertEquals(1, renewals)
+    }
+
     @Test fun renewedAccessBelongsToTheBuildBeingDownloaded() {
         val branch = RockstarBranch("7", "default", "100", true, "old")
         val app = RockstarApp("1", "game", "11", listOf(branch))
