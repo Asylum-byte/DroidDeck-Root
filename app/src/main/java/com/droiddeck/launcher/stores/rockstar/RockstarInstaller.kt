@@ -407,6 +407,7 @@ internal class RockstarInstaller(
 
     override fun cancel(deleteFiles: Boolean) {
         cancelled.set(true)
+        com.droiddeck.launcher.stores.StoreLaunchRequests.wakeRockstarWaiters()
         if (deleteFiles) place.discard()
     }
 

@@ -753,6 +753,73 @@ class RockstarTest {
         }
     }
 
+    @Test fun aDownloadAsksAgainAfterALaunchThatFailedWhileItAskedForATicket() = signedIn { app ->
+        val launched = StoreLaunchRequests.lastLaunched
+        val running = SessionState.running
+        val (game, owner) = wrapper()
+        try {
+            rockstar(app, "launch", "gta5", owner)
+            SessionState.running = true
+            var asked = 0
+            val ticket = RockstarAuth.renewed(app, 20L, "t") {
+                when (++asked) {
+                    2 -> rockstar(app, "launch", "rdr2", 0, 0L, accepted = false)
+                    3 -> StoreAccounts.write(app, Store.ROCKSTAR, StoreAccounts.read(app, Store.ROCKSTAR)!!.put("ticket", "newer"))
+                }
+                false
+            }
+            assertEquals("newer", ticket?.ticket)
+            StoreAccounts.write(app, Store.ROCKSTAR, StoreAccounts.read(app, Store.ROCKSTAR)!!.put("ticket", "t"))
+            asked = 0
+            assertNull(RockstarAuth.renewed(app, 20L, "t") { asked++; false })
+            assertEquals(2, asked)
+        } finally {
+            game.destroyForcibly()
+            rockstar(app, "exited", "gta5", owner)
+            StoreLaunchRequests.lastLaunched = launched
+            SessionState.running = running
+        }
+    }
+
+    @Test fun cancellingADownloadEndsItsWaitForALaunch() = signedIn { app ->
+        val launched = StoreLaunchRequests.lastLaunched
+        val running = SessionState.running
+        val launcher = StoreLaunchRequests.rockstarLauncher
+        val preparing = java.util.concurrent.CountDownLatch(1)
+        val finish = java.util.concurrent.CountDownLatch(1)
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean()
+        val ticket = java.util.concurrent.atomic.AtomicReference(RockstarAuth.ticket(app))
+        StoreLaunchRequests.rockstarLauncher = { _, _ ->
+            preparing.countDown()
+            finish.await()
+            JSONObject().put("ok", true)
+        }
+        val launch = Thread { StoreLaunchRequests.handle(app, JSONObject().put("op", "rockstar-launch").put("id", "gta5")) }
+        val download = Thread { ticket.set(RockstarAuth.renewed(app, 20L, "t", cancelled::get)) }
+        try {
+            SessionState.running = true
+            launch.start()
+            preparing.await()
+            download.start()
+            while (download.isAlive && download.state != Thread.State.TIMED_WAITING) Thread.yield()
+            cancelled.set(true)
+            val item = com.droiddeck.launcher.stores.CatalogItem(Store.ROCKSTAR, "gta5", "Grand Theft Auto V", imageUrl = null)
+            val place = com.droiddeck.launcher.stores.StoreJobFolder(app, item, java.io.File(app.filesDir, "rockstar-cancel"))
+            RockstarInstaller(app, item, place).cancel(deleteFiles = false)
+            download.join(30_000L)
+            assertFalse(download.isAlive)
+            assertNull(ticket.get())
+        } finally {
+            finish.countDown()
+            launch.join()
+            download.join()
+            StoreLaunchRequests.rockstarLauncher = launcher
+            rockstar(app, "exited", "gta5", 0, 0L)
+            StoreLaunchRequests.lastLaunched = launched
+            SessionState.running = running
+        }
+    }
+
     @Test fun aCancelledDownloadAsksForNoTicket() = signedIn { app ->
         assertNull(RockstarAuth.renewed(app, 20L, "older") { true })
         assertEquals("t", RockstarAuth.renewed(app, 20L, "older") { false }?.ticket)

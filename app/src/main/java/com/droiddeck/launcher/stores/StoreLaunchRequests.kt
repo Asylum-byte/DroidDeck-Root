@@ -5,14 +5,12 @@ import android.os.FileObserver
 import android.util.Log
 import com.droiddeck.launcher.runtime.LinuxRuntime
 import java.io.File
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import org.json.JSONObject
 
 object StoreLaunchRequests {
     private const val TAG = "StoreLaunchRequests"
-    private val CANCEL_CHECK_NANOS = TimeUnit.SECONDS.toNanos(1)
     private val lock = Any()
     private var observer: FileObserver? = null
 
@@ -21,6 +19,7 @@ object StoreLaunchRequests {
 
     private val rockstarHolds = java.util.concurrent.ConcurrentHashMap.newKeySet<RockstarHold>()
     private val rockstarPreparations = java.util.concurrent.ConcurrentHashMap.newKeySet<Any>()
+    private val rockstarPreparationsBegun = java.util.concurrent.atomic.AtomicLong()
     private val rockstarLock = ReentrantLock()
     private val rockstarPrepared = rockstarLock.newCondition()
 
@@ -34,11 +33,15 @@ object StoreLaunchRequests {
 
     internal fun rockstarPreparing(): Boolean = rockstarPreparations.isNotEmpty()
 
+    internal fun rockstarPreparationsBegun(): Long = rockstarPreparationsBegun.get()
+
+    internal fun wakeRockstarWaiters() = rockstarLock.withLock { rockstarPrepared.signalAll() }
+
     internal fun awaitRockstarPrepared(until: Long, stopped: () -> Boolean): Boolean = rockstarLock.withLock {
         while (rockstarPreparations.isNotEmpty()) {
             val left = until - System.nanoTime()
             if (stopped() || left <= 0L) return false
-            rockstarPrepared.awaitNanos(minOf(left, CANCEL_CHECK_NANOS))
+            rockstarPrepared.awaitNanos(left)
         }
         !stopped()
     }
@@ -62,6 +65,7 @@ object StoreLaunchRequests {
         val hold = rockstarHold(request)
         val preparation = Any()
         rockstarPreparations.add(preparation)
+        rockstarPreparationsBegun.incrementAndGet()
         try {
             val reply = prepare()
             rockstarLock.withLock {
