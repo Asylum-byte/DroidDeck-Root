@@ -682,7 +682,7 @@ internal fun LibraryPage(
         if (app != null) AndroidEntryDialog(
             app, favorite = entry.favoriteKey in LibraryFavorites.keys,
             onFavorite = { appMenu = null; LibraryFavorites.toggle(ctx, entry.favoriteKey) },
-            onPerformance = if (RedmagicPerformance.supported(ctx)) ({ appMenu = null; modeFor = entry }) else null,
+            onPerformance = if (RedmagicPerformance.supported(ctx) && app.packageName != ctx.packageName) ({ appMenu = null; modeFor = entry }) else null,
             onRemove = { appMenu = null; HomeLibrary.set(ctx, app, false) },
         ) { appMenu = null }
     }

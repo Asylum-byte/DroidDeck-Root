@@ -17,7 +17,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,10 +25,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.core.RedmagicPerformance
 import com.droiddeck.launcher.core.RedmagicPerformance.AppMode
@@ -40,11 +43,18 @@ internal fun RedmagicAppModeDialog(pkg: String, label: String, paired: Boolean, 
     val ctx = LocalContext.current
     var held by remember(pkg) { mutableStateOf<AppMode?>(null) }
     var writing by remember(pkg) { mutableStateOf(false) }
-    val show: (AppMode) -> Unit = { mode -> mainThread.post { held = mode; writing = false } }
-    LaunchedEffect(pkg, paired) { if (paired) RedmagicPerformance.readAppMode(ctx, pkg, show) }
+    // The mode can change in REDMAGIC's overlay while DroidDeck is in the background.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, pkg, paired) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && paired) RedmagicPerformance.readAppMode(ctx, pkg) { mode -> mainThread.post { held = mode } }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     RedmagicAppModeChoices(label, paired, held, writing, onPick = { mode ->
         writing = true
-        RedmagicPerformance.writeAppMode(ctx, pkg, mode, show)
+        RedmagicPerformance.writeAppMode(ctx, pkg, mode) { now -> mainThread.post { held = now; writing = false } }
     }, onDismiss)
 }
 
