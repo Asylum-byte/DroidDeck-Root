@@ -636,11 +636,15 @@ static long raw_read_fd(long fd, char *buf, size_t size) {
 
 #define MOUNTS_UNREAD ((size_t)-1)
 
+static int is_never_a_card(const char *src) {
+    return is_path_prefix(src, "/data", 5) || is_path_prefix(src, "/proc", 5) ||
+           is_path_prefix(src, "/sys", 4) || is_path_prefix(src, "/dev", 4);
+}
+
 static size_t mount_holds_no_links(const char *src, size_t src_len) {
     // Android's private data and virtual filesystems support links. Walk them normally
     // instead of reading the entire mount table in every short-lived guest process.
-    if (is_path_prefix(src, "/data", 5) || is_path_prefix(src, "/proc", 5) ||
-        is_path_prefix(src, "/sys", 4) || is_path_prefix(src, "/dev", 4)) return 0;
+    if (is_never_a_card(src)) return 0;
     if (src_len == 0 || src_len >= PATH_MAX || strpbrk(src, " \t\n\\")) return 0;
     long fd = raw_open_read(g_mount_table);
     if (fd < 0) return MOUNTS_UNREAD;
@@ -887,6 +891,16 @@ static void meet_marked_card(void) {
     __atomic_store_n(&g_card_links, 2, __ATOMIC_RELAXED);
 }
 
+static void meet_cards_of_this_launch(void) {
+    if (card_links_exist()) return;
+    for (int i = 0; i < g_nbinds; i++) {
+        struct ddnatv_bind *b = &g_binds[i];
+        if (b->identity || is_never_a_card(b->src) || !card_is_marked(b->src, next_folder(b->src, 0))) continue;
+        meet_marked_card();
+        return;
+    }
+}
+
 static int bind_holds_no_links(struct ddnatv_bind *b) {
     int state = __atomic_load_n(&b->links, __ATOMIC_RELAXED);
     if (state == 0) {
@@ -1024,6 +1038,7 @@ static int card_links_can_move(int from_fd, const char *from, int to_fd, const c
     if (place == source || raw_fstatat(AT_FDCWD, source->src, &a, 0) != 0 ||
         raw_fstatat(AT_FDCWD, place->src, &b, 0) != 0 || a.st_dev != b.st_dev) return 1;
     failed = mark_cards_of(to_host);
+    if (!failed && !on_marked_card(to_host)) failed = -EXDEV;
     if (failed) errno = (int)-failed;
     return !failed;
 }

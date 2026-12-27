@@ -40,10 +40,16 @@ static void init_ddnatv_hook(void) {
     }
     // The SIGSYS handler answers id calls with these and cannot look them up itself
     if (app_user_mode()) load_app_ids();
+#if defined(__aarch64__)
+    int starts_launch = getenv("DDNATV_BINDS_KERNEL") == NULL;
+#endif
     ddnatv_load_binds(getenv("DDNATV_BINDS"), getenv("DDNATV_BINDS_KERNEL"));
     const char *mount_table = getenv("DDNATV_MOUNTINFO");
     if (mount_table && mount_table[0] == '/' && strlen(mount_table) < sizeof(g_mount_table))
         ddnatv_copy_cstr(g_mount_table, sizeof(g_mount_table), mount_table);
+#if defined(__aarch64__)
+    if (starts_launch) meet_cards_of_this_launch();
+#endif
     const char *exec_loader = getenv("DDNATV_EXEC");
     if (exec_loader && exec_loader[0] == '/' && strlen(exec_loader) < sizeof(g_exec_loader))
         ddnatv_copy_cstr(g_exec_loader, sizeof(g_exec_loader), exec_loader);

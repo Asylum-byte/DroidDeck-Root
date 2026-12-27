@@ -1390,6 +1390,55 @@ class NativeHookMountTest(unittest.TestCase):
             self.assertEqual(["1", "code"], result["Kit"])
             self.assertEqual(["1", "info"], result["Resources/info.txt"])
 
+    def test_a_card_from_another_installation_works_from_any_folder(self):
+        for bound in ("", "game"):
+            with self.subTest(bound), self.card() as (card, given):
+                self.run_probe(*self.KIT_LINKS, **given)
+                mark = self.root / "var/lib/ddnatv/card-links"
+                mark.unlink()
+                given["binds"] = f"{card / bound}:/mnt/card"
+                kit = self.KIT.replace("/game", "") if bound else self.KIT
+                result = self.run_probe(f"{kit}/Kit", f"show:{kit}/Kit", **given)
+                self.assertEqual(["1", "code"], result[f"{kit}/Kit"])
+                self.assertEqual("Versions/Current/Kit", result[f"show:{kit}/Kit"][1])
+                self.assertTrue(mark.is_symlink())
+
+    def test_a_card_from_another_installation_works_through_a_system_link(self):
+        outer = self.root / "to-card"
+        with self.card() as (card, given):
+            self.run_probe(*self.KIT_LINKS, **given)
+            (self.root / "var/lib/ddnatv/card-links").unlink()
+            outer.symlink_to(card)
+            try:
+                alias = "/to-card/game/Kit.framework/Kit"
+                result = self.run_probe(alias, f"show:{alias}", **given)
+            finally:
+                outer.unlink()
+            self.assertEqual(["1", "code"], result[alias])
+            self.assertEqual("Versions/Current/Kit", result[f"show:{alias}"][1])
+
+    def test_only_the_first_program_of_a_launch_looks_for_cards_from_another_installation(self):
+        with self.card() as (card, given):
+            (card / ".droiddeck-links").write_text("")
+            mark = self.root / "var/lib/ddnatv/card-links"
+            self.run_probe("env:HOME", table=self.bind_table(given["binds"], str(card)), **given)
+            self.assertFalse(os.path.lexists(mark))
+            self.run_probe("env:HOME", **given)
+            self.assertTrue(mark.is_symlink())
+
+    def test_a_move_into_a_mount_that_would_not_know_the_links_is_refused(self):
+        with self.card() as (card, given):
+            first, second = card / "first", card / "second"
+            (first / "tree").mkdir(parents=True)
+            second.mkdir()
+            given["binds"] = f"{first}:/mnt/first|{second}:/mnt/second"
+            given["mounts"] = [("/", "ext4", "/dev/root"), (str(first), "exfat", "/dev/sdb1"),
+                               (str(second), "ext4", "/dev/sdb2")]
+            self.try_all({"try:rename|/mnt/first/tree|/mnt/second/moved": (errno.EXDEV, "")},
+                         "link:file|/mnt/first/tree/alias", **given)
+            self.assertTrue((first / "tree/alias").exists())
+            self.assertFalse((second / "moved").exists())
+
     def test_a_marked_card_works_where_the_system_folder_cannot_be_written(self):
         with self.card() as (card, given):
             self.run_probe(*self.KIT_LINKS, **given)
