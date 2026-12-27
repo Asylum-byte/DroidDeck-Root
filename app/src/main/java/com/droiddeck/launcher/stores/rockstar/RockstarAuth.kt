@@ -143,12 +143,14 @@ object RockstarAuth {
                 return "ticket"
             }
         }
+        com.droiddeck.launcher.stores.StoresState.run { post { expired.remove(Store.ROCKSTAR) } }
         com.droiddeck.launcher.session.SessionFiles.ensureRockstarService(context)
         return null
     }
 
-    fun ticket(context: Context, fresh: Boolean = false): Ticket? = synchronized(lock) {
+    fun ticket(context: Context, fresh: Boolean = false, owner: String? = null): Ticket? = synchronized(lock) {
         val o = StoreAccounts.read(context.applicationContext, Store.ROCKSTAR) ?: return null
+        if (owner != null && o.optString("rockstar_id") != owner) return null
         if (!fresh) {
             val current = stored(o)
             if (com.droiddeck.launcher.session.SessionState.running &&

@@ -1,7 +1,9 @@
 package com.droiddeck.launcher.stores.rockstar
 
 import com.droiddeck.launcher.stores.StoreGameSidecar
+import com.droiddeck.launcher.stores.CredentialCipher
 import com.droiddeck.launcher.stores.Store
+import com.droiddeck.launcher.stores.StoreAccounts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -533,6 +535,49 @@ class RockstarTest {
             org.junit.Assert.assertThrows(RockstarRos.RosException::class.java) { session.use<Unit> { throw expired() } }
         }
         assertEquals(1, renewals)
+    }
+
+    @Test fun aRenewalThatFailsIsNotTriedByEveryWorker() {
+        var renewals = 0
+        val session = RockstarSession(RockstarAccess("ticket", "old")) { renewals++; throw java.io.IOException("offline") }
+        org.junit.Assert.assertThrows(java.io.IOException::class.java) { session.use<Unit> { throw expired() } }
+        repeat(3) {
+            org.junit.Assert.assertThrows(RockstarRos.RosException::class.java) { session.use<Unit> { throw expired() } }
+        }
+        assertEquals(1, renewals)
+    }
+
+    @Test fun anExpiredTicketIsRenewedEvenAfterAnotherWorkerRenewedTheBranch() {
+        val renewals = ArrayList<Boolean>()
+        val session = RockstarSession(RockstarAccess("old", "a")) { fresh -> renewals += fresh; RockstarAccess(if (fresh) "new" else "old", "b${renewals.size}") }
+        var calls = 0
+        val used = session.use {
+            if (calls++ == 0) {
+                session.use { inner -> if (inner.branchToken == "a") throw expired() }
+                throw RockstarRos.RosException("old ticket", "Expired/Ticket")
+            }
+            it
+        }
+        assertEquals(listOf(false, true), renewals)
+        assertEquals("new", used.ticket)
+    }
+
+    @Test fun aTicketIsOnlyGivenToTheAccountThatAskedForIt() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val key = javax.crypto.spec.SecretKeySpec(ByteArray(32) { 7 }, "AES")
+        StoreAccounts.keys = CredentialCipher.KeyProvider { key }
+        StoreAccounts.keystoreFailed = false
+        try {
+            StoreAccounts.write(app, Store.ROCKSTAR, org.json.JSONObject().put("access_token", "x").put("rockstar_id", "2")
+                .put("ticket", "t").put("ticket_expires_at", System.currentTimeMillis() + 3_600_000L))
+            assertEquals("t", RockstarAuth.ticket(app, owner = "2")?.ticket)
+            assertNull(RockstarAuth.ticket(app, owner = "1"))
+            assertNull(RockstarAuth.ticket(app, fresh = true, owner = "1"))
+        } finally {
+            StoreAccounts.clear(app, Store.ROCKSTAR)
+            StoreAccounts.keys = CredentialCipher.Keystore
+            StoreAccounts.keystoreFailed = false
+        }
     }
 
     @Test fun renewedAccessBelongsToTheBuildBeingDownloaded() {

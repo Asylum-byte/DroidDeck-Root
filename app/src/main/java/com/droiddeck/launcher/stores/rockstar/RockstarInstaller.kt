@@ -202,9 +202,11 @@ internal class RockstarSession(first: RockstarAccess, private val renew: (freshT
     }
 
     @Synchronized private fun renewed(used: RockstarAccess, freshTicket: Boolean): RockstarAccess? {
-        if (current !== used) return current
-        if (refused === used) return null
-        current = renew(freshTicket) ?: run { refused = used; return null }
+        if (current !== used && !(freshTicket && current.ticket == used.ticket)) return current
+        val stale = current
+        if (refused === stale) return null
+        refused = stale
+        current = renew(freshTicket) ?: return null
         return current
     }
 }
@@ -320,7 +322,7 @@ internal class RockstarInstaller(
 
     private fun renewAccess(rockstarId: String, owned: RockstarApp, branch: RockstarBranch, freshTicket: Boolean, handle: DownloadQueue.JobHandle): RockstarAccess? {
         if (cancelled.get()) return null
-        val renewed = RockstarAuth.ticket(app, freshTicket)?.takeIf { it.rockstarId == rockstarId } ?: return null
+        val renewed = RockstarAuth.ticket(app, freshTicket, rockstarId) ?: return null
         if (cancelled.get()) return null
         val token = RockstarApps.accessToken(RockstarApps.fetch(renewed.ticket) { handle.log(it) }.apps, owned, branch) ?: return null
         handle.log("rockstar: download access renewed")
