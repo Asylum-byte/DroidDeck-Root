@@ -112,6 +112,7 @@ import coil.compose.AsyncImage
 import com.droiddeck.launcher.HomeApp
 import com.droiddeck.launcher.HomeLibrary
 import com.droiddeck.launcher.R
+import com.droiddeck.launcher.core.RedmagicPerformance
 import com.droiddeck.launcher.frontend.Library
 import com.droiddeck.launcher.frontend.Soundtrack
 import com.droiddeck.launcher.frontend.SoundtrackCollections
@@ -396,6 +397,7 @@ internal fun LibraryPage(
     val androidRemoved = HomeLibrary.removed
     val androidApps = if (s.shortcutPicker) emptyList() else s.androidApps
     var appMenu by remember { mutableStateOf<LibraryEntry?>(null) }
+    var modeFor by remember { mutableStateOf<LibraryEntry?>(null) }
     val all = remember(soundMode, s.steamGames, s.soundtracks, s.soundtracksEnabled, cloudRows, owned, installedStore, savedSnapshot, favoritesLabel, preview, androidApps, androidAdded, androidRemoved) {
         if (soundMode) s.soundtracks.map { LibraryEntry("sound:${it.appId}", it.source, it.name, it, null, true) } +
             (if (s.soundtracks.isEmpty() && savedSnapshot.favorites.isEmpty() && savedSnapshot.collections.isEmpty()) emptyList() else SoundtrackCollections.games(ctx, favoritesLabel, skipEmptyFavorites = true))
@@ -680,8 +682,12 @@ internal fun LibraryPage(
         if (app != null) AndroidEntryDialog(
             app, favorite = entry.favoriteKey in LibraryFavorites.keys,
             onFavorite = { appMenu = null; LibraryFavorites.toggle(ctx, entry.favoriteKey) },
+            onPerformance = if (RedmagicPerformance.supported(ctx)) ({ appMenu = null; modeFor = entry }) else null,
             onRemove = { appMenu = null; HomeLibrary.set(ctx, app, false) },
         ) { appMenu = null }
+    }
+    modeFor?.let { entry ->
+        entry.app?.let { app -> RedmagicAppModeDialog(app.packageName, entry.title, s.adbPaired) { modeFor = null } }
     }
     if (savedDialog) SavedDialog(emptyList(), onOpen = { id -> onSelect("sound:$id") }) { savedDialog = false }
     if (addingSoundtrack) SyncFolderPicker(stringResource(R.string.soundtracks_add_title), null, sharedStorage = true, onDismiss = { addingSoundtrack = false }) { dir ->

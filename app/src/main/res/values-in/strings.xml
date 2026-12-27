@@ -1409,10 +1409,11 @@
     <string name="redmagic_app_held">RedMagic memiliki: %1$s</string>
     <string name="redmagic_app_other">Nilai milik RedMagic sendiri (%1$s)</string>
     <string name="redmagic_app_failed">Tidak dapat membaca atau mengatur mode RedMagic: %1$s</string>
+    <string name="redmagic_app_hint">Mode RedMagic sendiri untuk %1$s. Mode ini juga berlaku saat game dibuka di luar DroidDeck.</string>
     <string name="redmagic_live_hint_game">Disimpan untuk game ini, sehingga setelan peluncurannya ikut berubah. Berlaku sekarang dan dikembalikan saat sesi berakhir.</string>
     <string name="redmagic_live_hint_default">Tidak ada game yang berjalan, jadi ini mengubah default untuk semua game. Berlaku sekarang.</string>
-    <string name="redmagic_live_diablo">Diablo aktif untuk DroidDeck, jadi mode diatur di overlay RedMagic.</string>
-    <string name="redmagic_live_not_listed">RedMagic tidak mencantumkan mode untuk DroidDeck, jadi tidak ada yang bisa diubah.</string>
+    <string name="redmagic_app_diablo">Diablo aktif untuk %1$s, jadi mode diatur di overlay RedMagic.</string>
+    <string name="redmagic_app_not_listed">RedMagic tidak mencantumkan mode untuk %1$s, jadi tidak ada yang bisa diubah.</string>
     <string name="ctrl_dead_zone">Zona mati stik</string>
     <string name="ctrl_steam_button">Tombol Steam</string>
     <string name="ctrl_qam_button">Tombol QAM</string>

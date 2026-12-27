@@ -1423,10 +1423,11 @@
     <string name="redmagic_app_held">RedMagic are: %1$s</string>
     <string name="redmagic_app_other">Valoarea proprie RedMagic (%1$s)</string>
     <string name="redmagic_app_failed">Modul RedMagic nu a putut fi citit sau setat: %1$s</string>
+    <string name="redmagic_app_hint">Modul propriu RedMagic pentru %1$s. Se aplică și când deschizi jocul în afara DroidDeck.</string>
     <string name="redmagic_live_hint_game">Salvat pentru acest joc, deci se schimbă și setarea lui de lansare. Se aplică acum și revine la finalul sesiunii.</string>
     <string name="redmagic_live_hint_default">Nu rulează niciun joc, deci aceasta schimbă valoarea implicită pentru toate jocurile. Se aplică acum.</string>
-    <string name="redmagic_live_diablo">Diablo este activ pentru DroidDeck, deci modul se setează în suprapunerea RedMagic.</string>
-    <string name="redmagic_live_not_listed">RedMagic nu are niciun mod listat pentru DroidDeck, deci nu este nimic de schimbat.</string>
+    <string name="redmagic_app_diablo">Diablo este activ pentru %1$s, deci modul se setează în suprapunerea RedMagic.</string>
+    <string name="redmagic_app_not_listed">RedMagic nu are niciun mod listat pentru %1$s, deci nu este nimic de schimbat.</string>
     <string name="ctrl_dead_zone">Zonă moartă a manetei</string>
     <string name="ctrl_steam_button">Butonul Steam</string>
     <string name="ctrl_qam_button">Butonul QAM</string>

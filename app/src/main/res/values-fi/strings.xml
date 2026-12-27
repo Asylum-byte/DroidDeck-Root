@@ -1415,10 +1415,11 @@
     <string name="redmagic_app_held">RedMagicilla on: %1$s</string>
     <string name="redmagic_app_other">RedMagicin oma arvo (%1$s)</string>
     <string name="redmagic_app_failed">RedMagicin tilaa ei voitu lukea tai asettaa: %1$s</string>
+    <string name="redmagic_app_hint">RedMagicin oma tila sovellukselle %1$s. Se on käytössä myös, kun avaat pelin DroidDeckin ulkopuolella.</string>
     <string name="redmagic_live_hint_game">Tallennetaan tälle pelille, joten myös sen käynnistysasetus muuttuu. Tulee voimaan heti ja palautetaan, kun istunto päättyy.</string>
     <string name="redmagic_live_hint_default">Mikään peli ei ole käynnissä, joten tämä muuttaa kaikkien pelien oletusta. Tulee voimaan heti.</string>
-    <string name="redmagic_live_diablo">Diablo on päällä DroidDeckille, joten tila asetetaan RedMagicin peittonäkymässä.</string>
-    <string name="redmagic_live_not_listed">RedMagicilla ei ole DroidDeckille listattua tilaa, joten muutettavaa ei ole.</string>
+    <string name="redmagic_app_diablo">Diablo on päällä sovelluksessa %1$s, joten tila asetetaan RedMagicin peittonäkymässä.</string>
+    <string name="redmagic_app_not_listed">RedMagicilla ei ole listattua tilaa sovellukselle %1$s, joten muutettavaa ei ole.</string>
     <string name="ctrl_dead_zone">Ohjaussauvan kuollut alue</string>
     <string name="ctrl_steam_button">Steam-painike</string>
     <string name="ctrl_qam_button">QAM-painike</string>

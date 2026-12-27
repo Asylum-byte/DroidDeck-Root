@@ -1431,10 +1431,11 @@
     <string name="redmagic_app_held">RedMagic má: %1$s</string>
     <string name="redmagic_app_other">Vlastní hodnota RedMagic (%1$s)</string>
     <string name="redmagic_app_failed">Režim RedMagic se nepodařilo načíst ani nastavit: %1$s</string>
+    <string name="redmagic_app_hint">Vlastní režim RedMagic pro %1$s. Platí i při spuštění hry mimo DroidDeck.</string>
     <string name="redmagic_live_hint_game">Uloženo pro tuto hru, takže se změní i její nastavení spuštění. Použije se hned a po skončení relace se vrátí zpět.</string>
     <string name="redmagic_live_hint_default">Neběží žádná hra, takže se tím mění výchozí hodnota pro všechny hry. Použije se hned.</string>
-    <string name="redmagic_live_diablo">Pro DroidDeck je zapnutý režim Diablo, takže se režim nastavuje v překryvné vrstvě RedMagic.</string>
-    <string name="redmagic_live_not_listed">RedMagic nemá pro DroidDeck uveden žádný režim, takže není co měnit.</string>
+    <string name="redmagic_app_diablo">Pro %1$s je zapnutý režim Diablo, takže se režim nastavuje v překryvné vrstvě RedMagic.</string>
+    <string name="redmagic_app_not_listed">RedMagic nemá pro %1$s uveden žádný režim, takže není co měnit.</string>
     <string name="ctrl_dead_zone">Mrtvá zóna páčky</string>
     <string name="ctrl_steam_button">Tlačítko Steam</string>
     <string name="ctrl_qam_button">Tlačítko QAM</string>

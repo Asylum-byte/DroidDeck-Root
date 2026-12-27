@@ -1407,10 +1407,11 @@
     <string name="redmagic_app_held">RedMagic\'te: %1$s</string>
     <string name="redmagic_app_other">RedMagic\'in kendi değeri (%1$s)</string>
     <string name="redmagic_app_failed">RedMagic\'in modu okunamadı veya ayarlanamadı: %1$s</string>
+    <string name="redmagic_app_hint">RedMagic\'in %1$s için kendi modu. Oyunu DroidDeck dışından açtığında da geçerlidir.</string>
     <string name="redmagic_live_hint_game">Bu oyun için kaydedilir, bu yüzden başlatma ayarı da değişir. Şimdi uygulanır ve oturum bitince eski haline döner.</string>
     <string name="redmagic_live_hint_default">Çalışan bir oyun yok, bu yüzden bu, tüm oyunların varsayılanını değiştirir. Şimdi uygulanır.</string>
-    <string name="redmagic_live_diablo">Diablo, DroidDeck için açık; bu yüzden mod RedMagic katmanından ayarlanır.</string>
-    <string name="redmagic_live_not_listed">RedMagic\'te DroidDeck için listelenmiş bir mod yok, bu yüzden değiştirilecek bir şey yok.</string>
+    <string name="redmagic_app_diablo">Diablo, %1$s için açık; bu yüzden mod RedMagic katmanından ayarlanır.</string>
+    <string name="redmagic_app_not_listed">RedMagic\'te %1$s için listelenmiş bir mod yok, bu yüzden değiştirilecek bir şey yok.</string>
     <string name="ctrl_dead_zone">Çubuk ölü bölgesi</string>
     <string name="ctrl_steam_button">Steam düğmesi</string>
     <string name="ctrl_qam_button">QAM düğmesi</string>

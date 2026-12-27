@@ -1431,10 +1431,11 @@
     <string name="redmagic_app_held">RedMagic ma: %1$s</string>
     <string name="redmagic_app_other">Własna wartość RedMagic (%1$s)</string>
     <string name="redmagic_app_failed">Nie udało się odczytać ani ustawić trybu RedMagic: %1$s</string>
+    <string name="redmagic_app_hint">Własny tryb RedMagic dla %1$s. Działa też, gdy otworzysz grę poza DroidDeck.</string>
     <string name="redmagic_live_hint_game">Zapisano dla tej gry, więc zmienia się też jej ustawienie uruchamiania. Działa od razu i jest przywracane po zakończeniu sesji.</string>
     <string name="redmagic_live_hint_default">Żadna gra nie jest uruchomiona, więc zmienia to wartość domyślną dla wszystkich gier. Działa od razu.</string>
-    <string name="redmagic_live_diablo">Diablo jest włączony dla DroidDeck, więc tryb ustawia się w nakładce RedMagic.</string>
-    <string name="redmagic_live_not_listed">RedMagic nie ma trybu dla DroidDeck na liście, więc nie ma czego zmieniać.</string>
+    <string name="redmagic_app_diablo">Diablo jest włączony dla %1$s, więc tryb ustawia się w nakładce RedMagic.</string>
+    <string name="redmagic_app_not_listed">RedMagic nie ma trybu dla %1$s na liście, więc nie ma czego zmieniać.</string>
     <string name="ctrl_dead_zone">Martwa strefa drążka</string>
     <string name="ctrl_steam_button">Przycisk Steam</string>
     <string name="ctrl_qam_button">Przycisk QAM</string>

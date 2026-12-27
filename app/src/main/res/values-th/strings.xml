@@ -1408,10 +1408,11 @@
     <string name="redmagic_app_held">RedMagic ตั้งไว้: %1$s</string>
     <string name="redmagic_app_other">ค่าของ RedMagic เอง (%1$s)</string>
     <string name="redmagic_app_failed">อ่านหรือตั้งค่าโหมดของ RedMagic ไม่ได้: %1$s</string>
+    <string name="redmagic_app_hint">โหมดของ RedMagic เองสำหรับ %1$s และมีผลเมื่อเปิดเกมนอก DroidDeck ด้วย</string>
     <string name="redmagic_live_hint_game">บันทึกไว้สำหรับเกมนี้ การตั้งค่าตอนเปิดเกมจึงเปลี่ยนด้วย มีผลทันทีและคืนค่าเดิมเมื่อเซสชันจบ</string>
     <string name="redmagic_live_hint_default">ไม่มีเกมกำลังทำงาน จึงเป็นการเปลี่ยนค่าเริ่มต้นของทุกเกม มีผลทันที</string>
-    <string name="redmagic_live_diablo">Diablo เปิดอยู่สำหรับ DroidDeck จึงต้องตั้งโหมดในโอเวอร์เลย์ของ RedMagic</string>
-    <string name="redmagic_live_not_listed">RedMagic ไม่มีโหมดที่ระบุไว้สำหรับ DroidDeck จึงไม่มีอะไรให้เปลี่ยน</string>
+    <string name="redmagic_app_diablo">Diablo เปิดอยู่สำหรับ %1$s จึงต้องตั้งโหมดในโอเวอร์เลย์ของ RedMagic</string>
+    <string name="redmagic_app_not_listed">RedMagic ไม่มีโหมดที่ระบุไว้สำหรับ %1$s จึงไม่มีอะไรให้เปลี่ยน</string>
     <string name="ctrl_dead_zone">เดดโซนของแอนะล็อกสติ๊ก</string>
     <string name="ctrl_steam_button">ปุ่ม Steam</string>
     <string name="ctrl_qam_button">ปุ่ม QAM</string>

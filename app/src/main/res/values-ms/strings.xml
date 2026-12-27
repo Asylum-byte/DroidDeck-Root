@@ -1408,10 +1408,11 @@
     <string name="redmagic_app_held">RedMagic mempunyai: %1$s</string>
     <string name="redmagic_app_other">Nilai RedMagic sendiri (%1$s)</string>
     <string name="redmagic_app_failed">Tidak dapat membaca atau menetapkan mod RedMagic: %1$s</string>
+    <string name="redmagic_app_hint">Mod RedMagic sendiri untuk %1$s. Mod ini juga digunakan apabila anda membuka permainan di luar DroidDeck.</string>
     <string name="redmagic_live_hint_game">Disimpan untuk permainan ini, jadi tetapan pelancarannya turut berubah. Digunakan sekarang dan dikembalikan apabila sesi tamat.</string>
     <string name="redmagic_live_hint_default">Tiada permainan sedang berjalan, jadi ini mengubah lalai untuk semua permainan. Digunakan sekarang.</string>
-    <string name="redmagic_live_diablo">Diablo dihidupkan untuk DroidDeck, jadi mod ditetapkan dalam tindanan RedMagic.</string>
-    <string name="redmagic_live_not_listed">RedMagic tidak menyenaraikan mod untuk DroidDeck, jadi tiada apa-apa untuk diubah.</string>
+    <string name="redmagic_app_diablo">Diablo dihidupkan untuk %1$s, jadi mod ditetapkan dalam tindanan RedMagic.</string>
+    <string name="redmagic_app_not_listed">RedMagic tidak menyenaraikan mod untuk %1$s, jadi tiada apa-apa untuk diubah.</string>
     <string name="ctrl_dead_zone">Zon mati kayu bedik</string>
     <string name="ctrl_steam_button">Butang Steam</string>
     <string name="ctrl_qam_button">Butang QAM</string>

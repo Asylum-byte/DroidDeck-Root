@@ -1415,10 +1415,11 @@
     <string name="redmagic_app_held">RedMagic har: %1$s</string>
     <string name="redmagic_app_other">RedMagics eget värde (%1$s)</string>
     <string name="redmagic_app_failed">Det gick inte att läsa eller ställa in RedMagics läge: %1$s</string>
+    <string name="redmagic_app_hint">RedMagics eget läge för %1$s. Det gäller även när du öppnar spelet utanför DroidDeck.</string>
     <string name="redmagic_live_hint_game">Sparas för det här spelet, så dess startinställning ändras också. Gäller nu och återställs när sessionen avslutas.</string>
     <string name="redmagic_live_hint_default">Inget spel körs, så det här ändrar standardvärdet för alla spel. Gäller nu.</string>
-    <string name="redmagic_live_diablo">Diablo är på för DroidDeck, så läget ställs in i RedMagic-överlägget.</string>
-    <string name="redmagic_live_not_listed">RedMagic har inget läge angivet för DroidDeck, så det finns inget att ändra.</string>
+    <string name="redmagic_app_diablo">Diablo är på för %1$s, så läget ställs in i RedMagic-överlägget.</string>
+    <string name="redmagic_app_not_listed">RedMagic har inget läge angivet för %1$s, så det finns inget att ändra.</string>
     <string name="ctrl_dead_zone">Styrspakens dödzon</string>
     <string name="ctrl_steam_button">Steam-knappen</string>
     <string name="ctrl_qam_button">QAM-knappen</string>
