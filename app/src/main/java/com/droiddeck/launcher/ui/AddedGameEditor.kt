@@ -73,6 +73,7 @@ import com.droiddeck.launcher.frontend.AddedGameArt
 import com.droiddeck.launcher.frontend.AddedGameEdits
 import com.droiddeck.launcher.frontend.AddedGames
 import com.droiddeck.launcher.frontend.LogoPosition
+import com.droiddeck.launcher.frontend.AndroidGameArt
 import com.droiddeck.launcher.frontend.SoundtrackCollectionArt
 import com.droiddeck.launcher.frontend.SteamGameArt
 import com.droiddeck.launcher.frontend.SteamGridDb
@@ -196,6 +197,16 @@ internal class ArtTarget(
             { _, _ -> false },
         )
 
+        fun of(app: com.droiddeck.launcher.HomeApp.LaunchableApp) = ArtTarget(
+            app.label,
+            { c, slot -> AndroidGameArt.chosenSource(c, app, slot).second },
+            { c, slot -> AndroidGameArt.choices(c, app, slot) },
+            { c, slot, option -> AndroidGameArt.choose(c, app, slot, option) },
+            { c, slot -> AndroidGameArt.reset(c, app, slot) },
+            { _ -> null },
+            { _, _ -> false },
+        )
+
         fun of(game: com.droiddeck.launcher.frontend.Library.SteamGame) = ArtTarget(
             game.name,
             { c, slot -> SteamGameArt.chosenSource(c, game.appId, slot).second },
@@ -220,6 +231,12 @@ internal fun SteamGameArtEditor(
 internal fun CollectionArtEditor(id: Int, name: String, root: java.io.File? = null, onClose: () -> Unit, onChanged: () -> Unit) {
     val target = remember(id, root) { ArtTarget.ofCollection(id, name, root) }
     ArtOnlyEditor(name, target, id, { SoundtrackCollectionArt.describe(it, id, root) }, onClose, onChanged, listOf(AddedGameArt.Slot.COVER))
+}
+
+@Composable
+internal fun AndroidGameArtEditor(app: com.droiddeck.launcher.HomeApp.LaunchableApp, onClose: () -> Unit) {
+    val target = remember(app.key) { ArtTarget.of(app) }
+    ArtOnlyEditor(app.label, target, app.key, { AndroidGameArt.describe(it, app) }, onClose, {}, AndroidGameArt.SLOTS)
 }
 
 @Composable
