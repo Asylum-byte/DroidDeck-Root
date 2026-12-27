@@ -30,6 +30,10 @@ import org.json.JSONObject
 
 object CloudSaves {
     private const val SINCE = "_since"
+    private const val FOLDER = "_dir"
+    private const val LEFT_BY = "_left_by"
+    private const val LEFT = "_left"
+    private val ownership = Any()
     private const val TAG = "CloudSaves"
     private const val BACKUPS = 3
     private const val PARALLEL = 6
@@ -399,20 +403,24 @@ object CloudSaves {
      * catalogue, the prefix from Steam's compatdata for [steam]'s app id, the install folder from its guest path.
      */
     fun steamDownload(context: Context, id: String, steam: JSONObject, claim: () -> Boolean = { true }): Result =
-        steamSync(context, id, steam, "down") { dir, cloud, turn, since, current ->
-            steamDown(context, id, dir, turn, cloud, since) { current() && claim() }
+        steamSync(context, id, steam, "down") { dir, cloud, turn, left, current ->
+            steamDown(context, id, dir, turn, cloud, left) { current() && claim() }
         }
 
     fun steamUpload(context: Context, id: String, steam: JSONObject): Result =
         steamSync(context, id, steam, "up") { dir, cloud, turn, _, _ -> steamUp(context, id, dir, turn, cloud) }
 
-    internal fun steamDown(context: Context, id: String, dir: File, turn: Int, cloud: CloudTransport, since: Long = Long.MAX_VALUE, claim: () -> Boolean = { true }): Result {
+    internal class LeftSaves(val since: Long = Long.MAX_VALUE, val files: Map<String, CloudPlan.Entry>? = null) {
+        fun of(dir: File): Map<String, CloudPlan.Entry> = files ?: localFiles(dir).filterValues { it.lastModified() <= since }.mapValues { CloudPlan.inherited(md5(it.value)) }
+    }
+
+    internal fun steamDown(context: Context, id: String, dir: File, turn: Int, cloud: CloudTransport, left: LeftSaves = LeftSaves(), claim: () -> Boolean = { true }): Result {
         val scoped = steamScope(id, dir, turn)
         val key = scope(Store.EA, scoped, dir)
         // A Steam copy may already hold saves when it first syncs: an empty baseline keeps a local file that
         // differs from the cloud as a conflict instead of replacing it, while missing files still come down.
         if (baseline(context, Store.EA, key) == null) {
-            val found = if (turn > 0) localFiles(dir).filterKeys(cloud::wants).filterValues { it.lastModified() <= since }.mapValues { CloudPlan.inherited(md5(it.value)) } else emptyMap()
+            val found = if (turn > 0) left.of(dir).filterKeys(cloud::wants) else emptyMap()
             saveBaseline(context, Store.EA, key, found)
             val stale = prefs(context, Store.EA).edit()
             for (old in 0 until turn - 1) scope(Store.EA, steamScope(id, dir, old), dir).let { stale.remove("cloud_baseline_$it").remove("cloud_conflicts_$it") }
@@ -424,17 +432,38 @@ object CloudSaves {
     internal fun steamUp(context: Context, id: String, dir: File, turn: Int, cloud: CloudTransport): Result =
         upWith(context, Store.EA, steamScope(id, dir, turn), dir, cloud, false)
 
-    internal fun ownSteamSaves(context: Context, id: String, prefix: File, uid: String): Int = synchronized(this) {
+    internal fun ownSteamSaves(context: Context, id: String, prefix: File, uid: String): Int = synchronized(ownership) {
         steamSavesTurn(context, id, prefix, uid)?.let { return it }
         val prefs = prefs(context, Store.EA)
         val key = "cloud_owner_" + steamScope(id, prefix)
-        val turn = prefs.getString(key, null)?.substringBefore(':')?.toIntOrNull()?.plus(1) ?: 0
-        prefs.edit().putString(key, "$turn:$uid").putLong(key + SINCE, System.currentTimeMillis()).apply()
+        val owner = prefs.getString(key, null)
+        val turn = owner?.substringBefore(':')?.toIntOrNull()?.plus(1) ?: 0
+        val dir = prefs.getString(key + FOLDER, null)?.let(::File)
+        val found = dir?.let { d -> localFiles(d).mapValues { CloudPlan.inherited(md5(it.value)) } }
+        val before = prefs.getString(key + LEFT_BY, null)
+        val edit = prefs.edit()
+        val earlier = before?.takeIf { it.substringAfter(':') == uid }?.substringBefore(':')?.toIntOrNull()
+        if (dir != null && earlier != null && CloudPlan.fromJson(prefs.getString(key + LEFT, null)) == found) {
+            val old = scope(Store.EA, steamScope(id, dir, earlier), dir)
+            val new = scope(Store.EA, steamScope(id, dir, turn), dir)
+            (prefs.getString("cloud_baseline_$old", null) ?: CloudPlan.toJson(emptyMap()).takeIf { earlier == 0 })?.let { state ->
+                edit.putString("cloud_baseline_$new", state)
+                edit.putString("cloud_conflicts_$new", prefs.getString("cloud_conflicts_$old", null))
+            }
+        }
+        edit.putString(key, "$turn:$uid").putString(key + LEFT_BY, owner).putString(key + LEFT, found?.let(CloudPlan::toJson))
+            .putLong(key + SINCE, System.currentTimeMillis()).apply()
         turn
     }
 
-    internal fun steamSavesSince(context: Context, id: String, prefix: File): Long =
-        prefs(context, Store.EA).getLong("cloud_owner_" + steamScope(id, prefix) + SINCE, Long.MAX_VALUE)
+    internal fun rememberSteamSaves(context: Context, id: String, prefix: File, dir: File) =
+        prefs(context, Store.EA).edit().putString("cloud_owner_" + steamScope(id, prefix) + FOLDER, dir.path).apply()
+
+    internal fun steamSavesLeft(context: Context, id: String, prefix: File): LeftSaves {
+        val prefs = prefs(context, Store.EA)
+        val key = "cloud_owner_" + steamScope(id, prefix)
+        return LeftSaves(prefs.getLong(key + SINCE, Long.MAX_VALUE), CloudPlan.fromJson(prefs.getString(key + LEFT, null)))
+    }
 
     internal fun steamSavesTurn(context: Context, id: String, prefix: File, uid: String): Int? =
         prefs(context, Store.EA).getString("cloud_owner_" + steamScope(id, prefix), null)
@@ -465,7 +494,7 @@ object CloudSaves {
         return dir to (if (dir == null) "unresolved" else "ok")
     }
 
-    private fun steamSync(context: Context, id: String, steam: JSONObject, way: String, body: (File, CloudTransport, Int, Long, () -> Boolean) -> Result): Result {
+    private fun steamSync(context: Context, id: String, steam: JSONObject, way: String, body: (File, CloudTransport, Int, LeftSaves, () -> Boolean) -> Result): Result {
         val app = context.applicationContext
         val result = try {
             val rootfs = com.droiddeck.launcher.runtime.LinuxRuntime.rootDir(app)
@@ -499,7 +528,10 @@ object CloudSaves {
                             val cloud = EaCloud(token, uid, EaCloud.keys(offer.masterTitleId, offer.multiplayerId), base, rules, dir)
                             if (caseCollision(localFiles(dir).keys, cloud::wants)) Result("failed", 0, 0, "case-collision")
                             else if (!current()) Result("skipped", 0, 0, "account-changed")
-                            else body(dir, cloud, turn, steamSavesSince(app, id, prefix), ::current).also { if (it.result == "ok") markSynced(app, Store.EA, id) }
+                            else {
+                                rememberSteamSaves(app, id, prefix, dir)
+                                body(dir, cloud, turn, steamSavesLeft(app, id, prefix), ::current).also { if (it.result == "ok") markSynced(app, Store.EA, id) }
+                            }
                         }
                     }
                 }
@@ -611,20 +643,22 @@ object CloudSaves {
             if (!File(dir, name).canonicalPath.startsWith(dir.canonicalPath + File.separator)) { blocked += name; continue }
             fetched[name] = f to cloud.get(f)
         }
-        if (fetched.isNotEmpty() && !claim()) return Result("skipped", 0, 0, "launch-moved-on")
-        val replaced = fetched.keys.mapNotNull { name -> files[name] ?: File(dir, name).takeIf { it.isFile } }
-        if (!backupReplaced(context, store, id, dir, replaced)) return Result("failed", 0, 0, "backup-failed")
-        for ((name, got) in fetched) {
-            val (f, content) = got
-            val (data, modified) = content
-            val dest = File(dir, name)
-            if ((if (dest.isFile) md5(dest) else null) != local[name]?.md5) { changed += name; continue }
-            dest.parentFile?.mkdirs()
-            dest.writeBytes(data)
-            if (modified > 0) dest.setLastModified(modified)
-            bytes += data.size
-            written += name
-            next[name] = CloudPlan.Entry(md5(data), f.md5, if (modified > 0) modified else f.modifiedMs)
+        synchronized(ownership) {
+            if (fetched.isNotEmpty() && !claim()) return Result("skipped", 0, 0, "launch-moved-on")
+            val replaced = fetched.keys.mapNotNull { name -> files[name] ?: File(dir, name).takeIf { it.isFile } }
+            if (!backupReplaced(context, store, id, dir, replaced)) return Result("failed", 0, 0, "backup-failed")
+            for ((name, got) in fetched) {
+                val (f, content) = got
+                val (data, modified) = content
+                val dest = File(dir, name)
+                if ((if (dest.isFile) md5(dest) else null) != local[name]?.md5) { changed += name; continue }
+                dest.parentFile?.mkdirs()
+                dest.writeBytes(data)
+                if (modified > 0) dest.setLastModified(modified)
+                bytes += data.size
+                written += name
+                next[name] = CloudPlan.Entry(md5(data), f.md5, if (modified > 0) modified else f.modifiedMs)
+            }
         }
         for (name in plan.same) remote[name]?.let { r -> next[name] = CloudPlan.Entry(local.getValue(name).md5, r.md5, r.modifiedMs) }
         saveBaseline(context, store, key, next)
