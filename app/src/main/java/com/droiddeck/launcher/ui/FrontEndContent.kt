@@ -293,6 +293,10 @@ private fun Content(
         RemoteControllerPage(modifier.padding(horizontal = padH).padding(top = padV))
         return
     }
+    if (selected == JACKIFY_TAB) {
+        JackifyPage(modifier.padding(horizontal = padH).padding(top = padV))
+        return
+    }
     if (selected == COMPANIONS_TAB) {
         CompanionsPage(modifier.padding(horizontal = padH).padding(top = padV))
         return

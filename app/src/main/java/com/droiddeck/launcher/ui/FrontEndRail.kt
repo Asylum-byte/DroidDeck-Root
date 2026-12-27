@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.automirrored.filled.PlaylistAddCheck
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.LocalOffer
@@ -222,6 +223,7 @@ internal fun railLabelIcon(key: String): Pair<Int, ImageVector> = when (key) {
     COMPANIONS_TAB -> R.string.rail_companions to Icons.Filled.Extension
     "remote-controller" -> R.string.remote_controller to Icons.Filled.SportsEsports
     NEXUS_TAB -> R.string.rail_nexus to Icons.Filled.Build
+    JACKIFY_TAB -> R.string.rail_jackify to Icons.AutoMirrored.Filled.PlaylistAddCheck
     NavTabs.MORE -> R.string.rail_more to Icons.Filled.MoreHoriz
     else -> R.string.rail_updates to updatesIcon(RunningBuild.kind())
 }

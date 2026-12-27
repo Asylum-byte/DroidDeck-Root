@@ -1,0 +1,41 @@
+# Jackify
+
+[Jackify](https://github.com/Omni-guides/Jackify) installs [Wabbajack](https://www.wabbajack.org) modlists on Linux:
+complete mod setups for Skyrim Special Edition, Fallout 4, Fallout New Vegas, Oblivion, Starfield and Enderal. The
+**Jackify** tab, under **More** by default, installs it and opens it on the Linux desktop.
+
+## What the tab does
+
+- **Install Jackify** adds the newest `Jackify.AppImage` from Jackify's GitHub releases as a user app, the same way
+  **Add an app** does from a GitHub repository. It is an x86_64 AppImage, so it runs through FEX.
+- **Open Jackify** opens the Linux desktop if no session is running, then runs `droiddeck-jackify start <app folder>`
+  through the guest agent. A Steam or game session has to be closed first: Jackify needs the desktop's `steam` command,
+  browser and `jackify://` sign-in link handler.
+- **Update** and **Remove** work as for other user apps. Removing Jackify leaves installed modlists and downloads alone.
+
+## Steam restarts
+
+Jackify restarts Steam after it adds a modlist's shortcut, with `pkill steam`, `pkill -9 steam`, then `steam -foreground`
+(`jackify/backend/services/steam_restart_service.py`). On DroidDeck, `pkill steam` also matches the session's own
+`droiddeck-steam-*` helpers. `droiddeck-jackify` therefore starts Jackify with a `pkill` on its `PATH` that, for the
+pattern `steam` only, asks the desktop's client to exit through `droiddeck-steam-shim -shutdown` and waits up to 30 s for
+`steamwebhelper` to end. Every other `pkill` call goes to `/usr/bin/pkill`. `steam -foreground` reaches the same shim,
+which starts the desktop client again.
+
+Jackify's output is in `~/.cache/droiddeck/jackify.log`.
+
+## Not tested yet
+
+None of this has run on a device. Open points:
+
+- Whether Jackify finds DroidDeck's ARM64 Proton builds. It looks for `files/bin/wine`, and DroidDeck's builds use
+  `files/bin-arm64/wine`.
+- Whether the Nexus Mods sign-in link returns to Jackify on the desktop. Jackify can also take the code by hand.
+- Jackify finds SD cards under `/run/media`. DroidDeck's card is at `/mnt/droiddeck-sd`, which Jackify will treat as an
+  ordinary folder.
+- How long `jackify-engine`, which is x86_64 only, takes under FEX.
+
+Skyrim lists that ship Community Shaders 1.4.8 to 1.9.1 can fail thousands of shaders under Wine with
+`X1507: failed to open source file`, because those versions lowercase include paths. Community Shaders 2.0.0 fixed it
+([pull request 3002](https://github.com/community-shaders/skyrim-community-shaders/pull/3002)). It is not a DroidDeck
+fault.

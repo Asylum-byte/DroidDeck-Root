@@ -1,0 +1,102 @@
+#!/usr/bin/python3
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+RUN = "/usr/local/bin/droiddeck-appimage-run"
+STEAM = "/usr/local/bin/droiddeck-steam-shim"
+PKILL = "/usr/bin/pkill"
+PGREP = "/usr/bin/pgrep"
+DESKTOP_KEYS = ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "DD_DESKTOP", "DD_LAUNCH_DIR")
+
+
+def cache():
+    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "droiddeck"
+
+
+def desktop_environment(base, proc=Path("/proc"), wait=45):
+    env = dict(base)
+    deadline = time.monotonic() + wait
+    while True:
+        for entry in proc.iterdir():
+            if not entry.name.isdigit():
+                continue
+            try:
+                if (entry / "cmdline").read_bytes().split(b"\0")[0] != b"/usr/bin/plasmashell":
+                    continue
+                values = dict(os.fsdecode(item).split("=", 1) for item in (entry / "environ").read_bytes().split(b"\0") if b"=" in item)
+                if values.get("DD_DESKTOP") != "1" or not values.get("DISPLAY"):
+                    continue
+                env.update({key: values[key] for key in DESKTOP_KEYS if key in values})
+                return env
+            except (OSError, ValueError):
+                continue
+        if time.monotonic() >= deadline:
+            raise ValueError("the Linux desktop is not ready")
+        time.sleep(0.25)
+
+
+def shims(home):
+    folder = home / "jackify-bin"
+    folder.mkdir(parents=True, exist_ok=True)
+    link = folder / "pkill"
+    target = str(Path(__file__).resolve())
+    if not link.is_symlink() or os.readlink(link) != target:
+        link.unlink(missing_ok=True)
+        link.symlink_to(target)
+    return folder
+
+
+def steam_running():
+    return subprocess.run([PGREP, "-f", "steamwebhelper"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
+# Jackify restarts Steam with `pkill steam`. On DroidDeck that name also matches the session's own droiddeck-steam-*
+# helpers, so the client is asked to exit through DroidDeck instead, the way the desktop's own Exit Steam does.
+def close_steam(wait=30, running=steam_running, ask=None):
+    if not running():
+        return 1
+    (ask or (lambda: subprocess.run([STEAM, "-shutdown"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)))()
+    deadline = time.monotonic() + wait
+    while running() and time.monotonic() < deadline:
+        time.sleep(0.5)
+    return 0
+
+
+def pkill(args):
+    if args and args[-1] == "steam":
+        return close_steam()
+    os.execv(PKILL, [PKILL, *args])
+
+
+def start(app, env=None, popen=subprocess.Popen):
+    app = Path(app)
+    if not (app / "app/AppRun").is_file():
+        print(f"droiddeck-jackify: {app} is not an imported AppImage; install Jackify again", file=sys.stderr)
+        return 3
+    env = desktop_environment(os.environ) if env is None else env
+    home = cache()
+    env["PATH"] = f"{shims(home)}{os.pathsep}{env.get('PATH') or '/usr/local/bin:/usr/bin:/bin'}"
+    with open(home / "jackify.log", "ab") as log:
+        popen([RUN, str(app)], stdin=subprocess.DEVNULL, stdout=log, stderr=log, env=env, cwd=str(Path.home()),
+              start_new_session=True, close_fds=True)
+    return 0
+
+
+def main(argv):
+    if Path(argv[0]).name == "pkill":
+        return pkill(argv[1:])
+    if len(argv) == 3 and argv[1] == "start":
+        try:
+            return start(argv[2])
+        except ValueError as e:
+            print(f"droiddeck-jackify: {e}", file=sys.stderr)
+            return 4
+    print("usage: droiddeck-jackify start <imported AppImage directory>", file=sys.stderr)
+    return 64
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

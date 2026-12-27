@@ -422,6 +422,7 @@ internal val previewCases: List<PreviewCase> = com.droiddeck.launcher.files.expl
     PreviewCase("library-non-steam-collapsed", storesLoaded) { NonSteamLibrary(expanded = false) },
     PreviewCase("stores", storesLoaded) { Launcher("stores") },
     PreviewCase("downloads") { Launcher("downloads") },
+    PreviewCase("jackify-tab") { Launcher(JACKIFY_TAB) },
     PreviewCase("settings") { Launcher("setup") },
     PreviewCase("android-app-display") { AndroidAppDisplaySetting() },
     PreviewCase("android-app-display-options") { AndroidAppDisplaySetting(open = true) },

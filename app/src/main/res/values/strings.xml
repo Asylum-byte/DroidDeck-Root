@@ -2850,6 +2850,17 @@
     <string name="companions_browse">Browse</string>
     <string name="companions_pick">Choose a .ddcompanion file from any folder</string>
     <string name="rail_nexus">Nexus Mods</string>
+    <string name="rail_jackify">Jackify</string>
+    <string name="jackify_about">Jackify installs Wabbajack modlists: complete, tested mod setups for Skyrim Special Edition, Fallout 4, Fallout New Vegas, Oblivion, Starfield and Enderal. It opens on the Linux desktop, and finished modlists appear in your Library.</string>
+    <string name="jackify_third_party">Jackify is made by Omni-guides, not by DroidDeck, and is early software. Running it on an Android handheld is not tested yet.</string>
+    <string name="jackify_install_detail">The newest release from github.com/Omni-guides/Jackify, about 260 MB</string>
+    <string name="jackify_opening">Opening the Linux desktop…</string>
+    <string name="jackify_broken">Jackify is not installed correctly. Remove it and install it again.</string>
+    <string name="jackify_close_session">Jackify opens on the Linux desktop. Close the running session first.</string>
+    <string name="jackify_desktop_not_ready">The Linux desktop did not start. Open it from Desktop and try again.</string>
+    <string name="jackify_start_failed">Jackify did not start. Its log is ~/.cache/droiddeck/jackify.log on the Linux desktop.</string>
+    <string name="jackify_remove_note">This removes Jackify only. Modlists it installed, and their downloads, stay where you put them.</string>
+    <string name="jackify_steam_note">When Jackify restarts Steam, DroidDeck closes the desktop\'s Steam client the normal way, so DroidDeck\'s own programs keep running.</string>
     <string name="nexus_search">Search mods or paste a Nexus link</string>
     <string name="nexus_finding_games">Finding your games on Nexus Mods…</string>
     <string name="nexus_no_games">None of your installed games are on Nexus Mods.</string>
