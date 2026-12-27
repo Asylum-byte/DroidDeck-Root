@@ -716,17 +716,47 @@ class RockstarTest {
         }
     }
 
-    @Test fun aLateEndWithoutAKnownStartReleasesOnlyItsOwnGame() = signedIn { app ->
+    @Test fun aLateEndWithoutAKnownStartReleasesNoLaunchStillRunning() = signedIn { app ->
         val launched = StoreLaunchRequests.lastLaunched
         val (next, owner) = wrapper()
         try {
-            rockstar(app, "launch", "next", owner)
+            rockstar(app, "launch", "gta5", owner)
             rockstar(app, "exited", "gta5", owner, 0L)
             assertTrue(StoreLaunchRequests.rockstarRunning())
-            rockstar(app, "exited", "next", owner, 0L)
+            next.destroyForcibly().waitFor()
             assertFalse(StoreLaunchRequests.rockstarRunning())
         } finally {
             next.destroyForcibly()
+            StoreLaunchRequests.lastLaunched = launched
+        }
+    }
+
+    @Test fun aRefusedLaunchKeepsTheHoldOfAnEarlierOneWithoutAProcess() = signedIn { app ->
+        val launched = StoreLaunchRequests.lastLaunched
+        try {
+            rockstar(app, "launch", "gta5", 0, 0L)
+            rockstar(app, "launch", "other", 0, 0L, accepted = false)
+            assertTrue(StoreLaunchRequests.rockstarRunning())
+            rockstar(app, "exited", "other", 0, 0L)
+            assertTrue(StoreLaunchRequests.rockstarRunning())
+            rockstar(app, "launch", "other", 0, 0L)
+            rockstar(app, "exited", "other", 0, 0L)
+            assertFalse(StoreLaunchRequests.rockstarRunning())
+        } finally {
+            rockstar(app, "exited", "gta5", 0, 0L)
+            StoreLaunchRequests.lastLaunched = launched
+        }
+    }
+
+    @Test fun aHoldDisplacedByAnotherStoreStaysDisplaced() = signedIn { app ->
+        val launched = StoreLaunchRequests.lastLaunched
+        try {
+            rockstar(app, "launch", "gta5", 0, 0L)
+            StoreLaunchRequests.handle(app, JSONObject().put("op", "epic-code").put("id", "other"), claim = { false })
+            rockstar(app, "launch", "other", 0, 0L, accepted = false)
+            assertFalse(StoreLaunchRequests.rockstarRunning())
+        } finally {
+            rockstar(app, "exited", "gta5", 0, 0L)
             StoreLaunchRequests.lastLaunched = launched
         }
     }

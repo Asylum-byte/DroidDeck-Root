@@ -21,29 +21,33 @@ object StoreLaunchRequests {
     internal var rockstarLauncher: (Context, String) -> JSONObject = com.droiddeck.launcher.stores.rockstar.RockstarLaunch::prepare
 
     internal fun rockstarRunning(): Boolean = restoredSession || rockstarHolds.any {
-        if (it.pid == 0) lastLaunched == (Store.ROCKSTAR to it.id)
+        if (it.pid == 0) lastLaunched?.first == Store.ROCKSTAR
         else com.droiddeck.launcher.session.GuestProcesses.startedAt(it.pid) == it.startedAt
     }
 
-    private fun rockstarPrepare(request: JSONObject, prepare: () -> JSONObject): JSONObject {
+    private fun rockstarHold(request: JSONObject): RockstarHold {
         val pid = request.optInt("owner")
         val started = request.optLong("started").takeIf { pid == 0 || it != 0L }
             ?: com.droiddeck.launcher.session.GuestProcesses.startedAt(pid) ?: 0L
-        val hold = RockstarHold(pid, started, request.optString("id"))
+        return RockstarHold(pid, started, request.optString("id"))
+    }
+
+    private fun rockstarPrepare(request: JSONObject, prepare: () -> JSONObject): JSONObject {
+        if (lastLaunched?.first != Store.ROCKSTAR) rockstarHolds.removeAll { it.pid == 0 }
+        lastLaunched = Store.ROCKSTAR to request.optString("id")
+        val hold = rockstarHold(request)
         val added = rockstarHolds.add(hold)
         var ready = false
         try {
             return prepare().also { ready = it.optBoolean("ok") }
         } finally {
+            if (ready && hold.pid == 0) rockstarHolds.removeAll { it.pid == 0 && it != hold }
             if (added && !ready) rockstarHolds.remove(hold)
         }
     }
 
     private fun rockstarExited(request: JSONObject) {
-        val pid = request.optInt("owner")
-        val started = request.optLong("started")
-        val id = request.optString("id")
-        rockstarHolds.removeAll { it.pid == pid && it.id == id && (started == 0L || it.startedAt == started) }
+        rockstarHolds.remove(RockstarHold(request.optInt("owner"), request.optLong("started"), request.optString("id")))
     }
 
     fun dir(context: Context) = File(LinuxRuntime.sessionRoot(context), "stores")
@@ -138,7 +142,6 @@ object StoreLaunchRequests {
                 }
             }
             "rockstar-launch" -> runCatching {
-                lastLaunched = Store.ROCKSTAR to request.optString("id")
                 rockstarPrepare(request) { rockstarLauncher(app, request.optString("id")) }
             }.getOrElse { JSONObject().put("ok", false).put("reason", "error-" + it.javaClass.simpleName) }
             "store-service" -> runCatching {
@@ -147,7 +150,6 @@ object StoreLaunchRequests {
                 else JSONObject().put("ok", false).put("reason", "service-unavailable")
             }.getOrElse { JSONObject().put("ok", false).put("reason", "error-" + it.javaClass.simpleName) }
             "rockstar-exited" -> {
-                if (lastLaunched == (Store.ROCKSTAR to request.optString("id"))) lastLaunched = null
                 rockstarExited(request)
                 JSONObject().put("ok", true)
             }
