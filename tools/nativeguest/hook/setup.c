@@ -796,8 +796,9 @@ static int slash_after_card_link(int dirfd, const char *path) {
     if (!card_links_exist()) return 0;
     struct stat st;
     int plain_link = raw_fstatat(host ? AT_FDCWD : dirfd, host ? host : name, &st, AT_SYMLINK_NOFOLLOW) == 0 && S_ISLNK(st.st_mode);
-    if (!plain_link && !card_link_size(host, target, sizeof(target))) return 0;
-    errno = ENOTDIR;
+    long card_link = plain_link ? 1 : card_link_size(host, target, sizeof(target));
+    if (card_link == 0) return 0;
+    errno = card_link < 0 ? (int)-card_link : ENOTDIR;
     return 1;
 #else
     (void)dirfd; (void)path;
@@ -814,7 +815,7 @@ static const char *rewrite_real_path_follow(const char *path, char *buffer, size
     if (path[0] != '/') {
         const char *real = rewrite_real_path(path, buffer, bufsize);
         char on_card[PATH_MAX];
-        if (!card_link_size(real, on_card, sizeof(on_card))) return real;
+        if (card_link_size(real, on_card, sizeof(on_card)) <= 0) return real;
         ddnatv_copy_cstr(on_card, sizeof(on_card), real);
         return rewrite_real_path_follow(on_card, buffer, bufsize);
     }

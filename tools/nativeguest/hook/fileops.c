@@ -477,9 +477,9 @@ ssize_t readlink(const char *pathname, char *buf, size_t bufsiz) {
         if (retry) ret = orig_readlink(retry, out, outsiz);
     }
     if (ret < 0 && errno == EINVAL) {
-        size_t len = card_link_size(target, out, outsiz);
-        if (len) return copy_readlink_result(buf, bufsiz, out, (ssize_t)len);
-        errno = EINVAL;
+        long len = card_link_size(target, out, outsiz);
+        if (len > 0) return copy_readlink_result(buf, bufsiz, out, (ssize_t)len);
+        errno = len < 0 ? (int)-len : EINVAL;
     }
     return copy_readlink_result(buf, bufsiz, out, postprocess_readlink(pathname, out, ret, outsiz));
 }
@@ -514,9 +514,9 @@ ssize_t readlinkat(int dirfd, const char *pathname, char *buf, size_t bufsiz) {
         if (retry) ret = orig_readlinkat(dirfd, retry, out, outsiz);
     }
     if (ret < 0 && errno == EINVAL) {
-        size_t len = card_link_size(target, out, outsiz);
-        if (len) return copy_readlink_result(buf, bufsiz, out, (ssize_t)len);
-        errno = EINVAL;
+        long len = card_link_size(target, out, outsiz);
+        if (len > 0) return copy_readlink_result(buf, bufsiz, out, (ssize_t)len);
+        errno = len < 0 ? (int)-len : EINVAL;
     }
     return copy_readlink_result(buf, bufsiz, out, postprocess_named_readlink(pathname, pathname == given ? pathname : NULL, out, ret, outsiz));
 }
@@ -683,6 +683,7 @@ int linkat(int olddirfd, const char *oldpath, int newdirfd, const char *newpath,
     const char *rnew = (newpath && newpath[0] == '/') ? rewrite_path(newpath, nbuf, sizeof(nbuf)) : newpath;
     int card_link = !(flags & AT_SYMLINK_FOLLOW) && is_card_link_at(olddirfd, rold);
 #if defined(__aarch64__)
+    if (card_link < 0) return -1;
     if (card_link && !card_links_can_move(olddirfd, rold, newdirfd, rnew)) return -1;
 #endif
     int ret = orig_linkat ? orig_linkat(olddirfd, rold, newdirfd, rnew, flags) : -1;

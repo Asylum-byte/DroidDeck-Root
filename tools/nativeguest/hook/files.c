@@ -464,7 +464,7 @@ static int ends_at_card_link(const char *path, char *buf, size_t size) {
     const char *own = rewrite_path(path, name, sizeof(name));
     struct stat st;
     if (raw_fstatat(AT_FDCWD, own, &st, AT_SYMLINK_NOFOLLOW) != 0 || !(S_ISLNK(st.st_mode) || S_ISREG(st.st_mode))) return 0;
-    if (S_ISREG(st.st_mode) && !card_link_size(own, buf, size)) return 0;
+    if (S_ISREG(st.st_mode) && card_link_size(own, buf, size) <= 0) return 0;
     unsigned followed = t_card_links_followed;
     const char *target = rewrite_path_follow(path, buf, size);
     if (followed == t_card_links_followed) return 0;
@@ -855,7 +855,7 @@ int lstat(const char *pathname, struct stat *statbuf) {
             }
         }
     }
-    if (ret == 0) present_card_link(target, statbuf);
+    if (ret == 0) ret = present_card_link(target, statbuf);
     if (ret == 0) apply_stat_emulation(statbuf);
     return ret;
 }
@@ -890,7 +890,7 @@ int fstatat(int dirfd, const char *pathname, struct stat *statbuf, int flags) {
             }
         }
     }
-    if (ret == 0 && (flags & AT_SYMLINK_NOFOLLOW)) present_card_link(target, statbuf);
+    if (ret == 0 && (flags & AT_SYMLINK_NOFOLLOW)) ret = present_card_link(target, statbuf);
     if (ret == 0) apply_stat_emulation(statbuf);
     return ret;
 }
@@ -934,7 +934,7 @@ int __lxstat(int ver, const char *pathname, struct stat *statbuf) {
     char buf[PATH_MAX];
     const char *target = rewrite_path(pathname, buf, sizeof(buf));
     int ret = orig___lxstat(ver, target, statbuf);
-    if (ret == 0) present_card_link(target, statbuf);
+    if (ret == 0) ret = present_card_link(target, statbuf);
     if (ret == 0) apply_stat_emulation(statbuf);
     return ret;
 }
@@ -946,7 +946,7 @@ int __lxstat64(int ver, const char *pathname, struct stat64 *statbuf) {
     char buf[PATH_MAX];
     const char *target = rewrite_path(pathname, buf, sizeof(buf));
     int ret = orig___lxstat64(ver, target, statbuf);
-    if (ret == 0) present_card_link(target, (struct stat *)statbuf);
+    if (ret == 0) ret = present_card_link(target, (struct stat *)statbuf);
     if (ret == 0) apply_stat_emulation((struct stat *)statbuf);
     return ret;
 }
@@ -977,7 +977,7 @@ int __fxstatat(int ver, int dirfd, const char *pathname, struct stat *statbuf, i
     char buf[PATH_MAX];
     const char *target = (pathname && pathname[0] == '/') ? ((flags & AT_SYMLINK_NOFOLLOW) ? rewrite_path : rewrite_path_follow)(pathname, buf, sizeof(buf)) : pathname;
     int ret = orig___fxstatat(ver, dirfd, target, statbuf, flags);
-    if (ret == 0 && (flags & AT_SYMLINK_NOFOLLOW)) present_card_link(target, statbuf);
+    if (ret == 0 && (flags & AT_SYMLINK_NOFOLLOW)) ret = present_card_link(target, statbuf);
     if (ret == 0) apply_stat_emulation(statbuf);
     return ret;
 }
@@ -990,7 +990,7 @@ int __fxstatat64(int ver, int dirfd, const char *pathname, struct stat64 *statbu
     char buf[PATH_MAX];
     const char *target = (pathname && pathname[0] == '/') ? ((flags & AT_SYMLINK_NOFOLLOW) ? rewrite_path : rewrite_path_follow)(pathname, buf, sizeof(buf)) : pathname;
     int ret = orig___fxstatat64(ver, dirfd, target, statbuf, flags);
-    if (ret == 0 && (flags & AT_SYMLINK_NOFOLLOW)) present_card_link(target, (struct stat *)statbuf);
+    if (ret == 0 && (flags & AT_SYMLINK_NOFOLLOW)) ret = present_card_link(target, (struct stat *)statbuf);
     if (ret == 0) apply_stat_emulation((struct stat *)statbuf);
     return ret;
 }
@@ -1009,7 +1009,7 @@ int statx(int dirfd, const char *pathname, int flags, unsigned int mask, struct 
     int ret = orig_statx ? orig_statx(dirfd, target, flags, mask, statxbuf) : -1;
     if (ret == 0 && statxbuf && (flags & AT_SYMLINK_NOFOLLOW)) {
         struct stat st = { .st_mode = statxbuf->stx_mode, .st_size = (off_t)statxbuf->stx_size };
-        present_card_link(target, &st);
+        ret = present_card_link(target, &st);
         statxbuf->stx_mode = (uint16_t)st.st_mode;
         statxbuf->stx_size = (uint64_t)st.st_size;
     }

@@ -686,6 +686,7 @@ static const char card_link_magic[16] = {'\0', 'D', 'r', 'o', 'i', 'd', 'D', 'e'
 static int g_card_links = 0;
 static int g_card_links_unannounced = 0;
 static __thread unsigned t_card_links_followed = 0;
+static __thread unsigned t_card_links_read = 0;
 static __thread unsigned t_folder_links_removed = 0;
 #define CARD_LINKS_GUEST "/var/lib/ddnatv/card-links"
 
@@ -1796,10 +1797,11 @@ static const char *map_at_impl(int dirfd, const char *rel, char *buf, size_t siz
     return NULL;
 }
 
-static size_t card_link_size(const char *host, char *target, size_t size) {
+static long card_link_size(const char *host, char *target, size_t size) {
 #if defined(__aarch64__)
     long n = on_marked_card(host) ? read_card_link(host, target, size) : 0;
-    return n > 0 ? (size_t)n : 0;
+    if (n > 0) t_card_links_read++;
+    return n == -EINVAL || n == -ENOENT ? 0 : n;
 #else
     (void)host; (void)target; (void)size;
     return 0;
@@ -1811,20 +1813,27 @@ static int is_card_link_at(int dirfd, const char *path) {
     char host[PATH_MAX], target[PATH_MAX];
     if (!card_links_exist() || !path || !path[0]) return 0;
     if (path[0] != '/') path = real_place(dirfd, path, host, sizeof(host)) ? host : NULL;
-    return path && card_link_size(path, target, sizeof(target)) > 0;
+    long n = path ? card_link_size(path, target, sizeof(target)) : 0;
+    if (n < 0) errno = (int)-n;
+    return n < 0 ? -1 : n > 0;
 #else
     (void)dirfd; (void)path;
     return 0;
 #endif
 }
 
-static void present_card_link(const char *host, struct stat *st) {
-    if (!st || !S_ISREG(st->st_mode) || st->st_size != 4111) return;
+static int present_card_link(const char *host, struct stat *st) {
+    if (!st || !S_ISREG(st->st_mode) || st->st_size != 4111) return 0;
     char target[PATH_MAX];
-    size_t len = card_link_size(host, target, sizeof(target));
-    if (!len) return;
+    long len = card_link_size(host, target, sizeof(target));
+    if (len == 0 || len == -EACCES) return 0;
+    if (len < 0) {
+        errno = (int)-len;
+        return -1;
+    }
     st->st_mode = S_IFLNK | 0777;
     st->st_size = (off_t)len;
+    return 0;
 }
 
 static int opens_last_link(int flags) {
@@ -1845,12 +1854,30 @@ static int refuses_card_link(const char *host, int flags) {
 #endif
 }
 
+#if defined(__aarch64__)
+static int leads_off_cards(const char *host) {
+    struct ddnatv_bind *b = bind_of_source(host);
+    if (on_marked_card(host) || (b && !__atomic_load_n(&b->links, __ATOMIC_RELAXED))) return 0;
+    size_t len = strlen(host), at = b ? b->src_len : 0;
+    if (!b && g_ddnatv_root_len > 0 && is_path_prefix(host, g_ddnatv_root, g_ddnatv_root_len)) at = g_ddnatv_root_len;
+    if (len >= PATH_MAX) return 0;
+    char prefix[PATH_MAX], target[2];
+    for (size_t i = at + 1; i <= len; i++) {
+        if (i < len && host[i] != '/') continue;
+        memcpy(prefix, host, i);
+        prefix[i] = '\0';
+        if (raw_readlinkat(AT_FDCWD, prefix, target, sizeof(target)) != -EINVAL) return 0;
+    }
+    return 1;
+}
+#endif
+
 static int would_empty_card_link(const char *host) {
 #if defined(__aarch64__)
     struct stat st;
     if (!card_links_exist() || raw_fstatat(AT_FDCWD, host, &st, 0) != 0 || !S_ISREG(st.st_mode) || st.st_size != CARD_LINK_SIZE) return 0;
     char real[PATH_MAX], data[sizeof(card_link_magic)];
-    if (real_path_of(host, real, sizeof(real)) && !on_marked_card(real)) return 0;
+    if (real_path_of(host, real, sizeof(real)) ? !on_marked_card(real) : leads_off_cards(host)) return 0;
     long fd = raw_open_read(host);
     long n = fd < 0 ? fd : raw_read_fd(fd, data, sizeof(data));
     if (fd >= 0) raw_close_fd(fd);

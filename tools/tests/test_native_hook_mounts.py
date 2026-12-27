@@ -196,6 +196,33 @@ int main(int argc, char **argv) {
         done = why ? -1 : 0;
         errno = why;
       }
+      if (!strcmp(op, "spawn-low") || !strcmp(op, "spawn-onto")) {
+        extern char **environ;
+        char *args[] = {"/bin/missing", NULL};
+        pid_t pid = 0;
+        struct rlimit limit, before;
+        posix_spawn_file_actions_t actions;
+        posix_spawn_file_actions_init(&actions);
+        posix_spawn_file_actions_addchdir_np(&actions, path);
+        int next = dup(1);
+        close(next);
+        int why = posix_spawn_file_actions_addopen(&actions, 1, to, O_WRONLY | O_TRUNC, 0);
+        for (int fd = next; !why && fd < next + 4; fd++) {
+          if (op[6] == 'o') why = posix_spawn_file_actions_adddup2(&actions, 1, fd);
+          else why = posix_spawn_file_actions_addclose(&actions, fd);
+        }
+        getrlimit(RLIMIT_NOFILE, &before);
+        limit = before;
+        limit.rlim_cur = 64;
+        setrlimit(RLIMIT_NOFILE, &limit);
+        fflush(stdout);
+        if (!why) why = posix_spawn(&pid, args[0], &actions, NULL, args, environ);
+        setrlimit(RLIMIT_NOFILE, &before);
+        posix_spawn_file_actions_destroy(&actions);
+        if (!why) waitpid(pid, NULL, 0);
+        done = why ? -1 : 0;
+        errno = why;
+      }
       if (!strcmp(op, "stat")) done = stat(path, &st);
       if (!strcmp(op, "access")) done = access(path, F_OK);
       if (!strcmp(op, "chdir")) done = chdir(path);
@@ -950,6 +977,28 @@ class NativeHookMountTest(unittest.TestCase):
             for op in ("run", "spawn"):
                 self.assertEqual(same[f"try:{op}|/mnt/card/script"], same[f"try:{op}|/mnt/card/script-link"])
 
+    def test_programs_started_through_a_link_elsewhere_that_leads_to_a_link_on_a_card_run(self):
+        with self.card() as (card, given):
+            shutil.copy(self.static_program(), card / "still")
+            (card / "bin").mkdir()
+            shutil.copy(card / "still", card / "bin/still")
+            links = {"outer-guest": "/mnt/card/still-link", "outer-host": str(card / "still-link"),
+                     "outer-folder": "/mnt/card/bin-link"}
+            for name, target in links.items():
+                (self.root / name).symlink_to(target)
+            try:
+                paths = ("/outer-guest", "/outer-host", "/outer-folder/still")
+                self.try_all({f"try:{op}|{path}": (0, "") for op in ("run", "spawn") for path in paths},
+                             "link:still|/mnt/card/still-link", "link:bin|/mnt/card/bin-link", **given)
+            finally:
+                for name in links:
+                    (self.root / name).unlink(missing_ok=True)
+
+    def test_a_program_that_cannot_start_is_reported_whatever_its_file_actions_close(self):
+        with self.card() as (_, given):
+            self.run_probe(*self.KIT_LINKS, **given)
+            self.try_all({f"try:{op}|{self.KIT}|Kit": (errno.ENOENT, "") for op in ("spawn-low", "spawn-onto")}, **given)
+
     def test_openat2_treats_links_on_a_card_as_links(self):
         with self.card() as (_, given):
             self.try_all({f"try:openat2|{self.KIT}/Kit": (0, "code"),
@@ -1308,6 +1357,10 @@ class NativeHookMountTest(unittest.TestCase):
                 plain.write_bytes(b"x" * 4111)
             (self.root / "plain").chmod(0o200)
             try:
+                self.try_all({"try:truncate-full|/plain": (0, "")}, **given)
+                (self.root / "plain").chmod(0o600)
+                (self.root / "plain").write_bytes(b"x" * 4111)
+                (self.root / "plain").chmod(0o200)
                 self.try_all({"try:truncate|/mnt/card/game/plain": (0, ""), "try:truncate|/plain": (0, "")}, **given)
                 self.assertEqual([0, 0], [p.stat().st_size for p in (card / "game/plain", self.root / "plain")])
             finally:

@@ -103,15 +103,18 @@ static char **ensure_hook_in_envp(char *const envp[], const char *real_exe, cons
 // /proc/self/exe see the real program, as with the kernel), else `target` itself (scripts,
 // links to ld.so). `probe` describes the returned file.
 static const char *select_exec_target(const char *target, char *resolved, size_t resolved_size, struct exec_probe *probe) {
+    unsigned card_links_before = t_card_links_followed + t_card_links_read;
     resolve_symlinks(target, resolved, resolved_size, 0);
+    int through_card_link = t_card_links_followed + t_card_links_read != card_links_before;
     probe_exec_file(resolved, probe);
-    if ((probe->is_elf && !is_ld_linux(resolved)) || is_card_link_at(AT_FDCWD, target)) return resolved;
+    probe->through_card_link = through_card_link;
+    if ((probe->is_elf && !is_ld_linux(resolved)) || through_card_link) return resolved;
     if (strcmp(resolved, target) != 0) probe_exec_file(target, probe);
     return target;
 }
 
-static const char *started_file(const char *target, const char *elf_target) {
-    return elf_target != target && is_card_link_at(AT_FDCWD, target) ? elf_target : target;
+static const char *started_file(const char *target, const char *elf_target, const struct exec_probe *probe) {
+    return elf_target != target && probe->through_card_link ? elf_target : target;
 }
 
 // The library children get with --preload: the one this process runs from, so that a program
@@ -372,6 +375,8 @@ static char **ldso_direct_argv(char *const argv[], char *const envp[], struct ld
     return out;
 }
 
+static int g_exec_stays_here;
+
 static int ddnatv_execve(const char *filename, char *const argv[], char *const envp[], int depth) {
     orig_execve_f_type orig_execve = real_execve();
     if (!orig_execve) {
@@ -381,7 +386,7 @@ static int ddnatv_execve(const char *filename, char *const argv[], char *const e
     if (is_proc_self_exe(filename) && g_real_exe[0] != '\0') filename = g_real_exe;
     if (depth == 0 && !in_exec_rehearsal()) {
         ddnatv_repatch_loader();
-        ddh_try(filename, argv, envp);
+        if (!g_exec_stays_here) ddh_try(filename, argv, envp);
     }
 
     // Scripts get the path exactly as the caller wrote it ("./x.sh" stays "./x.sh" in $0),
@@ -466,7 +471,7 @@ static int ddnatv_execve(const char *filename, char *const argv[], char *const e
         is_bound_guest_program(target)) {
         struct exec_probe probe;
         const char *elf_target = select_exec_target(target, resolved_target, sizeof(resolved_target), &probe);
-        started = started_file(target, elf_target);
+        started = started_file(target, elf_target, &probe);
         if (probe.is_elf && !probe.is_dynamic) static_elf = elf_target;
         // A Go program built for Android asks for Android's linker, so it is started like the dynamic
         // ones, but it makes its own system calls: it gets the code of the static Go programs (#42)
@@ -1282,7 +1287,7 @@ static int ddnatv_posix_spawn(pid_t *pid, const char *path,
         if (err) {
             ret = err;
         } else if (orig_posix_spawn) {
-            ret = run_spawn(orig_posix_spawn, pid, started_file(target, elf_target), file_actions, attrp, spawn_argv, new_envp);
+            ret = run_spawn(orig_posix_spawn, pid, started_file(target, elf_target, &probe), file_actions, attrp, spawn_argv, new_envp);
         }
         if (spawn_argv != argv) free(spawn_argv);
     }
@@ -1305,6 +1310,7 @@ static int ddnatv_posix_spawn(pid_t *pid, const char *path,
     return ret;
 }
 
+#if defined(__aarch64__)
 static int spawn_opens_card_link(const posix_spawn_file_actions_t *fa) {
     if (!fa || !card_links_exist()) return 0;
     const struct ddh_spawn_action *a = (const struct ddh_spawn_action *)fa->__actions;
@@ -1324,6 +1330,49 @@ static int spawn_opens_from_its_folder(const posix_spawn_file_actions_t *fa) {
         if (a[i].tag == DDH_DO_OPEN && a[i].action.open_action.path[0] != '/') return 1;
     }
     return 0;
+}
+#else
+static int spawn_opens_card_link(const posix_spawn_file_actions_t *fa) {
+    (void)fa;
+    return 0;
+}
+
+static int spawn_opens_from_its_folder(const posix_spawn_file_actions_t *fa) {
+    (void)fa;
+    return 0;
+}
+#endif
+
+static int spawn_actions_end(const posix_spawn_file_actions_t *fa) {
+    const struct ddh_spawn_action *a = fa ? (const struct ddh_spawn_action *)fa->__actions : NULL;
+    int end = 0;
+    for (int i = 0; a && i < fa->__used; i++) {
+        int first = -1, second = -1;
+        if (a[i].tag == DDH_DO_CLOSE) first = a[i].action.close_action.fd;
+        if (a[i].tag == DDH_DO_OPEN) first = a[i].action.open_action.fd;
+        if (a[i].tag == DDH_DO_FCHDIR) first = a[i].action.fchdir_action.fd;
+        if (a[i].tag == DDH_DO_TCSETPGRP) first = a[i].action.setpgrp_action.fd;
+        if (a[i].tag == DDH_DO_DUP2) {
+            first = a[i].action.dup2_action.fd;
+            second = a[i].action.dup2_action.newfd;
+        }
+        if (first >= end) end = first + 1;
+        if (second >= end) end = second + 1;
+    }
+    return end;
+}
+
+static int move_past_spawn_actions(int fd, const posix_spawn_file_actions_t *fa) {
+    int end = spawn_actions_end(fa);
+    long moved = call_orig_syscall(SYS_fcntl, (unsigned long)fd, F_DUPFD_CLOEXEC, (unsigned long)(end > 1000 ? end : 1000), 0, 0, 0);
+    if (moved < 0 && end <= 1000) {
+        if (fd >= end) return fd;
+        moved = call_orig_syscall(SYS_fcntl, (unsigned long)fd, F_DUPFD_CLOEXEC, (unsigned long)end, 0, 0, 0);
+    }
+    int failed = moved < 0 ? (errno == EINVAL ? EMFILE : errno) : 0;
+    if (!failed) call_orig_syscall(SYS_close, (unsigned long)fd, 0, 0, 0, 0, 0);
+    errno = failed;
+    return (int)moved;
 }
 
 static int apply_closefrom(posix_spawn_file_actions_t *actions);
@@ -1449,9 +1498,9 @@ static int ddh_spawn_forked(pid_t *pid, const char *path, const posix_spawn_file
     }
     // A scheduling policy or priority would apply to this child, not to the worker that runs the program
     short spawn_flags = 0;
-    if (!required && attr && posix_spawnattr_getflags(attr, &spawn_flags) == 0 &&
-        (spawn_flags & (POSIX_SPAWN_SETSCHEDULER | POSIX_SPAWN_SETSCHEDPARAM)))
-        return -1;
+    int scheduled = attr && posix_spawnattr_getflags(attr, &spawn_flags) == 0 &&
+                    (spawn_flags & (POSIX_SPAWN_SETSCHEDULER | POSIX_SPAWN_SETSCHEDPARAM));
+    if (scheduled && !required) return -1;
     // Not cancelled while the child is being started (its report is read, and its failure reaped):
     // the pid would be lost with the child still running, and the report's fd left open.
     int cancel = PTHREAD_CANCEL_ENABLE;
@@ -1459,6 +1508,14 @@ static int ddh_spawn_forked(pid_t *pid, const char *path, const posix_spawn_file
     int report[2];
     if (pipe2(report, O_CLOEXEC) != 0) {
         int err = errno;
+        pthread_setcancelstate(cancel, NULL);
+        return required ? err : -1;
+    }
+    int to_parent = move_past_spawn_actions(report[1], fa);
+    if (to_parent < 0) {
+        int err = errno;
+        close(report[0]);
+        close(report[1]);
         pthread_setcancelstate(cancel, NULL);
         return required ? err : -1;
     }
@@ -1474,7 +1531,7 @@ static int ddh_spawn_forked(pid_t *pid, const char *path, const posix_spawn_file
         int err = errno;
         pthread_sigmask(SIG_SETMASK, &caller, NULL);
         close(report[0]);
-        close(report[1]);
+        close(to_parent);
         pthread_setcancelstate(cancel, NULL);
         return err;
     }
@@ -1482,13 +1539,8 @@ static int ddh_spawn_forked(pid_t *pid, const char *path, const posix_spawn_file
     if (child == 0) {
         call_orig_syscall(SYS_close, (unsigned long)report[0], 0, 0, 0, 0, 0);
         // Out of the file actions' way: high, and one of the fds they leave open (closefrom(3) is common)
-        int to_parent = (int)call_orig_syscall(SYS_fcntl, (unsigned long)report[1], F_DUPFD_CLOEXEC, 1000, 0, 0, 0);
-        if (to_parent >= 0) {
-            call_orig_syscall(SYS_close, (unsigned long)report[1], 0, 0, 0, 0, 0);
-            ddh_keep(to_parent);
-        } else {
-            to_parent = report[1];
-        }
+        ddh_keep(to_parent);
+        g_exec_stays_here = scheduled;
         int err = ddh_spawn_child_setup(fa, attr);
         if (!err) {
             // A signal still pending when the mask is restored must not run a handler copied from the
@@ -1512,7 +1564,7 @@ static int ddh_spawn_forked(pid_t *pid, const char *path, const posix_spawn_file
         syscall(SYS_write, to_parent, &err, sizeof(err));
         _exit(127);
     }
-    close(report[1]);
+    close(to_parent);
     int err = 0;
     ssize_t n;
     do n = read(report[0], &err, sizeof(err));
