@@ -339,7 +339,7 @@ int main(int argc, char **argv) {
         done = why ? -1 : 0;
         errno = why;
       }
-      if (!strcmp(op, "spawn-down") || !strcmp(op, "spawn-alias")) {
+      if (!strcmp(op, "spawn-down") || !strcmp(op, "spawn-alias") || !strcmp(op, "spawn-own")) {
         extern char **environ;
         char *args[] = {"/bin/still", NULL};
         int down = !strcmp(op, "spawn-down"), why = 0;
@@ -352,7 +352,7 @@ int main(int argc, char **argv) {
         } else {
           int folder = open(path, O_RDONLY | O_DIRECTORY);
           why = folder < 0 ? errno : posix_spawn_file_actions_adddup2(&actions, folder, 63);
-          if (!why) why = posix_spawn_file_actions_addopen(&actions, 1, to, O_WRONLY | O_TRUNC, 0);
+          if (!why) why = posix_spawn_file_actions_addopen(&actions, op[6] == 'o' ? 63 : 1, to, O_WRONLY | O_TRUNC, 0);
         }
         fflush(stdout);
         if (!why) why = posix_spawn(&pid, args[0], &actions, NULL, args, environ);
@@ -1345,6 +1345,7 @@ class NativeHookMountTest(unittest.TestCase):
                        "try:exchange-full|/mnt/second/tree|/mnt/first/tree": (24, ""),
                        "try:rename-full|/mnt/first/gone|/mnt/second/moved": (2, "")}
             self.try_all(on_card, "link:file|/mnt/first/tree/alias", **given)
+            self.try_all({"try:rename-full|/mnt/first/tree|/mnt/second/moved": (24, "")}, **given)
             self.assertTrue((first / "tree/alias").exists())
             self.assertFalse((second / "moved").exists())
             other = Path("/dev/shm")
@@ -1630,6 +1631,8 @@ class NativeHookMountTest(unittest.TestCase):
             links = ("link:real|/mnt/card/base/dir", "link:file|/mnt/card/base/chosen")
             self.run_probe(*links, **given)
             marker = (card / "base/chosen").read_bytes()
+            self.try_all({"try:spawn-own|/mnt/card/base|/proc/self/fd/63/chosen": (errno.ENOENT, "")}, **given)
+            self.assertEqual((marker, "old"), ((card / "base/chosen").read_bytes(), (card / "base/file").read_text()))
             self.try_all({"try:spawn-down|/mnt/card/base|dir": (0, ""),
                           "try:spawn-alias|/mnt/card/base|/proc/self/fd/63/chosen": (0, "")}, "try:stat|/mnt/card/base/chosen", **given)
             self.assertEqual((marker, ""), ((card / "base/chosen").read_bytes(), (card / "base/file").read_text()))

@@ -1463,14 +1463,14 @@ static int ddh_spawn_child_setup(const posix_spawn_file_actions_t *fa, const pos
         case DDH_DO_OPEN: {
             int oflag = a[i].action.open_action.oflag;
             char reached[PATH_MAX];
+            // as glibc: the target goes first, so a full fd table still has room for the open
+            if (!is_kept_fd(a[i].action.open_action.fd))
+                call_orig_syscall(SYS_close, (unsigned long)a[i].action.open_action.fd, 0, 0, 0, 0, 0);
             const char *real = opens_last_link(oflag)
                 ? rewrite_path(a[i].action.open_action.path, path, sizeof(path))
                 : card_link_reached(AT_FDCWD, rewrite_path_follow(a[i].action.open_action.path, path, sizeof(path)), reached, sizeof(reached));
             if (!real) return errno;
             if (refuses_card_link(real, oflag)) return errno;
-            // as glibc: the target goes first, so a full fd table still has room for the open
-            if (!is_kept_fd(a[i].action.open_action.fd))
-                call_orig_syscall(SYS_close, (unsigned long)a[i].action.open_action.fd, 0, 0, 0, 0, 0);
             long fd = call_orig_syscall(SYS_openat, (unsigned long)AT_FDCWD, (unsigned long)real,
                                         (unsigned long)a[i].action.open_action.oflag, a[i].action.open_action.mode, 0, 0);
             if (fd < 0) return errno;

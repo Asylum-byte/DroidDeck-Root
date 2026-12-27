@@ -956,13 +956,19 @@ static int real_place(int dirfd, const char *path, char *host, size_t size) {
     return find_real_place(dirfd, path, host, size) == 0;
 }
 
-static int shares_a_marked_card(int dirfd, const char *path) {
+static int may_be_marked(struct ddnatv_bind *b) {
+    if (b->identity) return 0;
+    bind_holds_no_links(b);
+    int state = __atomic_load_n(&b->links, __ATOMIC_RELAXED);
+    return state == 3 || state == 0;
+}
+
+static int may_share_a_marked_card(int dirfd, const char *path) {
     struct stat entry, card;
     if (raw_fstatat(dirfd, path, &entry, AT_SYMLINK_NOFOLLOW) != 0) return 0;
     for (int i = 0; i < g_nbinds; i++) {
         struct ddnatv_bind *b = &g_binds[i];
-        if (!b->identity && bind_holds_no_links(b) && __atomic_load_n(&b->links, __ATOMIC_RELAXED) == 3 &&
-            raw_fstatat(AT_FDCWD, b->src, &card, 0) == 0 && card.st_dev == entry.st_dev) return 1;
+        if (may_be_marked(b) && raw_fstatat(AT_FDCWD, b->src, &card, 0) == 0 && card.st_dev == entry.st_dev) return 1;
     }
     return 0;
 }
@@ -999,7 +1005,7 @@ static int card_links_can_move(int from_fd, const char *from, int to_fd, const c
     if (!card_links_exist() || !from || !to || !from[0] || !to[0]) return 1;
     char from_host[PATH_MAX], to_host[PATH_MAX];
     long failed = find_real_place(from_fd, from, from_host, sizeof(from_host));
-    if (failed ? !shares_a_marked_card(from_fd, from) : !on_marked_card(from_host)) return 1;
+    if (failed ? !may_share_a_marked_card(from_fd, from) : !on_marked_card(from_host)) return 1;
     if (!failed) failed = find_real_place(to_fd, to, to_host, sizeof(to_host));
     if (failed) {
         errno = (int)-failed;
