@@ -478,14 +478,17 @@ class NativeHookMountTest(unittest.TestCase):
         self.assertEqual([self.bind_table(binds, real, real, "")], out["env:DDNATV_BINDS_KERNEL"])
         self.assertEqual(1, log.count(f'"{self.links}/hostdir"'))
 
+    def needs_a_host_that_starts(self, program):
+        try:
+            subprocess.run([str(program)], capture_output=True, timeout=60)
+        except OSError:
+            self.skipTest("the host cannot start the probe's architecture directly")
+
     def test_a_child_given_the_bind_spec_without_its_table_gets_the_table(self):
         binds = f"{self.links}/hostdir:/mnt/viahost"
         child = self.root / "child-probe"
         subprocess.run([self.cc, "-static", "-O1", "-o", str(child), str(self.probe) + ".c"], check=True)
-        try:
-            subprocess.run([str(child)], capture_output=True, timeout=60)
-        except OSError:
-            self.skipTest("the host cannot start the probe's architecture directly")
+        self.needs_a_host_that_starts(child)
         out =self.run_probe("exec-without:DDNATV_BINDS_KERNEL=/child-probe", binds=binds)
         self.assertEqual([self.bind_table(binds, os.path.realpath(self.links / "real"))], out["env:DDNATV_BINDS_KERNEL"])
 
@@ -912,6 +915,7 @@ class NativeHookMountTest(unittest.TestCase):
         (self.root / "bin").mkdir(exist_ok=True)
         built = self.root / "bin/still"
         subprocess.run([self.cc, "-static", "-O1", "-o", str(built), str(source)], check=True)
+        self.needs_a_host_that_starts(built)
         return built
 
     def test_programs_started_through_a_link_on_a_card_run(self):
