@@ -27,6 +27,7 @@ object RockstarAuth {
     const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
     private const val PREFS = "stores.rockstar"
     private const val TICKET_MARGIN_MS = 15 * 60 * 1000L
+    private const val PREPARATION_WAIT_NANOS = 120_000_000_000L
     private val lock = Any()
 
     class Ticket(val ticket: String, val sessionKey: String, val sessionTicket: String, val rockstarId: String, val nickname: String, val expiresAt: Long, val email: String = "", val sdkTicket: String = "", val signedInAt: Long = 0L)
@@ -160,7 +161,17 @@ object RockstarAuth {
         runCatching { mint(context) }.onFailure { Log.w(TAG, "ticket: ${it.message}") }.getOrNull()
     }
 
-    fun renewed(context: Context, signedInAt: Long, refused: String?): Ticket? = synchronized(lock) {
+    fun renewed(context: Context, signedInAt: Long, refused: String?, stopped: () -> Boolean = { false }): Ticket? {
+        val until = System.nanoTime() + PREPARATION_WAIT_NANOS
+        while (true) {
+            val preparing = com.droiddeck.launcher.stores.StoreLaunchRequests.rockstarPreparing()
+            renewedNow(context, signedInAt, refused)?.let { return it }
+            if (!preparing || refused == null || stopped() || System.nanoTime() > until) return null
+            Thread.sleep(200)
+        }
+    }
+
+    private fun renewedNow(context: Context, signedInAt: Long, refused: String?): Ticket? = synchronized(lock) {
         val current = StoreAccounts.read(context.applicationContext, Store.ROCKSTAR)?.takeIf { it.optLong("signed_in_at") == signedInAt } ?: return null
         if (refused == null) return ticket(context)
         if (current.optString("ticket") != refused) {

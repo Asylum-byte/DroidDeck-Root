@@ -26,6 +26,8 @@ object StoreLaunchRequests {
         else com.droiddeck.launcher.session.GuestProcesses.startedAt(it.pid) == it.startedAt
     }
 
+    internal fun rockstarPreparing(): Boolean = rockstarPreparations.isNotEmpty()
+
     private fun rockstarHold(request: JSONObject): RockstarHold {
         val pid = request.optInt("owner")
         val started = request.optLong("started").takeIf { pid == 0 || it != 0L }

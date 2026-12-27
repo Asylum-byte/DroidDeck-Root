@@ -338,9 +338,9 @@ internal class RockstarInstaller(
 
     private fun renewAccess(signedInAt: Long, title: RockstarTitle, owned: RockstarApp, branch: RockstarBranch, refused: String?, handle: DownloadQueue.JobHandle): RockstarAccess? {
         if (cancelled.get()) return null
-        val first = RockstarAuth.renewed(app, signedInAt, refused) ?: return null
+        val first = RockstarAuth.renewed(app, signedInAt, refused, cancelled::get) ?: return null
         if (cancelled.get()) return null
-        val (renewed, apps) = askWithTicket(first, { if (cancelled.get()) null else RockstarAuth.renewed(app, signedInAt, it) }) { ticket ->
+        val (renewed, apps) = askWithTicket(first, { if (cancelled.get()) null else RockstarAuth.renewed(app, signedInAt, it, cancelled::get) }) { ticket ->
             if (cancelled.get()) throw CancellationException()
             RockstarApps.fetch(ticket.ticket) { handle.log(it) }
         }
