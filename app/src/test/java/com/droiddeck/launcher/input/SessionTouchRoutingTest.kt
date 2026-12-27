@@ -85,6 +85,31 @@ class SessionTouchRoutingTest {
         assertFalse(touchpad.clicks)
     }
 
+    @Test fun touchpadClicksPrefListenerRefreshesLiveWithoutReadPrefs() {
+        val listener = ReflectionHelpers.getField<android.content.SharedPreferences.OnSharedPreferenceChangeListener>(
+            activity,
+            "touchpadClicksPrefListener",
+        )
+        val prefs = SessionPrefs.sessionPrefs(activity)
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        try {
+            invoke("readPrefs")
+            assertTrue(touchpad.clicks)
+
+            SessionPrefs.setTouchpadClicks(activity, false)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            assertFalse(ReflectionHelpers.callInstanceMethod<Boolean>(activity, "getTouchpadClicks"))
+            assertFalse(touchpad.clicks)
+
+            SessionPrefs.setTouchpadClicks(activity, true)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            assertTrue(ReflectionHelpers.callInstanceMethod<Boolean>(activity, "getTouchpadClicks"))
+            assertTrue(touchpad.clicks)
+        } finally {
+            prefs.unregisterOnSharedPreferenceChangeListener(listener)
+        }
+    }
+
     private fun field(name: String, value: Any) = ReflectionHelpers.setField(activity, name, value)
     private fun invoke(name: String) = ReflectionHelpers.callInstanceMethod<Any?>(activity, name)
 }
