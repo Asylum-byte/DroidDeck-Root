@@ -88,7 +88,9 @@ internal fun JackifyPage(modifier: Modifier) {
             )
         }
         problem?.let { JackifyNote(it, Modifier.padding(top = 8.dp), error = true) }
-        if (UserAppsState.working == name || (UserAppsState.lastError?.startsWith(name) == true)) UserAppsProgress()
+        // Install runs under NAME; update and remove run under the app's own name, which Edit can change.
+        val labels = listOfNotNull(name, app?.name)
+        if (UserAppsState.working in labels || labels.any { UserAppsState.lastError?.startsWith("$it: ") == true }) UserAppsProgress()
         JackifyNote(stringResource(R.string.jackify_steam_note), Modifier.padding(top = 16.dp))
     }
 }

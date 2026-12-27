@@ -10,6 +10,10 @@ STEAM = "/usr/local/bin/droiddeck-steam-shim"
 PKILL = "/usr/bin/pkill"
 PGREP = "/usr/bin/pgrep"
 DESKTOP_KEYS = ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "DD_DESKTOP", "DD_LAUNCH_DIR")
+# Jackify gives each `pkill` 15 s (subprocess.run timeout) and kills it after that, so the guard answers well within it.
+STEAM_WAIT = 12
+# A runner that ends this soon failed to start (droiddeck-fex answers 126 when FEX or its rootfs is missing).
+EARLY_EXIT = 5
 
 
 def cache():
@@ -53,15 +57,26 @@ def steam_running():
     return subprocess.run([PGREP, "-f", "steamwebhelper"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
 
 
+def ask_steam_to_exit(wait):
+    try:
+        subprocess.run([STEAM, "-shutdown"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=wait)
+    except subprocess.TimeoutExpired:
+        pass
+
+
 # Jackify restarts Steam with `pkill steam`. On DroidDeck that name also matches the session's own droiddeck-steam-*
 # helpers, so the client is asked to exit through DroidDeck instead, the way the desktop's own Exit Steam does.
-def close_steam(wait=30, running=steam_running, ask=None):
+# Like pkill, 0 means a client was found and asked to end. Jackify checks `pgrep -f steamwebhelper` itself afterwards
+# and calls `pkill -9 steam` once more while it still runs, which asks again.
+def close_steam(wait=STEAM_WAIT, running=steam_running, ask=ask_steam_to_exit):
     if not running():
         return 1
-    (ask or (lambda: subprocess.run([STEAM, "-shutdown"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)))()
     deadline = time.monotonic() + wait
+    ask(max(1, wait // 2))
     while running() and time.monotonic() < deadline:
         time.sleep(0.5)
+    if running():
+        print(f"droiddeck-jackify: Steam is still running after {wait} s", file=sys.stderr)
     return 0
 
 
@@ -71,17 +86,42 @@ def pkill(args):
     os.execv(PKILL, [PKILL, *args])
 
 
-def start(app, env=None, popen=subprocess.Popen):
+def already_running(app, proc=Path("/proc")):
+    wanted = os.fsencode(str(app))
+    for entry in proc.iterdir():
+        if not entry.name.isdigit() or entry.name == str(os.getpid()):
+            continue
+        try:
+            argv = (entry / "cmdline").read_bytes().split(b"\0")
+        except OSError:
+            continue
+        if wanted in argv and any(Path(os.fsdecode(arg)).name == Path(RUN).name for arg in argv[:2]):
+            return True
+    return False
+
+
+def start(app, env=None, popen=subprocess.Popen, proc=Path("/proc"), early=EARLY_EXIT):
     app = Path(app)
     if not (app / "app/AppRun").is_file():
         print(f"droiddeck-jackify: {app} is not an imported AppImage; install Jackify again", file=sys.stderr)
         return 3
+    # A second Open, or a retry after a lost answer, brings no second copy.
+    if already_running(app, proc):
+        print("droiddeck-jackify: Jackify is already open", file=sys.stderr)
+        return 0
     env = desktop_environment(os.environ) if env is None else env
     home = cache()
     env["PATH"] = f"{shims(home)}{os.pathsep}{env.get('PATH') or '/usr/local/bin:/usr/bin:/bin'}"
     with open(home / "jackify.log", "ab") as log:
-        popen([RUN, str(app)], stdin=subprocess.DEVNULL, stdout=log, stderr=log, env=env, cwd=str(Path.home()),
-              start_new_session=True, close_fds=True)
+        runner = popen([RUN, str(app)], stdin=subprocess.DEVNULL, stdout=log, stderr=log, env=env, cwd=str(Path.home()),
+                       start_new_session=True, close_fds=True)
+    try:
+        code = runner.wait(timeout=early)
+    except subprocess.TimeoutExpired:
+        return 0
+    if code != 0:
+        print(f"droiddeck-jackify: Jackify ended at once with status {code}; see {home / 'jackify.log'}", file=sys.stderr)
+        return 5
     return 0
 
 

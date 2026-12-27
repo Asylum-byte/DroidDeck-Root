@@ -143,6 +143,7 @@ private fun StoreNamesLibrary() {
 @DroidDeckPreviews @Composable private fun LibraryStoreNamesPreview() = StoreNamesLibrary()
 @DroidDeckPreviews @Composable private fun StoresPreview() = Launcher("stores")
 @DroidDeckPreviews @Composable private fun DownloadsPreview() = Launcher("downloads")
+@DroidDeckPreviews @Composable private fun JackifyPreview() = Launcher(JACKIFY_TAB)
 @DroidDeckPreviews @Composable private fun SettingsPreview() = Launcher("setup")
 @DroidDeckPreviews @Composable private fun RuntimeMissingPreview() = Launcher("setup", ready = false)
 

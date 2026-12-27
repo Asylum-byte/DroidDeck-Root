@@ -40,6 +40,8 @@ object JackifyApp {
         val deadline = System.currentTimeMillis() + READY_MS
         while (AgentGuest.hello(context) == null && System.currentTimeMillis() < deadline) Thread.sleep(250)
         if (AgentGuest.hello(context) == null) return context.getString(R.string.jackify_desktop_not_ready)
+        // The session can change while this waits; Jackify only starts in a desktop session.
+        if (!SessionState.running || SessionState.mode != SessionService.MODE_DESKTOP) return context.getString(R.string.jackify_desktop_not_ready)
         val request = JSONObject().put("kind", "exec").put("timeout", 60).put("argv", JSONArray(argv))
         val answer = runCatching { AgentGuest.call(context, request, 70_000, trusted = true) }.getOrNull()
         return if (answer?.optBoolean("ok") == true && answer.optInt("exitCode", -1) == 0) null

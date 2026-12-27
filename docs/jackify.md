@@ -18,9 +18,14 @@ complete mod setups for Skyrim Special Edition, Fallout 4, Fallout New Vegas, Ob
 Jackify restarts Steam after it adds a modlist's shortcut, with `pkill steam`, `pkill -9 steam`, then `steam -foreground`
 (`jackify/backend/services/steam_restart_service.py`). On DroidDeck, `pkill steam` also matches the session's own
 `droiddeck-steam-*` helpers. `droiddeck-jackify` therefore starts Jackify with a `pkill` on its `PATH` that, for the
-pattern `steam` only, asks the desktop's client to exit through `droiddeck-steam-shim -shutdown` and waits up to 30 s for
-`steamwebhelper` to end. Every other `pkill` call goes to `/usr/bin/pkill`. `steam -foreground` reaches the same shim,
-which starts the desktop client again.
+pattern `steam` only, asks the desktop's client to exit through `droiddeck-steam-shim -shutdown` and waits up to 12 s for
+`steamwebhelper` to end. Jackify runs each `pkill` with a 15 s timeout, so the guard answers before that. Jackify then
+checks `pgrep -f steamwebhelper` itself, and while Steam still runs it calls `pkill -9 steam`, which asks again. Every
+other `pkill` call goes to `/usr/bin/pkill`. `steam -foreground` reaches the same shim, which starts the desktop client
+again.
+
+Opening Jackify while it is already open starts no second copy. If the runner ends within 5 s (for example when FEX is
+missing), the tab reports that Jackify couldn't start.
 
 Jackify's output is in `~/.cache/droiddeck/jackify.log`.
 
@@ -34,6 +39,8 @@ None of this has run on a device. Open points:
 - Jackify finds SD cards under `/run/media`. DroidDeck's card is at `/mnt/droiddeck-sd`, which Jackify will treat as an
   ordinary folder.
 - How long `jackify-engine`, which is x86_64 only, takes under FEX.
+- Whether the desktop client exits within Jackify's two 12 s windows. If not, Jackify reports that the Steam
+  shutdown was incomplete.
 
 Skyrim lists that ship Community Shaders 1.4.8 to 1.9.1 can fail thousands of shaders under Wine with
 `X1507: failed to open source file`, because those versions lowercase include paths. Community Shaders 2.0.0 fixed it

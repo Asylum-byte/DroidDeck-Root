@@ -35,13 +35,29 @@ class Jackify(unittest.TestCase):
         with self.assertRaises(ValueError):
             J["desktop_environment"]({}, proc=self.root / "proc", wait=0)
 
-    def test_start_runs_the_image_with_the_steam_guard_first_on_path(self):
+    def image(self):
         app = self.root / "app-dir"
         (app / "app").mkdir(parents=True)
         (app / "app/AppRun").write_text("")
-        calls = []
+        (self.root / "proc").mkdir(exist_ok=True)
+        return app
+
+    def runner(self, code=None):
+        class Runner:
+            def wait(self, timeout):
+                if code is None:
+                    raise J["subprocess"].TimeoutExpired("runner", timeout)
+                return code
+        return Runner()
+
+    def start(self, app, popen):
         with mock.patch.dict(os.environ, {"XDG_CACHE_HOME": str(self.root / "cache")}):
-            self.assertEqual(0, J["start"](app, env={"PATH": "/usr/bin"}, popen=lambda argv, **kw: calls.append((argv, kw))))
+            return J["start"](app, env={"PATH": "/usr/bin"}, popen=popen, proc=self.root / "proc", early=0)
+
+    def test_start_runs_the_image_with_the_steam_guard_first_on_path(self):
+        app = self.image()
+        calls = []
+        self.assertEqual(0, self.start(app, lambda argv, **kw: calls.append((argv, kw)) or self.runner()))
         argv, kw = calls[0]
         self.assertEqual([J["RUN"], str(app)], argv)
         guard = kw["env"]["PATH"].split(os.pathsep)[0]
@@ -49,17 +65,30 @@ class Jackify(unittest.TestCase):
         self.assertTrue((Path(guard) / "pkill").is_symlink())
         self.assertTrue(kw["start_new_session"])
 
+    def test_start_reports_a_runner_that_ends_at_once(self):
+        self.assertEqual(5, self.start(self.image(), lambda argv, **kw: self.runner(126)))
+
+    def test_start_brings_no_second_copy(self):
+        app = self.image()
+        entry = self.root / "proc/42"
+        entry.mkdir()
+        (entry / "cmdline").write_bytes(b"/bin/bash\0" + J["RUN"].encode() + b"\0" + str(app).encode() + b"\0")
+        self.assertEqual(0, self.start(app, lambda *a, **k: self.fail("started")))
+
     def test_start_refuses_a_folder_without_an_imported_image(self):
         self.assertEqual(3, J["start"](self.root, env={}, popen=lambda *a, **k: self.fail("started")))
 
     def test_closing_steam_asks_the_client_and_waits_for_it(self):
-        state = iter([True, True, False])
+        state = iter([True, True, False, False])
         asked = []
-        self.assertEqual(0, J["close_steam"](wait=5, running=lambda: next(state), ask=lambda: asked.append(1)))
-        self.assertEqual([1], asked)
+        self.assertEqual(0, J["close_steam"](wait=5, running=lambda: next(state), ask=asked.append))
+        self.assertEqual(1, len(asked))
+
+    def test_closing_steam_answers_within_jackifys_15_second_timeout(self):
+        self.assertLess(J["STEAM_WAIT"], 15)
 
     def test_closing_steam_that_is_not_running_matches_nothing_like_pkill(self):
-        self.assertEqual(1, J["close_steam"](running=lambda: False, ask=lambda: self.fail("asked")))
+        self.assertEqual(1, J["close_steam"](running=lambda: False, ask=lambda _: self.fail("asked")))
 
     def test_other_pkill_calls_go_to_the_real_pkill(self):
         with mock.patch.object(os, "execv") as execv:
