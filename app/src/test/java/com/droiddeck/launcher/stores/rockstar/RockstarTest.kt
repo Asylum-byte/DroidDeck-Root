@@ -669,6 +669,10 @@ class RockstarTest {
             assertFalse(StoreLaunchRequests.rockstarRunning())
             rockstar(app, "launch", "gta5", owner, started)
             assertTrue(StoreLaunchRequests.rockstarRunning())
+            rockstar(app, "launch", "gta5", owner, started - 1)
+            assertTrue(StoreLaunchRequests.rockstarRunning())
+            rockstar(app, "exited", "gta5", owner, started - 1)
+            assertTrue(StoreLaunchRequests.rockstarRunning())
         } finally {
             other.destroyForcibly()
             rockstar(app, "exited", "gta5", owner)

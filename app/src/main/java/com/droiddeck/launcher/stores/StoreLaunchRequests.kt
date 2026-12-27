@@ -13,10 +13,12 @@ object StoreLaunchRequests {
     private var observer: FileObserver? = null
 
     @Volatile var lastLaunched: Pair<Store, String>? = null
-    private val rockstarOwners = java.util.concurrent.ConcurrentHashMap<Int, Long>()
+    private val rockstarOwners = java.util.concurrent.ConcurrentHashMap.newKeySet<Pair<Int, Long>>()
 
     internal fun rockstarRunning(): Boolean =
         rockstarOwners.any { (pid, startedAt) -> com.droiddeck.launcher.session.GuestProcesses.startedAt(pid) == startedAt }
+
+    private fun rockstarOwner(request: JSONObject) = request.optInt("owner") to request.optLong("started")
 
     fun dir(context: Context) = File(LinuxRuntime.sessionRoot(context), "stores")
 
@@ -109,7 +111,7 @@ object StoreLaunchRequests {
             }
             "rockstar-launch" -> runCatching {
                 lastLaunched = Store.ROCKSTAR to request.optString("id")
-                rockstarOwners[request.getInt("owner")] = request.getLong("started")
+                rockstarOwners.add(rockstarOwner(request))
                 com.droiddeck.launcher.stores.rockstar.RockstarLaunch.prepare(app, request.optString("id"))
             }.getOrElse { JSONObject().put("ok", false).put("reason", "error-" + it.javaClass.simpleName) }
             "store-service" -> runCatching {
@@ -119,7 +121,7 @@ object StoreLaunchRequests {
             }.getOrElse { JSONObject().put("ok", false).put("reason", "error-" + it.javaClass.simpleName) }
             "rockstar-exited" -> {
                 if (lastLaunched == (Store.ROCKSTAR to request.optString("id"))) lastLaunched = null
-                rockstarOwners.remove(request.optInt("owner"))
+                rockstarOwners.remove(rockstarOwner(request))
                 JSONObject().put("ok", true)
             }
             "ubisoft-launch" -> {
