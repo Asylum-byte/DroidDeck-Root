@@ -1326,7 +1326,7 @@ class NativeHookMountTest(unittest.TestCase):
             self.assertTrue((first / "tree/alias").exists())
             self.assertFalse((second / "moved").exists())
             other = Path("/dev/shm")
-            if other.is_dir() and other.stat().st_dev != card.stat().st_dev:
+            if os.access(other, os.W_OK | os.X_OK) and other.stat().st_dev != card.stat().st_dev:
                 with tempfile.TemporaryDirectory(dir=other) as elsewhere:
                     (Path(elsewhere) / "a").write_text("a")
                     self.try_all({"try:rename-full|/mnt/other/a|/mnt/other/b": (0, "")},
@@ -1343,6 +1343,7 @@ class NativeHookMountTest(unittest.TestCase):
             self.addCleanup(shutil.rmtree, outside)
             refused = {f"try:{op}|/mnt/card/{name}|/outside/{name}": (errno.EXDEV, "")
                        for op, name in (("rename", "tree"), ("renameat", "alias"), ("link-nofollow", "alias"))}
+            refused["try:rename-full|/mnt/card/alias|/outside/alias"] = (errno.EMFILE, "")
             self.try_all({**refused, "try:rename|/mnt/card/plain|/outside/plain": (0, "")},
                          "link:file|/mnt/card/alias", **given)
             self.assertEqual(["plain"], os.listdir(outside))

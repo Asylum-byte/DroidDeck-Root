@@ -386,7 +386,8 @@ static long raw_link_dir(const char *link, char *out, size_t size) {
     register long c8 __asm__("x8") = 57;
     register long c0 __asm__("x0") = fd;
     __asm__ volatile("svc #0" : "+r"(c0) : "r"(c8) : "memory");
-    if (n <= 0 || out[0] != '/') return -1;
+    if (n < 0) return n;
+    if (n == 0 || out[0] != '/') return -1;
     out[n] = '\0';
     return n;
 }
@@ -1006,9 +1007,10 @@ static int card_links_can_move(int from_fd, const char *from, int to_fd, const c
     struct stat a, b;
     if (!place) {
         char target[PATH_MAX];
-        if (raw_fstatat(AT_FDCWD, from_host, &a, AT_SYMLINK_NOFOLLOW) != 0 ||
-            (!S_ISDIR(a.st_mode) && read_card_link(from_host, target, sizeof(target)) <= 0)) return 1;
-        errno = EXDEV;
+        if (raw_fstatat(AT_FDCWD, from_host, &a, AT_SYMLINK_NOFOLLOW) != 0) return 1;
+        long read = S_ISDIR(a.st_mode) ? 1 : read_card_link(from_host, target, sizeof(target));
+        if (is_no_card_link(read) || read == -EACCES) return 1;
+        errno = read < 0 ? (int)-read : EXDEV;
         return 0;
     }
     if (place == source || raw_fstatat(AT_FDCWD, source->src, &a, 0) != 0 ||
