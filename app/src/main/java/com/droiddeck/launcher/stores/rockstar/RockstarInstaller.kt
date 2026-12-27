@@ -340,7 +340,10 @@ internal class RockstarInstaller(
         if (cancelled.get()) return null
         val first = RockstarAuth.renewed(app, signedInAt, refused) ?: return null
         if (cancelled.get()) return null
-        val (renewed, apps) = askWithTicket(first, { RockstarAuth.renewed(app, signedInAt, it) }) { ticket -> RockstarApps.fetch(ticket.ticket) { handle.log(it) } }
+        val (renewed, apps) = askWithTicket(first, { if (cancelled.get()) null else RockstarAuth.renewed(app, signedInAt, it) }) { ticket ->
+            if (cancelled.get()) throw CancellationException()
+            RockstarApps.fetch(ticket.ticket) { handle.log(it) }
+        }
         val token = RockstarApps.accessToken(apps, title, owned, branch) ?: return null
         if (cancelled.get() || !RockstarAuth.signedInAs(app, signedInAt)) return null
         handle.log("rockstar: download access renewed")
