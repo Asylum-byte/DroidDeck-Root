@@ -72,8 +72,8 @@ import com.droiddeck.launcher.R
 import com.droiddeck.launcher.frontend.AddedGameArt
 import com.droiddeck.launcher.frontend.AddedGameEdits
 import com.droiddeck.launcher.frontend.AddedGames
-import com.droiddeck.launcher.frontend.LogoPosition
 import com.droiddeck.launcher.frontend.AndroidGameArt
+import com.droiddeck.launcher.frontend.LogoPosition
 import com.droiddeck.launcher.frontend.SoundtrackCollectionArt
 import com.droiddeck.launcher.frontend.SteamGameArt
 import com.droiddeck.launcher.frontend.SteamGridDb

@@ -90,7 +90,7 @@ client running the Cover / Wide cover / Background / Logo is also set in Steam
 
 Android games in the Library have an "Artwork" row in the menu a long press opens, with the
 Cover and Wide cover rows of the same editor (`AndroidGameArtEditor`). A choice is kept in
-`files/android-art/<package>/<activity>/chosen-<slot>.<ext>` (`AndroidGameArt`), a work
+`files/android-art/<package>/<activity>/chosen-*` (`AndroidGameArt`), a work
 profile's copy apart from the personal one, and replaces the app's icon in the Library; when
 only one piece is chosen it serves both shapes.
 
