@@ -63,12 +63,16 @@ preloaded, and the library would also stay idle on its own because it checks `HW
 `droiddeck-session` sees the library in `ld.so.preload` and exports `LSE_EMU=1`. Runtime
 instruction rewriting is disabled by default (`LSE_EMU_PATCH=0`): the emulator uses the slower
 SIGILL path rather than rewriting executable code while other threads may be running it. To
-opt in to patching for testing, set `LSE_EMU_PATCH=1` explicitly. With a session debug folder,
+opt in to patching for testing, set `LSE_EMU_PATCH=1` explicitly. Unlike upstream, our copy then
+patches only `LDAPR`: the stubs for the other forms save registers on the guest stack, and a later
+caller may have no room left there. Those sites keep trapping and are logged as `trap-only`, or as
+`unsupported-form` when no stub exists for them (such as an address in `sp`), so do not
+expect patching to speed up code that mostly uses the other forms. With a session debug folder,
 the script also sets `LSE_EMU_LOG=$DD_DEBUG_DIR/lse_emu.log`, and `session.log` gets a line
 starting with `== cpu: no LSE atomics`.
 
 The test APK targets SDK 34. To verify the expected `mprotect` restriction, run a controlled
-test executable containing a known-patchable, file-backed LSE instruction with
+test executable containing a file-backed `LDAPR` instruction with
 `LSE_EMU_PATCH=1` under this APK configuration, and confirm `mprotect-failed` for that site.
 A normal Steam run alone cannot establish the restriction.
 
@@ -80,10 +84,9 @@ A normal Steam run alone cannot establish the restriction.
 
 - without the library the program dies with SIGILL
 - trapping alone runs every form and keeps the threaded counters exact
-- patching runs every form twice, so the second run goes through the generated stubs, both
-  single threaded and with four threads
-- condition flags survive a patched `ldumax`/`ldsmaxb`, and `caspal` returns the current pair
-  on a mismatch
+- patching runs every form twice, both single threaded and with four threads: the second `LDAPR`
+  goes through its generated stub, and the other forms keep trapping and are logged as `trap-only`
+- condition flags survive `ldumax`/`ldsmaxb`, and `caspal` returns the current pair on a mismatch
 - without `LSE_EMU=1`, and on `-cpu neoverse-n1`, the library stays out of the way
 - a SIGILL handler the program installs itself still runs for an unrelated `udf`
 
@@ -127,7 +130,8 @@ On an ARMv8.0 phone or handheld (no `atomics` in `/proc/cpuinfo`):
    `mprotect-failed` for a valid trap-path run: `no-arena` means arena allocation failed before
    `mprotect` was attempted, so it is inconclusive about the SDK restriction. Check that
    restriction separately using the controlled patchable site described above. `unhandled`
-   means an instruction the library does not cover.
+   means an instruction the library does not cover, and `trap-only` one that it emulates but
+   does not patch.
 4. Compare UI responsiveness against an ARMv8.2 device, and note any `lse_emu: unhandled`
    lines in `session.log`.
 
