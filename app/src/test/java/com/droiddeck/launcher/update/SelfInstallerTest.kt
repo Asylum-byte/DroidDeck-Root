@@ -171,6 +171,57 @@ class SelfInstallerTest {
         }
     }
 
+    @Test
+    fun pruningAndClearDownloadPreserveProtectedPausedApkAndSidecars() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val dir = File(context.cacheDir, "updates").apply { deleteRecursively(); mkdirs() }
+        val pausedApk = AppUpdates.Apk(
+            name = "droiddeck-paused.apk",
+            url = "http://127.0.0.1:1/droiddeck-paused.apk",
+            size = 100L,
+            sha256 = "0".repeat(64),
+            packageName = context.packageName,
+            versionCode = 2,
+            signerSha256 = "unused",
+        )
+        val pausedFile = File(dir, pausedApk.name).apply { writeText("partial-a") }
+        val pausedMarker = File(dir, "${pausedApk.name}.resume.properties").apply { writeText("etag=\"a\"\n") }
+        val pausedTmp = File(dir, "${pausedApk.name}.resume.properties.tmp").apply { writeText("tmp-a") }
+        val staleFile = File(dir, "droiddeck-stale.apk").apply { writeText("old") }
+        val payloadB = "verified-b".toByteArray()
+        val cachedB = File(dir, "droiddeck-b.apk").apply { writeBytes(payloadB) }
+        val apkB = AppUpdates.Apk(
+            name = cachedB.name,
+            url = "http://127.0.0.1:1/droiddeck-b.apk",
+            size = payloadB.size.toLong(),
+            sha256 = Hashes.sha256(cachedB),
+            packageName = context.packageName,
+            versionCode = 3,
+            signerSha256 = "unused",
+        )
+
+        SelfInstaller.retainApk(pausedApk.name)
+        try {
+            SelfInstaller.download(context, apkB, {}) { _, _, _ -> }
+            assertTrue(pausedFile.exists())
+            assertTrue(pausedMarker.exists())
+            assertTrue(pausedTmp.exists())
+            assertFalse(staleFile.exists())
+
+            SelfInstaller.clearDownload(context, pausedApk)
+            assertTrue(pausedFile.exists())
+            assertTrue(pausedMarker.exists())
+            assertTrue(pausedTmp.exists())
+        } finally {
+            SelfInstaller.releaseApk(pausedApk.name)
+        }
+
+        SelfInstaller.clearDownload(context, pausedApk)
+        assertFalse(pausedFile.exists())
+        assertFalse(pausedMarker.exists())
+        assertFalse(pausedTmp.exists())
+    }
+
     private fun serve(
         socket: Socket,
         payload: ByteArray,

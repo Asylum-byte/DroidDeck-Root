@@ -23,6 +23,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -56,7 +57,9 @@ class UpdatesMenuTest {
 
     @Before
     fun setUp() {
+        SelfInstaller.clearProtectedApksForTest()
         activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        AppUpdates.setFollow(activity, Follow(Channel.STABLE))
         installLatch = CountDownLatch(1)
         menu = UpdatesMenu(
             activity = activity,
@@ -65,16 +68,30 @@ class UpdatesMenuTest {
             refresh = { refreshHandler() },
             runCheck = checkTasks::add,
             runDownload = downloadTasks::add,
+            runInstall = { task ->
+                Thread({
+                    try {
+                        task.run()
+                    } finally {
+                        installLatch.countDown()
+                    }
+                }, "test-update-install").start()
+            },
             downloadApk = { _, apk, cancel, progress -> downloadHandler(apk, cancel, progress) },
             clearApk = { _, apk -> clearedApks += apk },
             installApk = { _, file, onSession ->
                 installedFiles += file
                 onSession(1)
-                installLatch.countDown()
             },
             canInstall = { canInstallFlag },
         )
         menu.start()
+    }
+
+    @After
+    fun tearDown() {
+        menu.unregister()
+        SelfInstaller.clearProtectedApksForTest()
     }
 
     private fun sampleRelease(
@@ -833,5 +850,75 @@ class UpdatesMenuTest {
         menu.check(force = true)
         assertTrue(menu.checking)
         assertEquals(1, checkTasks.size)
+    }
+
+    @Test
+    fun cancellingPausedMenuDoesNotDeleteSharedApkOwnedByAnotherMenusHandoffOrInstall() {
+        val sharedRelease = sampleRelease(name = "shared-0.9.1.apk")
+        val sharedApk = sharedRelease.apk!!
+        val downloaded = File(activity.cacheDir, sharedApk.name)
+        val sharedDownloadQueue = ArrayList<Runnable>()
+        val installQueue = ArrayList<Runnable>()
+        val cleared = CopyOnWriteArrayList<AppUpdates.Apk>()
+        val installed = CopyOnWriteArrayList<File>()
+
+        lateinit var menuA: UpdatesMenu
+        menuA = UpdatesMenu(
+            activity = activity,
+            ui = Handler(Looper.getMainLooper()),
+            runDownload = sharedDownloadQueue::add,
+            runInstall = installQueue::add,
+            downloadApk = { _, _, _, progress ->
+                progress(30)
+                idle()
+                menuA.actions().onPauseDownload()
+                throw CancellationException()
+            },
+            clearApk = { _, apk -> cleared += apk },
+            installApk = { _, file, _ -> installed += file },
+            canInstall = { true },
+        )
+        val menuB = UpdatesMenu(
+            activity = activity,
+            ui = Handler(Looper.getMainLooper()),
+            runDownload = sharedDownloadQueue::add,
+            runInstall = installQueue::add,
+            downloadApk = { _, _, _, progress ->
+                progress(100)
+                downloaded
+            },
+            clearApk = { _, apk -> cleared += apk },
+            installApk = { _, file, _ -> installed += file },
+            canInstall = { true },
+        )
+        menuA.start()
+        menuB.start()
+        try {
+            menuA.actions().onInstall(sharedRelease)
+            sharedDownloadQueue.removeAt(0).run()
+            idle()
+            assertTrue(menuA.state().paused)
+            assertTrue(SelfInstaller.isApkProtected(sharedApk.name))
+
+            menuB.actions().onInstall(sharedRelease)
+            sharedDownloadQueue.removeAt(0).run()
+
+            menuA.actions().onCancelDownload()
+            assertEquals(1, sharedDownloadQueue.size)
+            sharedDownloadQueue.removeAt(0).run()
+            assertTrue("Expected shared APK cleanup to be skipped during B handoff", cleared.isEmpty())
+            assertTrue(SelfInstaller.isApkProtected(sharedApk.name))
+
+            idle()
+            assertEquals(1, installQueue.size)
+            assertTrue("Expected shared APK to stay protected until installer consumes it", SelfInstaller.isApkProtected(sharedApk.name))
+
+            installQueue.removeAt(0).run()
+            assertEquals(listOf(downloaded), installed.toList())
+            assertFalse(SelfInstaller.isApkProtected(sharedApk.name))
+        } finally {
+            menuA.unregister()
+            menuB.unregister()
+        }
     }
 }

@@ -35,6 +35,7 @@ internal class UpdatesMenu(
     private val refresh: (Context) -> AppUpdates.Catalog = AppUpdates::refresh,
     private val runCheck: (Runnable) -> Unit = { Thread(it, "app-updates").start() },
     private val runDownload: (Runnable) -> Unit = downloadExecutor::execute,
+    private val runInstall: (Runnable) -> Unit = { Thread(it, "app-update-install").start() },
     private val downloadApk: (Context, AppUpdates.Apk, Downloader.Cancellation, (Int) -> Unit) -> File = SelfInstaller::download,
     private val clearApk: (Context, AppUpdates.Apk) -> Unit = SelfInstaller::clearDownload,
     private val installApk: (Context, File, (Int) -> Unit) -> Unit = { context, file, onSession ->
@@ -44,13 +45,70 @@ internal class UpdatesMenu(
 ) {
     private data class DownloadTarget(val release: AppUpdates.Release, val apk: AppUpdates.Apk)
 
+    private class ApkLease(val name: String) {
+        private var released = false
+
+        init {
+            SelfInstaller.retainApk(name)
+        }
+
+        fun release() {
+            synchronized(this) {
+                if (released) return
+                released = true
+            }
+            SelfInstaller.releaseApk(name)
+        }
+    }
+
     private class ActiveDownload(
         val initialApk: AppUpdates.Apk,
         @Volatile var target: DownloadTarget,
         val cancellation: Downloader.Cancellation = Downloader.Cancellation(),
-    )
+    ) {
+        private val leaseLock = Any()
+        private val workerLeases = ArrayList<ApkLease>(2)
+        private var handoffLease: ApkLease? = null
+        private var handoffDisabled = false
 
-    private data class PausedDownload(val target: DownloadTarget, val percent: Int)
+        init {
+            workerLeases.add(ApkLease(initialApk.name))
+        }
+
+        fun retainWorker(apkName: String) {
+            synchronized(leaseLock) {
+                if (workerLeases.none { it.name == apkName }) workerLeases.add(ApkLease(apkName))
+            }
+        }
+
+        fun acquireHandoff(fileName: String): ApkLease? = synchronized(leaseLock) {
+            if (handoffDisabled) return null
+            val lease = ApkLease(fileName)
+            handoffLease = lease
+            lease
+        }
+
+        fun disableAndReleaseHandoff() {
+            val lease = synchronized(leaseLock) {
+                handoffDisabled = true
+                val current = handoffLease
+                handoffLease = null
+                current
+            }
+            lease?.release()
+        }
+
+        fun releaseWorkerLeases() {
+            val copy = synchronized(leaseLock) {
+                val list = workerLeases.toList()
+                workerLeases.clear()
+                list
+            }
+            copy.forEach { it.release() }
+        }
+    }
+
+    private data class PausedDownload(val target: DownloadTarget, val percent: Int, val lease: ApkLease)
 
     var catalog by mutableStateOf<AppUpdates.Catalog?>(null)
     var follow by mutableStateOf(AppUpdates.Follow(AppUpdates.Channel.STABLE))
@@ -68,6 +126,7 @@ internal class UpdatesMenu(
     private var pending: AppUpdates.Release? = null
     private data class SaveStateWarning(val file: File, val commit: String, val slots: Set<String>)
     private val saveStateWarningState = mutableStateOf<SaveStateWarning?>(null)
+    private var saveStateWarningLease: ApkLease? = null
     private var saveStateWarning: SaveStateWarning?
         get() = saveStateWarningState.value
         set(value) { saveStateWarningState.value = value; if (value == null) ui.post(::openWaitingLink) }
@@ -103,11 +162,21 @@ internal class UpdatesMenu(
         onDismissPermission = { askPermission = false; pending = null },
         onConfirmSaveStateLoss = {
             saveStateWarning?.let { warning ->
+                val lease = saveStateWarningLease
+                saveStateWarningLease = null
                 saveStateWarning = null
-                installDownloaded(warning.file, warning.commit, warning.slots)
+                try {
+                    installDownloaded(warning.file, warning.commit, warning.slots)
+                } finally {
+                    lease?.release()
+                }
             }
         },
-        onDismissSaveStateWarning = { saveStateWarning = null },
+        onDismissSaveStateWarning = {
+            saveStateWarningLease?.release()
+            saveStateWarningLease = null
+            saveStateWarning = null
+        },
         onSeen = { r -> UpdateWatch.seen(activity, r) },
     )
 
@@ -239,7 +308,8 @@ internal class UpdatesMenu(
         active.cancellation.cancel()
         val snapshot = active.target
         activeDownload = null
-        pausedDownload = PausedDownload(snapshot, percent)
+        pausedDownload = PausedDownload(snapshot, percent, ApkLease(snapshot.apk.name))
+        active.disableAndReleaseHandoff()
         downloadRelease = snapshot.release
         error = null
         stage = activity.getString(R.string.upd_stage_paused)
@@ -265,6 +335,11 @@ internal class UpdatesMenu(
         startDownload(paused.target.release, paused.target.apk, initialPercent = paused.percent.coerceAtLeast(0))
     }
 
+    private fun clearIfUnprotected(apk: AppUpdates.Apk) {
+        if (SelfInstaller.isApkProtected(apk.name)) return
+        runCatching { clearApk(activity, apk) }
+    }
+
     private fun cancelDownload() {
         val active = activeDownload
         val paused = pausedDownload
@@ -279,14 +354,16 @@ internal class UpdatesMenu(
         percent = -1
         if (active != null) {
             active.cancellation.cancel()
+            active.disableAndReleaseHandoff()
             // Queue cleanup behind the active task so it runs after unwind or late completion without racing Downloader.
             runDownload {
                 val currentApk = active.target.apk
-                runCatching { clearApk(activity, active.initialApk) }
-                if (currentApk.name != active.initialApk.name) runCatching { clearApk(activity, currentApk) }
+                clearIfUnprotected(active.initialApk)
+                if (currentApk.name != active.initialApk.name) clearIfUnprotected(currentApk)
             }
         } else if (paused != null) {
-            runDownload { runCatching { clearApk(activity, paused.target.apk) } }
+            paused.lease.release()
+            runDownload { clearIfUnprotected(paused.target.apk) }
         }
         stage = null
     }
@@ -299,17 +376,20 @@ internal class UpdatesMenu(
         pending = null
         askPermission = false
         percent = -1
+        paused.lease.release()
         stage = null
-        runDownload { runCatching { clearApk(activity, paused.target.apk) } }
+        runDownload { clearIfUnprotected(paused.target.apk) }
     }
 
     private fun startDownload(r: AppUpdates.Release, apk: AppUpdates.Apk, initialPercent: Int) {
         request++
         checking = false
         val id = ++downloadToken
+        val previousPaused = pausedDownload
         val active = ActiveDownload(apk, DownloadTarget(r, apk))
         activeDownload = active
         pausedDownload = null
+        previousPaused?.lease?.release()
         downloadRelease = r
         error = null
         pendingConfirm = null
@@ -331,6 +411,7 @@ internal class UpdatesMenu(
                     val newer = fresh.tests.firstOrNull { it.tag == r.tag && it.apk?.url != initialApk.url } ?: throw e
                     val newerApk = newer.apk ?: throw e
                     if (active.cancellation.asBoolean) throw CancellationException()
+                    active.retainWorker(newerApk.name)
                     active.target = DownloadTarget(newer, newerApk)
                     ui.post {
                         if (id == downloadToken) {
@@ -343,12 +424,18 @@ internal class UpdatesMenu(
                         ui.post { if (id == downloadToken) percent = pct }
                     } to newer.commit
                 }
-                ui.post {
-                    if (id != downloadToken) return@post
-                    activeDownload = null
-                    downloadRelease = null
-                    installDownloaded(file, commit)
+                val handoffLease = active.acquireHandoff(file.name) ?: return@runDownload
+                val posted = ui.post {
+                    try {
+                        if (id != downloadToken) return@post
+                        activeDownload = null
+                        downloadRelease = null
+                        installDownloaded(file, commit)
+                    } finally {
+                        handoffLease.release()
+                    }
                 }
+                if (!posted) handoffLease.release()
             } catch (_: CancellationException) {
             } catch (e: Throwable) {
                 ui.post {
@@ -359,6 +446,8 @@ internal class UpdatesMenu(
                     stage = null
                     error = e.message ?: activity.getString(R.string.upd_failed)
                 }
+            } finally {
+                active.releaseWorkerLeases()
             }
         }
     }
@@ -376,17 +465,25 @@ internal class UpdatesMenu(
             SessionSnapshots.all(activity).map { it.id }.toSet()
         }
         if (slots.isNotEmpty()) {
+            val previousLease = saveStateWarningLease
+            saveStateWarningLease = ApkLease(file.name)
+            previousLease?.release()
             stage = null
             saveStateWarning = SaveStateWarning(file, commit, slots)
             return
         }
+        val installLease = ApkLease(file.name)
         pendingConfirm = null
         stage = activity.getString(R.string.upd_stage_installing)
         percent = -1
-        Thread({
-            runCatching { installApk(activity, file) { id -> session = id } }
-                .onFailure { e -> ui.post { stage = null; error = e.message ?: activity.getString(R.string.upd_failed) } }
-        }, "app-update-install").start()
+        runInstall {
+            try {
+                runCatching { installApk(activity, file) { id -> session = id } }
+                    .onFailure { e -> ui.post { stage = null; error = e.message ?: activity.getString(R.string.upd_failed) } }
+            } finally {
+                installLease.release()
+            }
+        }
     }
 
     private val receiver = object : BroadcastReceiver() {
@@ -429,9 +526,16 @@ internal class UpdatesMenu(
     fun unregister() {
         request++
         downloadToken++
-        activeDownload?.cancellation?.cancel()
+        activeDownload?.let {
+            it.cancellation.cancel()
+            it.disableAndReleaseHandoff()
+        }
         activeDownload = null
+        pausedDownload?.lease?.release()
         pausedDownload = null
+        saveStateWarningLease?.release()
+        saveStateWarningLease = null
+        saveStateWarning = null
         downloadRelease = null
         pending = null
         askPermission = false

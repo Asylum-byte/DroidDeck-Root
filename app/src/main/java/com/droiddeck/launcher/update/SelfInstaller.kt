@@ -22,6 +22,42 @@ import java.util.function.BooleanSupplier
 object SelfInstaller {
     const val ACTION_STATUS = "com.droiddeck.launcher.update.INSTALL_STATUS"
 
+    private val protectedLock = Any()
+    private val protectedApks = HashMap<String, Int>()
+
+    internal fun retainApk(apkName: String) {
+        synchronized(protectedLock) {
+            protectedApks[apkName] = (protectedApks[apkName] ?: 0) + 1
+        }
+    }
+
+    internal fun releaseApk(apkName: String) {
+        synchronized(protectedLock) {
+            val next = (protectedApks[apkName] ?: 0) - 1
+            if (next <= 0) protectedApks.remove(apkName) else protectedApks[apkName] = next
+        }
+    }
+
+    internal fun isApkProtected(apkName: String): Boolean = synchronized(protectedLock) {
+        (protectedApks[apkName] ?: 0) > 0
+    }
+
+    internal fun clearProtectedApksForTest() {
+        synchronized(protectedLock) { protectedApks.clear() }
+    }
+
+    private fun protectedFileNamesLocked(extraApkName: String? = null): Set<String> {
+        val names = HashSet<String>((protectedApks.size + 1) * 3)
+        fun add(apkName: String) {
+            names.add(apkName)
+            names.add("$apkName.resume.properties")
+            names.add("$apkName.resume.properties.tmp")
+        }
+        for (name in protectedApks.keys) add(name)
+        if (extraApkName != null) add(extraApkName)
+        return names
+    }
+
     fun canInstall(context: Context): Boolean =
         Build.VERSION.SDK_INT < 26 || context.packageManager.canRequestPackageInstalls()
 
@@ -39,6 +75,7 @@ object SelfInstaller {
     ): File = download(context, apk, cancelled, progress, ::validateDownloaded)
 
     fun clearDownload(context: Context, apk: AppUpdates.Apk) {
+        if (isApkProtected(apk.name)) return
         val dir = File(context.cacheDir, "updates")
         FileUtils.delete(File(dir, apk.name))
         FileUtils.delete(File(dir, "${apk.name}.resume.properties"))
@@ -61,10 +98,9 @@ object SelfInstaller {
     ): File {
         if (cancelled?.asBoolean == true) throw CancellationException()
         val dir = File(context.cacheDir, "updates")
-        val resumeName = "${apk.name}.resume.properties"
-        val resumeTmpName = "$resumeName.tmp"
+        val keep = synchronized(protectedLock) { protectedFileNamesLocked(apk.name) }
         dir.listFiles()?.forEach {
-            if (it.name != apk.name && it.name != resumeName && it.name != resumeTmpName) FileUtils.delete(it)
+            if (it.name !in keep) FileUtils.delete(it)
         }
         dir.mkdirs()
         val target = File(dir, apk.name)
