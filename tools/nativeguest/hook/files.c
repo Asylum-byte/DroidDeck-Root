@@ -477,7 +477,12 @@ static int ends_at_card_link(const char *path, char *buf, size_t size) {
         if (len <= 0) return 0;
     }
     unsigned followed = t_card_links_followed;
+    t_card_link_error = 0;
     const char *target = rewrite_path_follow(path, buf, size);
+    if (t_card_link_error) {
+        errno = t_card_link_error;
+        return -1;
+    }
     if (followed == t_card_links_followed) return 0;
     if (target != buf) ddnatv_copy_cstr(buf, size, target);
     return 1;

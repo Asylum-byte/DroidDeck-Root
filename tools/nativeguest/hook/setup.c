@@ -826,7 +826,9 @@ static const char *rewrite_real_path_follow(const char *path, char *buffer, size
     }
     char past[PATH_MAX];
     if (past_descriptor_link(path, past, sizeof(past))) {
+        t_bind_link_depth++;
         const char *end = rewrite_real_path_follow(past, buffer, bufsize);
+        t_bind_link_depth--;
         if (end != buffer) ddnatv_copy_cstr(buffer, bufsize, end);
         return buffer;
     }

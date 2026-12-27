@@ -166,6 +166,11 @@ static const char *shebang_interpreter(const char *interp, char *buf, size_t buf
     return rewritten;
 }
 
+static const char *host_interpreter(const char *interp, const char *rewritten, char *buf, size_t size) {
+    if (!card_links_exist() || strncmp(rewritten, "/system", 7) == 0) return rewritten;
+    return rewrite_path_follow(interp, buf, size);
+}
+
 static const char *exec_prog_name(const char *target) {
     const char *slash = strrchr(target, '/');
     return slash ? slash + 1 : target;
@@ -558,6 +563,8 @@ static int ddnatv_execve(const char *filename, char *const argv[], char *const e
             const char *rewritten_interp = shebang_interpreter(interp, interp_buf, sizeof(interp_buf));
             const char *script = (caller_path && caller_path[0] != '/') ? caller_path : target;
             int by_android = is_host_interpreter(interp, rewritten_interp);
+            char followed_interp[PATH_MAX];
+            if (by_android) rewritten_interp = host_interpreter(interp, rewritten_interp, followed_interp, sizeof(followed_interp));
             char **new_argv = build_script_argv(rewritten_interp, interp_arg, script_name(script, elf_target, &probe, by_android), argv);
             if (!new_argv) {
                 errno = ENOMEM;
@@ -933,6 +940,8 @@ static int spawn_script(pid_t *pid, const char *script, const char *elf_target, 
     char interp_buf[PATH_MAX];
     const char *rewritten_interp = shebang_interpreter(interp, interp_buf, sizeof(interp_buf));
     int by_android = is_host_interpreter(interp, rewritten_interp);
+    char followed_interp[PATH_MAX];
+    if (by_android) rewritten_interp = host_interpreter(interp, rewritten_interp, followed_interp, sizeof(followed_interp));
     char **new_argv = build_script_argv(rewritten_interp, interp_arg, script_name(script, elf_target, probe, by_android), argv);
     if (!new_argv) return ENOMEM;
     int ret;
@@ -1314,6 +1323,10 @@ static int ddnatv_posix_spawn(pid_t *pid, const char *path,
 
 
 #if defined(__aarch64__)
+static int depends_on_earlier_actions(const char *path) {
+    return path[0] != '/' || strncmp(path, "/proc/", 6) == 0 || is_proc_fd_alias(path);
+}
+
 static int spawn_opens_in_the_child(const posix_spawn_file_actions_t *fa) {
     if (!fa || !card_links_exist()) return 0;
     const struct ddh_spawn_action *a = (const struct ddh_spawn_action *)fa->__actions;
@@ -1322,12 +1335,12 @@ static int spawn_opens_in_the_child(const posix_spawn_file_actions_t *fa) {
         char buf[PATH_MAX];
         if (a[i].tag == DDH_DO_CHDIR) {
             const char *dir = a[i].action.chdir_action.path;
-            in_child = strcmp(rewrite_path_follow(dir, buf, sizeof(buf)), dir) != 0;
+            in_child = depends_on_earlier_actions(dir) || strcmp(rewrite_path_follow(dir, buf, sizeof(buf)), dir) != 0;
         }
         if (a[i].tag != DDH_DO_OPEN) continue;
         const char *path = a[i].action.open_action.path;
         int oflag = a[i].action.open_action.oflag;
-        in_child = path[0] != '/' || refuses_card_link(path, oflag) ||
+        in_child = depends_on_earlier_actions(path) || refuses_card_link(path, oflag) ||
                    (opens_last_link(oflag) && strcmp(rewrite_path(path, buf, sizeof(buf)), path) != 0) ||
                    (!opens_last_link(oflag) && card_link_reached(AT_FDCWD, path, buf, sizeof(buf)) != path) ||
                    (!opens_last_link(oflag) && strcmp(rewrite_path_follow(path, buf, sizeof(buf)), path) != 0);

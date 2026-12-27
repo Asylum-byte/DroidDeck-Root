@@ -339,6 +339,28 @@ int main(int argc, char **argv) {
         done = why ? -1 : 0;
         errno = why;
       }
+      if (!strcmp(op, "spawn-down") || !strcmp(op, "spawn-alias")) {
+        extern char **environ;
+        char *args[] = {"/bin/still", NULL};
+        int down = !strcmp(op, "spawn-down"), why = 0;
+        pid_t pid = 0;
+        posix_spawn_file_actions_t actions;
+        posix_spawn_file_actions_init(&actions);
+        if (down) {
+          why = posix_spawn_file_actions_addchdir_np(&actions, path);
+          if (!why) why = posix_spawn_file_actions_addchdir_np(&actions, to);
+        } else {
+          int folder = open(path, O_RDONLY | O_DIRECTORY);
+          why = folder < 0 ? errno : posix_spawn_file_actions_adddup2(&actions, folder, 63);
+          if (!why) why = posix_spawn_file_actions_addopen(&actions, 1, to, O_WRONLY | O_TRUNC, 0);
+        }
+        fflush(stdout);
+        if (!why) why = posix_spawn(&pid, args[0], &actions, NULL, args, environ);
+        posix_spawn_file_actions_destroy(&actions);
+        if (!why) waitpid(pid, NULL, 0);
+        done = why ? -1 : 0;
+        errno = why;
+      }
       if (!strcmp(op, "openat2-short")) how.resolve = 4;
       if (!strcmp(op, "openat2-nofollow")) how.flags = O_NOFOLLOW;
       if (!strcmp(op, "openat2-nolinks")) how.resolve = 4;
@@ -1600,6 +1622,26 @@ class NativeHookMountTest(unittest.TestCase):
                 self.try_all({f"try:{op}|/mnt/card/dir|new": (0, "")}, "link:old|/mnt/card/dir", **given)
                 self.assertEqual(("old", ""), ((card / "old/file").read_text(), (card / "new/file").read_text()))
 
+    def test_a_new_program_follows_links_from_where_its_earlier_file_actions_lead(self):
+        with self.card() as (card, given):
+            self.static_program()
+            (card / "base/real").mkdir(parents=True)
+            (card / "base/file").write_text("old")
+            links = ("link:real|/mnt/card/base/dir", "link:file|/mnt/card/base/chosen")
+            self.run_probe(*links, **given)
+            marker = (card / "base/chosen").read_bytes()
+            self.try_all({"try:spawn-down|/mnt/card/base|dir": (0, ""),
+                          "try:spawn-alias|/mnt/card/base|/proc/self/fd/63/chosen": (0, "")}, "try:stat|/mnt/card/base/chosen", **given)
+            self.assertEqual((marker, ""), ((card / "base/chosen").read_bytes(), (card / "base/file").read_text()))
+
+    def test_links_on_a_card_that_lead_back_through_the_current_folder_end(self):
+        with self.card() as (_, given):
+            for path in ("loop/more", "/proc/self/cwd/loop/more", "/proc/self/cwd/loop"):
+                with self.subTest(path):
+                    case = f"try:read|{path}"
+                    result = self.run_probe("link:/proc/self/cwd/loop|/mnt/card/loop", "in:/mnt/card", case, **given)
+                    self.assertEqual([str(errno.ELOOP), ""], result[case])
+
     def test_a_link_on_a_card_that_cannot_be_read_is_not_truncated_or_emptied_by_a_new_program(self):
         with self.card() as (card, given):
             self.run_probe(*self.KIT_LINKS, **given)
@@ -1610,7 +1652,9 @@ class NativeHookMountTest(unittest.TestCase):
             try:
                 self.try_all({f"try:truncate-full|{self.KIT}/Kit": (errno.EMFILE, ""),
                               "try:truncate-full|/to-kit": (errno.EMFILE, "")}, **given)
-                self.assertEqual(marker, link.read_bytes())
+                mode = link.stat().st_mode
+                self.try_all({"try:fchmodat-full|/to-kit": (errno.EMFILE, "")}, "try:stat|/to-kit", **given)
+                self.assertEqual((marker, mode), (link.read_bytes(), link.stat().st_mode))
                 link.chmod(0o200)
                 if os.access(link, os.R_OK):
                     self.skipTest("this user reads every file")

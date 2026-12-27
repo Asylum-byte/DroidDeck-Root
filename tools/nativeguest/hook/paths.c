@@ -688,6 +688,7 @@ static int g_card_links = 0;
 static int g_card_links_unannounced = 0;
 static __thread unsigned t_card_links_followed = 0;
 static __thread unsigned t_card_links_read = 0;
+static __thread int t_card_link_error = 0;
 static __thread unsigned t_folder_links_removed = 0;
 #define CARD_LINKS_GUEST "/var/lib/ddnatv/card-links"
 
@@ -927,6 +928,7 @@ static long read_link_or_card_link(const char *host, char *target, size_t size) 
     if (n != -EINVAL || !on_marked_card(host)) return n;
     n = read_card_link(host, target, size);
     if (n > 0) t_card_links_followed++;
+    else if (n < 0 && !is_no_card_link(n) && n != -EACCES) t_card_link_error = (int)-n;
     return n;
 }
 
