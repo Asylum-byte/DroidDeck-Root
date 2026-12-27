@@ -129,6 +129,57 @@ int main(int argc, char **argv) {
       if (!strcmp(op, "excl")) done = open(path, O_WRONLY | O_CREAT | O_EXCL, 0644);
       if (!strcmp(op, "exclat")) done = openat(AT_FDCWD, path, O_WRONLY | O_CREAT | O_EXCL, 0644);
       if (!strcmp(op, "read")) done = open(path, O_RDONLY);
+      if (!strcmp(op, "read-full")) {
+        int opened[256], used = 0;
+        struct rlimit limit;
+        getrlimit(RLIMIT_NOFILE, &limit);
+        limit.rlim_cur = 64;
+        setrlimit(RLIMIT_NOFILE, &limit);
+        while (used < 256 && (opened[used] = dup(1)) >= 0) used++;
+        done = stat(path, &st);
+        int why = errno;
+        while (used) close(opened[--used]);
+        errno = why;
+      }
+      if (!strcmp(op, "fopen-excl") || !strcmp(op, "freopen-excl")) {
+        FILE *made = op[1] == 'o' ? fopen(path, "wx") : freopen(path, "wx", fopen("/dev/null", "w"));
+        int why = errno;
+        done = made ? 0 : -1;
+        if (made) fclose(made);
+        errno = why;
+      }
+      if (!strcmp(op, "run") || !strcmp(op, "spawn")) {
+        extern char **environ;
+        char *args[] = {path, "ran", NULL};
+        pid_t pid = -1;
+        int status = -1, why = 0;
+        fflush(stdout);
+        if (op[0] == 's') why = posix_spawn(&pid, path, NULL, NULL, args, environ);
+        else if ((pid = fork()) == 0) {
+          execve(path, args, environ);
+          _exit(errno);
+        }
+        if (!why) waitpid(pid, &status, 0);
+        done = why || status ? -1 : 0;
+        errno = why ? why : WIFEXITED(status) ? WEXITSTATUS(status) : 255;
+      }
+      if (!strcmp(op, "spawn-swap") || !strcmp(op, "spawn-from")) {
+        extern char **environ;
+        char *args[] = {"/bin/still", NULL};
+        pid_t pid = 0;
+        posix_spawn_file_actions_t actions;
+        posix_spawn_file_actions_init(&actions);
+        if (!strcmp(op, "spawn-from")) posix_spawn_file_actions_addchdir_np(&actions, path);
+        int why = posix_spawn_file_actions_addopen(&actions, 1, op[6] == 'f' ? to : path,
+                                                      O_WRONLY | O_TRUNC | (op[6] == 's' ? O_NOFOLLOW : 0), 0);
+        if (!why && op[6] == 's' && rename(to, path) != 0) why = errno;
+        fflush(stdout);
+        if (!why) why = posix_spawn(&pid, args[0], &actions, NULL, args, environ);
+        posix_spawn_file_actions_destroy(&actions);
+        if (!why) waitpid(pid, NULL, 0);
+        done = why ? -1 : 0;
+        errno = why;
+      }
       if (!strcmp(op, "stat")) done = stat(path, &st);
       if (!strcmp(op, "access")) done = access(path, F_OK);
       if (!strcmp(op, "chdir")) done = chdir(path);
@@ -161,7 +212,7 @@ int main(int argc, char **argv) {
       }
       if (!strcmp(op, "spawn-empty") || !strcmp(op, "spawn-empty-late")) {
         extern char **environ;
-        char *args[] = {"/proc/self/exe", NULL};
+        char *args[] = {"/bin/still", NULL};
         pid_t pid = 0;
         posix_spawn_file_actions_t actions;
         posix_spawn_file_actions_init(&actions);
@@ -827,6 +878,53 @@ class NativeHookMountTest(unittest.TestCase):
             self.assertFalse((card / "nowhere").exists())
             self.assertEqual("code", (card / "game/Kit.framework/Versions/A/Kit").read_text())
 
+    def test_new_streams_refuse_the_name_of_a_link_on_a_card(self):
+        with self.card() as (card, given):
+            self.try_all({f"try:{op}|{path}": (17, "") for op in ("fopen-excl", "freopen-excl")
+                          for path in (f"{self.KIT}/Kit", "/mnt/card/dangling")} | {"try:fopen-excl|/mnt/card/fresh": (0, "")},
+                         *self.KIT_LINKS, "link:nowhere|/mnt/card/dangling", **given)
+            self.assertFalse((card / "nowhere").exists())
+            self.assertEqual("code", (card / "game/Kit.framework/Versions/A/Kit").read_text())
+
+    def test_a_card_from_another_installation_shows_its_links_to_the_first_call(self):
+        first = {f"try:rename|{self.KIT}/Resources/|/mnt/card/taken": (20, ""), f"try:rmdir|{self.KIT}/Resources/": (20, ""),
+                 f"try:openat2|{self.KIT}/Kit": (0, "code"), f"try:openat2-nolinks|{self.KIT}/Kit": (40, ""),
+                 f"try:utimensat|{self.KIT}/Kit": (0, ""), f"try:truncate|{self.KIT}/Kit": (0, "")}
+        for case, wanted in first.items():
+            with self.subTest(case), self.card() as (card, given):
+                self.run_probe(*self.KIT_LINKS, **given)
+                (self.root / "var/lib/ddnatv/card-links").unlink()
+                link = card / "game/Kit.framework/Kit"
+                before = (link.read_bytes(), link.stat().st_mtime_ns)
+                self.try_all({case: wanted}, **given)
+                self.assertEqual(before, (link.read_bytes(), link.stat().st_mtime_ns))
+
+    def test_a_card_is_looked_up_again_when_the_mounts_could_not_be_read(self):
+        with self.card() as (_, given):
+            self.run_probe(*self.KIT_LINKS, **given)
+            result = self.run_probe(f"try:read-full|{self.KIT}/Kit", f"show:{self.KIT}/Kit", f"{self.KIT}/Kit", **given)
+            self.assertEqual("Versions/Current/Kit", result[f"show:{self.KIT}/Kit"][1])
+            self.assertEqual(["1", "code"], result[f"{self.KIT}/Kit"])
+
+    def static_program(self):
+        source = Path(self.tmp.name) / "still.c"
+        source.write_text("int main(int argc, char **argv) { return argc == 2 ? 0 : 9; }\n")
+        (self.root / "bin").mkdir(exist_ok=True)
+        built = self.root / "bin/still"
+        subprocess.run([self.cc, "-static", "-O1", "-o", str(built), str(source)], check=True)
+        return built
+
+    def test_programs_started_through_a_link_on_a_card_run(self):
+        with self.card() as (card, given):
+            shutil.copy(self.static_program(), card / "still")
+            (card / "script").write_text("#!/bin/still\n")
+            (card / "script").chmod(0o755)
+            wanted = {f"try:{op}|/mnt/card/{name}": (0, "") for op in ("run", "spawn") for name in ("still", "still-link")}
+            self.try_all(wanted, "link:still|/mnt/card/still-link", "link:script|/mnt/card/script-link", **given)
+            same = self.run_probe(*(f"try:{op}|/mnt/card/{name}" for op in ("run", "spawn") for name in ("script", "script-link")), **given)
+            for op in ("run", "spawn"):
+                self.assertEqual(same[f"try:{op}|/mnt/card/script"], same[f"try:{op}|/mnt/card/script-link"])
+
     def test_openat2_treats_links_on_a_card_as_links(self):
         with self.card() as (_, given):
             self.try_all({f"try:openat2|{self.KIT}/Kit": (0, "code"),
@@ -1105,6 +1203,19 @@ class NativeHookMountTest(unittest.TestCase):
             self.assertEqual(["1", "second"], result["/mnt/second/copy"])
             self.assertEqual("file", result["show:/mnt/second/copy"][1])
 
+    def test_a_card_link_copied_as_a_hard_link_marks_the_folder_it_reaches(self):
+        with self.card() as (card, given):
+            first, second = card / "first", card / "second"
+            first.mkdir()
+            second.mkdir()
+            (first / "file").write_text("first")
+            (second / "file").write_text("second")
+            given["mounts"] = [("/", "ext4", "/dev/root"), (str(first), "exfat", "/dev/sdb1"), (str(second), "exfat", "/dev/sdb1")]
+            given["binds"] = f"{first}:/mnt/first|{second}:/mnt/second"
+            self.try_all({"try:link-nofollow|/mnt/first/alias|/mnt/second/copy": (0, "")}, "link:file|/mnt/first/alias", **given)
+            result = self.run_probe("/mnt/second/copy", **given)
+            self.assertEqual(["1", "second"], result["/mnt/second/copy"])
+
     def test_realpath_goes_through_a_system_link_that_leads_to_a_card_link(self):
         with self.card() as (card, given):
             self.run_probe(*self.KIT_LINKS, **given)
@@ -1127,6 +1238,19 @@ class NativeHookMountTest(unittest.TestCase):
             self.assertEqual(str(errno.ELOOP), result[f"try:spawn-empty-late|{late}|Versions/A/Kit"][0])
             self.assertEqual("Versions/A/Kit", result[f"show:{late}"][1])
             self.assertEqual("code", (card / "game/Kit.framework/Versions/A/Kit").read_text())
+
+    def test_a_new_program_writes_to_the_file_that_replaced_a_card_link(self):
+        with self.card() as (card, given):
+            kit = card / "game/Kit.framework"
+            self.static_program()
+            self.run_probe(*self.KIT_LINKS, "link:nowhere|/mnt/card/output", **given)
+            (card / "plain").write_text("old")
+            self.try_all({"try:spawn-swap|/mnt/card/output|/mnt/card/plain": (0, "")}, **given)
+            self.assertEqual("", (card / "output").read_text())
+            marker = (kit / "Kit").read_bytes()
+            self.try_all({f"try:spawn-from|{self.KIT}|Kit": (0, "")}, **given)
+            self.assertEqual(marker, (kit / "Kit").read_bytes())
+            self.assertEqual("", (kit / "Versions/A/Kit").read_text())
 
     def test_a_link_on_a_card_that_cannot_be_read_is_not_truncated_or_emptied_by_a_new_program(self):
         with self.card() as (card, given):

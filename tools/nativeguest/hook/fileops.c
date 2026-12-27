@@ -681,11 +681,15 @@ int linkat(int olddirfd, const char *oldpath, int newdirfd, const char *newpath,
     char obuf[PATH_MAX], nbuf[PATH_MAX];
     const char *rold = (oldpath && oldpath[0] == '/') ? rewrite_for_metadata(oldpath, (flags & AT_SYMLINK_FOLLOW) ? 0 : AT_SYMLINK_NOFOLLOW, obuf, sizeof(obuf)) : oldpath;
     const char *rnew = (newpath && newpath[0] == '/') ? rewrite_path(newpath, nbuf, sizeof(nbuf)) : newpath;
+    int card_link = !(flags & AT_SYMLINK_FOLLOW) && is_card_link_at(olddirfd, rold);
+#if defined(__aarch64__)
+    if (card_link && !card_links_can_move(olddirfd, rold, newdirfd, rnew)) return -1;
+#endif
     int ret = orig_linkat ? orig_linkat(olddirfd, rold, newdirfd, rnew, flags) : -1;
     if (ret != 0 && orig_linkat && refused_in_repaired_dir(newdirfd, rnew)) ret = orig_linkat(olddirfd, rold, newdirfd, rnew, flags);
     if (ret != 0 && (errno == EXDEV || errno == EPERM || errno == EACCES || errno == ENOTSUP || errno == ENOSYS)) {
         int refused = errno;
-        if (refused == EXDEV && !(flags & AT_SYMLINK_FOLLOW) && is_card_link_at(olddirfd, rold)) {
+        if (refused == EXDEV && card_link) {
             errno = refused;
             return -1;
         }

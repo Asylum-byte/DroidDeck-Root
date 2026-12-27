@@ -105,9 +105,13 @@ static char **ensure_hook_in_envp(char *const envp[], const char *real_exe, cons
 static const char *select_exec_target(const char *target, char *resolved, size_t resolved_size, struct exec_probe *probe) {
     resolve_symlinks(target, resolved, resolved_size, 0);
     probe_exec_file(resolved, probe);
-    if (probe->is_elf && !is_ld_linux(resolved)) return resolved;
+    if ((probe->is_elf && !is_ld_linux(resolved)) || is_card_link_at(AT_FDCWD, target)) return resolved;
     if (strcmp(resolved, target) != 0) probe_exec_file(target, probe);
     return target;
+}
+
+static const char *started_file(const char *target, const char *elf_target) {
+    return elf_target != target && is_card_link_at(AT_FDCWD, target) ? elf_target : target;
 }
 
 // The library children get with --preload: the one this process runs from, so that a program
@@ -454,6 +458,7 @@ static int ddnatv_execve(const char *filename, char *const argv[], char *const e
 
     // A static program inside the rootfs, to be made safe to start (prepare_static_program)
     const char *static_elf = NULL;
+    const char *started = target;
     char resolved_target[PATH_MAX];
 
     // Only intercept binaries/scripts within DDNATV_ROOT
@@ -461,6 +466,7 @@ static int ddnatv_execve(const char *filename, char *const argv[], char *const e
         is_bound_guest_program(target)) {
         struct exec_probe probe;
         const char *elf_target = select_exec_target(target, resolved_target, sizeof(resolved_target), &probe);
+        started = started_file(target, elf_target);
         if (probe.is_elf && !probe.is_dynamic) static_elf = elf_target;
         // A Go program built for Android asks for Android's linker, so it is started like the dynamic
         // ones, but it makes its own system calls: it gets the code of the static Go programs (#42)
@@ -525,7 +531,7 @@ static int ddnatv_execve(const char *filename, char *const argv[], char *const e
                     errno = ENOMEM;
                     return -1;
                 }
-                int ret = run_execve(orig_execve, target, new_argv, ddnatv_env);
+                int ret = run_execve(orig_execve, started, new_argv, ddnatv_env);
                 int saved_errno = errno;
                 free_modified_env(ddnatv_env, envp);
                 free(new_argv);
@@ -584,7 +590,7 @@ static int ddnatv_execve(const char *filename, char *const argv[], char *const e
         errno = ENOMEM;
         return -1;
     }
-    int ret = run_execve(orig_execve, target, argv, ddnatv_env);
+    int ret = run_execve(orig_execve, started, argv, ddnatv_env);
     int saved_errno = errno;
     free_modified_env(ddnatv_env, envp);
     errno = saved_errno;
@@ -1276,7 +1282,7 @@ static int ddnatv_posix_spawn(pid_t *pid, const char *path,
         if (err) {
             ret = err;
         } else if (orig_posix_spawn) {
-            ret = run_spawn(orig_posix_spawn, pid, target, file_actions, attrp, spawn_argv, new_envp);
+            ret = run_spawn(orig_posix_spawn, pid, started_file(target, elf_target), file_actions, attrp, spawn_argv, new_envp);
         }
         if (spawn_argv != argv) free(spawn_argv);
     }
@@ -1309,6 +1315,15 @@ static int spawn_opens_card_link(const posix_spawn_file_actions_t *fa) {
     }
     errno = saved;
     return refused;
+}
+
+static int spawn_opens_from_its_folder(const posix_spawn_file_actions_t *fa) {
+    if (!fa || !card_links_exist()) return 0;
+    const struct ddh_spawn_action *a = (const struct ddh_spawn_action *)fa->__actions;
+    for (int i = 0; a && i < fa->__used; i++) {
+        if (a[i].tag == DDH_DO_OPEN && a[i].action.open_action.path[0] != '/') return 1;
+    }
+    return 0;
 }
 
 static int apply_closefrom(posix_spawn_file_actions_t *actions);
@@ -1523,7 +1538,7 @@ int posix_spawn(pid_t *pid, const char *path,
     }
     posix_spawnattr_t sanitized;
     const posix_spawnattr_t *attr = spawn_attr_for_android(attrp, &sanitized);
-    if (ddh_spawn_wanted(path, argv, envp ? envp : environ)) {
+    if (ddh_spawn_wanted(path, argv, envp ? envp : environ) || spawn_opens_from_its_folder(file_actions)) {
         int ret = ddh_spawn_forked(pid, path, file_actions, attr, argv, envp ? envp : environ);
         if (ret != -1) return ret;
     }

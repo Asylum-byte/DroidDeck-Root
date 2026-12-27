@@ -633,6 +633,8 @@ static long raw_read_fd(long fd, char *buf, size_t size) {
     return x0;
 }
 
+#define MOUNTS_UNREAD ((size_t)-1)
+
 static size_t mount_holds_no_links(const char *src, size_t src_len) {
     // Android's private data and virtual filesystems support links. Walk them normally
     // instead of reading the entire mount table in every short-lived guest process.
@@ -640,9 +642,9 @@ static size_t mount_holds_no_links(const char *src, size_t src_len) {
         is_path_prefix(src, "/sys", 4) || is_path_prefix(src, "/dev", 4)) return 0;
     if (src_len == 0 || src_len >= PATH_MAX || strpbrk(src, " \t\n\\")) return 0;
     long fd = raw_open_read(g_mount_table);
-    if (fd < 0) return 0;
+    if (fd < 0) return MOUNTS_UNREAD;
     struct mount_scan *scan = calloc(1, sizeof(*scan));
-    if (!scan) { raw_close_fd(fd); return 0; }
+    if (!scan) { raw_close_fd(fd); return MOUNTS_UNREAD; }
     scan->src = src;
     scan->src_len = src_len;
     char line[4096];
@@ -676,7 +678,7 @@ static size_t mount_holds_no_links(const char *src, size_t src_len) {
             for (int i = 0; i < scan->lower_count && !none; i++) none = strcmp(scan->lower[i], scan->best_name) == 0 ? scan->best_len : 0;
     }
     free(scan);
-    return none;
+    return n < 0 ? MOUNTS_UNREAD : none;
 }
 
 #define CARD_LINK_SIZE 4111
@@ -881,6 +883,7 @@ static int bind_holds_no_links(struct ddnatv_bind *b) {
     int state = __atomic_load_n(&b->links, __ATOMIC_RELAXED);
     if (state == 0) {
         size_t top = mount_holds_no_links(b->src, b->src_len);
+        if (top == MOUNTS_UNREAD) return 0;
         state = top ? 2 : 1;
         if (top) __atomic_store_n(&b->card_len, top, __ATOMIC_RELAXED);
         if (top && card_is_marked(b->src, top)) {

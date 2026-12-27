@@ -477,16 +477,23 @@ static int ends_at_card_link(const char *path, char *buf, size_t size) {
 }
 
 static const char *rewrite_for_metadata(const char *path, int flags, char *buf, size_t size) {
-    if (!(flags & AT_SYMLINK_NOFOLLOW) && ends_at_card_link(path, buf, size)) return buf;
-    return rewrite_path(path, buf, size);
+    const char *target = rewrite_path(path, buf, size);
+#if defined(__aarch64__)
+    if (!(flags & AT_SYMLINK_NOFOLLOW) && card_links_exist())
+        return ends_at_card_link(path, buf, size) ? buf : rewrite_path(path, buf, size);
+#else
+    (void)flags;
+#endif
+    return target;
 }
 
 static const char *rewrite_card_open(const char *path, const struct ddnatv_open_how *how, char *buf, size_t size) {
 #if defined(__aarch64__)
     unsigned followed = t_card_links_followed + t_folder_links_removed;
-    int last = how && !opens_last_link((int)how->flags) && ends_at_card_link(path, buf, size);
-    const char *target = last ? buf : rewrite_path(path, buf, size);
+    const char *target = rewrite_path(path, buf, size);
     if (!how || !card_links_exist()) return target;
+    if (!opens_last_link((int)how->flags))
+        target = ends_at_card_link(path, buf, size) ? buf : rewrite_path(path, buf, size);
     return (how->resolve & RESOLVE_NO_SYMLINKS) && followed != t_card_links_followed + t_folder_links_removed ? NULL : target;
 #else
     (void)how;
@@ -586,6 +593,10 @@ int fchmodat2(int dirfd, const char *pathname, mode_t mode, int flags) {
 }
 
 
+static int mode_makes_new_file(const char *mode) {
+    return mode && mode[strcspn(mode, "x,")] == 'x';
+}
+
 // Hook fopen
 FILE *fopen(const char *pathname, const char *mode) {
     static FILE *(*orig_fopen)(const char *, const char *) = NULL;
@@ -604,7 +615,8 @@ FILE *fopen(const char *pathname, const char *mode) {
         if (status_fd == -1) return NULL;
     }
     char buf[PATH_MAX];
-    const char *target = rewrite_real_path_follow(pathname, buf, sizeof(buf));
+    const char *target = mode_makes_new_file(mode) ? rewrite_real_path(pathname, buf, sizeof(buf))
+                                                   : rewrite_real_path_follow(pathname, buf, sizeof(buf));
     return orig_fopen(target, mode);
 }
 
@@ -613,7 +625,8 @@ FILE *freopen(const char *pathname, const char *mode, FILE *stream) {
     static FILE *(*orig_freopen)(const char *, const char *, FILE *) = NULL;
     if (!orig_freopen) orig_freopen = (FILE *(*)(const char *, const char *, FILE *))dlsym(RTLD_NEXT, "freopen");
     char buf[PATH_MAX];
-    const char *target = rewrite_path_follow(pathname, buf, sizeof(buf));
+    const char *target = mode_makes_new_file(mode) ? rewrite_path(pathname, buf, sizeof(buf))
+                                                   : rewrite_path_follow(pathname, buf, sizeof(buf));
     return orig_freopen(target, mode, stream);
 }
 

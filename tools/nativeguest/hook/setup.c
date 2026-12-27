@@ -787,12 +787,13 @@ static const char *rewrite_path(const char *path, char *buffer, size_t bufsize) 
 static int slash_after_card_link(int dirfd, const char *path) {
 #if defined(__aarch64__)
     size_t len = path ? strlen(path) : 0;
-    if (len < 2 || len >= PATH_MAX || path[len - 1] != '/' || !card_links_exist()) return 0;
+    if (len < 2 || len >= PATH_MAX || path[len - 1] != '/') return 0;
     char name[PATH_MAX], real[PATH_MAX], target[PATH_MAX];
     while (len > 1 && path[len - 1] == '/') len--;
     memcpy(name, path, len);
     name[len] = '\0';
     const char *host = name[0] == '/' ? rewrite_path(name, real, sizeof(real)) : map_at(dirfd, name, real, sizeof(real));
+    if (!card_links_exist()) return 0;
     struct stat st;
     int plain_link = raw_fstatat(host ? AT_FDCWD : dirfd, host ? host : name, &st, AT_SYMLINK_NOFOLLOW) == 0 && S_ISLNK(st.st_mode);
     if (!plain_link && !card_link_size(host, target, sizeof(target))) return 0;
