@@ -4952,6 +4952,7 @@
     <string name="power_manage_title">Urus kuasa</string>
     <string name="power_master">Urus kuasa untuk permainan</string>
     <string name="power_master_off">Mati. DroidDeck tidak mengubah kelajuan atau kipas.</string>
+    <string name="power_master_off_floor">Mati. DroidDeck hanya menurunkan kelajuan minimum GPU.</string>
     <string name="power_master_on">Terpakai pada %1$s. Semuanya dipulihkan apabila permainan ditutup.</string>
     <string name="power_intro">Apabila dihidupkan, DroidDeck boleh mengekalkan kadar bingkai dengan kelajuan paling rendah yang mampu, dan menjalankan kipas pada suhu tertentu. Ia merekodkan tetapan asal peranti dahulu dan memulihkannya apabila permainan ditutup. Ia tidak pernah melebihi had peranti itu sendiri.</string>
     <string name="power_scope">Guna pada</string>
@@ -5226,6 +5227,8 @@
     <string name="fx_fault_no_trash">Storan ini tiada tong sampah</string>
     <string name="fx_fault_password">Kata laluan salah atau tiada</string>
     <string name="fx_fault_damaged">Fail rosak</string>
+    <string name="fx_fault_rar_locked">Arkib RAR yang dilindungi kata laluan tidak disokong</string>
+    <string name="fx_fault_part_missing">Sebahagian arkib ini tiada</string>
     <string name="fx_fault_linux">Pasang sistem Linux untuk membuka jenis ini</string>
     <string name="fx_fault_unsupported">Jenis tidak disokong</string>
     <string name="fx_fault_other">Tidak berjaya</string>
@@ -5329,4 +5332,6 @@
     <string name="fx_trash_empty_ask">Kosongkan tong sampah?</string>
     <string name="fx_undo">Buat asal</string>
     <string name="fx_view">Isih dan paparan</string>
+    <string name="perf_cursor_size">Saiz kursor tetikus</string>
+    <string name="perf_cursor_size_hint">Mengubah saiz kursor Gamescope dalam sesi Steam. Mod desktop menggunakan tetapan saiz kursor Plasma. Digunakan untuk sesi baharu.</string>
 </resources>

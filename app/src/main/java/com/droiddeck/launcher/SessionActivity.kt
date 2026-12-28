@@ -130,6 +130,7 @@ import com.droiddeck.launcher.session.ContentCadence
 import com.droiddeck.launcher.session.LoadingState
 import com.droiddeck.launcher.hud.DroidDeckHudConfig
 import com.droiddeck.launcher.hud.DroidDeckHudHost
+import com.droiddeck.launcher.session.NpuScalingFilter
 import com.droiddeck.launcher.session.PerfMode
 import com.droiddeck.launcher.session.SteamRepair
 import com.droiddeck.launcher.session.GameEnvironmentStore
@@ -203,6 +204,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private fun picturePortrait(config: android.content.res.Configuration = resources.configuration): Boolean =
         config.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
     private var integerScaling by mutableStateOf(false)
+    private var cursorSizePercent by mutableIntStateOf(100)
     private var gameZoom by mutableStateOf(SessionState.gameZoom)
     private var avoidNotch = false
 
@@ -317,6 +319,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private val guestKeysDown = mutableSetOf<Int>()
     private val guestButtonsDown = mutableMapOf<Int, Boolean>()
     private lateinit var surfaceView: SurfaceView
+    private var hexen: Hexen? = null
+    private var nss: Hexen? = null
     private lateinit var sessionOverlay: ComposeView
     private lateinit var loading: LoadingState
     private lateinit var hud: DroidDeckHudHost
@@ -1157,6 +1161,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(R.style.SessionTheme)
         super.onCreate(savedInstanceState)
+        cursorSizePercent = SessionPrefs.cursorSizePercent(this)
         if (savedInstanceState == null) SessionState.inputForAllGames = false
         com.droiddeck.launcher.session.xr.XrPanels.setMenuHost(this)
         AgentGuest.readyListener = agentReadyListener
@@ -1402,6 +1407,16 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         intent.getIntExtra(com.droiddeck.launcher.ui.EXTRA_FLOOD, 0).takeIf { it != 0 && loading.visible }?.let {
             floodColor = it
             window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(it))
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 28 && HexenPack.deviceSupported()) {
+            hexen = Hexen(root, surfaceView, ::holdComposedOutput).also { lifecycle.addObserver(it) }
+            if (NssPack.ready(this)) {
+                nss = Hexen(root, surfaceView, ::holdComposedOutput, nss = true).also {
+                    it.alternative = hexen
+                    hexen?.alternative = it
+                    lifecycle.addObserver(it)
+                }
+            }
         }
         sessionOverlay = createSessionOverlay()
         root.addView(object : FrameLayout(this) {
@@ -2282,6 +2297,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         val effectsTargets = screenEffectsTargetOptions()
         SessionDrawer(drawerOpen || (docked && drawerPinned), drawerPage, drawerControllerActive, onPageChange = { drawerPage = it }, docked = docked,
             backRequest = drawerBackRequests, onLayerChange = { drawerLayerOpen = it }, a = DrawerActions(
+            hexen = hexen,
+            nss = nss,
             steam = SessionState.mode == SessionService.MODE_STEAM,
             desktop = SessionState.mode == SessionService.MODE_DESKTOP,
             systemPowerVr = com.droiddeck.launcher.gpu.SystemVulkanDriver.usesDefault(
@@ -2432,6 +2449,12 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             onAirTriggerScreenLight = menuOnAirTriggerScreenLight,
             onAirTriggerLed = menuOnAirTriggerLed,
             onControllerSize = menuOnControllerSize,
+            cursorSizePercent = cursorSizePercent,
+            cursorSizeAvailable = SessionPrefs.cursorSizeAvailable(this@SessionActivity),
+            onCursorSizePercent = { percent ->
+                SessionPrefs.setCursorSizePercent(this@SessionActivity, percent)
+                cursorSizePercent = percent
+            },
             onControllerOpacity = menuOnControllerOpacity,
             onRumble = menuOnRumble,
             onSteamMenu = if (SessionState.mode == SessionService.MODE_STEAM) ({ sendSteamGuide() }) else null,
@@ -2610,7 +2633,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                         SessionPrefs.screenEffectsUpscaler(this@SessionActivity, liveProfileId)
                     val liveEffects =
                         SessionPrefs.screenEffects(this@SessionActivity, liveProfileId)
-                    WaylandCompositor.nativeSetUpscaler(liveUpscaler)
+                    NpuScalingFilter.setUpscaler(this, liveUpscaler)
                     WaylandCompositor.nativeSetLookName(
                         ScreenEffectLooks.match(liveEffects, liveUpscaler)?.name
                     )
@@ -2646,7 +2669,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                         SessionPrefs.screenEffectsUpscaler(this@SessionActivity, liveProfileId)
                     val liveEffects =
                         SessionPrefs.screenEffects(this@SessionActivity, liveProfileId)
-                    WaylandCompositor.nativeSetUpscaler(liveUpscaler)
+                    NpuScalingFilter.setUpscaler(this, liveUpscaler)
                     WaylandCompositor.nativeSetLookName(
                         ScreenEffectLooks.match(liveEffects, liveUpscaler)?.name
                     )
@@ -3153,7 +3176,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             effects = activeEffects
             upscaler = activeUpscaler
         }
-        WaylandCompositor.nativeSetUpscaler(activeUpscaler)
+        NpuScalingFilter.setUpscaler(this, activeUpscaler)
         activeEffects.push(activeUpscaler)
     }
 
@@ -3230,7 +3253,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             SessionPrefs.screenEffectsUpscaler(this, currentScreenEffectsProfileId())
         }
         if (upscalerAppliesToLiveOutput) {
-            WaylandCompositor.nativeSetUpscaler(liveUpscaler)
+            NpuScalingFilter.setUpscaler(this, liveUpscaler)
         }
         if (screenEffectsTargetAppliesToLiveOutput(target)) {
             WaylandCompositor.nativeSetLookName(ScreenEffectLooks.match(targetEffects, liveUpscaler)?.name)
@@ -3743,7 +3766,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         val activeProfileId = currentScreenEffectsProfileId()
         val activeUpscaler = SessionPrefs.screenEffectsUpscaler(this, activeProfileId)
         val activeEffects = SessionPrefs.screenEffects(this, activeProfileId)
-        WaylandCompositor.nativeSetUpscaler(activeUpscaler)
+        NpuScalingFilter.setUpscaler(this, activeUpscaler)
         WaylandCompositor.nativeSetUpscaleSharpness(SessionPrefs.upscaleSharpness(this))
         WaylandCompositor.nativeSetUpscaleFrameGenOrder(SessionPrefs.upscaleFrameGenOrder(this))
         activeEffects.push(activeUpscaler)
@@ -4409,6 +4432,10 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             override fun run() {
                 if (!watching) return
                 recordFexKernelRejection(SessionState.logFile)
+                if (!SessionState.running || SessionState.stopRequested) {
+                    hexen?.hide()
+                    nss?.hide()
+                }
                 if (::pip.isInitialized) pip.refresh()
                 if (SessionState.stopRequested && !SessionState.running && !installingRuntime &&
                     SessionState.phase != SessionPhase.STOPPING) {
@@ -7689,7 +7716,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                 isFocusable = false
                 importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
-            sessionRoot.addView(mask, sessionRoot.indexOfChild(surfaceView) + 1, FrameLayout.LayoutParams(0, 0))
+            val below = hexen?.let { sessionRoot.indexOfChild(it.top) } ?: sessionRoot.indexOfChild(surfaceView)
+            sessionRoot.addView(mask, below + 1, FrameLayout.LayoutParams(0, 0))
             surfaceView.addOnLayoutChangeListener(maskLayout)
             mirrorMask = mask
         }

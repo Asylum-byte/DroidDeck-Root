@@ -4952,6 +4952,7 @@
     <string name="power_manage_title">管理电源</string>
     <string name="power_master">为游戏管理电源</string>
     <string name="power_master_off">已关闭。DroidDeck 不会更改频率或风扇。</string>
+    <string name="power_master_off_floor">已关闭。DroidDeck 仅降低 GPU 的最低频率。</string>
     <string name="power_master_on">适用于%1$s。游戏关闭后会全部还原。</string>
     <string name="power_intro">开启后，DroidDeck 会用能达到目标的最低频率维持帧率，并把风扇运行到指定温度。它会先记录设备原有设置，并在游戏关闭后还原。它绝不会超出设备自身的限制。</string>
     <string name="power_scope">应用于</string>
@@ -5224,6 +5225,8 @@
     <string name="fx_fault_no_trash">此存储没有回收站</string>
     <string name="fx_fault_password">密码错误或缺失</string>
     <string name="fx_fault_damaged">文件已损坏</string>
+    <string name="fx_fault_rar_locked">不支持带密码的 RAR 压缩包</string>
+    <string name="fx_fault_part_missing">缺少该压缩包的某个分卷</string>
     <string name="fx_fault_linux">安装 Linux 系统后才能打开此类型</string>
     <string name="fx_fault_unsupported">不支持该类型</string>
     <string name="fx_fault_other">操作失败</string>
@@ -5327,4 +5330,6 @@
     <string name="fx_trash_empty_ask">清空回收站？</string>
     <string name="fx_undo">撤销</string>
     <string name="fx_view">排序和视图</string>
+    <string name="perf_cursor_size">鼠标光标大小</string>
+    <string name="perf_cursor_size_hint">调整 Steam 会话中 Gamescope 光标的大小。桌面模式使用 Plasma 的光标大小设置。对新会话生效。</string>
 </resources>

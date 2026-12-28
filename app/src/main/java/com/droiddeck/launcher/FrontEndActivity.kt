@@ -54,6 +54,7 @@ import com.droiddeck.launcher.session.GameSaves
 import com.droiddeck.launcher.session.SessionLogShare
 import com.droiddeck.launcher.session.SessionPaths
 import com.droiddeck.launcher.session.FullscreenMode
+import com.droiddeck.launcher.session.NpuScalingFilter
 import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.session.SteamRepair
 import com.droiddeck.launcher.session.LaunchCoordinator
@@ -1703,6 +1704,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                         oscMode = oscMode,
                         controller = controllerSettings,
                         updates = updates.state(),
+                        protonUpdates = protons.protonRows.any { it.update != null },
                         phantomProcessStatus = phantomProcessStatus,
                         showPhantomGate = showPhantomGate,
                         orientation = orientation,
@@ -2732,7 +2734,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             steamDownloadsInBackground = SessionPrefs.steamDownloadsInBackground(this)
             adaptiveDelay = SessionPrefs.adaptiveSuspendDelaySeconds(this)
             adaptiveLowMemory = SessionPrefs.adaptiveSuspendOnLowMemory(this)
-            if (mode == SessionService.MODE_STEAM) loadPicturePositions()
+            if (mode == SessionService.MODE_STEAM || mode == SessionService.MODE_DESKTOP) loadPicturePositions()
         }
         compatLaunchVisible = true
         com.droiddeck.launcher.ui.DualScreenPanel.yieldTo(taskId, false)
@@ -3427,7 +3429,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                     producerAcquireFences = it
                 },
                 onGpuDrivers = { openComponents(focusContent = true, tab = com.droiddeck.launcher.ui.GPU_TAB) },
-                onUpscaler = { m -> SessionPrefs.setUpscaler(this, m); upscaler = m },
+                onUpscaler = { m -> SessionPrefs.setUpscaler(this, m); upscaler = m; NpuScalingFilter.fetch(this, m) },
                 onUpscaleSharpness = { pct -> SessionPrefs.setUpscaleSharpness(this, pct); upscaleSharpness = pct },
                 onUpscaleFrameGenOrder = { order ->
                     SessionPrefs.setUpscaleFrameGenOrder(this, order)
@@ -4460,6 +4462,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                 refresh()
                 com.droiddeck.launcher.agent.AgentHost.refresh(this)
                 if (ok == true && LinuxRuntime.isInstalled(this)) { protons.checkUpdates(); protons.ensureSteamClient() }
+                else protons.refreshProtons()
                 if (autoSteamPending) { autoSteamPending = false; autoStartSteam() }
             }
         }, "runtime-operation").start()

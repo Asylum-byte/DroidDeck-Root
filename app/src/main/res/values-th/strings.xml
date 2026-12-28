@@ -4952,6 +4952,7 @@
     <string name="power_manage_title">จัดการพลังงาน</string>
     <string name="power_master">จัดการพลังงานสำหรับเกม</string>
     <string name="power_master_off">ปิดอยู่ DroidDeck ไม่ได้เปลี่ยนความเร็วสัญญาณนาฬิกาหรือพัดลม</string>
+    <string name="power_master_off_floor">ปิดอยู่ DroidDeck ลดเฉพาะความเร็วสัญญาณนาฬิกาต่ำสุดของ GPU</string>
     <string name="power_master_on">มีผลกับ %1$s ทุกอย่างจะถูกคืนค่าเมื่อปิดเกม</string>
     <string name="power_intro">เมื่อเปิด DroidDeck จะรักษาอัตราเฟรมด้วยความเร็วสัญญาณนาฬิกาต่ำสุดที่ทำได้ และเดินพัดลมตามอุณหภูมิที่ตั้งไว้ โดยบันทึกค่าของอุปกรณ์ไว้ก่อนแล้วคืนค่าเมื่อปิดเกม และจะไม่เกินขีดจำกัดของอุปกรณ์เอง</string>
     <string name="power_scope">ใช้กับ</string>
@@ -5224,6 +5225,8 @@
     <string name="fx_fault_no_trash">พื้นที่จัดเก็บนี้ไม่มีถังขยะ</string>
     <string name="fx_fault_password">รหัสผ่านไม่ถูกต้องหรือไม่ได้ใส่</string>
     <string name="fx_fault_damaged">ไฟล์เสียหาย</string>
+    <string name="fx_fault_rar_locked">ไม่รองรับไฟล์ RAR ที่มีรหัสผ่าน</string>
+    <string name="fx_fault_part_missing">ไฟล์เก็บถาวรนี้ขาดบางส่วน</string>
     <string name="fx_fault_linux">ติดตั้งระบบ Linux เพื่อเปิดไฟล์ประเภทนี้</string>
     <string name="fx_fault_unsupported">ไม่รองรับประเภทนี้</string>
     <string name="fx_fault_other">ไม่สำเร็จ</string>
@@ -5327,4 +5330,6 @@
     <string name="fx_trash_empty_ask">ล้างถังขยะหรือไม่?</string>
     <string name="fx_undo">เลิกทำ</string>
     <string name="fx_view">จัดเรียงและมุมมอง</string>
+    <string name="perf_cursor_size">ขนาดเคอร์เซอร์เมาส์</string>
+    <string name="perf_cursor_size_hint">ปรับขนาดเคอร์เซอร์ Gamescope ในเซสชัน Steam โหมดเดสก์ท็อปจะใช้การตั้งค่าขนาดเคอร์เซอร์ของ Plasma มีผลกับเซสชันใหม่</string>
 </resources>

@@ -5016,6 +5016,7 @@
     <string name="power_manage_title">Gérer l’alimentation</string>
     <string name="power_master">Gérer l’alimentation des jeux</string>
     <string name="power_master_off">Désactivé. DroidDeck ne modifie ni les fréquences ni le ventilateur.</string>
+    <string name="power_master_off_floor">Désactivé. DroidDeck abaisse seulement la fréquence minimale du GPU.</string>
     <string name="power_master_on">S’applique à %1$s. Tout est rétabli à la fermeture du jeu.</string>
     <string name="power_intro">Activé, DroidDeck peut tenir une fréquence d’images avec les fréquences les plus basses qui y parviennent, et piloter le ventilateur selon une température. Il relève d’abord l’état de l’appareil et le rétablit à la fermeture du jeu. Il ne dépasse jamais les limites propres à l’appareil.</string>
     <string name="power_scope">Appliquer à</string>
@@ -5291,6 +5292,8 @@
     <string name="fx_fault_no_trash">Ce stockage n\'a pas de corbeille</string>
     <string name="fx_fault_password">Mot de passe erroné ou manquant</string>
     <string name="fx_fault_damaged">Le fichier est endommagé</string>
+    <string name="fx_fault_rar_locked">Les archives RAR protégées par mot de passe ne sont pas prises en charge</string>
+    <string name="fx_fault_part_missing">Il manque une partie de cette archive</string>
     <string name="fx_fault_linux">Installez le système Linux pour ouvrir ce type</string>
     <string name="fx_fault_unsupported">Type non pris en charge</string>
     <string name="fx_fault_other">Échec de l\'opération</string>
@@ -5398,4 +5401,6 @@
     <string name="fx_trash_empty_ask">Vider la corbeille ?</string>
     <string name="fx_undo">Annuler</string>
     <string name="fx_view">Tri et affichage</string>
+    <string name="perf_cursor_size">Taille du curseur de la souris</string>
+    <string name="perf_cursor_size_hint">Modifie la taille du curseur Gamescope dans les sessions Steam. Le mode Bureau utilise le réglage de taille du curseur de Plasma. S’applique aux nouvelles sessions.</string>
 </resources>

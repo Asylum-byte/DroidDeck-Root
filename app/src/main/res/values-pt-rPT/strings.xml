@@ -5016,6 +5016,7 @@
     <string name="power_manage_title">Gerir a energia</string>
     <string name="power_master">Gerir a energia dos jogos</string>
     <string name="power_master_off">Desativado. O DroidDeck não altera frequências nem a ventoinha.</string>
+    <string name="power_master_off_floor">Desativado. O DroidDeck só baixa a frequência mínima da GPU.</string>
     <string name="power_master_on">Aplica-se a %1$s. Tudo é reposto quando o jogo fecha.</string>
     <string name="power_intro">Quando está ativo, o DroidDeck pode manter uma taxa de fotogramas com as frequências mais baixas que o conseguem, e pôr a ventoinha a trabalhar até uma temperatura. Regista primeiro o que o dispositivo tinha e repõe-no quando o jogo fecha. Nunca ultrapassa os limites do próprio dispositivo.</string>
     <string name="power_scope">Aplicar a</string>
@@ -5290,6 +5291,8 @@
     <string name="fx_fault_no_trash">Este armazenamento não tem lixo</string>
     <string name="fx_fault_password">Palavra-passe errada ou em falta</string>
     <string name="fx_fault_damaged">O ficheiro está danificado</string>
+    <string name="fx_fault_rar_locked">Os arquivos RAR protegidos por palavra-passe não são suportados</string>
+    <string name="fx_fault_part_missing">Falta uma parte deste arquivo</string>
     <string name="fx_fault_linux">Instale o sistema Linux para abrir este tipo</string>
     <string name="fx_fault_unsupported">Tipo não suportado</string>
     <string name="fx_fault_other">Não resultou</string>
@@ -5397,4 +5400,6 @@
     <string name="fx_trash_empty_ask">Esvaziar o lixo?</string>
     <string name="fx_undo">Anular</string>
     <string name="fx_view">Ordenar e ver</string>
+    <string name="perf_cursor_size">Tamanho do cursor do rato</string>
+    <string name="perf_cursor_size_hint">Ajusta o tamanho do cursor do Gamescope nas sessões Steam. O modo de ambiente de trabalho utiliza a definição de tamanho do cursor do Plasma. Aplica-se às novas sessões.</string>
 </resources>

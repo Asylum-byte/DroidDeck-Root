@@ -4980,6 +4980,7 @@
     <string name="power_manage_title">Hantera ström</string>
     <string name="power_master">Hantera ström för spel</string>
     <string name="power_master_off">Av. DroidDeck ändrar inte klockfrekvenser eller fläkten.</string>
+    <string name="power_master_off_floor">Av. DroidDeck sänker bara GPU:ns lägsta klockfrekvens.</string>
     <string name="power_master_on">Gäller %1$s. Allt ställs tillbaka när spelet stängs.</string>
     <string name="power_intro">När det är på kan DroidDeck hålla en bildfrekvens med de lägsta klockfrekvenser som klarar det, och köra fläkten till en temperatur. Det registrerar först vad enheten hade och ställer tillbaka det när spelet stängs. Det går aldrig förbi enhetens egna gränser.</string>
     <string name="power_scope">Gäller för</string>
@@ -5254,6 +5255,8 @@
     <string name="fx_fault_no_trash">Den här lagringen har ingen papperskorg</string>
     <string name="fx_fault_password">Fel eller saknat lösenord</string>
     <string name="fx_fault_damaged">Filen är skadad</string>
+    <string name="fx_fault_rar_locked">Lösenordsskyddade RAR-arkiv stöds inte</string>
+    <string name="fx_fault_part_missing">En del av det här arkivet saknas</string>
     <string name="fx_fault_linux">Installera Linux-systemet för att öppna den här typen</string>
     <string name="fx_fault_unsupported">Typen stöds inte</string>
     <string name="fx_fault_other">Det gick inte</string>
@@ -5359,4 +5362,6 @@
     <string name="fx_trash_empty_ask">Töm papperskorgen?</string>
     <string name="fx_undo">Ångra</string>
     <string name="fx_view">Sortering och vy</string>
+    <string name="perf_cursor_size">Muspekarens storlek</string>
+    <string name="perf_cursor_size_hint">Ändrar storleken på Gamescope-pekaren i Steam-sessioner. Skrivbordsläget använder Plasmas inställning för pekarstorlek. Gäller nya sessioner.</string>
 </resources>

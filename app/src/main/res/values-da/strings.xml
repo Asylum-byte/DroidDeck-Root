@@ -4980,6 +4980,7 @@
     <string name="power_manage_title">Administrer strøm</string>
     <string name="power_master">Administrer strøm for spil</string>
     <string name="power_master_off">Fra. DroidDeck ændrer ikke klokfrekvenser eller blæseren.</string>
+    <string name="power_master_off_floor">Fra. DroidDeck sænker kun GPU\'ens laveste klokfrekvens.</string>
     <string name="power_master_on">Gælder for %1$s. Alt sættes tilbage, når spillet lukkes.</string>
     <string name="power_intro">Når det er slået til, kan DroidDeck holde en billedfrekvens med de laveste klokfrekvenser, der kan klare det, og køre blæseren efter en temperatur. Den registrerer først, hvad enheden stod på, og sætter det tilbage, når spillet lukkes. Den går aldrig ud over enhedens egne grænser.</string>
     <string name="power_scope">Gælder for</string>
@@ -5254,6 +5255,8 @@
     <string name="fx_fault_no_trash">Dette lager har ingen papirkurv</string>
     <string name="fx_fault_password">Forkert eller manglende adgangskode</string>
     <string name="fx_fault_damaged">Filen er beskadiget</string>
+    <string name="fx_fault_rar_locked">RAR-arkiver med adgangskode understøttes ikke</string>
+    <string name="fx_fault_part_missing">En del af dette arkiv mangler</string>
     <string name="fx_fault_linux">Installer Linux-systemet for at åbne denne type</string>
     <string name="fx_fault_unsupported">Typen understøttes ikke</string>
     <string name="fx_fault_other">Det lykkedes ikke</string>
@@ -5359,4 +5362,6 @@
     <string name="fx_trash_empty_ask">Tøm papirkurven?</string>
     <string name="fx_undo">Fortryd</string>
     <string name="fx_view">Sortering og visning</string>
+    <string name="perf_cursor_size">Musemarkørens størrelse</string>
+    <string name="perf_cursor_size_hint">Ændrer størrelsen på Gamescope-markøren i Steam-sessioner. Skrivebordstilstand bruger Plasma-indstillingen for markørstørrelse. Gælder for nye sessioner.</string>
 </resources>

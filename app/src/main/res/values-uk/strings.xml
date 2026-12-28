@@ -5056,6 +5056,7 @@
     <string name="power_manage_title">Керування живленням</string>
     <string name="power_master">Керувати живленням для ігор</string>
     <string name="power_master_off">Вимкнено. DroidDeck не змінює частоти чи вентилятор.</string>
+    <string name="power_master_off_floor">Вимкнено. DroidDeck лише знижує мінімальну частоту GPU.</string>
     <string name="power_master_on">Застосовується до %1$s. Усе повертається, коли гру закрито.</string>
     <string name="power_intro">Коли ввімкнено, DroidDeck може тримати частоту кадрів на найнижчих частотах, які з цим справляються, і керувати вентилятором до заданої температури. Він спершу запам’ятовує, що було на пристрої, і повертає це, коли гру закрито. Він ніколи не виходить за власні межі пристрою.</string>
     <string name="power_scope">Застосувати до</string>
@@ -5334,6 +5335,8 @@
     <string name="fx_fault_no_trash">У цьому сховищі немає кошика</string>
     <string name="fx_fault_password">Неправильний або відсутній пароль</string>
     <string name="fx_fault_damaged">Файл пошкоджено</string>
+    <string name="fx_fault_rar_locked">RAR-архіви з паролем не підтримуються</string>
+    <string name="fx_fault_part_missing">Бракує частини цього архіву</string>
     <string name="fx_fault_linux">Встановіть систему Linux, щоб відкривати цей тип</string>
     <string name="fx_fault_unsupported">Тип не підтримується</string>
     <string name="fx_fault_other">Не вдалося</string>
@@ -5443,4 +5446,6 @@
     <string name="fx_trash_empty_ask">Очистити кошик?</string>
     <string name="fx_undo">Відмінити</string>
     <string name="fx_view">Сортування та вигляд</string>
+    <string name="perf_cursor_size">Розмір курсора миші</string>
+    <string name="perf_cursor_size_hint">Змінює розмір курсора Gamescope у сеансах Steam. У режимі робочого столу використовується налаштування розміру курсора Plasma. Застосовується до нових сеансів.</string>
 </resources>

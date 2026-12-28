@@ -46,6 +46,17 @@ Smart glasses setup is in the [support matrix](docs/smart-glasses-support.md). R
 
 The [latest Preview build](https://droid-deck.dev/install/?build=preview) has what was merged since the last release. Help and device reports are on [Discord](https://discord.gg/JRGAvawjsm). For bugs, post in **#bug-reports** with the zip from **Share logs**.
 
+### Release APK variants
+
+Every APK in a release is the same app at the same version; only the Android package name differs:
+
+| File | Use it when |
+| :- | :- |
+| `DroidDeck-<version>.apk` | The normal build. Use this unless you have a reason not to. |
+| `-antutu`, `-ludashi`, `-pubg` | They use the package name of a well-known benchmark or game so phones that restrict performance mode by app name can unlock it. |
+
+Each variant installs as a separate app with its own data, so games and settings do not carry over between them. If the normal build already runs well on your device, stay on it.
+
 ## Build
 
 Needs Docker, Java 17, the Android SDK and NDK, Rust via rustup, Go, a host C compiler, the x86_64 and i686 MinGW-w64 compilers (i686 with DWARF-2 exceptions, as Debian and Ubuntu ship it; SJLJ builds such as Homebrew's cannot link Rust's `i686-pc-windows-gnu`), GitHub CLI, Python 3 and `zstd`. On x86_64 Linux, Docker also needs an arm64 binfmt handler (`docker run --privileged --rm tonistiigi/binfmt --install arm64`).
@@ -139,7 +150,8 @@ DroidDeck is [GPL-3.0](LICENSE). Steam and Proton belong to Valve Corporation. V
 <details>
 <summary><b>Desktop</b></summary>
 
-- The KDE pacman repository snapshots [Arch Linux ARM](https://archlinuxarm.org) and installs with [pacman](https://gitlab.archlinux.org/pacman/pacman) (GPL-2.0-or-later).
+- The Linux runtime is [Ubuntu](https://ubuntu.com) 26.04 LTS, and its desktop is [Kubuntu](https://kubuntu.org)'s Plasma.
+- FEX and gamescope are built in [Arch Linux ARM](https://archlinuxarm.org). The desktop packages from before the move to Ubuntu came from its repositories and installed with [pacman](https://gitlab.archlinux.org/pacman/pacman) (GPL-2.0-or-later).
 - [KWin](https://invent.kde.org/plasma/kwin) (GPL-2.0-or-later) is patched to pass on the scroll data its `wayland_backend.cpp` leaves as a TODO.
 - Read without taking code: [Qt](https://code.qt.io/cgit/qt/qtbase.git)'s `qwaylandinputdevice.cpp` and `qguiapplication.cpp`, [Konsole](https://invent.kde.org/utilities/konsole)'s `TerminalDisplay.cpp`, and [Mesa](https://gitlab.freedesktop.org/mesa/mesa)'s `u_threaded_context.c` and `zink_resource.c`.
 - The Steam Keyboard window rule follows Valve's `steamdeck-kde-presets` with [Bazzite](https://github.com/ublue-os/bazzite)'s `0001-steam-virtual-keyboard.patch`.

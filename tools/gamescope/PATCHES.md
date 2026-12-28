@@ -656,6 +656,7 @@ screen, and the size the window still has from the grown screen does not grow it
 screen larger than the screen keeps the larger screen (0130), and Steam games are as before.
 `tests/screen-fit.cpp` covers these steps.
 
+
 ## 0998 Wayland backend: verified producer acquire fences for forwarded frames
 
 When the app opts in and the parent Wayland registry actually advertises
@@ -684,6 +685,23 @@ assumption that a nested session leaves the cursor to the host. With `gamescope_
 Gamescope draw it, so a cursor whose hotspot is not its top left corner, such as a crosshair, a hand or a text beam,
 appeared down and to the right of where the click landed. The hotspot is now applied whenever the cursor is drawn.
 `tools/gamescope/tests/cursor-in-window.cpp` checks that the hotspot lands on the pointer.
+
+## 0160 Cursor scale follows the current output height
+
+This patch changes the fractional calculation in upstream
+`src/steamcompmgr.cpp` (`MouseCursor::GetDesiredSize`): upstream floors
+`g_nOutputHeight / g_nCursorScaleHeight` before multiplying by the base cursor size. The patch
+floors after multiplication instead. Keep the threshold passed by `--cursor-scale-height` fixed
+at launch; recalculating it on each output resize would keep the cursor's pixel size constant
+instead of preserving its size relative to the output.
+
+At a 1080-pixel output height, the 150% option passes a threshold of 720. Upstream's
+`36 * floor(1080 / 720)` yields 36 px, the same as 100%; this patch uses
+`floor(36 * 1080 / 720)`, which yields 54 px. The cursor therefore scales with the current
+output height while retaining the selected ratio across resizes.
+
+The patch does not change `MouseCursor::paint`'s lower bound on cursor texture scaling.
+
 
 ## 0161 rendervulkan: a composited picture is encoded with colour management off
 
@@ -745,3 +763,22 @@ scale (`buildSDRColorimetry` in `src/color_helpers.cpp`) on screens without HDR 
 buffer unchanged, so the default has to mean no change there too.
 
 `tools/gamescope/tests/unconverted-frames.cpp` checks both rules.
+
+## 0164 steamcompmgr: Steam's default white point changes nothing
+
+Steam sets `GAMESCOPE_DISPLAY_VIRTUAL_WHITE` to D65 when the user has chosen no white point. 0163 took any white point
+as a colour change, so every SDR frame was composited and no game's buffer went to the display directly. D65 is the
+white of the sRGB output, so the adaptation to it does nothing. A white point now counts only when it differs from D65.
+`tools/gamescope/tests/unconverted-frames.cpp` checks the rule.
+
+## 0165 Wayland backend: a smaller game is composited at its own size
+
+Where a frame is composited only so that the game gets its buffer back (0148, 0157) and the picture is one opaque SDR
+layer scaled up to exactly the whole output with the linear filter, the composite is now made at the game's size and the
+host scales it, as it would the game's own buffer. Frames with an overlay, a drawn cursor, another filter or the integer
+scaler, a colour change, HDR or a rotated output are composited at the output's size as before. The smaller images are
+a set of four, given back ten seconds after their last use; the output-sized set is given back the same way while the
+smaller one is in use (0162). When the host still holds all four, that frame is composited at the output's size.
+
+Measured with a 1280x720 game on a 1920x1080 screen (Adreno 830, 60 fps): GPU load 31.4 to 21.2 percent, no added late
+frames.

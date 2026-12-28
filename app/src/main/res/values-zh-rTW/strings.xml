@@ -4952,6 +4952,7 @@
     <string name="power_manage_title">管理電源</string>
     <string name="power_master">為遊戲管理電源</string>
     <string name="power_master_off">關閉。DroidDeck 不會變更時脈或風扇。</string>
+    <string name="power_master_off_floor">關閉。DroidDeck 只會降低 GPU 的最低時脈。</string>
     <string name="power_master_on">套用至%1$s。遊戲關閉後會全部還原。</string>
     <string name="power_intro">開啟後，DroidDeck 會用能維持影格率的最低時脈，並把風扇控制到指定溫度。它會先記錄裝置原本的設定，並在遊戲關閉後還原。它絕不會超出裝置本身的限制。</string>
     <string name="power_scope">套用至</string>
@@ -5224,6 +5225,8 @@
     <string name="fx_fault_no_trash">此儲存空間沒有垃圾桶</string>
     <string name="fx_fault_password">密碼錯誤或未輸入</string>
     <string name="fx_fault_damaged">檔案已損毀</string>
+    <string name="fx_fault_rar_locked">不支援有密碼保護的 RAR 壓縮檔</string>
+    <string name="fx_fault_part_missing">缺少此壓縮檔的其中一個分割檔</string>
     <string name="fx_fault_linux">安裝 Linux 系統後才能開啟此類型</string>
     <string name="fx_fault_unsupported">不支援此類型</string>
     <string name="fx_fault_other">操作失敗</string>
@@ -5327,4 +5330,6 @@
     <string name="fx_trash_empty_ask">要清空垃圾桶嗎？</string>
     <string name="fx_undo">復原</string>
     <string name="fx_view">排序與檢視</string>
+    <string name="perf_cursor_size">滑鼠游標大小</string>
+    <string name="perf_cursor_size_hint">調整 Steam 工作階段中 Gamescope 游標的大小。桌面模式使用 Plasma 的游標大小設定。套用於新的工作階段。</string>
 </resources>

@@ -5056,6 +5056,7 @@
     <string name="power_manage_title">Zarządzanie zasilaniem</string>
     <string name="power_master">Zarządzaj zasilaniem gier</string>
     <string name="power_master_off">Wył. DroidDeck nie zmienia taktowania ani wentylatora.</string>
+    <string name="power_master_off_floor">Wył. DroidDeck obniża tylko minimalne taktowanie GPU.</string>
     <string name="power_master_on">Dotyczy %1$s. Wszystko wraca po zamknięciu gry.</string>
     <string name="power_intro">Po włączeniu DroidDeck potrafi utrzymać liczbę klatek przy najniższym taktowaniu, które to udźwignie, i prowadzić wentylator do zadanej temperatury. Najpierw zapisuje stan urządzenia i przywraca go po zamknięciu gry. Nigdy nie przekracza limitów samego urządzenia.</string>
     <string name="power_scope">Zastosuj do</string>
@@ -5334,6 +5335,8 @@
     <string name="fx_fault_no_trash">Ta pamięć nie ma kosza</string>
     <string name="fx_fault_password">Błędne lub brakujące hasło</string>
     <string name="fx_fault_damaged">Plik jest uszkodzony</string>
+    <string name="fx_fault_rar_locked">Archiwa RAR chronione hasłem nie są obsługiwane</string>
+    <string name="fx_fault_part_missing">Brakuje części tego archiwum</string>
     <string name="fx_fault_linux">Zainstaluj system Linux, aby otwierać ten typ</string>
     <string name="fx_fault_unsupported">Nieobsługiwany typ</string>
     <string name="fx_fault_other">Nie udało się</string>
@@ -5443,4 +5446,6 @@
     <string name="fx_trash_empty_ask">Opróżnić kosz?</string>
     <string name="fx_undo">Cofnij</string>
     <string name="fx_view">Sortowanie i widok</string>
+    <string name="perf_cursor_size">Rozmiar kursora myszy</string>
+    <string name="perf_cursor_size_hint">Zmienia rozmiar kursora Gamescope w sesjach Steam. Tryb pulpitu używa ustawienia rozmiaru kursora w Plasma. Dotyczy nowych sesji.</string>
 </resources>

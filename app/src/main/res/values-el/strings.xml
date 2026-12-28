@@ -4980,6 +4980,7 @@
     <string name="power_manage_title">Διαχείριση ισχύος</string>
     <string name="power_master">Διαχείριση ισχύος για παιχνίδια</string>
     <string name="power_master_off">Ανενεργό. Το DroidDeck δεν αλλάζει συχνότητες ούτε τον ανεμιστήρα.</string>
+    <string name="power_master_off_floor">Ανενεργό. Το DroidDeck μειώνει μόνο την ελάχιστη συχνότητα της GPU.</string>
     <string name="power_master_on">Ισχύει για %1$s. Τα πάντα επαναφέρονται όταν κλείνει το παιχνίδι.</string>
     <string name="power_intro">Όταν είναι ενεργό, το DroidDeck μπορεί να κρατήσει ρυθμό καρέ με τις χαμηλότερες συχνότητες που επαρκούν και να λειτουργήσει τον ανεμιστήρα μέχρι μια θερμοκρασία. Καταγράφει πρώτα τι είχε η συσκευή και το επαναφέρει όταν κλείνει το παιχνίδι. Δεν ξεπερνά ποτέ τα όρια της ίδιας της συσκευής.</string>
     <string name="power_scope">Εφαρμογή σε</string>
@@ -5254,6 +5255,8 @@
     <string name="fx_fault_no_trash">Αυτός ο αποθηκευτικός χώρος δεν έχει κάδο</string>
     <string name="fx_fault_password">Λάθος ή κενός κωδικός πρόσβασης</string>
     <string name="fx_fault_damaged">Το αρχείο είναι κατεστραμμένο</string>
+    <string name="fx_fault_rar_locked">Τα αρχεία RAR με κωδικό πρόσβασης δεν υποστηρίζονται</string>
+    <string name="fx_fault_part_missing">Λείπει ένα τμήμα αυτού του αρχείου</string>
     <string name="fx_fault_linux">Εγκαταστήστε το σύστημα Linux για να ανοίξετε αυτόν τον τύπο</string>
     <string name="fx_fault_unsupported">Ο τύπος δεν υποστηρίζεται</string>
     <string name="fx_fault_other">Δεν πέτυχε</string>
@@ -5359,4 +5362,6 @@
     <string name="fx_trash_empty_ask">Άδειασμα του κάδου;</string>
     <string name="fx_undo">Αναίρεση</string>
     <string name="fx_view">Ταξινόμηση και προβολή</string>
+    <string name="perf_cursor_size">Μέγεθος δείκτη ποντικιού</string>
+    <string name="perf_cursor_size_hint">Αλλάζει το μέγεθος του δείκτη Gamescope στις συνεδρίες Steam. Η λειτουργία επιφάνειας εργασίας χρησιμοποιεί τη ρύθμιση μεγέθους δείκτη του Plasma. Ισχύει για νέες συνεδρίες.</string>
 </resources>

@@ -412,8 +412,9 @@ def buildVkBridgeServer = tasks.register('buildVkBridgeServer', Exec) {
     inputs.dir(new File(maliBridgeDir, 'server'))
     inputs.dir(new File(maliBridgeDir, 'third_party'))
     inputs.file(new File(maliBridgeDir, 'scripts/build-server-android.sh'))
+    inputs.dir(rootProject.file('tools/malibridge'))
     outputs.dir(vkbridgeJniLibsDir)
-    commandLine 'bash', new File(maliBridgeDir, 'scripts/build-server-android.sh').absolutePath,
+    commandLine 'bash', rootProject.file('tools/malibridge/build-server.sh').absolutePath, maliBridgeDir.absolutePath,
         android.ndkDirectory.absolutePath, vkbridgeJniLibsDir.get().asFile.absolutePath
 }
 android.sourceSets.main.jniLibs.srcDir(vkbridgeJniLibsDir)
@@ -456,6 +457,7 @@ dependencies {
     implementation 'com.termux.termux-app:terminal-view:0.118.0'
     implementation 'androidx.camera:camera-camera2:1.4.2'
     implementation 'androidx.camera:camera-lifecycle:1.4.2'
+    implementation 'androidx.camera:camera-view:1.4.2'
     implementation 'androidx.webkit:webkit:1.12.1'
     implementation 'androidx.palette:palette:1.0.0'
     implementation 'io.github.webrtc-sdk:android:125.6422.07'

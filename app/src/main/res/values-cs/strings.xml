@@ -5056,6 +5056,7 @@
     <string name="power_manage_title">Správa napájení</string>
     <string name="power_master">Spravovat napájení her</string>
     <string name="power_master_off">Vypnuto. DroidDeck nemění takty ani ventilátor.</string>
+    <string name="power_master_off_floor">Vypnuto. DroidDeck jen snižuje minimální takt GPU.</string>
     <string name="power_master_on">Platí pro %1$s. Po zavření hry se vše vrátí.</string>
     <string name="power_intro">Když je zapnuto, DroidDeck dokáže udržet snímkovou frekvenci s nejnižšími takty, které na to stačí, a řídit ventilátor podle teploty. Nejprve si zapamatuje, co mělo zařízení nastavené, a po zavření hry to vrátí. Nikdy nepřekročí limity zařízení.</string>
     <string name="power_scope">Použít na</string>
@@ -5334,6 +5335,8 @@
     <string name="fx_fault_no_trash">Toto úložiště nemá koš</string>
     <string name="fx_fault_password">Chybné nebo chybějící heslo</string>
     <string name="fx_fault_damaged">Soubor je poškozený</string>
+    <string name="fx_fault_rar_locked">Archivy RAR chráněné heslem nejsou podporovány</string>
+    <string name="fx_fault_part_missing">Chybí část tohoto archivu</string>
     <string name="fx_fault_linux">K otevření tohoto typu nainstalujte systém Linuxu</string>
     <string name="fx_fault_unsupported">Nepodporovaný typ</string>
     <string name="fx_fault_other">Nepodařilo se</string>
@@ -5443,4 +5446,6 @@
     <string name="fx_trash_empty_ask">Vysypat koš?</string>
     <string name="fx_undo">Zpět</string>
     <string name="fx_view">Řazení a zobrazení</string>
+    <string name="perf_cursor_size">Velikost kurzoru myši</string>
+    <string name="perf_cursor_size_hint">Mění velikost kurzoru Gamescope v relacích Steam. Režim plochy používá nastavení velikosti kurzoru v Plasma. Platí pro nové relace.</string>
 </resources>

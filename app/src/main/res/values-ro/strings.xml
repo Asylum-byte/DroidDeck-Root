@@ -5018,6 +5018,7 @@
     <string name="power_manage_title">Gestionează energia</string>
     <string name="power_master">Gestionează energia pentru jocuri</string>
     <string name="power_master_off">Oprit. DroidDeck nu schimbă frecvențele sau ventilatorul.</string>
+    <string name="power_master_off_floor">Oprit. DroidDeck scade doar frecvența minimă a GPU-ului.</string>
     <string name="power_master_on">Se aplică pentru %1$s. Totul revine la normal când jocul se închide.</string>
     <string name="power_intro">Când este activ, DroidDeck poate menține o rată de cadre cu cele mai mici frecvențe care o susțin și poate regla ventilatorul până la o temperatură. Înregistrează mai întâi valorile dispozitivului și le pune la loc când jocul se închide. Nu depășește niciodată limitele dispozitivului.</string>
     <string name="power_scope">Se aplică pentru</string>
@@ -5294,6 +5295,8 @@
     <string name="fx_fault_no_trash">Această stocare nu are coș de gunoi</string>
     <string name="fx_fault_password">Parolă greșită sau lipsă</string>
     <string name="fx_fault_damaged">Fișierul este deteriorat</string>
+    <string name="fx_fault_rar_locked">Arhivele RAR protejate cu parolă nu sunt acceptate</string>
+    <string name="fx_fault_part_missing">Lipsește o parte din această arhivă</string>
     <string name="fx_fault_linux">Instalează sistemul Linux pentru a deschide acest tip</string>
     <string name="fx_fault_unsupported">Tip neacceptat</string>
     <string name="fx_fault_other">Nu a reușit</string>
@@ -5401,4 +5404,6 @@
     <string name="fx_trash_empty_ask">Golești coșul de gunoi?</string>
     <string name="fx_undo">Anulează</string>
     <string name="fx_view">Sortare și vizualizare</string>
+    <string name="perf_cursor_size">Dimensiunea cursorului mouse-ului</string>
+    <string name="perf_cursor_size_hint">Modifică dimensiunea cursorului Gamescope în sesiunile Steam. Modul desktop folosește setarea de dimensiune a cursorului din Plasma. Se aplică sesiunilor noi.</string>
 </resources>

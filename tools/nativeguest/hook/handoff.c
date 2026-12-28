@@ -620,7 +620,7 @@ static int ddh_open_listed(const char *path) {
 
 // The line of /proc/PID/cgroup that names the app's per-process cgroup ("...:/uid_U/pid_P").
 static int ddh_cgroup_line(pid_t pid, const char *want, char *out, size_t size) {
-    char path[48], buf[512];
+    char path[48], buf[4096];
     snprintf(path, sizeof(path), "/proc/%d/cgroup", (int)pid);
     int fd = want ? ddh_open_listed(path) : (int)syscall(SYS_openat, AT_FDCWD, path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) return 0;
@@ -730,35 +730,60 @@ static int ddh_threads_ended(void) {
     return threads == 1;
 }
 
+static int ddh_child_runs(void) {
+    long child;
+    while ((child = syscall(SYS_wait4, -1, NULL, WNOHANG, NULL)) > 0) {
+    }
+    return child == 0;
+}
+
+// For the session log. At most a page, and only when the pipe has room for it: nothing here may block.
+static void ddh_cgroup_unknown_note(void) {
+    char cgroup[3900], text[4096];
+    int fd = (int)syscall(SYS_openat, AT_FDCWD, "/proc/self/cgroup", O_RDONLY | O_CLOEXEC);
+    long n = fd < 0 ? 0 : syscall(SYS_read, fd, cgroup, sizeof(cgroup) - 1);
+    if (fd >= 0) syscall(SYS_close, fd);
+    if (n < 0) n = 0;
+    cgroup[n] = 0;
+    for (long i = 0; i < n; i++)
+        if (cgroup[i] == '\n') cgroup[i] = ' ';
+    int len = snprintf(text, sizeof(text), "ddnatv handoff: %s %d stays for its child, no app cgroup in: %s\n",
+                       program_invocation_short_name, (int)getpid(), cgroup);
+    if (len >= (int)sizeof(text)) len = sizeof(text) - 1;
+    struct pollfd log = {2, POLLOUT, 0};
+    struct timespec now = {0, 0};
+    if (len > 0 && syscall(SYS_ppoll, &log, 1, &now, NULL, 0) == 1 && log.revents == POLLOUT)
+        syscall(SYS_write, 2, text, (size_t)len);
+}
+
 // Android kills every process in a worker's cgroup when the worker's own process ends: a program's
 // daemon (wineserver forks it and exits) or a job it left running would die with it. So the program's
 // process stays, as if it had exited (no fds but the worker's binder, no signals), until they are gone.
 static void ddh_linger(int flush) {
     char line[160];
     pid_t self = getpid();
-    if (!ddh_cgroup_line(self, NULL, line, sizeof(line))) {
-        ddh_linger_note("no cgroup line", 0);
-        return;
-    }
-    pid_t member = ddh_find_cgroup_member(line, self);
-    ddh_linger_note("cgroup member", member);
+    int known = ddh_cgroup_line(self, NULL, line, sizeof(line));
+    pid_t member = known ? ddh_find_cgroup_member(line, self) : 0;
+    ddh_linger_note(known ? "cgroup member" : "no cgroup line", member);
+    if (!known && ddh_child_runs()) member = -1;
     // Not with other threads, which would go on running the program's code meanwhile.
-    if (member <= 0 || !ddh_threads_ended()) return;
-    if (!ddh_cgroup_member(member, line)) member = ddh_find_cgroup_member(line, self);
-    if (member <= 0) return;
+    if (!member || !ddh_threads_ended()) return;
+    if (known && !ddh_cgroup_member(member, line)) member = ddh_find_cgroup_member(line, self);
+    if (!member) return;
     if (flush) fflush(NULL);
     ddh_mark_exited();
     sigset_t all;
     sigfillset(&all);
     sigprocmask(SIG_SETMASK, &all, NULL);
+    if (!known) ddh_cgroup_unknown_note();
     close_range(0, ~0U, 0);
     ddnatv_lingering = 1;
-    while (member > 0) {
-        while (syscall(SYS_wait4, -1, NULL, WNOHANG, NULL) > 0) {
-        }
+    while (member) {
+        int child = ddh_child_runs();
         struct timespec second = {1, 0};
         nanosleep(&second, NULL);
-        if (!ddh_cgroup_member(member, line)) member = ddh_find_cgroup_member(line, self);
+        if (!known) member = child ? -1 : 0;
+        else if (!ddh_cgroup_member(member, line)) member = ddh_find_cgroup_member(line, self);
     }
 }
 
@@ -1196,8 +1221,9 @@ static int ddh_wine_loader(const char *path) {
 // A Wine loader starting a Windows program from outside C:\windows: a game, its launcher or its tools,
 // as opposed to Wine's own services and Proton's steam.exe. Wine execs its loader with the program's
 // command line after the loader paths (dlls/ntdll/unix/process.c), so the first argument that is not a
-// loader's absolute path names the program ("wine /games/Game.exe" names one too). Such a program stays a
-// child of the Wine process that started it: Android samples an app process's RSS on its own, and some
+// loader's absolute path names the program ("wine /games/Game.exe" names one too). While there is room
+// (ddh_no_room) such a program stays a child of the Wine process that started it: Android samples an
+// app process's RSS on its own, and some
 // ROMs kill a background app process past a fixed size whatever its importance (ZTE's
 // DefendManagerService: 3.2 GB on a 16 GB device, checked every 5 minutes), while a child's memory is in
 // no app process's sample.
@@ -1216,10 +1242,13 @@ static int ddh_windows_program_outside_wine(const char *filename, char *const ar
     return 0;
 }
 
-static int ddh_program_listed(const char *list, const char *filename, char *const argv[]) {
+static int ddh_no_room(char *const envp[]);
+static int ddh_terminal_job(void);
+
+static int ddh_program_listed(const char *list, const char *filename, char *const argv[], char *const envp[]) {
     char shebang[256];
     const char *interp;
-    if (ddh_windows_program_outside_wine(filename, argv)) return 0;
+    if (ddh_windows_program_outside_wine(filename, argv) && (ddh_terminal_job() || !ddh_no_room(envp))) return 0;
     // "python3 SCRIPT" and "sh SCRIPT" are matched by the script's name too (and only an
     // interpreter's: "pidof wineserver" is not wineserver)
     const char *prog = ddh_base(filename);
@@ -1259,12 +1288,14 @@ static int ddh_pressure(char *const envp[]) {
     return v && *v ? atoi(v) : DDH_PRESSURE;
 }
 
+static int ddh_no_room(char *const envp[]) { return ddh_counted() >= ddh_pressure(envp); }
+
 static int ddh_spawn_wanted(const char *path, char *const argv[], char *const envp[]) {
     if (!path || ddh_exec_stub(path)) return 0;
     const char *list = ddh_env(envp, "DD_HANDOFF");
     if (!ddh_env(envp, "DD_SPAWN") || !list) return 0;
     // as ddh_pressed() would in the child (GNU make spawns its recipes' shells)
-    return ddh_program_listed(list, path, argv) || (!ddh_pressure_keeps(path, argv) && ddh_waiter(getpid()) && ddh_counted() >= ddh_pressure(envp));
+    return ddh_program_listed(list, path, argv, envp) || (!ddh_pressure_keeps(path, argv) && ddh_waiter(getpid()) && ddh_counted() >= ddh_pressure(envp));
 }
 
 static long ddh_read_proc(const char *path, char *buf, size_t size) {
@@ -1279,7 +1310,7 @@ static long ddh_read_proc(const char *path, char *buf, size_t size) {
 
 // How many of the app's processes Android counts against its limit (PhantomProcessList): those in an
 // app process's cgroup, uid_U/pid_P, other than P. The guest sees only this uid's processes, which
-// are the ones it counts. Without a usable /proc, -1.
+// are the ones it counts: not zombies, which have left cgroup.procs. Without a usable /proc, -1.
 static int ddh_counted(void) {
     int dir = (int)syscall(SYS_openat, AT_FDCWD, "/proc", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     if (dir < 0) return -1;
@@ -1301,12 +1332,15 @@ static int ddh_counted(void) {
             char path[48], cgroup[512];
             snprintf(path, sizeof(path), "/proc/%s/cgroup", d->name);
             if (ddh_read_proc(path, cgroup, sizeof(cgroup)) <= 0) continue;
-            const char *v2 = strstr(cgroup, "0::/uid_");
-            const char *app = v2 ? strstr(v2, "/pid_") : NULL;
+            const char *v2 = strstr(cgroup, "0::/");
+            const char *uid = v2 ? strstr(v2, "/uid_") : NULL;  // Android 16 on: "/apps/uid_U/pid_P"
+            const char *app = uid ? strstr(uid, "/pid_") : NULL;
             if (!app) continue;
             app += 5;
             size_t len = strspn(app, "0123456789");
-            if (len > 0 && (len != strlen(d->name) || strncmp(app, d->name, len) != 0)) counted++;
+            if (len == 0 || (len == strlen(d->name) && strncmp(app, d->name, len) == 0)) continue;
+            snprintf(path, sizeof(path), "/proc/%s/stat", d->name);
+            counted += ddh_stat_alive(path);
         }
     }
     syscall(SYS_close, dir);
@@ -1334,7 +1368,7 @@ static int ddh_waiter(pid_t pid) {
 // a zygote fork and a bind, for a few milliseconds of work while the game starts. Counted for those
 // milliseconds instead. Only tools that end on their own: not tail (-f), tee, sleep, timeout or env.
 //
-// Nor a Windows program from outside C:\windows (ddh_windows_program_outside_wine).
+// Nor, by this rule, a Windows program from outside C:\windows: the list takes it (ddh_program_listed).
 static int ddh_pressure_keeps(const char *filename, char *const argv[]) {
     static const char *const kept[] = {"steam", "steam.sh", "steamwebhelper", "droiddeck-steam-x64", "reaper",
                                        "steam-launch-wrapper", "pw-audio-namespace", "gamescope", "gamescopereaper"};
@@ -1393,12 +1427,11 @@ static int ddh_launched(const char *filename, char *const argv[], char *const en
     return tty < 0;
 }
 
-static int ddh_pressed(const char *filename, char *const argv[], char *const envp[]) {
-    if (ddh_exec_stub(filename) || ddh_pressure_keeps(filename, argv) || !ddh_waiter((pid_t)syscall(SYS_getppid))) return 0;
-    // Not a job in the foreground of its controlling terminal: a handed-off program has none (the
-    // worker's setsid()), so /dev/tty, ^C and job control would miss it, whatever its standard fds
-    // are ("cmd | less", "less < file", output redirected). A job started with & from a shell without
-    // job control runs in the foreground group reading /dev/null: that one goes.
+// A job in the foreground of its controlling terminal: a handed-off program has none (the worker's
+// setsid()), so /dev/tty, ^C and job control would miss it, whatever its standard fds are
+// ("cmd | less", "less < file", output redirected). A job started with & from a shell without job
+// control runs in the foreground group reading /dev/null: that one does not count as one.
+static int ddh_terminal_job(void) {
     pid_t fg = 0;
     int tty = (int)call_orig_syscall(SYS_openat, (unsigned long)AT_FDCWD, (unsigned long)"/dev/tty",
                                      O_RDONLY | O_NOCTTY | O_NONBLOCK | O_CLOEXEC, 0, 0, 0);
@@ -1408,9 +1441,14 @@ static int ddh_pressed(const char *filename, char *const argv[], char *const env
         struct stat st;
         if (call_orig_syscall(SYS_fstat, 0, (unsigned long)&st, 0, 0, 0, 0) != 0 || !S_ISCHR(st.st_mode) ||
             st.st_rdev != makedev(1, 3))
-            return 0;
+            return 1;
     }
-    return ddh_counted() >= ddh_pressure(envp);
+    return 0;
+}
+
+static int ddh_pressed(const char *filename, char *const argv[], char *const envp[]) {
+    if (ddh_exec_stub(filename) || ddh_pressure_keeps(filename, argv) || !ddh_waiter((pid_t)syscall(SYS_getppid))) return 0;
+    return !ddh_terminal_job() && ddh_no_room(envp);
 }
 
 // In a forked child at execve(): hands the program to a worker and exits, or returns to exec it here.
@@ -1487,7 +1525,7 @@ static void ddh_try_as(const char *filename, char *const argv[], char *const env
         ddh_debug(envp, "a job-control job:", filename);
         return;
     }
-    if (!ddh_program_listed(list, match_file, match_argv) && !ddh_launched(match_file, match_argv, envp) &&
+    if (!ddh_program_listed(list, match_file, match_argv, envp) && !ddh_launched(match_file, match_argv, envp) &&
         !ddh_pressed(match_file, match_argv, envp)) {
         ddh_debug(envp, "not listed:", filename);
         return;

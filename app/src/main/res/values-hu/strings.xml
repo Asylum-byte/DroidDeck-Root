@@ -4980,6 +4980,7 @@
     <string name="power_manage_title">Energia kezelése</string>
     <string name="power_master">Energia kezelése játékokhoz</string>
     <string name="power_master_off">Kikapcsolva. A DroidDeck nem módosítja az órajelet és a ventilátort.</string>
+    <string name="power_master_off_floor">Kikapcsolva. A DroidDeck csak a GPU legkisebb órajelét csökkenti.</string>
     <string name="power_master_on">Erre vonatkozik: %1$s. A játék bezárásakor minden visszaáll.</string>
     <string name="power_intro">Bekapcsolva a DroidDeck a legkisebb órajellel tartja a képkockasebességet, amellyel lehet, és a ventilátort egy hőmérsékletre járatja. Előbb feljegyzi, mire volt állítva az eszköz, és a játék bezárásakor visszaállítja. Az eszköz saját korlátain soha nem lép túl.</string>
     <string name="power_scope">Vonatkozik</string>
@@ -5254,6 +5255,8 @@
     <string name="fx_fault_no_trash">Ezen a tárhelyen nincs Kuka</string>
     <string name="fx_fault_password">Hibás vagy hiányzó jelszó</string>
     <string name="fx_fault_damaged">A fájl sérült</string>
+    <string name="fx_fault_rar_locked">A jelszóval védett RAR archívumok nem támogatottak</string>
+    <string name="fx_fault_part_missing">Az archívum egyik része hiányzik</string>
     <string name="fx_fault_linux">Telepítse a Linux-rendszert ennek a típusnak a megnyitásához</string>
     <string name="fx_fault_unsupported">Nem támogatott típus</string>
     <string name="fx_fault_other">Nem sikerült</string>
@@ -5359,4 +5362,6 @@
     <string name="fx_trash_empty_ask">Kiüríti a Kukát?</string>
     <string name="fx_undo">Visszavonás</string>
     <string name="fx_view">Rendezés és nézet</string>
+    <string name="perf_cursor_size">Egérkurzor mérete</string>
+    <string name="perf_cursor_size_hint">A Gamescope kurzor méretét módosítja a Steam-munkamenetekben. Az asztali mód a Plasma kurzorméret-beállítását használja. Az új munkamenetekre érvényes.</string>
 </resources>

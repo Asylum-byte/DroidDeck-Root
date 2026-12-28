@@ -72,6 +72,7 @@ class SessionService : Service() {
     private var npuBridge: NpuGuestBridge? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
+    private var wifiUse: WifiUse? = null
     private var sessionPid = -1
     private val auxiliaryProcesses = HashMap<Int, Long>()
     private val auxiliaryProcessesLock = Any()
@@ -776,6 +777,7 @@ class SessionService : Service() {
 
         Log.i(TAG, SessionEvents.step("gpu-clock-pin") { GpuClockPin.start(this) })
         Log.i(TAG, SessionEvents.step("thread-hints") { GameThreadHints.start(this) })
+        com.droiddeck.launcher.power.PowerManager.sessionShown = { hasVisibleSurface }
         runCatching { com.droiddeck.launcher.power.PowerManager.onSessionStart(this) }.onFailure { Log.w(TAG, "power", it) }
 
         val output = SessionState.output
@@ -1565,6 +1567,11 @@ class SessionService : Service() {
         File(filesDir, "${LinuxRuntime.DIR}/tmp/.dd-zram.awake").delete()
         guest.add("DD_GAMESCOPE_REALTIME=" + (if (SessionPrefs.gamescopeRealtime(this)) "1" else "0"))
         if (SessionPrefs.cursorComposite(this)) guest.add("DD_CURSOR_COMPOSITE=1")
+        // Gamescope owns cursor scaling for Steam sessions; Desktop keeps Plasma's cursor setting.
+        if (SessionState.mode == MODE_STEAM && SessionPrefs.cursorSizeAvailable(this) &&
+            SessionPrefs.cursorSizePercentConfigured(this)) {
+            guest.add("DD_CURSOR_SIZE_PERCENT=${SessionPrefs.cursorSizePercent(this)}")
+        }
         relativeMouseForSession().takeIf { it != 0 }?.let { guest.add("gamescope_relative_mouse=$it") }
         if (com.droiddeck.launcher.core.ZramSupport.supported()) {
             guest.add("DD_ZRAM=1")
@@ -1710,7 +1717,7 @@ class SessionService : Service() {
     /** False when a thawed session's virtual pads could not be put back: its programs need them. */
     private fun addControllerEnvironment(guest: MutableList<String>, fakeInputDir: File, sessionDir: File): Boolean {
         DirectControllerSwitch.clear(this)
-        FakeInputWriter.prepareRingSlots(fakeInputDir, 5)
+        FakeInputWriter.prepareRingSlots(fakeInputDir)
         val builtinPad = SessionPrefs.builtinPad(this)
         val hiddenPad = SessionState.mode == MODE_STEAM && !builtinPad &&
             !com.droiddeck.launcher.input.PadBridge.anyControllerConnected()
@@ -3481,17 +3488,40 @@ class SessionService : Service() {
             val allowed = DeviceSupport.lowLatencyWifiSafe()
             if (!allowed) Log.i(TAG, "wifi lock skipped: its low-latency mode resets this device")
             @Suppress("DEPRECATION")
-            if (allowed && wifiLock?.isHeld != true) {
+            if (allowed && wifiLock == null) {
                 wifiLock = wifi?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "DroidDeck:session-wifi")
                     ?.apply {
                         setReferenceCounted(false)
                         acquire()
+                        holdWhileUsed(this)
                     }
+            } else {
+                wifiUse?.restart(SystemClock.elapsedRealtime())
+                wifiLock?.takeIf { !it.isHeld }?.acquire()
             }
             Log.i(TAG, "wifi lock held=${wifiLock?.isHeld}")
         } catch (t: Throwable) {
             Log.w(TAG, "no wifi lock (${t.message}) - a backgrounded download may stall")
         }
+    }
+
+    private fun holdWhileUsed(lock: WifiManager.WifiLock) {
+        val use = WifiUse(SystemClock.elapsedRealtime()).also { wifiUse = it }
+        mainHandler.postDelayed(object : Runnable {
+            override fun run() {
+                if (wifiLock !== lock) return
+                val awake = use.stayAwake(SystemClock.elapsedRealtime(), TrafficStats.getUidRxPackets(android.os.Process.myUid()))
+                try {
+                    if (awake != lock.isHeld) {
+                        if (awake) lock.acquire() else lock.release()
+                        Log.i(TAG, "wifi lock held=$awake")
+                    }
+                } catch (t: Throwable) {
+                    Log.w(TAG, "wifi lock", t)
+                }
+                mainHandler.postDelayed(this, WifiUse.POLL_MS)
+            }
+        }, WifiUse.POLL_MS)
     }
 
     private fun releaseLocks() {

@@ -177,12 +177,18 @@ sync_timezone() {
 [ -n "${DD_INSIDE:-}" ] || sync_timezone
 
 ensure_machine_id() {
-  local id=
-  id=$(< /etc/machine-id)
-  [[ $id =~ ^[0-9a-f]{32}$ && $id != 00000000000000000000000000000000 ]] && return 0
-  id=$(dbus-uuidgen) || return 0
-  [[ $id =~ ^[0-9a-f]{32}$ ]] || return 0
-  printf '%s\n' "$id" > /etc/machine-id.droiddeck && mv -f /etc/machine-id.droiddeck /etc/machine-id
+  local id= source kept=$HOME/.local/share/droiddeck/machine-id
+  for source in /etc/machine-id "$kept" dbus-uuidgen; do
+    if [ "$source" = dbus-uuidgen ]; then id=$(dbus-uuidgen) || return 0; else id=$(< "$source"); fi
+    [[ $id =~ ^[0-9a-f]{32}$ && $id != 00000000000000000000000000000000 ]] && break
+    id=
+  done
+  [ -n "$id" ] || return 0
+  if [ "$(< /etc/machine-id)" != "$id" ]; then
+    printf '%s\n' "$id" > /etc/machine-id.droiddeck && mv -f /etc/machine-id.droiddeck /etc/machine-id || return 0
+  fi
+  [ "$(< "$kept")" = "$id" ] && return 0
+  mkdir -p "${kept%/*}" && printf '%s\n' "$id" > "$kept.droiddeck" && mv -f "$kept.droiddeck" "$kept"
 } 2>/dev/null
 ensure_machine_id
 
@@ -651,6 +657,8 @@ move_game_memory() (
   # One stop shows as one late frame at most. Each reads the memory map of the game, so short ones move next to nothing.
   # From here "maps" is that of this process only, also when another one gets its number.
   cd "/proc/$1/" || exit 0
+  # An X server a game started has the frames of that game.
+  ! { IFS= read -r _p < comm; } 2>/dev/null || [ "$_p" != Xwayland ] || exit 0
   _left=1024 _moved='moved ([0-9]+) MB'
   for _n in 1 2 3 4 5 6 7 8; do
     [ ! -e /tmp/.dd-zram.store.end ] && [ "$_left" -gt 0 ] && [ -e maps ] || break
@@ -1019,6 +1027,22 @@ if [ -z "${DD_INSIDE:-}" ]; then
     echo "== gamescope: composites every frame (Mali bridge: the Steam UI flickers on separate planes)"
   fi
   args=(--backend "$backend" --expose-wayland -f -W "$width" -H "$height" -w "$nested" -h "$nested_h")
+  gamescope_selected=$(command -v gamescope 2>/dev/null || true)
+  if [ "$mode" = steam ] && [ "$gamescope_selected" = /usr/local/bin/gamescope ] &&
+      [ -f /usr/local/share/droiddeck/gamescope-cursor-scale-height-v1 ] &&
+      [ -n "${DD_CURSOR_SIZE_PERCENT:-}" ]; then
+    case "$DD_CURSOR_SIZE_PERCENT" in
+      100|150|200|300)
+        cursor_size_percent="$DD_CURSOR_SIZE_PERCENT"
+        cursor_scale_height=$((height * 100 / cursor_size_percent))
+        args+=(--cursor-scale-height "$cursor_scale_height")
+        echo "== gamescope: cursor scale ${cursor_size_percent}% (base height $cursor_scale_height)"
+        ;;
+      *) echo "== gamescope: ignoring invalid cursor size ${DD_CURSOR_SIZE_PERCENT:-unset}%" ;;
+    esac
+  elif [ "$mode" = steam ] && [ "${DD_CURSOR_SIZE_PERCENT:-100}" != 100 ]; then
+    echo "== gamescope: cursor size setting unavailable; selected executable or installed archive lacks patch 0160"
+  fi
   if [ "${game_size:-0}" != 1 ] && { [ "$nested" != "$width" ] || [ "$nested_h" != "$height" ]; }; then
     args+=(-S stretch)
     export DD_STRETCHED=1 DD_STRETCH_OUTPUT="${width}x${height}" DD_STRETCH_GAME="${nested}x${nested_h}"
@@ -1805,9 +1829,18 @@ case $mode in
           done
           return 1
         }
+        # Whether $1 is the X server of Steam's own display. Only with a second display for games is that one behind them;
+        # on a desktop, or where the displays are not known, a game's frames may go through it.
+        dd_steam_display() {
+          local _program _display=
+          [ "${DD_DESKTOP:-}" != 1 ] && [ -n "${DISPLAY:-}" ] && [ -n "${STEAM_GAME_DISPLAY_0:-}" ] &&
+            [ "$STEAM_GAME_DISPLAY_0" != "$DISPLAY" ] || return 1
+          { IFS= read -r -d '' _program && IFS= read -r -d '' _display; } 2>/dev/null < "/proc/$1/cmdline"
+          [ "$_display" = "$DISPLAY" ]
+        }
         # Which processes of the session have memory that a game leaves unused, by the first 15 letters of their names. Not
-        # the game, gamescope or sound, nor Xwayland and wineserver, which a frame of the game waits for. Steam comes last:
-        # it reads the controllers.
+        # the game, gamescope or sound, nor the game's X server and wineserver, which a frame of the game waits for. Steam
+        # comes last: it reads the controllers.
         dd_store_list() {
           local _p _name _steam=() _rest=()
           _helpers=() _dd_store_names=()
@@ -1822,6 +1855,7 @@ case $mode in
               steam) _steam+=("$_p") ;;
               steam.exe|explorer.exe|services.exe|winedevice.exe|plugplay.exe|svchost.exe|rpcss.exe|\
               UnityCrashHandl|crashpad_handle|python3|cmd.exe|conhost.exe) _rest+=("$_p") ;;
+              Xwayland) dd_steam_display "$_p" || continue; _rest+=("$_p") ;;
               *) continue ;;
             esac
             _dd_store_names[$_p]=$_name
@@ -1919,6 +1953,7 @@ case $mode in
                 _i=$((_i + 1))
                 # It may have started another program since.
                 { IFS= read -r _name < "/proc/$_p/comm"; } 2>/dev/null && [ "$_name" = "${_dd_store_names[$_p]}" ] || continue
+                [ "$_name" != Xwayland ] || dd_steam_display "$_p" || continue
                 # Chromium's zygotes never answer, and each one asked costs seconds.
                 ! grep -qsa -e --type=zygote "/proc/$_p/cmdline" || continue
                 # How many ms a stop may take. Steam passes the controllers on, and has too many threads for less.
@@ -2413,19 +2448,30 @@ case $mode in
       _dd_hand_off() {
         printf '%s\n' "$game" > "$DD_LAUNCH_DIR/steam-game.tmp" && mv -f "$DD_LAUNCH_DIR/steam-game.tmp" "$DD_LAUNCH_DIR/steam-game"
       }
+      _dd_superseded() {
+        local file id
+        for file in steam-game steam-game-next steam-game-taken; do
+          id=
+          { IFS= read -r id < "$DD_LAUNCH_DIR/$file"; } 2>/dev/null || true
+          [ -n "$id" ] && [ "$id" != "$game" ] && echo "== steam: $id was requested since; not launching $game" && return 0
+        done
+        return 1
+      }
+      rm -f "$DD_LAUNCH_DIR/steam-game-taken"
       _dd_end=$((SECONDS + 120))
       until [ "$(_dd_focused)" = 769 ] || [ "$SECONDS" -ge "$_dd_end" ]; do
         sleep 1
       done
       [ "${#game}" -gt 10 ] && shortcut=1
-      _dd_ready_end=$((SECONDS + 30))
-      while [ "$waited" -lt 30 ] && [ "$((_dd_ready_end - SECONDS))" -gt 0 ]; do
+      _dd_ready_end=$((SECONDS + 60))
+      while [ "$waited" -lt 60 ] && [ "$((_dd_ready_end - SECONDS))" -gt 0 ]; do
         timeout "$((_dd_ready_end - SECONDS))" /usr/local/bin/droiddeck-agent --steam-ready >/dev/null 2>&1 && break
         [ "$((_dd_ready_end - SECONDS))" -gt 1 ] || break
         sleep 1
         waited=$((waited + 1))
       done
       waited=0
+      _dd_superseded && return 0
       echo "== steam: interface up; launching the requested game $game"
       _dd_hand_off
       [ -n "$shortcut" ] || return 0
@@ -2444,6 +2490,8 @@ case $mode in
         echo "== steam: not a shortcut CGameID; not launching again"
       elif _dd_starting; then
         echo "== steam: the requested game started while waiting; not launching again"
+      elif _dd_superseded; then
+        return 0
       elif [ "$(_dd_focused)" = 769 ]; then
         echo "== steam: clearing the pending launch interstitial for $game (overview status $status)"
         /usr/local/bin/droiddeck-agent --steam-clear-pending-interstitial "$(((game >> 32) & 0xffffffff))" >/dev/null 2>&1 && return 0
@@ -2886,7 +2934,7 @@ case $mode in
     }
     requests=
     if [ -n "${DD_LAUNCH_DIR:-}" ] && [ -d "$DD_LAUNCH_DIR" ]; then
-      rm -f "$DD_LAUNCH_DIR/steam-stop" "$DD_LAUNCH_DIR/steam-game" "$DD_LAUNCH_DIR/steam-game.tmp" "$DD_LAUNCH_DIR/trainers-game" "$DD_LAUNCH_DIR/trainers-game.tmp"
+      rm -f "$DD_LAUNCH_DIR/steam-stop" "$DD_LAUNCH_DIR/steam-game" "$DD_LAUNCH_DIR/steam-game.tmp" "$DD_LAUNCH_DIR/steam-game-next" "$DD_LAUNCH_DIR/steam-game-taken" "$DD_LAUNCH_DIR/trainers-game" "$DD_LAUNCH_DIR/trainers-game.tmp"
       requests=1
     fi
     _dd_job_requests() {
@@ -2985,9 +3033,9 @@ case $mode in
               DD_TRAINERS="$trainers_list" DD_TRAINER_GAME="$trainers_target"
             fi
           fi
-          if [ -f "$DD_LAUNCH_DIR/steam-game" ]; then
-            game_id=$(cat "$DD_LAUNCH_DIR/steam-game" 2>/dev/null)
-            rm -f "$DD_LAUNCH_DIR/steam-game"
+          if [ -f "$DD_LAUNCH_DIR/steam-game" ] && mv -f "$DD_LAUNCH_DIR/steam-game" "$DD_LAUNCH_DIR/steam-game-next" 2>/dev/null; then
+            game_id=$(cat "$DD_LAUNCH_DIR/steam-game-next" 2>/dev/null)
+            mv -f "$DD_LAUNCH_DIR/steam-game-next" "$DD_LAUNCH_DIR/steam-game-taken" 2>/dev/null || true
             case $game_id in
               ''|0*|*[!0-9]*) echo "== steam: ignored invalid game launch request" ;;
               *)

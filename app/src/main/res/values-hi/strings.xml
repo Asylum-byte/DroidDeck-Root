@@ -4980,6 +4980,7 @@
     <string name="power_manage_title">पावर मैनेज करें</string>
     <string name="power_master">गेम के लिए पावर मैनेज करें</string>
     <string name="power_master_off">बंद। DroidDeck क्लॉक या फ़ैन नहीं बदल रहा।</string>
+    <string name="power_master_off_floor">बंद। DroidDeck सिर्फ़ GPU की न्यूनतम क्लॉक कम करता है।</string>
     <string name="power_master_on">%1$s पर लागू। गेम बंद होने पर सब कुछ वापस डाल दिया जाता है।</string>
     <string name="power_intro">चालू होने पर DroidDeck सबसे कम क्लॉक पर फ़्रेम दर टिकाए रख सकता है और फ़ैन को एक तापमान तक चला सकता है। यह पहले डिवाइस पर जो था उसे दर्ज करता है और गेम बंद होने पर वापस डाल देता है। यह डिवाइस की अपनी सीमाओं से कभी आगे नहीं जाता।</string>
     <string name="power_scope">यहाँ लागू करें</string>
@@ -5254,6 +5255,8 @@
     <string name="fx_fault_no_trash">इस स्टोरेज में ट्रैश नहीं है</string>
     <string name="fx_fault_password">पासवर्ड गलत है या नहीं दिया गया</string>
     <string name="fx_fault_damaged">फ़ाइल खराब है</string>
+    <string name="fx_fault_rar_locked">पासवर्ड वाले RAR संग्रह समर्थित नहीं हैं</string>
+    <string name="fx_fault_part_missing">इस संग्रह का एक भाग गायब है</string>
     <string name="fx_fault_linux">यह टाइप खोलने के लिए Linux सिस्टम इंस्टॉल करें</string>
     <string name="fx_fault_unsupported">यह टाइप समर्थित नहीं है</string>
     <string name="fx_fault_other">काम नहीं हुआ</string>
@@ -5359,4 +5362,6 @@
     <string name="fx_trash_empty_ask">ट्रैश खाली करें?</string>
     <string name="fx_undo">पूर्ववत करें</string>
     <string name="fx_view">सॉर्ट और व्यू</string>
+    <string name="perf_cursor_size">माउस कर्सर का आकार</string>
+    <string name="perf_cursor_size_hint">Steam सेशन में Gamescope कर्सर का आकार बदलें। डेस्कटॉप मोड Plasma की कर्सर आकार सेटिंग का उपयोग करता है। नए सेशन पर लागू होगा।</string>
 </resources>
