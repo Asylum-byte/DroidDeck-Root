@@ -1873,6 +1873,8 @@ static const char *map_at_impl(int dirfd, const char *rel, char *buf, size_t siz
 
 static long card_link_size(const char *host, char *target, size_t size) {
 #if defined(__aarch64__)
+    char place[PATH_MAX];
+    if (card_links_exist() && host && strncmp(host, "/proc/", 6) == 0 && real_place(AT_FDCWD, host, place, sizeof(place))) host = place;
     long n = on_marked_card(host) ? read_card_link(host, target, size) : 0;
     if (n > 0) t_card_links_read++;
     return is_no_card_link(n) ? 0 : n;

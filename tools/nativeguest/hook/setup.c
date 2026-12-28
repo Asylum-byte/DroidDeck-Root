@@ -898,11 +898,17 @@ static const char *rewrite_real_path_follow(const char *path, char *buffer, size
     return buffer;
 }
 
+static const char *card_link_reached(int dirfd, const char *path, char *buf, size_t size);
+
 static const char *rewrite_path_follow(const char *path, char *buffer, size_t bufsize) {
     char pid[PATH_MAX];
     const char *real = proc_pid_path(path, pid, sizeof(pid));
-    if (!real) return rewrite_real_path_follow(path, buffer, bufsize);
-    return pid_path_result(rewrite_real_path_follow(real, buffer, bufsize), pid, sizeof(pid), buffer, bufsize);
+    const char *target = !real ? rewrite_real_path_follow(path, buffer, bufsize)
+                               : pid_path_result(rewrite_real_path_follow(real, buffer, bufsize), pid, sizeof(pid), buffer, bufsize);
+    const char *reached = card_link_reached(AT_FDCWD, target, pid, sizeof(pid));
+    if (!reached || reached == target) return target;
+    ddnatv_copy_cstr(buffer, bufsize, reached);
+    return buffer;
 }
 
 static const char *card_link_reached(int dirfd, const char *path, char *buf, size_t size) {

@@ -492,6 +492,12 @@ static int ends_at_card_link(const char *path, char *buf, size_t size) {
 #endif
 }
 
+static const char *metadata_target(int dirfd, const char *path, int flags, char *buf, size_t size) {
+    if (path && path[0] == '/') return ((flags & AT_SYMLINK_NOFOLLOW) ? rewrite_path : rewrite_path_follow)(path, buf, size);
+    const char *reached = (flags & AT_SYMLINK_NOFOLLOW) ? path : card_link_reached(dirfd, path, buf, size);
+    return reached ? reached : path;
+}
+
 static int rewrite_for_metadata(int dirfd, const char **path, int flags, char *buf, size_t size) {
     if (!*path) return 1;
     int whole = (*path)[0] == '/' || dirfd == AT_FDCWD;
@@ -919,7 +925,7 @@ int fstatat(int dirfd, const char *pathname, struct stat *statbuf, int flags) {
     const char *given = pathname;
     DDNATV_AT_LOOKUP(dirfd, pathname, 1);
     char buf[PATH_MAX];
-    const char *target = (pathname && pathname[0] == '/') ? ((flags & AT_SYMLINK_NOFOLLOW) ? rewrite_path : rewrite_path_follow)(pathname, buf, sizeof(buf)) : pathname;
+    const char *target = metadata_target(dirfd, pathname, flags, buf, sizeof(buf));
     int ret = orig_fstatat ? orig_fstatat(dirfd, target, statbuf, flags) : -1;
     char alt[PATH_MAX];
     if (ret != 0 && errno == ENOENT && pathname && pathname[0] == '/') {
@@ -1027,7 +1033,7 @@ int __fxstatat(int ver, int dirfd, const char *pathname, struct stat *statbuf, i
     if (!orig___fxstatat) return fstatat(dirfd, pathname, statbuf, flags);
     DDNATV_AT_REMAP(dirfd, pathname);
     char buf[PATH_MAX];
-    const char *target = (pathname && pathname[0] == '/') ? ((flags & AT_SYMLINK_NOFOLLOW) ? rewrite_path : rewrite_path_follow)(pathname, buf, sizeof(buf)) : pathname;
+    const char *target = metadata_target(dirfd, pathname, flags, buf, sizeof(buf));
     int ret = orig___fxstatat(ver, dirfd, target, statbuf, flags);
     if (ret == 0 && (flags & AT_SYMLINK_NOFOLLOW)) ret = present_card_link(target, statbuf);
     if (ret == 0) apply_stat_emulation(statbuf);
@@ -1040,7 +1046,7 @@ int __fxstatat64(int ver, int dirfd, const char *pathname, struct stat64 *statbu
     if (!orig___fxstatat64) return fstatat(dirfd, pathname, (struct stat *)statbuf, flags);
     DDNATV_AT_REMAP(dirfd, pathname);
     char buf[PATH_MAX];
-    const char *target = (pathname && pathname[0] == '/') ? ((flags & AT_SYMLINK_NOFOLLOW) ? rewrite_path : rewrite_path_follow)(pathname, buf, sizeof(buf)) : pathname;
+    const char *target = metadata_target(dirfd, pathname, flags, buf, sizeof(buf));
     int ret = orig___fxstatat64(ver, dirfd, target, statbuf, flags);
     if (ret == 0 && (flags & AT_SYMLINK_NOFOLLOW)) ret = present_card_link(target, (struct stat *)statbuf);
     if (ret == 0) apply_stat_emulation((struct stat *)statbuf);
@@ -1057,7 +1063,7 @@ int statx(int dirfd, const char *pathname, int flags, unsigned int mask, struct 
     if (!orig_statx) orig_statx = (int (*)(int, const char *, int, unsigned int, struct statx *))dlsym(RTLD_NEXT, "statx");
     DDNATV_AT_REMAP(dirfd, pathname);
     char buf[PATH_MAX];
-    const char *target = (pathname && pathname[0] == '/') ? ((flags & AT_SYMLINK_NOFOLLOW) ? rewrite_path : rewrite_path_follow)(pathname, buf, sizeof(buf)) : pathname;
+    const char *target = metadata_target(dirfd, pathname, flags, buf, sizeof(buf));
     int ret = orig_statx ? orig_statx(dirfd, target, flags, mask, statxbuf) : -1;
     if (ret == 0 && statxbuf && (flags & AT_SYMLINK_NOFOLLOW)) {
         struct stat st = { .st_mode = statxbuf->stx_mode, .st_size = (off_t)statxbuf->stx_size };

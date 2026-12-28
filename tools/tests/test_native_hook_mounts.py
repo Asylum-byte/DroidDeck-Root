@@ -296,6 +296,22 @@ int main(int argc, char **argv) {
       }
       if (!strcmp(op, "stat")) done = stat(path, &st);
       if (!strcmp(op, "access")) done = access(path, F_OK);
+      if (!strncmp(op, "size-", 5)) {
+        struct statx sx = {0};
+        long long size = -1;
+        int dir = to ? open(path, O_RDONLY | O_DIRECTORY) : AT_FDCWD;
+        const char *name = to ? to : path;
+        errno = 0;
+        if (!strcmp(op, "size-stat") && !stat(name, &st)) size = st.st_size;
+        if (!strcmp(op, "size-lstat") && !lstat(name, &st)) size = S_ISLNK(st.st_mode) ? st.st_size : -2;
+        if (!strcmp(op, "size-fstatat") && !fstatat(dir, name, &st, 0)) size = st.st_size;
+        if (!strcmp(op, "size-statx") && !statx(dir, name, 0, STATX_BASIC_STATS, &sx)) size = sx.stx_size;
+        if (!strcmp(op, "size-faccessat") && !faccessat(dir, name, F_OK, 0)) size = 0;
+        if (!strcmp(op, "size-readlink")) size = readlink(name, given, sizeof(given));
+        printf("%s\t%lld\t%d\n", argv[i], size, size < 0 ? errno : 0);
+        if (to) close(dir);
+        continue;
+      }
       if (!strcmp(op, "chdir")) done = chdir(path);
       if (!strcmp(op, "rmdir")) done = rmdir(path);
       if (!strcmp(op, "rmdirat")) done = unlinkat(AT_FDCWD, path, AT_REMOVEDIR);
@@ -1514,6 +1530,34 @@ class NativeHookMountTest(unittest.TestCase):
                 self.assertEqual((marker, before), ((kit / "Kit").read_bytes(), (kit / "Kit").stat().st_mtime_ns))
             finally:
                 outer.unlink(missing_ok=True)
+
+    def test_a_link_elsewhere_to_a_card_s_own_place_shows_the_file_by_a_relative_name(self):
+        with self.card() as (card, given):
+            kit = card / "game/Kit.framework"
+            outer = self.root / "to-kit"
+            outer.symlink_to(kit / "Kit")
+            try:
+                self.run_probe(*self.KIT_LINKS, **given)
+                near = [f"try:size-{op}|to-kit" for op in ("stat", "fstatat", "statx", "faccessat", "lstat")]
+                far = [f"try:size-{op}|/|to-kit" for op in ("fstatat", "statx", "faccessat")]
+                out = self.run_probe("in:/", *near, *far, **given)
+                self.assertEqual([["4", "0"]] * 3 + [["0", "0"]], [out[k] for k in near[:4]])
+                self.assertEqual(out["try:size-lstat|to-kit"][1], "0")
+                self.assertGreater(int(out["try:size-lstat|to-kit"][0]), 0)
+                self.assertEqual([["4", "0"]] * 2 + [["0", "0"]], [out[k] for k in far])
+                (kit / "Versions/A/Kit").unlink()
+                out = self.run_probe("in:/", *near[:4], *far, **given)
+                self.assertEqual([["-1", str(errno.ENOENT)]] * 7, [out[k] for k in near[:4] + far])
+            finally:
+                outer.unlink(missing_ok=True)
+
+    def test_a_link_on_a_card_is_a_link_through_the_descriptor_of_its_folder(self):
+        with self.card() as (card, given):
+            self.run_probe(*self.KIT_LINKS, **given)
+            length = str(len("Versions/Current/Kit"))
+            self.assertEqual({f"try:fd-size-{op}|{self.KIT}|Kit": [size, "0"] for op, size in
+                              (("readlink", length), ("lstat", length), ("stat", "4"))},
+                             self.run_probe(*(f"try:fd-size-{op}|{self.KIT}|Kit" for op in ("readlink", "lstat", "stat")), **given))
 
     def test_a_link_on_a_card_that_cannot_be_read_keeps_its_mode(self):
         with self.card() as (card, given):
