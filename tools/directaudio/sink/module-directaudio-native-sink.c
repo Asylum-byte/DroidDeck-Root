@@ -322,8 +322,12 @@ static aaudio_data_callback_result_t out_cb(AAudioStream *aq, void *user, void *
                 }
             }
         }
-        if (aq == __atomic_load_n(&u->aq, __ATOMIC_SEQ_CST))
-            __atomic_store_n(&r->hw_buf_frames, AAudioStream_getBufferSizeInFrames(aq), __ATOMIC_RELAXED);
+        /* A reopen swaps the streams under the lock: the next callback reports if this one cannot have it. */
+        if (!pthread_mutex_trylock(&u->lock)) {
+            if (aq == u->aq)
+                __atomic_store_n(&r->hw_buf_frames, AAudioStream_getBufferSizeInFrames(aq), __ATOMIC_RELAXED);
+            pthread_mutex_unlock(&u->lock);
+        }
     }
 
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
@@ -389,6 +393,20 @@ static aaudio_result_t open_speakers(struct userdata *u, uint32_t speakers, AAud
     if (want > capf) want = capf;
     if (want > 0) AAudioStream_setBufferSizeInFrames(aq, want);
 
+    o->last_xrun = AAudioStream_getXRunCount(aq);
+    o->base_buf_frames = AAudioStream_getBufferSizeInFrames(aq);
+    o->decay_floor = 0;
+    o->decay_backoff = 1;
+    o->last_xrun_ns = now_ns();
+    o->last_decay_ns = 0;
+    /* Until this one runs, the queue stays as the stream it replaces needs it. */
+    res = AAudioStream_requestStart(aq);
+    if (res != AAUDIO_OK) {
+        pa_log("directaudio-native-sink: starting new stream failed: %s (%d)", AAudio_convertResultToText(res), res);
+        AAudioStream_close(aq);
+        return res;
+    }
+
     if (burst <= 0) burst = 192;
     u->burst = burst;
     u->ring_max_target = DA_RING_MAX_TARGET_MS * DA_RING_RATE / 1000;
@@ -405,24 +423,11 @@ static aaudio_result_t open_speakers(struct userdata *u, uint32_t speakers, AAud
     }
     __atomic_store_n(&u->ring->hw_burst, burst, __ATOMIC_RELAXED);
 
-    o->last_xrun = AAudioStream_getXRunCount(aq);
-    o->base_buf_frames = AAudioStream_getBufferSizeInFrames(aq);
-    o->decay_floor = 0;
-    o->decay_backoff = 1;
-    o->last_xrun_ns = now_ns();
-    o->last_decay_ns = 0;
     if (!u->aq) __atomic_store_n(&u->ring->hw_buf_frames, o->base_buf_frames, __ATOMIC_RELAXED);
 
     pa_log("directaudio-native-sink: %sopen #%u: device buffer %d frames (%d ms), burst %d, capacity %d, performance mode %d (asked %d), ring target %d frames - Android adds its own output latency on top",
            speakers == DA_STEREO ? "" : "surround ", ++u->opens, o->base_buf_frames, o->base_buf_frames * 1000 / DA_RING_RATE, AAudioStream_getFramesPerBurst(aq),
            capf, AAudioStream_getPerformanceMode(aq), u->perf, (int) u->ring->target_frames);
-
-    res = AAudioStream_requestStart(aq);
-    if (res != AAUDIO_OK) {
-        pa_log("directaudio-native-sink: starting new stream failed: %s (%d)", AAudio_convertResultToText(res), res);
-        AAudioStream_close(aq);
-        return res;
-    }
 
     __atomic_store_n(&u->last_cb_ns, now_ns(), __ATOMIC_SEQ_CST);
     u->wd_last_tick_ns = 0;

@@ -80,7 +80,8 @@ static enum { NEVER, AT_START, AT_OPEN, AT_CLOSE, AT_COUNT, LATER } unload;
 static struct userdata *current;
 static AAudioStream *late_stream;     /* its last callback is still counting while the stream is replaced */
 static volatile enum { NOT_YET, COUNTING, GO_ON, RETURNED } late_callback;
-static AAudioStream *lost_stream;     /* its output went away while it was stopped */
+static int32_t late_size;             /* not zero: that callback is held as it reports this buffer size instead */
+static AAudioStream *lost_stream;     /* it does not start: its output went away */
 
 /* Holds the reopen where it is until the unload has begun, and long enough for it to go on if it does not wait. */
 static void hold(int here) {
@@ -104,9 +105,16 @@ static aaudio_result_t AAudioStreamBuilder_openStream(AAudioStreamBuilder *build
 }
 static void request_reopen(struct userdata *u, const char *why);
 static void AAudioStream_setBufferSizeInFrames(AAudioStream *s, int32_t frames) { assert(s->open); s->size = frames; }
-static int32_t AAudioStream_getBufferSizeInFrames(AAudioStream *s) { assert(s->open); return s->size; }
+static int32_t AAudioStream_getBufferSizeInFrames(AAudioStream *s) {
+    assert(s->open);
+    if (s == late_stream && s->size == late_size && late_callback == NOT_YET) {
+        late_callback = COUNTING;
+        while (late_callback != GO_ON) usleep(1000);
+    }
+    return s->size;
+}
 static int32_t AAudioStream_getXRunCount(AAudioStream *s) {
-    if (s == late_stream && late_callback == NOT_YET) {
+    if (s == late_stream && !late_size && late_callback == NOT_YET) {
         late_callback = COUNTING;
         while (late_callback != GO_ON) usleep(1000);
     }
@@ -259,6 +267,43 @@ int main(int argc, char **argv) {
         assert(neu->size == 960 && r->hw_buf_frames == 960);
         break;
     }
+    case 'b': {  /* a stream is replaced between its last callback's look at which one plays and that callback's report */
+        AAudioStream *old = u->aq;
+        pthread_t thread;
+
+        u->adaptive = 1;
+        unload = LATER;
+        callback(old);
+        old->xruns = 1;
+        late_stream = old;
+        late_size = old->size + 192;
+        assert(!(pthread_create)(&thread, NULL, last_callback, old));
+        while (late_callback != COUNTING) usleep(1000);
+        u->surround = 1;
+        follow_speakers(u);
+        for (int i = 0; i < 100 && u->aq == old; i++) usleep(1000);
+        late_callback = GO_ON;
+        while (u->reopen != REOPEN_IDLE) usleep(1000);
+        pthread_join(thread, NULL);
+        assert(opens == 2 && !old->open && old->size == late_size);
+        assert(u->aq->size < late_size && r->hw_buf_frames == u->aq->size);
+        break;
+    }
+    case 'q': {  /* the stream for another layout opens but does not start */
+        int32_t usual = r->target_frames;
+
+        u->surround = 1;
+        pass(u, 1000000000);
+        assert(reopens == 1 && opened == 0x63f && usual < 960);
+        r->target_frames = 960;
+        lost_stream = &streams[opens];
+        u->route_speakers = DA_STEREO;
+        pass(u, 1000000000);
+        assert(reopens == 2 && !lost_stream->open && u->aq == &streams[1] && u->aq->open && r->target_frames == 960);
+        pass(u, 2000000000);
+        assert(reopens == 3 && opened == DA_STEREO && u->aq == &streams[3] && u->aq->open && r->target_frames == usual);
+        break;
+    }
     case 'c':  /* a stream is replaced while its underruns are read for the log */
         unload = AT_COUNT;
         u->settled_at = 1;
@@ -361,6 +406,12 @@ class DirectAudioSpeakersTest(unittest.TestCase):
         for order, before in (('the old stream counts first', 1), ('the new stream counts first', 0)):
             with self.subTest(order):
                 self.check('xruns', str(before))
+
+    def test_a_replaced_stream_does_not_report_its_buffer_for_the_new_one(self):
+        self.check('buffer')
+
+    def test_a_stream_that_does_not_start_leaves_the_queue_as_it_was(self):
+        self.check('queue')
 
     def test_the_log_does_not_read_a_stream_that_is_replaced(self):
         self.check('count')
