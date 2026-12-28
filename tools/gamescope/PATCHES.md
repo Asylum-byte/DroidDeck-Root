@@ -778,7 +778,7 @@ layer scaled up to exactly the whole output with the linear filter, the composit
 host scales it, as it would the game's own buffer. Frames with an overlay, a drawn cursor, another filter or the integer
 scaler, a colour change, HDR or a rotated output are composited at the output's size as before. The smaller images are
 a set of four, given back ten seconds after their last use; the output-sized set is given back the same way while the
-smaller one is in use (0162).
+smaller one is in use (0162). When the host still holds all four, that frame is composited at the output's size.
 
 Measured with a 1280x720 game on a 1920x1080 screen (Adreno 830, 60 fps): GPU load 31.4 to 21.2 percent, no added late
 frames.
