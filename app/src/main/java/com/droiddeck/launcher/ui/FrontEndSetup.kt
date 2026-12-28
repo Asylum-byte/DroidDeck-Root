@@ -1553,15 +1553,15 @@ internal fun GameSettingsMenus(host: MenuHost, game: com.droiddeck.launcher.fron
             MenuItem(scaledLabels.getValue(scale), checked = resolution == choice, enabled = ready,
                 detail = sizeLabel(com.droiddeck.launcher.core.GameResolution.resolve(choice, screen))) { pickResolution(choice) }
         }
+        val selectedAspect = com.droiddeck.launcher.core.GameResolution.presetAspect(resolution, screen)
         com.droiddeck.launcher.core.GameResolution.aspects.forEach { aspect ->
             val sizes = com.droiddeck.launcher.core.GameResolution.sizesFor(aspect, screen)
-            MenuItem(aspect.label, checked = resolution in aspect.sizes, enabled = ready,
+            MenuItem(aspect.label, checked = aspect == selectedAspect, enabled = ready,
                 detail = sizes.joinToString(" · ") { "${it.width}×${it.height}" },
                 trailing = { Text("›", fontSize = 16.sp, color = colors.onSurfaceVariant) },
             ) { host.open = "$resKey-${aspect.label}" }
         }
-        val fixed = resolution as? com.droiddeck.launcher.core.GameResolution.Fixed
-        val customValue = fixed?.takeIf { f -> com.droiddeck.launcher.core.GameResolution.aspects.none { f in it.sizes } }
+        val customValue = com.droiddeck.launcher.core.GameResolution.customFixed(resolution, screen)
         MenuItem(
             if (customValue == null) stringResource(R.string.mode_res_custom) else stringResource(R.string.mode_res_custom_value, customValue.width, customValue.height),
             checked = customValue != null, enabled = ready,
