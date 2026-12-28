@@ -139,8 +139,8 @@ object RockstarAuth {
             .put("display_name", "Rockstar Games")
             .put("signed_in_at", System.currentTimeMillis())
         synchronized(lock) {
-            signedOutAt = NEVER
             StoreAccounts.write(context.applicationContext, Store.ROCKSTAR, account)
+            signedOutAt = NEVER
             val t = runCatching { mint(context) }.onFailure { Log.w(TAG, "first ticket: ${it.message}") }.getOrNull()
             if (t == null) {
                 StoreAccounts.clear(context.applicationContext, Store.ROCKSTAR)
