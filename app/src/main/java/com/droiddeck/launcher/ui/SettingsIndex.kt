@@ -29,6 +29,7 @@ internal enum class SettingsPlace(@StringRes val title: Int) {
     TAB(R.string.settings_place_tab),
     DRAWER(R.string.settings_place_drawer),
     SHEET(R.string.settings_place_sheet),
+    STEAM_SHEET(R.string.settings_place_steam_sheet),
     STEAM_QAM(R.string.settings_place_steam_qam),
 }
 
@@ -214,6 +215,10 @@ internal object SettingsIndex {
         SettingsEntry(SettingsPlace.STEAM_QAM, R.string.perf_title, words = listOf("performance overlay", "fps", "counter", "tdp")),
 
         sh(R.string.drawer_page_display, R.string.display_session, "resolution", "scaling", "hdr", "refresh", "zero-copy"),
+        SettingsEntry(
+            SettingsPlace.STEAM_SHEET, R.string.display_game_fit, group = R.string.drawer_page_display,
+            words = listOf("stretch", "16:9", "aspect", "fill", "bars", "non-steam"),
+        ),
         sh(R.string.drawer_page_display, R.string.sheet_graphics_drivers, "turnip", "driver", "gpu", "adreno", "mali"),
         sh(R.string.mode_tab_steam, R.string.setup_offline, "offline", "steam"),
         sh(R.string.mode_audio, R.string.mode_mic, "microphone", "voice"),

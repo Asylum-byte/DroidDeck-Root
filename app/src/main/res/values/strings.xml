@@ -5031,6 +5031,7 @@
     <string name="settings_place_settings">Settings</string>
     <string name="settings_place_drawer">In-game menu</string>
     <string name="settings_place_sheet">Steam or Desktop options (swipe up)</string>
+    <string name="settings_place_steam_sheet">Steam options (swipe up)</string>
     <string name="settings_place_steam_qam">Steam quick menu (•••)</string>
     <string name="dev_group_diagnostics">Diagnostics</string>
     <string name="dev_group_previews">UI previews</string>
