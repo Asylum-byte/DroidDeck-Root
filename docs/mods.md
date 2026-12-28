@@ -72,6 +72,21 @@ CurseForge from the tab would need DroidDeck's maintainers to apply for their ow
 - [ModDB](https://www.moddb.com): no API.
 - Steam Workshop: Steam already downloads Workshop items.
 
+## Credits and licences
+
+- Mods belong to their authors, and each site's listings, pictures and files belong to that site and its uploaders. The
+  tab only shows what the sites' public APIs return and downloads files from the sites themselves.
+- [GameBanana](https://gamebanana.com)'s `apiv11` routes, fields and file checks follow the notes of
+  [zxc](https://github.com/22688989/zxc) (GPL-3.0), an Android app that browses and installs GameBanana mods.
+- [Thunderstore](https://thunderstore.io/api/docs/), [ModWorkshop](https://api.modworkshop.net) and
+  [Modrinth](https://docs.modrinth.com/api/) document their APIs; ModWorkshop's use here follows its
+  [API rules](https://modworkshop.net/document/api-rules).
+- The CurseForge facts come from CurseForge's [3rd Party API terms](https://support.curseforge.com/support/solutions/articles/9000207405-curseforge-3rd-party-api-terms-and-conditions)
+  and [Project Distribution Toggle](https://support.curseforge.com/support/solutions/articles/9000207877-project-distribution-toggle) articles.
+- [Jackify](https://github.com/Omni-guides/Jackify) is by Omni-guides (GPL-3.0-or-later) and installs
+  [Wabbajack](https://github.com/wabbajack-tools/wabbajack) (GPL-3.0) modlists. DroidDeck downloads it from Jackify's
+  GitHub releases at install time and ships no copy.
+
 ## Not tested yet
 
 None of this has run on a device. Open points:

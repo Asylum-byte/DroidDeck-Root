@@ -46,3 +46,11 @@ Skyrim lists that ship Community Shaders 1.4.8 to 1.9.1 can fail thousands of sh
 `X1507: failed to open source file`, because those versions lowercase include paths. Community Shaders 2.0.0 fixed it
 ([pull request 3002](https://github.com/community-shaders/skyrim-community-shaders/pull/3002)). It is not a DroidDeck
 fault.
+
+## Credits and licences
+
+[Jackify](https://github.com/Omni-guides/Jackify) is by Omni-guides and licensed GPL-3.0-or-later; the Steam restart
+described above is read from its `steam_restart_service.py`. [Wabbajack](https://github.com/wabbajack-tools/wabbajack)
+(GPL-3.0) is by the Wabbajack team, and each modlist is its author's. The Community Shaders fix is
+[pull request 3002](https://github.com/community-shaders/skyrim-community-shaders/pull/3002) to
+[Community Shaders](https://github.com/community-shaders/skyrim-community-shaders).
