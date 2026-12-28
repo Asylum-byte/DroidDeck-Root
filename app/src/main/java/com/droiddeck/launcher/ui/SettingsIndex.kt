@@ -60,11 +60,14 @@ internal class SettingsEntry(
     fun path(context: Context): List<String> =
         listOfNotNull(context.getString(place.title), within?.let(context::getString), context.getString(title))
 
+    fun available(context: Context): Boolean =
+        !stretch16x9 || com.droiddeck.launcher.session.SessionDisplay.gameFitAvailable(context)
+
     fun matches(context: Context, query: String): Boolean {
         val q = query.trim().lowercase()
         if (q.isEmpty()) return false
         if (arm64Steam && com.droiddeck.launcher.session.SessionPrefs.steamClientArch(context) == "x86_64") return false
-        if (stretch16x9 && !com.droiddeck.launcher.session.SessionDisplay.gameFitAvailable(context)) return false
+        if (!available(context)) return false
         val text = (path(context) + words).joinToString(" ").lowercase()
         return q.split(Regex("\\s+")).all { it in text }
     }

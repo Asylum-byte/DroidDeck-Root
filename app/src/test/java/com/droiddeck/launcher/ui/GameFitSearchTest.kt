@@ -4,9 +4,11 @@ import android.app.Application
 import android.content.Context
 import android.view.WindowManager
 import com.droiddeck.launcher.R
+import com.droiddeck.launcher.agent.AgentSettings
 import com.droiddeck.launcher.session.SessionDisplay
 import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.session.SessionService
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -43,6 +45,12 @@ class GameFitSearchTest {
         assertFalse(SessionDisplay.gameFitAvailable(context))
         val hits = SettingsIndex.search(context, "16:9 game fit", frost = false)
         assertTrue(hits.none { it.title == R.string.display_game_fit })
+        assertFalse(agentBlankListTitles().contains(context.getString(R.string.display_game_fit)))
+    }
+
+    private fun agentBlankListTitles(): Set<String> {
+        val settings = AgentSettings.handle(context, JSONObject().put("op", "list")).getJSONArray("settings")
+        return (0 until settings.length()).map { settings.getJSONObject(it).getString("title") }.toSet()
     }
 
     @Test
@@ -53,6 +61,7 @@ class GameFitSearchTest {
         val entry = SettingsIndex.search(context, "16:9 game fit", frost = false)
             .single { it.title == R.string.display_game_fit }
         assertEquals(SettingsPlace.STEAM_SHEET, entry.place)
+        assertTrue(agentBlankListTitles().contains(context.getString(R.string.display_game_fit)))
     }
 
     @Test
@@ -63,5 +72,6 @@ class GameFitSearchTest {
         val entry = SettingsIndex.search(context, "16:9 game fit", frost = false)
             .single { it.title == R.string.display_game_fit }
         assertEquals(SettingsPlace.STEAM_SHEET, entry.place)
+        assertTrue(agentBlankListTitles().contains(context.getString(R.string.display_game_fit)))
     }
 }
