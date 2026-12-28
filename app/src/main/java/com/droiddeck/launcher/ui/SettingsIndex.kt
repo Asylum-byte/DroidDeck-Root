@@ -220,6 +220,7 @@ internal object SettingsIndex {
         sh(R.string.mode_session, R.string.mode_suspend, "sleep", "background"),
         sh(R.string.mode_session, R.string.mode_hibernate, "steam", "adaptive suspend", "save states", "background"),
         sh(R.string.mode_session, R.string.mode_hibernate_low_memory, "steam", "adaptive suspend", "ram"),
+        sh(R.string.mode_session, R.string.mode_startup_session, "startup", "launch", "boot", "steam", "desktop", "library"),
         sh(R.string.stores_tab_library, R.string.stores_tab_library, "second library", "sd card", "steam library"),
     )
 

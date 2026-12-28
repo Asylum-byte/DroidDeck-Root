@@ -410,7 +410,7 @@
     <string name="mode_suspend_note">Auto pauses in the background and resumes when shown. Manual waits for Resume. Never keeps running, even with the screen off.</string>
     <string name="mode_startup">Startup</string>
     <string name="mode_startup_session">Open at launch</string>
-    <string name="mode_startup_session_hint">Starts this session when DroidDeck launches.</string>
+    <string name="mode_startup_session_hint">Opens this screen or session when DroidDeck launches.</string>
     <string name="mode_decky_checking">Checking for releases…</string>
     <string name="mode_decky_ready">Ready to install %1$s.</string>
     <string name="mode_decky_none">No compatible build found. Try again later.</string>

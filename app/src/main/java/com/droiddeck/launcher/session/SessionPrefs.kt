@@ -1923,14 +1923,20 @@ object SessionPrefs {
     const val STARTUP_OFF = ""
     const val STARTUP_STEAM = "steam"
     const val STARTUP_DESKTOP = "desktop"
+    const val STARTUP_LIBRARY = "library"
+
+    private val STARTUP_SESSIONS = setOf(STARTUP_OFF, STARTUP_STEAM, STARTUP_DESKTOP, STARTUP_LIBRARY)
 
     fun startupSession(context: Context): String {
         val p = prefs(context)
-        return p.getString("startupSession", null) ?: if (p.getBoolean("runSteamAtStartup", false)) STARTUP_STEAM else STARTUP_OFF
+        val saved = p.getString("startupSession", null)
+        if (saved != null) return saved.takeIf { it in STARTUP_SESSIONS } ?: STARTUP_OFF
+        return if (p.getBoolean("runSteamAtStartup", false)) STARTUP_STEAM else STARTUP_OFF
     }
 
     fun setStartupSession(context: Context, id: String) {
-        prefs(context).edit().putString("startupSession", id).remove("runSteamAtStartup").apply()
+        val valid = id.takeIf { it in STARTUP_SESSIONS } ?: STARTUP_OFF
+        prefs(context).edit().putString("startupSession", valid).remove("runSteamAtStartup").apply()
     }
 
     fun addedGamesDirs(context: Context): List<String> {

@@ -268,6 +268,22 @@ class SheetExtras(
 )
 
 @Composable
+internal fun StartupSessionGroup(host: MenuHost, startupSession: String, onStartupSession: (String) -> Unit) {
+    SettingsGroup(stringResource(R.string.mode_startup)) {
+        ChoiceRow(
+            host, "startup-session", stringResource(R.string.mode_startup_session),
+            stringResource(R.string.mode_startup_session_hint),
+            listOf(
+                SessionPrefs.STARTUP_OFF to stringResource(R.string.common_never),
+                SessionPrefs.STARTUP_STEAM to stringResource(R.string.rail_steam),
+                SessionPrefs.STARTUP_DESKTOP to stringResource(R.string.rail_desktop),
+                SessionPrefs.STARTUP_LIBRARY to stringResource(R.string.rail_games),
+            ), startupSession, onPick = onStartupSession,
+        )
+    }
+}
+
+@Composable
 fun ModeSheetRows(s: ModeSettings, a: ModeSettingsActions, tab: String, extras: SheetExtras = SheetExtras()) {
     val steam = s.mode == SessionService.MODE_STEAM
     val host = rememberMenuHost()
@@ -513,17 +529,7 @@ fun ModeSheetRows(s: ModeSettings, a: ModeSettingsActions, tab: String, extras: 
             ToggleRow(host, "pip-auto", stringResource(R.string.pip_auto), null,
                 s.pipAutoEnter, onChange = a.onPipAutoEnter)
         }
-        SettingsGroup(stringResource(R.string.mode_startup)) {
-            ChoiceRow(
-                host, "startup-session", stringResource(R.string.mode_startup_session),
-                stringResource(R.string.mode_startup_session_hint),
-                listOf(
-                    SessionPrefs.STARTUP_OFF to stringResource(R.string.common_never),
-                    SessionPrefs.STARTUP_STEAM to stringResource(R.string.rail_steam),
-                    SessionPrefs.STARTUP_DESKTOP to stringResource(R.string.rail_desktop),
-                ), s.startupSession, onPick = a.onStartupSession,
-            )
-        }
+        StartupSessionGroup(host, s.startupSession, a.onStartupSession)
         extras.performance()
     }
     if (tab == SheetTab.LIBRARY && steam) {

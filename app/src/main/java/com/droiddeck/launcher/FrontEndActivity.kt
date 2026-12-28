@@ -1562,6 +1562,9 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         readGameIntent(intent, fresh = savedInstanceState == null)
         // A Lab build is usually the agent's work, so the app comes back where the agent is.
         if (savedInstanceState == null && navRequest == null && com.droiddeck.launcher.lab.LabOverlay.promoted && com.droiddeck.launcher.agent.AgentTab.visible) navRequest = "agent"
+        if (savedInstanceState == null && resolveStartupTarget(cold = true, restoredState = saved != null) == com.droiddeck.launcher.session.StartupTarget.LIBRARY) {
+            navRequest = "games"
+        }
         gameSyncFolder = GameFileSync.folder(this)
         displayManager = getSystemService(DISPLAY_SERVICE) as DisplayManager
         refreshPhantomStatus()
@@ -2365,16 +2368,31 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     private val libraryHook: () -> Unit = { refreshAddedGames(); refresh() }
     private val battleNetHook: (List<String>) -> Unit = { args -> openBattleNet(args) }
 
+    private fun hasPendingStartupLaunch(): Boolean =
+        switchPoll != null || pendingSwitch != null || switchingTo != null || flood != null || compatLaunch != null ||
+            thawFlight != null || queuedLaunch.current(System.currentTimeMillis()) != null
+
+    private fun resolveStartupTarget(cold: Boolean, restoredState: Boolean = false): com.droiddeck.launcher.session.StartupTarget =
+        com.droiddeck.launcher.session.StartupRoute.resolve(
+            startupSession = SessionPrefs.startupSession(this),
+            action = intent.action,
+            cold = cold,
+            restoredState = restoredState,
+            restarted = intent.getBooleanExtra(EXTRA_RESTARTED, false),
+            shortcutLaunch = shortcutLaunch,
+            shortcutPicker = shortcutPicker,
+            gameLinkReading = gameLinkReading,
+            hasNavRequest = navRequest != null,
+            sessionRunning = SessionState.running || SessionState.closing || SessionState.phase == SessionPhase.STOPPING,
+            launchInFlight = hasPendingStartupLaunch(),
+        )
+
     private fun startSteamAtStartupIfEnabled(cold: Boolean = false) {
-        if (shortcutLaunch || intent.getBooleanExtra(EXTRA_RESTARTED, false)) return
-        if (intent.action != Intent.ACTION_MAIN && !(cold && intent.action == null)) return
         if (isFinishing || isDestroyed) return
-        // The automatic start must not replace a start the user already asked for.
-        if (switchPoll != null || pendingSwitch != null || flood != null || compatLaunch != null || thawFlight != null ||
-            queuedLaunch.current(System.currentTimeMillis()) != null) return
-        when (SessionPrefs.startupSession(this)) {
-            SessionPrefs.STARTUP_STEAM -> startSteamSession()
-            SessionPrefs.STARTUP_DESKTOP -> startDesktopSession()
+        when (resolveStartupTarget(cold = cold)) {
+            com.droiddeck.launcher.session.StartupTarget.STEAM -> startSteamSession()
+            com.droiddeck.launcher.session.StartupTarget.DESKTOP -> startDesktopSession()
+            com.droiddeck.launcher.session.StartupTarget.LIBRARY, com.droiddeck.launcher.session.StartupTarget.NONE -> Unit
         }
     }
 

@@ -158,6 +158,19 @@ private fun AndroidAppDisplaySetting(open: Boolean = false) = PreviewHost {
 @DroidDeckPreviews @Composable private fun AndroidAppDisplayPreview() = AndroidAppDisplaySetting()
 @DroidDeckPreviews @Composable private fun AndroidAppDisplayOptionsPreview() = AndroidAppDisplaySetting(open = true)
 
+@Composable
+private fun StartupSessionSetting(open: Boolean = false) = PreviewHost {
+    val host = androidx.compose.runtime.remember(open) {
+        MenuHost().apply { if (open) this.open = "startup-session" }
+    }
+    Column(Modifier.padding(24.dp)) {
+        StartupSessionGroup(host, SessionPrefs.STARTUP_LIBRARY) {}
+    }
+}
+
+@DroidDeckPreviews @Composable private fun StartupSessionPreview() = StartupSessionSetting()
+@DroidDeckPreviews @Composable private fun StartupSessionOptionsPreview() = StartupSessionSetting(open = true)
+
 /** [content] over a stand-in wallpaper as the frost shows it, with see-through [cards] or solid ones. */
 @Composable
 private fun Frosted(transparency: Int = FROST_WALLPAPER_DEFAULT, cards: Boolean = false, cardTransparency: Int = FROST_DEFAULT, content: @Composable () -> Unit) =
@@ -409,6 +422,8 @@ internal val previewCases: List<PreviewCase> = com.droiddeck.launcher.files.expl
     PreviewCase("settings") { Launcher("setup") },
     PreviewCase("android-app-display") { AndroidAppDisplaySetting() },
     PreviewCase("android-app-display-options") { AndroidAppDisplaySetting(open = true) },
+    PreviewCase("startup-session") { StartupSessionSetting() },
+    PreviewCase("startup-session-options") { StartupSessionSetting(open = true) },
     PreviewCase("runtime-missing") { Launcher("setup", ready = false) },
     PreviewCase("frosted-steam-tab") { FrostedLauncher("steam") },
     PreviewCase("frosted-library", storesLoaded) { FrostedLauncher("games") },
