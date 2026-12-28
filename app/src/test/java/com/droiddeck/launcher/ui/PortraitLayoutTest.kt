@@ -125,6 +125,20 @@ class PortraitLayoutTest {
     }
 
     @Test @Config(sdk = [34])
+    fun rightNavigationBarKeepsSheetCloseButtonClearAndTappable() {
+        val view = launcher(800, 480, page = null)
+        bars(view, stableRight = 48)
+        compose.onNodeWithTag("sheet-open").performTouchInput { click() }
+        compose.mainClock.advanceTimeBy(1_000)
+        bars(view, top = 24, right = 48)
+        val closeBounds = bounds("sheet-close")
+        assertTrue(closeBounds.right <= 800.dp - 48.dp)
+        compose.onNodeWithTag("sheet-close").assertIsDisplayed().performTouchInput { click() }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithTag("sheet-close").assertDoesNotExist()
+    }
+
+    @Test @Config(sdk = [34])
     fun persistentBarsStillInsetTheEntireLauncherOnce() {
         val view = launcher(480, 800, FullscreenMode.OFF)
         val page = bounds("page")
@@ -154,14 +168,15 @@ class PortraitLayoutTest {
     }
 
     private fun bars(
-        view: View, left: Int = 0, top: Int = 0, bottom: Int = 0, stableBottom: Int = bottom, cutoutLeft: Int = 0,
+        view: View, left: Int = 0, top: Int = 0, right: Int = 0, bottom: Int = 0,
+        stableRight: Int = right, stableBottom: Int = bottom, cutoutLeft: Int = 0,
     ) {
         compose.runOnIdle {
             view.dispatchApplyWindowInsets(WindowInsets.Builder()
                 .setInsets(WindowInsets.Type.displayCutout(), Insets.of(cutoutLeft, 0, 0, 0))
                 .setInsets(WindowInsets.Type.statusBars(), Insets.of(0, top, 0, 0))
-                .setInsets(WindowInsets.Type.navigationBars(), Insets.of(left, 0, 0, bottom))
-                .setInsetsIgnoringVisibility(WindowInsets.Type.navigationBars(), Insets.of(left, 0, 0, stableBottom))
+                .setInsets(WindowInsets.Type.navigationBars(), Insets.of(left, 0, right, bottom))
+                .setInsetsIgnoringVisibility(WindowInsets.Type.navigationBars(), Insets.of(left, 0, stableRight, stableBottom))
                 .build())
         }
         compose.mainClock.advanceTimeBy(100)

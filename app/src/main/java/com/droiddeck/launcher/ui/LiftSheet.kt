@@ -30,8 +30,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -528,22 +530,45 @@ internal fun LiftHero(
                     .focusProperties { exit = { dir -> if (!openState.value || launchingState.value) FocusRequester.Default else if (dir == FocusDirection.Left && ff != null) { leftForPlay[0] = true; ff.primary } else FocusRequester.Cancel } }
                     .focusGroup(),
             ) {
+                val headerInsets = barSpace.only(
+                    if (narrow || pill == null) WindowInsetsSides.Horizontal else WindowInsetsSides.End,
+                )
                 Box(
                     Modifier
-                        .offset { IntOffset(chipsX.roundToInt(), chipsY.roundToInt()) }
+                        .offset { IntOffset(0, chipsY.roundToInt()) }
                         .zIndex(1f)
-                        .width(with(density) { (sheetW - chipsX - 64.dp.toPx()).coerceAtLeast(0f).toDp() })
-                        .graphicsLayer { val v = pieces[0].value; alpha = v; translationY = (1f - v) * 6.dp.toPx() }
-                        .onPreviewKeyEvent { e ->
-                            val k = e.nativeKeyEvent
-                            if (k.keyCode == KeyEvent.KEYCODE_DPAD_UP) { if (k.action == KeyEvent.ACTION_DOWN) close(); true } else false
-                        },
+                        .fillMaxWidth()
+                        .windowInsetsPadding(headerInsets),
                 ) {
-                    SheetChips(tabs.map { it.second }, tab, chipFocus, useDropdown = { width ->
-                        tabLayout.usesLiftSheetDropdown(width, tabs.size, orientation)
-                    }) { i ->
-                        travel = if (i > tab) 1 else -1; tab = i
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = with(density) { chipsX.coerceAtLeast(0f).toDp() }, end = 64.dp)
+                            .graphicsLayer { val v = pieces[0].value; alpha = v; translationY = (1f - v) * 6.dp.toPx() }
+                            .onPreviewKeyEvent { e ->
+                                val k = e.nativeKeyEvent
+                                if (k.keyCode == KeyEvent.KEYCODE_DPAD_UP) { if (k.action == KeyEvent.ACTION_DOWN) close(); true } else false
+                            },
+                    ) {
+                        SheetChips(tabs.map { it.second }, tab, chipFocus, useDropdown = { width ->
+                            tabLayout.usesLiftSheetDropdown(width, tabs.size, orientation)
+                        }) { i ->
+                            travel = if (i > tab) 1 else -1; tab = i
+                        }
                     }
+                    val closeSource = remember { MutableInteractionSource() }
+                    val closeHot = rememberHot(closeSource)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(end = 8.dp)
+                            .size(44.dp).testTag("sheet-close")
+                            .clip(CircleShape).glideBorder(closeHot, CircleShape, pal.signal)
+                            .hoverable(closeSource)
+                            .clickable(interactionSource = closeSource, indication = LocalIndication.current, enabled = open && !launching, role = Role.Button) { close() }
+                            .controllerConfirm(enabled = open && !launching) { close() },
+                    ) { Icon(Icons.Filled.Close, stringResource(R.string.common_close), tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
                 }
                 Box(
                     Modifier
@@ -576,18 +601,6 @@ internal fun LiftHero(
                         }
                     }
                 }
-                val closeSource = remember { MutableInteractionSource() }
-                val closeHot = rememberHot(closeSource)
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .offset { IntOffset((sheetW - 52.dp.toPx()).roundToInt(), chipsY.roundToInt()) }
-                        .zIndex(1f).size(44.dp).testTag("sheet-close")
-                        .clip(CircleShape).glideBorder(closeHot, CircleShape, pal.signal)
-                        .hoverable(closeSource)
-                        .clickable(interactionSource = closeSource, indication = LocalIndication.current, enabled = open && !launching, role = Role.Button) { close() }
-                        .controllerConfirm(enabled = open && !launching) { close() },
-                ) { Icon(Icons.Filled.Close, stringResource(R.string.common_close), tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
             }
         }
 
