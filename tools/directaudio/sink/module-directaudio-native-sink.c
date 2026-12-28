@@ -84,6 +84,8 @@ static const char* const valid_modargs[] = {
 
 struct android_volume;
 
+enum { REOPEN_IDLE, REOPEN_WORKING, REOPEN_AGAIN };
+
 struct userdata {
     struct android_volume *android_volume;
     pa_core *core;
@@ -114,7 +116,7 @@ struct userdata {
     uint64_t stall_state, cb_seen_ns, cb_streak_ns;
     uint32_t cb_frames;
     struct da_pace pace;
-    int reopen_running, reopen_redo;
+    int reopen;
     int consuming, primed, starved;
     int suspended;
     volatile int dead;
@@ -168,8 +170,6 @@ static void play(struct userdata *u, uint32_t slot, float *out, uint32_t frames)
     }
     if (u->limiter)
         da_limit(out, (uint32_t) samples);
-    if (u->speakers != DA_STEREO && !u->surround && da_has_surround(in, frames, u->speakers))
-        __atomic_store_n(&u->surround, 1, __ATOMIC_RELEASE);
 }
 
 /* Most of what a surround sink is given is still stereo, and Android has its low-latency output only for that:
@@ -435,9 +435,9 @@ static void *reopen_thread(void *user) {
 
     for (;;) {
         AAudioStream *old = NULL, *neu = NULL;
-        int expected = 0;
+        int working = REOPEN_WORKING;
 
-        __atomic_store_n(&u->reopen_redo, 0, __ATOMIC_SEQ_CST);
+        __atomic_store_n(&u->reopen, REOPEN_WORKING, __ATOMIC_SEQ_CST);
         if (u->dead) break;
 
         if (open_output(u, &neu) == AAUDIO_OK) {
@@ -453,39 +453,36 @@ static void *reopen_thread(void *user) {
         if (old) {
             AAudioStream_requestStop(old);
             AAudioStream_close(old);
-            /* Its last callbacks may have counted an underrun and grown a buffer that is gone now. An unload may
-             * have closed the new stream meanwhile. */
-            pthread_mutex_lock(&u->lock);
-            if (u->aq == neu) {
-                u->last_xrun = AAudioStream_getXRunCount(neu);
-                __atomic_store_n(&u->ring->hw_buf_frames, AAudioStream_getBufferSizeInFrames(neu), __ATOMIC_RELAXED);
-            }
-            pthread_mutex_unlock(&u->lock);
+            /* Its last callbacks may have counted an underrun and grown a buffer that is gone now. */
+            u->last_xrun = AAudioStream_getXRunCount(neu);
+            __atomic_store_n(&u->ring->hw_buf_frames, AAudioStream_getBufferSizeInFrames(neu), __ATOMIC_RELAXED);
             pa_log("directaudio-native-sink: reopened the output on the current route");
         }
 
-        if (__atomic_load_n(&u->reopen_redo, __ATOMIC_SEQ_CST)) { usleep(20000); continue; }
-        __atomic_store_n(&u->reopen_running, 0, __ATOMIC_SEQ_CST);
-        if (!__atomic_load_n(&u->reopen_redo, __ATOMIC_SEQ_CST)) break;
-        if (!__atomic_compare_exchange_n(&u->reopen_running, &expected, 1, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))
-            break;
+        /* An unload waits for this and then frees u. */
+        if (__atomic_compare_exchange_n(&u->reopen, &working, REOPEN_IDLE, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))
+            return NULL;
+        usleep(20000);
     }
+    __atomic_store_n(&u->reopen, REOPEN_IDLE, __ATOMIC_SEQ_CST);
     return NULL;
 }
 
 static void request_reopen(struct userdata *u, const char *why) {
-    int expected = 0;
-
-    __atomic_store_n(&u->reopen_redo, 1, __ATOMIC_SEQ_CST);
-    if (__atomic_compare_exchange_n(&u->reopen_running, &expected, 1, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) {
+    if (__atomic_exchange_n(&u->reopen, REOPEN_AGAIN, __ATOMIC_SEQ_CST) == REOPEN_IDLE) {
         pthread_t th;
 
         pa_log("directaudio-native-sink: reopen: %s", why);
         if (pthread_create(&th, NULL, reopen_thread, u))
-            __atomic_store_n(&u->reopen_running, 0, __ATOMIC_SEQ_CST);
+            __atomic_store_n(&u->reopen, REOPEN_IDLE, __ATOMIC_SEQ_CST);
         else
             pthread_detach(th);
     }
+}
+
+static void await_reopen(struct userdata *u) {
+    while (__atomic_load_n(&u->reopen, __ATOMIC_SEQ_CST) != REOPEN_IDLE)
+        usleep(10000);
 }
 
 static int leave_mmap(struct userdata *u) {
@@ -545,6 +542,7 @@ static void close_output(struct userdata *u) {
     AAudioStream *aq;
 
     u->dead = 1;
+    await_reopen(u);    /* it may be about to put a new stream in place */
     pthread_mutex_lock(&u->lock);
     aq = u->aq;
     __atomic_store_n(&u->aq, NULL, __ATOMIC_SEQ_CST);
@@ -553,8 +551,7 @@ static void close_output(struct userdata *u) {
         AAudioStream_requestStop(aq);
         AAudioStream_close(aq);
     }
-    while (__atomic_load_n(&u->reopen_running, __ATOMIC_SEQ_CST))
-        usleep(10000);
+    await_reopen(u);    /* an error on the way out asks for another one */
 }
 
 static void read_speakers(struct userdata *u) {
@@ -574,7 +571,7 @@ static void speakers_written(pa_mainloop_api *api, pa_io_event *event, int fd, p
 static void follow_speakers(struct userdata *u) {
     uint32_t speakers = wanted_speakers(u);
 
-    if (speakers == __atomic_load_n(&u->asked_speakers, __ATOMIC_SEQ_CST) || __atomic_load_n(&u->reopen_running, __ATOMIC_SEQ_CST) ||
+    if (speakers == __atomic_load_n(&u->asked_speakers, __ATOMIC_SEQ_CST) || __atomic_load_n(&u->reopen, __ATOMIC_SEQ_CST) != REOPEN_IDLE ||
         !__atomic_load_n(&u->aq, __ATOMIC_SEQ_CST) || now_ns() < __atomic_load_n(&u->layout_retry_ns, __ATOMIC_SEQ_CST))
         return;
     request_reopen(u, speakers == DA_STEREO ? "stereo" : "surround");
@@ -623,6 +620,8 @@ static void produce(struct userdata *u, uint32_t frames) {
         memcpy(dst, src, (size_t) first * u->frame_size);
         if (frames > first)
             memcpy(r->data, src + (size_t) first * u->frame_size, (size_t) (frames - first) * u->frame_size);
+        if (u->speakers != DA_STEREO && !u->surround && da_has_surround((const float*) src, frames, u->speakers))
+            __atomic_store_n(&u->surround, 1, __ATOMIC_RELEASE);
         pa_memblock_release(chunk.memblock);
         pa_memblock_unref(chunk.memblock);
     } else {

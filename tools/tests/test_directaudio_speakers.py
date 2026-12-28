@@ -10,7 +10,7 @@ AAUDIO = r'''
 #include <stdint.h>
 typedef struct { int open, reads; } AAudioStream;
 typedef struct AAudioStreamBuilder AAudioStreamBuilder;
-typedef int aaudio_result_t;
+typedef int aaudio_result_t, aaudio_stream_state_t;
 enum { AAUDIO_OK = 0, AAUDIO_ERROR_UNAVAILABLE = -889 };
 static inline void AAudioStreamBuilder_setChannelMask(AAudioStreamBuilder *b, uint32_t mask) {}
 static inline void AAudioStreamBuilder_setChannelCount(AAudioStreamBuilder *b, int32_t count) {}
@@ -20,19 +20,43 @@ static inline uint32_t AAudioStream_getChannelMask(AAudioStream *s) { return 3; 
 
 HARNESS = r'''
 #include <assert.h>
+#include <stdbool.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include "da_speakers.h"
+#include "sink/da_relay_proto.h"
 
 #define pa_log(...) ((void) 0)
-struct ring { int32_t hw_buf_frames; };
+#define PA_MIN(a, b) ((a) < (b) ? (a) : (b))
+typedef enum { PA_SINK_RUNNING, PA_SINK_SUSPENDED } pa_sink_state_t;
+typedef int pa_suspend_cause_t;
+typedef struct { struct userdata *userdata; struct { pa_sink_state_t state; int rewind_requested; } thread_info; } pa_sink;
+typedef struct { float *memblock; } pa_memchunk;
+#define PA_SINK_IS_OPENED(state) ((state) == PA_SINK_RUNNING)
+#define pa_rtpoll_set_timer_disabled(poll) ((void) 0)
+#define pa_rtpoll_set_timer_relative(poll, usec) ((void) 0)
+#define pa_sink_process_rewind(sink, bytes) ((void) 0)
+#define pa_sink_render_full(sink, bytes, chunk) ((chunk)->memblock = rendered)
+#define pa_memblock_acquire_chunk(chunk) ((const uint8_t *) (chunk)->memblock)
+#define pa_memblock_release(block) ((void) 0)
+#define pa_memblock_unref(block) ((void) 0)
+static float rendered[480 * 8];
+
 struct userdata {
     AAudioStream *aq;
-    struct ring *ring;
+    struct da_ring *ring;
+    pa_sink *sink;
+    struct { int channels; } ss;
+    size_t frame_size;
+    uint32_t speakers;
+    struct da_remix remix;
+    bool limiter;
     pthread_mutex_t lock;
     int32_t last_xrun;
-    int reopen_running, reopen_redo, suspended;
+    uint64_t last_cb_ns, wd_last_tick_ns;
+    int reopen, suspended, primed;
     volatile int dead;
+    void *rtpoll;
     uint32_t route_speakers, asked_speakers;
     uint64_t layout_retry_ns;
     int surround;
@@ -40,11 +64,23 @@ struct userdata {
 static uint64_t clock_ns = 10000000000ull;
 static uint64_t now_ns(void) { return clock_ns; }
 static AAudioStream streams[64];
-static int opens, refuse_surround, refuse_all, unload;
+static int opens, refuse_surround, refuse_all;
 static uint32_t opened;
+static enum { NEVER, AT_START, AT_OPEN, AT_CLOSE } unload;
+static struct userdata *current;
+
+enum { REOPEN_IDLE, REOPEN_WORKING, REOPEN_AGAIN };
+
+/* Holds the reopen where it is until the unload has begun, and long enough for it to go on if it does not wait. */
+static void hold(int here) {
+    if (unload != here) return;
+    while (!current->dead) usleep(1000);
+    usleep(50000);
+}
 
 static aaudio_result_t open_speakers(struct userdata *u, uint32_t speakers, AAudioStream **out) {
     if (refuse_all || (refuse_surround && speakers != DA_STEREO)) return AAUDIO_ERROR_UNAVAILABLE;
+    if (opens) hold(AT_OPEN);
     *out = &streams[opens++];
     (*out)->open = 1;
     opened = speakers;
@@ -54,65 +90,97 @@ static int32_t used(AAudioStream *s) { assert(s && s->open); return ++s->reads; 
 #define AAudioStream_getXRunCount used
 #define AAudioStream_getBufferSizeInFrames used
 static aaudio_result_t AAudioStream_requestStop(AAudioStream *s) { assert(s->open); return AAUDIO_OK; }
-static struct userdata *current;
+static aaudio_result_t AAudioStream_requestStart(AAudioStream *s) { assert(s->open); return AAUDIO_OK; }
+static int AAudioStream_getState(AAudioStream *s) { assert(s->open); return 0; }
+static const char *AAudio_convertResultToText(aaudio_result_t res) { return ""; }
 static aaudio_result_t AAudioStream_close(AAudioStream *s) {
     assert(s->open);
+    if (opened != DA_STEREO) hold(AT_CLOSE);
     s->open = 0;
-    if (unload) {
-        AAudioStream *aq;
-        unload = 0;
-        current->dead = 1;
-        pthread_mutex_lock(&current->lock);
-        aq = current->aq;
-        current->aq = NULL;
-        pthread_mutex_unlock(&current->lock);
-        aq->open = 0;
-    }
     return AAUDIO_OK;
 }
 static int reopens;
-static void request_reopen(struct userdata *u, const char *why);
-SOURCE
-static void request_reopen(struct userdata *u, const char *why) {
+static void *(*worker)(void *);
+static void *late(void *user) { hold(AT_START); return worker(user); }
+static int start(pthread_t *thread, void *(*run)(void *), void *user) {
     reopens++;
-    u->reopen_running = 1;
-    reopen_thread(u);
-    assert(!u->reopen_running);
+    worker = run;
+    if (unload) return pthread_create(thread, NULL, late, user);
+    run(user);
+    return 0;
 }
-static void play(struct userdata *u, uint64_t ns) {
+static int leave(pthread_t thread) { return unload ? pthread_detach(thread) : 0; }
+#define pthread_create(thread, attr, run, user) start(thread, run, user)
+#define pthread_detach leave
+
+SOURCE
+static void pass(struct userdata *u, uint64_t ns) {
     for (uint64_t end = clock_ns + ns; clock_ns < end; clock_ns += 2000000) follow_speakers(u);
 }
 int main(int argc, char **argv) {
-    struct ring ring = { 0 };
-    struct userdata state = { .ring = &ring, .route_speakers = 0x63f }, *u = current = &state;
+    static union { struct da_ring ring; char bytes[sizeof(struct da_ring) + 960 * 8 * sizeof(float)]; } queue = { .ring.cap_frames = 960 };
+    struct da_ring *r = &queue.ring;
+    pa_sink sink = { 0 };
+    struct userdata state = { .ring = r, .sink = &sink, .route_speakers = 0x63f, .speakers = 0x63f, .ss.channels = 8,
+                              .frame_size = 8 * sizeof(float) }, *u = current = sink.userdata = &state;
 
     pthread_mutex_init(&u->lock, NULL);
     assert(open_output(u, &u->aq) == AAUDIO_OK && opened == DA_STEREO);
-    play(u, 1000000000);
+    pass(u, 1000000000);
     assert(reopens == 0);
     switch (argv[1][0]) {
     case 'f':  /* the output turns stereo while Android opens nothing at all */
         u->surround = 1;
-        play(u, 1000000000);
+        pass(u, 1000000000);
         assert(reopens == 1 && opened == 0x63f);
         refuse_all = 1;
         u->route_speakers = DA_STEREO;
-        play(u, 9000000000ull);
+        pass(u, 9000000000ull);
         assert(reopens == 6 && opened == 0x63f && u->aq->open);
         refuse_all = 0;
-        play(u, 9000000000ull);
+        pass(u, 9000000000ull);
         assert(reopens == 7 && opened == DA_STEREO && u->aq->open);
         break;
     case 'r':  /* Android does not open the speakers it named */
         refuse_surround = u->surround = 1;
-        play(u, 9000000000ull);
+        pass(u, 9000000000ull);
         assert(reopens == 1 && opened == DA_STEREO && u->aq->open);
         break;
-    case 'u':  /* the sink is unloaded while the old stream closes */
-        unload = u->surround = 1;
-        play(u, 1000000000);
-        assert(reopens == 1 && !u->aq && opens == 2 && streams[1].reads == 0);
+    case 'u': {  /* the sink is unloaded while it reopens: at the start, while a stream opens, while the old one closes */
+        struct userdata gone;
+
+        unload = atoi(argv[2]);
+        u->surround = 1;
+        follow_speakers(u);
+        assert(reopens == 1);
+        if (unload != AT_START) while (opens < 2 && !(unload == AT_OPEN && u->reopen == REOPEN_WORKING)) usleep(1000);
+        close_output(u);
+        memset(u, 0x5a, sizeof(*u));  /* freed */
+        gone = *u;
+        usleep(200000);
+        assert(!memcmp(u, &gone, sizeof(gone)));
+        for (int i = 0; i < opens; i++) assert(!streams[i].open);
         break;
+    }
+    case 's': {  /* what was queued before a suspend is played around it, and the rest is stereo */
+        float out[480 * 8];
+
+        for (int i = 0; i < 480; i++) rendered[i * 8 + 4] = 0.1f;
+        produce(u, 480);
+        pass(u, 1000000000);
+        assert(reopens == 1 && opened == 0x63f);
+        da_remix_init(&u->remix, u->speakers, opened);
+        assert(!sink_set_state_in_io_thread_cb(&sink, PA_SINK_SUSPENDED, 0) && u->suspended);
+        play(u, 0, out, 240);
+        assert(!sink_set_state_in_io_thread_cb(&sink, PA_SINK_RUNNING, 0) && !u->suspended);
+        play(u, 240, out, 240);
+        assert(out[4] == 0.1f);
+        for (int i = 0; i < 480; i++) rendered[i * 8] = 0.1f, rendered[i * 8 + 4] = 0;
+        produce(u, 480);
+        pass(u, 1000000000);
+        assert(reopens == 2 && opened == DA_STEREO && u->aq->open);
+        break;
+    }
     case 'w': {
         char next[600];
         int fd = da_watch_speakers(argv[2]), again;
@@ -147,9 +215,13 @@ class DirectAudioSpeakersTest(unittest.TestCase):
 
         def cut(start, end):
             return sink[sink.index(start):sink.index(end)]
-        source = (cut('static uint32_t wanted_speakers(', 'static void record_callback(') +
-                  cut('static aaudio_result_t open_output(', 'static void request_reopen(struct userdata *u, const char *why) {') +
-                  cut('static void follow_speakers(', 'static void channel_map('))
+        source = (cut('static void play(', '/* Most of what') +
+                  cut('static uint32_t wanted_speakers(', 'static void record_callback(') +
+                  cut('static aaudio_result_t open_output(', 'static int leave_mmap(') +
+                  cut('static void close_output(', 'static void read_speakers(') +
+                  cut('static void follow_speakers(', 'static void channel_map(') +
+                  cut('static void produce(', 'static void service_ring(') +
+                  cut('static int sink_set_state_in_io_thread_cb(', 'static void thread_func('))
         cls.dir = tempfile.TemporaryDirectory()
         path = pathlib.Path(cls.dir.name)
         (path / 'aaudio').mkdir()
@@ -172,8 +244,13 @@ class DirectAudioSpeakersTest(unittest.TestCase):
     def test_refused_surround_folds_to_stereo_once(self):
         self.check('refused')
 
-    def test_an_unload_during_a_reopen_leaves_the_closed_stream_alone(self):
-        self.check('unload')
+    def test_an_unload_during_a_reopen_ends_and_leaves_nothing_running(self):
+        for moment, at in (('before it starts', 1), ('while a stream opens', 2), ('while the old stream closes', 3)):
+            with self.subTest(moment):
+                self.check('unload', str(at))
+
+    def test_a_suspended_sink_resumes_in_stereo(self):
+        self.check('suspend')
 
     def test_the_watch_tells_of_every_new_speakers_file(self):
         self.check('watch', str(pathlib.Path(self.dir.name, 'speakers')))
