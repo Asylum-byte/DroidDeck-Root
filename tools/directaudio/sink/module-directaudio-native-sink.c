@@ -61,7 +61,6 @@ PA_MODULE_USAGE(
 #define DEFAULT_SINK_NAME "DirectAudio"
 #define STATS_EVERY_USEC (30 * PA_USEC_PER_SEC)
 #define WATCHDOG_TICK_USEC (1 * PA_USEC_PER_SEC)
-#define SPEAKERS_TICK_USEC (100 * PA_USEC_PER_MSEC)
 #define AUDIO_NICE (-16)
 
 #define DA_DEFAULT_MS         12
@@ -123,9 +122,11 @@ struct userdata {
     uint32_t speakers;
     struct da_remix remix;
     uint32_t route_speakers, asked_speakers;
+    uint64_t layout_retry_ns;
     int surround;
     char *speakers_control;
-    pa_time_event *speakers_timer;
+    int speakers_watch;
+    pa_io_event *speakers_event;
 
     int32_t seen_target, seen_hw_buf;
     uint32_t seen_underruns;
@@ -422,7 +423,10 @@ static aaudio_result_t open_output(struct userdata *u, AAudioStream **out) {
         pa_log("directaudio-native-sink: no surround output on this route; folding to stereo");
         res = open_speakers(u, DA_STEREO, out);
     }
-    u->asked_speakers = speakers;
+    if (res == AAUDIO_OK)
+        __atomic_store_n(&u->asked_speakers, speakers, __ATOMIC_SEQ_CST);
+    else
+        __atomic_store_n(&u->layout_retry_ns, now_ns() + DA_LAYOUT_RETRY_NS, __ATOMIC_SEQ_CST);
     return res;
 }
 
@@ -449,9 +453,14 @@ static void *reopen_thread(void *user) {
         if (old) {
             AAudioStream_requestStop(old);
             AAudioStream_close(old);
-            /* Its last callbacks may have counted an underrun and grown a buffer that is gone now. */
-            u->last_xrun = AAudioStream_getXRunCount(neu);
-            __atomic_store_n(&u->ring->hw_buf_frames, AAudioStream_getBufferSizeInFrames(neu), __ATOMIC_RELAXED);
+            /* Its last callbacks may have counted an underrun and grown a buffer that is gone now. An unload may
+             * have closed the new stream meanwhile. */
+            pthread_mutex_lock(&u->lock);
+            if (u->aq == neu) {
+                u->last_xrun = AAudioStream_getXRunCount(neu);
+                __atomic_store_n(&u->ring->hw_buf_frames, AAudioStream_getBufferSizeInFrames(neu), __ATOMIC_RELAXED);
+            }
+            pthread_mutex_unlock(&u->lock);
             pa_log("directaudio-native-sink: reopened the output on the current route");
         }
 
@@ -548,18 +557,27 @@ static void close_output(struct userdata *u) {
         usleep(10000);
 }
 
-static void follow_speakers(pa_mainloop_api *api, pa_time_event *event, const struct timeval *tv, void *userdata) {
-    struct userdata *u = userdata;
+static void read_speakers(struct userdata *u) {
     uint32_t speakers = da_read_speakers(u->speakers_control);
 
-    if (speakers != u->route_speakers) {
+    if (speakers != __atomic_load_n(&u->route_speakers, __ATOMIC_ACQUIRE)) {
         pa_log("directaudio-native-sink: speakers on this route: 0x%x", speakers);
         __atomic_store_n(&u->route_speakers, speakers, __ATOMIC_RELEASE);
     }
-    if (!__atomic_load_n(&u->suspended, __ATOMIC_SEQ_CST) && !__atomic_load_n(&u->reopen_running, __ATOMIC_SEQ_CST) &&
-        __atomic_load_n(&u->aq, __ATOMIC_SEQ_CST) && wanted_speakers(u) != u->asked_speakers)
-        request_reopen(u, wanted_speakers(u) == DA_STEREO ? "stereo" : "surround");
-    pa_core_rttime_restart(u->core, event, pa_rtclock_now() + SPEAKERS_TICK_USEC);
+}
+
+static void speakers_written(pa_mainloop_api *api, pa_io_event *event, int fd, pa_io_event_flags_t flags, void *userdata) {
+    da_clear_watch(fd);
+    read_speakers(userdata);
+}
+
+static void follow_speakers(struct userdata *u) {
+    uint32_t speakers = wanted_speakers(u);
+
+    if (speakers == __atomic_load_n(&u->asked_speakers, __ATOMIC_SEQ_CST) || __atomic_load_n(&u->reopen_running, __ATOMIC_SEQ_CST) ||
+        !__atomic_load_n(&u->aq, __ATOMIC_SEQ_CST) || now_ns() < __atomic_load_n(&u->layout_retry_ns, __ATOMIC_SEQ_CST))
+        return;
+    request_reopen(u, speakers == DA_STEREO ? "stereo" : "surround");
 }
 
 static void channel_map(pa_channel_map *map, uint32_t speakers) {
@@ -656,6 +674,7 @@ static void service_ring(struct userdata *u) {
         u->seen_underruns = under;
         u->stats_at = now;
     }
+    follow_speakers(u);
     if (now >= u->next_watchdog) {
         watchdog(u);
         u->next_watchdog = now + WATCHDOG_TICK_USEC;
@@ -800,6 +819,7 @@ int pa__init(pa_module *m) {
     m->userdata = u = pa_xnew0(struct userdata, 1);
     u->core = m->core;
     u->module = m;
+    u->speakers_watch = -1;
     u->perf = perf == 0 ? AAUDIO_PERFORMANCE_MODE_NONE : perf == 2 ? AAUDIO_PERFORMANCE_MODE_POWER_SAVING : AAUDIO_PERFORMANCE_MODE_LOW_LATENCY;
     u->target_ms = (int32_t) buffer_ms;
     u->max_ms = (int32_t) max_ms;
@@ -882,7 +902,12 @@ int pa__init(pa_module *m) {
     u->android_volume = android_volume_new(u->sink, pa_modargs_get_value(ma, "control_dir", NULL));
     if (speakers != DA_STEREO) {
         u->speakers_control = pa_xstrdup(pa_modargs_get_value(ma, "speakers_control", NULL));
-        u->speakers_timer = pa_core_rttime_new(m->core, pa_rtclock_now(), follow_speakers, u);
+        u->speakers_watch = da_watch_speakers(u->speakers_control);
+        if (u->speakers_watch >= 0)
+            u->speakers_event = m->core->mainloop->io_new(m->core->mainloop, u->speakers_watch, PA_IO_EVENT_INPUT, speakers_written, u);
+        else
+            pa_log("directaudio-native-sink: the speakers stay as they are now: %s", strerror(errno));
+        read_speakers(u);
     }
     pa_sink_put(u->sink);
     pa_modargs_free(ma);
@@ -911,8 +936,10 @@ void pa__done(pa_module *m) {
         return;
     android_volume_free(u->android_volume);
     u->android_volume = NULL;
-    if (u->speakers_timer)
-        u->core->mainloop->time_free(u->speakers_timer);
+    if (u->speakers_event)
+        u->core->mainloop->io_free(u->speakers_event);
+    if (u->speakers_watch >= 0)
+        close(u->speakers_watch);
     if (u->sink)
         pa_sink_unlink(u->sink);
     if (u->thread) {
