@@ -140,8 +140,16 @@ class StartupRouteTest {
             StartupRoute.resolve(SessionPrefs.STARTUP_STEAM, Intent.ACTION_MAIN, cold = true),
         )
         assertEquals(
+            StartupTarget.STEAM,
+            StartupRoute.resolve(SessionPrefs.STARTUP_STEAM, Intent.ACTION_MAIN, cold = true, hasNavRequest = true),
+        )
+        assertEquals(
             StartupTarget.DESKTOP,
             StartupRoute.resolve(SessionPrefs.STARTUP_DESKTOP, Intent.ACTION_MAIN, cold = true),
+        )
+        assertEquals(
+            StartupTarget.DESKTOP,
+            StartupRoute.resolve(SessionPrefs.STARTUP_DESKTOP, Intent.ACTION_MAIN, cold = true, hasNavRequest = true),
         )
         assertEquals(
             StartupTarget.NONE,

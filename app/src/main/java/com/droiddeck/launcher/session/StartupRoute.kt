@@ -23,7 +23,7 @@ internal object StartupRoute {
         sessionRunning: Boolean = false,
         launchInFlight: Boolean = false,
     ): StartupTarget {
-        if (restoredState || restarted || shortcutLaunch || shortcutPicker || gameLinkReading || hasNavRequest) {
+        if (restoredState || restarted || shortcutLaunch || shortcutPicker || gameLinkReading) {
             return StartupTarget.NONE
         }
         if (action != Intent.ACTION_MAIN && !(cold && action == null)) {
@@ -35,7 +35,7 @@ internal object StartupRoute {
         return when (startupSession) {
             SessionPrefs.STARTUP_STEAM -> StartupTarget.STEAM
             SessionPrefs.STARTUP_DESKTOP -> StartupTarget.DESKTOP
-            SessionPrefs.STARTUP_LIBRARY -> if (cold && !sessionRunning) StartupTarget.LIBRARY else StartupTarget.NONE
+            SessionPrefs.STARTUP_LIBRARY -> if (cold && !sessionRunning && !hasNavRequest) StartupTarget.LIBRARY else StartupTarget.NONE
             else -> StartupTarget.NONE
         }
     }
