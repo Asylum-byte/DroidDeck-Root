@@ -392,6 +392,29 @@ class UpdatesMenuTest {
     }
 
     @Test
+    fun checkStillRunsWhileADownloadIsPaused() {
+        downloadHandler = { _, _, progress ->
+            progress(50)
+            idle()
+            menu.actions().onPauseDownload()
+            throw CancellationException()
+        }
+        menu.actions().onInstall(sampleRelease())
+        downloadTasks.removeAt(0).run()
+        idle()
+        checkTasks.clear()
+        val fresh = AppUpdates.Catalog(null, null, emptyList(), 1L)
+        refreshHandler = { fresh }
+
+        menu.check(force = true)
+        checkTasks.removeAt(0).run()
+        idle()
+
+        assertEquals(fresh, menu.catalog)
+        assertTrue(menu.state().paused)
+    }
+
+    @Test
     fun cancelWhilePausedCleansPartialAndOpensWaitingLink() {
         val release = sampleRelease()
         downloadHandler = { _, _, progress ->

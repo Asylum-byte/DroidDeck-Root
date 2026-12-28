@@ -235,7 +235,7 @@ internal class UpdatesMenu(
     }
 
     fun check(force: Boolean) {
-        if (checking || stage != null || saveStateWarning != null) return
+        if (checking || (stage != null && pausedDownload == null) || saveStateWarning != null) return
         val now = System.currentTimeMillis()
         if (!force && now - lastCheck < 60_000) return
         lastCheck = now
@@ -246,7 +246,7 @@ internal class UpdatesMenu(
             ui.post {
                 if (id != request) return@post
                 checking = false
-                if (stage != null || saveStateWarning != null) return@post
+                if ((stage != null && pausedDownload == null) || saveStateWarning != null) return@post
                 result.onSuccess {
                     catalog = it
                     follow = AppUpdates.follow(activity, it)
