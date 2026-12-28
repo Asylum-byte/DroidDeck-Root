@@ -594,6 +594,7 @@ class RockstarTest {
                 .put("ticket", "t").put("ticket_expires_at", System.currentTimeMillis() + 3_600_000L))
             body(app)
         } finally {
+            RockstarAuth.signedOutAt = RockstarAuth.NEVER
             StoreAccounts.clear(app, Store.ROCKSTAR)
             StoreAccounts.keys = CredentialCipher.Keystore
             StoreAccounts.keystoreFailed = false
@@ -1079,6 +1080,22 @@ class RockstarTest {
         assertFalse(RockstarAuth.signedInAs(app, 10L))
         RockstarAuth.signOut(app)
         assertFalse(RockstarAuth.signedInAs(app, 20L))
+    }
+
+    @Test fun aLoginThatCouldNotBeRemovedRenewsNoDownloadAfterSigningOut() = signedIn { app ->
+        val saved = StoreAccounts.read(app, Store.ROCKSTAR)!!
+        RockstarAuth.signOut(app)
+        StoreAccounts.write(app, Store.ROCKSTAR, saved)
+        assertFalse(RockstarAuth.signedInAs(app, 20L))
+        assertNull(RockstarAuth.renewed(app, 20L, null))
+        assertNull(RockstarAuth.renewed(app, 20L, "t"))
+        assertEquals("t", StoreAccounts.read(app, Store.ROCKSTAR)?.optString("ticket"))
+    }
+
+    @Test fun aSignInSavedWithoutItsTimeStillRenews() = signedIn { app ->
+        StoreAccounts.write(app, Store.ROCKSTAR, StoreAccounts.read(app, Store.ROCKSTAR)!!.apply { remove("signed_in_at") })
+        assertTrue(RockstarAuth.signedInAs(app, 0L))
+        assertEquals("t", RockstarAuth.renewed(app, 0L, null)?.ticket)
     }
 
     @Test fun aTicketThatExpiresWhileAccessIsRenewedIsReplacedOnce() {
