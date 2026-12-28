@@ -80,6 +80,7 @@ static enum { NEVER, AT_START, AT_OPEN, AT_CLOSE, AT_COUNT, LATER } unload;
 static struct userdata *current;
 static AAudioStream *late_stream;     /* its last callback is still counting while the stream is replaced */
 static volatile enum { NOT_YET, COUNTING, GO_ON, RETURNED } late_callback;
+static AAudioStream *lost_stream;     /* its output went away while it was stopped */
 
 /* Holds the reopen where it is until the unload has begun, and long enough for it to go on if it does not wait. */
 static void hold(int here) {
@@ -118,7 +119,10 @@ static int32_t AAudioStream_getXRunCount(AAudioStream *s) {
     return s->xruns;
 }
 static aaudio_result_t AAudioStream_requestStop(AAudioStream *s) { assert(s->open); return AAUDIO_OK; }
-static aaudio_result_t AAudioStream_requestStart(AAudioStream *s) { assert(s->open); return AAUDIO_OK; }
+static aaudio_result_t AAudioStream_requestStart(AAudioStream *s) {
+    assert(s->open);
+    return s == lost_stream ? AAUDIO_ERROR_DISCONNECTED : AAUDIO_OK;
+}
 static int AAudioStream_getState(AAudioStream *s) { assert(s->open); return 0; }
 static const char *AAudio_convertResultToText(aaudio_result_t res) { return ""; }
 static aaudio_result_t AAudioStream_close(AAudioStream *s) {
@@ -156,6 +160,10 @@ static void *last_callback(void *stream) {
 static void pass(struct userdata *u, uint64_t ns) {
     for (uint64_t end = clock_ns + ns; clock_ns < end; clock_ns += 2000000) follow_speakers(u);
 }
+static void rest(struct userdata *u) {
+    assert(!sink_set_state_in_io_thread_cb(u->sink, PA_SINK_SUSPENDED, 0) && u->suspended);
+    assert(!sink_set_state_in_io_thread_cb(u->sink, PA_SINK_RUNNING, 0) && !u->suspended);
+}
 int main(int argc, char **argv) {
     static union { struct da_ring ring; char bytes[sizeof(struct da_ring) + 960 * 8 * sizeof(float)]; } queue = { .ring.cap_frames = 960 };
     struct da_ring *r = &queue.ring;
@@ -180,10 +188,29 @@ int main(int argc, char **argv) {
         pass(u, 9000000000ull);
         assert(reopens == 7 && opened == DA_STEREO && u->aq->open);
         break;
-    case 'r':  /* Android does not open the speakers it named */
+    case 'r':  /* Android does not open the speakers it named, until the output changes */
         refuse_surround = u->surround = 1;
         pass(u, 9000000000ull);
         assert(reopens == 1 && opened == DA_STEREO && u->aq->open);
+        rest(u);
+        pass(u, 1000000000);
+        u->surround = 1;
+        pass(u, 9000000000ull);
+        assert(reopens == 1 && u->aq->open);
+        if (argv[2][0] == 'p') {
+            out_error_cb(u->aq, u->aq->user, AAUDIO_ERROR_DISCONNECTED);
+            assert(reopens == 2 && opened == DA_STEREO);
+            refuse_surround = 0;
+            out_error_cb(u->aq, u->aq->user, AAUDIO_ERROR_DISCONNECTED);
+        } else {
+            refuse_surround = 0;
+            lost_stream = u->aq;
+            rest(u);
+            assert(reopens == 2 && opened == DA_STEREO);
+            u->surround = 1;
+            pass(u, 1000000000);
+        }
+        assert(reopens == 3 && opened == 0x63f && u->aq->open);
         break;
     case 'u': {  /* the sink is unloaded while it reopens: at the start, while a stream opens, while the old one closes */
         struct userdata gone;
@@ -224,7 +251,7 @@ int main(int argc, char **argv) {
         late_callback = GO_ON;
         while (u->reopen != REOPEN_IDLE) usleep(1000);
         pthread_join(thread, NULL);
-        assert(opens == 2 && !old->open && old->size == 960);
+        assert(opens == 2 && !old->open && old->size == 960 && r->hw_buf_frames == neu->size);
         for (int i = 0; i < 3; i++) callback(neu);
         assert(neu->size == 768 && r->hw_buf_frames == 768);
         neu->xruns = 2;
@@ -320,8 +347,10 @@ class DirectAudioSpeakersTest(unittest.TestCase):
     def test_speakers_that_would_not_open_are_asked_for_again_every_two_seconds(self):
         self.check('failed')
 
-    def test_refused_surround_folds_to_stereo_once(self):
-        self.check('refused')
+    def test_refused_surround_folds_to_stereo_once_until_the_output_changes(self):
+        for change in ('playing', 'suspended'):
+            with self.subTest(change):
+                self.check('refused', change)
 
     def test_an_unload_during_a_reopen_ends_and_leaves_nothing_running(self):
         for moment, at in (('before it starts', 1), ('while a stream opens', 2), ('while the old stream closes', 3)):
