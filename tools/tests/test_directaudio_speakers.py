@@ -197,7 +197,12 @@ int main(int argc, char **argv) {
     struct output *first;
 
     pthread_mutex_init(&u->lock, NULL);
+    if (argv[1][0] == 'e' && argv[2][0] == 'f') dying_stream = &streams[0];
     assert(open_output(u, &first) == AAUDIO_OK && opened == DA_STEREO && !play_from(u, first));
+    if (dying_stream || opens == 2) {  /* the very first stream is lost before it plays */
+        assert(!dying_stream && opens == 2 && !streams[0].open && u->aq == &streams[1] && u->aq->open);
+        return 0;
+    }
     pass(u, 1000000000);
     assert(reopens == 0);
     switch (argv[1][0]) {
@@ -468,7 +473,7 @@ class DirectAudioSpeakersTest(unittest.TestCase):
                 self.check('refused', change)
 
     def test_an_error_concerns_only_the_stream_it_came_from(self):
-        for stream in ('old', 'new'):
+        for stream in ('old', 'new', 'first'):
             with self.subTest(stream):
                 self.check('error', stream)
 
