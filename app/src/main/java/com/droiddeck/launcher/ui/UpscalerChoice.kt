@@ -45,10 +45,11 @@ internal fun saveUpscaleChoice(
     }
 }
 
-/** What the NPU scaling filter waits for: the download of its files, or why that failed. */
+/** Why the NPU scaling filter does not run: the NPU is switched off, its files are downloading, or that failed. */
 @Composable
 internal fun scalingFilterHint(mode: Int): String? {
     if (mode != SessionPrefs.UPSCALER_NPU) return null
+    if (UpscaleComponent.npuSwitchedOff()) return stringResource(R.string.game_upscaler_npu_off)
     val files by UpscaleComponent.filterState.collectAsState()
     return when (val f = files) {
         is UpscaleComponent.State.Downloading ->
