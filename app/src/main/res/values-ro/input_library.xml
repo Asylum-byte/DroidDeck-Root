@@ -142,4 +142,13 @@
     <string name="input_button_style">Umplere</string>
     <string name="input_button_style_solid">Plin</string>
     <string name="input_button_style_outline">Contur</string>
+    <string name="input_button_style_glass">Sticlă</string>
+    <string name="input_label_size">Dimensiune text</string>
+    <string name="input_label_bold">Aldin</string>
+    <string name="input_label_italic">Cursiv</string>
+    <string name="input_label_color">Culoare text</string>
+    <string name="input_keyboard_key">Tastă de tastatură</string>
+    <string name="input_key_combo">Combinație</string>
+    <string name="input_avoid_cutout">Evită decupajul ecranului</string>
+    <string name="input_safe_margin">Margine de siguranță</string>
 </resources>

@@ -4,9 +4,20 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.MaterialTheme
@@ -14,6 +25,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -44,7 +57,34 @@ internal fun profileLabel(context: Context, profile: SavedInputProfile): String 
     else -> profile.name
 }
 
-/** The session menu's Controls section: which profile applies, whether changes are for this game, and the two editors. */
+@Composable
+internal fun LayoutShortcuts(label: String, edit: (() -> Unit)?, layouts: () -> Unit, track: (String) -> Modifier = { Modifier }) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (edit != null) Surface(Modifier.weight(1.25f).fillMaxHeight(), shape = RoundedCornerShape(12.dp),
+            color = colors.primary.copy(alpha = .15f)) {
+            Row(track("input-layout").testTag("input-edit-layout").searchTarget(stringResource(R.string.touch_edit_layout)).focusRow(onClick = edit)
+                .heightIn(min = 54.dp).padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.Edit, null, Modifier.size(18.dp), tint = colors.primary)
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.touch_edit_layout), style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                    Text(label, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        Surface(Modifier.weight(1f).fillMaxHeight(), shape = RoundedCornerShape(12.dp), color = colors.surfaceVariant) {
+            Row(track("input-layouts").testTag("input-open-layouts").searchTarget(stringResource(R.string.layouts_title)).focusRow(onClick = layouts)
+                .heightIn(min = 54.dp).padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                Icon(Icons.Default.Dashboard, null, Modifier.size(18.dp), tint = colors.primary)
+                Text(stringResource(R.string.layouts_title), style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+            }
+        }
+    }
+}
+
 @Composable
 internal fun DrawerControlsGroup(host: MenuHost, a: DrawerActions, track: (String) -> Modifier) {
     val context = LocalContext.current
@@ -76,30 +116,38 @@ internal fun DrawerControlsGroup(host: MenuHost, a: DrawerActions, track: (Strin
     val selected = if (gameScope) own?.profile ?: InputProfiles.AUTO else if (sharedMixed) mixedId else library.selection(a.desktop).profile
     val detail = listOfNotNull(if (gameScope && own?.profile != null) activeLabel else sharedSummary,
         if (changes > 0 && game != null) stringResource(R.string.flow_game_changes, changes) else null).joinToString(" · ")
-    SettingsGroup(stringResource(R.string.flow_controls), key = "controller-input", detail = detail) {
+    val steamTouch = a.oscMode == SessionPrefs.OSC_STEAM_TOUCH && a.steam
+    val currentLayout = library.activeLayout(a.desktop, InputRole.PRIMARY, scopeKey)
+    val layoutLabel = when {
+        steamTouch -> stringResource(R.string.osc_steam_layout)
+        a.oscMode == SessionPrefs.OSC_NEVER -> stringResource(R.string.flow_touch_controls) + " · " + stringResource(R.string.widgets_off)
+        else -> currentLayout?.let { layoutLabel(it, InputRole.PRIMARY) } ?: stringResource(R.string.flow_layout)
+    }
+    Column {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (gameScope) game.second else stringResource(R.string.flow_shared_defaults),
+                Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(track("input-settings").testTag("input-profile-edit").focusRow(onClick = a.onInputSettings)
+                .heightIn(min = 40.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Icons.Default.Tune, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                Text(stringResource(R.string.input_hub), style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface)
+            }
+        }
+        LayoutShortcuts(layoutLabel, a.onEditLayout, a.onInputLayouts ?: a.onInputSettings, track)
+    }
+    SettingsGroup(stringResource(R.string.input_profiles), key = "controller-input", detail = detail) {
         if (game != null) ChoiceRow(host, "input-scope", stringResource(R.string.flow_apply_to), null,
             listOf(false to game.second, true to stringResource(R.string.flow_shared_defaults)), forAll, chipModifier = track("input-scope")) {
             forAll = it; com.droiddeck.launcher.session.SessionState.inputForAllGames = it
         }
         ChoiceRow(host, "input-profile", stringResource(R.string.input_profile), null, profiles, selected, chipModifier = track("input-profile")) { id ->
-            if (gameScope && game != null) update { it.withGameProfile(game.first, game.second, id.takeUnless { it == InputProfiles.AUTO }) }
+            if (gameScope) update { it.withGameProfile(game.first, game.second, id.takeUnless { it == InputProfiles.AUTO }) }
             else if (id != mixedId) update { it.selectProfile(a.desktop, id) }
         }
         if (!gameScope) SharedInputRoleMix(host, a.desktop, library, track, ::update, inWindow = true)
-        val physical = if (gameScope && gameKey != null && own?.controls?.isNotEmpty() == true)
-            stringResource(R.string.flow_game_changes, library.gameChanges(a.desktop, gameKey, InputRole.PHYSICAL))
-            else profileLabel(context, active)
-        ActionRow(stringResource(R.string.flow_buttons), physical, stringResource(R.string.flow_remap), a.onEditButtons,
-            modifier = track("input-buttons").testTag("input-edit-buttons"))
-        a.onEditLayout?.let { edit ->
-            val layoutName = if (a.oscMode == SessionPrefs.OSC_STEAM_TOUCH && a.steam) stringResource(R.string.osc_steam_layout)
-                else library.activeLayout(a.desktop, InputRole.PRIMARY, scopeKey)?.name?.let { name ->
-                    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-                    name + " · " + stringResource(if (configuration.screenHeightDp > configuration.screenWidthDp) R.string.flow_portrait else R.string.flow_landscape)
-                }
-            ActionRow(stringResource(R.string.flow_layout), layoutName, stringResource(R.string.touch_edit_layout), edit,
-                modifier = track("input-layout").testTag("input-edit-layout"))
-        }
         if (game != null && own != null) {
             if (clearing) {
                 DrawerInputPrompt(
@@ -115,8 +163,6 @@ internal fun DrawerControlsGroup(host: MenuHost, a: DrawerActions, track: (Strin
                     stringResource(R.string.common_restore), { clearing = true }, modifier = track("input-game-reset").testTag("input-game-reset"))
             }
         }
-        ActionRow(stringResource(R.string.flow_all_settings), null, stringResource(R.string.ctrl_edit), a.onInputSettings,
-            modifier = track("input-settings").testTag("input-profile-edit"))
         failure?.let { message ->
             DrawerInputPrompt(stringResource(R.string.input_save_failed), stringResource(R.string.common_ok),
                 onConfirm = { failure = null }, confirmModifier = track("input-save-error-ok")) {

@@ -34,24 +34,26 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | droiddeck-fsync first | Settings › Performance (`droiddeck://settings/performance`) | fsync, sync, wine |
 | droiddeck-ntsync | Settings › Performance (`droiddeck://settings/performance`) | ntsync, sync, wine |
 | Draw the cursor inside gamescope | Settings › Performance (`droiddeck://settings/performance`) | mouse, cursor |
-| Mouse cursor size | Settings › Controller (`droiddeck://settings/controller`) | mouse, cursor, size |
+| Mouse cursor size | Settings › Touch & controller (`droiddeck://settings/controller`) | mouse, cursor, size |
 | Host name | Settings › Performance (`droiddeck://settings/performance`) | name |
 | Desktop runs as a user | Settings › Performance (`droiddeck://settings/performance`) | root, user, sudo, fakeroot |
-| Controller | Settings › Controller (`droiddeck://settings/controller`) | gamepad, buttons, mapping, profile, remap, default profile, desktop mode, game mode |
-| Double-tap the top-right corner to open the in-game menu | Settings › Controller (`droiddeck://settings/controller`) | double tap, corner, in-game menu, drawer, shortcut |
-| Trackpad momentum | Settings › Controller (`droiddeck://settings/controller`) | trackpad, trackball, inertia, pointer, mouse, cursor, fling |
-| Virtual controller haptics | Settings › Controller (`droiddeck://settings/controller`) | touch, on-screen, vibration, haptics |
-| Game vibration | Settings › Controller (`droiddeck://settings/controller`) | rumble, haptics |
-| Left motor minimum | Settings › Controller (`droiddeck://settings/controller`) | rumble, vibration, strength |
-| Left motor maximum | Settings › Controller (`droiddeck://settings/controller`) | rumble, vibration, strength |
-| Right motor minimum | Settings › Controller (`droiddeck://settings/controller`) | rumble, vibration, strength |
-| Right motor maximum | Settings › Controller (`droiddeck://settings/controller`) | rumble, vibration, strength |
-| Stick dead zone | Settings › Controller (`droiddeck://settings/controller`) | deadzone, drift, stick |
-| Joy-Cons as VR controllers | Settings › Controller (`droiddeck://settings/controller`) | joycon, joy-con, vr |
-| Steam menu | Settings › Controller (`droiddeck://settings/controller`) | physical button shortcuts, shortcut, home button, guide button |
-| Open Quick Access Menu | Settings › Controller (`droiddeck://settings/controller`) | physical button shortcuts, shortcut, qam |
-| DroidDeck menu | Settings › Controller (`droiddeck://settings/controller`) | physical button shortcuts, shortcut |
-| Record input dispatch time | Settings › Controller (`droiddeck://settings/controller`) | input lag, latency, diagnostics |
+| Touch & controller | Settings › Touch & controller (`droiddeck://settings/controller`) | gamepad, buttons, mapping, profile, remap, default profile, desktop mode, game mode |
+| Edit layout | Settings › Touch & controller (`droiddeck://settings/controller`) | touch, on-screen, virtual buttons, joystick |
+| Layouts | Settings › Touch & controller (`droiddeck://settings/controller`) | layouts, import, export, rename, community, icp |
+| Double-tap the top-right corner to open the in-game menu | Settings › Touch & controller (`droiddeck://settings/controller`) | double tap, corner, in-game menu, drawer, shortcut |
+| Trackpad momentum | Settings › Touch & controller (`droiddeck://settings/controller`) | trackpad, trackball, inertia, pointer, mouse, cursor, fling |
+| Virtual controller haptics | Settings › Touch & controller (`droiddeck://settings/controller`) | touch, on-screen, vibration, haptics |
+| Game vibration | Settings › Touch & controller (`droiddeck://settings/controller`) | rumble, haptics |
+| Left motor minimum | Settings › Touch & controller (`droiddeck://settings/controller`) | rumble, vibration, strength |
+| Left motor maximum | Settings › Touch & controller (`droiddeck://settings/controller`) | rumble, vibration, strength |
+| Right motor minimum | Settings › Touch & controller (`droiddeck://settings/controller`) | rumble, vibration, strength |
+| Right motor maximum | Settings › Touch & controller (`droiddeck://settings/controller`) | rumble, vibration, strength |
+| Stick dead zone | Settings › Touch & controller (`droiddeck://settings/controller`) | deadzone, drift, stick |
+| Joy-Cons as VR controllers | Settings › Touch & controller (`droiddeck://settings/controller`) | joycon, joy-con, vr |
+| Steam menu | Settings › Touch & controller (`droiddeck://settings/controller`) | physical button shortcuts, shortcut, home button, guide button |
+| Open Quick Access Menu | Settings › Touch & controller (`droiddeck://settings/controller`) | physical button shortcuts, shortcut, qam |
+| DroidDeck menu | Settings › Touch & controller (`droiddeck://settings/controller`) | physical button shortcuts, shortcut |
+| Record input dispatch time | Settings › Touch & controller (`droiddeck://settings/controller`) | input lag, latency, diagnostics |
 | Smart glasses | Settings › Smart glasses (`droiddeck://settings/glasses`) | xreal, viture, vr, ar |
 | Theme | Settings › Launcher (`droiddeck://settings/launcher`) | color, dark |
 | Tab layout | Settings › Launcher (`droiddeck://settings/launcher`) | dropdown, tabs, portrait, landscape |
@@ -122,12 +124,13 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | CPU governor | In-game menu › Power | cpu, governor, power |
 | Fan mode | In-game menu › Power | fan, quiet, smart, sport, power |
 | Back to stock | In-game menu › Power | reset, restore, power |
-| Touchscreen | In-game menu › Controller | touch, mouse, direct, touchpad, click |
-| Touch controls | In-game menu › Controller | on-screen, controls, steam touch, visibility, opacity, size |
-| On-screen layout | In-game menu › Controller | touch layout, edit layout, on-screen, osc |
-| Controller mappings | In-game menu › Controller | remap, mapping, bindings, buttons, per game, profile |
-| PC keyboard | In-game menu › Controller | keyboard, typing |
-| Desktop text fields | In-game menu › Controller | desktop, keyboard, pc, android, default, ime |
+| Touchscreen | In-game menu › Touch & controller | touch, mouse, direct, touchpad, click |
+| Touch controls | In-game menu › Touch & controller | on-screen, controls, steam touch, visibility, opacity, size |
+| Edit layout | In-game menu › Touch & controller | touch layout, edit layout, on-screen, osc |
+| Layouts | In-game menu › Touch & controller | import, export, community, icp |
+| Controller mappings | In-game menu › Touch & controller | remap, mapping, bindings, buttons, per game, profile |
+| PC keyboard | In-game menu › Touch & controller | keyboard, typing |
+| Desktop text fields | In-game menu › Touch & controller | desktop, keyboard, pc, android, default, ime |
 | Report a problem | In-game menu › Session | logs, log, bug, crash, share, zip |
 | Background behavior | In-game menu › Session | sleep, background, native, resume |
 | Hibernate in background | In-game menu › Session | steam, adaptive suspend, save states, background |

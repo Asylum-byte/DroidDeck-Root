@@ -142,4 +142,13 @@
     <string name="input_button_style">Dolgu</string>
     <string name="input_button_style_solid">Dolu</string>
     <string name="input_button_style_outline">Kontur</string>
+    <string name="input_button_style_glass">Cam</string>
+    <string name="input_label_size">Metin boyutu</string>
+    <string name="input_label_bold">Kalın</string>
+    <string name="input_label_italic">İtalik</string>
+    <string name="input_label_color">Metin rengi</string>
+    <string name="input_keyboard_key">Klavye tuşu</string>
+    <string name="input_key_combo">Tuş birleşimi</string>
+    <string name="input_avoid_cutout">Ekran çentiğinden kaçın</string>
+    <string name="input_safe_margin">Güvenli kenar boşluğu</string>
 </resources>

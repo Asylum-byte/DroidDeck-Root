@@ -28,7 +28,43 @@ enum class InputDpadWays { EIGHT, FOUR }
 
 enum class InputDpadStyle { CROSS, BUTTONS }
 
-enum class InputButtonStyle { SOLID, OUTLINE }
+enum class InputButtonStyle { AUTO, GLASS, SOLID, OUTLINE }
+
+data class InputImageCrop(val zoom: Float = 1f, val x: Float = 0f, val y: Float = 0f) {
+    init { require(zoom in 1f..5f && x in -1f..1f && y in -1f..1f) }
+
+    fun moved(dx: Float, dy: Float, factor: Float, width: Float, height: Float, imageAspect: Float): InputImageCrop {
+        val next = (zoom * factor).coerceIn(1f, 5f)
+        val roomX = (maxOf(width, height * imageAspect) * next - width) / 2f
+        val roomY = (maxOf(height, width / imageAspect) * next - height) / 2f
+        fun move(p: Float, delta: Float, room: Float) =
+            if (room < .01f) 0f else (p + delta / room).coerceIn(-1f, 1f)
+        return InputImageCrop(next, move(x, dx, roomX), move(y, dy, roomY))
+    }
+}
+
+data class InputDecoration(val backgroundImage: String = "", val strokeColor: Int? = null, val strokeDp: Int? = null,
+    val crop: InputImageCrop = InputImageCrop()) {
+    companion object {
+        val DEFAULT = InputDecoration()
+        val WIDTH = 0..8
+    }
+}
+
+data class TurboSettings(val rate: Int = 10, val count: Int = 0) {
+    companion object {
+        val DEFAULT = TurboSettings()
+        val RATE = 1..30
+        val COUNT = 0..60
+    }
+}
+
+data class InputLabelStyle(val scale: Int = 100, val bold: Boolean = true, val italic: Boolean = false, val color: Int? = null) {
+    companion object {
+        val DEFAULT = InputLabelStyle()
+        val SCALE = 50..200
+    }
+}
 
 data class InputSurfaceElement(
     val control: InputControl, val x: Float, val y: Float, val width: Float, val height: Float,
@@ -43,7 +79,7 @@ data class InputSurfaceElement(
     val image: String = "",
     val opacity: Float = 1f,
     val buttonShape: InputButtonShape = InputButtonShape.ROUNDED,
-    val buttonStyle: InputButtonStyle = InputButtonStyle.SOLID,
+    val buttonStyle: InputButtonStyle = InputButtonStyle.AUTO,
     val showLabel: Boolean = true,
     val alwaysShown: Boolean = false,
     val adaptiveCapture: Boolean? = null,
@@ -53,18 +89,61 @@ data class InputSurfaceElement(
     val dpadStyle: InputDpadStyle = InputDpadStyle.CROSS,
     val hapticAmplitude: Int? = null,
     val hapticDurationMs: Int? = null,
+    val labelStyle: InputLabelStyle = InputLabelStyle.DEFAULT,
+    val backgroundColor: Int? = null,
+    val followBinding: Boolean = false,
+    val lockedAspect: Float? = null,
+    val decoration: InputDecoration = InputDecoration.DEFAULT,
+    val turboSettings: TurboSettings = TurboSettings.DEFAULT,
+    val imageCrop: InputImageCrop? = null,
 ) {
     // Old layouts encoded Adaptive sticks as Floating + Hide when idle.
     val adaptiveStick get() = kind == InputElementKind.STICK && floating && (adaptiveCapture ?: hideWhenIdle)
     val hideStickAtRest get() = hideWhenIdle && (adaptiveCapture != null || !adaptiveStick)
 
     val hasClick get() = kind == InputElementKind.STICK || kind == InputElementKind.TRACKPAD
+    val isButton get() = kind == InputElementKind.BUTTON || kind == InputElementKind.TRIGGER
+    val usesDefaultArt get() = buttonStyle == InputButtonStyle.AUTO && labelStyle == InputLabelStyle.DEFAULT &&
+        backgroundColor == null
 
     fun bounded() = copy(x = x.coerceIn(0f, 0.97f), y = y.coerceIn(0f, 0.97f),
         width = width.coerceIn(0.03f, (1f - x.coerceIn(0f, 0.97f)).coerceAtLeast(0.03f)), height = height.coerceIn(0.03f, (1f - y.coerceIn(0f, 0.97f)).coerceAtLeast(0.03f)))
 }
 
 internal val QUICK_BUTTONS = listOf(InputCommand.STEAM, InputCommand.QUICK_ACCESS, InputCommand.KEYBOARD)
+
+internal fun InputSurfaceElement.placedNear(occupied: List<InputSurfaceElement>, source: InputSurfaceElement? = null): InputSurfaceElement {
+    fun overlap(left: Float, top: Float, other: InputSurfaceElement): Float {
+        val w = min(left + width, other.x + other.width) - max(left, other.x)
+        val h = min(top + height, other.y + other.height) - max(top, other.y)
+        return max(0f, w) * max(0f, h)
+    }
+    if (occupied.none { overlap(x, y, it) > 0f }) return this
+    val gap = .01f
+    val xs = (listOf(x) + occupied.flatMap { listOf(it.x + it.width + gap, it.x - width - gap) })
+        .map { it.coerceIn(0f, 1f - width) }.distinct()
+    val ys = (listOf(y) + occupied.flatMap { listOf(it.y + it.height + gap, it.y - height - gap) })
+        .map { it.coerceIn(0f, 1f - height) }.distinct()
+    var best = this
+    var bestSource = Float.POSITIVE_INFINITY
+    var bestOverlap = Float.POSITIVE_INFINITY
+    var bestDistance = Float.POSITIVE_INFINITY
+    for (left in xs) for (top in ys) {
+        val dx = (left - x) / width
+        val dy = (top - y) / height
+        val distance = dx * dx + dy * dy
+        if (bestOverlap == 0f && distance >= bestDistance) continue
+        val covered = source?.let { overlap(left, top, it) } ?: 0f
+        if (covered > bestSource) continue
+        val total = occupied.fold(0f) { sum, e -> sum + overlap(left, top, e) }
+        if (covered == bestSource && (total > bestOverlap || total == bestOverlap && distance >= bestDistance)) continue
+        best = copy(x = left, y = top).bounded()
+        bestSource = covered
+        bestOverlap = total
+        bestDistance = distance
+    }
+    return best
+}
 
 val InputSurfaceElement.quickButton: InputCommand? get() = when {
     id == "legacy:${InputControl.GUIDE.id}" -> InputCommand.STEAM

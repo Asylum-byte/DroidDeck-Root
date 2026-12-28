@@ -142,4 +142,13 @@
     <string name="input_button_style">塗り</string>
     <string name="input_button_style_solid">塗りつぶし</string>
     <string name="input_button_style_outline">枠線</string>
+    <string name="input_button_style_glass">ガラス</string>
+    <string name="input_label_size">文字サイズ</string>
+    <string name="input_label_bold">太字</string>
+    <string name="input_label_italic">斜体</string>
+    <string name="input_label_color">文字色</string>
+    <string name="input_keyboard_key">キーボードのキー</string>
+    <string name="input_key_combo">組み合わせ</string>
+    <string name="input_avoid_cutout">画面の切り欠きを避ける</string>
+    <string name="input_safe_margin">安全マージン</string>
 </resources>

@@ -142,4 +142,13 @@
     <string name="input_button_style">Заливка</string>
     <string name="input_button_style_solid">Сплошной</string>
     <string name="input_button_style_outline">Контур</string>
+    <string name="input_button_style_glass">Стекло</string>
+    <string name="input_label_size">Размер текста</string>
+    <string name="input_label_bold">Жирный</string>
+    <string name="input_label_italic">Курсив</string>
+    <string name="input_label_color">Цвет текста</string>
+    <string name="input_keyboard_key">Клавиша клавиатуры</string>
+    <string name="input_key_combo">Сочетание</string>
+    <string name="input_avoid_cutout">Избегать выреза экрана</string>
+    <string name="input_safe_margin">Безопасный отступ</string>
 </resources>

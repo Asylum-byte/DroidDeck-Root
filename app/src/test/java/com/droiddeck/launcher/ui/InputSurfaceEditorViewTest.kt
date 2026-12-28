@@ -9,6 +9,7 @@ import android.view.WindowManager
 import com.droiddeck.launcher.input.InputControl
 import com.droiddeck.launcher.input.InputLibraries
 import com.droiddeck.launcher.input.InputSurfaceElement
+import com.droiddeck.launcher.input.OnScreenControls
 import com.droiddeck.launcher.input.OnScreenLayout
 import com.droiddeck.launcher.input.PadKit
 import com.droiddeck.launcher.input.SavedInputLayout
@@ -158,6 +159,37 @@ class InputSurfaceEditorViewTest {
         assertEquals(OnScreenLayout.editorElements(context, layout.copy(elements = renamed, aspect = 2f), 800, 1000), view.rendered())
     }
 
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun theEditorUsesThePlayingSurfaceCutoutEvenWhenTheDialogHasNone() {
+        val saved = overlay()
+        val w = 2640
+        val h = 1216
+        val cutout = android.view.DisplayCutout(android.graphics.Insets.of(150, 0, 0, 0),
+            android.graphics.Rect(0, 530, 150, 680), null, null, null)
+        val insets = android.view.WindowInsets.Builder().setDisplayCutout(cutout).build()
+        assertEquals(150, OnScreenLayout.safeInsets(insets, false).left)
+        val playing = OnScreenControls(context, null).apply {
+            updateLayout(saved)
+            setOnApplyWindowInsetsListener { _, _ -> onApplyWindowInsets(insets) }
+            dispatchApplyWindowInsets(insets)
+            measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+            layout(0, 0, w, h)
+        }
+        val editing = editor(saved, w, h).apply {
+            sessionInsets = playing.controlInsets
+            onApplyWindowInsets(android.view.WindowInsets.Builder().build())
+            place(w, h)
+        }
+        val visible = playing.inputSurface.shownElements
+        val l2 = visible.single { it.id == "legacy:lt" }
+        val l1 = visible.single { it.id == "legacy:lb" }
+        assertEquals(150, playing.controlInsets.left)
+        assertTrue("L2 starts at ${l2.x * w}", l2.x * w >= 149.99f)
+        assertTrue("L2 ends at ${(l2.x + l2.width) * w}, L1 starts at ${l1.x * w}", l2.x + l2.width < l1.x)
+        assertEquals(visible, editing.rendered())
+    }
+
     @Test fun theOverlayEditorDrawsTheKitArtworkWhereTheSessionPlacesIt() {
         val layout = overlay()
         assertNotNull(PadKit.forOverlay(context, layout))
@@ -249,6 +281,20 @@ class InputSurfaceEditorViewTest {
         assertEquals(a.width, moved.width, .0001f)
     }
 
+    @Test fun draggingToAnEdgeUsesTheCurrentSafeMargin() {
+        val view = editor(layout, 1000, 500)
+        val changes = mutableListOf<InputSurfaceElement>()
+        view.onChange = { changes += it }
+        for (margin in listOf(24, 0)) {
+            view.sourceLayout = layout.copy(safeArea = com.droiddeck.launcher.input.InputSafeArea(false, margin))
+            val (x, y) = view.centre(layout.elements.single().id)
+            view.touch(MotionEvent.ACTION_DOWN, x, y)
+            view.touch(MotionEvent.ACTION_MOVE, 0f, y)
+            view.touch(MotionEvent.ACTION_UP, 0f, y)
+            assertEquals(margin * context.resources.displayMetrics.density, changes.last().x * 1000, .5f)
+        }
+    }
+
     @Test fun theDpadMovesAndResizesAsOneControlFromAnyArrowOrItsCentre() {
         val view = editor(overlay(), 2400, 1504)
         val arrows = listOf("legacy:up", "legacy:right", "legacy:down", "legacy:left")
@@ -298,6 +344,47 @@ class InputSurfaceEditorViewTest {
         val shrunk = changes.takeLast(4)
         assertEquals(arrows.toSet(), shrunk.map { it.id }.toSet())
         shrunk.forEach { assertTrue(it.id, it.width >= .0299f && it.height >= .0299f) }
+    }
+
+    @Test fun draggingABatchToTheSafeEdgeKeepsTheElementsInFormation() {
+        val a = layout.elements.single()
+        val b = a.copy(x = .58f, y = .42f, width = .13f, id = "other")
+        val view = editor(layout.copy(elements = listOf(a, b),
+            safeArea = com.droiddeck.launcher.input.InputSafeArea(false, 20)), 1000, 500)
+        view.multiple = setOf(a.id, b.id)
+        var edits = 0
+        var moved = emptyList<InputSurfaceElement>()
+        view.onBeginEdit = { _, _, _ -> edits++ }
+        view.onChange = { moved = it }
+        view.touch(MotionEvent.ACTION_DOWN, 200f, 150f)
+        view.touch(MotionEvent.ACTION_MOVE, 420f, 320f)
+        view.touch(MotionEvent.ACTION_MOVE, 1500f, 900f)
+        view.touch(MotionEvent.ACTION_UP, 1500f, 900f)
+        val margin = 20 * context.resources.displayMetrics.density
+        assertEquals(1, edits)
+        assertEquals(1000f - margin, (moved[1].x + moved[1].width) * 1000f, .5f)
+        assertEquals(500f - margin, (moved[1].y + moved[1].height) * 500f, .5f)
+        assertEquals(.48f, moved[1].x - moved[0].x, .0001f)
+        assertEquals(.22f, moved[1].y - moved[0].y, .0001f)
+    }
+
+    @Test fun resizingACircleAtAnyHandleKeepsTheOppositeCornerFixed() {
+        val circle = layout.elements.first().copy(id = "circle", x = .4f, y = .4f, width = .1f,
+            buttonShape = com.droiddeck.launcher.input.InputButtonShape.CIRCLE, lockedAspect = 1f)
+        val view = editor(layout.copy(elements = listOf(circle)), 1000, 500)
+        view.selected = circle.id
+        for (x in listOf(400f, 500f)) for (y in listOf(200f, 300f)) {
+            var resized: InputSurfaceElement? = null
+            view.onChange = { resized = it.single() }
+            view.touch(MotionEvent.ACTION_DOWN, x, y)
+            view.touch(MotionEvent.ACTION_MOVE, x + if (x < 500f) -80f else 80f, y)
+            view.touch(MotionEvent.ACTION_UP, x, y)
+            val e = requireNotNull(resized)
+            assertEquals(e.width * 1000f, e.height * 500f, .01f)
+            assertTrue(e.width > circle.width)
+            assertEquals(if (x == 400f) .5f else .4f, if (x == 400f) e.x + e.width else e.x, .0001f)
+            assertEquals(if (y == 200f) .6f else .4f, if (y == 200f) e.y + e.height else e.y, .0001f)
+        }
     }
 
     @Test fun aMouseSelectsDragsAndResizesLikeATouch() {

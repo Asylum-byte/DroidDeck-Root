@@ -142,4 +142,13 @@
     <string name="input_button_style">Isi</string>
     <string name="input_button_style_solid">Solid</string>
     <string name="input_button_style_outline">Kerangka</string>
+    <string name="input_button_style_glass">Kaca</string>
+    <string name="input_label_size">Ukuran teks</string>
+    <string name="input_label_bold">Tebal</string>
+    <string name="input_label_italic">Miring</string>
+    <string name="input_label_color">Warna teks</string>
+    <string name="input_keyboard_key">Tombol keyboard</string>
+    <string name="input_key_combo">Kombinasi</string>
+    <string name="input_avoid_cutout">Hindari takik layar</string>
+    <string name="input_safe_margin">Margin aman</string>
 </resources>

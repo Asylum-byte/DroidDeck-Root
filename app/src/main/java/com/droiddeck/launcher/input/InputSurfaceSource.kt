@@ -3,14 +3,19 @@ package com.droiddeck.launcher.input
 import android.os.Handler
 import android.os.Looper
 
-// Ten presses a second: fast enough for auto-fire, slow enough for games that read input once a frame at 30 fps.
-internal const val TURBO_HALF_PERIOD_MS = 50L
+internal interface LocalSurfaceOutput {
+    val router: InputRouter
+    fun native(owner: Any, target: InputControl?, x: Float, y: Float, touching: Boolean, dpad: Boolean)
+}
 
-class InputSurfaceSource(private val pad: PadBridge, private val role: InputRole, val element: InputSurfaceElement) {
-    private val router = pad.inputRouter
+class InputSurfaceSource private constructor(private val pad: PadBridge?, private val role: InputRole,
+    val element: InputSurfaceElement, private val local: LocalSurfaceOutput?) {
+    constructor(pad: PadBridge, role: InputRole, element: InputSurfaceElement) : this(pad, role, element, null)
+    internal constructor(output: LocalSurfaceOutput, role: InputRole, element: InputSurfaceElement) : this(null, role, element, output)
+    private val router = local?.router ?: pad?.inputRouter
     private val route = router?.channel(role, element.control, element = element)
-    private val deck = DeckControls.source(role, routed = true)
-    private val clickDeck = DeckControls.source(role, routed = true)
+    private val deck = pad?.let { DeckControls.source(role, routed = true) }
+    private val clickDeck = pad?.let { DeckControls.source(role, routed = true) }
     private val clickOwner = Any()
     private val clickRoute = if (element.hasClick) router?.channel(role, InputControl.A, element = element, elementClick = true) else null
     private val gestureWheel = if (element.mouseGestures) router?.channel(role, InputControl.RIGHT_PAD, fixedAction = InputAction.Scroll()) else null
@@ -55,6 +60,8 @@ class InputSurfaceSource(private val pad: PadBridge, private val role: InputRole
     private val pulses get() = route?.action !is InputAction.Command && route?.action !is InputAction.Disabled
     private var turboHeld = false
     private var turboOn = false
+    private var turboPresses = 0
+    private val halfPeriod = element.turboSettings.rate.coerceIn(TurboSettings.RATE).let { (500L + it / 2) / it }
     private var turboY = 0f
     private var turboTouching = false
     private val turboHandler by lazy { Handler(Looper.getMainLooper()) }
@@ -62,8 +69,13 @@ class InputSurfaceSource(private val pad: PadBridge, private val role: InputRole
         override fun run() {
             if (closed || !turboHeld) return
             turboOn = !turboOn
+            if (turboOn) turboPresses++
             emit(if (turboOn) 1f else 0f, turboY, turboTouching)
-            turboHandler.postDelayed(this, TURBO_HALF_PERIOD_MS)
+            if (!turboOn && element.turboSettings.count == turboPresses) {
+                if (element.toggle) resetLatch()
+                return
+            }
+            if (turboHeld && !closed) turboHandler.postDelayed(this, halfPeriod)
         }
     }
 
@@ -87,7 +99,8 @@ class InputSurfaceSource(private val pad: PadBridge, private val role: InputRole
             if (x > .5f) {
                 if (!turboHeld) {
                     turboHeld = true; turboOn = true
-                    turboHandler.postDelayed(turboTick, TURBO_HALF_PERIOD_MS)
+                    turboPresses = 1
+                    turboHandler.postDelayed(turboTick, halfPeriod)
                 }
                 x = if (turboOn) 1f else 0f
             } else stopTurbo()
@@ -99,6 +112,10 @@ class InputSurfaceSource(private val pad: PadBridge, private val role: InputRole
 
     private fun emit(x: Float, y: Float, touching: Boolean) {
         val target = if (router == null) element.control else route?.update(x, y, touching)
+        if (local != null) {
+            local.native(this, target, x, y, touching, element.kind == InputElementKind.DPAD)
+            return
+        }
         val toPad = target?.isPad == true
         val toDeck = target != null && !target.isPad
         if (toPad || nativePad) writePad(this, target) { state ->
@@ -109,7 +126,7 @@ class InputSurfaceSource(private val pad: PadBridge, private val role: InputRole
                 } else state.add(target, x, y)
             }
         }
-        if (toDeck || nativeDeck) deck.native(if (toDeck) target else null, x, y, touching)
+        if (toDeck || nativeDeck) deck?.native(if (toDeck) target else null, x, y, touching)
         nativePad = toPad; nativeDeck = toDeck
     }
 
@@ -123,35 +140,44 @@ class InputSurfaceSource(private val pad: PadBridge, private val role: InputRole
         if (closed) return
         val timing = InputTiming.begin()
         val target = if (router == null) when (element.control) { InputControl.LS -> InputControl.L3; InputControl.RS -> InputControl.R3; else -> null } else clickRoute?.update(if (down) 1f else 0f)
+        if (local != null) {
+            local.native(clickOwner, target, if (down) 1f else 0f, 0f, false, false)
+            InputTiming.end(timing)
+            return
+        }
         val toPad = target?.isPad == true
         val toDeck = target != null && !target.isPad
         if (toPad || clickPad) writePad(clickOwner, target) { state ->
             state.clear()
             if (toPad && down) state.add(target, 1f)
         }
-        if (toDeck || clickDeckActive) clickDeck.native(if (toDeck) target else null, if (down) 1f else 0f, 0f, false)
+        if (toDeck || clickDeckActive) clickDeck?.native(if (toDeck) target else null, if (down) 1f else 0f, 0f, false)
         clickPad = toPad; clickDeckActive = toDeck
         InputTiming.end(timing)
     }
 
     fun cancelClick() {
         if (closed) return
-        if (clickPad) pad.releaseTouch(clickOwner)
-        if (clickDeckActive) clickDeck.release()
+        local?.native(clickOwner, null, 0f, 0f, false, false)
+        if (clickPad) pad?.releaseTouch(clickOwner)
+        if (clickDeckActive) clickDeck?.release()
         clickPad = false; clickDeckActive = false
         clickRoute?.release()
     }
 
     private fun writePad(owner: Any, target: InputControl?, mutation: (PadState) -> Unit) {
+        val pad = pad ?: return
         if (router != null) pad.applyRoutedTouch(owner, role, mutation)
         else pad.applyTouch(owner, role, when (target) { InputControl.LS -> PadBridge.LEFT_STICK; InputControl.RS -> PadBridge.RIGHT_STICK; else -> 0 }, mutation)
     }
 
     private fun releaseNative() {
-        if (nativePad) pad.releaseTouch(this)
-        if (nativeDeck) deck.release()
-        if (clickPad) pad.releaseTouch(clickOwner)
-        if (clickDeckActive) clickDeck.release()
+        local?.native(this, null, 0f, 0f, false, false)
+        local?.native(clickOwner, null, 0f, 0f, false, false)
+        if (nativePad) pad?.releaseTouch(this)
+        if (nativeDeck) deck?.release()
+        if (clickPad) pad?.releaseTouch(clickOwner)
+        if (clickDeckActive) clickDeck?.release()
         clickPad = false; clickDeckActive = false
         nativePad = false; nativeDeck = false
     }
@@ -161,7 +187,7 @@ class InputSurfaceSource(private val pad: PadBridge, private val role: InputRole
         closed = true
         router?.removeSnapshot(snapshot)
         releaseNative(); resetLatch()
-        route?.close(); clickRoute?.close(); gestureWheel?.close(); gestureRight?.close(); gestureMiddle?.close(); deck.close(); clickDeck.close()
+        route?.close(); clickRoute?.close(); gestureWheel?.close(); gestureRight?.close(); gestureMiddle?.close(); deck?.close(); clickDeck?.close()
     }
 
     fun release() {

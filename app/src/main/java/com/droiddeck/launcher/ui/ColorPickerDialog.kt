@@ -65,7 +65,7 @@ internal fun ColorCube(color: Color, description: String, focus: FocusRequester?
 }
 
 @Composable
-internal fun ColorPickerDialog(title: String, initial: Int, onDismiss: () -> Unit, onApply: (Int) -> Unit) {
+internal fun ColorPickerDialog(title: String, initial: Int, onDismiss: () -> Unit, editor: EditorPalette? = null, onApply: (Int) -> Unit) {
     val shown = rememberShown(onDismiss)
     val close = { shown.targetState = false }
     val start = remember { ThemeColors.toHsv(initial) }
@@ -78,7 +78,7 @@ internal fun ColorPickerDialog(title: String, initial: Int, onDismiss: () -> Uni
     val scroll = rememberScrollState()
     var typingHex by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { focusSoon { first } }
-    LaunchedEffect(typingHex, scroll.maxValue) { if (typingHex) scroll.animateScrollTo(scroll.maxValue) }
+    LaunchedEffect(typingHex, scroll.maxValue) { if (typingHex) scroll.animateScrollTo(if (editor != null) 0 else scroll.maxValue) }
     fun picked(h: Float = hue, s: Float = sat, v: Float = value) {
         hue = h.coerceIn(0f, 360f); sat = s.coerceIn(0f, 1f); value = v.coerceIn(0f, 1f)
         hexText = ThemeColors.hex(ThemeColors.fromHsv(hue, sat, value))
@@ -87,33 +87,42 @@ internal fun ColorPickerDialog(title: String, initial: Int, onDismiss: () -> Uni
     val beside = screen.screenWidthDp > screen.screenHeightDp && screen.screenWidthDp >= 600
     val wheelSize = if (beside) (screen.screenHeightDp - 176).coerceIn(160, 216).dp else 168.dp
     val short = beside && wheelSize < 216.dp
+    val wheel: @Composable () -> Unit = {
+        ColorWheel(hue, sat, value, if (editor != null) 100.dp else wheelSize) { h, s -> picked(h = h, s = s) }
+    }
+    val track = when { editor != null -> 36.dp; short -> 24.dp; else -> 40.dp }
+    val sliders: @Composable () -> Unit = {
+        ValueSlider(hue.toInt(), 0..360, step = 5, enabled = true, label = stringResource(R.string.theme_color_hue), format = { "$it°" },
+            modifier = Modifier.focusRequester(first), track = track) { picked(h = it.toFloat()) }
+        ValueSlider((sat * 100).toInt(), 0..100, step = 2, enabled = true, label = stringResource(R.string.theme_color_saturation), format = { "$it%" },
+            track = track) { picked(s = it / 100f) }
+        ValueSlider((value * 100).toInt(), 0..100, step = 2, enabled = true, label = stringResource(R.string.theme_color_brightness), format = { "$it%" },
+            track = track) { picked(v = it / 100f) }
+    }
+    val hex: @Composable (Modifier) -> Unit = { modifier ->
+        AdbTextField(
+            value = hexText,
+            onValueChange = { text ->
+                hexText = text
+                ThemeColors.parseHex(text)?.let { argb -> ThemeColors.toHsv(argb).let { hsv -> hue = hsv.h; sat = hsv.s; value = hsv.v } }
+            },
+            label = "", keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done, placeholder = stringResource(R.string.theme_color_hex),
+            showLabel = false, compact = beside || editor != null, modifier = modifier,
+            onFocusChange = { typingHex = it },
+            onDone = { ThemeColors.parseHex(hexText)?.let { onApply(it); close() } },
+        )
+    }
+    val ok = { ThemeColors.parseHex(hexText)?.let { onApply(it); close() }; Unit }
+    val valid = ThemeColors.parseHex(hexText) != null
+    if (editor != null) {
+        LaunchedEffect(current) { editor.current = current }
+        EditorColorPanel(editor, shown, close, ok, valid, scroll, wheel, sliders, hex) {
+            BeforeAfter(Color(initial), Color(current), Modifier.size(66.dp, 36.dp))
+        }
+        return
+    }
     AppDialog(shown, close, "colorPicker", wide = false, maxWidth = if (beside) 680.dp else 460.dp, scrollState = scroll) {
         DialogTitleRow(title, close)
-        val wheel: @Composable () -> Unit = { ColorWheel(hue, sat, value, wheelSize) { h, s -> picked(h = h, s = s) } }
-        val track = if (short) 24.dp else 40.dp
-        val sliders: @Composable () -> Unit = {
-            ValueSlider(hue.toInt(), 0..360, step = 5, enabled = true, label = stringResource(R.string.theme_color_hue), format = { "$it°" },
-                modifier = Modifier.focusRequester(first), track = track) { picked(h = it.toFloat()) }
-            ValueSlider((sat * 100).toInt(), 0..100, step = 2, enabled = true, label = stringResource(R.string.theme_color_saturation), format = { "$it%" },
-                track = track) { picked(s = it / 100f) }
-            ValueSlider((value * 100).toInt(), 0..100, step = 2, enabled = true, label = stringResource(R.string.theme_color_brightness), format = { "$it%" },
-                track = track) { picked(v = it / 100f) }
-        }
-        val hex: @Composable (Modifier) -> Unit = { modifier ->
-            AdbTextField(
-                value = hexText,
-                onValueChange = { text ->
-                    hexText = text
-                    ThemeColors.parseHex(text)?.let { argb -> ThemeColors.toHsv(argb).let { hsv -> hue = hsv.h; sat = hsv.s; value = hsv.v } }
-                },
-                label = "", keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done, placeholder = stringResource(R.string.theme_color_hex),
-                showLabel = false, compact = beside, modifier = modifier,
-                onFocusChange = { typingHex = it },
-                onDone = { ThemeColors.parseHex(hexText)?.let { onApply(it); close() } },
-            )
-        }
-        val ok = { ThemeColors.parseHex(hexText)?.let { onApply(it); close() }; Unit }
-        val valid = ThemeColors.parseHex(hexText) != null
         if (beside) {
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 wheel()

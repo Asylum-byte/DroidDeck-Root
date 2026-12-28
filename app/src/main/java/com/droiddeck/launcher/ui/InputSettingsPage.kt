@@ -8,7 +8,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -17,6 +21,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -31,35 +40,69 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal data class InputLayoutScope(val desktop: Boolean, val game: Pair<String, String>? = null) {
+    fun current(library: InputLibrary) = library.activePart(desktop, InputRole.PRIMARY, game?.first)
+
+    fun apply(library: InputLibrary, layout: SavedInputLayout, actions: SavedInputBindings, shared: Boolean): InputLibrary {
+        require(layout.supports(InputRole.PRIMARY) && actions.compatible(layout))
+        val role = InputRole.PRIMARY
+        if (game != null) {
+            val (key, name) = game
+            val own = library.withGamePart(desktop, key, name, role)
+            val part = current(own)
+            val copy = layout.derived(requireNotNull(part.layout), layout.name)
+            return own.withLayout(copy).withPreset(actions.copy(id = part.bindings, name = copy.name, layoutId = copy.id))
+        }
+        val profile = library.activeId(desktop)
+        val mixed = role in library.selection(desktop).parts
+        val selected = if (shared) layout else layout.derived(newInputId(), layout.name)
+        val binding = actions.copy(id = newInputId(), layoutId = selected.id)
+        val updated = library.withLayout(selected).withPreset(binding)
+        return if (mixed) updated.selectPart(desktop, role, binding.id)
+            else updated.chooseLayout(profile, role, selected.id).chooseBindings(profile, role, binding.id)
+    }
+}
+
 @Composable
-fun InputSettingsDialog(onBack: () -> Unit, onChanged: () -> Unit) {
-    val context = LocalContext.current
-    val activity = context.findActivity() as? com.droiddeck.launcher.SessionActivity
+internal fun InputSettingsDialog(onBack: () -> Unit, onChanged: () -> Unit, layoutScope: InputLayoutScope? = null, desktop: Boolean = false) {
+    val activity = LocalContext.current.findActivity() as? com.droiddeck.launcher.SessionActivity
     val target = activity?.inputEditorDisplay(InputRole.SECONDARY)
+    val content: @Composable () -> Unit = {
+        var editing by remember { mutableStateOf(false) }
+        val window = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+        DisposableEffect(window, editing) {
+            window?.setDimAmount(if (editing) 0f else .32f)
+            onDispose { }
+        }
+        InputSideSheet(onBack, transparent = editing) {
+            InputSettingsPage(onBack, onChanged, onSurfaceEditing = { editing = it }, layoutScope = layoutScope,
+                desktop = desktop, inSession = true)
+        }
+    }
     if (activity != null && target != null && target.displayId != activity.window.decorView.display?.displayId) {
-        InputDisplayContent(activity, target, onBack) { InputSettingsPane(onBack, onChanged) }
-    } else InputSettingsWindow(onBack, onChanged)
+        InputDisplayContent(activity, target, onBack, content)
+    } else Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false)) { content() }
 }
 
 @Composable
-private fun InputSettingsWindow(onBack: () -> Unit, onChanged: () -> Unit) {
-    Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        InputSettingsPane(onBack, onChanged)
-    }
-}
-
-@Composable
-private fun InputSettingsPane(onBack: () -> Unit, onChanged: () -> Unit) {
-    var editingSurface by remember { mutableStateOf(false) }
-    val window = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
-    DisposableEffect(window, editingSurface) {
-        window?.setDimAmount(if (editingSurface) 0f else .32f)
-        onDispose { }
-    }
-    BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding().padding(8.dp)) {
-        CompositionLocalProvider(LocalNarrowPane provides (maxWidth < NarrowPaneWidth)) {
-            Surface(Modifier.fillMaxSize(), color = if (editingSurface) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surface) {
-                InputSettingsPage(onBack, onChanged, onSurfaceEditing = { editingSurface = it })
+internal fun InputSideSheet(onBack: () -> Unit, transparent: Boolean = false, content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val preferred = remember(context) { SessionPrefs.drawerWidthDp(context)?.dp ?: 420.dp }
+    val entry = remember { androidx.compose.animation.core.Animatable(0f) }
+    val direction = if (androidx.compose.ui.platform.LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
+    LaunchedEffect(Unit) { entry.animateTo(1f, Motion.tw(220)) }
+    BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding().displayCutoutPadding().imePadding(),
+        contentAlignment = Alignment.CenterEnd) {
+        val limit = if (maxWidth < 480.dp) maxWidth else (maxWidth * .60f).coerceIn(320.dp, 520.dp)
+        val width = preferred.coerceIn(minOf(limit, 320.dp), limit)
+        Box(Modifier.matchParentSize().pointerInput(onBack) { detectTapGestures { onBack() } })
+        CompositionLocalProvider(LocalNarrowPane provides (width < NarrowPaneWidth), LocalCompactSettings provides true) {
+            Surface(Modifier.width(width).fillMaxHeight().testTag("input-side-sheet").graphicsLayer {
+                translationX = (1f - entry.value) * size.width * .25f * direction
+                alpha = entry.value
+            }.blockTouches(), shape = RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp),
+                color = if (transparent) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background) {
+                content()
             }
         }
     }
@@ -71,24 +114,28 @@ private data class InputNameRequest(val title: Int, val initial: String, val sou
     val source: String = "", val offerSharing: Boolean = false, val save: (String, String, Boolean) -> Unit)
 private data class InputConfirmation(val title: String, val detail: String, val action: () -> Unit)
 private data class InputReuseRequest(val name: String, val layoutOnly: Boolean, val apply: (Boolean) -> Unit)
+private data class LayoutExport(val layout: SavedInputLayout, val bindings: SavedInputBindings, val icp: String? = null)
 
 @Composable
-fun InputSettingsPage(onBack: () -> Unit, onChanged: () -> Unit = {}, embedded: Boolean = false, onSurfaceEditing: (Boolean) -> Unit = {}) {
-    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-        InputSettingsContent(onBack, onChanged, embedded, onSurfaceEditing)
+internal fun InputSettingsPage(onBack: () -> Unit, onChanged: () -> Unit = {}, embedded: Boolean = false,
+    onSurfaceEditing: (Boolean) -> Unit = {}, layoutScope: InputLayoutScope? = null, desktop: Boolean = false, inSession: Boolean = false) {
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground, LocalCompactSettings provides true) {
+        InputSettingsContent(onBack, onChanged, embedded, onSurfaceEditing, layoutScope, desktop, inSession)
     }
 }
 
 @Composable
-private fun InputSettingsContent(onBack: () -> Unit, onChanged: () -> Unit, embedded: Boolean, onSurfaceEditing: (Boolean) -> Unit) {
+private fun InputSettingsContent(onBack: () -> Unit, onChanged: () -> Unit, embedded: Boolean, onSurfaceEditing: (Boolean) -> Unit,
+    layoutScope: InputLayoutScope?, desktop: Boolean, inSession: Boolean) {
     val context = LocalContext.current
     val host = rememberMenuHost()
     var cursorSizePercent by remember { mutableIntStateOf(SessionPrefs.cursorSizePercent(context)) }
     var library by remember { mutableStateOf(InputLibraries.read(context)) }
-    var page by remember { mutableStateOf(InputPage.HOME) }
+    var page by remember { mutableStateOf(if (layoutScope == null) InputPage.HOME else InputPage.LAYOUTS) }
+    var layoutParent by remember { mutableStateOf(InputPage.SOURCE) }
     var bindingsTab by remember { mutableIntStateOf(0) }
-    var profileId by remember { mutableStateOf(InputProfile.GAME) }
-    var role by remember { mutableStateOf(InputRole.PHYSICAL) }
+    var profileId by remember { mutableStateOf(library.activeId(layoutScope?.desktop ?: desktop, layoutScope?.game?.first)) }
+    var role by remember { mutableStateOf(InputRole.PRIMARY) }
     var edit by remember { mutableStateOf<InputBindingEdit?>(null) }
     var naming by remember { mutableStateOf<InputNameRequest?>(null) }
     var confirmation by remember { mutableStateOf<InputConfirmation?>(null) }
@@ -97,8 +144,10 @@ private fun InputSettingsContent(onBack: () -> Unit, onChanged: () -> Unit, embe
     var surface by remember { mutableStateOf(false) }
     LaunchedEffect(surface) { onSurfaceEditing(surface) }
     DisposableEffect(Unit) { onDispose { onSurfaceEditing(false) } }
-    var managingLayout by remember { mutableStateOf<SavedInputLayout?>(null) }
-    var exporting by remember { mutableStateOf<String?>(null) }
+    var editingLayout by remember { mutableStateOf<SavedInputLayout?>(null) }
+    var addedLayout by remember { mutableStateOf<String?>(null) }
+    var exporting by remember { mutableStateOf<LayoutExport?>(null) }
+    var format by remember { mutableStateOf<LayoutExport?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val controller = rememberControllerSettings()
@@ -108,6 +157,8 @@ private fun InputSettingsContent(onBack: () -> Unit, onChanged: () -> Unit, embe
     fun back() {
         when {
             edit != null -> edit = null
+            page == InputPage.LAYOUTS && layoutScope != null -> onBack()
+            page == InputPage.LAYOUTS -> go(layoutParent)
             page == InputPage.HOME -> onBack()
             page == InputPage.PROFILE -> go(InputPage.HOME)
             page == InputPage.SOURCE && role == InputRole.PHYSICAL -> go(InputPage.BUTTONS)
@@ -117,36 +168,80 @@ private fun InputSettingsContent(onBack: () -> Unit, onChanged: () -> Unit, embe
     }
     BackHandler(enabled = !embedded || page != InputPage.HOME || edit != null, onBack = ::back)
     val profile = library.profile(profileId)
-    val preset = library.preset(profile.binding(role))
-    val layout = library.layout(profileId, role)
+    val activeScope = layoutScope ?: if (page == InputPage.HOME || page == InputPage.LAYOUTS && layoutParent == InputPage.HOME)
+        InputLayoutScope(desktop) else null
+    val scopePart = activeScope?.current(library)
+    val preset = library.preset(scopePart?.bindings ?: profile.binding(role))
+    val layout = if (scopePart == null) library.layout(profileId, role) else library.layouts.firstOrNull { it.id == scopePart.layout }
+    fun mapping(saved: SavedInputLayout): SavedInputBindings =
+        preset.takeIf { it.compatible(saved) }
+            ?: library.bindings.firstOrNull { it.compatible(saved) && library.usersOfBindings(it.id).isNotEmpty() }
+            ?: library.bindings.firstOrNull { it.compatible(saved) }
+            ?: SavedInputBindings(newInputId(), saved.name, false, saved.id)
+    fun useImported(imported: Pair<SavedInputLayout, SavedInputBindings>): Boolean {
+        val (saved, bindings) = imported
+        val applied = update {
+            val added = it.withLayout(saved).withPreset(bindings)
+            when {
+                layoutScope?.game != null -> added
+                activeScope != null && role in it.selection(activeScope.desktop).parts -> added.selectPart(activeScope.desktop, role, bindings.id)
+                else -> added.chooseLayout(profileId, role, saved.id)
+            }
+        }
+        if (applied && activeScope == null) go(InputPage.SOURCE)
+        if (applied && layoutScope?.game != null) addedLayout = saved.id
+        return applied
+    }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val target = role
+        val metrics = inputDisplayMetrics(context, role)
+        val screen = if (role == InputRole.PRIMARY) InputLayoutScreen.MAIN else InputLayoutScreen.SECONDARY
+        val style = layout?.style ?: InputSurfaceStyle()
+        val fallback = context.getString(R.string.ctrl_layout)
         scope.launch {
-            val raw = withContext(Dispatchers.IO) { readLayoutFile(context, uri) }
-            val metrics = inputDisplayMetrics(context, target)
-            val screen = if (target == InputRole.PRIMARY) InputLayoutScreen.MAIN else InputLayoutScreen.SECONDARY
-            val name = layoutFileName(context, uri) ?: context.getString(R.string.ctrl_layout)
-            val imported = raw?.let {
-                if (WinlatorLayouts.isIcp(it) && WinlatorLayouts.needsConversion(it)) WinlatorLayouts.import(it, name, screen, metrics.widthPixels, metrics.heightPixels)
-                else InputLayoutFile.import(context, it, name, screen, layout?.style ?: InputSurfaceStyle(), metrics.widthPixels, metrics.heightPixels, metrics.density)
+            val imported = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        InputLayoutArchive.read(context, input, screen) { raw ->
+                            val name = layoutFileName(context, uri) ?: fallback
+                            if (WinlatorLayouts.isIcp(raw) && WinlatorLayouts.needsConversion(raw))
+                                WinlatorLayouts.import(raw, name, screen, metrics.widthPixels, metrics.heightPixels)
+                            else InputLayoutFile.import(context, raw, name, screen, style,
+                                metrics.widthPixels, metrics.heightPixels, metrics.density)
+                        }
+                    }
+                }.getOrNull()
             }
             if (imported == null) error = context.getString(R.string.input_layout_import_failed)
-            else if (update { it.withLayout(imported.first).withPreset(imported.second).chooseLayout(profileId, target, imported.first.id) }) go(InputPage.SOURCE)
+            else if (!useImported(imported)) InputLayoutArchive.discard(context, imported.first)
         }
     }
-    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        val text = exporting
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val request = exporting
         exporting = null
-        if (uri != null && text != null) scope.launch {
-            val saved = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) } != null }.getOrDefault(false) }
+        if (uri != null && request != null) scope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching {
+                    requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { output ->
+                        if (request.icp != null) output.write(request.icp.toByteArray())
+                        else InputLayoutArchive.write(context, output, request.layout, request.bindings)
+                    }
+                }.isSuccess
+            }
             if (!saved) error = context.getString(R.string.input_save_failed)
         }
     }
-    fun exportedLayout(saved: SavedInputLayout): String? {
-        val metrics = inputDisplayMetrics(context, if (saved.screen == InputLayoutScreen.SECONDARY) InputRole.SECONDARY else InputRole.PRIMARY)
-        return InputLayoutFile.export(saved, library.bindings.firstOrNull { it.id == preset.id && it.layoutId == saved.id }
-            ?: library.bindings.firstOrNull { it.layoutId == saved.id }, metrics.widthPixels, metrics.heightPixels)
+    fun export(request: LayoutExport) {
+        format = null
+        exporting = request
+        exporter.launch(if (request.icp == null) InputLayoutArchive.fileName(request.layout) else InputLayoutFile.fileName(request.layout))
+    }
+    fun exportLayout(saved: SavedInputLayout) {
+        val actions = mapping(saved)
+        val metrics = inputDisplayMetrics(context, role)
+        val icp = InputLayoutFile.export(saved, actions, metrics.widthPixels, metrics.heightPixels)
+        val request = LayoutExport(saved, actions, icp)
+        if (icp == null) export(request) else format = request
     }
     fun importLayout() = importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
     fun rename(title: Int, name: String, save: (String) -> Unit) {
@@ -162,6 +257,7 @@ private fun InputSettingsContent(onBack: () -> Unit, onChanged: () -> Unit, embe
     fun editPart(nextRole: InputRole) { role = nextRole; bindingsTab = 0; go(InputPage.SOURCE) }
     val pageFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     val inputMode = androidx.compose.ui.platform.LocalInputModeManager.current
+    val slider = Modifier.focusProperties { canFocus = inputMode.inputMode == androidx.compose.ui.input.InputMode.Keyboard }
     var settled by remember { mutableStateOf(false) }
     LaunchedEffect(page, role, profileId, edit != null, surface) {
         if (!settled) { settled = true; return@LaunchedEffect }
@@ -186,7 +282,8 @@ private fun InputSettingsContent(onBack: () -> Unit, onChanged: () -> Unit, embe
                 if (update { l ->
                     val currentPreset = l.preset(editing.preset)
                     val geometry = if (!editing.click && elementProperties != null && layout != null) l.withLayout(layout.copy(elements = layout.elements.map {
-                        if (it.id == elementProperties!!.id) elementProperties!!.copy(name = elementProperties!!.name.trim().ifBlank { it.name }) else it
+                        if (it.id == elementProperties!!.id) elementProperties!!.copy(name = elementProperties!!.name.trim().ifBlank { it.name })
+                            .withBindingLabel(context, action, PadKit.forOverlay(context, layout)) else it
                     })) else l
                     geometry.withPreset(when {
                     editing.element != null && editing.click -> currentPreset.copy(clicks = currentPreset.clicks + (editing.element.id to action))
@@ -199,21 +296,39 @@ private fun InputSettingsContent(onBack: () -> Unit, onChanged: () -> Unit, embe
         InputButtonsPane(profile.binding(InputRole.PHYSICAL), profileLabel(context, profile), null, onBack = ::back, onChanged = { library = InputLibraries.read(context); onChanged() },
             onMore = { role = InputRole.PHYSICAL; bindingsTab = 2; go(InputPage.SOURCE) })
     } else if (!surface) key(page, profileId, role) {
-        SettingsPage(host, title = when (page) {
-            InputPage.HOME -> if (embedded) null else stringResource(R.string.setup_controller)
+        val title = when (page) {
+            InputPage.HOME -> if (embedded) null else stringResource(R.string.input_hub)
             InputPage.PROFILE -> profileLabel(context, profile)
             InputPage.BUTTONS -> stringResource(R.string.flow_buttons)
             InputPage.SOURCE -> roleLabel(role)
-            InputPage.LAYOUTS -> stringResource(R.string.input_saved_layouts)
+            InputPage.LAYOUTS -> stringResource(R.string.layouts_title)
             InputPage.REUSE -> stringResource(R.string.input_use_settings_from)
-        }, eyebrow = when (page) {
-                InputPage.SOURCE -> profileLabel(context, profile)
-                InputPage.LAYOUTS, InputPage.REUSE -> "${profileLabel(context, profile)} · ${roleLabel(role)}"
-                else -> null
-            },
-            onBack = ::back, showBack = !(embedded && page == InputPage.HOME), compactLayout = true) {
+        }
+        val subtitle = when (page) {
+            InputPage.HOME -> if (inSession) stringResource(R.string.flow_shared_defaults) else null
+            InputPage.SOURCE -> profileLabel(context, profile)
+            InputPage.LAYOUTS, InputPage.REUSE -> layoutScope?.game?.second ?: "${profileLabel(context, profile)} · ${roleLabel(role)}"
+            else -> null
+        }
+        SettingsPage(host, title = null, onBack = ::back, showBack = title != null, compactLayout = true,
+            header = {
+                if (title != null) Column {
+                    Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.primary)
+                }
+            }) {
             when (page) {
                 InputPage.HOME -> {
+                    val current = library.activeId(desktop)
+                    val main = library.activeLayout(desktop, InputRole.PRIMARY)
+                    fun openMain() {
+                        profileId = current
+                        role = InputRole.PRIMARY
+                    }
+                    if (!inSession) LayoutShortcuts(main?.let { layoutLabel(it, InputRole.PRIMARY) } ?: profileLabel(context, library.profile(current)),
+                        if (main?.editable == true) ({ openMain(); surface = true }) else null,
+                        { openMain(); layoutParent = InputPage.HOME; go(InputPage.LAYOUTS) })
                     if (embedded && SessionPrefs.cursorSizeAvailable(context)) SettingsGroup(stringResource(R.string.drawer_section_mouse)) {
                         ChoiceRow(
                             host, "cursor-size", stringResource(R.string.perf_cursor_size),
@@ -230,7 +345,7 @@ private fun InputSettingsContent(onBack: () -> Unit, onChanged: () -> Unit, embe
                     if (library.profiles.any { it.id.startsWith("migrated.screenkeys.") }) Text(stringResource(R.string.input_imported_keys_hint),
                         Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     SettingsGroup(stringResource(R.string.input_profiles)) {
-                        for (p in library.profiles) {
+                        for (p in library.profiles.sortedByDescending { it.id == current }) {
                             val pinned = library.games.values.count { it.profile == p.id }
                             val inGame = library.activeId(false) == p.id
                             val inDesktop = library.activeId(true) == p.id
@@ -240,16 +355,16 @@ private fun InputSettingsContent(onBack: () -> Unit, onChanged: () -> Unit, embe
                                 inDesktop -> stringResource(R.string.flow_in_use_desktop)
                                 else -> null
                             }, when {
-                                p.id == library.steam && p.id == library.desktop -> stringResource(R.string.input_default_both)
-                                p.id == library.steam -> stringResource(R.string.input_default_game)
-                                p.id == library.desktop -> stringResource(R.string.input_default_desktop)
+                                !inGame && !inDesktop && p.id == library.steam && p.id == library.desktop -> stringResource(R.string.input_default_both)
+                                !inGame && p.id == library.steam -> stringResource(R.string.input_default_game)
+                                !inDesktop && p.id == library.desktop -> stringResource(R.string.input_default_desktop)
                                 else -> null
                             }, if (pinned > 0) stringResource(R.string.flow_used_games, pinned) else null)
                             InputNavigationRow(profileLabel(context, p), uses.joinToString(" · ").ifEmpty { null }, Modifier.testTag("input-profile-${p.id}")) { profileId = p.id; go(InputPage.PROFILE) }
                         }
                         for (desktop in listOf(true, false)) {
                             val selection = library.selection(desktop)
-                            if (selection.profile != InputProfiles.AUTO || library.mixed(desktop)) InputHint(stringResource(R.string.flow_mode_override_hint,
+                            if (selection.profile != InputProfiles.AUTO && library.activeId(desktop) != library.defaultId(desktop) || library.mixed(desktop)) InputHint(stringResource(R.string.flow_mode_override_hint,
                                 stringResource(if (desktop) R.string.input_desktop_mode else R.string.input_game_mode)))
                         }
                         PadTextButton(onClick = { newProfile(false) }, modifier = Modifier.padding(8.dp)) { Text(stringResource(R.string.input_new_profile)) }
@@ -277,11 +392,13 @@ private fun InputSettingsContent(onBack: () -> Unit, onChanged: () -> Unit, embe
                             momentum = it
                             onChanged()
                         }
-                        var touch by remember { mutableStateOf(ControllerPrefs.read(context)) }
-                        SliderRow(stringResource(R.string.flow_size_overall), null, touch.size, ControllerPrefs.sizes.first()..ControllerPrefs.sizes.last(), step = 5,
-                            format = { "$it%" }) { ControllerPrefs.setSize(context, it); touch = ControllerPrefs.read(context); onChanged() }
-                        SliderRow(stringResource(R.string.ctrl_opacity), null, touch.onScreenOpacity, ControllerPrefs.onScreenOpacityRange, step = 5,
-                            format = { "$it%" }) { ControllerPrefs.setOnScreenOpacity(context, it); touch = ControllerPrefs.read(context); onChanged() }
+                        if (!inSession) {
+                            var touch by remember { mutableStateOf(ControllerPrefs.read(context)) }
+                            SliderRow(stringResource(R.string.flow_size_overall), null, touch.size, ControllerPrefs.sizes.first()..ControllerPrefs.sizes.last(), step = 5, modifier = slider,
+                                format = { "$it%" }) { ControllerPrefs.setSize(context, it); touch = ControllerPrefs.read(context); onChanged() }
+                            SliderRow(stringResource(R.string.ctrl_opacity), null, touch.onScreenOpacity, ControllerPrefs.onScreenOpacityRange, step = 5, modifier = slider,
+                                format = { "$it%" }) { ControllerPrefs.setOnScreenOpacity(context, it); touch = ControllerPrefs.read(context); onChanged() }
+                        }
                     }
                     SettingsGroup(stringResource(R.string.input_device_settings)) {
                         ToggleRow(host, "controller-virtual-haptics", stringResource(R.string.ctrl_virtual_haptics),
@@ -294,23 +411,23 @@ private fun InputSettingsContent(onBack: () -> Unit, onChanged: () -> Unit, embe
                             SliderRow(stringResource(R.string.ctrl_rumble_left_min),
                                 stringResource(R.string.ctrl_rumble_min_hint, controller.rumbleLeftMin, controller.rumbleLeftMax),
                                 controller.rumbleLeftMin, 0..255, step = 5, format = { "$it" },
-                                modifier = Modifier.testTag("setting-rumble-left-min")) { v ->
+                                modifier = slider.testTag("setting-rumble-left-min")) { v ->
                                 ControllerPrefs.setRumbleLeftRange(context, v, maxOf(v, controller.rumbleLeftMax)); onChanged()
                             }
                             SliderRow(stringResource(R.string.ctrl_rumble_left_max), stringResource(R.string.ctrl_rumble_max_hint),
                                 controller.rumbleLeftMax, 0..255, step = 5, format = { if (it == 0) offLabel else "$it" },
-                                modifier = Modifier.testTag("setting-rumble-left-max")) { v ->
+                                modifier = slider.testTag("setting-rumble-left-max")) { v ->
                                 ControllerPrefs.setRumbleLeftRange(context, minOf(controller.rumbleLeftMin, v), v); onChanged()
                             }
                             SliderRow(stringResource(R.string.ctrl_rumble_right_min),
                                 stringResource(R.string.ctrl_rumble_min_hint, controller.rumbleRightMin, controller.rumbleRightMax),
                                 controller.rumbleRightMin, 0..255, step = 5, format = { "$it" },
-                                modifier = Modifier.testTag("setting-rumble-right-min")) { v ->
+                                modifier = slider.testTag("setting-rumble-right-min")) { v ->
                                 ControllerPrefs.setRumbleRightRange(context, v, maxOf(v, controller.rumbleRightMax)); onChanged()
                             }
                             SliderRow(stringResource(R.string.ctrl_rumble_right_max), stringResource(R.string.ctrl_rumble_max_hint),
                                 controller.rumbleRightMax, 0..255, step = 5, format = { if (it == 0) offLabel else "$it" },
-                                modifier = Modifier.testTag("setting-rumble-right-max")) { v ->
+                                modifier = slider.testTag("setting-rumble-right-max")) { v ->
                                 ControllerPrefs.setRumbleRightRange(context, minOf(controller.rumbleRightMin, v), v); onChanged()
                             }
                         }
@@ -353,20 +470,20 @@ private fun InputSettingsContent(onBack: () -> Unit, onChanged: () -> Unit, embe
                     val defaults = listOf("game" to stringResource(R.string.input_game_mode), "desktop" to stringResource(R.string.input_desktop_mode),
                         "both" to stringResource(R.string.flow_both_modes), "none" to stringResource(R.string.flow_no_mode))
                         .filter { (pick, _) -> pick == uses || usesIn(applyDefault(library, pick)) == pick }
-                    SettingsGroup(stringResource(R.string.flow_default_for)) {
-                        ChoiceRow(host, "profile-default", stringResource(R.string.flow_default_for), null, defaults, uses) { pick ->
-                            update { applyDefault(it, pick) }
-                        }
-                    }
-                    SettingsGroup(stringResource(R.string.input_profile_controls)) {
-                        InputNavigationRow(stringResource(R.string.flow_buttons), stringResource(R.string.input_physical_hint),
-                            Modifier.testTag("input-part-physical")) { role = InputRole.PHYSICAL; go(InputPage.BUTTONS) }
+                    SettingsGroup(stringResource(R.string.flow_touch_controls)) {
                         for (r in listOf(InputRole.PRIMARY, InputRole.SECONDARY)) {
-                            InputNavigationRow(if (r == InputRole.PRIMARY) stringResource(R.string.flow_layout) else roleLabel(r), library.layout(profileId, r)?.name,
+                            InputNavigationRow(if (r == InputRole.PRIMARY) stringResource(R.string.flow_layout) else roleLabel(r), library.layout(profileId, r)?.let { layoutLabel(it, r) },
                                 Modifier.testTag("input-part-${r.name.lowercase()}"), leading = {
                                     library.layout(profileId, r)?.let { InputLayoutThumbnail(it, r) }
                                 }) { editPart(r) }
                         }
+                    }
+                    SettingsGroup(stringResource(R.string.input_physical)) {
+                        InputNavigationRow(stringResource(R.string.flow_buttons), stringResource(R.string.input_physical_hint),
+                            Modifier.testTag("input-part-physical")) { role = InputRole.PHYSICAL; go(InputPage.BUTTONS) }
+                    }
+                    ChoiceRow(host, "profile-default", stringResource(R.string.flow_default_for), null, defaults, uses) { pick ->
+                        update { applyDefault(it, pick) }
                     }
                     Spacer(Modifier.height(16.dp))
                     Actions {
@@ -384,22 +501,27 @@ private fun InputSettingsContent(onBack: () -> Unit, onChanged: () -> Unit, embe
                 }
                 InputPage.SOURCE -> {
                     if (layout != null) SettingsGroup(stringResource(R.string.ctrl_layout)) {
-                        if (layout.editable) InputNavigationRow(stringResource(R.string.input_edit_layout), layout.name, Modifier.testTag("input-surface-${role.name.lowercase()}")) { surface = true }
+                        if (layout.editable) InputNavigationRow(stringResource(R.string.input_edit_layout), layoutLabel(layout, role), Modifier.testTag("input-surface-${role.name.lowercase()}")) { surface = true }
                         else InputHint(layout.name)
-                        InputNavigationRow(stringResource(R.string.input_saved_layouts), stringResource(R.string.input_saved_layouts_hint)) { go(InputPage.LAYOUTS) }
-                        InputNavigationRow(stringResource(R.string.boot_movie_import), null, Modifier.testTag("input-source-import")) { importLayout() }
-                        val exported = remember(layout, library) { exportedLayout(layout) }
-                        if (exported != null) InputNavigationRow(stringResource(R.string.screen_key_layout_export), layout.name, Modifier.testTag("input-source-export")) {
-                            exporting = exported
-                            exporter.launch(InputLayoutFile.fileName(layout))
+                        InputNavigationRow(stringResource(R.string.layouts_title), stringResource(R.string.input_saved_layouts_hint)) {
+                            layoutParent = InputPage.SOURCE
+                            go(InputPage.LAYOUTS)
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            PadTextButton(onClick = ::importLayout, modifier = Modifier.weight(1f).testTag("input-source-import")) {
+                                Text(stringResource(R.string.boot_movie_import))
+                            }
+                            if (layout.editable) PadTextButton(onClick = { exportLayout(layout) }, modifier = Modifier.weight(1f).testTag("input-source-export")) {
+                                Text(stringResource(R.string.screen_key_layout_export))
+                            }
                         }
                         if (layout.editable) {
                             if (PadKit.forOverlay(context, layout).let { kit -> role != InputRole.PRIMARY || kit == null || layout.elements.any { !kit.artwork(it) || it.stickShape == InputStickShape.DPAD } }) {
                                 InputColorRow(host, layout.style.tint) { color -> update { it.withLayout(layout.copy(style = layout.style.copy(tint = color))) } }
                             }
                             if (!library.isGameOwnedLayout(layout.id)) {
-                                SliderRow(stringResource(R.string.ctrl_opacity), layout.name, layout.style.opacity, 1..100,
-                                    format = { "$it%" }, modifier = Modifier.testTag("input-layout-opacity")) { opacity ->
+                                SliderRow(stringResource(R.string.ctrl_opacity), null, layout.style.opacity, 1..100,
+                                    format = { "$it%" }, modifier = slider.testTag("input-layout-opacity")) { opacity ->
                                     update { current ->
                                         val saved = current.layouts.firstOrNull { it.id == layout.id }
                                         if (saved == null || current.isGameOwnedLayout(saved.id)) current
@@ -446,37 +568,57 @@ private fun InputSettingsContent(onBack: () -> Unit, onChanged: () -> Unit, embe
                 }
                 InputPage.LAYOUTS -> {
                     var community by remember { mutableStateOf(false) }
-                    Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Box(Modifier.padding(top = 6.dp, bottom = 2.dp)) {
                         SheetChips(listOf(stringResource(R.string.flow_mine), stringResource(R.string.flow_community)), if (community) 1 else 0) { community = it == 1 }
                     }
                     if (community) CommunityLayouts(role) { imported ->
-                        if (update { it.withLayout(imported.first).withPreset(imported.second).chooseLayout(profileId, role, imported.first.id) }) go(InputPage.SOURCE)
-                    }
-                    else InputHint(stringResource(R.string.input_layout_geometry_hint))
-                    if (!community) SettingsGroup(stringResource(R.string.input_saved_layouts)) {
-                        var showOther by remember { mutableStateOf(false) }
-                        val available = library.sharedLayouts(role)
-                        val other = available.filter { saved -> !saved.id.startsWith("builtin.") && saved.id != layout?.id &&
-                            library.usersOfLayout(saved.id).isEmpty() && library.bindings.none { it.layoutId == saved.id && library.selectedBindings(it.id) } }
-                        for (saved in available.filter { showOther || it !in other }) {
-                            InputLayoutRow(saved, role, if (saved.id == layout?.id) stringResource(R.string.input_current_layout) else null,
-                                onManage = { managingLayout = saved }) {
-                                reuse = InputReuseRequest(saved.name, layoutOnly = true) { shared -> if (update { it.useLayout(profileId, role, saved.id, shared) }) go(InputPage.SOURCE) }
-                            }
-                        }
-                        if (other.isNotEmpty()) PadTextButton(onClick = { showOther = !showOther }, modifier = Modifier.padding(8.dp)) {
-                            Text(stringResource(if (showOther) R.string.input_hide_other_layouts else R.string.input_other_layouts, other.size))
-                        }
-                        Row {
+                        if (useImported(imported)) community = false
+                    } else {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             PadTextButton(onClick = { naming = InputNameRequest(R.string.input_new_layout, "") { name, _, _ ->
                                 val created = SavedInputLayout(newInputId(), name, screen = if (role == InputRole.PRIMARY) InputLayoutScreen.MAIN else InputLayoutScreen.SECONDARY)
-                                if (update { it.withLayout(created).useLayout(profileId, role, created.id, shared = true) }) { go(InputPage.SOURCE); surface = true }
-                            } }, modifier = Modifier.padding(8.dp)) { Text(stringResource(R.string.input_new_layout)) }
-                            PadTextButton(onClick = { importLayout() },
-                                modifier = Modifier.padding(8.dp).testTag("input-layout-import")) { Text(stringResource(R.string.boot_movie_import)) }
+                                if (useImported(created to SavedInputBindings(newInputId(), name, false, created.id))) {
+                                    editingLayout = created
+                                    surface = true
+                                }
+                            } }, modifier = Modifier.weight(1f).testTag("input-layout-new")) { Text(stringResource(R.string.input_new_layout)) }
+                            PadTextButton(onClick = ::importLayout, modifier = Modifier.weight(1f).testTag("input-layout-import")) {
+                                Text(stringResource(R.string.boot_movie_import))
+                            }
+                        }
+                        val recent = addedLayout?.let { id -> library.layouts.find { it.id == id } }
+                        val available = (listOfNotNull(recent, layout) + library.sharedLayouts(role)).distinctBy { it.id }
+                        for (saved in available) key(saved.id) {
+                            val label = layoutLabel(saved, role)
+                            val used = library.usersOfLayout(saved.id).isNotEmpty() ||
+                                library.bindings.any { it.layoutId == saved.id && library.selectedBindings(it.id) }
+                            InputLayoutRow(saved, role, saved.id == layout?.id,
+                                onEdit = { editingLayout = saved; surface = true },
+                                onRename = {
+                                    rename(R.string.input_rename, label) { name ->
+                                        if (name == label) return@rename
+                                        update { l ->
+                                            val game = layoutScope?.game?.takeIf { saved.id == layout?.id && saved.editable }
+                                            if (game == null) l.withLayout(saved.copy(name = name))
+                                            else GameInputEdit(layoutScope.desktop, game.first, game.second, role).apply(l) { own, part ->
+                                                own.withLayout(own.layouts.single { it.id == part.layout }.copy(name = name))
+                                            }
+                                        }
+                                    }
+                                },
+                                onExport = { exportLayout(saved) },
+                                onDelete = if (used) null else ({
+                                    confirmation = InputConfirmation(context.getString(R.string.input_delete),
+                                        context.getString(R.string.input_delete_layout_detail, saved.name)) { update { it.removeLayout(saved.id) } }
+                                })) {
+                                reuse = InputReuseRequest(label, layoutOnly = true) { shared ->
+                                    if (activeScope != null) {
+                                        if (update { activeScope.apply(it, saved, mapping(saved), shared) }) addedLayout = null
+                                    } else if (update { it.useLayout(profileId, role, saved.id, shared) }) go(InputPage.SOURCE)
+                                }
+                            }
                         }
                     }
-
                 }
                 InputPage.BUTTONS -> Unit
                 InputPage.REUSE -> {
@@ -492,31 +634,31 @@ private fun InputSettingsContent(onBack: () -> Unit, onChanged: () -> Unit, embe
         }
     }
     }
-    managingLayout?.let { saved -> AlertDialog(onDismissRequest = { managingLayout = null }, title = { Text(saved.name) },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.input_layout_count, saved.elements.size))
-            SecondaryButton(stringResource(R.string.input_rename)) {
-                managingLayout = null
-                rename(R.string.input_rename_layout, saved.name) { name -> update { it.withLayout(saved.copy(name = name)) } }
-            }
-            val exported = remember(saved, library) { exportedLayout(saved) }
-            if (exported != null) SecondaryButton(stringResource(R.string.screen_key_layout_export)) {
-                managingLayout = null
-                exporting = exported
-                exporter.launch(InputLayoutFile.fileName(saved))
-            }
-            val used = library.usersOfLayout(saved.id).isNotEmpty() || library.bindings.any { it.layoutId == saved.id && library.selectedBindings(it.id) }
-            if (!used && saved.editable) SecondaryButton(stringResource(R.string.input_delete)) {
-                managingLayout = null
-                confirmation = InputConfirmation(context.getString(R.string.input_delete), context.getString(R.string.input_delete_layout_detail, saved.name)) { update { it.removeLayout(saved.id) } }
-            }
-        } }, confirmButton = { PadTextButton(onClick = { managingLayout = null }) { Text(stringResource(R.string.common_close)) } }) }
+    format?.let { request ->
+        InputForm(layoutLabel(request.layout, role), { format = null }) {
+            InputNavigationRow("DroidDeck · .ddlayout", stringResource(R.string.layout_full),
+                Modifier.testTag("layout-format-native")) { export(request.copy(icp = null)) }
+            InputNavigationRow("Winlator · .icp", stringResource(R.string.layout_keys_only),
+                Modifier.testTag("layout-format-icp")) { export(request) }
+        }
+    }
     if (capture) InputCaptureDialog(onDismiss = { capture = false }) { capture = false; edit = InputBindingEdit(preset.id, InputControl.A, key = it) }
-    if (surface) InputSurfaceDialog(profileId, onDismiss = { surface = false; library = InputLibraries.read(context) }, onChanged = {
-        library = InputLibraries.read(context); onChanged()
-    }, role = role, layoutId = layout?.id, bindingsId = preset.id, scope = library.profiles.firstOrNull { it.id == profileId }?.let { profileLabel(context, it) })
+    if (surface) {
+        val target = requireNotNull(editingLayout ?: layout)
+        val actionSet = remember(target.id) { mapping(target) }
+        val game = layoutScope?.game?.takeIf { target.id == layout?.id }
+        val owner = library.usersOfBindings(actionSet.id).firstOrNull()
+        InputSurfaceDialog(profileId, onDismiss = {
+            surface = false
+            editingLayout = null
+            library = InputLibraries.read(context)
+        }, onChanged = { library = InputLibraries.read(context); onChanged() },
+            role = role, layoutId = target.id, bindingsId = actionSet.id,
+            scope = game?.second ?: owner?.let { profileLabel(context, it) } ?: target.name,
+            gameEdit = game?.let { GameInputEdit(layoutScope.desktop, it.first, it.second, role) })
+    }
     naming?.let { request -> key(request) { InputNameDialog(request) { naming = null } } }
-    reuse?.let { request -> key(request) { InputReuseDialog(request) { reuse = null } } }
+    reuse?.let { request -> key(request) { InputReuseDialog(request, { reuse = null }, layoutScope?.game?.second) } }
     confirmation?.let { request -> AlertDialog(onDismissRequest = { confirmation = null }, title = { Text(request.title) },
         text = { Text(request.detail) }, confirmButton = { PadTextButton(onClick = { confirmation = null; request.action() }) { Text(stringResource(R.string.common_ok)) } },
         dismissButton = { PadTextButton(onClick = { confirmation = null }) { Text(stringResource(R.string.common_cancel)) } }) }
@@ -525,38 +667,77 @@ private fun InputSettingsContent(onBack: () -> Unit, onChanged: () -> Unit, embe
 }
 
 @Composable
+private fun InputForm(title: String, dismiss: () -> Unit, saveLabel: String? = null, enabled: Boolean = true,
+    save: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+    Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        InputSideSheet(dismiss) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 6.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    PadTextButton(onClick = dismiss) { Text(stringResource(R.string.common_cancel)) }
+                    if (saveLabel != null) PrimaryButton(saveLabel, compact = true, enabled = enabled, onClick = save)
+                }
+                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+            }
+        }
+    }
+}
+
+@Composable
 private fun InputNameDialog(request: InputNameRequest, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(request.initial) }
     var source by remember { mutableStateOf(request.source) }
     var shared by remember { mutableStateOf(false) }
     val host = rememberMenuHost()
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(request.title)) }, text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-        OutlinedTextField(name, { name = it.take(80) }, label = { Text(stringResource(R.string.input_name)) }, singleLine = true, modifier = Modifier.testTag("input-name"))
-        if (request.sources.isNotEmpty()) ChoiceRow(host, "input-copy-source", stringResource(R.string.input_start_from), null, request.sources, source) { source = it }
+    fun save() {
+        if (name.isBlank()) return
+        request.save(name.trim(), source, shared)
+        onDismiss()
+    }
+    InputForm(stringResource(request.title).removePrefix("+ "), onDismiss, stringResource(R.string.gesture_save_changes),
+        name.isNotBlank(), ::save) {
+        val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+        LaunchedEffect(Unit) { focus.requestFocus() }
+        OutlinedTextField(name, { name = it.take(80) }, label = { Text(stringResource(R.string.input_name)) },
+            singleLine = true, modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("input-name"),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { save() }))
+        if (request.sources.isNotEmpty()) ChoiceRow(host, "input-copy-source", stringResource(R.string.input_start_from),
+            null, request.sources, source) { source = it }
         if (request.offerSharing) {
-            Row(Modifier.fillMaxWidth().focusRow(role = Role.Checkbox, checked = shared) { shared = !shared }.testTag("input-share-physical"), verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(shared, null)
-                Text(stringResource(R.string.input_share_physical))
+            Row(Modifier.fillMaxWidth().focusRow(role = Role.Checkbox, checked = shared) { shared = !shared }
+                .testTag("input-share-physical").padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.layout_share_pad), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                ToggleSwitch(shared, modifier = Modifier.focusProperties { canFocus = false }) { shared = it }
             }
-            Text(stringResource(R.string.input_new_independent_hint), style = MaterialTheme.typography.bodySmall)
+            InputHint(stringResource(if (shared) R.string.layout_shared else R.string.layout_independent))
         }
-    } }, confirmButton = { PadTextButton(enabled = name.isNotBlank(), onClick = { request.save(name.trim(), source, shared); onDismiss() }) { Text(stringResource(R.string.gesture_save_changes)) } },
-        dismissButton = { PadTextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } })
+    }
 }
 
 @Composable
-private fun InputReuseDialog(request: InputReuseRequest, onDismiss: () -> Unit) {
+private fun InputReuseDialog(request: InputReuseRequest, onDismiss: () -> Unit, game: String? = null) {
     var shared by remember { mutableStateOf(false) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(request.name) }, text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-        Text(stringResource(if (request.layoutOnly) R.string.input_reuse_layout_detail else R.string.input_reuse_part_detail))
-        for (link in listOf(false, true)) Row(Modifier.fillMaxWidth().focusRow(role = Role.RadioButton, checked = shared == link) { shared = link }, verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(shared == link, null)
-            Text(stringResource(if (link) R.string.input_keep_shared else R.string.input_independent_copy))
+    InputForm(request.name, onDismiss, stringResource(R.string.common_ok), save = { request.apply(shared); onDismiss() }) {
+        if (game != null) {
+            Text(game, color = MaterialTheme.colorScheme.primary)
+            InputHint(stringResource(R.string.layout_for_game))
+        } else {
+            for (link in listOf(false, true)) Row(Modifier.fillMaxWidth().focusRow(role = Role.RadioButton,
+                checked = shared == link) { shared = link }.padding(10.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                RadioButton(shared == link, null)
+                Text(stringResource(if (link) R.string.input_keep_shared else R.string.input_independent_copy))
+            }
+            InputHint(stringResource(when {
+                !shared -> R.string.layout_independent
+                request.layoutOnly -> R.string.layout_linked
+                else -> R.string.input_reuse_part_detail
+            }))
         }
-    } }, confirmButton = { PadTextButton(onClick = { request.apply(shared); onDismiss() }) { Text(stringResource(R.string.common_ok)) } },
-        dismissButton = { PadTextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } })
+    }
 }
-
 @Composable
 private fun InputControlGrid(preset: SavedInputBindings, available: List<InputControl>, axes: Boolean, onPick: (InputControl) -> Unit) {
     val controls = available.filter { (it.dimensions == 2 || it == InputControl.LT || it == InputControl.RT) == axes }
@@ -578,11 +759,11 @@ private fun InputControlGrid(preset: SavedInputBindings, available: List<InputCo
 
 @Composable
 private fun InputNavigationRow(title: String, detail: String?, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
-    Row(modifier.fillMaxWidth().focusRow(RoundedCornerShape(0.dp), onClick = onClick).heightIn(min = 64.dp).padding(14.dp),
+    Row(modifier.fillMaxWidth().focusRow(RoundedCornerShape(0.dp), onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         leading?.invoke()
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(title, style = MaterialTheme.typography.titleSmall)
             if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text("›", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -601,20 +782,6 @@ internal fun inputDisplayMetrics(context: Context, role: InputRole): DisplayMetr
         ?: metrics.setTo(context.resources.displayMetrics)
 }
 
-private fun readLayoutFile(context: Context, uri: Uri): String? = runCatching {
-    context.contentResolver.openInputStream(uri)?.use { input ->
-        val out = java.io.ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
-        while (true) {
-            val read = input.read(buffer)
-            if (read < 0) break
-            out.write(buffer, 0, read)
-            if (out.size() > 1_000_000) return@use null
-        }
-        out.toString(Charsets.UTF_8.name())
-    }
-}.getOrNull()
-
 private fun layoutFileName(context: Context, uri: Uri): String? = runCatching {
     context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
         if (cursor.moveToFirst()) cursor.getString(0)?.substringBeforeLast('.')?.trim()?.takeIf { it.isNotEmpty() } else null
@@ -628,5 +795,5 @@ internal fun roleLabel(role: InputRole) = stringResource(when (role) {
 
 @Composable
 private fun InputHint(text: String) {
-    Text(text, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(text, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

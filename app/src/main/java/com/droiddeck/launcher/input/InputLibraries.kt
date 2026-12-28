@@ -342,6 +342,14 @@ object InputLibraries {
         layout.copy(screen = screen)
     })
 
+    private fun InputImageCrop.encode() = JSONObject().put("zoom", zoom.toDouble()).put("x", x.toDouble()).put("y", y.toDouble())
+
+    private fun JSONObject.crop(key: String) = optJSONObject(key)?.let { crop ->
+        fun number(name: String, default: Float) = crop.optDouble(name).toFloat().takeIf { it.isFinite() } ?: default
+        InputImageCrop(number("zoom", 1f).coerceIn(1f, 5f), number("x", 0f).coerceIn(-1f, 1f),
+            number("y", 0f).coerceIn(-1f, 1f))
+    }
+
     private fun encodeElements(list: List<InputSurfaceElement>) = JSONArray().also { elements ->
         for (e in list) {
             val o = JSONObject().put("id", e.id).put("kind", e.kind.name)
@@ -349,11 +357,29 @@ object InputLibraries {
                 .put("width", e.width.toDouble()).put("height", e.height.toDouble()).put("floating", e.floating).put("hideWhenIdle", e.hideWhenIdle).put("mouseGestures", e.mouseGestures).put("toggle", e.toggle).put("icon", e.icon).put("image", e.image)
                 .put("elementOpacity", e.opacity.toDouble()).put("buttonShape", e.buttonShape.name).put("showLabel", e.showLabel).put("alwaysShown", e.alwaysShown)
             if (e.adaptiveCapture != null) o.put("adaptiveCapture", e.adaptiveCapture)
-            if (e.buttonStyle != InputButtonStyle.SOLID) o.put("buttonStyle", e.buttonStyle.name)
+            if (e.buttonStyle != InputButtonStyle.AUTO) o.put("buttonStyle", e.buttonStyle.name)
+            e.backgroundColor?.let { o.put("backgroundColor", it) }
+            if (e.image.isNotEmpty()) e.imageCrop?.let { o.put("imageCrop", it.encode()) }
+            if (e.decoration.backgroundImage.isNotEmpty()) {
+                o.put("backgroundImage", e.decoration.backgroundImage)
+                if (e.decoration.crop != InputImageCrop()) o.put("backgroundCrop", e.decoration.crop.encode())
+            }
+            e.decoration.strokeColor?.let { o.put("strokeColor", it) }
+            e.decoration.strokeDp?.let { o.put("strokeDp", it) }
+            if (e.followBinding) o.put("followBinding", true)
+            e.lockedAspect?.let { o.put("lockedAspect", it.toDouble()) }
+            if (e.labelStyle != InputLabelStyle.DEFAULT) {
+                val text = e.labelStyle
+                o.put("labelStyle", JSONObject().put("scale", text.scale).put("bold", text.bold)
+                    .put("italic", text.italic).put("color", text.color))
+            }
             if (e.stickShape != InputStickShape.STICK) o.put("stickShape", e.stickShape.name)
             if (e.dpadWays != InputDpadWays.EIGHT) o.put("dpadWays", e.dpadWays.name)
             if (e.dpadStyle != InputDpadStyle.CROSS) o.put("dpadStyle", e.dpadStyle.name)
             if (e.turbo) o.put("turbo", e.turbo)
+            if (e.turboSettings != TurboSettings.DEFAULT) {
+                o.put("turboRate", e.turboSettings.rate).put("turboCount", e.turboSettings.count)
+            }
             e.hapticAmplitude?.let { o.put("hapticAmp", it) }
             e.hapticDurationMs?.let { o.put("hapticMs", it) }
             elements.put(o)
@@ -366,36 +392,70 @@ object InputLibraries {
             e.getString("id"), InputElementKind.valueOf(e.getString("kind")), e.getString("name"),
             e.optBoolean("floating", true), e.optBoolean("hideWhenIdle", false), e.optBoolean("mouseGestures", false), e.optBoolean("toggle", false), e.optInt("icon", 0), e.optString("image", ""),
             e.optDouble("elementOpacity", 1.0).toFloat(), InputButtonShape.valueOf(e.optString("buttonShape", InputButtonShape.ROUNDED.name)),
-            runCatching { InputButtonStyle.valueOf(e.optString("buttonStyle", InputButtonStyle.SOLID.name)) }.getOrDefault(InputButtonStyle.SOLID), e.optBoolean("showLabel", true), e.optBoolean("alwaysShown", false),
+            runCatching { InputButtonStyle.valueOf(e.optString("buttonStyle", InputButtonStyle.AUTO.name)) }.getOrDefault(InputButtonStyle.AUTO), e.optBoolean("showLabel", true), e.optBoolean("alwaysShown", false),
             if (e.isNull("adaptiveCapture")) null else e.optBoolean("adaptiveCapture", false), e.optBoolean("turbo", false),
             runCatching { InputStickShape.valueOf(e.optString("stickShape", InputStickShape.STICK.name)) }.getOrDefault(InputStickShape.STICK),
             runCatching { InputDpadWays.valueOf(e.optString("dpadWays", InputDpadWays.EIGHT.name)) }.getOrDefault(InputDpadWays.EIGHT),
             runCatching { InputDpadStyle.valueOf(e.optString("dpadStyle", InputDpadStyle.CROSS.name)) }.getOrDefault(InputDpadStyle.CROSS),
             if (e.isNull("hapticAmp")) null else e.optInt("hapticAmp").coerceIn(0, 255),
-            if (e.isNull("hapticMs")) null else e.optInt("hapticMs").coerceIn(2, 40))
+            if (e.isNull("hapticMs")) null else e.optInt("hapticMs").coerceIn(2, 40),
+            e.optJSONObject("labelStyle")?.let { text ->
+                InputLabelStyle(text.optInt("scale", 100).coerceIn(InputLabelStyle.SCALE), text.optBoolean("bold", true),
+                    text.optBoolean("italic", false), if (text.isNull("color")) null else text.optInt("color") or 0xff000000.toInt())
+            } ?: InputLabelStyle.DEFAULT,
+            (e.opt("backgroundColor") as? Number)?.toInt()?.or(0xff000000.toInt()), e.optBoolean("followBinding", false),
+            (e.opt("lockedAspect") as? Number)?.toFloat()?.takeIf { it.isFinite() && it > 0f },
+            decoration = InputDecoration(e.optString("backgroundImage", "").takeIf(InputButtonImages::validName).orEmpty(),
+                (e.opt("strokeColor") as? Number)?.toInt()?.or(0xff000000.toInt()),
+                (e.opt("strokeDp") as? Number)?.toInt()?.coerceIn(InputDecoration.WIDTH),
+                e.crop("backgroundCrop") ?: InputImageCrop()),
+            imageCrop = e.crop("imageCrop"),
+            turboSettings = TurboSettings(e.optInt("turboRate", TurboSettings.DEFAULT.rate).coerceIn(TurboSettings.RATE),
+                e.optInt("turboCount", 0).coerceIn(TurboSettings.COUNT)))
+    }
+
+    private fun decodeSafeArea(layout: JSONObject): InputSafeArea {
+        var area = InputSafeArea(layout.optBoolean("avoidCutout", true), layout.optInt("marginDp", 0).coerceIn(InputSafeArea.MARGIN))
+        val sides = layout.optJSONObject("safeEdges") ?: return area
+        for (side in SafeEdge.entries) {
+            val edge = sides.optJSONObject(side.name) ?: continue
+            area = area.withMargin(side, edge.optInt("marginDp", area.marginDp).coerceIn(InputSafeArea.MARGIN))
+                .withCutout(side, edge.optBoolean("avoidCutout", area.avoidCutout))
+        }
+        return area
+    }
+
+    internal fun encodeLayout(layout: SavedInputLayout): JSONObject {
+        val encoded = JSONObject().put("id", layout.id).put("name", layout.name).put("template", layout.template.name).put("elements", encodeElements(layout.elements))
+        if (!layout.safeArea.avoidCutout) encoded.put("avoidCutout", false)
+        if (layout.safeArea.marginDp > 0) encoded.put("marginDp", layout.safeArea.marginDp)
+        val sides = JSONObject()
+        for (side in layout.safeArea.margins.keys + layout.safeArea.cutouts.keys) {
+            sides.put(side.name, JSONObject().put("marginDp", layout.safeArea.margins[side])
+                .put("avoidCutout", layout.safeArea.cutouts[side]))
+        }
+        if (sides.length() > 0) encoded.put("safeEdges", sides)
+        if (layout.rotated.isNotEmpty()) encoded.put("rotated", encodeElements(layout.rotated)).put("rotatedAspect", layout.rotatedAspect.toDouble()).put("rotatedScale", layout.rotatedScale.toDouble())
+        return encoded
+            .put("tint", layout.style.tint ?: JSONObject.NULL).put("opacity", layout.style.opacity).put("screen", layout.screen.name).put("aspect", layout.aspect.toDouble()).put("scale", layout.scale.toDouble())
+            .put("hidden", JSONArray(layout.style.hidden.map { it.name }.sorted())).put("origin", layout.origin ?: JSONObject.NULL)
+            .apply { if (layout.frameWidth > 0 && layout.frameHeight > 0) put("frameWidth", layout.frameWidth).put("frameHeight", layout.frameHeight) }
+    }
+
+    internal fun encodeBindings(b: SavedInputBindings): JSONObject {
+        val controls = JSONObject(); b.controls.forEach { (c, a) -> controls.put(c.id, InputProfiles.encode(a)) }
+        val elements = JSONObject(); b.elements.forEach { (id, a) -> elements.put(id, InputProfiles.encode(a)) }
+        val clicks = JSONObject(); b.clicks.forEach { (id, a) -> clicks.put(id, InputProfiles.encode(a)) }
+        val keys = JSONArray()
+        b.keys.forEach { binding -> keys.put(JSONObject().put("device", binding.key.device).put("name", binding.key.name)
+            .put("keyCode", binding.key.keyCode).put("scanCode", binding.key.scanCode).put("action", InputProfiles.encode(binding.action))) }
+        return JSONObject().put("id", b.id).put("name", b.name).put("physical", b.physical)
+            .put("layout", b.layoutId).put("controls", controls).put("elements", elements).put("keys", keys).put("clicks", clicks)
     }
 
     internal fun encode(library: InputLibrary): String {
-        val layouts = JSONArray()
-        for (layout in library.layouts) {
-            val encoded = JSONObject().put("id", layout.id).put("name", layout.name).put("template", layout.template.name).put("elements", encodeElements(layout.elements))
-            if (layout.rotated.isNotEmpty()) encoded.put("rotated", encodeElements(layout.rotated)).put("rotatedAspect", layout.rotatedAspect.toDouble()).put("rotatedScale", layout.rotatedScale.toDouble())
-            layouts.put(encoded
-                .put("tint", layout.style.tint ?: JSONObject.NULL).put("opacity", layout.style.opacity).put("screen", layout.screen.name).put("aspect", layout.aspect.toDouble()).put("scale", layout.scale.toDouble())
-                .put("hidden", JSONArray(layout.style.hidden.map { it.name }.sorted())).put("origin", layout.origin ?: JSONObject.NULL)
-                .apply { if (layout.frameWidth > 0 && layout.frameHeight > 0) put("frameWidth", layout.frameWidth).put("frameHeight", layout.frameHeight) })
-        }
-        val bindings = JSONArray()
-        for (b in library.bindings) {
-            val controls = JSONObject(); b.controls.forEach { (c, a) -> controls.put(c.id, InputProfiles.encode(a)) }
-            val elements = JSONObject(); b.elements.forEach { (id, a) -> elements.put(id, InputProfiles.encode(a)) }
-            val clicks = JSONObject(); b.clicks.forEach { (id, a) -> clicks.put(id, InputProfiles.encode(a)) }
-            val keys = JSONArray()
-            b.keys.forEach { binding -> keys.put(JSONObject().put("device", binding.key.device).put("name", binding.key.name)
-                .put("keyCode", binding.key.keyCode).put("scanCode", binding.key.scanCode).put("action", InputProfiles.encode(binding.action))) }
-            bindings.put(JSONObject().put("id", b.id).put("name", b.name).put("physical", b.physical)
-                .put("layout", b.layoutId).put("controls", controls).put("elements", elements).put("keys", keys).put("clicks", clicks))
-        }
+        val layouts = JSONArray(library.layouts.map(::encodeLayout))
+        val bindings = JSONArray(library.bindings.map(::encodeBindings))
         val profiles = JSONArray()
         for (p in library.profiles) {
             val parts = JSONObject()
@@ -420,6 +480,33 @@ object InputLibraries {
             .put("profiles", profiles).put("layouts", layouts).put("bindings", bindings).put("games", games).toString()
     }
 
+    internal fun decodeLayout(layout: JSONObject, restore: Boolean = false, generated: MutableSet<String>? = null): SavedInputLayout {
+        val stored = decodeElements(layout.getJSONArray("elements"))
+        val id = layout.getString("id")
+        val origin = layout.optionalString("origin")
+        val followsGamepad = restore && !layout.optBoolean("kitless") &&
+            (id == OVERLAY || origin == OVERLAY) &&
+            stored.none { it.id.startsWith("legacy:") || it.id == KIT_DPAD || it.id == KEYBOARD }
+        if (followsGamepad) generated?.add(id)
+        return SavedInputLayout(id, layout.getString("name"), if (restore) stored.map { it.bounded() } else stored, InputLayoutTemplate.valueOf(layout.getString("template")),
+            InputSurfaceStyle(if (!layout.has("tint")) ControllerPrefs.STEAM_BLUE else if (layout.isNull("tint")) null else layout.getInt("tint"), layout.optInt("opacity", 100),
+                layout.optJSONArray("hidden")?.let { hidden -> (0 until hidden.length()).map { InputCommand.valueOf(hidden.getString(it)) }.toSet() }.orEmpty()),
+            InputLayoutScreen.valueOf(layout.optString("screen", InputLayoutScreen.BOTH.name)), layout.optDouble("aspect", 0.0).toFloat(), origin,
+                layout.optDouble("scale", 1.0).toFloat(), layout.optJSONArray("rotated")?.let(::decodeElements).orEmpty(),
+                layout.optDouble("rotatedAspect", 0.0).toFloat(), layout.optDouble("rotatedScale", layout.optDouble("scale", 1.0)).toFloat(),
+                layout.optInt("frameWidth", 0).coerceIn(0, 16384), layout.optInt("frameHeight", 0).coerceIn(0, 16384),
+                decodeSafeArea(layout))
+    }
+
+    internal fun decodeBindings(b: JSONObject): SavedInputBindings {
+        val controls = b.getJSONObject("controls").actions(28).mapKeys { requireNotNull(InputControl.fromId(it.key)) }
+        val keys = b.getJSONArray("keys").objects(64).map { k -> PhysicalInputBinding(
+            PhysicalInputKey(k.getString("device"), k.getString("name"), k.getInt("keyCode"), k.getInt("scanCode")),
+            requireNotNull(InputProfiles.decode(k.getJSONObject("action")))) }
+        return SavedInputBindings(b.getString("id"), b.getString("name"), b.getBoolean("physical"), b.optionalString("layout"),
+            controls, b.getJSONObject("elements").actions(64), keys, b.optJSONObject("clicks")?.actions(64).orEmpty())
+    }
+
     internal fun decode(raw: String, context: Context? = null): InputLibrary? = runCatching {
         require(raw.length <= 2_000_000)
         val doc = JSONObject(raw)
@@ -428,29 +515,9 @@ object InputLibraries {
         require(version in 2..VERSION || restore || version > VERSION)
         val generated = mutableSetOf<String>()
         val layouts = doc.getJSONArray("layouts").objects(256).map { layout ->
-            val stored = decodeElements(layout.getJSONArray("elements"))
-            val id = layout.getString("id")
-            val origin = layout.optionalString("origin")
-            val followsGamepad = restore && !layout.optBoolean("kitless") &&
-                (id == OVERLAY || origin == OVERLAY) &&
-                stored.none { it.id.startsWith("legacy:") || it.id == KIT_DPAD || it.id == KEYBOARD }
-            if (followsGamepad) generated += id
-            SavedInputLayout(id, layout.getString("name"), if (restore) stored.map { it.bounded() } else stored, InputLayoutTemplate.valueOf(layout.getString("template")),
-                InputSurfaceStyle(if (!layout.has("tint")) ControllerPrefs.STEAM_BLUE else if (layout.isNull("tint")) null else layout.getInt("tint"), layout.optInt("opacity", 100),
-                    layout.optJSONArray("hidden")?.let { hidden -> (0 until hidden.length()).map { InputCommand.valueOf(hidden.getString(it)) }.toSet() }.orEmpty()),
-                InputLayoutScreen.valueOf(layout.optString("screen", InputLayoutScreen.BOTH.name)), layout.optDouble("aspect", 0.0).toFloat(), origin,
-                    layout.optDouble("scale", 1.0).toFloat(), layout.optJSONArray("rotated")?.let(::decodeElements).orEmpty(),
-                    layout.optDouble("rotatedAspect", 0.0).toFloat(), layout.optDouble("rotatedScale", layout.optDouble("scale", 1.0)).toFloat(),
-                    layout.optInt("frameWidth", 0).coerceIn(0, 16384), layout.optInt("frameHeight", 0).coerceIn(0, 16384))
+            decodeLayout(layout, restore, generated)
         }
-        val bindings = doc.getJSONArray("bindings").objects(512).map { b ->
-            val controls = b.getJSONObject("controls").actions(28).mapKeys { requireNotNull(InputControl.fromId(it.key)) }
-            val keys = b.getJSONArray("keys").objects(64).map { k -> PhysicalInputBinding(
-                PhysicalInputKey(k.getString("device"), k.getString("name"), k.getInt("keyCode"), k.getInt("scanCode")),
-                requireNotNull(InputProfiles.decode(k.getJSONObject("action")))) }
-            SavedInputBindings(b.getString("id"), b.getString("name"), b.getBoolean("physical"), b.optionalString("layout"),
-                controls, b.getJSONObject("elements").actions(64), keys, b.optJSONObject("clicks")?.actions(64).orEmpty())
-        }
+        val bindings = doc.getJSONArray("bindings").objects(512).map(::decodeBindings)
         val profiles = doc.getJSONArray("profiles").objects(64).map { p ->
             val parts = p.getJSONObject("parts")
             SavedInputProfile(p.getString("id"), p.getString("name"), p.getString("base"), InputRole.entries.associateWith { role ->

@@ -142,4 +142,13 @@
     <string name="input_button_style">Запълване</string>
     <string name="input_button_style_solid">Плътен</string>
     <string name="input_button_style_outline">Контур</string>
+    <string name="input_button_style_glass">Стъкло</string>
+    <string name="input_label_size">Размер на текста</string>
+    <string name="input_label_bold">Получер</string>
+    <string name="input_label_italic">Курсив</string>
+    <string name="input_label_color">Цвят на текста</string>
+    <string name="input_keyboard_key">Клавиш</string>
+    <string name="input_key_combo">Комбинация</string>
+    <string name="input_avoid_cutout">Избягване на изреза на екрана</string>
+    <string name="input_safe_margin">Безопасно поле</string>
 </resources>

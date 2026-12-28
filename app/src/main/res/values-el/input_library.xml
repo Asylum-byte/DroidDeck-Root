@@ -142,4 +142,13 @@
     <string name="input_button_style">Γέμισμα</string>
     <string name="input_button_style_solid">Συμπαγές</string>
     <string name="input_button_style_outline">Περίγραμμα</string>
+    <string name="input_button_style_glass">Γυαλί</string>
+    <string name="input_label_size">Μέγεθος κειμένου</string>
+    <string name="input_label_bold">Έντονα</string>
+    <string name="input_label_italic">Πλάγια</string>
+    <string name="input_label_color">Χρώμα κειμένου</string>
+    <string name="input_keyboard_key">Πλήκτρο πληκτρολογίου</string>
+    <string name="input_key_combo">Συνδυασμός</string>
+    <string name="input_avoid_cutout">Αποφυγή εγκοπής οθόνης</string>
+    <string name="input_safe_margin">Ασφαλές περιθώριο</string>
 </resources>

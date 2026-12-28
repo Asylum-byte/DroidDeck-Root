@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -61,7 +62,7 @@ internal data class InputEditorTarget(
 @Composable
 internal fun InputEditorWindow(target: InputEditorTarget, onDismiss: () -> Unit, onChanged: () -> Unit) {
     if (target.role == InputRole.PHYSICAL) Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize().systemBarsPadding().padding(8.dp), color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp)) {
+        InputSideSheet(onDismiss) {
             val library by rememberInputLibrary()
             val base = library.profiles.firstOrNull { it.id == target.profile }?.binding(InputRole.PHYSICAL)
                 ?.takeIf { it != target.bindings }
@@ -155,7 +156,7 @@ internal fun InputButtonsPane(bindingsId: String, scope: String, baseId: String?
         if (capturing) { captured = true; runCatching { captureFocus.requestFocus() } }
         else if (captured) runCatching { pressFocus.requestFocus() }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().padding(16.dp).onPreviewKeyEvent { event ->
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 6.dp).onPreviewKeyEvent { event ->
         capturing && ButtonCapture.offer(event.nativeKeyEvent)
     }.focusRequester(captureFocus).focusable(capturing).testTag("input-buttons")) {
         val wide = maxWidth > 700.dp
@@ -165,19 +166,26 @@ internal fun InputButtonsPane(bindingsId: String, scope: String, baseId: String?
         val header: @Composable () -> Unit = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(stringResource(R.string.flow_buttons), fontSize = if (wide) 22.sp else 19.sp, fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
-                    ScopePill(stringResource(R.string.flow_editing, scope))
+                    Text(stringResource(R.string.flow_buttons), style = if (wide) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val editing = stringResource(R.string.flow_editing, scope)
+                    if (wide) ScopePill(editing)
+                    else Text(editing, style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.primary)
                 }
                 PrimaryButton(stringResource(R.string.input_editor_done), compact = true, modifier = Modifier.testTag("input-buttons-done"), onClick = onBack)
             }
+        }
+        val hint: @Composable () -> Unit = {
             Text(stringResource(when {
                 capturing -> R.string.flow_press_now
                 unknownKey && onMore != null -> R.string.flow_press_other
                 else -> R.string.flow_buttons_hint
-            }), fontSize = 13.sp, color = if (capturing || unknownKey) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            }), style = MaterialTheme.typography.bodySmall,
+                color = if (capturing || unknownKey) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("input-buttons-hint"))
-            Text(stringResource(R.string.flow_steam_remap_hint), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!capturing && changed.isNotEmpty()) Text(stringResource(R.string.flow_steam_remap_hint),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val drawing: @Composable (Modifier) -> Unit = { modifier ->
             Box(modifier.clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.background)
@@ -187,7 +195,8 @@ internal fun InputButtonsPane(bindingsId: String, scope: String, baseId: String?
         }
         val tools: @Composable () -> Unit = {
             @OptIn(ExperimentalLayoutApi::class)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SecondaryButton(stringResource(if (capturing) R.string.common_cancel else R.string.flow_press), compact = true,
                     modifier = Modifier.focusRequester(pressFocus).testTag("input-buttons-press")) { capturing = !capturing }
                 if (!wide) SecondaryButton(stringResource(R.string.flow_other_controls) + if (others) " ▾" else " ▸", compact = true,
@@ -205,9 +214,11 @@ internal fun InputButtonsPane(bindingsId: String, scope: String, baseId: String?
         val panel: @Composable (Modifier) -> Unit = { modifier ->
             Column(if (wide) modifier.verticalScroll(rememberScrollState()) else modifier) {
                 Text(kit?.label(selected) ?: selected.label, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                Spacer(Modifier.height(12.dp))
-                InputActionFields(host, selected, draft, kit = kit)
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(6.dp))
+                CompositionLocalProvider(LocalCompactSettings provides true, LocalInputEditor provides true) {
+                    InputActionFields(host, selected, draft, kit = kit)
+                }
+                Spacer(Modifier.height(6.dp))
                 val profileAction = base?.controls?.get(selected) ?: InputAction.Native()
                 if (base != null && current != profileAction) Actions {
                     SecondaryButton(stringResource(R.string.flow_profile_binding, actionLabel(profileAction, kit)),
@@ -218,15 +229,20 @@ internal fun InputButtonsPane(bindingsId: String, scope: String, baseId: String?
         if (wide) Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             // The drawing keeps a fixed share of the height; the controls under it scroll rather than squeezing it.
             Column(Modifier.weight(1.2f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                header(); drawing(Modifier.fillMaxWidth().height((boxHeight * .55f).coerceAtLeast(180.dp))); tools(); summary()
+                header(); hint(); drawing(Modifier.fillMaxWidth().height((boxHeight * .55f).coerceAtLeast(180.dp))); tools(); summary()
             }
             panel(Modifier.weight(1f))
         }
-        // A narrow screen stacks everything, with the action right under the drawing and the rarer controls folded away.
-        else Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            header(); drawing(Modifier.fillMaxWidth().height(boxWidth * .62f)); tools()
-            CompositionLocalProvider(LocalCompactSettings provides true) { panel(Modifier.fillMaxWidth()) }
-            summary()
+        else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            header()
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                drawing(Modifier.fillMaxWidth().height(minOf(boxWidth * .62f, (boxHeight * .48f).coerceAtLeast(148.dp))))
+                if (capturing || unknownKey) hint()
+                tools()
+                CompositionLocalProvider(LocalCompactSettings provides true) { panel(Modifier.fillMaxWidth()) }
+                summary()
+                if (!capturing && !unknownKey) hint()
+            }
         }
     }
     failure?.let { message -> androidx.compose.material3.AlertDialog(onDismissRequest = { failure = null }, title = { Text(stringResource(R.string.input_save_failed)) },
@@ -253,24 +269,30 @@ private fun ControllerDrawing(selected: InputControl, modifier: Modifier, onPick
     val context = LocalContext.current
     val pick by rememberUpdatedState(onPick)
     val current by rememberUpdatedState(selected)
-    AndroidView(factory = { InputSurfaceEditorView(it).apply { selectOnly = true; setBackgroundColor(android.graphics.Color.TRANSPARENT) } },
-        modifier = modifier.testTag("input-buttons-pad"), update = { view ->
+    BoxWithConstraints(modifier) {
+        val w = constraints.maxWidth
+        val h = constraints.maxHeight
+        if (w <= 0 || h <= 0) return@BoxWithConstraints
+        // Supply the diagram before AndroidView measures its children on the first frame.
+        val layout = remember(context, w, h) {
+            val stock = LegacyGamepadLayout(context, w, h).elements().filter { it.id.startsWith("legacy:") }
+            SavedInputLayout(InputLibraries.OVERLAY, "", stock)
+        }
+        val elements = remember(layout, w, h) {
+            OnScreenLayout.editorElements(context, layout, w, h).filter { it.id.startsWith("legacy:") }
+        }
+        AndroidView(factory = { InputSurfaceEditorView(it).apply {
+            selectOnly = true
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        } }, modifier = Modifier.fillMaxSize().testTag("input-buttons-pad"), update = { view ->
             view.onSelect = { id ->
                 val control = id?.removePrefix("legacy:")?.let(InputControl::fromId)
                 if (control != null) pick(control) else view.selected = "legacy:${current.id}"
             }
-            fun place() {
-                if (view.width <= 0 || view.height <= 0) return
-                val stock = LegacyGamepadLayout(context, view.width, view.height).elements().filter { it.id.startsWith("legacy:") }
-                val layout = SavedInputLayout(InputLibraries.OVERLAY, "", stock)
-                view.sourceLayout = layout
-                view.aspect = view.width.toFloat() / view.height
-                view.elements = OnScreenLayout.editorElements(context, layout, view.width, view.height).filter { it.id.startsWith("legacy:") }
-            }
-            view.onResize = { _, _ -> place() }
             view.selected = "legacy:${selected.id}"
-            if (view.elements.isEmpty()) view.post { place() }
+            view.display(layout, w.toFloat() / h, elements)
         })
+    }
 }
 
 /** Controls the drawing doesn't show: back buttons, Steam and Quick Access, stick clicks and trackpads. */
