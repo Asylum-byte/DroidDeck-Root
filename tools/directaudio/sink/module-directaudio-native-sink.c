@@ -86,6 +86,15 @@ struct android_volume;
 
 enum { REOPEN_IDLE, REOPEN_WORKING, REOPEN_AGAIN };
 
+/* One stream and how its buffer adapts. During a reopen two of them have callbacks. */
+struct output {
+    struct userdata *u;
+    AAudioStream *aq;
+    int32_t last_xrun, base_buf_frames, decay_floor;
+    uint64_t last_xrun_ns, last_decay_ns;
+    unsigned int decay_backoff;
+};
+
 struct userdata {
     struct android_volume *android_volume;
     pa_core *core;
@@ -108,11 +117,10 @@ struct userdata {
     int32_t ring_max_target;
 
     AAudioStream *aq;
+    struct output outputs[2];
     pthread_mutex_t lock;
-    int32_t last_xrun;
-    uint64_t last_cb_ns, last_xrun_ns, last_decay_ns, wd_last_tick_ns;
-    int32_t base_buf_frames, decay_floor;
-    unsigned int decay_backoff, cb_count, wd_last_cb;
+    uint64_t last_cb_ns, wd_last_tick_ns;
+    unsigned int cb_count, wd_last_cb;
     uint64_t stall_state, cb_seen_ns, cb_streak_ns;
     uint32_t cb_frames;
     struct da_pace pace;
@@ -192,7 +200,8 @@ static void record_callback(struct userdata *u) {
 }
 
 static aaudio_data_callback_result_t out_cb(AAudioStream *aq, void *user, void *audioData, int32_t numFrames) {
-    struct userdata *u = user;
+    struct output *o = user;
+    struct userdata *u = o->u;
     struct da_ring *r = u->ring;
     float *out = audioData;
     AAudioStream *live = __atomic_load_n(&u->aq, __ATOMIC_SEQ_CST);
@@ -254,8 +263,8 @@ static aaudio_data_callback_result_t out_cb(AAudioStream *aq, void *user, void *
         uint64_t prev = __atomic_exchange_n(&u->last_cb_ns, now, __ATOMIC_SEQ_CST);
 
         if (prev && now - prev > DA_FREEZE_GAP_NS) {
-            u->last_xrun = AAudioStream_getXRunCount(aq);
-            u->last_xrun_ns = now;
+            o->last_xrun = AAudioStream_getXRunCount(aq);
+            o->last_xrun_ns = now;
         }
     }
     __atomic_add_fetch(&u->cb_count, 1, __ATOMIC_SEQ_CST);
@@ -278,7 +287,8 @@ static aaudio_data_callback_result_t out_cb(AAudioStream *aq, void *user, void *
         int32_t burst = AAudioStream_getFramesPerBurst(aq);
         int32_t cur = AAudioStream_getBufferSizeInFrames(aq);
 
-        if (xruns > u->last_xrun) {
+        __atomic_store_n(&r->hw_buf_frames, cur, __ATOMIC_RELAXED);    /* over what the stream before this one left */
+        if (xruns > o->last_xrun) {
             int32_t capf = AAudioStream_getBufferCapacityInFrames(aq);
             int32_t want = cur + (burst > 0 ? burst : 1);
             int32_t max_frames = u->max_ms > 0 ? u->max_ms * DA_RING_RATE / 1000 : 0;
@@ -287,26 +297,26 @@ static aaudio_data_callback_result_t out_cb(AAudioStream *aq, void *user, void *
             if (want > capf) want = capf;
             if (want > cur) AAudioStream_setBufferSizeInFrames(aq, want);
 
-            if (u->decay && u->last_decay_ns && now - u->last_decay_ns < DA_DECAY_PUNISH_NS) {
-                if (want > u->decay_floor) u->decay_floor = want;
-                if (u->decay_backoff < DA_DECAY_MAX_BACKOFF) u->decay_backoff *= 2;
+            if (u->decay && o->last_decay_ns && now - o->last_decay_ns < DA_DECAY_PUNISH_NS) {
+                if (want > o->decay_floor) o->decay_floor = want;
+                if (o->decay_backoff < DA_DECAY_MAX_BACKOFF) o->decay_backoff *= 2;
             }
-            u->last_xrun = xruns;
-            u->last_xrun_ns = now;
+            o->last_xrun = xruns;
+            o->last_xrun_ns = now;
             __atomic_store_n(&r->hw_buf_frames, AAudioStream_getBufferSizeInFrames(aq), __ATOMIC_RELAXED);
         } else if (u->decay && burst > 0) {
-            uint64_t quiet = DA_DECAY_QUIET_NS * u->decay_backoff;
-            int32_t floor = u->base_buf_frames;
+            uint64_t quiet = DA_DECAY_QUIET_NS * o->decay_backoff;
+            int32_t floor = o->base_buf_frames;
 
-            if (u->decay_floor > floor) floor = u->decay_floor;
-            if (cur > floor && u->last_xrun_ns && now - u->last_xrun_ns > quiet &&
-                (!u->last_decay_ns || now - u->last_decay_ns > quiet)) {
+            if (o->decay_floor > floor) floor = o->decay_floor;
+            if (cur > floor && o->last_xrun_ns && now - o->last_xrun_ns > quiet &&
+                (!o->last_decay_ns || now - o->last_decay_ns > quiet)) {
                 int32_t want = cur - burst;
 
                 if (want < floor) want = floor;
                 if (want < cur) {
                     AAudioStream_setBufferSizeInFrames(aq, want);
-                    u->last_decay_ns = now;
+                    o->last_decay_ns = now;
                     __atomic_store_n(&r->hw_buf_frames, AAudioStream_getBufferSizeInFrames(aq), __ATOMIC_RELAXED);
                 }
             }
@@ -317,7 +327,7 @@ static aaudio_data_callback_result_t out_cb(AAudioStream *aq, void *user, void *
 }
 
 static void out_error_cb(AAudioStream *aq, void *user, aaudio_result_t error) {
-    struct userdata *u = user;
+    struct userdata *u = ((struct output *) user)->u;
 
     if (aq != __atomic_load_n(&u->aq, __ATOMIC_SEQ_CST)) return;
     if (__atomic_load_n(&u->suspended, __ATOMIC_SEQ_CST)) return;
@@ -330,6 +340,7 @@ static void out_error_cb(AAudioStream *aq, void *user, aaudio_result_t error) {
 }
 
 static aaudio_result_t open_speakers(struct userdata *u, uint32_t speakers, AAudioStream **out) {
+    struct output *o = &u->outputs[u->aq && u->aq == u->outputs[0].aq];    /* the one that is not playing */
     AAudioStreamBuilder *builder = NULL;
     AAudioStream *aq = NULL;
     aaudio_result_t res;
@@ -346,8 +357,9 @@ static aaudio_result_t open_speakers(struct userdata *u, uint32_t speakers, AAud
     AAudioStreamBuilder_setFormat(builder, AAUDIO_FORMAT_PCM_FLOAT);
     da_ask_for_speakers(builder, speakers);
     AAudioStreamBuilder_setSampleRate(builder, DA_RING_RATE);
-    AAudioStreamBuilder_setDataCallback(builder, out_cb, u);
-    AAudioStreamBuilder_setErrorCallback(builder, out_error_cb, u);
+    o->u = u;
+    AAudioStreamBuilder_setDataCallback(builder, out_cb, o);
+    AAudioStreamBuilder_setErrorCallback(builder, out_error_cb, o);
     AAudioStreamBuilder_setBufferCapacityInFrames(builder, (u->max_ms > 0 ? u->max_ms : DA_DEFAULT_MAX_MS) * DA_RING_RATE / 1000);
 
     res = AAudioStreamBuilder_openStream(builder, &aq);
@@ -389,16 +401,16 @@ static aaudio_result_t open_speakers(struct userdata *u, uint32_t speakers, AAud
     }
     __atomic_store_n(&u->ring->hw_burst, burst, __ATOMIC_RELAXED);
 
-    u->last_xrun = AAudioStream_getXRunCount(aq);
-    u->base_buf_frames = AAudioStream_getBufferSizeInFrames(aq);
-    u->decay_floor = 0;
-    u->decay_backoff = 1;
-    u->last_xrun_ns = now_ns();
-    u->last_decay_ns = 0;
-    __atomic_store_n(&u->ring->hw_buf_frames, u->base_buf_frames, __ATOMIC_RELAXED);
+    o->last_xrun = AAudioStream_getXRunCount(aq);
+    o->base_buf_frames = AAudioStream_getBufferSizeInFrames(aq);
+    o->decay_floor = 0;
+    o->decay_backoff = 1;
+    o->last_xrun_ns = now_ns();
+    o->last_decay_ns = 0;
+    __atomic_store_n(&u->ring->hw_buf_frames, o->base_buf_frames, __ATOMIC_RELAXED);
 
     pa_log("directaudio-native-sink: %sopen #%u: device buffer %d frames (%d ms), burst %d, capacity %d, performance mode %d (asked %d), ring target %d frames - Android adds its own output latency on top",
-           speakers == DA_STEREO ? "" : "surround ", ++u->opens, u->base_buf_frames, u->base_buf_frames * 1000 / DA_RING_RATE, AAudioStream_getFramesPerBurst(aq),
+           speakers == DA_STEREO ? "" : "surround ", ++u->opens, o->base_buf_frames, o->base_buf_frames * 1000 / DA_RING_RATE, AAudioStream_getFramesPerBurst(aq),
            capf, AAudioStream_getPerformanceMode(aq), u->perf, (int) u->ring->target_frames);
 
     res = AAudioStream_requestStart(aq);
@@ -411,7 +423,7 @@ static aaudio_result_t open_speakers(struct userdata *u, uint32_t speakers, AAud
     __atomic_store_n(&u->last_cb_ns, now_ns(), __ATOMIC_SEQ_CST);
     u->wd_last_tick_ns = 0;
     __atomic_store_n(&u->ring->state, DA_RING_PLAYING, __ATOMIC_RELEASE);
-    *out = aq;
+    *out = o->aq = aq;
     return AAUDIO_OK;
 }
 
@@ -436,7 +448,6 @@ static void *reopen_thread(void *user) {
     for (;;) {
         AAudioStream *old = NULL, *neu = NULL;
         int working = REOPEN_WORKING;
-        int32_t xruns;
 
         __atomic_store_n(&u->reopen, REOPEN_WORKING, __ATOMIC_SEQ_CST);
         if (u->dead) break;
@@ -454,11 +465,6 @@ static void *reopen_thread(void *user) {
         if (old) {
             AAudioStream_requestStop(old);
             AAudioStream_close(old);
-            /* Its last callbacks may have counted an underrun and grown a buffer that is gone now. The new stream's
-             * own callbacks run already, so an underrun they have yet to see stays theirs to find. */
-            xruns = AAudioStream_getXRunCount(neu);
-            if (u->last_xrun > xruns) u->last_xrun = xruns;
-            __atomic_store_n(&u->ring->hw_buf_frames, AAudioStream_getBufferSizeInFrames(neu), __ATOMIC_RELAXED);
             pa_log("directaudio-native-sink: reopened the output on the current route");
         }
 
@@ -860,7 +866,7 @@ int pa__init(pa_module *m) {
         goto fail;
     }
     __atomic_store_n(&u->aq, aq, __ATOMIC_SEQ_CST);
-    u->seen_hw_buf = u->base_buf_frames;
+    u->seen_hw_buf = u->outputs[0].base_buf_frames;
     u->seen_target = u->ring->target_frames;
     u->settled_at = pa_rtclock_now() + 10 * PA_USEC_PER_SEC;
     u->stats_at = pa_rtclock_now();
@@ -900,7 +906,7 @@ int pa__init(pa_module *m) {
     pa_sink_set_asyncmsgq(u->sink, u->thread_mq.inq);
     pa_sink_set_rtpoll(u->sink, u->rtpoll);
     pa_sink_set_max_request(u->sink, (size_t) u->ring->target_frames * u->frame_size);
-    pa_sink_set_fixed_latency(u->sink, frames_to_usec(u, (int64_t) u->ring->target_frames + u->base_buf_frames));
+    pa_sink_set_fixed_latency(u->sink, frames_to_usec(u, (int64_t) u->ring->target_frames + u->outputs[0].base_buf_frames));
 
     if (!(u->thread = pa_thread_new("directaudio-native-sink", thread_func, u))) {
         pa_log("Failed to create thread.");

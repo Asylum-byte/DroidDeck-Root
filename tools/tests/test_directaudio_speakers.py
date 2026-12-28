@@ -8,14 +8,29 @@ FOLDER = pathlib.Path('tools/directaudio').resolve()
 
 AAUDIO = r'''
 #include <stdint.h>
-typedef struct { int open, xruns; } AAudioStream;
-typedef struct AAudioStreamBuilder AAudioStreamBuilder;
-typedef int aaudio_result_t, aaudio_stream_state_t;
-enum { AAUDIO_OK = 0, AAUDIO_ERROR_UNAVAILABLE = -889 };
-static inline void AAudioStreamBuilder_setChannelMask(AAudioStreamBuilder *b, uint32_t mask) {}
-static inline void AAudioStreamBuilder_setChannelCount(AAudioStreamBuilder *b, int32_t count) {}
-static inline int32_t AAudioStream_getChannelCount(AAudioStream *s) { return 2; }
-static inline uint32_t AAudioStream_getChannelMask(AAudioStream *s) { return 3; }
+typedef struct { int open, xruns, size; uint32_t speakers; void *user; } AAudioStream;
+typedef AAudioStream AAudioStreamBuilder;
+typedef int aaudio_result_t, aaudio_stream_state_t, aaudio_performance_mode_t, aaudio_data_callback_result_t;
+enum { AAUDIO_OK = 0, AAUDIO_CALLBACK_RESULT_CONTINUE = 0, AAUDIO_ERROR_UNAVAILABLE = -889, AAUDIO_ERROR_NO_MEMORY,
+       AAUDIO_ERROR_INTERNAL, AAUDIO_ERROR_INVALID_FORMAT, AAUDIO_ERROR_DISCONNECTED, AAUDIO_ERROR_INVALID_STATE,
+       AAUDIO_ERROR_INVALID_HANDLE, AAUDIO_ERROR_TIMEOUT };
+#define AAudioStreamBuilder_setDirection(builder, direction) ((void) 0)
+#define AAudioStreamBuilder_setSharingMode(builder, mode) ((void) 0)
+#define AAudioStreamBuilder_setPerformanceMode(builder, mode) ((void) 0)
+#define AAudioStreamBuilder_setUsage(builder, usage) ((void) 0)
+#define AAudioStreamBuilder_setFormat(builder, format) ((void) 0)
+#define AAudioStreamBuilder_setSampleRate(builder, rate) ((void) 0)
+#define AAudioStreamBuilder_setBufferCapacityInFrames(builder, frames) ((void) 0)
+#define AAudioStreamBuilder_setDataCallback(builder, callback, data) ((builder)->user = (data))
+#define AAudioStreamBuilder_setErrorCallback(builder, callback, data) ((void) (callback))
+#define AAudioStreamBuilder_delete(builder) ((void) 0)
+#define AAudioStream_getBufferCapacityInFrames(stream) 4800
+#define AAudioStream_getFramesPerBurst(stream) 192
+#define AAudioStream_getPerformanceMode(stream) 0
+static inline void AAudioStreamBuilder_setChannelMask(AAudioStreamBuilder *b, uint32_t mask) { b->speakers = mask; }
+static inline void AAudioStreamBuilder_setChannelCount(AAudioStreamBuilder *b, int32_t count) { b->speakers = 3; }
+static inline int32_t AAudioStream_getChannelCount(AAudioStream *s) { return __builtin_popcount(s->speakers); }
+static inline uint32_t AAudioStream_getChannelMask(AAudioStream *s) { return s->speakers; }
 '''
 
 HARNESS = r'''
@@ -27,6 +42,8 @@ HARNESS = r'''
 #include "sink/da_relay_proto.h"
 
 #define pa_log(...) ((void) 0)
+#define fade(out, frames, channels, in) ((void) 0)
+DEFINES
 #define PA_MIN(a, b) ((a) < (b) ? (a) : (b))
 typedef enum { PA_SINK_RUNNING, PA_SINK_SUSPENDED } pa_sink_state_t;
 typedef int pa_suspend_cause_t;
@@ -48,40 +65,21 @@ typedef struct { float *memblock; } pa_memchunk;
 #define watchdog(u) ((void) 0)
 #define STATS_EVERY_USEC 1
 #define WATCHDOG_TICK_USEC 1
-static float rendered[480 * 8];
+typedef struct { int unused; } pa_core, pa_module, pa_thread, pa_thread_mq, pa_rtpoll, pa_io_event;
+typedef struct { int channels; } pa_sample_spec;
+struct da_pace { int unused; };
+static float rendered[960 * 8];
 
-struct userdata {
-    AAudioStream *aq;
-    struct da_ring *ring;
-    pa_sink *sink;
-    struct { int channels; } ss;
-    size_t frame_size;
-    uint32_t speakers;
-    struct da_remix remix;
-    bool limiter;
-    pthread_mutex_t lock;
-    int32_t last_xrun;
-    uint64_t last_cb_ns, wd_last_tick_ns;
-    int reopen, suspended, primed;
-    int32_t burst, seen_target, seen_hw_buf;
-    uint32_t seen_underruns;
-    pa_usec_t settled_at, stats_at, next_watchdog;
-    volatile int dead;
-    void *rtpoll;
-    uint32_t route_speakers, asked_speakers;
-    uint64_t layout_retry_ns;
-    int surround;
-};
+STATE
 static uint64_t clock_ns = 10000000000ull;
 static uint64_t now_ns(void) { return clock_ns; }
 static AAudioStream streams[64];
 static int opens, refuse_surround, refuse_all;
 static uint32_t opened;
 static enum { NEVER, AT_START, AT_OPEN, AT_CLOSE, AT_COUNT, LATER } unload;
-static int late_xruns = -1, new_xruns;
 static struct userdata *current;
-
-enum { REOPEN_IDLE, REOPEN_WORKING, REOPEN_AGAIN };
+static AAudioStream *late_stream;     /* its last callback is still counting while the stream is replaced */
+static volatile enum { NOT_YET, COUNTING, GO_ON, RETURNED } late_callback;
 
 /* Holds the reopen where it is until the unload has begun, and long enough for it to go on if it does not wait. */
 static void hold(int here) {
@@ -90,17 +88,27 @@ static void hold(int here) {
     usleep(50000);
 }
 
-static aaudio_result_t open_speakers(struct userdata *u, uint32_t speakers, AAudioStream **out) {
-    if (refuse_all || (refuse_surround && speakers != DA_STEREO)) return AAUDIO_ERROR_UNAVAILABLE;
+static aaudio_result_t AAudio_createStreamBuilder(AAudioStreamBuilder **out) {
+    static AAudioStreamBuilder builder;
+
+    *out = &builder;
+    return AAUDIO_OK;
+}
+static aaudio_result_t AAudioStreamBuilder_openStream(AAudioStreamBuilder *builder, AAudioStream **out) {
+    if (refuse_all || (refuse_surround && builder->speakers != DA_STEREO)) return AAUDIO_ERROR_UNAVAILABLE;
     if (opens) hold(AT_OPEN);
     *out = &streams[opens++];
-    (*out)->open = 1;
-    opened = speakers;
+    **out = (AAudioStream) { .open = 1, .speakers = opened = builder->speakers, .user = builder->user };
     return AAUDIO_OK;
 }
 static void request_reopen(struct userdata *u, const char *why);
-static int32_t AAudioStream_getBufferSizeInFrames(AAudioStream *s) { assert(s->open); return 576; }
+static void AAudioStream_setBufferSizeInFrames(AAudioStream *s, int32_t frames) { assert(s->open); s->size = frames; }
+static int32_t AAudioStream_getBufferSizeInFrames(AAudioStream *s) { assert(s->open); return s->size; }
 static int32_t AAudioStream_getXRunCount(AAudioStream *s) {
+    if (s == late_stream && late_callback == NOT_YET) {
+        late_callback = COUNTING;
+        while (late_callback != GO_ON) usleep(1000);
+    }
     if (unload == AT_COUNT) {  /* another stream is put in its place meanwhile */
         unload = LATER;
         request_reopen(current, "test");
@@ -116,8 +124,7 @@ static const char *AAudio_convertResultToText(aaudio_result_t res) { return ""; 
 static aaudio_result_t AAudioStream_close(AAudioStream *s) {
     assert(s->open);
     if (opened != DA_STEREO) hold(AT_CLOSE);
-    if (late_xruns >= 0) current->last_xrun = late_xruns;
-    if (current->aq) current->aq->xruns = new_xruns;
+    while (s == late_stream && late_callback != RETURNED) usleep(1000);
     s->open = 0;
     return AAUDIO_OK;
 }
@@ -136,6 +143,16 @@ static int leave(pthread_t thread) { return unload ? pthread_detach(thread) : 0;
 #define pthread_detach leave
 
 SOURCE
+static void callback(AAudioStream *s) {
+    float out[192 * 8];
+
+    assert(out_cb(s, s->user, out, 192) == AAUDIO_CALLBACK_RESULT_CONTINUE);
+}
+static void *last_callback(void *stream) {
+    callback(stream);
+    late_callback = RETURNED;
+    return NULL;
+}
 static void pass(struct userdata *u, uint64_t ns) {
     for (uint64_t end = clock_ns + ns; clock_ns < end; clock_ns += 2000000) follow_speakers(u);
 }
@@ -184,13 +201,37 @@ int main(int argc, char **argv) {
         for (int i = 0; i < opens; i++) assert(!streams[i].open);
         break;
     }
-    case 'x':  /* the old stream's last callback counted its own underruns, or the new stream already has one */
-        late_xruns = atoi(argv[2]);
-        new_xruns = atoi(argv[3]);
+    case 'x': {  /* the old stream's last callback counts underruns before or after the new stream's first one does */
+        int before = atoi(argv[2]);
+        AAudioStream *old = u->aq, *neu;
+        pthread_t thread;
+
+        u->adaptive = u->decay = 1;
+        unload = LATER;
+        callback(old);
+        old->xruns = 1;
+        callback(old);
+        old->xruns = 5;
+        late_stream = old;
+        assert(!(pthread_create)(&thread, NULL, last_callback, old));
+        while (late_callback != COUNTING) usleep(1000);
         u->surround = 1;
-        pass(u, 1000000000);
-        assert(reopens == 1 && u->last_xrun == 0);
+        follow_speakers(u);
+        while (u->aq == old) usleep(1000);
+        neu = u->aq;
+        neu->xruns = 1;
+        if (!before) callback(neu);
+        late_callback = GO_ON;
+        while (u->reopen != REOPEN_IDLE) usleep(1000);
+        pthread_join(thread, NULL);
+        assert(opens == 2 && !old->open && old->size == 960);
+        for (int i = 0; i < 3; i++) callback(neu);
+        assert(neu->size == 768 && r->hw_buf_frames == 768);
+        neu->xruns = 2;
+        for (int i = 0; i < 3; i++) callback(neu);
+        assert(neu->size == 960 && r->hw_buf_frames == 960);
         break;
+    }
     case 'c':  /* a stream is replaced while its underruns are read for the log */
         unload = AT_COUNT;
         u->settled_at = 1;
@@ -253,8 +294,7 @@ class DirectAudioSpeakersTest(unittest.TestCase):
         def cut(start, end):
             return sink[sink.index(start):sink.index(end)]
         source = (cut('static void play(', '/* Most of what') +
-                  cut('static uint32_t wanted_speakers(', 'static void record_callback(') +
-                  cut('static aaudio_result_t open_output(', 'static int leave_mmap(') +
+                  cut('static uint32_t wanted_speakers(', 'static int leave_mmap(') +
                   cut('static void close_output(', 'static void read_speakers(') +
                   cut('static void follow_speakers(', 'static void channel_map(') +
                   cut('static void produce(', 'static int sink_process_msg(') +
@@ -263,7 +303,9 @@ class DirectAudioSpeakersTest(unittest.TestCase):
         path = pathlib.Path(cls.dir.name)
         (path / 'aaudio').mkdir()
         (path / 'aaudio/AAudio.h').write_text(AAUDIO)
-        (path / 'speakers.c').write_text(HARNESS.replace('SOURCE', source))
+        state = cut('enum { REOPEN_IDLE', '#include "../../aaudio-sink/android-volume.h"')
+        defines = '\n'.join(line for line in sink.splitlines() if line.startswith('#define DA_'))
+        (path / 'speakers.c').write_text(HARNESS.replace('DEFINES', defines).replace('STATE\n', state).replace('SOURCE', source))
         cls.binary = str(path / 'follow')
         subprocess.run(['cc', '-O1', '-Werror', '-D_GNU_SOURCE', '-D__builtin_available(...)=1', f'-I{path}', f'-I{FOLDER}',
                         str(path / 'speakers.c'), '-o', cls.binary, '-pthread', '-lm'], check=True)
@@ -286,9 +328,10 @@ class DirectAudioSpeakersTest(unittest.TestCase):
             with self.subTest(moment):
                 self.check('unload', str(at))
 
-    def test_a_reopen_forgets_the_old_streams_underruns_and_none_of_the_new(self):
-        self.check('xruns', '5', '0')
-        self.check('xruns', '0', '1')
+    def test_a_new_streams_underruns_grow_its_buffer_once_each_whatever_the_old_one_counts(self):
+        for order, before in (('the old stream counts first', 1), ('the new stream counts first', 0)):
+            with self.subTest(order):
+                self.check('xruns', str(before))
 
     def test_the_log_does_not_read_a_stream_that_is_replaced(self):
         self.check('count')
