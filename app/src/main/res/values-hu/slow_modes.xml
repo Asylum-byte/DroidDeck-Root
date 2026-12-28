@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">A sebesség korlátozott lehet</string>
+    <string name="slow_saver_label">Az akkumulátorkímélő mód be van kapcsolva</string>
+    <string name="slow_saver_hint">Az Android akkumulátorkímélő módja visszafoghatja a sebességet. Kapcsolja ki az Android akkumulátorbeállításaiban.</string>
+    <string name="slow_game_mode_label">Játékmód: akkumulátorkímélés</string>
+    <string name="slow_game_mode_hint">A DroidDeck „akkumulátorkímélő” játékmódja visszafoghatja a sebességet. Módosítsa a DroidDeck beállítását a telefon játékbeállításaiban.</string>
+    <string name="slow_toast_saver">Az akkukímélő lassíthat. Menü: Teljesítmény.</string>
+    <string name="slow_toast_game_mode">A játékmód lassíthat. Menü: Teljesítmény.</string>
+    <string name="slow_toast_both">Az akkukímélő és a játékmód lassíthat. Menü: Teljesítmény.</string>
+</resources>

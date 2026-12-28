@@ -145,6 +145,7 @@ class SessionService : Service() {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> screenOn = readScreenOn(false)
                 Intent.ACTION_SCREEN_ON -> screenOn = readScreenOn(true)
+                PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> return SlowModes.refresh(this@SessionService)
                 else -> return
             }
             if (screenOn) resumeSteamSleepOnReturn()
@@ -219,6 +220,7 @@ class SessionService : Service() {
         registerReceiver(screenReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
+            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
         })
         screenReceiverRegistered = true
         (getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)?.let {
@@ -1384,6 +1386,7 @@ class SessionService : Service() {
         SessionState.logFile = sessionLog
         SessionState.logDirectory = sessionDir
         SessionState.sessionId = sessionDir.name
+        SlowModes.refresh(this)
         SessionState.eventsFile = File(sessionDir, "events.jsonl")
         SessionEvents.record("session.logs_ready", mapOf("logDir" to sessionDir.path))
         if (EnhancedDiagnostics.isActive(this, sessionDir)) SessionEvents.record("diagnostics.enhanced", mapOf("schema" to 1))

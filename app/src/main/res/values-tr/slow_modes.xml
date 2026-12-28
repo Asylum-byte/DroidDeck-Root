@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">Hız sınırlanmış olabilir</string>
+    <string name="slow_saver_label">Pil Tasarrufu açık</string>
+    <string name="slow_saver_hint">Android’in Pil Tasarrufu hızı düşük tutabilir. Android pil ayarlarından kapatın.</string>
+    <string name="slow_game_mode_label">Oyun Modu: Pil tasarrufu</string>
+    <string name="slow_game_mode_hint">DroidDeck için “Pil tasarrufu” Oyun Modu hızı düşük tutabilir. Telefonunuzun oyun ayarlarından DroidDeck için değiştirin.</string>
+    <string name="slow_toast_saver">Pil Tasarrufu oyunları yavaşlatabilir. Menü: Performans.</string>
+    <string name="slow_toast_game_mode">Oyun Modu oyunları yavaşlatabilir. Menü: Performans.</string>
+    <string name="slow_toast_both">Pil Tasarrufu ve Oyun Modu yavaşlatabilir. Menü: Performans.</string>
+</resources>
