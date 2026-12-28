@@ -31,7 +31,12 @@ static int g_timeline_late, g_group_index, g_group_frames = 1, g_group_cut, g_sh
 static unsigned g_stat_aimed_later, g_stat_aimed_next, g_stat_aimed_even;
 static int64_t now_ns(void) { return 1000000000; }
 static int held;
-static int64_t cadence_target(int64_t now, int64_t earliest, int64_t period) { (void)now; return earliest + held * period; }
+static int64_t g_group_due_ns, g_game_target_ns;
+static int64_t cadence_target(int64_t now, int64_t earliest, int64_t period, int64_t stall) {
+    (void)now; (void)stall;
+    return earliest + held * period;
+}
+static int64_t group_start(int64_t earliest, int64_t period) { (void)period; return earliest; }
 static int64_t separate_present_target(int64_t target, int64_t period, int64_t gap, int ordinary) {
     (void)period; (void)gap; (void)ordinary;
     return target;
@@ -83,13 +88,89 @@ int main(void) {
 '''
 
 
+GROUPS = r'''
+#include <assert.h>
+#include <pthread.h>
+#include <stdint.h>
+#include <stdlib.h>
+
+typedef struct ASurfaceTransaction ASurfaceTransaction;
+static int64_t asked;
+static void ask(ASurfaceTransaction *tx, int64_t at) { (void)tx; asked = at; }
+static struct { void (*setDesiredPresentTime)(ASurfaceTransaction *, int64_t); } api = {ask};
+
+#define PERIOD 8333333LL
+static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER, g_timeline_lock = PTHREAD_MUTEX_INITIALIZER;
+static int64_t g_cadence_seen_ns, g_cadence_target_ns, g_cadence_gap_ns, g_cut_next_ns, g_game_applied_ns;
+static int64_t g_timeline_present_ns, g_timeline_deadline_ns, g_timeline_period_ns = PERIOD, now = 1000 * PERIOD;
+static int g_timeline_late, g_group_index, g_group_frames = 1, g_group_cut, g_showing_queued;
+static unsigned g_stat_aimed_later, g_stat_aimed_next, g_stat_aimed_even;
+static int64_t now_ns(void) { return now; }
+
+@CODE@
+
+/* Shows groups of two pictures that arrive the given numbers of refreshes apart, and returns the longest and shortest
+ * times between the pictures' refreshes, and the longest wait for the display. */
+static void show(const int *apart, int kinds, int groups, int *longest, int *shortest, int *wait) {
+    int64_t last = 0;
+    *longest = *wait = 0; *shortest = 1000;
+    for (int i = 0; i < groups; i++) {
+        now += apart[i % kinds] * PERIOD;
+        g_timeline_deadline_ns = now + PERIOD / 2;
+        g_timeline_present_ns = now + 2 * PERIOD;
+        g_group_index = 0; g_group_frames = 2;
+        for (int k = 0; k < 2; k++) {
+            apply_present_time(NULL, 1, 0);
+            const int64_t shown = asked + PERIOD / 2;
+            const int step = (int)((shown - last + PERIOD / 2) / PERIOD), late = (int)((shown - g_timeline_present_ns) / PERIOD);
+            if (i > groups / 2) {
+                if (step > *longest) *longest = step;
+                if (step < *shortest) *shortest = step;
+                if (!k && late > *wait) *wait = late;
+            }
+            last = shown;
+        }
+    }
+}
+
+int main(void) {
+    int longest, shortest, wait;
+    /* Even game frames: evenly spread, and nothing waits. */
+    show((const int[]){4}, 1, 200, &longest, &shortest, &wait);
+    assert(longest == 2 && shortest == 2 && wait == 0);
+    /* The rhythm of a game at 24 frames a second with one long wait in four. */
+    show((const int[]){9, 1, 5, 5}, 4, 400, &longest, &shortest, &wait);
+    assert(longest <= 4 && shortest >= 1 && wait <= 3);
+    /* As many pictures as refreshes: one on each, without falling behind. */
+    show((const int[]){2}, 1, 400, &longest, &shortest, &wait);
+    assert(longest == 1 && shortest == 1 && wait == 0);
+    /* The same with frames up to a refresh early or late: one refresh at most. */
+    show((const int[]){2, 3, 1, 2}, 4, 400, &longest, &shortest, &wait);
+    assert(wait <= 1 && longest <= 2);
+    /* More pictures than refreshes: nothing waits longer than a refresh. */
+    show((const int[]){1}, 1, 200, &longest, &shortest, &wait);
+    assert(wait <= 1);
+    return 0;
+}
+'''
+
+
 @unittest.skipUnless(shutil.which('cc'), 'C compiler required')
 class DirectFrameTimingTest(unittest.TestCase):
     def test_only_an_unfinished_game_frame_is_left_to_the_display_queue(self):
-        code = function(LAYER.read_text(encoding='utf-8'), 'apply_present_time')
+        self.run_harness(HARNESS, 'apply_present_time')
+
+    def test_generated_groups_keep_an_even_rhythm_when_game_frames_arrive_unevenly(self):
+        self.run_harness(GROUPS, 'cadence_target', 'separate_present_target', 'group_start', 'apply_present_time')
+
+    def run_harness(self, harness, *names):
+        text = LAYER.read_text(encoding='utf-8')
+        code = ''.join(function(text, name) for name in names)
+        if 'group_start' in names:
+            code = 'static int64_t g_group_due_ns, g_game_target_ns, g_planned_next_ns;' + chr(10) + code
         with tempfile.TemporaryDirectory() as tmp:
             source, binary = Path(tmp) / 'timing.c', Path(tmp) / 'timing'
-            source.write_text(HARNESS.replace('@CODE@', code), encoding='utf-8')
+            source.write_text(harness.replace('@CODE@', code), encoding='utf-8')
             subprocess.run(['cc', '-std=gnu11', '-Wall', '-Wextra', '-Werror', '-UNDEBUG', str(source), '-o', str(binary),
                             '-lpthread'], check=True)
             subprocess.run([str(binary)], check=True, timeout=10)

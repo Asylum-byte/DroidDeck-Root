@@ -328,10 +328,10 @@ void sc_layer_frame_timeline(int64_t present_ns, int64_t deadline_ns, int64_t pe
     pthread_mutex_unlock(&g_timeline_lock);
 }
 
-static int64_t cadence_target(int64_t now, int64_t earliest, int64_t period) {
+static int64_t cadence_target(int64_t now, int64_t earliest, int64_t period, int64_t stall) {
     const int64_t gap = now - g_cadence_seen_ns;
     g_cadence_seen_ns = now;
-    if (gap <= 0 || gap > 8 * period) {
+    if (gap <= 0 || gap > stall) {
         g_cadence_gap_ns = 0;
         g_cadence_target_ns = earliest;
         return earliest;
@@ -346,6 +346,20 @@ static int64_t cadence_target(int64_t now, int64_t earliest, int64_t period) {
     }
     g_cadence_target_ns = target;
     return target;
+}
+
+/* Where a group of generated pictures starts. Game frames that take turns arriving early and late are shown at their
+ * average pace: a group that is ready early waits, at most two thirds of a game frame, and that wait is slowly given back. */
+static int64_t g_group_due_ns, g_game_target_ns;
+static int64_t group_start(int64_t earliest, int64_t period) {
+    const int64_t gap = g_cadence_gap_ns, behind_last = g_game_target_ns + period - earliest;
+    int64_t wait = g_group_due_ns + gap - earliest;
+    wait -= wait / 32;
+    if (wait < behind_last) wait = behind_last;
+    if (wait > gap * 2 / 3) wait = gap * 2 / 3;
+    if (wait < 0) wait = 0;
+    g_group_due_ns = earliest + wait;
+    return earliest + (wait + period / 2) / period * period;
 }
 
 static int64_t g_planned_next_ns;
@@ -416,12 +430,20 @@ static void apply_present_time(ASurfaceTransaction *tx, int game, int unfinished
     int64_t target = present + ahead * period;
     int even = 0;
     if (game && g_group_index > 0) {
-        int64_t steps = (g_group_index * g_cadence_gap_ns / g_group_frames + period / 2) / period;
+        const int64_t from_start = g_showing_queued ? 0 : g_group_due_ns - g_cadence_target_ns;
+        int64_t steps = (from_start + g_group_index * g_cadence_gap_ns / g_group_frames + period / 2) / period;
         if (steps < g_group_index || g_group_cut) steps = g_group_index;
         if (target < g_cadence_target_ns + steps * period) target = g_cadence_target_ns + steps * period;
     } else if (game) {
         const int64_t earliest = target;
-        target = cadence_target(now, target, period);
+        const int grouped = g_group_frames > 1 && !g_showing_queued;
+        /* A generated group keeps its rhythm through as long a wait as 8 refreshes take at 60 Hz. */
+        target = cadence_target(now, target, period, grouped ? 133333333LL : 8 * period);
+        /* With a picture for every refresh there is none to spare: a group that waits then costs a picture. */
+        if (grouped && g_cadence_gap_ns >= g_group_frames * period + period / 2)
+            g_cadence_target_ns = target = group_start(earliest, period);
+        else
+            g_group_due_ns = target;
         even = target > earliest;
         if (g_cut_next_ns) {
             /* The group before this one left an image out and showed the rest back to back: this one starts one refresh
@@ -445,6 +467,7 @@ static void apply_present_time(ASurfaceTransaction *tx, int game, int unfinished
     if (game)
         target = separate_present_target(target, period, g_cadence_gap_ns,
                                          !planned && !g_showing_queued && g_group_frames == 1);
+    if (game) g_game_target_ns = target;
     const int alone = g_group_frames == 1;
     if (game && g_group_frames > 1 && ++g_group_index >= g_group_frames) { g_group_index = 0; g_group_frames = 1; }
     if (game && g_group_cut && g_group_index == 0) {
