@@ -11,6 +11,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.security.SecureRandom
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 object RockstarAuth {
     private const val TAG = "RockstarAuth"
@@ -29,7 +31,7 @@ object RockstarAuth {
     private const val TICKET_MARGIN_MS = 15 * 60 * 1000L
     private const val PREPARATION_WAIT_NANOS = 120_000_000_000L
     internal const val NEVER = -1L
-    private val lock = Any()
+    private val lock = ReentrantLock()
     internal var signedOutAt = NEVER
 
     class Ticket(val ticket: String, val sessionKey: String, val sessionTicket: String, val rockstarId: String, val nickname: String, val expiresAt: Long, val email: String = "", val sdkTicket: String = "", val signedInAt: Long = 0L)
@@ -138,7 +140,7 @@ object RockstarAuth {
             .put("login_guid", o.optString("LoginGuid").takeIf { it != "null" }.orEmpty())
             .put("display_name", "Rockstar Games")
             .put("signed_in_at", System.currentTimeMillis())
-        synchronized(lock) {
+        lock.withLock {
             StoreAccounts.write(context.applicationContext, Store.ROCKSTAR, account)
             signedOutAt = NEVER
             val t = runCatching { mint(context) }.onFailure { Log.w(TAG, "first ticket: ${it.message}") }.getOrNull()
@@ -152,7 +154,7 @@ object RockstarAuth {
         return null
     }
 
-    fun ticket(context: Context, fresh: Boolean = false): Ticket? = synchronized(lock) {
+    fun ticket(context: Context, fresh: Boolean = false): Ticket? = lock.withLock {
         val o = StoreAccounts.read(context.applicationContext, Store.ROCKSTAR) ?: return null
         if (!fresh) {
             val current = stored(o)
@@ -171,14 +173,13 @@ object RockstarAuth {
             val preparing = launching()
             renewedNow(context, signedInAt, refused, stopped)?.let { return it }
             val prepared = preparing || begun != com.droiddeck.launcher.stores.StoreLaunchRequests.rockstarPreparationsBegun()
-            if (!prepared || !signedInAs(context, signedInAt)) return null
+            if (!prepared || !signedInAs(context, signedInAt, stopped)) return null
             if (!com.droiddeck.launcher.stores.StoreLaunchRequests.awaitRockstarPrepared(until, stopped)) return null
         }
         return null
     }
 
-    private fun renewedNow(context: Context, signedInAt: Long, refused: String?, stopped: () -> Boolean): Ticket? = synchronized(lock) {
-        if (stopped()) return null
+    private fun renewedNow(context: Context, signedInAt: Long, refused: String?, stopped: () -> Boolean): Ticket? = unlessStopped(stopped) {
         val current = StoreAccounts.read(context.applicationContext, Store.ROCKSTAR)?.takeIf { signedInAt > signedOutAt && it.optLong("signed_in_at") == signedInAt } ?: return null
         if (refused == null) return ticket(context)
         if (current.optString("ticket") != refused) {
@@ -187,8 +188,13 @@ object RockstarAuth {
         if (playing()) null else ticket(context, fresh = true)
     }
 
-    fun signedInAs(context: Context, signedInAt: Long): Boolean = synchronized(lock) {
+    fun signedInAs(context: Context, signedInAt: Long, stopped: () -> Boolean = { false }): Boolean = unlessStopped(stopped) {
         signedInAt > signedOutAt && StoreAccounts.read(context.applicationContext, Store.ROCKSTAR)?.optLong("signed_in_at") == signedInAt
+    } ?: false
+
+    private inline fun <T> unlessStopped(noinline stopped: () -> Boolean, work: () -> T): T? {
+        if (!com.droiddeck.launcher.session.acquireProtonInstallLock(lock, stopped)) return null
+        return try { work() } finally { lock.unlock() }
     }
 
     private fun launching() = com.droiddeck.launcher.session.SessionState.running &&
@@ -276,7 +282,7 @@ object RockstarAuth {
         return output.toString()
     }
 
-    fun signOut(context: Context) = synchronized(lock) {
+    fun signOut(context: Context) = lock.withLock {
         signedOutAt = System.currentTimeMillis()
         StoreAccounts.clear(context.applicationContext, Store.ROCKSTAR)
     }

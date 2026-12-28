@@ -705,10 +705,10 @@ class RockstarTest {
             var asked = 0
             val ticket = RockstarAuth.renewed(app, 20L, "t") {
                 asked++
-                if (asked == 2) {
+                if (asked == 3) {
                     launch.start()
                     preparing.await()
-                } else if (asked > 2) finish.countDown()
+                } else if (asked > 3) finish.countDown()
                 false
             }
             assertEquals("newer", ticket?.ticket)
@@ -743,7 +743,7 @@ class RockstarTest {
             preparing.await()
             assertNull(RockstarAuth.renewed(app, 10L, null))
             var asked = 0
-            assertEquals("newer", RockstarAuth.renewed(app, 20L, null) { if (++asked > 2) finish.countDown(); false }?.ticket)
+            assertEquals("newer", RockstarAuth.renewed(app, 20L, null) { if (++asked > 3) finish.countDown(); false }?.ticket)
         } finally {
             finish.countDown()
             launch.join()
@@ -764,8 +764,8 @@ class RockstarTest {
             var asked = 0
             val ticket = RockstarAuth.renewed(app, 20L, "t") {
                 when (++asked) {
-                    2 -> rockstar(app, "launch", "rdr2", 0, 0L, accepted = false)
-                    3 -> StoreAccounts.write(app, Store.ROCKSTAR, StoreAccounts.read(app, Store.ROCKSTAR)!!.put("ticket", "newer"))
+                    3 -> rockstar(app, "launch", "rdr2", 0, 0L, accepted = false)
+                    4 -> StoreAccounts.write(app, Store.ROCKSTAR, StoreAccounts.read(app, Store.ROCKSTAR)!!.put("ticket", "newer"))
                 }
                 false
             }
@@ -773,7 +773,7 @@ class RockstarTest {
             StoreAccounts.write(app, Store.ROCKSTAR, StoreAccounts.read(app, Store.ROCKSTAR)!!.put("ticket", "t"))
             asked = 0
             assertNull(RockstarAuth.renewed(app, 20L, "t") { asked++; false })
-            assertEquals(2, asked)
+            assertEquals(3, asked)
         } finally {
             game.destroyForcibly()
             rockstar(app, "exited", "gta5", owner)
@@ -818,6 +818,33 @@ class RockstarTest {
             StoreLaunchRequests.lastLaunched = launched
             SessionState.running = running
         }
+    }
+
+    @Test fun cancellingADownloadEndsItsWaitForAnotherTicketRequest() = signedIn { app ->
+        val lock = RockstarAuth::class.java.getDeclaredField("lock").apply { isAccessible = true }.get(RockstarAuth) as java.util.concurrent.locks.ReentrantLock
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean()
+        val ticket = java.util.concurrent.atomic.AtomicReference(RockstarAuth.ticket(app))
+        val current = java.util.concurrent.atomic.AtomicBoolean(true)
+        val renewal = Thread { ticket.set(RockstarAuth.renewed(app, 20L, "older", cancelled::get)) }
+        val check = Thread { current.set(RockstarAuth.signedInAs(app, 20L, cancelled::get)) }
+        lock.lock()
+        try {
+            renewal.start()
+            check.start()
+            while (!lock.hasQueuedThread(renewal) || !lock.hasQueuedThread(check)) Thread.yield()
+            cancelled.set(true)
+            renewal.join(30_000L)
+            check.join(30_000L)
+            assertFalse(renewal.isAlive)
+            assertFalse(check.isAlive)
+        } finally {
+            lock.unlock()
+            renewal.join()
+            check.join()
+        }
+        assertNull(ticket.get())
+        assertFalse(current.get())
+        assertEquals("t", RockstarAuth.renewed(app, 20L, "older") { false }?.ticket)
     }
 
     @Test fun aCancelledDownloadAsksForNoTicket() = signedIn { app ->
