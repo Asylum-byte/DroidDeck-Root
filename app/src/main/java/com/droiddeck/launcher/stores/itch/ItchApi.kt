@@ -32,6 +32,13 @@ internal object ItchApi {
         return get("/search/games?query=$q&page=$page", key)?.optJSONArray("games")
     }
 
+    fun searchUrl(query: String): String {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return "$WEB/search"
+        val q = java.net.URLEncoder.encode(trimmed, "UTF-8")
+        return "$WEB/search?q=$q"
+    }
+
     fun downloadUrl(uploadId: String, downloadKeyId: String): String =
         "$BASE/uploads/$uploadId/download" + keyQuery(downloadKeyId)
 
