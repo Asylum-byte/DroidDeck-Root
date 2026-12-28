@@ -25,7 +25,6 @@ enum { AAUDIO_OK = 0, AAUDIO_CALLBACK_RESULT_CONTINUE = 0, AAUDIO_ERROR_UNAVAILA
 #define AAudioStreamBuilder_setErrorCallback(builder, callback, data) ((void) (callback))
 #define AAudioStreamBuilder_delete(builder) ((void) 0)
 #define AAudioStream_getBufferCapacityInFrames(stream) 4800
-#define AAudioStream_getFramesPerBurst(stream) 192
 #define AAudioStream_getPerformanceMode(stream) 0
 static inline void AAudioStreamBuilder_setChannelMask(AAudioStreamBuilder *b, uint32_t mask) { b->speakers = mask; }
 static inline void AAudioStreamBuilder_setChannelCount(AAudioStreamBuilder *b, int32_t count) { b->speakers = 3; }
@@ -81,6 +80,7 @@ static struct userdata *current;
 static AAudioStream *late_stream;     /* its last callback is still counting while the stream is replaced */
 static volatile enum { NOT_YET, COUNTING, GO_ON, RETURNED } late_callback;
 static int32_t late_size;             /* not zero: that callback is held as it reports this buffer size instead */
+static int late_burst;                /* it is held as it asks for the burst instead, which a queue that ran dry grows by */
 static AAudioStream *lost_stream;     /* it does not start: its output went away */
 
 /* Holds the reopen where it is until the unload has begun, and long enough for it to go on if it does not wait. */
@@ -105,19 +105,22 @@ static aaudio_result_t AAudioStreamBuilder_openStream(AAudioStreamBuilder *build
 }
 static void request_reopen(struct userdata *u, const char *why);
 static void AAudioStream_setBufferSizeInFrames(AAudioStream *s, int32_t frames) { assert(s->open); s->size = frames; }
+static void hold_late(AAudioStream *s, int here) {
+    if (s != late_stream || !here || late_callback != NOT_YET) return;
+    late_callback = COUNTING;
+    while (late_callback != GO_ON) usleep(1000);
+}
 static int32_t AAudioStream_getBufferSizeInFrames(AAudioStream *s) {
     assert(s->open);
-    if (s == late_stream && s->size == late_size && late_callback == NOT_YET) {
-        late_callback = COUNTING;
-        while (late_callback != GO_ON) usleep(1000);
-    }
+    hold_late(s, s->size == late_size);
     return s->size;
 }
+static int32_t AAudioStream_getFramesPerBurst(AAudioStream *s) {
+    hold_late(s, late_burst);
+    return 192;
+}
 static int32_t AAudioStream_getXRunCount(AAudioStream *s) {
-    if (s == late_stream && !late_size && late_callback == NOT_YET) {
-        late_callback = COUNTING;
-        while (late_callback != GO_ON) usleep(1000);
-    }
+    hold_late(s, !late_size && !late_burst);
     if (unload == AT_COUNT) {  /* another stream is put in its place meanwhile */
         unload = LATER;
         request_reopen(current, "test");
@@ -179,8 +182,10 @@ int main(int argc, char **argv) {
     struct userdata state = { .ring = r, .sink = &sink, .route_speakers = 0x63f, .speakers = 0x63f, .ss.channels = 8,
                               .frame_size = 8 * sizeof(float) }, *u = current = sink.userdata = &state;
 
+    struct output *first;
+
     pthread_mutex_init(&u->lock, NULL);
-    assert(open_output(u, &u->aq) == AAUDIO_OK && opened == DA_STEREO);
+    assert(open_output(u, &first) == AAUDIO_OK && opened == DA_STEREO && !play_from(u, first));
     pass(u, 1000000000);
     assert(reopens == 0);
     switch (argv[1][0]) {
@@ -287,6 +292,48 @@ int main(int argc, char **argv) {
         pthread_join(thread, NULL);
         assert(opens == 2 && !old->open && old->size == late_size);
         assert(u->aq->size < late_size && r->hw_buf_frames == u->aq->size);
+        break;
+    }
+    case 'd': {  /* the queue runs dry under a stream as another one with a shorter queue replaces it */
+        AAudioStream *old;
+        pthread_t thread;
+        int32_t usual = r->target_frames;
+
+        u->adaptive = u->surround = 1;
+        pass(u, 1000000000);
+        old = u->aq;
+        assert(reopens == 1 && opened == 0x63f);
+        callback(old);
+        r->target_frames = 768;
+        u->primed = 1;
+        unload = LATER;
+        late_stream = old;
+        late_burst = 1;
+        assert(!(pthread_create)(&thread, NULL, last_callback, old));
+        while (late_callback != COUNTING) usleep(1000);
+        u->route_speakers = DA_STEREO;
+        follow_speakers(u);
+        for (int i = 0; i < 100 && u->aq == old; i++) usleep(1000);
+        late_callback = GO_ON;
+        while (u->reopen != REOPEN_IDLE) usleep(1000);
+        pthread_join(thread, NULL);
+        assert(r->underruns == 1 && opened == DA_STEREO && !old->open && u->aq->open);
+        assert(usual < 768 && r->target_frames == usual);
+        break;
+    }
+    case 'l': {  /* the queue runs dry while its lock is taken: the next callback grows it, once */
+        int32_t usual = r->target_frames;
+
+        u->adaptive = 1;
+        callback(u->aq);
+        u->primed = 1;
+        pthread_mutex_lock(&u->lock);
+        callback(u->aq);
+        assert(r->underruns == 1 && r->target_frames == usual);
+        pthread_mutex_unlock(&u->lock);
+        produce(u, 960);
+        for (int i = 0; i < 3; i++) callback(u->aq);
+        assert(r->underruns == 1 && r->target_frames == usual + 192);
         break;
     }
     case 'q': {  /* the stream for another layout opens but does not start */
@@ -409,6 +456,12 @@ class DirectAudioSpeakersTest(unittest.TestCase):
 
     def test_a_replaced_stream_does_not_report_its_buffer_for_the_new_one(self):
         self.check('buffer')
+
+    def test_a_replaced_stream_that_runs_dry_does_not_grow_the_new_ones_queue(self):
+        self.check('dry')
+
+    def test_a_queue_that_runs_dry_while_its_lock_is_taken_grows_with_the_next_callback(self):
+        self.check('locked')
 
     def test_a_stream_that_does_not_start_leaves_the_queue_as_it_was(self):
         self.check('queue')

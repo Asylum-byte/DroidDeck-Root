@@ -93,6 +93,8 @@ struct output {
     int32_t last_xrun, base_buf_frames, decay_floor;
     uint64_t last_xrun_ns, last_decay_ns;
     unsigned int decay_backoff;
+    int32_t burst, ring_floor;    /* what the queue is to be once this one plays */
+    int other_layout, ran_dry;
 };
 
 struct userdata {
@@ -276,15 +278,6 @@ static aaudio_data_callback_result_t out_cb(AAudioStream *aq, void *user, void *
 
     if (short_read)
         __atomic_add_fetch(&r->underruns, 1, __ATOMIC_RELAXED);
-    if ((short_read || starving) && u->adaptive) {
-        int32_t burst = AAudioStream_getFramesPerBurst(aq);
-        int32_t cur = __atomic_load_n(&r->target_frames, __ATOMIC_RELAXED);
-        int32_t want = cur + (burst > 0 ? burst : numFrames);
-
-        if (want > u->ring_max_target) want = u->ring_max_target;
-        if (want > cur)
-            __atomic_store_n(&r->target_frames, want, __ATOMIC_RELEASE);
-    }
 
     if (u->adaptive) {
         int32_t xruns = AAudioStream_getXRunCount(aq);
@@ -322,10 +315,21 @@ static aaudio_data_callback_result_t out_cb(AAudioStream *aq, void *user, void *
                 }
             }
         }
-        /* A reopen swaps the streams under the lock: the next callback reports if this one cannot have it. */
+        if (short_read || starving) o->ran_dry = 1;
+        /* The queue is the playing stream's. A callback that cannot have the lock leaves this to the next one. */
         if (!pthread_mutex_trylock(&u->lock)) {
-            if (aq == u->aq)
+            if (aq == u->aq) {
+                if (o->ran_dry) {
+                    int32_t target = __atomic_load_n(&r->target_frames, __ATOMIC_RELAXED);
+                    int32_t want = target + (burst > 0 ? burst : numFrames);
+
+                    if (want > u->ring_max_target) want = u->ring_max_target;
+                    if (want > target)
+                        __atomic_store_n(&r->target_frames, want, __ATOMIC_RELEASE);
+                    o->ran_dry = 0;
+                }
                 __atomic_store_n(&r->hw_buf_frames, AAudioStream_getBufferSizeInFrames(aq), __ATOMIC_RELAXED);
+            }
             pthread_mutex_unlock(&u->lock);
         }
     }
@@ -347,7 +351,14 @@ static void out_error_cb(AAudioStream *aq, void *user, aaudio_result_t error) {
     request_reopen(u, "stream error");
 }
 
-static aaudio_result_t open_speakers(struct userdata *u, uint32_t speakers, AAudioStream **out) {
+/* The queue keeps what it has grown to, except from one layout to another: Android spatializes in longer bursts. */
+static int32_t ring_target(struct userdata *u, struct output *o) {
+    int32_t target = __atomic_load_n(&u->ring->target_frames, __ATOMIC_ACQUIRE);
+
+    return o->other_layout || target < o->ring_floor ? o->ring_floor : target;
+}
+
+static aaudio_result_t open_speakers(struct userdata *u, uint32_t speakers, struct output **out) {
     struct output *o = &u->outputs[u->aq && u->aq == u->outputs[0].aq];    /* the one that is not playing */
     AAudioStreamBuilder *builder = NULL;
     AAudioStream *aq = NULL;
@@ -393,22 +404,7 @@ static aaudio_result_t open_speakers(struct userdata *u, uint32_t speakers, AAud
     if (want > capf) want = capf;
     if (want > 0) AAudioStream_setBufferSizeInFrames(aq, want);
 
-    o->last_xrun = AAudioStream_getXRunCount(aq);
-    o->base_buf_frames = AAudioStream_getBufferSizeInFrames(aq);
-    o->decay_floor = 0;
-    o->decay_backoff = 1;
-    o->last_xrun_ns = now_ns();
-    o->last_decay_ns = 0;
-    /* Until this one runs, the queue stays as the stream it replaces needs it. */
-    res = AAudioStream_requestStart(aq);
-    if (res != AAUDIO_OK) {
-        pa_log("directaudio-native-sink: starting new stream failed: %s (%d)", AAudio_convertResultToText(res), res);
-        AAudioStream_close(aq);
-        return res;
-    }
-
     if (burst <= 0) burst = 192;
-    u->burst = burst;
     u->ring_max_target = DA_RING_MAX_TARGET_MS * DA_RING_RATE / 1000;
     if (u->ring_max_target > (int32_t) u->ring->cap_frames) u->ring_max_target = (int32_t) u->ring->cap_frames;
     {
@@ -417,26 +413,39 @@ static aaudio_result_t open_speakers(struct userdata *u, uint32_t speakers, AAud
 
         if (floor < asked) floor = asked;
         if (floor > u->ring_max_target) floor = u->ring_max_target;
-        if (__atomic_load_n(&u->ring->target_frames, __ATOMIC_ACQUIRE) < floor ||
-            (u->asked_speakers && speakers != u->asked_speakers))
-            __atomic_store_n(&u->ring->target_frames, floor, __ATOMIC_RELEASE);
+        o->ring_floor = floor;
     }
-    __atomic_store_n(&u->ring->hw_burst, burst, __ATOMIC_RELAXED);
+    o->burst = burst;
+    o->other_layout = u->asked_speakers && speakers != u->asked_speakers;
+    o->ran_dry = 0;
 
-    if (!u->aq) __atomic_store_n(&u->ring->hw_buf_frames, o->base_buf_frames, __ATOMIC_RELAXED);
+    o->last_xrun = AAudioStream_getXRunCount(aq);
+    o->base_buf_frames = AAudioStream_getBufferSizeInFrames(aq);
+    o->decay_floor = 0;
+    o->decay_backoff = 1;
+    o->last_xrun_ns = now_ns();
+    o->last_decay_ns = 0;
 
     pa_log("directaudio-native-sink: %sopen #%u: device buffer %d frames (%d ms), burst %d, capacity %d, performance mode %d (asked %d), ring target %d frames - Android adds its own output latency on top",
            speakers == DA_STEREO ? "" : "surround ", ++u->opens, o->base_buf_frames, o->base_buf_frames * 1000 / DA_RING_RATE, AAudioStream_getFramesPerBurst(aq),
-           capf, AAudioStream_getPerformanceMode(aq), u->perf, (int) u->ring->target_frames);
+           capf, AAudioStream_getPerformanceMode(aq), u->perf, (int) ring_target(u, o));
+
+    res = AAudioStream_requestStart(aq);
+    if (res != AAUDIO_OK) {
+        pa_log("directaudio-native-sink: starting new stream failed: %s (%d)", AAudio_convertResultToText(res), res);
+        AAudioStream_close(aq);
+        return res;
+    }
 
     __atomic_store_n(&u->last_cb_ns, now_ns(), __ATOMIC_SEQ_CST);
     u->wd_last_tick_ns = 0;
     __atomic_store_n(&u->ring->state, DA_RING_PLAYING, __ATOMIC_RELEASE);
-    *out = o->aq = aq;
+    o->aq = aq;
+    *out = o;
     return AAUDIO_OK;
 }
 
-static aaudio_result_t open_output(struct userdata *u, AAudioStream **out) {
+static aaudio_result_t open_output(struct userdata *u, struct output **out) {
     uint32_t speakers = wanted_speakers(u);
     aaudio_result_t res = open_speakers(u, speakers, out);
 
@@ -455,25 +464,38 @@ static aaudio_result_t open_output(struct userdata *u, AAudioStream **out) {
     return res;
 }
 
+/* Returns the stream that played until now. The queue changes with the stream, so nothing sizes it for the other one. */
+static AAudioStream *play_from(struct userdata *u, struct output *o) {
+    struct da_ring *r = u->ring;
+    AAudioStream *old;
+
+    pthread_mutex_lock(&u->lock);
+    old = u->aq;
+    __atomic_store_n(&r->target_frames, ring_target(u, o), __ATOMIC_RELEASE);
+    __atomic_store_n(&r->hw_burst, o->burst, __ATOMIC_RELAXED);
+    __atomic_store_n(&r->hw_buf_frames, AAudioStream_getBufferSizeInFrames(o->aq), __ATOMIC_RELAXED);
+    u->burst = o->burst;
+    __atomic_store_n(&u->aq, o->aq, __ATOMIC_SEQ_CST);
+    if (__atomic_load_n(&u->suspended, __ATOMIC_SEQ_CST))
+        AAudioStream_requestStop(o->aq);
+    pthread_mutex_unlock(&u->lock);
+    return old;
+}
+
 static void *reopen_thread(void *user) {
     struct userdata *u = user;
 
     for (;;) {
-        AAudioStream *old = NULL, *neu = NULL;
+        AAudioStream *old = NULL;
+        struct output *neu;
         int working = REOPEN_WORKING;
 
         __atomic_store_n(&u->reopen, REOPEN_WORKING, __ATOMIC_SEQ_CST);
         if (u->dead) break;
 
-        if (open_output(u, &neu) == AAUDIO_OK) {
-            pthread_mutex_lock(&u->lock);
-            old = u->aq;
-            __atomic_store_n(&u->aq, neu, __ATOMIC_SEQ_CST);
-            __atomic_store_n(&u->ring->hw_buf_frames, AAudioStream_getBufferSizeInFrames(neu), __ATOMIC_RELAXED);
-            if (__atomic_load_n(&u->suspended, __ATOMIC_SEQ_CST))
-                AAudioStream_requestStop(neu);
-            pthread_mutex_unlock(&u->lock);
-        } else
+        if (open_output(u, &neu) == AAUDIO_OK)
+            old = play_from(u, neu);
+        else
             pa_log("directaudio-native-sink: reopen failed; keeping the old stream");
 
         if (old) {
@@ -805,7 +827,7 @@ int pa__init(pa_module *m) {
     uint32_t speakers = DA_STEREO;
     double linear_volume = 1.0;
     bool adaptive = true, decay = false, limiter = true, watchdog_on = true;
-    AAudioStream *aq = NULL;
+    struct output *first;
     aaudio_result_t res;
     uint32_t cap_frames;
 
@@ -879,11 +901,11 @@ int pa__init(pa_module *m) {
     u->ring->speakers = speakers;
     u->ring->target_frames = 0;
 
-    if ((res = open_output(u, &aq)) != AAUDIO_OK) {
+    if ((res = open_output(u, &first)) != AAUDIO_OK) {
         pa_log("directaudio-native-sink: could not open the AAudio output (%s); is the daemon running on the Android side?", AAudio_convertResultToText(res));
         goto fail;
     }
-    __atomic_store_n(&u->aq, aq, __ATOMIC_SEQ_CST);
+    play_from(u, first);
     u->seen_hw_buf = u->outputs[0].base_buf_frames;
     u->seen_target = u->ring->target_frames;
     u->settled_at = pa_rtclock_now() + 10 * PA_USEC_PER_SEC;
