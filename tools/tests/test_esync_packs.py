@@ -1198,7 +1198,7 @@ class BundleTest(unittest.TestCase):
     def test_release_env_pins_a_components_bundle(self):
         env = self.release_env()
         self.assertEqual(set(env), {"SYNC_BUNDLE_REPO", "SYNC_BUNDLE_TAG", "SYNC_BUNDLE_ASSET", "SYNC_BUNDLE_SHA256"})
-        self.assertEqual(env["SYNC_BUNDLE_REPO"], "The412Banner/droiddeck-backup")
+        self.assertEqual(env["SYNC_BUNDLE_REPO"], "Droid-Deck/DroidDeck-Components")
         self.assertEqual(env["SYNC_BUNDLE_TAG"], "droiddeck-esync-index")
         self.assertRegex(env["SYNC_BUNDLE_ASSET"], r"^bundle-[0-9]{8}-[0-9]{6}\.tzst$")
         self.assertRegex(env["SYNC_BUNDLE_SHA256"], r"^[0-9a-f]{64}$")
@@ -1220,7 +1220,7 @@ class BundleTest(unittest.TestCase):
         bundle["run"] = (self.ROOT / recipes["esync"]["script"]).read_text()
         self.assertNotIn("if", bundle)
         self.assertIn("tools/droiddeck-esync/release.env", bundle["run"])
-        self.assertIn('release_url="https://github.com/${SYNC_BUNDLE_REPO}/releases/download/${SYNC_BUNDLE_TAG}"', bundle["run"])
+        self.assertIn('release_url="https://gitlab.com/api/v4/projects/droiddeck%2F${SYNC_BUNDLE_REPO#*/}/packages/generic/release-files/${SYNC_BUNDLE_TAG}"', bundle["run"])
         self.assertIn('curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 -o sync-bundle.tzst "$release_url/$SYNC_BUNDLE_ASSET"', bundle["run"])
         self.assertIn('curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 -o sync-index.json "$release_url/index.json"', bundle["run"])
         self.assertIn("sha256sum -c -", bundle["run"])
@@ -1229,7 +1229,7 @@ class BundleTest(unittest.TestCase):
         self.assertIn("tools/linuxfs/overlay/usr/local/bin/droiddeck-* ", stage["run"])
         local = (self.ROOT / "tools/build_local.sh").read_text()
         self.assertIn("tools/linuxfs/overlay/usr/local/bin/droiddeck-* ", local)
-        self.assertIn('"${SYNC_BUNDLE_REPO}"', local)
+        self.assertIn("droiddeck%2F${SYNC_BUNDLE_REPO#*/}/", local)
         self.assertNotIn("revoked.txt", local)
         self.assertFalse((self.ROOT / ".github/workflows/build-droiddeck-esync-packs.yml").exists())
 

@@ -1,6 +1,7 @@
 package com.droiddeck.launcher.core
 
 import com.droiddeck.launcher.session.ProtonExtras
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -16,6 +17,8 @@ class DownloadBackupTest {
     private val files = "https://gitlab.com/api/v4/projects/droiddeck%2FDroidDeck-Components/packages/generic/release-files"
     private val lists = "https://gitlab.com/droiddeck/DroidDeck-Components/-/raw/main"
     private val releases = "https://gitlab.com/droiddeck/DroidDeck-CI/-/raw/main/releases/DroidDeck-Proton"
+
+    @After fun restore() = DownloadSource.useDefaultBackups()
 
     private fun backup(url: String) = DownloadSource.backups(url).single()
 
@@ -47,7 +50,33 @@ class DownloadBackupTest {
         )) assertEquals(url, emptyList<String>(), DownloadSource.backups(url))
     }
 
-    @Test fun theBackupComesAfterTheProject() {
+    private fun order(first: String) = assertTrue(DownloadSource.useBackups("""{$first"backups":[{"files":"https://gitlab.com/api/v4/projects/droiddeck%2F{repo}/packages/generic/release-files/",
+        "lists":"https://gitlab.com/droiddeck/{repo}/-/raw/main/","releases":"https://gitlab.com/droiddeck/DroidDeck-CI/-/raw/main/releases/{repo}/"}]}"""))
+
+    @Test fun theBackupComesFirstUnlessTheWebsiteSaysOtherwise() {
+        val url = "https://github.com/Droid-Deck/DroidDeck-Components/releases/download/a/b"
+        fun first() = assertEquals(listOf("$files/a/b", url), DownloadSource.candidates(url).take(2))
+        first()
+        assertEquals(listOf("$files/a/b", url), Downloader.sources(url, null))
+        order("\"first\":false,")
+        assertEquals(url, DownloadSource.candidates(url).first())
+        order("")
+        first()
+        order("\"first\":false,")
+        assertFalse(DownloadSource.useBackups("<html>"))
+        assertFalse(DownloadSource.backupsFirst())
+        order("\"first\":true,")
+        first()
+    }
+
+    @Test fun otherProjectsKeepTheirOwnAddressFirst() {
+        val url = "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/v1/a.tar.gz"
+        assertEquals(url, DownloadSource.candidates(url).first())
+        assertEquals(listOf(url), DownloadSource.withBackups(url))
+    }
+
+    @Test fun theBackupCanComeAfterTheProject() {
+        order("\"first\":false,")
         val url = "https://github.com/Droid-Deck/DroidDeck-Components/releases/download/a/b"
         val all = DownloadSource.candidates(url)
         assertEquals(url, all.first())

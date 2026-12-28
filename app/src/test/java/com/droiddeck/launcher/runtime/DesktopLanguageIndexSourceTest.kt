@@ -87,6 +87,6 @@ class DesktopLanguageIndexSourceTest {
 
     @Test fun indexNeverGoesThroughAMirrorInMirrorMode() {
         val seen = tunnelsDuring { assertNull(DesktopLanguage.fetchIndex(base, "desktop-kde")) }
-        assertEquals(listOf("github.com", "gitlab.com"), seen)
+        assertEquals(listOf("gitlab.com", "github.com"), seen)
     }
 }

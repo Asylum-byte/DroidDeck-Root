@@ -46,10 +46,6 @@ object DownloadSource {
         "https://raw.githubusercontent.com/Droid-Deck/Drivers-CI/",
     )
 
-    /**
-     * Where the project's published files are kept under the same tags, for when its GitHub cannot be reached. {repo} stands for the
-     * repository: [files] is followed by tag/name, [lists] by a path on main, [releases] by the release details saved from GitHub.
-     */
     data class Backup(val files: String, val lists: String, val releases: String)
 
     private val DEFAULT_BACKUPS = listOf(
@@ -59,11 +55,13 @@ object DownloadSource {
             "https://gitlab.com/droiddeck/DroidDeck-CI/-/raw/main/releases/{repo}/",
         ),
     )
-    /** The website can name other backups, so moving the files needs no app update: {"backups": [{"files": "...", "lists": "...", "releases": "..."}]}. */
     private const val BACKUP_POINTER = "https://droid-deck.dev/backup.json"
     private const val KEY_BACKUPS = "backups"
+    private const val KEY_BACKUPS_FIRST = "first"
     @Volatile
     private var backups = DEFAULT_BACKUPS
+    @Volatile
+    private var backupsFirst = true
     private val PROJECT_FILE = Regex("^https://github\\.com/Droid-Deck/([^/]+)/releases/download/(.+)$")
     private val PROJECT_LIST = Regex("^https://raw\\.githubusercontent\\.com/Droid-Deck/([^/]+)/main/([^?]+)$")
     private val PROJECT_TAG = Regex("^https://api\\.github\\.com/repos/Droid-Deck/([^/]+)/releases/tags/([^/?]+)$")
@@ -90,7 +88,7 @@ object DownloadSource {
     fun init(context: Context) {
         app = context.applicationContext
         lastGood = prefs()?.getString(KEY_FASTEST, null)
-        prefs()?.getString(KEY_BACKUPS, null)?.let(::parseBackups)?.let { backups = it }
+        prefs()?.getString(KEY_BACKUPS, null)?.let(::useBackups)
         Thread(::refreshBackups, "backup-address").apply { isDaemon = true }.start()
     }
 
@@ -104,13 +102,24 @@ object DownloadSource {
             }
             if (connection.responseCode != 200) return
             val text = connection.inputStream.bufferedReader().use { it.readText() }
-            backups = parseBackups(text) ?: return
+            if (!useBackups(text)) return
             prefs()?.edit()?.putString(KEY_BACKUPS, text)?.apply()
         } catch (e: Exception) {
             Log.i("DownloadSource", "backup address unchanged: $e")
         } finally {
             connection?.disconnect()
         }
+    }
+
+    internal fun useBackups(text: String): Boolean {
+        backups = parseBackups(text) ?: return false
+        backupsFirst = JSONObject(text).optBoolean(KEY_BACKUPS_FIRST, true)
+        return true
+    }
+
+    internal fun useDefaultBackups() {
+        backups = DEFAULT_BACKUPS
+        backupsFirst = true
     }
 
     internal fun parseBackups(text: String): List<Backup>? = runCatching {
@@ -124,6 +133,8 @@ object DownloadSource {
     }.getOrNull()
 
     fun backups(): List<Backup> = backups
+
+    fun backupsFirst(): Boolean = backupsFirst
 
     fun probe() {
         if (app == null || prefs()?.getString(KEY_MODE, MODE_AUTO) == MODE_DIRECT) return
@@ -186,7 +197,6 @@ object DownloadSource {
 
     fun isCatalog(url: String): Boolean = CATALOGS.any { url.startsWith(it) } || backups.any { isBackupList(it, url) }
 
-    /** The backups' copies of a file, list or release lookup of the project; empty for any other address. */
     fun backups(target: String): List<String> = backups.mapNotNull { copy(it, target) }
 
     private fun copy(backup: Backup, target: String): String? {
@@ -209,11 +219,16 @@ object DownloadSource {
     private fun isBackupList(b: Backup, source: String): Boolean =
         source.startsWith(b.lists.substringBefore("{repo}")) || source.startsWith(b.releases.substringBefore("{repo}"))
 
-    /** [target] and its backups, without the mirrors. */
-    fun withBackups(target: String): List<String> = listOf(target) + backups(target)
+    fun withBackups(target: String): List<String> =
+        if (backupsFirst) backups(target) + target else listOf(target) + backups(target)
 
-    /** The backups come last, each followed by its own mirrors for networks that cannot reach GitHub itself. */
-    fun candidates(target: String): List<String> = routes(target) + backups(target).flatMap(::routes)
+    fun candidates(target: String): List<String> {
+        val routes = routes(target)
+        val copies = backups(target).flatMap(::routes)
+        if (!backupsFirst) return routes + copies
+        val chosen = routes.takeWhile { it != target }
+        return chosen + copies + routes.drop(chosen.size)
+    }
 
     private fun routes(target: String): List<String> {
         if (isCatalog(target) || target.startsWith("https://api.github.com/")) return listOf(target)
@@ -234,6 +249,7 @@ object DownloadSource {
         sources.sortedBy { if (host(it) == lastGood) 0 else 1 }
 
     fun succeeded(source: String) {
+        if (isBackup(source)) return
         lastGood = host(source)
     }
 

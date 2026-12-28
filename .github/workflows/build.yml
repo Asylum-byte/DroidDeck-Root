@@ -731,7 +731,7 @@ jobs:
           set -euo pipefail
           . tools/venus/release.env
           curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 -o venus.tzst \
-            "https://github.com/${VENUS_REPO}/releases/download/${VENUS_TAG}/venus.tzst"
+            "https://gitlab.com/api/v4/projects/droiddeck%2F${VENUS_REPO#*/}/packages/generic/release-files/${VENUS_TAG}/venus.tzst"
           echo "${VENUS_SHA256}  venus.tzst" | sha256sum -c -
           bash tools/venus/build-layer.sh extract venus.tzst app/src/main
           test -f app/src/main/jniLibs/arm64-v8a/libvirgl_test_server.so

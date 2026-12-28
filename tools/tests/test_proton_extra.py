@@ -152,6 +152,42 @@ class ProtonExtraTest(unittest.TestCase):
                     EXTRA["verify"](str(tarball), "https://example/sums", required=True)
             self.assertFalse(tarball.exists())
 
+    def test_the_projects_downloads_and_checksums_come_from_the_backup_first(self):
+        url = "https://github.com/Droid-Deck/DroidDeck-Proton/releases/download/t/p.sha512sum"
+        copy = "https://gitlab.com/api/v4/projects/droiddeck%2FDroidDeck-Proton/packages/generic/release-files/t/p.sha512sum"
+        for first, wanted in ((True, [copy, url]), (False, [url, copy])):
+            with self.subTest(first=first), tempfile.TemporaryDirectory() as work:
+                path = os.path.join(work, "p.tar.gz")
+                Path(path).write_bytes(b"proton")
+                asked = []
+
+                def refuse(request, timeout):
+                    asked.append(request.full_url)
+                    if len(asked) == 1:
+                        raise OSError("404")
+                    return io.BytesIO(hashlib.sha512(b"proton").hexdigest().encode())
+
+                with mock.patch.dict(GLOBALS, {"BACKUPS_FIRST": first}), \
+                        mock.patch("urllib.request.urlopen", refuse), \
+                        contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(EXTRA["with_backups"](url), wanted)
+                    EXTRA["verify"](path, url, required=True)
+                self.assertEqual(asked, wanted)
+                self.assertIn("checksum ok", out.getvalue())
+        self.assertEqual(EXTRA["with_backups"]("https://github.com/o/r/releases/download/t/f"),
+                         ["https://github.com/o/r/releases/download/t/f"])
+
+    def test_a_backup_that_answers_goes_before_faster_mirrors(self):
+        url = "https://github.com/Droid-Deck/DroidDeck-Proton/releases/download/t/p.tar.gz"
+        copy = EXTRA["backups"](url)[0]
+        for speed, first in ((1.0, copy), (0.0, EXTRA["MIRRORS"][0] + url)):
+            with self.subTest(speed=speed), \
+                    mock.patch.dict(GLOBALS, {"BACKUPS_FIRST": True, "measure": lambda u: {
+                        copy: speed, EXTRA["MIRRORS"][0] + url: 9e6}.get(u, 5.0)}), \
+                    mock.patch.dict(os.environ), contextlib.redirect_stdout(io.StringIO()):
+                os.environ.pop("DD_DIRECT_DOWNLOADS", None)
+                self.assertEqual(EXTRA["ranked"](url, True)[0], first)
+
     def test_a_top_folder_with_a_space_is_installed_under_its_own_name(self):
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / "src" / "DroidDeck-Proton 11-7.5"

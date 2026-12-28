@@ -1555,6 +1555,7 @@ class SessionService : Service() {
         DownloadSource.backups().let { all ->
             guest.add("DD_BACKUP_FILES=" + all.joinToString(" ") { it.files })
             guest.add("DD_BACKUP_RELEASES=" + all.joinToString(" ") { it.releases })
+            guest.add("DD_BACKUPS_FIRST=" + (if (DownloadSource.backupsFirst()) "1" else "0"))
         }
         if (SessionState.mode == MODE_STEAM) {
             guest.add("DD_GAMESCOPE_STRETCH_16X9=" + (if (SessionPrefs.stretch16x9(this)) "1" else "0"))

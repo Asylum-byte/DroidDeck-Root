@@ -701,7 +701,6 @@ object ProtonExtras {
         }
     }): ReleaseFetch? = releasesResult(tool, fetch, stopAtStable = false)
 
-    /** A release only counts as withdrawn while its repository itself answers. */
     internal fun releaseGone(tool: Tool, tag: String, gone: (String) -> Boolean? = Downloader::gone): Boolean =
         gone(RELEASE_TAG.format(Locale.ROOT, tool.repo, java.net.URLEncoder.encode(tag, "UTF-8").replace("+", "%20"))) == true &&
             gone(REPOSITORY.format(Locale.ROOT, tool.repo)) == false

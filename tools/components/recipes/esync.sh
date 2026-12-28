@@ -2,7 +2,7 @@
 set -euo pipefail
 if [ -f tools/droiddeck-esync/release.env ]; then
   . tools/droiddeck-esync/release.env
-  release_url="https://github.com/${SYNC_BUNDLE_REPO}/releases/download/${SYNC_BUNDLE_TAG}"
+  release_url="https://gitlab.com/api/v4/projects/droiddeck%2F${SYNC_BUNDLE_REPO#*/}/packages/generic/release-files/${SYNC_BUNDLE_TAG}"
   curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 -o sync-bundle.tzst "$release_url/$SYNC_BUNDLE_ASSET"
   echo "$SYNC_BUNDLE_SHA256  sync-bundle.tzst" | sha256sum -c -
   mkdir -p app/src/main/assets/droiddeck-esync

@@ -9,7 +9,7 @@ GITHUB_MIRRORS="https://gh-proxy.com https://gh-proxy.org https://ghproxy.net ht
 # A release asset on github.com goes through the mirrors when the origin crawls; the project's own also has a backup.
 github_sources() {
   local url=$1 mirror backup repo
-  echo "$url"
+  [ "${DD_BACKUPS_FIRST:-1}" = 1 ] || echo "$url"
   case $url in
     https://github.com/Droid-Deck/*/releases/download/*)
       repo=${url#https://github.com/Droid-Deck/}
@@ -17,6 +17,7 @@ github_sources() {
       for backup in $BACKUPS; do echo "${backup//"{repo}"/$repo}${url#*/releases/download/}"; done
       ;;
   esac
+  [ "${DD_BACKUPS_FIRST:-1}" != 1 ] || echo "$url"
   [ -z "${DD_DIRECT_DOWNLOADS:-}" ] || return 0
   case $url in
     https://github.com/*)
