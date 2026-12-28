@@ -338,7 +338,7 @@ private fun ModSiteDetail(site: ModSite, game: SiteGame, mod: SiteMod, modifier:
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(mod.name, fontSize = if (stacked) 22.sp else 26.sp, fontWeight = FontWeight.Bold, color = colors.onBackground)
                     if (mod.author.isNotEmpty()) Text(mod.author, fontSize = 14.sp, color = colors.onSurfaceVariant)
-                    if (mod.summary.isNotBlank() && !mod.rated) Text(mod.summary, fontSize = 14.sp, lineHeight = 20.sp, color = colors.onBackground)
+                    if (mod.summary.isNotBlank()) Text(mod.summary, fontSize = 14.sp, lineHeight = 20.sp, color = colors.onBackground)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (mod.downloads > 0) Chip(stringResource(R.string.nexus_downloads_count, count(mod.downloads)), ok = false)
                         if (mod.rated) Chip(stringResource(R.string.mods_rated, site.name), ok = false)

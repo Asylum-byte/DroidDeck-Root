@@ -36,7 +36,7 @@ object GameBananaSite : ModSite {
             }
             SiteMod(
                 r.getLong("_idRow").toString(), r.getString("_sName"), r.optJSONObject("_aSubmitter")?.optString("_sName").orEmpty(), "",
-                image.takeUnless { rated }, r.optLong("_nDownloadCount"), r.optString("_sProfileUrl"), rated = rated,
+                image, r.optLong("_nDownloadCount"), r.optString("_sProfileUrl"), rated = rated,
             )
         }
         return ModList(mods, !(json.optJSONObject("_aMetadata")?.optBoolean("_bIsComplete", true) ?: true))

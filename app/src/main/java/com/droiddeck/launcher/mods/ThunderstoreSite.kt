@@ -42,12 +42,12 @@ object ThunderstoreSite : ModSite {
     internal fun parseMods(game: SiteGame, text: String): ModList {
         val json = JSONObject(text)
         val list = json.optJSONArray("results") ?: JSONArray()
-        val mods = (0 until list.length()).map { list.getJSONObject(it) }.filterNot { it.optBoolean("is_nsfw") }.map { p ->
+        val mods = (0 until list.length()).map { list.getJSONObject(it) }.map { p ->
             val namespace = p.getString("namespace")
             val name = p.getString("name")
             SiteMod(
                 "$namespace/$name", name.replace('_', ' '), namespace, p.optString("description"), p.optString("icon_url").ifEmpty { null },
-                p.optLong("download_count"), "$home/c/${game.id}/p/$namespace/$name/",
+                p.optLong("download_count"), "$home/c/${game.id}/p/$namespace/$name/", rated = p.optBoolean("is_nsfw"),
             )
         }
         return ModList(mods, json.optString("next").startsWith("https://"))

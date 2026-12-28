@@ -34,9 +34,9 @@ Mods are listed most downloaded first; a search uses the site's own search. Open
 None of them needs an API key or a sign-in to browse or download. Every request sends the user agent
 `DroidDeck/<version> (+https://github.com/Droid-Deck/DroidDeck)`; Modrinth requires one that names the app.
 
-- GameBanana: a mod GameBanana rates for mature content shows no picture or summary. Only files that passed GameBanana's
+- GameBanana: mods GameBanana rates for mature content are shown in full and marked **Rated on GameBanana**. Only files that passed GameBanana's
   file analysis and virus scan get **Download**; others open the site. A download is checked against GameBanana's MD5.
-- Thunderstore: packages marked NSFW are left out. Only the newest version is offered, and the packages it depends on are
+- Thunderstore: packages marked NSFW are shown and marked **Rated on Thunderstore**. Only the newest version is offered, and the packages it depends on are
   listed under **Needs**. The documented v1 listing returns a game's whole catalogue in one answer (about 340 MB for
   Lethal Company in December 2026), so the section uses the paged listing thunderstore.io's own pages load. That listing
   is not in Thunderstore's API documentation and could change.
