@@ -1639,6 +1639,8 @@
     <string name="proton_remove_body">يجب تحويل الألعاب المضبوطة على هذا الإصدار إلى إصدار Proton آخر.</string>
     <string name="proton_install_now">التثبيت الآن</string>
     <string name="proton_cancel_queued">إلغاء الطلب المعلَّق</string>
+    <string name="proton_auto_updates_title">تحديثات Proton التلقائية</string>
+    <string name="proton_auto_updates_hint">تُنزَّل الإصدارات الجديدة وتُثبَّت في الخلفية. أوقف هذا الخيار للتحديث يدويًا.</string>
     <string name="pckb_android">لوحة مفاتيح Android</string>
     <string name="pckb_hide">إخفاء  ✕</string>
     <string name="pckb_size">الحجم على الشاشة</string>
@@ -4212,6 +4214,8 @@
     <string name="setup_adb_pair">تصحيح الأخطاء اللاسلكي</string>
     <string name="setup_adb_pair_hint">يُقرن DroidDeck بتصحيح الأخطاء اللاسلكي في Android للخيارات أعلاه. يبقى حد العمليات الفرعية متوقفًا.</string>
     <string name="setup_adb_pair_button">إقران</string>
+    <string name="setup_adb_pair_paired_hint">مُقترن بتصحيح الأخطاء اللاسلكي في Android. أعد الإقران إذا تمت إزالة DroidDeck من الأجهزة المقترنة في Android.</string>
+    <string name="setup_adb_pair_again_button">إعادة الإقران</string>
     <string name="epic_client_missing">غير مثبَّت</string>
     <string name="epic_client_open">فتح</string>
     <string name="epic_client_install">تثبيت</string>
@@ -4262,6 +4266,7 @@
     <string name="stores_itch_update_replaced">استبدل المطوّر هذا الإصدار بـ %1$s. هل تريد التحديث إليه؟</string>
     <string name="xbox_filter_cloud">سحابية</string>
     <string name="stores_xbox_cloud_settings">إعدادات السحابة</string>
+    <string name="xbox_cloud_settings_save_failed">تعذر حفظ إعدادات Xbox Cloud</string>
     <string name="integration_title">تكامل Steam</string>
     <string name="integration_count">%1$d من %2$d مفعّلة</string>
     <string name="integration_set_up">إعداد</string>
@@ -5026,6 +5031,7 @@
     <string name="ports_copied_pick">افتح %1$s واختر ذلك في منتقي الملفات فيه.</string>
     <string name="ports_cancelled">تم الإيقاف.</string>
     <string name="ports_download_failed">فشل التنزيل.</string>
+    <string name="ports_gone">لم تعد هذه النسخة متاحة للتنزيل.</string>
     <string name="ports_copy_failed">فشل النسخ: %1$s</string>
     <string name="ports_library_button">نسخة Android</string>
     <string name="ports_allow_installs">اسمح لـ DroidDeck بتثبيت التطبيقات، ثم اضغط «تثبيت» مجددًا.</string>
@@ -5126,6 +5132,7 @@
     <string name="power_manage_title">إدارة الطاقة</string>
     <string name="power_master">إدارة الطاقة للألعاب</string>
     <string name="power_master_off">إيقاف. لا يغيّر DroidDeck الترددات ولا المروحة.</string>
+    <string name="power_master_off_floor">إيقاف. يخفض DroidDeck الحد الأدنى لتردد معالج الرسومات فقط.</string>
     <string name="power_master_on">ينطبق على %1$s. يُعاد كل شيء عند إغلاق اللعبة.</string>
     <string name="power_intro">عند التفعيل، يمكن لـ DroidDeck تثبيت معدل إطارات بأدنى ترددات تحققه، وتشغيل المروحة حتى درجة حرارة معيّنة. يسجّل ما كان عليه الجهاز أولًا ويعيده عند إغلاق اللعبة. ولا يتجاوز حدود الجهاز نفسه أبدًا.</string>
     <string name="power_scope">ينطبق على</string>
@@ -5521,4 +5528,6 @@
     <string name="fx_trash_empty_ask">هل تريد إفراغ سلة المهملات؟</string>
     <string name="fx_undo">تراجع</string>
     <string name="fx_view">الترتيب والعرض</string>
+    <string name="perf_cursor_size">حجم مؤشر الفأرة</string>
+    <string name="perf_cursor_size_hint">تغيير حجم مؤشر Gamescope في جلسات Steam. يستخدم وضع سطح المكتب إعداد حجم المؤشر في Plasma. يُطبّق على الجلسات الجديدة.</string>
 </resources>

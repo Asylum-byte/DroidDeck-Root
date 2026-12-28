@@ -1603,6 +1603,8 @@
     <string name="proton_remove_body">Az erre a verzióra beállított játékokat másik Protonra kell állítani.</string>
     <string name="proton_install_now">Telepítés most</string>
     <string name="proton_cancel_queued">Várakozó megszakítása</string>
+    <string name="proton_auto_updates_title">Automatikus Proton-frissítések</string>
+    <string name="proton_auto_updates_hint">Az új verziók a háttérben töltődnek le és települnek. Kapcsold ki a kézi frissítéshez.</string>
     <string name="pckb_android">Android billentyűzet</string>
     <string name="pckb_hide">Elrejtés  ✕</string>
     <string name="pckb_size">Méret a képernyőn</string>
@@ -4062,6 +4064,8 @@
     <string name="setup_adb_pair">Vezeték nélküli hibakeresés</string>
     <string name="setup_adb_pair_hint">Párosítja a DroidDecket az Android vezeték nélküli hibakeresésével a fenti beállításokhoz. A gyermekfolyamat-korlát kikapcsolva marad.</string>
     <string name="setup_adb_pair_button">Párosítás</string>
+    <string name="setup_adb_pair_paired_hint">Párosítva az Android vezeték nélküli hibakeresésével. Párosítsa újra, ha a DroidDeck el lett távolítva az Android párosított eszközei közül.</string>
+    <string name="setup_adb_pair_again_button">Újrapárosítás</string>
     <string name="glasses_3dof">3DoF virtuális képernyő</string>
     <string name="glasses_6dof">6DoF virtuális képernyő</string>
     <string name="epic_client_missing">Nincs telepítve</string>
@@ -4114,6 +4118,7 @@
     <string name="stores_itch_update_replaced">A fejlesztő lecserélte ezt a buildet erre: %1$s. Frissít rá?</string>
     <string name="xbox_filter_cloud">Felhő</string>
     <string name="stores_xbox_cloud_settings">Felhőbeállítások</string>
+    <string name="xbox_cloud_settings_save_failed">Nem sikerült menteni az Xbox Cloud beállításait</string>
     <string name="integration_title">Steam-integráció</string>
     <string name="integration_count">%1$d / %2$d bekapcsolva</string>
     <string name="integration_set_up">Beállítás</string>
@@ -4874,6 +4879,7 @@
     <string name="ports_copied_pick">Nyisd meg ezt: %1$s, és válaszd ki a fájlválasztójában.</string>
     <string name="ports_cancelled">Leállítva.</string>
     <string name="ports_download_failed">A letöltés sikertelen.</string>
+    <string name="ports_gone">Ez a port már nem tölthető le.</string>
     <string name="ports_copy_failed">A másolás sikertelen: %1$s</string>
     <string name="ports_library_button">Android-port</string>
     <string name="ports_allow_installs">Engedélyezd a DroidDecknek az alkalmazások telepítését, majd nyomd meg újra a Telepítés gombot.</string>
@@ -4974,6 +4980,7 @@
     <string name="power_manage_title">Energia kezelése</string>
     <string name="power_master">Energia kezelése játékokhoz</string>
     <string name="power_master_off">Kikapcsolva. A DroidDeck nem módosítja az órajelet és a ventilátort.</string>
+    <string name="power_master_off_floor">Kikapcsolva. A DroidDeck csak a GPU legkisebb órajelét csökkenti.</string>
     <string name="power_master_on">Erre vonatkozik: %1$s. A játék bezárásakor minden visszaáll.</string>
     <string name="power_intro">Bekapcsolva a DroidDeck a legkisebb órajellel tartja a képkockasebességet, amellyel lehet, és a ventilátort egy hőmérsékletre járatja. Előbb feljegyzi, mire volt állítva az eszköz, és a játék bezárásakor visszaállítja. Az eszköz saját korlátain soha nem lép túl.</string>
     <string name="power_scope">Vonatkozik</string>
@@ -5353,4 +5360,6 @@
     <string name="fx_trash_empty_ask">Kiüríti a Kukát?</string>
     <string name="fx_undo">Visszavonás</string>
     <string name="fx_view">Rendezés és nézet</string>
+    <string name="perf_cursor_size">Egérkurzor mérete</string>
+    <string name="perf_cursor_size_hint">A Gamescope kurzor méretét módosítja a Steam-munkamenetekben. Az asztali mód a Plasma kurzorméret-beállítását használja. Az új munkamenetekre érvényes.</string>
 </resources>

@@ -1603,6 +1603,8 @@
     <string name="proton_remove_body">Games die op deze versie zijn ingesteld, moeten naar een andere Proton worden overgezet.</string>
     <string name="proton_install_now">Nu installeren</string>
     <string name="proton_cancel_queued">Wachtrij annuleren</string>
+    <string name="proton_auto_updates_title">Automatische Proton-updates</string>
+    <string name="proton_auto_updates_hint">Nieuwe versies worden op de achtergrond gedownload en geïnstalleerd. Zet uit om handmatig bij te werken.</string>
     <string name="pckb_android">Android-toetsenbord</string>
     <string name="pckb_hide">Verbergen  ✕</string>
     <string name="pckb_size">Grootte op scherm</string>
@@ -4062,6 +4064,8 @@
     <string name="setup_adb_pair">Draadloos debuggen</string>
     <string name="setup_adb_pair_hint">Koppelt DroidDeck aan Draadloos debuggen van Android voor de opties hierboven. De limiet voor subprocessen blijft uit.</string>
     <string name="setup_adb_pair_button">Koppelen</string>
+    <string name="setup_adb_pair_paired_hint">Gekoppeld met Draadloos debuggen van Android. Koppel opnieuw als DroidDeck uit de gekoppelde apparaten van Android is verwijderd.</string>
+    <string name="setup_adb_pair_again_button">Opnieuw koppelen</string>
     <string name="glasses_6dof">Virtueel scherm met 6DoF</string>
     <string name="spatial_print_job">DroidDeck ChArUco 30 mm</string>
     <string name="epic_client_missing">Niet geïnstalleerd</string>
@@ -4114,6 +4118,7 @@
     <string name="stores_itch_update_replaced">De ontwikkelaar heeft deze build vervangen door %1$s. Bijwerken naar die build?</string>
     <string name="xbox_filter_cloud">Cloud</string>
     <string name="stores_xbox_cloud_settings">Cloudinstellingen</string>
+    <string name="xbox_cloud_settings_save_failed">Kan Xbox Cloud-instellingen niet opslaan</string>
     <string name="integration_title">Steam-integratie</string>
     <string name="integration_count">%1$d van %2$d aan</string>
     <string name="integration_set_up">Instellen</string>
@@ -4874,6 +4879,7 @@
     <string name="ports_copied_pick">Open %1$s en kies die map in de bestandskiezer.</string>
     <string name="ports_cancelled">Gestopt.</string>
     <string name="ports_download_failed">De download is mislukt.</string>
+    <string name="ports_gone">Deze port is niet meer beschikbaar om te downloaden.</string>
     <string name="ports_copy_failed">Het kopiëren is mislukt: %1$s</string>
     <string name="ports_library_button">Android-port</string>
     <string name="ports_allow_installs">Sta DroidDeck toe apps te installeren en druk dan opnieuw op Installeren.</string>
@@ -4974,6 +4980,7 @@
     <string name="power_manage_title">Energie beheren</string>
     <string name="power_master">Energie beheren voor games</string>
     <string name="power_master_off">Uit. DroidDeck wijzigt geen klokken of de ventilator.</string>
+    <string name="power_master_off_floor">Uit. DroidDeck verlaagt alleen de minimale klok van de GPU.</string>
     <string name="power_master_on">Geldt voor %1$s. Alles wordt teruggezet wanneer de game sluit.</string>
     <string name="power_intro">Als dit aan staat, kan DroidDeck een beeldsnelheid vasthouden met de laagste klokken die dat lukt, en de ventilator op een temperatuur laten draaien. Het legt eerst vast wat het apparaat had en zet dat terug wanneer de game sluit. Het gaat nooit verder dan de eigen limieten van het apparaat.</string>
     <string name="power_scope">Toepassen op</string>
@@ -5353,4 +5360,6 @@
     <string name="fx_trash_empty_ask">Prullenbak legen?</string>
     <string name="fx_undo">Ongedaan maken</string>
     <string name="fx_view">Sorteren en weergave</string>
+    <string name="perf_cursor_size">Grootte van de muiscursor</string>
+    <string name="perf_cursor_size_hint">Past de grootte van de Gamescope-cursor aan in Steam-sessies. De bureaubladmodus gebruikt de cursorinstelling van Plasma. Geldt voor nieuwe sessies.</string>
 </resources>

@@ -139,6 +139,12 @@ prefix. The restore pass checks file metadata only for DLLs with a matching
 `.foreign-arch` or numbered backup. The separate repair pass still checks for
 incompatible DLLs, including those without a backup.
 
+In an ARM64 prefix, the repair also replaces a plain x64 DLL that the game's own ARM programs
+cannot use with Proton's. It looks for ARM64 and ARM64EC programs beside and below the launched
+one: every DLL an ARM64 program or its libraries import counts, and for ARM64EC only the Visual
+C++ runtime. Without such a program the x64 copies stay, and a replaced copy comes back on the
+next launch that can use it.
+
 Before each launch, DroidDeck also keeps a compressed copy of the prefix's
 registry files in `pfx/.droiddeck-registry.zip`, together with the records of what
 was installed into them, and flushes it to storage. Wine replaces the registry
@@ -421,6 +427,13 @@ or the overrides already set `tabtip.exe` (also as `*tabtip.exe` or
 `tabtip.exe.dll`): Proton's tabtip only opens Steam's
 keyboard with `SteamDeck=1`, but it always runs UI Automation queries inside the
 focused game, which crash games that answer them (Godot 4.5 AccessKit).
+When a mod loader (`doorstop_config.ini`, `MelonLoader`, `UE4SS.dll` or an `.asi`
+plugin) sits with the game, the proxy DLL beside the executable, such as
+`winhttp.dll`, gets `=n,b`: Wine otherwise loads its own DLL and the mods never
+start. The folder of the executable that really starts and any
+`<project>/Binaries/Win64` with an executable are checked. A DLL named, or an
+override variable removed, in any of the player's settings is left alone, and
+Xbox packages are not checked.
 Slay the Spire 2's Steam Windows executable (app 2868840) also gets
 `--accessibility disabled` automatically to work around startup crashes. This
 disables the game's screen-reader support in Proton without changing saved Steam

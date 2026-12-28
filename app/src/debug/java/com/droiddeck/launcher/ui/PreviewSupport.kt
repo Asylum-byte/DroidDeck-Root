@@ -53,13 +53,19 @@ internal fun sampleState(
     frozen: androidx.compose.ui.graphics.ImageBitmap? = null,
     storesSort: String = com.droiddeck.launcher.session.SessionPrefs.STORES_SORTS.first(),
     pageKey: String? = null,
+    adbPaired: Boolean = false,
+    clearCachedApps: Boolean = false,
     offlineAccount: String? = null,
 ): FrontEndState = FrontEndState(
     installed = "ubuntu-r1", ready = ready, available = "ubuntu-r1", busy = false, stage = "", percent = 0,
     desktopInstalled = true, offlineAccount = offlineAccount, frameGenLabel = "Off", romsDir = null, logsEnabled = true,
-    steamGames = games, emulators = emptyList(), running = if (frozen != null) "Sonic Mania" else null, navigate = navigate,
-    frozenSessions = if (frozen != null) listOf(FrozenEntry("slot-1", "Sonic Mania", System.currentTimeMillis() - 12 * 60_000, 2_100_000_000L, frozen)) else emptyList(),
-    sessionSnapshots = frozen != null, sessionRunning = frozen != null, storesSort = storesSort, pageKey = pageKey,
+    steamGames = games, emulators = emptyList(), running = null, navigate = navigate,
+    frozenSessions = if (frozen != null) listOf(
+        FrozenEntry("slot-1", "Sonic Mania", System.currentTimeMillis() - 12 * 60_000, 2_100_000_000L, frozen, auto = true),
+        FrozenEntry("slot-2", "Steam", System.currentTimeMillis() - 80 * 60_000, 1_200_000_000L, null),
+    ) else emptyList(),
+    sessionSnapshots = frozen != null, storesSort = storesSort, pageKey = pageKey,
+    adbPaired = adbPaired, clearCachedApps = clearCachedApps,
 )
 
 internal val sampleActions: FrontEndActions = FrontEndActions(
@@ -73,9 +79,9 @@ internal val sampleActions: FrontEndActions = FrontEndActions(
 /** The in-game menu's actions with settled sample values; its switches do nothing. */
 internal fun sampleDrawerActions(
     steam: Boolean = true, desktop: Boolean = false, secondScreen: SecondScreenMode? = null, inputGame: Pair<String, String>? = null,
-    snapshotsOn: Boolean = false, wowChat: String? = null,
+    snapshotsOn: Boolean = false, wowChat: String? = null, picturePosition: String = "center",
 ): DrawerActions = DrawerActions(
-    snapshotsOn = snapshotsOn,
+    snapshotsOn = snapshotsOn, adaptiveDelay = if (snapshotsOn) 120 else 0,
     steam = steam, desktop = desktop, title = if (!steam && !desktop) "Hades" else null,
     isHomeApp = false, androidApps = emptyList(),
     hudOn = true, onHud = {},
@@ -86,6 +92,7 @@ internal fun sampleDrawerActions(
     backActionsInverted = false, onBackActionsInverted = {},
     touchMode = SessionPrefs.TOUCH_AUTO, onTouch = {}, touchAuto = "direct",
     fexPreset = "", onFexPreset = {},
+    picturePosition = picturePosition,
     secondScreenMode = secondScreen ?: SecondScreenMode.NONE, onSecondScreenMode = {}, secondScreenNone = secondScreen == null,
     secondScreenDisplays = listOfNotNull(secondScreen?.let { SecondScreenDisplay(2, "Built-in · 1240×1080") }),
     selectedSecondScreenDisplay = if (secondScreen != null) 2 else -1, onSecondScreenDisplay = {},

@@ -1621,6 +1621,8 @@
     <string name="proton_remove_body">Для ігор, налаштованих на цю версію, доведеться вибрати інший Proton.</string>
     <string name="proton_install_now">Встановити зараз</string>
     <string name="proton_cancel_queued">Прибрати з черги</string>
+    <string name="proton_auto_updates_title">Автоматичні оновлення Proton</string>
+    <string name="proton_auto_updates_hint">Нові збірки завантажуються та встановлюються у фоні. Вимкніть, щоб оновлювати вручну.</string>
     <string name="pckb_android">Клавіатура Android</string>
     <string name="pckb_hide">Сховати  ✕</string>
     <string name="pckb_size">Розмір на екрані</string>
@@ -4137,6 +4139,8 @@
     <string name="setup_adb_pair">Бездротове налагодження</string>
     <string name="setup_adb_pair_hint">Поєднує DroidDeck з бездротовим налагодженням Android для параметрів вище. Обмеження дочірніх процесів залишається вимкненим.</string>
     <string name="setup_adb_pair_button">Поєднати</string>
+    <string name="setup_adb_pair_paired_hint">Поєднано з бездротовим налагодженням Android. Поєднайте знову, якщо DroidDeck було видалено зі списку поєднаних пристроїв Android.</string>
+    <string name="setup_adb_pair_again_button">Поєднати знову</string>
     <string name="spatial_gpu_hint">Типово використовується CPU. Режим GPU є експериментальним і може спричинити перезапуск SteamVR. Вибір скидається після перезапуску відстеження.</string>
     <string name="epic_client_missing">Не встановлено</string>
     <string name="epic_client_open">Відкрити</string>
@@ -4188,6 +4192,7 @@
     <string name="stores_itch_update_replaced">Розробник замінив цю збірку на %1$s. Оновити до неї?</string>
     <string name="xbox_filter_cloud">Хмара</string>
     <string name="stores_xbox_cloud_settings">Налаштування хмари</string>
+    <string name="xbox_cloud_settings_save_failed">Не вдалося зберегти налаштування Xbox Cloud</string>
     <string name="integration_title">Інтеграція зі Steam</string>
     <string name="integration_count">Увімкнено %1$d з %2$d</string>
     <string name="integration_set_up">Налаштувати</string>
@@ -4950,6 +4955,7 @@
     <string name="ports_copied_pick">Відкрийте %1$s і виберіть її у виборі файлів.</string>
     <string name="ports_cancelled">Зупинено.</string>
     <string name="ports_download_failed">Не вдалося завантажити.</string>
+    <string name="ports_gone">Цей порт більше недоступний для завантаження.</string>
     <string name="ports_copy_failed">Не вдалося скопіювати: %1$s</string>
     <string name="ports_library_button">Порт Android</string>
     <string name="ports_allow_installs">Дозвольте DroidDeck встановлювати додатки, а потім натисніть «Встановити» ще раз.</string>
@@ -5050,6 +5056,7 @@
     <string name="power_manage_title">Керування живленням</string>
     <string name="power_master">Керувати живленням для ігор</string>
     <string name="power_master_off">Вимкнено. DroidDeck не змінює частоти чи вентилятор.</string>
+    <string name="power_master_off_floor">Вимкнено. DroidDeck лише знижує мінімальну частоту GPU.</string>
     <string name="power_master_on">Застосовується до %1$s. Усе повертається, коли гру закрито.</string>
     <string name="power_intro">Коли ввімкнено, DroidDeck може тримати частоту кадрів на найнижчих частотах, які з цим справляються, і керувати вентилятором до заданої температури. Він спершу запам’ятовує, що було на пристрої, і повертає це, коли гру закрито. Він ніколи не виходить за власні межі пристрою.</string>
     <string name="power_scope">Застосувати до</string>
@@ -5437,4 +5444,6 @@
     <string name="fx_trash_empty_ask">Очистити кошик?</string>
     <string name="fx_undo">Відмінити</string>
     <string name="fx_view">Сортування та вигляд</string>
+    <string name="perf_cursor_size">Розмір курсора миші</string>
+    <string name="perf_cursor_size_hint">Змінює розмір курсора Gamescope у сеансах Steam. У режимі робочого столу використовується налаштування розміру курсора Plasma. Застосовується до нових сеансів.</string>
 </resources>

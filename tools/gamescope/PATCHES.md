@@ -656,6 +656,7 @@ screen, and the size the window still has from the grown screen does not grow it
 screen larger than the screen keeps the larger screen (0130), and Steam games are as before.
 `tests/screen-fit.cpp` covers these steps.
 
+
 ## 0998 Wayland backend: verified producer acquire fences for forwarded frames
 
 When the app opts in and the parent Wayland registry actually advertises
@@ -685,6 +686,23 @@ Gamescope draw it, so a cursor whose hotspot is not its top left corner, such as
 appeared down and to the right of where the click landed. The hotspot is now applied whenever the cursor is drawn.
 `tools/gamescope/tests/cursor-in-window.cpp` checks that the hotspot lands on the pointer.
 
+## 0160 Cursor scale follows the current output height
+
+This patch changes the fractional calculation in upstream
+`src/steamcompmgr.cpp` (`MouseCursor::GetDesiredSize`): upstream floors
+`g_nOutputHeight / g_nCursorScaleHeight` before multiplying by the base cursor size. The patch
+floors after multiplication instead. Keep the threshold passed by `--cursor-scale-height` fixed
+at launch; recalculating it on each output resize would keep the cursor's pixel size constant
+instead of preserving its size relative to the output.
+
+At a 1080-pixel output height, the 150% option passes a threshold of 720. Upstream's
+`36 * floor(1080 / 720)` yields 36 px, the same as 100%; this patch uses
+`floor(36 * 1080 / 720)`, which yields 54 px. The cursor therefore scales with the current
+output height while retaining the selected ratio across resizes.
+
+The patch does not change `MouseCursor::paint`'s lower bound on cursor texture scaling.
+
+
 ## 0161 rendervulkan: a composited picture is encoded with colour management off
 
 Compositing first turns every layer into linear light. The colour lookup tables put a layer back into the output's
@@ -705,3 +723,50 @@ In the last row the correction is blended in linear light instead of in the outp
 while the picture itself is right. DroidDeck loads no mura image, so that row does not occur in its sessions.
 Upstream 3.16.29 through 3.17.4 and its main branch still drop the last step.
 `tools/gamescope/tests/composite-encoding.cpp` checks the four cases of the rule.
+
+## 0162 Wayland backend: the output images are given back while nothing is composited
+
+A composited frame goes into one of five shared output images as large as the screen, made on first use (0139). Opening
+the Steam menu once is such a use, and the set then stayed for the whole session: 41 MB at 1920x1080 and 62 MB at
+2688x1216, in graphics memory that cannot be swapped out, while the game's own buffers went to the display directly.
+Ten seconds after the last composited frame the set is now dropped. The next composited frame makes it again.
+On an AYN Thor the app's graphics memory was 212 MB with the menu open and 149 MB fifteen seconds after it closed, 45 MB
+of it from this patch. On a RedMagic 12 Pro with a 30 fps game it went from 155 back to the 79 MB from before the menu.
+Hosts that release buffers before scanout composite nearly every frame of a 60 fps game (0148, 0157), so the set stays
+in use for those.
+
+## 0163 Wayland backend: SDR frames are encoded for the colours they are shown in
+
+The app reports BT.2020 as its display's colours on every screen that can show HDR, with HDR on or off. The Wayland
+backend took that as the encoding of its SDR output as well, but an SDR output image is shown as sRGB, like a client's
+own buffer. A composited SDR frame was therefore pale and one that went straight to the display was not, so the picture
+changed with every notification, menu or drawn cursor. SDR output is now encoded for sRGB. HDR output is unchanged.
+
+Steam's colour slider sends a gamut wideness of 0.5 when nobody has touched it. For an sRGB output upstream reads that as
+half way to more vivid colours, which again differs from a frame shown directly. In this backend up to 0.5 now means no
+change and the range above it covers the whole effect. A colour setting that does change the picture (wideness above 0.5,
+night mode, a virtual white point, a look, a lookup table override) composites every SDR frame, since a buffer that goes
+straight to the display cannot carry it.
+
+A chart of known colours in a composited frame on an HDR-capable screen, with Steam's default setting:
+
+| Colour | Upstream | With the patch |
+| --- | --- | --- |
+| 200, 50, 50 | 184, 66, 54 | 200, 50, 50 |
+
+Upstream master (7b1e43e, not in the 3.16.29 this build is pinned to) treats SDR frames on the Wayland backend as native
+colours (`src/steamcompmgr.cpp:388-394`): it forces the wideness to -1, which stands for no change on a wide and on a
+normal screen. Taking that over instead would leave two gaps. Steam's colour slider would never do anything, and HDR
+content shown without HDR output would still be encoded for the display's BT.2020, because `GetNativeColorimetry` in
+`src/Backends/WaylandBackend.cpp` still returns those colours for SDR output. The rule for 0.5 differs from upstream's
+scale (`buildSDRColorimetry` in `src/color_helpers.cpp`) on screens without HDR as well: they also show a client's own
+buffer unchanged, so the default has to mean no change there too.
+
+`tools/gamescope/tests/unconverted-frames.cpp` checks both rules.
+
+## 0164 steamcompmgr: Steam's default white point changes nothing
+
+Steam sets `GAMESCOPE_DISPLAY_VIRTUAL_WHITE` to D65 when the user has chosen no white point. 0163 took any white point
+as a colour change, so every SDR frame was composited and no game's buffer went to the display directly. D65 is the
+white of the sRGB output, so the adaptation to it does nothing. A white point now counts only when it differs from D65.
+`tools/gamescope/tests/unconverted-frames.cpp` checks the rule.

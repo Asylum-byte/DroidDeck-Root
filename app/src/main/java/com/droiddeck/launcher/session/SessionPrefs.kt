@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.ActivityInfo
 import androidx.annotation.StringRes
 import com.droiddeck.launcher.R
+import com.droiddeck.launcher.core.DeviceSupport
 import com.droiddeck.launcher.core.GameEnvironment
 import com.droiddeck.launcher.core.TextureFiltering
 import com.droiddeck.launcher.core.ZramSupport
@@ -28,6 +29,9 @@ object SessionPrefs {
     const val SUSPEND_MANUAL = "manual"
     const val SUSPEND_NEVER = "never"
     private const val LEGACY_SUSPEND_DOWNLOADS = "downloads"
+    private const val ADAPTIVE_DELAY = "adaptiveSuspendDelaySeconds"
+    private const val ADAPTIVE_LOW_MEMORY = "adaptiveSuspendOnLowMemory"
+    val adaptiveSuspendDelays = listOf(0, 60, 120, 300, 600)
     private const val STEAM_DOWNLOADS_IN_BACKGROUND = "steamDownloadsInBackground"
     private const val DECKY_ZIP_WARNING_SEEN = "deckyZipWarningSeen"
     private const val LOW_STORAGE_WARNING = "lowStorageWarning"
@@ -979,6 +983,13 @@ object SessionPrefs {
         prefs(context).getString("componentMode.$comp", ComponentUpdates.AUTO)
             ?.takeIf { it == ComponentUpdates.AUTO || it == ComponentUpdates.MANUAL } ?: ComponentUpdates.AUTO
 
+    fun protonAutoUpdates(context: Context): Boolean =
+        prefs(context).getBoolean("protonAutoUpdates", true)
+
+    fun setProtonAutoUpdates(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean("protonAutoUpdates", enabled).apply()
+    }
+
     fun componentModeChosen(context: Context, comp: String): Boolean = prefs(context).contains("componentMode.$comp")
 
     @Synchronized fun setComponentMode(context: Context, comp: String, mode: String) {
@@ -1137,6 +1148,23 @@ object SessionPrefs {
 
     fun setSessionSnapshots(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean("sessionSnapshots", on).apply()
+    }
+
+    private fun adaptiveDelay(seconds: Int) = seconds.takeIf { it in adaptiveSuspendDelays } ?: 0
+
+    fun adaptiveSuspendDelaySeconds(context: Context): Int =
+        adaptiveDelay(prefs(context).getInt(ADAPTIVE_DELAY, 0))
+
+    fun setAdaptiveSuspendDelaySeconds(context: Context, seconds: Int) {
+        prefs(context).edit().putInt(ADAPTIVE_DELAY, adaptiveDelay(seconds)).apply()
+        SessionService.suspendPolicyChanged(context)
+    }
+
+    fun adaptiveSuspendOnLowMemory(context: Context): Boolean = prefs(context).getBoolean(ADAPTIVE_LOW_MEMORY, true)
+
+    fun setAdaptiveSuspendOnLowMemory(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(ADAPTIVE_LOW_MEMORY, enabled).apply()
+        SessionService.suspendPolicyChanged(context)
     }
 
     fun valveProtonOnDemand(context: Context): Boolean = prefs(context).getBoolean("valveProtonOnDemand", true)
@@ -1373,6 +1401,23 @@ object SessionPrefs {
         prefs(context).edit().putBoolean("cursorComposite", on).apply()
     }
 
+    private val CURSOR_SIZE_PERCENT_OPTIONS = setOf(100, 150, 200, 300)
+
+    fun cursorSizeAvailable(context: Context): Boolean =
+        !(DeviceSupport.switchTegra() && steamClientArch(context) == "arm64" &&
+            androidDriver(context).isEmpty() && linuxDriver(context).isEmpty())
+
+    fun cursorSizePercentConfigured(context: Context): Boolean =
+        prefs(context).contains("cursorSizePercent")
+
+    fun cursorSizePercent(context: Context): Int =
+        prefs(context).getInt("cursorSizePercent", 100).takeIf { it in CURSOR_SIZE_PERCENT_OPTIONS } ?: 100
+
+    fun setCursorSizePercent(context: Context, percent: Int) {
+        require(percent in CURSOR_SIZE_PERCENT_OPTIONS)
+        prefs(context).edit().putInt("cursorSizePercent", percent).apply()
+    }
+
     @JvmStatic
     fun allowStockProot(context: Context): Boolean =
         context.getExternalFilesDir(null)?.let { File(it, "droiddeck-stock-proot").isFile } == true
@@ -1472,6 +1517,11 @@ object SessionPrefs {
 
     fun steamGpuDrawingShown(context: Context, systemDriverPath: Boolean = systemDriverSteamPath(context)): Boolean =
         steamGpuCompositing(context) && (!systemDriverPath || prefs(context).contains("steamGpuCompositing"))
+
+    fun steamSoftwareCompositingChosen(context: Context): Boolean =
+        softwareCompositingChosen(steamGpuCompositingAllowed(), steamGpuCompositing(context))
+
+    internal fun softwareCompositingChosen(switchShown: Boolean, gpuDrawing: Boolean): Boolean = switchShown && !gpuDrawing
 
     fun steamGpuCompositingChosen(context: Context, mode: String): Boolean =
         mode == SessionService.MODE_STEAM && steamGpuDrawingShown(context, true)
@@ -2148,7 +2198,8 @@ object SessionPrefs {
 
     fun hdrKey(mode: String): String = "hdr.$mode"
 
-    fun isSuspendKey(key: String?): Boolean = key?.startsWith("suspendPolicy.") == true || key == STEAM_DOWNLOADS_IN_BACKGROUND
+    fun isSuspendKey(key: String?): Boolean = key?.startsWith("suspendPolicy.") == true ||
+        key == STEAM_DOWNLOADS_IN_BACKGROUND || key == ADAPTIVE_DELAY || key == ADAPTIVE_LOW_MEMORY
 
     fun hdr(context: Context, mode: String): Boolean = prefs(context).getBoolean(hdrKey(mode), false)
 
@@ -2192,9 +2243,12 @@ object SessionPrefs {
     fun gamescopeFrameLimit(noSteamSession: Boolean, sessionLimit: Int): Int? =
         if (noSteamSession) sessionLimit.coerceAtLeast(0) else null
 
+    /** QuickSRNet on the phone's NPU ([NpuScalingFilter]). */
+    const val UPSCALER_NPU = 9
+
     val upscalerChoices = listOf(
         2 to "Nearest", 0 to "Linear", 4 to "AMD FSR 1", 3 to "Snapdragon GSR",
-        8 to "Snapdragon GSR (quality)", 7 to "NVIDIA NIS", 6 to "Sharpen only",
+        8 to "Snapdragon GSR (quality)", 7 to "NVIDIA NIS", UPSCALER_NPU to "NPU (QuickSRNet)", 6 to "Sharpen only",
     )
 
     private val upscalerLabels = mapOf(
@@ -2202,8 +2256,12 @@ object SessionPrefs {
         8 to R.string.sprefs_upscaler_gsr_quality, 6 to R.string.sprefs_upscaler_sharpen,
     )
 
-    fun upscalerChoices(context: Context): List<Pair<Int, String>> =
-        upscalerChoices.map { (mode, label) -> mode to (upscalerLabels[mode]?.let(context::getString) ?: label) }
+    /** The NPU filter is offered only with a working NPU, or while it is the saved choice, so that its name still shows. */
+    internal fun offeredUpscalers(npu: Boolean, saved: Int? = null): List<Pair<Int, String>> =
+        upscalerChoices.filter { npu || it.first != UPSCALER_NPU || saved == UPSCALER_NPU }
+
+    fun upscalerChoices(context: Context, saved: Int?): List<Pair<Int, String>> =
+        offeredUpscalers(npu = UpscaleComponent.npu() != null, saved).map { (mode, label) -> mode to (upscalerLabels[mode]?.let(context::getString) ?: label) }
 
     fun canonicalUpscaler(mode: Int): Int = when (mode) {
         1 -> 0
@@ -2239,10 +2297,10 @@ object SessionPrefs {
         ).apply()
     }
 
-    /** Mirrors vk_present.c upscale_after_generation() for Auto mode. */
+    /** Mirrors vk_present.c upscale_after_generation() for Auto mode. The NPU filter always runs before. */
     fun autoUpscaleAfterFrameGen(upscaler: Int, lsfgNpu: Boolean): Boolean {
         val m = canonicalUpscaler(upscaler)
-        return !lsfgNpu || m == 3 || m == 8
+        return m != UPSCALER_NPU && (!lsfgNpu || m == 3 || m == 8)
     }
 
     /**

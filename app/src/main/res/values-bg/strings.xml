@@ -1603,6 +1603,8 @@
     <string name="proton_remove_body">Игрите, зададени на тази версия, трябва да бъдат превключени към друг Proton.</string>
     <string name="proton_install_now">Инсталиране сега</string>
     <string name="proton_cancel_queued">Отказ на изчакването</string>
+    <string name="proton_auto_updates_title">Автоматични актуализации на Proton</string>
+    <string name="proton_auto_updates_hint">Новите версии се изтеглят и инсталират на заден план. Изключете, за да актуализирате ръчно.</string>
     <string name="pckb_android">Клавиатура на Android</string>
     <string name="pckb_hide">Скриване  ✕</string>
     <string name="pckb_size">Размер на екрана</string>
@@ -4064,6 +4066,8 @@
     <string name="setup_adb_pair">Безжично отстраняване на грешки</string>
     <string name="setup_adb_pair_hint">Сдвоява DroidDeck с безжичното отстраняване на грешки на Android за опциите по-горе. Ограничението на дъщерните процеси остава изключено.</string>
     <string name="setup_adb_pair_button">Сдвояване</string>
+    <string name="setup_adb_pair_paired_hint">Сдвоено с безжичното отстраняване на грешки на Android. Сдвоете отново, ако DroidDeck е премахнат от сдвоените устройства на Android.</string>
+    <string name="setup_adb_pair_again_button">Сдвои отново</string>
     <string name="epic_client_missing">Не е инсталирано</string>
     <string name="epic_client_open">Отвори</string>
     <string name="epic_client_install">Инсталиране</string>
@@ -4114,6 +4118,7 @@
     <string name="stores_itch_update_replaced">Разработчикът замени тази версия с %1$s. Да се актуализира ли до нея?</string>
     <string name="xbox_filter_cloud">Облак</string>
     <string name="stores_xbox_cloud_settings">Настройки на облака</string>
+    <string name="xbox_cloud_settings_save_failed">Настройките на Xbox Cloud не можаха да бъдат запазени</string>
     <string name="integration_title">Интеграция със Steam</string>
     <string name="integration_count">%1$d от %2$d включени</string>
     <string name="integration_set_up">Настройване</string>
@@ -4874,6 +4879,7 @@
     <string name="ports_copied_pick">Отворете %1$s и изберете това в избора на файлове.</string>
     <string name="ports_cancelled">Спряно.</string>
     <string name="ports_download_failed">Изтеглянето се провали.</string>
+    <string name="ports_gone">Този порт вече не е достъпен за изтегляне.</string>
     <string name="ports_copy_failed">Копирането се провали: %1$s</string>
     <string name="ports_library_button">Android порт</string>
     <string name="ports_allow_installs">Разрешете на DroidDeck да инсталира приложения, след което натиснете „Инсталирай“ отново.</string>
@@ -4974,6 +4980,7 @@
     <string name="power_manage_title">Управление на мощността</string>
     <string name="power_master">Управление на мощността за игри</string>
     <string name="power_master_off">Изключено. DroidDeck не променя честотите или вентилатора.</string>
+    <string name="power_master_off_floor">Изключено. DroidDeck само понижава минималната честота на графичния процесор.</string>
     <string name="power_master_on">Прилага се за %1$s. Всичко се възстановява, когато играта се затвори.</string>
     <string name="power_intro">Когато е включено, DroidDeck може да поддържа честота на кадрите с най-ниските честоти, които я постигат, и да управлява вентилатора до зададена температура. Първо записва какво е имало устройството и го възстановява, когато играта се затвори. Никога не надхвърля собствените ограничения на устройството.</string>
     <string name="power_scope">Прилага се за</string>
@@ -5353,4 +5360,6 @@
     <string name="fx_trash_empty_ask">Изпразване на кошчето?</string>
     <string name="fx_undo">Отмяна</string>
     <string name="fx_view">Сортиране и изглед</string>
+    <string name="perf_cursor_size">Размер на курсора на мишката</string>
+    <string name="perf_cursor_size_hint">Променя размера на курсора на Gamescope в Steam сесиите. В режим Desktop се използва настройката за размер на курсора в Plasma. Прилага се за новите сесии.</string>
 </resources>

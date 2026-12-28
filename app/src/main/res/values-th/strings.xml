@@ -1595,6 +1595,8 @@
     <string name="proton_remove_body">เกมที่ตั้งไว้ให้ใช้รุ่นนี้ต้องเปลี่ยนไปใช้ Proton อื่น</string>
     <string name="proton_install_now">ติดตั้งตอนนี้</string>
     <string name="proton_cancel_queued">ยกเลิกรายการที่รออยู่</string>
+    <string name="proton_auto_updates_title">อัปเดต Proton อัตโนมัติ</string>
+    <string name="proton_auto_updates_hint">บิลด์ใหม่จะดาวน์โหลดและติดตั้งในเบื้องหลัง ปิดเพื่ออัปเดตเอง</string>
     <string name="pckb_android">แป้นพิมพ์ Android</string>
     <string name="pckb_hide">ซ่อน  ✕</string>
     <string name="pckb_size">ขนาดบนหน้าจอ</string>
@@ -4036,6 +4038,8 @@
     <string name="setup_adb_pair">การแก้ไขข้อบกพร่องแบบไร้สาย</string>
     <string name="setup_adb_pair_hint">จับคู่ DroidDeck กับ Wireless debugging ของ Android สำหรับตัวเลือกด้านบน ขีดจำกัดโพรเซสลูกยังคงปิดอยู่</string>
     <string name="setup_adb_pair_button">จับคู่</string>
+    <string name="setup_adb_pair_paired_hint">จับคู่กับ Wireless debugging ของ Android แล้ว จับคู่ใหม่หากลบ DroidDeck ออกจากอุปกรณ์ที่จับคู่ไว้ของ Android</string>
+    <string name="setup_adb_pair_again_button">จับคู่ใหม่</string>
     <string name="spatial_restored">กู้คืนมุมมองที่บันทึกไว้แล้ว %1$d รายการ คำนวณการสอบเทียบเพื่อลองอีกครั้ง หรือเริ่มชุดใหม่เพื่อบันทึกข้อมูลเพิ่มเติม</string>
     <string name="epic_client_missing">ยังไม่ติดตั้ง</string>
     <string name="epic_client_open">เปิด</string>
@@ -4087,6 +4091,7 @@
     <string name="stores_itch_update_replaced">ผู้พัฒนาได้แทนที่บิลด์นี้ด้วย %1$s ต้องการอัปเดตเป็นบิลด์นั้นไหม</string>
     <string name="xbox_filter_cloud">คลาวด์</string>
     <string name="stores_xbox_cloud_settings">การตั้งค่าคลาวด์</string>
+    <string name="xbox_cloud_settings_save_failed">ไม่สามารถบันทึกการตั้งค่า Xbox Cloud ได้</string>
     <string name="integration_title">การผสานรวม Steam</string>
     <string name="integration_count">เปิด %1$d จาก %2$d</string>
     <string name="integration_set_up">ตั้งค่า</string>
@@ -4846,6 +4851,7 @@
     <string name="ports_copied_pick">เปิด %1$s แล้วเลือกโฟลเดอร์นั้นในตัวเลือกไฟล์</string>
     <string name="ports_cancelled">หยุดแล้ว</string>
     <string name="ports_download_failed">ดาวน์โหลดล้มเหลว</string>
+    <string name="ports_gone">พอร์ตนี้ไม่มีให้ดาวน์โหลดแล้ว</string>
     <string name="ports_copy_failed">คัดลอกล้มเหลว: %1$s</string>
     <string name="ports_library_button">พอร์ต Android</string>
     <string name="ports_allow_installs">อนุญาตให้ DroidDeck ติดตั้งแอป แล้วกดติดตั้งอีกครั้ง</string>
@@ -4946,6 +4952,7 @@
     <string name="power_manage_title">จัดการพลังงาน</string>
     <string name="power_master">จัดการพลังงานสำหรับเกม</string>
     <string name="power_master_off">ปิดอยู่ DroidDeck ไม่ได้เปลี่ยนความเร็วสัญญาณนาฬิกาหรือพัดลม</string>
+    <string name="power_master_off_floor">ปิดอยู่ DroidDeck ลดเฉพาะความเร็วสัญญาณนาฬิกาต่ำสุดของ GPU</string>
     <string name="power_master_on">มีผลกับ %1$s ทุกอย่างจะถูกคืนค่าเมื่อปิดเกม</string>
     <string name="power_intro">เมื่อเปิด DroidDeck จะรักษาอัตราเฟรมด้วยความเร็วสัญญาณนาฬิกาต่ำสุดที่ทำได้ และเดินพัดลมตามอุณหภูมิที่ตั้งไว้ โดยบันทึกค่าของอุปกรณ์ไว้ก่อนแล้วคืนค่าเมื่อปิดเกม และจะไม่เกินขีดจำกัดของอุปกรณ์เอง</string>
     <string name="power_scope">ใช้กับ</string>
@@ -5321,4 +5328,6 @@
     <string name="fx_trash_empty_ask">ล้างถังขยะหรือไม่?</string>
     <string name="fx_undo">เลิกทำ</string>
     <string name="fx_view">จัดเรียงและมุมมอง</string>
+    <string name="perf_cursor_size">ขนาดเคอร์เซอร์เมาส์</string>
+    <string name="perf_cursor_size_hint">ปรับขนาดเคอร์เซอร์ Gamescope ในเซสชัน Steam โหมดเดสก์ท็อปจะใช้การตั้งค่าขนาดเคอร์เซอร์ของ Plasma มีผลกับเซสชันใหม่</string>
 </resources>

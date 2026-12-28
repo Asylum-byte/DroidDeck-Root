@@ -1602,6 +1602,8 @@
     <string name="proton_remove_body">Os jogos definidos para esta versão têm de mudar para outro Proton.</string>
     <string name="proton_install_now">Instalar agora</string>
     <string name="proton_cancel_queued">Cancelar pedido pendente</string>
+    <string name="proton_auto_updates_title">Atualizações automáticas do Proton</string>
+    <string name="proton_auto_updates_hint">As novas versões são transferidas e instaladas em segundo plano. Desative para atualizar manualmente.</string>
     <string name="pckb_android">Teclado Android</string>
     <string name="pckb_hide">Ocultar  ✕</string>
     <string name="pckb_size">Tamanho no ecrã</string>
@@ -4113,6 +4115,8 @@
     <string name="setup_adb_pair">Depuração sem fios</string>
     <string name="setup_adb_pair_hint">Sincroniza o DroidDeck com a Depuração sem fios do Android para as opções acima. O limite de processos secundários continua desativado.</string>
     <string name="setup_adb_pair_button">Sincronizar</string>
+    <string name="setup_adb_pair_paired_hint">Sincronizado com a Depuração sem fios do Android. Sincronize novamente se o DroidDeck foi removido dos dispositivos sincronizados do Android.</string>
+    <string name="setup_adb_pair_again_button">Sincronizar novamente</string>
     <string name="tracking_recovery_look">Olhe em redor lentamente num ambiente bem iluminado.\nMantenha as câmaras de seguimento desobstruídas e viradas para móveis ou outros detalhes visíveis.</string>
     <string name="epic_client_missing">Não instalado</string>
     <string name="epic_client_open">Abrir</string>
@@ -4164,6 +4168,7 @@
     <string name="stores_itch_update_replaced">O programador substituiu esta versão por %1$s. Atualizar para ela?</string>
     <string name="xbox_filter_cloud">Nuvem</string>
     <string name="stores_xbox_cloud_settings">Definições da nuvem</string>
+    <string name="xbox_cloud_settings_save_failed">Não foi possível guardar as definições do Xbox Cloud</string>
     <string name="integration_title">Integração com o Steam</string>
     <string name="integration_count">%1$d de %2$d ativadas</string>
     <string name="integration_set_up">Configurar</string>
@@ -4910,6 +4915,7 @@
     <string name="ports_copied_pick">Abra %1$s e escolha-o no seletor de ficheiros.</string>
     <string name="ports_cancelled">Parado.</string>
     <string name="ports_download_failed">A transferência falhou.</string>
+    <string name="ports_gone">Este porte já não está disponível para transferência.</string>
     <string name="ports_copy_failed">A cópia falhou: %1$s</string>
     <string name="ports_library_button">Porte Android</string>
     <string name="ports_allow_installs">Permita que o DroidDeck instale apps e prima Instalar novamente.</string>
@@ -5010,6 +5016,7 @@
     <string name="power_manage_title">Gerir a energia</string>
     <string name="power_master">Gerir a energia dos jogos</string>
     <string name="power_master_off">Desativado. O DroidDeck não altera frequências nem a ventoinha.</string>
+    <string name="power_master_off_floor">Desativado. O DroidDeck só baixa a frequência mínima da GPU.</string>
     <string name="power_master_on">Aplica-se a %1$s. Tudo é reposto quando o jogo fecha.</string>
     <string name="power_intro">Quando está ativo, o DroidDeck pode manter uma taxa de fotogramas com as frequências mais baixas que o conseguem, e pôr a ventoinha a trabalhar até uma temperatura. Regista primeiro o que o dispositivo tinha e repõe-no quando o jogo fecha. Nunca ultrapassa os limites do próprio dispositivo.</string>
     <string name="power_scope">Aplicar a</string>
@@ -5391,4 +5398,6 @@
     <string name="fx_trash_empty_ask">Esvaziar o lixo?</string>
     <string name="fx_undo">Anular</string>
     <string name="fx_view">Ordenar e ver</string>
+    <string name="perf_cursor_size">Tamanho do cursor do rato</string>
+    <string name="perf_cursor_size_hint">Ajusta o tamanho do cursor do Gamescope nas sessões Steam. O modo de ambiente de trabalho utiliza a definição de tamanho do cursor do Plasma. Aplica-se às novas sessões.</string>
 </resources>

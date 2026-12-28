@@ -1595,6 +1595,8 @@
     <string name="proton_remove_body">このバージョンに設定されているゲームは、別のProtonに切り替える必要があります。</string>
     <string name="proton_install_now">今すぐインストール</string>
     <string name="proton_cancel_queued">キューをキャンセル</string>
+    <string name="proton_auto_updates_title">Proton の自動アップデート</string>
+    <string name="proton_auto_updates_hint">新しいビルドはバックグラウンドでダウンロードしてインストールされます。手動で更新するにはオフにします。</string>
     <string name="pckb_android">Androidキーボード</string>
     <string name="pckb_hide">隠す ✕</string>
     <string name="pckb_size">画面上のサイズ</string>
@@ -4037,6 +4039,8 @@
     <string name="setup_adb_pair">ワイヤレスデバッグ</string>
     <string name="setup_adb_pair_hint">上のオプションのために DroidDeck を Android のワイヤレスデバッグとペア設定します。子プロセス制限はオフのままです。</string>
     <string name="setup_adb_pair_button">ペア設定</string>
+    <string name="setup_adb_pair_paired_hint">Android のワイヤレスデバッグとペア設定済みです。Android のペア設定済みデバイスから DroidDeck を削除した場合は、再度ペア設定してください。</string>
+    <string name="setup_adb_pair_again_button">再ペア設定</string>
     <string name="epic_client_missing">未インストール</string>
     <string name="epic_client_open">開く</string>
     <string name="epic_client_install">インストール</string>
@@ -4087,6 +4091,7 @@
     <string name="stores_itch_update_replaced">開発者がこのビルドを %1$s に置き換えました。更新しますか？</string>
     <string name="xbox_filter_cloud">クラウド</string>
     <string name="stores_xbox_cloud_settings">クラウド設定</string>
+    <string name="xbox_cloud_settings_save_failed">Xbox Cloudの設定を保存できませんでした</string>
     <string name="integration_title">Steam連携</string>
     <string name="integration_count">%2$d件中%1$d件がオン</string>
     <string name="integration_set_up">セットアップ</string>
@@ -4846,6 +4851,7 @@
     <string name="ports_copied_pick">%1$sを開き、ファイル選択でそれを選んでください。</string>
     <string name="ports_cancelled">停止しました。</string>
     <string name="ports_download_failed">ダウンロードに失敗しました。</string>
+    <string name="ports_gone">この移植版はダウンロードできなくなりました。</string>
     <string name="ports_copy_failed">コピーに失敗しました: %1$s</string>
     <string name="ports_library_button">Android移植版</string>
     <string name="ports_allow_installs">DroidDeckにアプリのインストールを許可してから、もう一度インストールを押してください。</string>
@@ -4946,6 +4952,7 @@
     <string name="power_manage_title">電力を管理</string>
     <string name="power_master">ゲームの電力を管理</string>
     <string name="power_master_off">オフ。DroidDeckはクロックやファンを変更していません。</string>
+    <string name="power_master_off_floor">オフ。DroidDeckはGPUの最低クロックだけを下げています。</string>
     <string name="power_master_on">%1$sに適用されます。ゲームを終了するとすべて元に戻ります。</string>
     <string name="power_intro">オンの間、DroidDeckはそのフレームレートを維持できる最も低いクロックに抑え、ファンを目標温度で回します。最初に端末の設定を記録し、ゲームを終了すると元に戻します。端末本来の上限を超えることはありません。</string>
     <string name="power_scope">適用先</string>
@@ -5321,4 +5328,6 @@
     <string name="fx_trash_empty_ask">ゴミ箱を空にしますか？</string>
     <string name="fx_undo">元に戻す</string>
     <string name="fx_view">並べ替えと表示</string>
+    <string name="perf_cursor_size">マウスカーソルのサイズ</string>
+    <string name="perf_cursor_size_hint">Steam セッションで Gamescope のカーソルサイズを変更します。デスクトップモードでは Plasma のカーソルサイズ設定を使用します。新しいセッションに適用されます。</string>
 </resources>

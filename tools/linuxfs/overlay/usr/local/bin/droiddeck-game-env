@@ -651,6 +651,55 @@ def names_module(overrides, names):
     return False
 
 
+MOD_LOADERS = {"doorstop_config.ini", "melonloader", "ue4ss.dll"}
+MOD_LOADER_DLLS = ("dinput", "dinput8", "dsound", "dwmapi", "msacm32", "msvfw32", "version", "winhttp", "wininet", "winmm")
+
+
+def folder_names(folder):
+    try:
+        return {entry.lower(): entry for entry in os.listdir(folder)}
+    except OSError:
+        return {}
+
+
+def has_mod_loader(folder, names):
+    if MOD_LOADERS & names.keys():
+        return True
+    if "ue4ss" in names and "ue4ss.dll" in folder_names(os.path.join(folder, names["ue4ss"])):
+        return True
+    plugins = [names] + [folder_names(os.path.join(folder, names[name])) for name in ("scripts", "plugins", "update") if name in names]
+    return any(entry.endswith(".asi") for entries in plugins for entry in entries)
+
+
+def mod_loader_overrides(exe, own):
+    folder = os.path.dirname(exe if exe in COMPANION_REPLACED else store_game_exe(exe))
+    folders = [folder]
+    for name, entry in sorted(folder_names(folder).items()):
+        binaries = os.path.join(folder, entry, "Binaries", "Win64")
+        if name != "engine" and any(file.endswith(".exe") for file in folder_names(binaries)):
+            folders.append(binaries)
+    found = []
+    for path in folders:
+        names = folder_names(path)
+        if has_mod_loader(path, names):
+            found += [dll for dll in MOD_LOADER_DLLS if dll + ".dll" in names and dll not in found and not names_module(own, {dll})]
+    return ";".join(dll + "=n,b" for dll in found)
+
+
+def add_mod_loader(command, env, config, app_id, inherited):
+    scopes = [config.get("shared") or {}, (config.get("games") or {}).get(app_id) or {}]
+    chosen = [scope["WINEDLLOVERRIDES"] for scope in scopes if "WINEDLLOVERRIDES" in scope]
+    if chosen and chosen[-1] is None:
+        return env
+    current = env.get("WINEDLLOVERRIDES")
+    loader = mod_loader_overrides(command[2], ";".join(value for value in (inherited, current, *chosen) if isinstance(value, str)))
+    combined = ";".join(filter(None, (current, loader)))
+    if not loader or len(combined) > 8192:
+        return env
+    print("droiddeck-game-env: mod loader beside the game: " + loader, file=sys.stderr)
+    return dict(env, WINEDLLOVERRIDES=combined)
+
+
 def mono_runtime(exe):
     exe = store_game_exe(exe)
     folder = os.path.dirname(exe)
@@ -1051,14 +1100,18 @@ def win_components(compat, app_id, proton=None, env=None, program=None):
         return ""
     lock = None
     try:
-        module = runpy.run_path(str(Path(__file__).resolve().parent / "droiddeck-wincomponents"))
+        module = runpy.run_path(str(Path(__file__).resolve().parent / "droiddeck-wincomponents"), init_globals={"PE": PE})
         waited = module["wait_for_pending"](app_id)
         lock = prefix_lock(compat)
         if not registry_settled(Path(compat) / "pfx"):
             raise OSError("registry waits for a repair")
         note_components(compat, False)
+        started = store_game_exe(program) if program else None
+        restored = restore_compatible_system_dlls(compat, proton, env, started) if proton else []
+        if restored:
+            print("droiddeck-game-env: restored system DLLs before the components: %s" % ", ".join(restored), file=sys.stderr)
         names, notes = module["apply"](compat.rstrip("/"), app_id, wait=lambda *_: waited, proton=proton, env=env or os.environ,
-                                         program=store_game_exe(program) if program else None)
+                                         program=started)
         for note in notes:
             print("droiddeck-game-env: " + note, file=sys.stderr)
         overrides = module["overrides_value"](names)
@@ -1368,10 +1421,11 @@ def bridge_feature_level(env):
 
 def sync_config(config, app_id):
     games = config.get("games", {})
+    keep = set(SYNC_KEYS) | set(AUDIO_TIMING_KEYS)
     return {
         "version": config.get("version"),
-        "shared": {name: value for name, value in config.get("shared", {}).items() if name in SYNC_KEYS},
-        "games": {app_id: {name: value for name, value in games.get(app_id, {}).items() if name in SYNC_KEYS}},
+        "shared": {name: value for name, value in config.get("shared", {}).items() if name in keep},
+        "games": {app_id: {name: value for name, value in games.get(app_id, {}).items() if name in keep}},
     }
 
 
@@ -2024,6 +2078,38 @@ def record_install_scripts(digest, env):
         print("droiddeck-game-env: install scripts not recorded (%s)" % error, file=sys.stderr)
 
 
+AUDIO_TIMING_FILE = "audio-timing.json"
+AUDIO_TIMING_KEYS = ("AUDIO_DIRECT_PERIOD_MS", "AUDIO_DIRECT_MS", "PULSE_LATENCY_MSEC")
+
+
+def apply_audio_timing(env, path=None):
+    if env.get("DROIDDECK_DESKTOP_PROGRAM"):
+        return env
+    if path is None:
+        launch_dir = env.get("DD_LAUNCH_DIR", "")
+        if not launch_dir:
+            return env
+        path = os.path.join(launch_dir, AUDIO_TIMING_FILE)
+    try:
+        with open(path, encoding="utf-8") as source:
+            data = json.load(source)
+    except (OSError, ValueError):
+        return env
+    values = data.get("env") if isinstance(data, dict) else None
+    if not isinstance(values, dict) or not values:
+        return env
+    result = env.copy()
+    applied = []
+    for name in AUDIO_TIMING_KEYS:
+        value = values.get(name)
+        if isinstance(value, str) and re.fullmatch(r"[1-9][0-9]{0,3}", value) and name not in result:
+            result[name] = value
+            applied.append("%s=%s" % (name, value))
+    if applied:
+        print("droiddeck-game-env: audio timing (%s)" % " ".join(applied), file=sys.stderr)
+    return result
+
+
 def directaudio_settings(env):
     if "directaudio" not in env.get("WINE_AUDIO_DRIVER", "").split(","):
         return env
@@ -2546,11 +2632,11 @@ CONTROLLER_WINE_COPIES = "dd-directcontroller-wine-"
 D7VK_WINE_DDRAW = "syswow64/ddraw_.dll"
 
 
-FOREIGN_SUFFIX = ".foreign-arch"
 WINE_SD = "user.wine.sd"
 SHARED_DATA = "pfx/drive_c/ProgramData"
 MACHINE_ID = "/etc/machine-id"
 PE = runpy.run_path(str(Path(__file__).resolve().parent / "droiddeck-wine-pe"))
+FOREIGN_SUFFIX = PE["FOREIGN_SUFFIX"]
 pe_machine = PE["pe_machine"]
 SEEN_MACHINES = ".droiddeck-dll-machines.json"
 FEX_LOADERS = ("libarm64ecfex.dll", "libwow64fex.dll")
@@ -2640,8 +2726,9 @@ def newest_foreign_backup(backups):
     return backups[-1][1] if backups else None
 
 
-def restore_compatible_system_dlls(prefix, proton, env=None):
+def restore_compatible_system_dlls(prefix, proton, env=None, program=None):
     restored = []
+    game = PE["game_root"](env, program)
     for folder, name, path, source, machines, builtins, backups in prefix_system_dlls(prefix, proton, env, backups_only=True):
         if not path.is_symlink() or not path.is_file():
             continue
@@ -2654,7 +2741,7 @@ def restore_compatible_system_dlls(prefix, proton, env=None):
         if backup is None or backup.is_symlink() or not backup.is_file():
             continue
         machine = pe_machine(backup)
-        if machine is None or not PE["machine_compatible"](backup, machines, machine, builtins, name):
+        if machine is None or not PE["machine_compatible"](backup, machines, machine, builtins, name, game):
             continue
         try:
             os.replace(backup, path)
@@ -2686,8 +2773,9 @@ def zeroed_fex_copy(path, source, machines):
     return all(not chunk.strip(b"\0") for chunk in iter(lambda: binary.read(1 << 16), b""))
 
 
-def repair_foreign_system_dlls(prefix, proton, env=None):
+def repair_foreign_system_dlls(prefix, proton, env=None, program=None):
     repaired = []
+    game = PE["game_root"](env, program)
     seen = SeenMachines(prefix)
     for folder, name, path, source, machines, builtins, backups in prefix_system_dlls(prefix, proton, env):
         if path.is_symlink():
@@ -2706,7 +2794,7 @@ def repair_foreign_system_dlls(prefix, proton, env=None):
               except OSError as error:
                 print(f"droiddeck-game-env: could not repair {folder}/{name}: {error}", file=sys.stderr)
               continue
-            if PE["machine_compatible"](path, machines, machine, builtins):
+            if PE["machine_compatible"](path, machines, machine, builtins, game=game):
                 continue
             reason = "machine 0x%x" % machine
         else:
@@ -3278,13 +3366,13 @@ def guard_registry(prefix_path, proton, env, keep=False):
     return registry_settled(pfx)
 
 
-def heal_prefix(prefix_path, proton, env):
+def heal_prefix(prefix_path, proton, env, program=None):
     lock = prefix_lock(prefix_path)
     steam_reg_fixed = 0
     try:
         try:
-            restored = restore_compatible_system_dlls(prefix_path, proton, env)
-            fixed = repair_foreign_system_dlls(prefix_path, proton, env)
+            restored = restore_compatible_system_dlls(prefix_path, proton, env, program)
+            fixed = repair_foreign_system_dlls(prefix_path, proton, env, program)
             steam_reg_fixed = heal_steam_registry(prefix_path, env)
         except OSError as error:
             restored = fixed = []
@@ -3898,6 +3986,8 @@ def main():
         return 2
     env = game_gpu(full_env(os.environ))
     session_env = {name: env[name] for name in ("LANG", "LANGUAGE") if name in env}
+    if len(command) > 1 and command[1] in ("waitforexitandrun", "run", "runinprefix"):
+        env = apply_audio_timing(env)
     mic_enabled = env.get("DD_MIC_ENABLED")
     debug_dir = session_debug_dir(env)
     prefix_path = env.get("STEAM_COMPAT_DATA_PATH", "").rstrip("/")
@@ -3931,19 +4021,20 @@ def main():
         if not launch_config_valid:
             print("droiddeck-game-env: invalid configuration; using inherited environment", file=sys.stderr)
     prefixes = {path for path in (prefix_path, (effective_env.get("STEAM_COMPAT_DATA_PATH") or "").rstrip("/")) if path}
+    launched = command[2] if len(command) > 2 else None
     for _ in range(2):
         settled = all([guard_registry(path, command[0], effective_env) for path in sorted(prefixes)])
         if not settled:
             components = None
         elif waiting:
-            components = win_components(prefix_path, app_id, command[0], effective_env, command[2] if len(command) > 2 else None)
+            components = win_components(prefix_path, app_id, command[0], effective_env, launched)
         if not any((Path(path) / "pfx" / HIVE_REPAIR).exists() for path in prefixes):
             break
     if not settled:
         print("droiddeck-game-env: Windows components skipped, the registry still waits for a repair", file=sys.stderr)
     prepared = components is not None
     if prefix_path and command:
-        heal_prefix(prefix_path, command[0], effective_env)
+        heal_prefix(prefix_path, command[0], effective_env, store_game_exe(launched) if launched else None)
     scripts = mark_install_scripts(command, game_locale(effective_env, configured, session_env) if configured else effective_env)
     for path in sorted(prefixes) if prepared else ():
         guard_registry(path, command[0], effective_env, keep=True)
@@ -4087,6 +4178,8 @@ def main():
         if diagnostic_app_id is not None and isinstance(xbox_result, int):
             diagnostic_game_exit(diagnostic_app_id, xbox_result, "xbox", xbox_result % 256)
         return xbox_result
+    if app_id and waiting and len(command) > 2:
+        env = add_mod_loader(command, env, launch_config if launch_config_valid else {}, app_id, os.environ.get("WINEDLLOVERRIDES"))
     after = None
     prefix = env.get("STEAM_COMPAT_DATA_PATH", "").rstrip("/")
     if app_id and prefix and len(command) > 1 and command[1] == "waitforexitandrun":
