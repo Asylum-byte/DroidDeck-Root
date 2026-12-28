@@ -436,6 +436,7 @@ static void *reopen_thread(void *user) {
     for (;;) {
         AAudioStream *old = NULL, *neu = NULL;
         int working = REOPEN_WORKING;
+        int32_t xruns;
 
         __atomic_store_n(&u->reopen, REOPEN_WORKING, __ATOMIC_SEQ_CST);
         if (u->dead) break;
@@ -453,8 +454,10 @@ static void *reopen_thread(void *user) {
         if (old) {
             AAudioStream_requestStop(old);
             AAudioStream_close(old);
-            /* Its last callbacks may have counted an underrun and grown a buffer that is gone now. */
-            u->last_xrun = AAudioStream_getXRunCount(neu);
+            /* Its last callbacks may have counted an underrun and grown a buffer that is gone now. The new stream's
+             * own callbacks run already, so an underrun they have yet to see stays theirs to find. */
+            xruns = AAudioStream_getXRunCount(neu);
+            if (u->last_xrun > xruns) u->last_xrun = xruns;
             __atomic_store_n(&u->ring->hw_buf_frames, AAudioStream_getBufferSizeInFrames(neu), __ATOMIC_RELAXED);
             pa_log("directaudio-native-sink: reopened the output on the current route");
         }
@@ -664,8 +667,13 @@ static void service_ring(struct userdata *u) {
         u->seen_hw_buf = hw;
     }
     if (u->settled_at && now >= u->settled_at) {
+        int32_t xruns;
+
+        pthread_mutex_lock(&u->lock);
+        xruns = u->aq ? AAudioStream_getXRunCount(u->aq) : -1;
+        pthread_mutex_unlock(&u->lock);
         pa_log("directaudio-native-sink: after 10 s: device buffer %d frames, ring target %d, ring underruns %u, stream xruns %d",
-               hw, target, under, u->aq ? AAudioStream_getXRunCount(u->aq) : -1);
+               hw, target, under, xruns);
         u->settled_at = 0;
     }
     if (under != u->seen_underruns && now - u->stats_at >= STATS_EVERY_USEC) {

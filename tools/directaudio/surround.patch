@@ -336,24 +336,27 @@
  static void *reopen_thread(void *user)
  {
      struct client *c = user;
-@@ -523,9 +586,9 @@ static void *reopen_thread(void *user)
+@@ -523,9 +586,10 @@ static void *reopen_thread(void *user)
      for (;;)
      {
          AAudioStream *old = NULL, *neu = NULL;
 -        int expected = 0;
 +        int working = REOPEN_WORKING;
++        int32_t xruns;
  
 -        __atomic_store_n(&c->reopen_redo, 0, __ATOMIC_SEQ_CST);
 +        __atomic_store_n(&c->reopen, REOPEN_WORKING, __ATOMIC_SEQ_CST);
          if (c->dead) break;
  
          pthread_mutex_lock(&g_output_operations);
-@@ -542,32 +605,31 @@ static void *reopen_thread(void *user)
+@@ -542,32 +606,33 @@ static void *reopen_thread(void *user)
          {
              AAudioStream_requestStop(old);
              AAudioStream_close(old);
-+            /* Its last callbacks may have counted an underrun and grown a buffer that is gone now. */
-+            c->last_xrun = AAudioStream_getXRunCount(neu);
++            /* Its last callbacks may have counted an underrun and grown a buffer that is gone now. The new
++             * stream's own callbacks run already, so an underrun they have yet to see stays theirs to find. */
++            xruns = AAudioStream_getXRunCount(neu);
++            if (c->last_xrun > xruns) c->last_xrun = xruns;
 +            __atomic_store_n(&c->out->hw_buf_frames, AAudioStream_getBufferSizeInFrames(neu), __ATOMIC_RELAXED);
              RLOG("[%d] reopened output", c->pid);
          }
@@ -392,7 +395,7 @@
          else
              pthread_detach(th);
      }
-@@ -705,9 +767,8 @@ static inline void mic_frame(const void *buf, int32_t i, float *L, float *R)
+@@ -705,9 +770,8 @@ static inline void mic_frame(const void *buf, int32_t i, float *L, float *R)
  }
  
  /* a game's capture ring: float stereo at the granted rate, straight copy */
@@ -403,7 +406,7 @@
      uint32_t widx = __atomic_load_n(&r->widx, __ATOMIC_RELAXED);
      uint32_t space = cap - (widx - __atomic_load_n(&r->ridx, __ATOMIC_ACQUIRE));
      uint32_t n = (uint32_t)numFrames < space ? (uint32_t)numFrames : space;   /* overrun: drop the newest */
-@@ -780,7 +841,7 @@ static aaudio_data_callback_result_t in_cb(AAudioStream *aq, void *user,
+@@ -780,7 +844,7 @@ static aaudio_data_callback_result_t in_cb(AAudioStream *aq, void *user,
  
      pthread_mutex_lock(&g_clients_lock);
      for (c = g_clients; c; c = c->next)
@@ -412,7 +415,7 @@
      pthread_mutex_unlock(&g_clients_lock);
  
      if (g_mic.fifo) mic_feed_fifo(g_mic.fifo, audioData, numFrames);
-@@ -1035,8 +1096,9 @@ static int mic_attach_client(struct client *c)
+@@ -1035,8 +1099,9 @@ static int mic_attach_client(struct client *c)
          REVENT("[%d] mic open failed: %d - mic unavailable", c->pid, r);
          return -1;
      }
@@ -424,7 +427,7 @@
          return -1;
      __atomic_store_n(&c->in->state, DA_RING_PLAYING, __ATOMIC_RELEASE);
      return 0;
-@@ -1319,30 +1381,39 @@ static int recv_hello(int fd, struct da_hello *h, int *fds, int *nfds)
+@@ -1319,30 +1384,39 @@ static int recv_hello(int fd, struct da_hello *h, int *fds, int *nfds)
  }
  
  /* The hello past the ring's end, for a restore to send back (see DA_RESUME_MAGIC). */
@@ -470,7 +473,7 @@
  static void client_teardown(struct client *c)
  {
      AAudioStream *aq;
-@@ -1362,18 +1433,18 @@ static void client_teardown(struct client *c)
+@@ -1362,18 +1436,18 @@ static void client_teardown(struct client *c)
      mic_stop(c);
  
      /* Let any in-flight reopen worker finish with the stream it is holding. */
@@ -493,7 +496,7 @@
      if (c->fd >= 0) close(c->fd);
      pthread_mutex_destroy(&c->lock);
      free(c);
-@@ -1384,6 +1455,7 @@ static void *client_thread(void *user)
+@@ -1384,6 +1458,7 @@ static void *client_thread(void *user)
      struct client *c = user;
      struct da_hello h;
      struct da_ack ack;
@@ -501,7 +504,7 @@
      int fds[2] = { -1, -1 }, nfds = 0, given[2] = { -1, -1 }, ngiven = 0, resumed;
      aaudio_result_t r;
  
-@@ -1419,6 +1491,7 @@ static void *client_thread(void *user)
+@@ -1419,6 +1494,7 @@ static void *client_thread(void *user)
      c->decay = !!(h.flags & DA_HELLO_DECAY);
      c->watchdog = !!(h.flags & DA_HELLO_WATCHDOG);
      c->mic = !!(h.flags & DA_HELLO_MIC);
@@ -509,7 +512,7 @@
      c->target_ms = h.target_ms;
      c->max_ms = h.max_ms;
      c->target_frames = h.target_frames;
-@@ -1445,7 +1518,7 @@ static void *client_thread(void *user)
+@@ -1445,7 +1521,7 @@ static void *client_thread(void *user)
      {
          /* the capture ring is not taken back: the game's microphone stays quiet */
          c->mic = 0;
@@ -518,7 +521,7 @@
          {
              REVENT("[%d] resume refused: no usable ring", c->pid);
              while (ngiven > 0) close(given[--ngiven]);
-@@ -1455,7 +1528,8 @@ static void *client_thread(void *user)
+@@ -1455,7 +1531,8 @@ static void *client_thread(void *user)
          c->out_fd = given[0];
          if (ngiven > 1) close(given[1]);
          pthread_mutex_lock(&g_output_operations);
@@ -528,7 +531,7 @@
          pthread_mutex_unlock(&g_output_operations);
          if (r != AAUDIO_OK)
          {
-@@ -1463,7 +1537,7 @@ static void *client_thread(void *user)
+@@ -1463,7 +1540,7 @@ static void *client_thread(void *user)
              client_teardown(c);
              return NULL;
          }
@@ -537,7 +540,7 @@
          goto serve;
      }
      while (ngiven > 0) close(given[--ngiven]);
-@@ -1472,14 +1546,24 @@ static void *client_thread(void *user)
+@@ -1472,14 +1549,24 @@ static void *client_thread(void *user)
      ack.magic = DA_ACK_MAGIC;
  
      /* render ring + output stream */
@@ -565,7 +568,7 @@
      pthread_mutex_unlock(&g_output_operations);
      if (r != AAUDIO_OK)
      {
-@@ -1487,10 +1571,6 @@ static void *client_thread(void *user)
+@@ -1487,10 +1574,6 @@ static void *client_thread(void *user)
          ack.status = r;
          goto reply;
      }
@@ -576,7 +579,7 @@
      fds[nfds++] = c->out_fd;
  
      /* capture ring + input stream, only when asked. A mic that will not open
-@@ -1502,7 +1582,7 @@ static void *client_thread(void *user)
+@@ -1502,7 +1585,7 @@ static void *client_thread(void *user)
              ack.flags |= DA_ACK_MIC_FAILED;
          else
          {
@@ -585,7 +588,7 @@
              ack.in_rate = g_mic.in_rate;
              fds[nfds++] = c->in_fd;
          }
-@@ -1515,8 +1595,8 @@ reply:
+@@ -1515,8 +1598,8 @@ reply:
          client_teardown(c);
          return NULL;
      }
@@ -596,7 +599,7 @@
  
  serve:
      /* Now just listen: mic start/stop, and EOF when the game exits. */
-@@ -1537,21 +1617,48 @@ serve:
+@@ -1537,21 +1620,48 @@ serve:
      return NULL;
  }
  
@@ -649,7 +652,7 @@
          if (++tick % 10) continue;
  
          if (g_rt_path[0])
-@@ -1592,7 +1699,7 @@ int main(int argc, char **argv)
+@@ -1592,7 +1702,7 @@ int main(int argc, char **argv)
      const char *path = NULL, *fifo_path = NULL;
      struct sockaddr_un addr;
      pthread_t th;
@@ -658,7 +661,7 @@
  
      for (i = 1; i < argc; i++)
      {
-@@ -1600,8 +1707,9 @@ int main(int argc, char **argv)
+@@ -1600,8 +1710,9 @@ int main(int argc, char **argv)
          else if (!strcmp(argv[i], "--mic-fifo") && i + 1 < argc) fifo_path = argv[++i];
          else if (!strcmp(argv[i], "--mic-control") && i + 1 < argc) g_mic_control = argv[++i];
          else if (!strcmp(argv[i], "--output-control") && i + 1 < argc) g_output_control = argv[++i];
@@ -669,7 +672,7 @@
      }
      if (!path)
      {
-@@ -1630,7 +1738,10 @@ int main(int argc, char **argv)
+@@ -1630,7 +1741,10 @@ int main(int argc, char **argv)
      mic_control_update();
      REVENT("mic enabled=%d", __atomic_load_n(&g_mic_enabled, __ATOMIC_ACQUIRE));
      output_control_update();
