@@ -541,6 +541,7 @@ class SessionService : Service() {
                 }
             }
         }
+        SlowModes.newSession(this)
         val trimGen = gen
         PageCacheTrim.start(
             localRoot = File(filesDir, "linuxfs"),
@@ -1386,7 +1387,6 @@ class SessionService : Service() {
         SessionState.logFile = sessionLog
         SessionState.logDirectory = sessionDir
         SessionState.sessionId = sessionDir.name
-        SlowModes.refresh(this)
         SessionState.eventsFile = File(sessionDir, "events.jsonl")
         SessionEvents.record("session.logs_ready", mapOf("logDir" to sessionDir.path))
         if (EnhancedDiagnostics.isActive(this, sessionDir)) SessionEvents.record("diagnostics.enhanced", mapOf("schema" to 1))

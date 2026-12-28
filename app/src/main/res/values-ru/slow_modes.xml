@@ -7,5 +7,5 @@
     <string name="slow_game_mode_hint">Игровой режим «Экономия батареи» для DroidDeck может снижать скорость. Измените его для DroidDeck в игровых настройках телефона.</string>
     <string name="slow_toast_saver">Энергосбережение может замедлять. Меню: Производительность.</string>
     <string name="slow_toast_game_mode">Игровой режим может замедлять. Меню: Производительность.</string>
-    <string name="slow_toast_both">Энергосбережение и игровой режим замедляют. Меню: Производительность.</string>
+    <string name="slow_toast_both">Энергосбережение и игровой режим могут замедлять. Меню: Производительность.</string>
 </resources>

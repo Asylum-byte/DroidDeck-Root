@@ -4,11 +4,10 @@ import android.app.GameManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
+import androidx.annotation.MainThread
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,7 +24,7 @@ internal enum class SlowMode(@StringRes val notice: Int) {
 internal object SlowModes {
     var current by mutableStateOf<SlowMode?>(null)
     var saverSettingsOpen by mutableStateOf(false)
-    private var toldSession: String? = null
+    private var told = false
 
     fun of(batterySaver: Boolean, batteryGameMode: Boolean): SlowMode? = when {
         batterySaver && batteryGameMode -> SlowMode.BOTH
@@ -34,14 +33,21 @@ internal object SlowModes {
         else -> null
     }
 
-    fun shouldTell(mode: SlowMode?, sessionId: String?): Boolean {
-        if (mode == null || sessionId == null || sessionId == toldSession) return false
-        toldSession = sessionId
+    fun shouldTell(mode: SlowMode?): Boolean {
+        if (mode == null || told) return false
+        told = true
         return true
+    }
+
+    @MainThread
+    fun newSession(context: Context) {
+        told = false
+        refresh(context)
     }
 
     fun saverSettingsIntent() = Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)
 
+    @MainThread
     fun refresh(context: Context) {
         val saver = context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
         val batteryGameMode = Build.VERSION.SDK_INT >= 31 &&
@@ -49,9 +55,8 @@ internal object SlowModes {
         val mode = of(saver, batteryGameMode)
         current = mode
         saverSettingsOpen = saverSettingsIntent().resolveActivity(context.packageManager) != null
-        if (mode != null && SessionState.running && shouldTell(mode, SessionState.sessionId)) {
-            val app = context.applicationContext
-            Handler(Looper.getMainLooper()).post { Toast.makeText(app, mode.notice, Toast.LENGTH_LONG).show() }
+        if (mode != null && SessionState.running && shouldTell(mode)) {
+            Toast.makeText(context.applicationContext, mode.notice, Toast.LENGTH_LONG).show()
         }
     }
 }

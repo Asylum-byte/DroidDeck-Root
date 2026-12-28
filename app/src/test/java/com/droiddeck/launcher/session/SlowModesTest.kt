@@ -5,7 +5,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 
+@RunWith(RobolectricTestRunner::class)
 class SlowModesTest {
     @Test fun messageFollowsWhatIsOn() {
         assertNull(SlowModes.of(batterySaver = false, batteryGameMode = false))
@@ -15,10 +19,12 @@ class SlowModesTest {
     }
 
     @Test fun toldOncePerSession() {
-        assertFalse(SlowModes.shouldTell(null, "first"))
-        assertFalse(SlowModes.shouldTell(SlowMode.GAME_MODE, null))
-        assertTrue(SlowModes.shouldTell(SlowMode.GAME_MODE, "first"))
-        assertFalse(SlowModes.shouldTell(SlowMode.BOTH, "first"))
-        assertTrue(SlowModes.shouldTell(SlowMode.BATTERY_SAVER, "second"))
+        val context = RuntimeEnvironment.getApplication()
+        SlowModes.newSession(context)
+        assertFalse(SlowModes.shouldTell(null))
+        assertTrue(SlowModes.shouldTell(SlowMode.GAME_MODE))
+        assertFalse(SlowModes.shouldTell(SlowMode.BOTH))
+        SlowModes.newSession(context)
+        assertTrue(SlowModes.shouldTell(SlowMode.BATTERY_SAVER))
     }
 }
