@@ -46,6 +46,7 @@ internal class SettingsEntry(
     val gameSpaceFan: Boolean = false,
     val discordPresence: Boolean = false,
     val arm64Steam: Boolean = false,
+    val stretch16x9: Boolean = false,
 ) {
     /** Settings that only some devices or choices draw: [frost] is whether the frosted launcher is on. */
     fun shown(frost: Boolean): Boolean =
@@ -63,6 +64,7 @@ internal class SettingsEntry(
         val q = query.trim().lowercase()
         if (q.isEmpty()) return false
         if (arm64Steam && com.droiddeck.launcher.session.SessionPrefs.steamClientArch(context) == "x86_64") return false
+        if (stretch16x9 && !com.droiddeck.launcher.session.SessionDisplay.gameFitAvailable(context)) return false
         val text = (path(context) + words).joinToString(" ").lowercase()
         return q.split(Regex("\\s+")).all { it in text }
     }
@@ -218,6 +220,7 @@ internal object SettingsIndex {
         SettingsEntry(
             SettingsPlace.STEAM_SHEET, R.string.display_game_fit, group = R.string.drawer_page_display,
             words = listOf("stretch", "16:9", "aspect", "fill", "bars", "non-steam"),
+            stretch16x9 = true,
         ),
         sh(R.string.drawer_page_display, R.string.sheet_graphics_drivers, "turnip", "driver", "gpu", "adreno", "mali"),
         sh(R.string.mode_tab_steam, R.string.setup_offline, "offline", "steam"),
