@@ -92,7 +92,7 @@ internal fun sampleDrawerActions(
     suspendPolicy = SessionPrefs.SUSPEND_MANUAL, onSuspendPolicy = {},
     backActionsInverted = false, onBackActionsInverted = {},
     touchMode = touchMode, onTouch = {}, touchAuto = "direct",
-    touchActive = touchActive, touchpadClicks = touchpadClicks,
+    touchActive = touchActive, touchControls = TouchControlsMenu(touchpadClicks = touchpadClicks),
     fexPreset = "", onFexPreset = {},
     picturePosition = picturePosition,
     secondScreenMode = secondScreen ?: SecondScreenMode.NONE, onSecondScreenMode = {}, secondScreenNone = secondScreen == null,

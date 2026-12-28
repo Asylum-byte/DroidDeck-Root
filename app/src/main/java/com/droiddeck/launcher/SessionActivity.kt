@@ -159,6 +159,7 @@ import com.droiddeck.launcher.ui.CursorOverlay
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.droiddeck.launcher.ui.DrawerActions
+import com.droiddeck.launcher.ui.TouchControlsMenu
 import com.droiddeck.launcher.ui.rememberDrawerCornerTap
 import com.droiddeck.launcher.ui.LoadingOverlay
 import com.droiddeck.launcher.ui.SessionDrawer
@@ -2368,7 +2369,12 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             lossless = lossless,
             oscMode = oscMode, suspendPolicy = suspendPolicy,
             steamDownloadsInBackground = steamDownloadsInBackground, diskSpill = diskSpill, touchMode = touchMode,
-            touchpadClicks = touchpadClicks,
+            touchControls = TouchControlsMenu(
+                touchpadClicks = touchpadClicks,
+                onTouchpadClicks = menuOnTouchpadClicks,
+                directHoldBehavior = directHoldBehavior,
+                onDirectHoldBehavior = menuOnDirectHoldBehavior,
+            ),
             adaptiveDelay = adaptiveDelay, adaptiveLowMemory = adaptiveLowMemory,
             micAvailable = SessionState.micAvailable && !SessionState.suspended,
             micEnabled = SessionState.micEnabled,
@@ -2499,7 +2505,6 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             onSteamDownloadsInBackground = menuOnSteamDownloadsInBackground,
             onDiskSpill = menuOnDiskSpill,
             onTouch = menuOnTouch,
-            onTouchpadClicks = menuOnTouchpadClicks,
             onInputSettings = menuOnInputSettings,
             onInputSelection = menuOnInputSelection,
             inputGame = inputGameKey()?.let { it to inputGameName() },
@@ -2515,8 +2520,6 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             },
             onGestureSettings = menuOnGestureSettings,
             touchActive = drawerTouchMode(),
-            directHoldBehavior = directHoldBehavior,
-            onDirectHoldBehavior = menuOnDirectHoldBehavior,
             relativeMouseMode = relativeMouseMode,
             onRelativeMouseMode = menuOnRelativeMouseMode,
             onFexPreset = menuOnFexPreset,

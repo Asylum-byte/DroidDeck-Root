@@ -194,7 +194,7 @@ internal fun SessionDrawerPreview(secondScreens: List<SecondScreenDisplay>) {
         suspendPolicy = suspend, onSuspendPolicy = { suspend = it },
         backActionsInverted = inverted, onBackActionsInverted = { inverted = it },
         touchMode = touch, onTouch = { touch = it },
-        touchpadClicks = touchpadClicks, onTouchpadClicks = { touchpadClicks = it },
+        touchControls = TouchControlsMenu(touchpadClicks = touchpadClicks, onTouchpadClicks = { touchpadClicks = it }),
         touchActive = if (touch == SessionPrefs.TOUCH_AUTO) (if (mode == DrawerPreview.DESKTOP) SessionPrefs.TOUCH_PAD else SessionPrefs.TOUCH_DIRECT) else touch,
         touchAuto = stringResource(R.string.session_touch_auto_direct),
         fexPreset = fex, onFexPreset = { fex = it },

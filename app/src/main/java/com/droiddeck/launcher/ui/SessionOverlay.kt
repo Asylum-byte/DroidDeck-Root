@@ -257,6 +257,13 @@ data class AirTriggerMenu(
     val actions: Map<AirTrigger, AirTriggerAction> = emptyMap(), val rates: Map<AirTrigger, RapidFireRate> = emptyMap(),
 )
 
+data class TouchControlsMenu(
+    val touchpadClicks: Boolean = true,
+    val onTouchpadClicks: (Boolean) -> Unit = {},
+    val directHoldBehavior: String = MOUSE_BEHAVIOR_CLICK,
+    val onDirectHoldBehavior: (String) -> Unit = {},
+)
+
 class DrawerActions(
     val hexen: com.droiddeck.launcher.Hexen? = null,
     val nss: com.droiddeck.launcher.Hexen? = null,
@@ -298,7 +305,7 @@ class DrawerActions(
     val onSwitchProInput: () -> Unit = {},
     val touchMode: String,
     val touchAuto: String,
-    val touchpadClicks: Boolean = true,
+    val touchControls: TouchControlsMenu = TouchControlsMenu(),
     val pen: SessionPrefs.Pen? = null,
     val onPen: (key: String, value: String) -> Unit = { _, _ -> },
     val onPenPalm: (Boolean) -> Unit = {},
@@ -405,7 +412,6 @@ class DrawerActions(
     val directCursor: Boolean = false,
     val onDirectCursor: (Boolean) -> Unit = {},
     val onTouch: (String) -> Unit,
-    val onTouchpadClicks: (Boolean) -> Unit = {},
     val onInputSettings: () -> Unit = {},
     val onInputSelection: (com.droiddeck.launcher.input.InputRole?) -> Unit = {},
     /** The game in front, as its key and name, when its controls can differ from the profile's. */
@@ -418,8 +424,6 @@ class DrawerActions(
     val onEditLayout: (() -> Unit)? = null,
     val onGestureSettings: () -> Unit = {},
     val touchActive: String = "",
-    val directHoldBehavior: String = MOUSE_BEHAVIOR_CLICK,
-    val onDirectHoldBehavior: (String) -> Unit = {},
     val onFexPreset: (String) -> Unit,
     val onUpscaler: (Int) -> Unit = {},
     val onPresetUpscaler: (Int) -> Unit = onUpscaler,
@@ -934,8 +938,8 @@ private fun DrawerControllerPage(host: MenuHost, a: DrawerActions, padConnected:
             touchChoices, a.touchMode, chipModifier = track("touch"), onPick = a.onTouch)
         if (a.touchActive == SessionPrefs.TOUCH_PAD) {
             ToggleRow(host, "touchpad-clicks", stringResource(R.string.mode_touchpad_clicks),
-                stringResource(R.string.mode_touchpad_clicks_hint), a.touchpadClicks,
-                chipModifier = track("touchpad-clicks"), onChange = a.onTouchpadClicks)
+                stringResource(R.string.mode_touchpad_clicks_hint), a.touchControls.touchpadClicks,
+                chipModifier = track("touchpad-clicks"), onChange = a.touchControls.onTouchpadClicks)
             RelativeMouseRow(host, a, track("relative-mouse"))
         }
         if (a.touchActive == SessionPrefs.TOUCH_DIRECT)
@@ -949,7 +953,7 @@ private fun DrawerControllerPage(host: MenuHost, a: DrawerActions, padConnected:
                 listOf(MOUSE_BEHAVIOR_NONE to stringResource(R.string.gesture_hold_left),
                     MOUSE_BEHAVIOR_CLICK to stringResource(R.string.gesture_right_click),
                     MOUSE_BEHAVIOR_HOLD to stringResource(R.string.gesture_hold_right)),
-                a.directHoldBehavior, chipModifier = track("long-press"), onPick = a.onDirectHoldBehavior)
+                a.touchControls.directHoldBehavior, chipModifier = track("long-press"), onPick = a.touchControls.onDirectHoldBehavior)
         }
         ToggleRow(host, "evdev-mouse", stringResource(R.string.drawer_evdev_mouse), null, a.evdevMouse,
             chipModifier = track("evdev-mouse"), onChange = a.onEvdevMouse)
