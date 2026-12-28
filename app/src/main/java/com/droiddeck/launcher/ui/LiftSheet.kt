@@ -29,6 +29,11 @@ import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -446,6 +451,8 @@ internal fun LiftHero(
                 }
             },
     ) {
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        val barSpace = WindowInsets.navigationBarsIgnoringVisibility.union(WindowInsets.navigationBars)
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
         val inset = with(density) { SheetInset.toPx() }
@@ -563,6 +570,7 @@ internal fun LiftHero(
                                     .focusProperties { enter = { if (leavingNow.value) FocusRequester.Cancel else FocusRequester.Default } }
                                     .focusGroup()
                                     .verticalScroll(rememberScrollState())
+                                    .windowInsetsPadding(barSpace)
                                     .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
                             ) { rows(tabs[t].first) }
                         }
@@ -583,7 +591,12 @@ internal fun LiftHero(
             }
         }
 
-        Column(Modifier.align(Alignment.BottomStart).padding(start = start, bottom = bottom, end = 20.dp).onGloballyPositioned { onTextBounds(it.boundsInRoot()) }) {
+        // The Options handle hangs below the button, in the path of the raised tabs.
+        Column(
+            Modifier.align(Alignment.BottomStart).windowInsetsPadding(barSpace)
+                .padding(start = start, bottom = bottom, end = 20.dp)
+                .onGloballyPositioned { onTextBounds(it.boundsInRoot()) },
+        ) {
             Box(Modifier.graphicsLayer { alpha = 1f - wallSink() }) { words() }
             Spacer(Modifier.height(18.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

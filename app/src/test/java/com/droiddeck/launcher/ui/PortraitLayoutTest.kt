@@ -1,5 +1,8 @@
 package com.droiddeck.launcher.ui
 
+import android.graphics.Insets
+import android.view.View
+import android.view.WindowInsets
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,9 +17,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.dp
+import com.droiddeck.launcher.session.FullscreenMode
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Rule
@@ -73,6 +78,96 @@ class PortraitLayoutTest {
         compose.mainClock.advanceTimeBy(1_000)
         compose.onNodeWithText("Count 1").assertExists()
     }
+
+    @Test @Config(sdk = [34])
+    fun swipedBarsLiftBottomTabsWithoutMovingThePage() {
+        val view = launcher(600, 640)
+        val page = bounds("page")
+        val tab = bounds("rail-steam")
+        for (bottom in listOf(16, 48, 0)) {
+            bars(view, top = if (bottom == 0) 0 else 24, bottom = bottom)
+            assertEquals(page, bounds("page"))
+            assertEquals(tab.bottom - bottom.dp, bounds("rail-steam").bottom)
+            assertEquals(tab.top - bottom.dp, bounds("rail-steam").top)
+        }
+    }
+
+    @Test @Config(sdk = [34])
+    fun sideRailAvoidsTopAndSideBarsWithoutMovingThePage() {
+        val view = launcher(800, 480)
+        bars(view, cutoutLeft = 20)
+        val page = bounds("page")
+        val tab = bounds("rail-steam")
+        bars(view, left = 48, top = 32, bottom = 16, cutoutLeft = 20)
+        assertEquals(page, bounds("page"))
+        assertEquals(tab.left + 28.dp, bounds("rail-steam").left)
+        assertTrue(bounds("rail-steam").top >= 32.dp)
+        bars(view, cutoutLeft = 20)
+        assertEquals(page, bounds("page"))
+        assertEquals(tab, bounds("rail-steam"))
+    }
+
+    @Test @Config(sdk = [34])
+    fun raisedTabsLeaveSteamOptionsVisibleAndTappable() {
+        val view = launcher(480, 800, page = null)
+        bars(view, stableBottom = 48)
+        val button = bounds("play-steam")
+        bars(view, top = 24, bottom = 48)
+        assertEquals(button, bounds("play-steam"))
+        assertTrue(bounds("sheet-open").bottom < bounds("rail-steam").top)
+        compose.onNodeWithTag("sheet-open").performTouchInput { click() }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithTag("sheet-close").assertIsDisplayed().performTouchInput { click() }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithTag("rail-games").performTouchInput { click() }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithTag("rail-games").assertIsSelected()
+    }
+
+    @Test @Config(sdk = [34])
+    fun persistentBarsStillInsetTheEntireLauncherOnce() {
+        val view = launcher(480, 800, FullscreenMode.OFF)
+        val page = bounds("page")
+        val tab = bounds("rail-steam")
+        bars(view, top = 24, bottom = 48)
+        assertEquals(page.top + 24.dp, bounds("page").top)
+        assertEquals(page.bottom - 48.dp, bounds("page").bottom)
+        assertEquals(tab.bottom - 48.dp, bounds("rail-steam").bottom)
+    }
+
+    private fun launcher(
+        width: Int, height: Int, mode: FullscreenMode = FullscreenMode.ALWAYS, page: String? = "test",
+    ): View {
+        lateinit var view: View
+        val screen = state(page = page, mode = mode)
+        compose.setContent {
+            view = LocalView.current
+            Box(Modifier.size(width.dp, height.dp)) {
+                DroidDeckTheme {
+                    FrontEndScreen(screen, actions) { Box(Modifier.fillMaxSize().testTag("page")) }
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(1_000)
+        bars(view)
+        return view
+    }
+
+    private fun bars(
+        view: View, left: Int = 0, top: Int = 0, bottom: Int = 0, stableBottom: Int = bottom, cutoutLeft: Int = 0,
+    ) {
+        compose.runOnIdle {
+            view.dispatchApplyWindowInsets(WindowInsets.Builder()
+                .setInsets(WindowInsets.Type.displayCutout(), Insets.of(cutoutLeft, 0, 0, 0))
+                .setInsets(WindowInsets.Type.statusBars(), Insets.of(0, top, 0, 0))
+                .setInsets(WindowInsets.Type.navigationBars(), Insets.of(left, 0, 0, bottom))
+                .setInsetsIgnoringVisibility(WindowInsets.Type.navigationBars(), Insets.of(left, 0, 0, stableBottom))
+                .build())
+        }
+        compose.mainClock.advanceTimeBy(100)
+    }
+
+    private fun bounds(tag: String) = compose.onNodeWithTag(tag).getUnclippedBoundsInRoot()
 
     @Test fun narrowBottomBarScrollsToEveryDestinationWithAppsAndResumeVisible() {
         val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -144,11 +239,13 @@ class PortraitLayoutTest {
         return try { performScrollTo() } finally { compose.mainClock.autoAdvance = previous }
     }
 
-    private fun state(home: Boolean = false, running: String? = null) = FrontEndState(
+    private fun state(
+        home: Boolean = false, running: String? = null, page: String? = null, mode: FullscreenMode = FullscreenMode.ALWAYS,
+    ) = FrontEndState(
         installed = "r9", ready = true, available = null, busy = false, stage = "", percent = -1,
         desktopInstalled = true, offlineAccount = null, frameGenLabel = "",
         romsDir = null, logsEnabled = false, steamGames = emptyList(), emulators = emptyList(), running = running,
-        isHomeApp = home,
+        isHomeApp = home, pageKey = page, launcherFullscreenMode = mode,
     )
     private val state get() = state()
     private val stateWithAppsAndSession get() = state(home = true, running = "Steam")
