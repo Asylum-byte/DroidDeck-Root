@@ -191,8 +191,9 @@ int vkp_effects_prepare_generated(int in_w, int in_h, int out_w, int out_h) {
     (void)in_w; (void)in_h; (void)out_w; (void)out_h; return 1;
 }
 /* No source draw: the game's picture fills the scene, so the input is the scene's own size. */
-static int effects_source_draw(int scene_w, int scene_h, const struct vkp_draw *draws, int count, struct vkp_draw *out) {
-    (void)scene_w; (void)scene_h; (void)draws; (void)count; (void)out; return 0;
+static int effects_source_draw(int scene_w, int scene_h, const struct vkp_draw *draws, int count, struct vkp_draw *out,
+                               int *input_w, int *input_h) {
+    (void)scene_w; (void)scene_h; (void)draws; (void)count; (void)out; (void)input_w; (void)input_h; return 0;
 }
 #include "t2_size_source.c"
 
