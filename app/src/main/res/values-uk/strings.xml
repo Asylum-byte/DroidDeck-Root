@@ -449,6 +449,7 @@
     <string name="mode_directaudio_hint">Обходить PulseAudio для меншої затримки.</string>
     <string name="mode_surround">Об\'ємний звук</string>
     <string name="mode_surround_hint">Дає іграм 5.1 або 7.1, коли для цього виходу ввімкнено просторовий звук Android.</string>
+    <string name="mode_surround_directaudio">Ігри для Windows лишаються у стерео, поки ввімкнено DirectAudio.</string>
     <string name="mode_mic">Мікрофон</string>
     <string name="mode_mic_hint">Для голосового чату.</string>
     <string name="drawer_mic_hint">Увімкнути або вимкнути захоплення мікрофона в цьому сеансі.</string>

@@ -447,6 +447,7 @@
     <string name="mode_directaudio_hint">Kringgår PulseAudio för lägre latens.</string>
     <string name="mode_surround">Surroundljud</string>
     <string name="mode_surround_hint">Ger spel 5.1 eller 7.1 när Androids rumsljud är på för den här utgången.</string>
+    <string name="mode_surround_directaudio">Windows-spel förblir i stereo så länge DirectAudio är på.</string>
     <string name="mode_mic">Mikrofon</string>
     <string name="mode_mic_hint">För röstchatt.</string>
     <string name="drawer_mic_hint">Slå på eller av mikrofoninspelning för den här sessionen.</string>

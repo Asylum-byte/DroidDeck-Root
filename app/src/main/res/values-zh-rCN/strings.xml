@@ -446,6 +446,7 @@
     <string name="mode_directaudio_hint">绕过 PulseAudio 以降低延迟。</string>
     <string name="mode_surround">环绕声</string>
     <string name="mode_surround_hint">当此输出开启 Android 空间音频时，为游戏提供 5.1 或 7.1。</string>
+    <string name="mode_surround_directaudio">DirectAudio 开启时，Windows 游戏仍为立体声。</string>
     <string name="mode_mic">麦克风</string>
     <string name="mode_mic_hint">用于语音聊天。</string>
     <string name="drawer_mic_hint">为此会话开启或关闭麦克风采集。</string>

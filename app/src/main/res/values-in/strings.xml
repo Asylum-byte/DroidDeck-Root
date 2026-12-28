@@ -446,6 +446,7 @@
     <string name="mode_directaudio_hint">Melewati PulseAudio untuk latensi yang lebih rendah.</string>
     <string name="mode_surround">Suara surround</string>
     <string name="mode_surround_hint">Memberi gim 5.1 atau 7.1 saat audio spasial Android aktif untuk output ini.</string>
+    <string name="mode_surround_directaudio">Gim Windows tetap stereo selama DirectAudio aktif.</string>
     <string name="mode_mic">Mikrofon</string>
     <string name="mode_mic_hint">Untuk obrolan suara.</string>
     <string name="drawer_mic_hint">Aktifkan atau nonaktifkan perekaman mikrofon untuk sesi ini.</string>

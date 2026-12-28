@@ -11,8 +11,8 @@ import android.os.Looper
 import android.util.Log
 import com.droiddeck.launcher.core.SessionPart
 import java.io.File
-import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 /** Keeps [control] at the speakers Android renders on the current output for as long as the session runs. */
@@ -55,7 +55,11 @@ class SurroundComponent(
     override fun start() {
         synchronized(lock) {
             if (stopped) return
-            executor = Executors.newSingleThreadScheduledExecutor { Thread(it, "surround-sound").apply { isDaemon = true } }
+            // Its thread lasts only as long as an output change takes to settle.
+            executor = ScheduledThreadPoolExecutor(1) { Thread(it, "surround-sound").apply { isDaemon = true } }.apply {
+                setKeepAliveTime(1, TimeUnit.SECONDS)
+                allowCoreThreadTimeOut(true)
+            }
         }
         val context = app() ?: return
         try {

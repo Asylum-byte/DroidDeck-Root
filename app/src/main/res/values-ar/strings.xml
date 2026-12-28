@@ -451,6 +451,7 @@
     <string name="mode_directaudio_hint">يتجاوز PulseAudio لتقليل زمن الاستجابة.</string>
     <string name="mode_surround">الصوت المحيطي</string>
     <string name="mode_surround_hint">يمنح الألعاب صوت 5.1 أو 7.1 عندما يكون الصوت المكاني في Android مفعّلًا لهذا المخرج.</string>
+    <string name="mode_surround_directaudio">تبقى ألعاب Windows بصوت ستيريو ما دام DirectAudio مفعّلًا.</string>
     <string name="mode_mic">الميكروفون</string>
     <string name="mode_mic_hint">للدردشة الصوتية.</string>
     <string name="drawer_mic_hint">شغّل التقاط الميكروفون أو أوقفه لهذه الجلسة.</string>

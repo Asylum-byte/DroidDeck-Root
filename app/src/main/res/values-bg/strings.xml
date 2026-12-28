@@ -447,6 +447,7 @@
     <string name="mode_directaudio_hint">Пропуска PulseAudio за по-ниска латентност.</string>
     <string name="mode_surround">Съраунд звук</string>
     <string name="mode_surround_hint">Дава на игрите 5.1 или 7.1, когато пространственият звук на Android е включен за този изход.</string>
+    <string name="mode_surround_directaudio">Игрите за Windows остават в стерео, докато DirectAudio е включен.</string>
     <string name="mode_mic">Микрофон</string>
     <string name="mode_mic_hint">За гласов чат.</string>
     <string name="drawer_mic_hint">Включване или изключване на записа от микрофона за тази сесия.</string>

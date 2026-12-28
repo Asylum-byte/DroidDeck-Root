@@ -447,6 +447,7 @@
     <string name="mode_directaudio_hint">Ohittaa PulseAudion pienempää viivettä varten.</string>
     <string name="mode_surround">Tilaääni</string>
     <string name="mode_surround_hint">Antaa peleille 5.1- tai 7.1-äänen, kun Androidin tilaääni on käytössä tälle ulostulolle.</string>
+    <string name="mode_surround_directaudio">Windows-pelit pysyvät stereona, kun DirectAudio on käytössä.</string>
     <string name="mode_mic">Mikrofoni</string>
     <string name="mode_mic_hint">Äänichattia varten.</string>
     <string name="drawer_mic_hint">Kytke mikrofonin äänitys päälle tai pois tässä istunnossa.</string>

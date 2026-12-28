@@ -470,7 +470,10 @@ fun ModeSheetRows(s: ModeSettings, a: ModeSettingsActions, tab: String, extras: 
     if (tab == SheetTab.AUDIO && steam) {
         if (s.directAudio != null && s.mic != null) SettingsGroup(stringResource(R.string.mode_audio)) {
             ToggleRow(host, "da", stringResource(R.string.mode_directaudio), stringResource(R.string.mode_directaudio_hint), s.directAudio, onChange = a.onDirectAudio)
-            if (s.surroundSound != null) ToggleRow(host, "surround", stringResource(R.string.mode_surround), stringResource(R.string.mode_surround_hint), s.surroundSound, onChange = a.onSurroundSound)
+            if (s.surroundSound != null) {
+                val stereo = if (s.surroundSound && s.directAudio) "\n" + stringResource(R.string.mode_surround_directaudio) else ""
+                ToggleRow(host, "surround", stringResource(R.string.mode_surround), stringResource(R.string.mode_surround_hint) + stereo, s.surroundSound, onChange = a.onSurroundSound)
+            }
             ToggleRow(host, "mic", stringResource(R.string.mode_mic), stringResource(R.string.mode_mic_hint), s.mic, onChange = a.onMic)
         }
     }

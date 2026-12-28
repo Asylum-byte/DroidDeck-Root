@@ -447,6 +447,7 @@
     <string name="mode_directaudio_hint">कम लेटेंसी के लिए PulseAudio को बायपास करता है।</string>
     <string name="mode_surround">सराउंड साउंड</string>
     <string name="mode_surround_hint">इस आउटपुट के लिए Android का स्पेशल ऑडियो चालू होने पर गेम को 5.1 या 7.1 देता है।</string>
+    <string name="mode_surround_directaudio">DirectAudio चालू रहने तक Windows गेम स्टीरियो में ही चलते हैं।</string>
     <string name="mode_mic">माइक्रोफ़ोन</string>
     <string name="mode_mic_hint">वॉइस चैट के लिए।</string>
     <string name="drawer_mic_hint">इस सेशन के लिए माइक्रोफ़ोन कैप्चर चालू या बंद करें।</string>

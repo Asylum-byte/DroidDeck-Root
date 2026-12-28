@@ -447,6 +447,7 @@
     <string name="mode_directaudio_hint">Megkerüli a PulseAudiót a kisebb késleltetés érdekében.</string>
     <string name="mode_surround">Térhatású hang</string>
     <string name="mode_surround_hint">5.1-es vagy 7.1-es hangot ad a játékoknak, ha az Android térbeli hangzása be van kapcsolva ennél a kimenetnél.</string>
+    <string name="mode_surround_directaudio">A Windowsos játékok sztereóban maradnak, amíg a DirectAudio be van kapcsolva.</string>
     <string name="mode_mic">Mikrofon</string>
     <string name="mode_mic_hint">Hangos csevegéshez.</string>
     <string name="drawer_mic_hint">A mikrofonrögzítés be- vagy kikapcsolása ebben a munkamenetben.</string>
