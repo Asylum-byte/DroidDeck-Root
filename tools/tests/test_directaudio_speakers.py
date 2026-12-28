@@ -28,7 +28,8 @@ enum { AAUDIO_OK = 0, AAUDIO_CALLBACK_RESULT_CONTINUE = 0, AAUDIO_ERROR_UNAVAILA
 #define AAudioStream_getPerformanceMode(stream) 0
 static inline void AAudioStreamBuilder_setChannelMask(AAudioStreamBuilder *b, uint32_t mask) { b->speakers = mask; }
 static inline void AAudioStreamBuilder_setChannelCount(AAudioStreamBuilder *b, int32_t count) { b->speakers = 3; }
-static inline int32_t AAudioStream_getChannelCount(AAudioStream *s) { return __builtin_popcount(s->speakers); }
+static void look(AAudioStream *s);
+static inline int32_t AAudioStream_getChannelCount(AAudioStream *s) { look(s); return __builtin_popcount(s->speakers); }
 static inline uint32_t AAudioStream_getChannelMask(AAudioStream *s) { return s->speakers; }
 '''
 
@@ -82,6 +83,7 @@ static AAudioStream *late_stream;     /* its last callback is still counting whi
 static volatile enum { NOT_YET, COUNTING, GO_ON, RETURNED } late_callback;
 static int32_t late_size;             /* not zero: that callback is held as it reports this buffer size instead */
 static int late_burst;                /* it is held as it asks for the burst instead, which a queue that ran dry grows by */
+static int late_look;                 /* it is held right after its look at which stream plays instead */
 static AAudioStream *lost_stream;     /* it does not start: its output went away */
 static AAudioStream *dying_stream;    /* Android tells of its end while a stream starts, and once more while it closes */
 
@@ -117,6 +119,7 @@ static void hold_late(AAudioStream *s, int here) {
     late_callback = COUNTING;
     while (late_callback != GO_ON) usleep(1000);
 }
+static void look(AAudioStream *s) { hold_late(s, late_look); }
 static int32_t AAudioStream_getBufferSizeInFrames(AAudioStream *s) {
     assert(s->open);
     hold_late(s, s->size == late_size);
@@ -127,7 +130,7 @@ static int32_t AAudioStream_getFramesPerBurst(AAudioStream *s) {
     return 192;
 }
 static int32_t AAudioStream_getXRunCount(AAudioStream *s) {
-    hold_late(s, !late_size && !late_burst);
+    hold_late(s, !late_size && !late_burst && !late_look);
     if (unload == AT_COUNT) {  /* another stream is put in its place meanwhile */
         unload = LATER;
         request_reopen(current, "test");
@@ -253,6 +256,40 @@ int main(int argc, char **argv) {
         assert(!dying_stream && reopens == 1 && u->aq->open);
         assert(argv[2][0] == 'o' ? opens == 2 && refusals == 1 : opens == 3 && refusals == 2);
         break;
+    case 'p':  /* the stream for another layout is lost while the sink is suspended: the next one waits for the sink */
+        u->suspended = 1;
+        dying_stream = &streams[1];
+        request_reopen(u, "test");
+        assert(opens == 2 && u->aq == &streams[1]);
+        dying_stream = NULL;
+        assert(!sink_set_state_in_io_thread_cb(&sink, PA_SINK_RUNNING, 0) && !u->suspended);
+        assert(opens == 3 && !streams[1].open && u->aq == &streams[2] && u->aq->open);
+        break;
+    case 't': {  /* a stream is replaced between its last callback's look at which one plays and that callback's turn */
+        AAudioStream *old = u->aq;
+        pthread_t thread;
+        uint32_t taken;
+
+        unload = LATER;
+        late_stream = old;
+        late_look = 1;
+        produce(u, 960);
+        assert(!(pthread_create)(&thread, NULL, last_callback, old));
+        while (late_callback != COUNTING) usleep(1000);
+        u->surround = 1;
+        follow_speakers(u);
+        while (u->aq == old) usleep(1000);
+        callback(u->aq);
+        taken = r->ridx;
+        assert(taken == 192 && u->primed && u->remix.to == 0x63f);
+        late_callback = GO_ON;
+        while (u->reopen != REOPEN_IDLE) usleep(1000);
+        pthread_join(thread, NULL);
+        assert(r->ridx == taken && u->primed && u->remix.to == 0x63f);
+        callback(u->aq);
+        assert(r->ridx == taken + 192);
+        break;
+    }
     case 'u': {  /* the sink is unloaded while it reopens: at the start, while a stream opens, while the old one closes */
         struct userdata gone;
 
@@ -486,6 +523,12 @@ class DirectAudioSpeakersTest(unittest.TestCase):
         for order, before in (('the old stream counts first', 1), ('the new stream counts first', 0)):
             with self.subTest(order):
                 self.check('xruns', str(before))
+
+    def test_a_replaced_stream_takes_nothing_from_the_queue_once_the_new_one_played(self):
+        self.check('take')
+
+    def test_a_stream_lost_while_the_sink_is_suspended_is_replaced_when_it_resumes(self):
+        self.check('paused')
 
     def test_a_replaced_stream_does_not_report_its_buffer_for_the_new_one(self):
         self.check('buffer')
