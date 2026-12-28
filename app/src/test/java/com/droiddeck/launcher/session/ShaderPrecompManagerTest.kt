@@ -600,6 +600,39 @@ class ShaderPrecompManagerTest {
         assertEquals(ShaderPrecompManager.passProfile(listOf(download)), ShaderPrecompManager.passProfile(listOf(download, first)))
     }
 
+    private fun File.link(application: Int, vararg pipelines: Pair<Int, Int>): File = apply {
+        for ((tag, hash) in pipelines) {
+            appendBytes("%016x%08x%016x".format(0, 8, ShaderPrecompManager.applicationLink(application.toLong(), tag, hash.toLong())).toByteArray() + ByteArray(16))
+        }
+    }
+
+    @Test fun aDownloadKeepsTheListOfTheProgramThatMadeMostPipelines() {
+        val vulkan11 = (1 shl 22) or (1 shl 12)
+        val foz = recordings("930")
+        val pipelines = arrayOf(6 to 24, 6 to 24, 7 to 10)
+        fun list(name: String, vararg profiles: Profile, links: File.() -> Unit = {}) =
+            ShaderPrecompManager.passProfile(listOf(foz.put("$name/steam_pipeline_cache.foz", profiles.toList(), *pipelines).apply(links)))
+        val first = list("first", Profile(5, vulkan11))
+        val second = list("second", Profile(9, vulkan13))
+
+        assertEquals(second, list("most", Profile(5, vulkan11), Profile(9, vulkan13)) { link(5, 6 to 0).link(9, 6 to 1, 7 to 2) })
+        assertEquals(first, list("tie", Profile(5, vulkan11), Profile(9, vulkan13)) { link(5, 6 to 0).link(9, 6 to 1) })
+        assertEquals(first, list("unlinked", Profile(5, vulkan11), Profile(9, vulkan13)))
+        assertEquals(first, list("missing", Profile(5, vulkan11), Profile(9, vulkan13)) { link(5, 6 to 0).link(9, 6 to 40, 6 to 41).link(12, 6 to 1, 7 to 2) })
+        assertEquals(list("newer", Profile(5, vulkan13)), list("older", Profile(5, vulkan13), Profile(9, vulkan11)) { link(9, 6 to 0, 6 to 1) })
+    }
+
+    @Test fun aRecordingKeepsItsOwnListWhateverTheDownloadLinks() {
+        val foz = recordings("931")
+        val recording = foz.put("steamapprun_pipeline_cache.aaa.1.foz", listOf(Profile(10, vulkan13)), 6 to 24)
+        val download = foz.put("steam_pipeline_cache.foz", listOf(Profile(5, vulkan13), Profile(9, vulkan13)), 6 to 24).link(9, 6 to 0)
+        assertEquals(ShaderPrecompManager.passProfile(listOf(recording)), ShaderPrecompManager.passProfile(listOf(download, recording)))
+    }
+
+    @Test fun applicationLinksMatchTheNamesInAnArchive() {
+        assertEquals("00000e99c50ac7e1".toULong(16).toLong(), ShaderPrecompManager.applicationLink("08f6659a8c6efd10".toULong(16).toLong(), 6, "cee377502f5125d2".toULong(16).toLong()))
+    }
+
     @Test fun theSamePipelineUnderTwoDevicesIsReplayedAgainstTwoLists() {
         val foz = recordings("920")
         val first = foz.put("steamapprun_pipeline_cache.aaa.1.foz", listOf(Profile(10, vulkan13)), 6 to 24)
