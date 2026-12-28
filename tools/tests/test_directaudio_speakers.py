@@ -40,7 +40,6 @@ HARNESS = r'''
 #include "da_speakers.h"
 #include "sink/da_relay_proto.h"
 
-#define pa_log(...) ((void) 0)
 #define fade(out, frames, channels, in) ((void) 0)
 DEFINES
 #define PA_MIN(a, b) ((a) < (b) ? (a) : (b))
@@ -68,12 +67,14 @@ typedef struct { int unused; } pa_core, pa_module, pa_thread, pa_thread_mq, pa_r
 typedef struct { int channels; } pa_sample_spec;
 struct da_pace { int unused; };
 static float rendered[960 * 8];
+static int told;                      /* streams the log says are open: the app reads the output's timing from that line */
+static void pa_log(const char *format, ...) { told += strstr(format, "open #") != NULL; }
 
 STATE
 static uint64_t clock_ns = 10000000000ull;
 static uint64_t now_ns(void) { return clock_ns; }
 static AAudioStream streams[64];
-static int opens, refuse_surround, refuse_all;
+static int opens, refuse_surround, refuse_all, refusals;
 static uint32_t opened;
 static enum { NEVER, AT_START, AT_OPEN, AT_CLOSE, AT_COUNT, LATER } unload;
 static struct userdata *current;
@@ -82,6 +83,7 @@ static volatile enum { NOT_YET, COUNTING, GO_ON, RETURNED } late_callback;
 static int32_t late_size;             /* not zero: that callback is held as it reports this buffer size instead */
 static int late_burst;                /* it is held as it asks for the burst instead, which a queue that ran dry grows by */
 static AAudioStream *lost_stream;     /* it does not start: its output went away */
+static AAudioStream *dying_stream;    /* Android tells of its end while a stream starts, and once more while it closes */
 
 /* Holds the reopen where it is until the unload has begun, and long enough for it to go on if it does not wait. */
 static void hold(int here) {
@@ -97,13 +99,18 @@ static aaudio_result_t AAudio_createStreamBuilder(AAudioStreamBuilder **out) {
     return AAUDIO_OK;
 }
 static aaudio_result_t AAudioStreamBuilder_openStream(AAudioStreamBuilder *builder, AAudioStream **out) {
-    if (refuse_all || (refuse_surround && builder->speakers != DA_STEREO)) return AAUDIO_ERROR_UNAVAILABLE;
+    if (refuse_all || (refuse_surround && builder->speakers != DA_STEREO)) {
+        refusals++;
+        return AAUDIO_ERROR_UNAVAILABLE;
+    }
     if (opens) hold(AT_OPEN);
     *out = &streams[opens++];
     **out = (AAudioStream) { .open = 1, .speakers = opened = builder->speakers, .user = builder->user };
     return AAUDIO_OK;
 }
+static void wake_reopen(struct userdata *u, const char *why);
 static void request_reopen(struct userdata *u, const char *why);
+static void out_error_cb(AAudioStream *aq, void *user, aaudio_result_t error);
 static void AAudioStream_setBufferSizeInFrames(AAudioStream *s, int32_t frames) { assert(s->open); s->size = frames; }
 static void hold_late(AAudioStream *s, int here) {
     if (s != late_stream || !here || late_callback != NOT_YET) return;
@@ -132,6 +139,7 @@ static int32_t AAudioStream_getXRunCount(AAudioStream *s) {
 static aaudio_result_t AAudioStream_requestStop(AAudioStream *s) { assert(s->open); return AAUDIO_OK; }
 static aaudio_result_t AAudioStream_requestStart(AAudioStream *s) {
     assert(s->open);
+    if (dying_stream) out_error_cb(dying_stream, dying_stream->user, AAUDIO_ERROR_DISCONNECTED);
     return s == lost_stream ? AAUDIO_ERROR_DISCONNECTED : AAUDIO_OK;
 }
 static int AAudioStream_getState(AAudioStream *s) { assert(s->open); return 0; }
@@ -140,6 +148,10 @@ static aaudio_result_t AAudioStream_close(AAudioStream *s) {
     assert(s->open);
     if (opened != DA_STEREO) hold(AT_CLOSE);
     while (s == late_stream && late_callback != RETURNED) usleep(1000);
+    if (s == dying_stream) {
+        out_error_cb(s, s->user, AAUDIO_ERROR_DISCONNECTED);
+        dying_stream = NULL;
+    }
     s->open = 0;
     return AAUDIO_OK;
 }
@@ -179,7 +191,7 @@ int main(int argc, char **argv) {
     static union { struct da_ring ring; char bytes[sizeof(struct da_ring) + 960 * 8 * sizeof(float)]; } queue = { .ring.cap_frames = 960 };
     struct da_ring *r = &queue.ring;
     pa_sink sink = { 0 };
-    struct userdata state = { .ring = r, .sink = &sink, .route_speakers = 0x63f, .speakers = 0x63f, .ss.channels = 8,
+    struct userdata state = { .ring = r, .sink = &sink, .route_speakers = 0x63f, .route_changes = 1, .speakers = 0x63f, .ss.channels = 8,
                               .frame_size = 8 * sizeof(float) }, *u = current = sink.userdata = &state;
 
     struct output *first;
@@ -210,6 +222,10 @@ int main(int argc, char **argv) {
         u->surround = 1;
         pass(u, 9000000000ull);
         assert(reopens == 1 && u->aq->open);
+        r->target_frames = 768;
+        request_reopen(u, "data callback stalled");
+        assert(reopens == 2 && opens == 3 && refusals == 1 && opened == DA_STEREO && r->target_frames == 768);
+        reopens = 1;
         if (argv[2][0] == 'p') {
             out_error_cb(u->aq, u->aq->user, AAUDIO_ERROR_DISCONNECTED);
             assert(reopens == 2 && opened == DA_STEREO);
@@ -224,6 +240,13 @@ int main(int argc, char **argv) {
             pass(u, 1000000000);
         }
         assert(reopens == 3 && opened == 0x63f && u->aq->open);
+        break;
+    case 'e':  /* Android ends a stream while another one replaces it */
+        refuse_surround = u->surround = 1;
+        dying_stream = argv[2][0] == 'o' ? &streams[0] : &streams[1];
+        pass(u, 9000000000ull);
+        assert(!dying_stream && reopens == 1 && u->aq->open);
+        assert(argv[2][0] == 'o' ? opens == 2 && refusals == 1 : opens == 3 && refusals == 2);
         break;
     case 'u': {  /* the sink is unloaded while it reopens: at the start, while a stream opens, while the old one closes */
         struct userdata gone;
@@ -313,7 +336,7 @@ int main(int argc, char **argv) {
         while (late_callback != COUNTING) usleep(1000);
         u->route_speakers = DA_STEREO;
         follow_speakers(u);
-        for (int i = 0; i < 100 && u->aq == old; i++) usleep(1000);
+        while (u->aq == old) usleep(1000);
         late_callback = GO_ON;
         while (u->reopen != REOPEN_IDLE) usleep(1000);
         pthread_join(thread, NULL);
@@ -346,9 +369,9 @@ int main(int argc, char **argv) {
         lost_stream = &streams[opens];
         u->route_speakers = DA_STEREO;
         pass(u, 1000000000);
-        assert(reopens == 2 && !lost_stream->open && u->aq == &streams[1] && u->aq->open && r->target_frames == 960);
+        assert(reopens == 2 && !lost_stream->open && u->aq == &streams[1] && u->aq->open && r->target_frames == 960 && told == 2);
         pass(u, 2000000000);
-        assert(reopens == 3 && opened == DA_STEREO && u->aq == &streams[3] && u->aq->open && r->target_frames == usual);
+        assert(reopens == 3 && opened == DA_STEREO && u->aq == &streams[3] && u->aq->open && r->target_frames == usual && told == 3);
         break;
     }
     case 'c':  /* a stream is replaced while its underruns are read for the log */
@@ -444,6 +467,11 @@ class DirectAudioSpeakersTest(unittest.TestCase):
             with self.subTest(change):
                 self.check('refused', change)
 
+    def test_an_error_concerns_only_the_stream_it_came_from(self):
+        for stream in ('old', 'new'):
+            with self.subTest(stream):
+                self.check('error', stream)
+
     def test_an_unload_during_a_reopen_ends_and_leaves_nothing_running(self):
         for moment, at in (('before it starts', 1), ('while a stream opens', 2), ('while the old stream closes', 3)):
             with self.subTest(moment):
@@ -463,7 +491,7 @@ class DirectAudioSpeakersTest(unittest.TestCase):
     def test_a_queue_that_runs_dry_while_its_lock_is_taken_grows_with_the_next_callback(self):
         self.check('locked')
 
-    def test_a_stream_that_does_not_start_leaves_the_queue_as_it_was(self):
+    def test_a_stream_that_does_not_start_changes_neither_the_queue_nor_the_timing_in_the_log(self):
         self.check('queue')
 
     def test_the_log_does_not_read_a_stream_that_is_replaced(self):
