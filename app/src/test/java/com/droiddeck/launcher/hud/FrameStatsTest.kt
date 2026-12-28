@@ -97,6 +97,23 @@ class FrameStatsTest {
         }
     }
 
+    @Test fun aLoadedSessionsFramesAreAsNewAsTheyAre() {
+        fun file(vararg values: Long) = java.io.File.createTempFile("dd-clock", null).apply {
+            val bytes = java.nio.ByteBuffer.allocate(8 * values.size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            values.forEach(bytes::putLong)
+            writeBytes(bytes.array())
+        }
+        val paused = file(5_000_000_000L)
+        val loaded = file(-19_257_280_670L, -30_000_000_000L)
+        try {
+            val feed = GameFrameFeed(java.io.File("/nonexistent/droiddeck-hud/frames"), clockControl = paused, loadShift = loaded)
+            assertEquals(24_257_280_670L, feed.guestClockShift(1_000_000_000L, 1_000_000_000L))
+        } finally {
+            paused.delete()
+            loaded.delete()
+        }
+    }
+
     @Test fun compositorFramesDoNotCountAsLiveGamescopeFrames() {
         val feed = GameFrameFeed(java.io.File("/nonexistent/droiddeck-hud/frames"))
         var now = 1_000_000_000L
@@ -184,6 +201,46 @@ class FrameStatsTest {
         assertEquals(0f, stats.fps, 0f)
         assertEquals(0f, stats.graphMaxMs(), 0f)
         assertEquals(FrameStats.Lows.EMPTY, stats.lows(now))
+    }
+
+    @Test fun minHeapLowsMatchFullSortAcrossEdgeSizesAndDistributions() {
+        val stats = FrameStats()
+        val random = Random(99)
+        var now = 1_000_000_000L
+        val cases = listOf(
+            listOf(10_000_000L, 20_000_000L),
+            listOf(30_000_000L, 10_000_000L, 20_000_000L),
+            List(100) { (it + 1) * 1_000_000L },
+            List(101) { (101 - it) * 1_000_000L },
+            List(FrameStats.LOWS_FRAMES) { 16_666_667L },
+            List(FrameStats.LOWS_FRAMES) { random.nextLong(1_000_000L, 120_000_000L) },
+            List(FrameStats.LOWS_FRAMES + 2500) { random.nextLong(2_000_000L, 90_000_000L) },
+        )
+        for (samples in cases) {
+            stats.reset()
+            for (ft in samples) {
+                now += ft
+                stats.add(ft, now)
+            }
+            val sorted = samples.takeLast(FrameStats.LOWS_FRAMES).sorted()
+            fun fps(p: Double) = (1e9 / sorted[(sorted.lastIndex * p).roundToInt()]).toFloat()
+            val lows = stats.lows(now)
+            assertEquals(fps(0.99), lows.low1Fps, 0f)
+            assertEquals(fps(0.999), lows.low01Fps, 0f)
+            assertEquals(fps(0.9999), lows.low001Fps, 0f)
+            assertTrue(stats.lows(now + 10_000_000_000L) === lows)
+
+            val extra = 250_000_000L
+            now += 1_000_000_000L
+            stats.add(extra, now)
+            val updated = stats.lows(now)
+            assertTrue(updated !== lows)
+            val updatedSorted = (samples + extra).takeLast(FrameStats.LOWS_FRAMES).sorted()
+            fun updatedFps(p: Double) = (1e9 / updatedSorted[(updatedSorted.lastIndex * p).roundToInt()]).toFloat()
+            assertEquals(updatedFps(0.99), updated.low1Fps, 0f)
+            assertEquals(updatedFps(0.999), updated.low01Fps, 0f)
+            assertEquals(updatedFps(0.9999), updated.low001Fps, 0f)
+        }
     }
 
     @Test fun engineNamesFollowMangoHud() {

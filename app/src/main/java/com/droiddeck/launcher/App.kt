@@ -12,7 +12,8 @@ class App : Application() {
     override fun attachBaseContext(base: android.content.Context) {
         super.attachBaseContext(com.droiddeck.launcher.core.AppLanguage.wrap(base))
         val process = if (android.os.Build.VERSION.SDK_INT >= 28) Application.getProcessName() else packageName
-        if (process == packageName + NpuUpscalerService.PROCESS_SUFFIX ||
+        if (process == "$packageName:hexen" || process == "$packageName:hexenbuild" || process == "$packageName:armnss" ||
+            process == packageName + NpuUpscalerService.PROCESS_SUFFIX ||
             process == packageName + UpscaleNpuPrepService.PROCESS_SUFFIX) return
         com.droiddeck.launcher.lab.LabOverlay.load(this, process == packageName)
     }
@@ -27,7 +28,8 @@ class App : Application() {
         val process = if (android.os.Build.VERSION.SDK_INT >= 28) Application.getProcessName()
             else (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager)
                 .runningAppProcesses?.firstOrNull { it.pid == android.os.Process.myPid() }?.processName
-        if (process == packageName + NpuUpscalerService.PROCESS_SUFFIX ||
+        if (process == "$packageName:hexen" || process == "$packageName:hexenbuild" || process == "$packageName:armnss" ||
+            process == packageName + NpuUpscalerService.PROCESS_SUFFIX ||
             process == packageName + UpscaleNpuPrepService.PROCESS_SUFFIX) return
         if (android.os.Build.VERSION.SDK_INT >= 28 &&
             com.droiddeck.launcher.runtime.GuestWorker.isWorkerProcess(this, process)) return
@@ -38,7 +40,7 @@ class App : Application() {
         Thread({ runCatching { EnhancedSessionLogShare.cleanupAbandonedStages(this) } }, "diagnostic-stage-cleanup").start()
         com.droiddeck.launcher.ui.Themes.loadGradient(this)
         com.droiddeck.launcher.ui.BuildWatermark.install(this)
-        HomeApp.trackRecents(this)
+        HomeApp.trackActivities(this)
         if (process == "$packageName:xboxlogin") {
             if (android.os.Build.VERSION.SDK_INT >= 28) android.webkit.WebView.setDataDirectorySuffix("xbox")
             return

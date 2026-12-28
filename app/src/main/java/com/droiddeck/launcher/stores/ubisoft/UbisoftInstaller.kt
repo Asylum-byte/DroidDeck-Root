@@ -7,6 +7,7 @@ import com.droiddeck.launcher.stores.Store
 import com.droiddeck.launcher.stores.StoreExe
 import com.droiddeck.launcher.stores.StoreGameSidecar
 import com.droiddeck.launcher.stores.StoreInstalls
+import com.droiddeck.launcher.stores.StoreJobFolder
 import com.droiddeck.launcher.stores.StoreLanguage
 import com.droiddeck.launcher.stores.amazon.AmazonNative
 import com.droiddeck.launcher.stores.download.DownloadQueue
@@ -19,25 +20,27 @@ import java.util.concurrent.atomic.AtomicLong
 internal class UbisoftInstaller(
     private val app: Context,
     private val item: CatalogItem,
-    private val folder: File,
+    private val place: StoreJobFolder,
 ) : DownloadQueue.DownloadJob {
     private val cancelled = AtomicBoolean(false)
 
-    override fun run(handle: DownloadQueue.JobHandle): String? {
+    override fun run(handle: DownloadQueue.JobHandle): String? = place.whileWriting { install(handle) }
+
+    private fun install(handle: DownloadQueue.JobHandle): String? {
+        if (cancelled.get() || handle.isCancelled) return null
         handle.stage(DownloadStage.MANIFEST, app.getString(R.string.stores_sync_sign_in))
         val s = UbisoftAuth.current(app) ?: throw IllegalStateException("Not signed in to Ubisoft")
         val product = item.extra["productId"]?.toLongOrNull() ?: throw IllegalStateException("Ubisoft lists no download for ${item.title} on this account")
         val cover = item.tallImageUrl ?: item.imageUrl
-        StoreInstalls.begin(folder, Store.UBISOFT, item.id, item.title, cover, item.imageUrl)
+        val folder = place.claim { cancelled.get() || handle.isCancelled } ?: return null
         if (cancelled.get()) return null
-        val locale = StoreLanguage.localeFor(null, app)
         val request = JSONObject()
             .put("ticket", s.ticket)
             .put("sessionId", s.sessionId)
             .put("productId", product)
             .put("manifest", item.extra["manifest"].orEmpty())
             .put("folder", folder.absolutePath)
-            .put("language", "${locale.language}-${locale.country}")
+            .put("language", StoreLanguage.ubisoftTag(item.extra[StoreLanguage.EXTRA] ?: StoreLanguage.preferredCode(app)))
         val shown = AtomicLong(-1)
         val downloading = AtomicBoolean(false)
         val listener = object : AmazonNative.InstallListener {
@@ -56,7 +59,13 @@ internal class UbisoftInstaller(
                 handle.progress(done, total, "Downloading ($files/$filesTotal files)")
             }
             override fun onLog(line: String) { handle.log(line) }
-            override fun beforeReplace(): Boolean = true
+            override fun beforeReplace(): Boolean = try {
+                StoreInstalls.markOwnUpdating(folder, Store.UBISOFT, item.id)
+                true
+            } catch (e: Exception) {
+                handle.log("ubisoft: the install record could not be switched to updating (${e.javaClass.simpleName})")
+                false
+            }
             override fun onComplete(success: Boolean, cancelled: Boolean, error: String, result: String) = Unit
         }
         val outcome = UbisoftNative.install(request, listener, cancelled)
@@ -74,6 +83,7 @@ internal class UbisoftInstaller(
             extra = item.extra.filterKeys { it in KEPT } + listOfNotNull(
                 outcome.result?.optJSONArray("chunks")?.let { UbisoftLaunch.CHUNKS to it.toString() },
                 outcome.result?.optJSONObject("setup")?.let { UbisoftLaunch.SETUP to it.toString() },
+                outcome.result?.optString("language")?.takeIf { it.isNotEmpty() }?.let { UbisoftLaunch.LANGUAGE to it },
             ),
         )
         StoreInstalls.complete(app, folder, sidecar, onStep = { done, steps -> handle.stageProgress(done.toLong(), steps.toLong()) })
@@ -82,7 +92,7 @@ internal class UbisoftInstaller(
 
     override fun cancel(deleteFiles: Boolean) {
         cancelled.set(true)
-        if (deleteFiles) StoreInstalls.discard(app, folder, emptyList())
+        if (deleteFiles) place.discard()
     }
 
     internal companion object {

@@ -17,15 +17,19 @@ void test_storage_ok(struct vkp_image *img, int yes);
 void present_setup(void);
 void layer_setup(void);
 void ordinary_targets(void);
+int layer_time_asked(int last_of_group);
 int layer_pool(void);
 void layer_blittable(int yes);
 void layer_storage_ok(int yes);
+void layer_refill(void);
 void layer_enable_t2_alloc(int on);
 int layer_t2_live_ahbs(void);
 int layer_t2_in_refs(int idx);
 int layer_t2_in_sf_busy(int idx);
 int layer_t2_out_busy_count(void);
 int layer_waiting(void);
+void layer_swap_next(int fails);
+int layer_swap_pending(void);
 int layer_queue_reserve(void);
 struct vkp_draw;
 int present_render(int w, int h, const struct vkp_draw *draw);
@@ -86,6 +90,9 @@ int present_quarantined(void) { return vkp_completion_unknown(); }
 #include <sys/mman.h>
 #include <time.h>
 int test_clock(clockid_t id, struct timespec *t);
+#include <stdlib.h>
+static int fail_calloc;
+#define calloc(n, size) (fail_calloc ? NULL : calloc(n, size))
 #define clock_gettime test_clock
 #include "sc_layer.c"
 #include <assert.h>
@@ -104,6 +111,18 @@ void ordinary_targets(void) {
     assert(separate_present_target(t, 2 * p, 3 * p, 1) == t);
     assert(separate_present_target(t, 2 * p, 3 * p, 0) == t);
     assert(separate_present_target(t, 2 * p, 3 * p, 1) == t);
+}
+
+static int g_time_asked;
+static void note_time(ASurfaceTransaction *t, int64_t ns) { g_time_asked = 1; }
+int layer_time_asked(int last_of_group) {
+    void (*kept)(ASurfaceTransaction *, int64_t) = api.setDesiredPresentTime;
+    api.setDesiredPresentTime = note_time;
+    g_time_asked = 0;
+    if (last_of_group) { g_group_frames = 2; g_group_index = 1; }
+    apply_present_time(NULL, 1, 0);
+    api.setDesiredPresentTime = kept;
+    return g_time_asked;
 }
 
 ASurfaceTransaction *display_begin(void);
@@ -250,6 +269,18 @@ void layer_blittable(int yes) {
 void layer_storage_ok(int yes) {
     for (int i = 0; i < POOL_MAX; i++) test_storage_ok(layer_of(SC_LAYER_GAME)->slots[i].img, yes);
 }
+void layer_refill(void) {
+    struct layer *l = layer_of(SC_LAYER_GAME);
+    for (int i = 0; i < POOL_MAX; i++) {
+        struct slot *s = &l->slots[i];
+        if (s->ahb) continue;
+        s->ahb = &g_ahbs[i];
+        s->img = test_image(LAYER_IMAGE + (uintptr_t)i, 0);
+        s->w = s->h = 64;
+        s->fmt = AHB_RGBA8;
+        test_storage_ok(s->img, 1);
+    }
+}
 void layer_enable_t2_alloc(int on) { g_t2_alloc_enabled = on; }
 int layer_t2_live_ahbs(void) { return g_t2_live_ahbs; }
 int layer_t2_in_refs(int idx) { return (idx >= 0 && idx < T2_IN_RING) ? g_t2_in[idx].npu_refs : -1; }
@@ -260,6 +291,8 @@ int layer_t2_out_busy_count(void) {
     for (int i = 0; i < l->pool_n; i++) if (l->slots[i].busy) n++;
     return n;
 }
+void layer_swap_next(int fails) { layer_of(SC_LAYER_GAME)->recreate_pending = 1; fail_calloc = fails; }
+int layer_swap_pending(void) { fail_calloc = 0; return layer_of(SC_LAYER_GAME)->recreate_pending; }
 int layer_waiting(void) { return layer_of(SC_LAYER_GAME)->pending_callbacks; }
 int layer_queue_reserve(void) { return QUEUE_RESERVE; }
 
@@ -289,11 +322,15 @@ static struct { int recording, pending; } cmds[HANDLES];
 static struct { int signalled, pending; } fences[HANDLES];
 static struct { int signalled, pending, imported, fd; } sems[HANDLES];
 static struct { uintptr_t cmd, fence, sem; } subs[SUBMITS];
-static int next_cmd = 1, next_fence = 1, next_sem = 1, next_view = 1, next_t2_img = T2_IMG, next_mem = 1, submitted, completed;
+static int next_cmd = 1, next_fence = 1, next_sem = 1, next_t2_img = T2_IMG, next_mem = 1, submitted, completed;
 static int blocked, idles, exports, fail_export, fail_submit, fail_idle, fail_end;
 static int frozen;                            /* nothing may be recorded or submitted any more */
 static int tags[IMAGES], last_use[IMAGES];    /* what an image holds, and the submission that used it last */
 static int layer_blits, scene_blits, created_views, destroyed_views;
+/* The image behind each view: a destroyed view's handle goes to the next one, as drivers do. And what the engine's descriptor
+ * set for a view draws into: it finds the set by the handle, until it is told to forget. */
+enum { VIEWS = 64 };
+static uintptr_t view_image[VIEWS], engine_bound[VIEWS];
 static struct { uintptr_t cmd; uintptr_t image; } uses[64];
 static int nuses;
 static uintptr_t history_cmd;                 /* the pass that copies a queued frame into the engine's pictures */
@@ -427,10 +464,17 @@ static VkResult alloc_mem(VkDevice d, const VkMemoryAllocateInfo *i, const VkAll
 static VkResult bind_img_mem(VkDevice d, VkImage i, VkDeviceMemory m, VkDeviceSize o) { return VK_SUCCESS; }
 static VkResult create_view(VkDevice d, const VkImageViewCreateInfo *i, const VkAllocationCallbacks *a, VkImageView *out) {
     created_views++;
-    *out = (VkImageView)(uintptr_t)(next_view++);
+    uintptr_t v = 1;
+    while (view_image[v]) assert(++v < VIEWS);
+    view_image[v] = (uintptr_t)i->image;
+    *out = (VkImageView)v;
     return VK_SUCCESS;
 }
-static void destroy_view(VkDevice d, VkImageView v, const VkAllocationCallbacks *a) { destroyed_views++; }
+static void destroy_view(VkDevice d, VkImageView v, const VkAllocationCallbacks *a) {
+    destroyed_views++;
+    assert(view_image[(uintptr_t)v] && !engine_bound[(uintptr_t)v]);
+    view_image[(uintptr_t)v] = 0;
+}
 
 /* ---------- the display ---------- */
 static int shown[4096], nshown, pending_t2_fd = -1, auto_complete;
@@ -450,6 +494,28 @@ int test_clock(clockid_t id, struct timespec *t) {
 }
 static struct { void *ctx; void (*fn)(void *, void *); int64_t due; } completions[64];
 static int ncompletions;
+void sc_layer_frame_timeline(int64_t present_ns, int64_t deadline_ns, int64_t period_ns);
+static int last_of_group;
+static int time_asked_after(int quarters) {
+    now += (int64_t)PERIOD * quarters / 4;
+    const int64_t next = (now / PERIOD + 1) * PERIOD;
+    sc_layer_frame_timeline(next + PERIOD, next, PERIOD);
+    return layer_time_asked(last_of_group);
+}
+static void close_frames(void) {
+    for (int i = 0; i < 40; i++) time_asked_after(12);
+    for (int i = 0; i < 20; i++) {
+        assert(time_asked_after(12));
+        assert(time_asked_after(20));
+        assert(!time_asked_after(4));
+    }
+    assert(time_asked_after(20));
+    last_of_group = 1;
+    assert(time_asked_after(4));
+    last_of_group = 0;
+    for (int i = 0; i < 80; i++) time_asked_after(4);
+    for (int i = 0; i < 20; i++) assert(time_asked_after(4));
+}
 void display_buffer(uintptr_t img, int t2_fd) { pending_img = img; pending_t2_fd = t2_fd; }
 void display_complete(void *ctx, void (*fn)(void *, void *)) {
     completions[ncompletions].ctx = ctx; completions[ncompletions].due = -1; completions[ncompletions++].fn = fn;
@@ -539,8 +605,6 @@ int vkp_framegen_run(VkCommandBuffer c, VkImage s, VkImageView v, int w, int h, 
     return 0;
 }
 int vkp_framegen_queues(void) { return engine_on || t2_on; }
-void adrenotools_set_context_priority(uint32_t priority) { (void)priority; }
-uint32_t adrenotools_context_priority_raised(void) { return 0; }
 int vkp_framegen_queue_ready(int make_room) {
     if (!nflights) return 0;
     return bare || fences[(uintptr_t)flights[0].inputs].signalled || (make_room && nflights == VKP_QUEUE_FRAMES - 1);
@@ -568,6 +632,9 @@ int vkp_framegen_queue_out_direct(VkCommandBuffer c, const VkImage *dst_images, 
     memmove(flights, flights + 1, sizeof(flights[0]) * (size_t)--nflights);
     for (int g = 0; g < generations; g++) {
         if (g < dst_count && dst_images[g] && dst_views[g]) {
+            uintptr_t *bound = &engine_bound[(uintptr_t)dst_views[g]];
+            if (!*bound) *bound = view_image[(uintptr_t)dst_views[g]];
+            assert(*bound == (uintptr_t)dst_images[g]);
             gens[g] = dst_images[g];
             tags[(uintptr_t)dst_images[g]] = n * 10 + g + 1;
             uses[nuses].cmd = (uintptr_t)c; uses[nuses++].image = (uintptr_t)dst_images[g];
@@ -657,6 +724,7 @@ int vkp_framegen_t2_take(int make_room, fge_t2_done *out) {
     t2_takes++;
     return 1;
 }
+void vkp_framegen_forget_views(void) { memset(engine_bound, 0, sizeof(engine_bound)); }
 void vkp_framegen_t2_forget_fd(int fd) { if (fd >= 0) t2_forgets++; }
 void vkp_framegen_queue_drop(void) { nflights = 0; t2_qn = 0; }
 void vkp_framegen_queue_shown(int n) {}
@@ -853,6 +921,32 @@ static void direct_tier1(void) {
     drain();
     assert(outs == 70 && upscaled == 30 && upscaled_real == 10 && direct_gen_hits == 120);
     assert(in_order() == 70);
+}
+
+/* A pause of frame generation, such as the probe of the game's own rate, frees the buffers that only generated frames need.
+ * The new ones get the old views' handles, and the frames after the pause still have to land in them. */
+static void direct_after_a_pause(void) {
+    direct_compose_on = 1;
+    layer_storage_ok(1);
+    timed = 3;   /* a display that holds enough pictures for the frames to need the extra buffers */
+    for (int pause = 0; pause < 4; pause++) {
+        const int hits = direct_gen_hits, views = created_views, gone = destroyed_views;
+        for (int i = 0; i < 30; i++) {
+            frame();
+            for (int e = 0; e < 3; e++) { finish(2); sc_layer_queue_pump(0); refresh(); }
+        }
+        assert(direct_gen_hits > hits && created_views > views && layer_pool() == 16);
+        engine_on = 0;
+        for (int i = 0; i < 10; i++) {
+            frame();
+            for (int e = 0; e < 3; e++) { finish(2); sc_layer_queue_pump(0); refresh(); }
+        }
+        drain();
+        assert(destroyed_views > gone && layer_pool() == 8);
+        layer_refill();
+        engine_on = 1;
+    }
+    in_order();
 }
 
 /* Tier 2: single GPU detile submit per game frame, zero 2nd GPU pass, refcounted linear input ring, clean teardown. */
@@ -1065,6 +1159,68 @@ static void stopped(void) {
     sc_layer_hide();
     assert(layer_pool() == 8 && vkp_queue_mark() == 0);
     in_order();
+}
+
+static void swapping(void) {
+    engine_on = 0;
+    frame();
+    drain_completions_now();
+    assert(!sc_layer_game_arriving());
+    layer_swap_next(1);
+    assert(sc_layer_present_generated(&draw, 1, NULL, 64, 64, 1, NULL) < 0);
+    assert(layer_swap_pending() && !ncompletions);
+    assert(!sc_layer_game_arriving());
+    frame();
+    assert(!layer_swap_pending());
+    assert(sc_layer_game_arriving());
+    drain_completions_now();
+    assert(!sc_layer_game_arriving());
+    frame();
+    layer_swap_next(0);
+    frame();
+    assert(!layer_swap_pending() && ncompletions == 2);
+    refresh();
+    assert(ncompletions == 1 && sc_layer_game_arriving());
+    drain_completions_now();
+    assert(!sc_layer_game_arriving());
+    sc_layer_hide();
+    drain_completions_now();
+    frame();
+    layer_swap_next(1);
+    assert(sc_layer_present_generated(&draw, 1, NULL, 64, 64, 1, NULL) < 0);
+    assert(layer_swap_pending() && sc_layer_game_arriving());
+    drain_completions_now();
+    assert(!sc_layer_game_arriving());
+}
+
+static void queued_then_hidden(void) {
+    frame();
+    assert(nflights && sc_layer_scene_queued() && sc_layer_game_arriving());
+    sc_layer_hide();
+    assert(!nflights && !sc_layer_scene_queued() && !sc_layer_game_arriving());
+    drain();
+}
+
+static void arriving(void) {
+    engine_on = 0;
+    assert(!sc_layer_game_arriving());
+    frame();
+    assert(sc_layer_game_arriving());
+    refresh();
+    drain_completions_now();
+    assert(!sc_layer_game_arriving());
+    frame();
+    assert(!sc_layer_game_arriving());
+    sc_layer_hide();
+    assert(!sc_layer_game_arriving());
+    frame();
+    assert(sc_layer_game_arriving());
+    ncompletions--;
+    struct { void *ctx; void (*fn)(void *, void *); } newest = {completions[ncompletions].ctx, completions[ncompletions].fn};
+    drain_completions_now();
+    assert(sc_layer_game_arriving());
+    newest.fn(newest.ctx, NULL);
+    assert(!sc_layer_game_arriving());
 }
 
 /* With no frame queued there is nothing of it: no objects, no idle wait, the stock pool, one submission and one wait a frame. */
@@ -1384,12 +1540,17 @@ int main(int argc, char **argv) {
     else if (!strcmp(name, "slow-gpu")) order(0);
     else if (!strcmp(name, "mixed")) mixed();
     else if (!strcmp(name, "stopped")) stopped();
+    else if (!strcmp(name, "arriving")) arriving();
+    else if (!strcmp(name, "swapping")) swapping();
+    else if (!strcmp(name, "queued-then-hidden")) queued_then_hidden();
     else if (!strcmp(name, "off")) off();
     else if (!strcmp(name, "marks")) marks();
     else if (!strcmp(name, "ordinary-targets")) ordinary_targets();
+    else if (!strcmp(name, "close-frames")) close_frames();
     else if (!strcmp(name, "uneven")) uneven();
     else if (!strcmp(name, "upscale")) upscale();
     else if (!strcmp(name, "direct-tier1")) direct_tier1();
+    else if (!strcmp(name, "direct-after-a-pause")) direct_after_a_pause();
     else if (!strcmp(name, "tier2")) tier2();
     else if (!strcmp(name, "tier2-rot-crop")) tier2_rot_crop();
     else if (!strcmp(name, "tier2-fallback")) tier2_fallback();

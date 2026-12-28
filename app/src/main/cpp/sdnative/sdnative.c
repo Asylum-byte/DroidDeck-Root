@@ -4,6 +4,7 @@
 #include <fts.h>
 #include <jni.h>
 #include <limits.h>
+#include <malloc.h>
 #include <linux/futex.h>
 #include <signal.h>
 #include <stdatomic.h>
@@ -27,6 +28,17 @@ Java_com_droiddeck_launcher_input_FakeInputWriter_nativeWake(JNIEnv *env, jclass
     (void)clazz;
     uint8_t *base = (*env)->GetDirectBufferAddress(env, buffer);
     if (base) syscall(SYS_futex, base + offset, FUTEX_WAKE, INT_MAX, NULL, NULL, 0);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_droiddeck_launcher_core_FreedMemory_nativePurge(JNIEnv *env, jclass clazz) {
+    (void)env;
+    (void)clazz;
+#ifdef M_PURGE
+    return mallopt(M_PURGE, 0) == 1;
+#else
+    return JNI_FALSE;
+#endif
 }
 
 JNIEXPORT jint JNICALL
@@ -57,6 +69,91 @@ Java_com_droiddeck_launcher_session_ThreadSignals_ignoreSignal(JNIEnv *env, jcla
     sa.sa_handler = SIG_IGN;
     return sigaction(sig, &sa, NULL) == 0 ? 0 : errno;
 #endif
+}
+
+#define MAX_AFFINITY_BYTES 128
+#ifndef CPUS_ONLINE
+#define CPUS_ONLINE "/sys/devices/system/cpu/online"
+#endif
+
+static void read_cpu_list(const char *path, const char *field, unsigned char *cpus) {
+    char line[1024];
+    size_t skip = strlen(field);
+    memset(cpus, 0, MAX_AFFINITY_BYTES);
+    FILE *file = fopen(path, "re");
+    if (!file) return;
+    while (fgets(line, sizeof line, file)) {
+        if (strncmp(line, field, skip) != 0) continue;
+        unsigned first, last;
+        int used;
+        for (const char *at = line + skip; sscanf(at, " %u%n", &first, &used) == 1;) {
+            at += used;
+            last = first;
+            if (sscanf(at, "-%u%n", &last, &used) == 1) at += used;
+            for (; first <= last && first < MAX_AFFINITY_BYTES * 8; first++) cpus[first / 8] |= 1u << (first % 8);
+            if (*at++ != ',') break;
+        }
+        break;
+    }
+    fclose(file);
+}
+
+// The kernel leaves cores Android has parked for the moment out of its answer. A worker given that answer
+// would never use them again, and neither would the programs it starts.
+static void add_parked_cpus(int pid, unsigned char *cpus, size_t size) {
+    char path[48] = "/proc/thread-self/status";
+    unsigned char allowed[MAX_AFFINITY_BYTES], online[MAX_AFFINITY_BYTES];
+    if (pid > 0) snprintf(path, sizeof path, "/proc/%d/status", pid);
+    read_cpu_list(path, "Cpus_allowed_list:", allowed);
+    read_cpu_list(CPUS_ONLINE, "", online);
+    for (size_t i = 0; i < size && i < MAX_AFFINITY_BYTES; i++) cpus[i] |= allowed[i] & online[i];
+}
+
+JNIEXPORT jbyteArray JNICALL
+Java_com_droiddeck_launcher_session_ThreadSignals_getAffinity(JNIEnv *env, jclass clazz, jint pid) {
+    (void)clazz;
+    if (pid < 0) return NULL;
+    unsigned long mask[MAX_AFFINITY_BYTES / sizeof(unsigned long)];
+    memset(mask, 0, sizeof(mask));
+    long n = syscall(SYS_sched_getaffinity, (pid_t)pid, sizeof(mask), mask);
+    if (n <= 0 || (size_t)n > sizeof(mask) || ((size_t)n % sizeof(unsigned long)) != 0) return NULL;
+    unsigned char *bytes = (unsigned char *)mask;
+    add_parked_cpus(pid, bytes, (size_t)n);
+    int any = 0;
+    for (long i = 0; i < n; i++) {
+        if (bytes[i] != 0) {
+            any = 1;
+            break;
+        }
+    }
+    if (!any) return NULL;
+    jbyteArray out = (*env)->NewByteArray(env, (jsize)n);
+    if (!out) return NULL;
+    (*env)->SetByteArrayRegion(env, out, 0, (jsize)n, (const jbyte *)bytes);
+    if ((*env)->ExceptionCheck(env)) return NULL;
+    return out;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_droiddeck_launcher_session_ThreadSignals_setAffinity(JNIEnv *env, jclass clazz, jbyteArray affinity) {
+    (void)clazz;
+    if (!affinity) return EINVAL;
+    jsize len = (*env)->GetArrayLength(env, affinity);
+    if (len <= 0 || (size_t)len > MAX_AFFINITY_BYTES || ((size_t)len % sizeof(unsigned long)) != 0) return EINVAL;
+    unsigned long mask[MAX_AFFINITY_BYTES / sizeof(unsigned long)];
+    memset(mask, 0, sizeof(mask));
+    (*env)->GetByteArrayRegion(env, affinity, 0, len, (jbyte *)mask);
+    if ((*env)->ExceptionCheck(env)) return EINVAL;
+    const unsigned char *bytes = (const unsigned char *)mask;
+    int any = 0;
+    for (jsize i = 0; i < len; i++) {
+        if (bytes[i] != 0) {
+            any = 1;
+            break;
+        }
+    }
+    if (!any) return EINVAL;
+    return syscall(SYS_sched_setaffinity, (pid_t)0, (size_t)len, mask) == 0 ? 0 : errno;
 }
 
 static int copy_path(JNIEnv *env, jbyteArray bytes, char *path) {
@@ -337,13 +434,17 @@ Java_com_droiddeck_launcher_session_PageCacheNative_collect(JNIEnv *env, jclass 
 }
 
 JNIEXPORT jint JNICALL
-Java_com_droiddeck_launcher_session_PageCacheNative_fadviseDontNeed(JNIEnv *env, jclass clazz, jbyteArray bytes) {
+Java_com_droiddeck_launcher_session_PageCacheNative_fadviseDontNeed(JNIEnv *env, jclass clazz, jbyteArray bytes, jlong minimum) {
     (void)clazz;
     char path[PATH_MAX];
     if (!copy_path(env, bytes, path)) return EINVAL;
     int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     if (fd < 0) return errno;
-    int rc = posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);
+    struct stat st;
+    int rc;
+    if (fstat(fd, &st) != 0) rc = errno;
+    else if (!S_ISREG(st.st_mode) || st.st_size < minimum) rc = ESTALE;
+    else rc = posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);
     close(fd);
     return rc;
 }

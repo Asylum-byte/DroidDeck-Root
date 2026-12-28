@@ -52,6 +52,12 @@ target_link_libraries(sdnative log)
 
 add_library(deviceinfo SHARED deviceinfo/vkinfo.c)
 target_link_libraries(deviceinfo dl)
+add_library(hexcompiler SHARED hexcompiler.c)
+target_link_libraries(hexcompiler dl)
+add_library(armnss SHARED nss.cpp)
+target_compile_features(armnss PRIVATE cxx_std_17)
+target_compile_options(armnss PRIVATE -O3 -march=armv8.2-a+fp16)
+target_link_libraries(armnss dl log)
 
 add_library(gpuclock SHARED gpuclock/kgsl_clock.c gpuclock/kgsl_busy.c)
 
@@ -62,6 +68,16 @@ add_library(ddexec SHARED ddexec/ddexec.c)
 target_compile_options(ddexec PRIVATE -O2 -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables)
 target_link_options(ddexec PRIVATE -nostdlib -Wl,-e,_start -Wl,-z,noexecstack -Wl,--no-undefined -Wl,-Bsymbolic
     -Wl,-z,max-page-size=16384)
+
+add_executable(ddwatchdog watchdog/ddwatchdog.c)
+set_target_properties(ddwatchdog PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}"
+    OUTPUT_NAME "ddwatchdog"
+    PREFIX "lib"
+    SUFFIX ".so"
+)
+target_compile_options(ddwatchdog PRIVATE -O2 -Wall -Wextra)
+target_link_options(ddwatchdog PRIVATE -Wl,-z,noexecstack -Wl,-z,max-page-size=16384)
 
 add_library(ddvenc SHARED venc/venc_server.cpp)
 target_compile_features(ddvenc PRIVATE cxx_std_17)

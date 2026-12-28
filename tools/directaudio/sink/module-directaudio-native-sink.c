@@ -33,6 +33,7 @@
 #include <pulsecore/thread-mq.h>
 #include <pulsecore/thread.h>
 
+#include "../da_output_path.h"
 #include "da_relay_proto.h"
 
 PA_MODULE_AUTHOR("The412Banner");
@@ -107,7 +108,9 @@ struct userdata {
     uint64_t last_cb_ns, last_xrun_ns, last_decay_ns, wd_last_tick_ns;
     int32_t base_buf_frames, decay_floor;
     unsigned int decay_backoff, cb_count, wd_last_cb;
-    uint64_t stall_state;
+    uint64_t stall_state, cb_seen_ns, cb_streak_ns;
+    uint32_t cb_frames;
+    struct da_pace pace;
     int reopen_running, reopen_redo;
     int consuming, primed, starved;
     int suspended;
@@ -157,10 +160,16 @@ static void limit(float *p, uint32_t samples) {
 }
 
 static void record_callback(struct userdata *u) {
-    uint64_t state = __atomic_load_n(&u->stall_state, __ATOMIC_SEQ_CST);
+    uint64_t now = now_ns(), state;
+    int playing;
 
+    if (!u->cb_seen_ns || now - u->cb_seen_ns > DA_FREEZE_GAP_NS) u->cb_streak_ns = now;
+    u->cb_seen_ns = now;
+    playing = now - u->cb_streak_ns >= DA_CB_STALL_NS;
+
+    state = __atomic_load_n(&u->stall_state, __ATOMIC_SEQ_CST);
     while (!__atomic_compare_exchange_n(&u->stall_state, &state,
-            ((state >> 32) + 1) << 32, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) {}
+            (((state >> 32) + 1) << 32) | (playing ? 0 : (uint32_t) state), 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) {}
 }
 
 static aaudio_data_callback_result_t out_cb(AAudioStream *aq, void *user, void *audioData, int32_t numFrames) {
@@ -180,6 +189,7 @@ static aaudio_data_callback_result_t out_cb(AAudioStream *aq, void *user, void *
     }
 
     record_callback(u);
+    __atomic_add_fetch(&u->cb_frames, frames, __ATOMIC_RELAXED);
 
     ridx = __atomic_load_n(&r->ridx, __ATOMIC_ACQUIRE);
     avail = __atomic_load_n(&r->widx, __ATOMIC_ACQUIRE) - ridx;
@@ -310,7 +320,8 @@ static aaudio_result_t open_output(struct userdata *u, AAudioStream **out) {
     AAudioStreamBuilder_setDirection(builder, AAUDIO_DIRECTION_OUTPUT);
     AAudioStreamBuilder_setSharingMode(builder, AAUDIO_SHARING_MODE_SHARED);
     AAudioStreamBuilder_setPerformanceMode(builder, u->perf);
-    AAudioStreamBuilder_setUsage(builder, AAUDIO_USAGE_GAME);
+    if (__builtin_available(android 28, *))
+        AAudioStreamBuilder_setUsage(builder, AAUDIO_USAGE_GAME);
     AAudioStreamBuilder_setFormat(builder, AAUDIO_FORMAT_PCM_FLOAT);
     AAudioStreamBuilder_setChannelCount(builder, DA_RING_CHANNELS);
     AAudioStreamBuilder_setSampleRate(builder, DA_RING_RATE);
@@ -428,9 +439,20 @@ static void request_reopen(struct userdata *u, const char *why) {
     }
 }
 
+static int leave_mmap(struct userdata *u) {
+    int left;
+
+    pthread_mutex_lock(&u->lock);
+    left = da_leave_mmap(u->aq);
+    pthread_mutex_unlock(&u->lock);
+    if (left) pa_log("directaudio-native-sink: leaving Android's shared memory output for its regular low-latency output");
+    return left;
+}
+
 static void watchdog(struct userdata *u) {
     uint64_t now = now_ns(), last_cb, prev_tick;
     unsigned int cb;
+    uint32_t frames;
     uint64_t stalled;
 
     if (!u->watchdog_on) return;
@@ -440,13 +462,20 @@ static void watchdog(struct userdata *u) {
     prev_tick = u->wd_last_tick_ns;
     u->wd_last_tick_ns = now;
     cb = __atomic_load_n(&u->cb_count, __ATOMIC_SEQ_CST);
+    frames = __atomic_load_n(&u->cb_frames, __ATOMIC_RELAXED);
 
     if (!prev_tick || now - prev_tick > 2 * DA_FREEZE_GAP_NS + 1000000000ull) {
         u->wd_last_cb = cb;
+        da_pace_restart(&u->pace, frames, now);
         __atomic_store_n(&u->last_cb_ns, now, __ATOMIC_SEQ_CST);
         return;
     }
-    if (cb != u->wd_last_cb) { u->wd_last_cb = cb; return; }
+    if (cb != u->wd_last_cb) {
+        u->wd_last_cb = cb;
+        if (da_pace_too_slow(&u->pace, frames, DA_RING_RATE, now) && leave_mmap(u))
+            request_reopen(u, "output far behind real time");
+        return;
+    }
 
     last_cb = __atomic_load_n(&u->last_cb_ns, __ATOMIC_SEQ_CST);
     if (!last_cb || now - last_cb < DA_CB_STALL_NS) return;
@@ -459,6 +488,7 @@ static void watchdog(struct userdata *u) {
         _exit(EXIT_FAILURE);
         return;
     }
+    leave_mmap(u);
     request_reopen(u, "data callback stalled");
 }
 

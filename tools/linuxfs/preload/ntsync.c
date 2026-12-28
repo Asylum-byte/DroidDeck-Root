@@ -699,7 +699,7 @@ static void ns_sweep_dead(struct ns_head *h) {
 
 static void ns_maybe_sweep(struct ns_head *h) {
   struct timespec ts;
-  clock_gettime(CLOCK_MONOTONIC, &ts);
+  clock_gettime(CLOCK_MONOTONIC_COARSE, &ts);
   uint64_t now = (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
   uint64_t last = __atomic_load_n(&h->sweep_at, __ATOMIC_RELAXED);
   if (now - last < NS_SWEEP_NS) return;
@@ -1063,6 +1063,7 @@ out:
 
 static int ns_expired(const struct ns_wait_args *args) {
   struct timespec now;
+  if (args->timeout == 0) return 1;
   if (clock_gettime((args->flags & NS_WAIT_REALTIME) ? CLOCK_REALTIME : CLOCK_MONOTONIC, &now)) return 0;
   return (uint64_t)now.tv_sec * 1000000000ull + (uint64_t)now.tv_nsec >= args->timeout;
 }
@@ -1084,6 +1085,7 @@ static void ns_spin(struct ns_q *q) {
 static int ns_sleep(struct ns_q *q, const struct ns_wait_args *args) {
   struct timespec ts, *tsp = NULL;
   int op = FUTEX_WAIT_BITSET | ((args->flags & NS_WAIT_REALTIME) ? FUTEX_CLOCK_REALTIME : 0);
+  if (args->timeout == 0) return ETIMEDOUT;
   if (args->timeout != UINT64_MAX) {
     ts.tv_sec = (time_t)(args->timeout / 1000000000ull);
     ts.tv_nsec = (long)(args->timeout % 1000000000ull);
@@ -1188,7 +1190,27 @@ static int ns_wait(struct ns_dev *d, struct ns_wait_args *ua, int all) {
   q->waiting = 1;
   if (!nested) ns_tq.waiting = 1;
   int bad = 0;
-  if (!all) {
+  if (!all && total == 1) {
+    struct ns_obj *o = ns_obj(h, slots[0]);
+    int a = ns_lock_obj(h, o);
+    if (o->type == NS_FREE || o->gen != gens[0]) {
+      bad = 1;
+    } else {
+      o->busy++;
+      q->ent[0].obj = slots[0];
+      ns_link(h, &o->any_head, &o->any_tail, ns_node_id(qi, 0));
+      ns_wake_any(h, o);
+      if (__atomic_load_n(&q->signaled, __ATOMIC_ACQUIRE) != -1 || args.timeout == 0) {
+        ns_unlink(h, &o->any_head, &o->any_tail, ns_node_id(qi, 0));
+        o->busy--;
+        q->ent[0].obj = UINT32_MAX;
+        ns_maybe_free(h, o);
+        q->waiting = 0;
+        if (!nested) ns_tq.waiting = 0;
+      }
+    }
+    ns_unlock_obj(h, o, a);
+  } else if (!all) {
     for (uint32_t i = 0; i < total && !bad; i++) {
       struct ns_obj *o = ns_obj(h, slots[i]);
       int a = ns_lock_obj(h, o);
@@ -1237,7 +1259,7 @@ static int ns_wait(struct ns_dev *d, struct ns_wait_args *ua, int all) {
     }
   }
   int ret = 0;
-  if (!bad && __atomic_load_n(&q->signaled, __ATOMIC_ACQUIRE) == -1) {
+  if (!bad && q->waiting && __atomic_load_n(&q->signaled, __ATOMIC_ACQUIRE) == -1) {
     ns_tq.sleep++;
     ns_restore();
     ret = ns_sleep(q, &args);
@@ -1264,11 +1286,12 @@ static int ns_obj_ioctl(struct ns_dev *d, uint64_t e, unsigned long req, void *a
   struct ns_obj *o = ns_obj(h, s);
   uint32_t type = __atomic_load_n(&o->type, __ATOMIC_ACQUIRE), u32 = 0, prev = 0;
   struct ns_mutex_args margs = {0, 0};
-  int want, ret = 0;
+  int want, wakes = 0, ret = 0;
   switch (req) {
   case NS_SEM_RELEASE:
     memcpy(&u32, arg, sizeof(u32));
     want = NS_SEM;
+    wakes = 1;
     break;
   case NS_SEM_READ:
     want = NS_SEM;
@@ -1277,19 +1300,24 @@ static int ns_obj_ioctl(struct ns_dev *d, uint64_t e, unsigned long req, void *a
     memcpy(&margs, arg, sizeof(margs));
     if (!margs.owner) return EINVAL;
     want = NS_MUTEX;
+    wakes = 1;
     break;
   case NS_MUTEX_KILL:
     memcpy(&u32, arg, sizeof(u32));
     if (!u32) return EINVAL;
     if (type == NS_MUTEX && __atomic_load_n(&o->b, __ATOMIC_ACQUIRE) != u32) return EPERM;
     want = NS_MUTEX;
+    wakes = 1;
     break;
   case NS_MUTEX_READ:
     want = NS_MUTEX;
     break;
   case NS_EVENT_SET:
-  case NS_EVENT_RESET:
   case NS_EVENT_PULSE:
+    want = NS_EVENT;
+    wakes = 1;
+    break;
+  case NS_EVENT_RESET:
   case NS_EVENT_READ:
     want = NS_EVENT;
     break;
@@ -1298,7 +1326,9 @@ static int ns_obj_ioctl(struct ns_dev *d, uint64_t e, unsigned long req, void *a
   }
   if (type != (uint32_t)want) return EINVAL;
   ns_block();
-  int all = ns_lock_obj(h, o);
+  int all = 0;
+  if (wakes) all = ns_lock_obj(h, o);
+  else ns_lock(&o->lock);
   if (o->type != (uint32_t)want || o->gen != gen) {
     ns_unlock_obj(h, o, all);
     ns_restore();
@@ -1424,11 +1454,70 @@ int dd_ntsync_ioctl(int fd, unsigned long req, void *arg, int *rc) {
   return 1;
 }
 
+static int ns_env_truthy(const char *name) {
+  const char *e = getenv(name);
+  return e && e[0] != '\0' && strcmp(e, "0") != 0;
+}
+
+static int ns_fd_open(int fd) {
+  return fd >= 0 && fcntl(fd, F_GETFD) >= 0;
+}
+
+/* Verify a host /dev/ntsync speaks the mainline Linux 6.14 ioctl ABI before trusting it;
+ * backported Android 6.6 kernels can expose /dev/ntsync with older or partial ioctls. */
+static int ns_probe_kernel(int dev) {
+  int zero_open = ns_fd_open(0);
+  struct ns_sem_args sem = { 1, 1 };
+  int sfd = (int)syscall(SYS_ioctl, dev, (unsigned long)NS_CREATE_SEM, &sem);
+  if (sfd < 0 || (sfd == 0 && zero_open)) return 0;
+  struct ns_sem_args sread = { 0, 0 };
+  int ok = (int)syscall(SYS_ioctl, sfd, (unsigned long)NS_SEM_READ, &sread) == 0
+           && sread.count == 1 && sread.max == 1;
+  ns_close_fd(sfd);
+  if (!ok) return 0;
+
+  zero_open = ns_fd_open(0);
+  struct ns_mutex_args mtx = { 1, 1 };
+  int mfd = (int)syscall(SYS_ioctl, dev, (unsigned long)NS_CREATE_MUTEX, &mtx);
+  if (mfd < 0 || (mfd == 0 && zero_open)) return 0;
+  struct ns_mutex_args mread = { 0, 0 };
+  ok = (int)syscall(SYS_ioctl, mfd, (unsigned long)NS_MUTEX_READ, &mread) == 0
+       && mread.owner == 1 && mread.count == 1;
+  ns_close_fd(mfd);
+  if (!ok) return 0;
+
+  zero_open = ns_fd_open(0);
+  struct ns_event_args ev = { 1, 1 };
+  int efd = (int)syscall(SYS_ioctl, dev, (unsigned long)NS_CREATE_EVENT, &ev);
+  if (efd < 0 || (efd == 0 && zero_open)) return 0;
+  struct ns_event_args eread = { 0, 0 };
+  uint32_t obj = (uint32_t)efd;
+  struct ns_wait_args w = { 0, (uint64_t)(uintptr_t)&obj, 1, 0xdead, 0, 1, 0, 0 };
+  ok = (int)syscall(SYS_ioctl, efd, (unsigned long)NS_EVENT_READ, &eread) == 0
+       && eread.manual == 1 && eread.signaled == 1
+       && (int)syscall(SYS_ioctl, dev, (unsigned long)NS_WAIT_ANY, &w) == 0
+       && w.index == 0;
+  ns_close_fd(efd);
+  return ok;
+}
+
 int dd_ntsync_open(const char *path, int flags) __attribute__((visibility("hidden")));
 int dd_ntsync_open(const char *path, int flags) {
-  if (!path || strcmp(path, "/dev/ntsync") != 0 || !ns_on()) return -2;
+  if (!path || strcmp(path, "/dev/ntsync") != 0) return -2;
+  if (ns_env_truthy("PROTON_NO_NTSYNC")) {
+    errno = ENOENT;
+    return -1;
+  }
+  if (!ns_on()) return -2;
   int fd = (int)syscall(SYS_openat, AT_FDCWD, path, flags, 0);
-  if (fd >= 0) return fd;
+  if (fd >= 0) {
+    int saved_errno = errno;
+    if (ns_note_device(fd) || ns_probe_kernel(fd)) {
+      errno = saved_errno;
+      return fd;
+    }
+    ns_close_fd(fd);
+  }
   fd = memfd_create("droiddeck-ntsync", (flags & O_CLOEXEC) ? MFD_CLOEXEC : 0);
   if (fd < 0) return -1;
   uint32_t tag = 0;

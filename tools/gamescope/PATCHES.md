@@ -579,6 +579,84 @@ On the Odin3 with DroidDeck-Bionic 19.1, stock gamescope's `focus_info` named th
 window and the screen showed the blurred X. With the patch it named the splash (`0x1200006`), and the splash filled the
 screen in 4 of 4 launches.
 
+## 0152 SDL backend: nested pointer motion always warps the cursor
+
+Like the nested Wayland backend (0111), the SDL backend used by windowed games in Desktop mode (`droiddeck-gpu`) hands
+ungrabbed `SDL_MOUSEMOTION` events to `wlserver_touchmotion` as touch 0, but it left `bAlwaysWarpCursor` at its default
+`false`. Once 0143 gated click-mode warps on `bAlwaysWarpCursor || touch_click_drives(s_TouchClick, touch_id)` (and 0141
+gated Disabled on `bAlwaysWarpCursor`), every mouse or touchpad motion with no finger down was dropped, so touchpad
+input never moved the game pointer while direct touch (`SDL_FINGERDOWN`) still worked. `SDL_MOUSEMOTION` now passes
+`bAlwaysWarpCursor = true`, matching 0111; real finger events stay `false` so 0143 still applies.
+`tools/tests/test_gamescope_sdl_pointer_warp.py` covers the patch and its interaction with 0141 and 0143.
+
+## 0153 steamcompmgr: reach windows larger than the screen on one axis
+
+0130 grows the X screen only for a window that covers all of it. A desktop app's 900x800 window on a 1280x720 screen is
+larger on one axis only, so it was scaled to fit and fully drawn, while X kept the pointer out of its last 80 rows. The
+screen now also grows on the axis such a window overflows. Steam games keep the screen size they had. Outside a Steam
+session every window has its own ID as app ID, so the rule applies to all of them there. The window is placed after the
+screen has its new size, which brings a window centred past the top edge back to the origin. A desktop window that fills
+the screen is not resized either until then, or it would be cut back to the old size. The screen goes back to its own
+size for a window that fits, and for another window that may not grow it. It stays for the window it grew for, so moving
+that window off the origin does not make the screen flap. A request in flight counts as the current size, so focus that
+moves on before the screen has followed asks for the right size again. The wait ends when the screen reports the size
+asked for, or after a second with the size it really has; a size the screen refused is not asked for again until the
+screen changes or another size is needed. The size to go back to is kept until the screen reports it, or until the
+screen changes to a size nobody asked for here. When gamescope itself sets the size for another reason (Steam's mode
+control or a new output size), it forgets both the size to go back to and the request in flight.
+`tests/screen-fit.cpp` covers the sizes and these steps.
+
+## 0154 The drawn cursor follows windows away from the screen origin
+
+Since upstream a563226 a game window keeps its X11 position while it is composited at the origin. The drawn cursor
+comes from `XQueryPointer` in screen coordinates, so it appeared shifted by the window's position and could not reach
+the window's top and left. `MouseCursor::paint` now works with the pointer's place inside the window. This undoes the
+cursor half of a563226, which took the origin as 0 for both; its other half, leaving the window where the game put it,
+stays. While zoomed, the picture was centred with the same screen coordinates, so the centre was off by the window's
+position; it now uses the place inside the window too, and the arrow and the picture agree. A constraint's cursor hint
+and the position kept while the cursor has no image are already relative to the window and are used as they are.
+`tools/gamescope/tests/cursor-in-window.cpp` covers the rule, zoomed and not.
+
+## 0155 HDR formats the host cannot scan out are composited instead of refused
+
+The WSI layer offers HDR games `R16G16B16A16_SFLOAT` and `A2R10G10B10` next to `A2B10G10R10`, but gamescope only
+offered its clients the formats its own host accepts. The app's compositor takes 10-bit buffers in one channel order
+and no float ones, so the layer refused the swapchain the game had just been offered, on every try. When the host takes
+10-bit output, gamescope now offers those formats too, never hands such a buffer to the host, and composites the frame
+into its 10-bit output. Without 10-bit output nothing changes. `tools/gamescope/tests/composite-only-format.cpp` covers
+the rule. Ship it with 0156, which keeps the formats out of the ordinary colour spaces.
+
+## 0156 WSI layer: HDR formats are listed only with their HDR colour space
+
+The driver lists every format gamescope accepts for a surface that skips Xwayland, so with 0155 float16 and
+`A2R10G10B10` would also appear with the ordinary colour spaces, with HDR switched off too. The layer leaves them out
+of the driver's list and adds them only as the HDR entries it already offered. It also returns the number of entries it
+wrote: before, a program that passed a larger array than needed got its own array size back and read entries nobody had
+filled. `tools/gamescope/tests/surface-format-list.cpp` covers both. The Bionic layer build applies this patch as well.
+
+## 0157 Wayland backend: forward a game whose images outlast scanout
+
+0148 composites every frame, for every client, once the host releases buffers before scanout. On a GPU-bound game that
+costs far more than its own 2 ms: Adreno finishes a running job before it starts the next, so the composite waited
+behind the game's following frame. On an Adreno 722 every frame of a 21 fps game reached the host 30 to 49 ms late, and
+about one in eight arrived together with the one after it. A forwarded image stays away from its client for about 50 ms,
+so the client's images have to last longer than that. With three images a GPU-bound game also lost 10% of its frames,
+because it could not start its next frame while one image was on the display. The game's own buffer is now forwarded
+again when it is the only layer, has four or more images, and that count times its average frame time reaches
+80 ms, and composited again below 70 ms. Four images reach that at 50 fps. Faster games, the Steam UI, clients that
+report no swapchain and frames with an overlay are composited as before.
+
+## 0158 steamcompmgr: full screen gets the screen's own size back
+
+Cemu started with `-f` first shows a normal window with its menu bar, 29 rows taller than the screen. 0153 grows the
+screen for it. When the program then turns full screen, the window has the grown size, covers the screen and counts as
+larger than it for good, so the taller picture was scaled down to fit and left bars at the sides. A screen grown on one
+axis for a desktop window that was not a full screen yet now goes back to its own size when that window turns full
+screen, and the size the window still has from the grown screen does not grow it again. A window that asks for a full
+screen larger than the screen keeps the larger screen (0130), and Steam games are as before.
+`tests/screen-fit.cpp` covers these steps.
+
+
 ## 0998 Wayland backend: verified producer acquire fences for forwarded frames
 
 When the app opts in and the parent Wayland registry actually advertises
@@ -590,3 +668,98 @@ Only a forwarded, unchanged source buffer can carry its completed fence to
 the parent. Composited output, unsupported clients, older hosts, and X11
 continue through their existing paths. The host and producer do not need
 to upgrade simultaneously to retain the existing copy fallback.
+
+## 0999 Wayland backend: frames go on while their producer is still writing
+
+With 0998 a frame waited in gamescope until the game's GPU work was done, and was only picked up at the next vblank
+after that. A game just short of the refresh rate missed that vblank nearly every time and settled at two thirds of it:
+40 fps instead of 53 to 57 at 60 Hz. A host that offers version 2 of `droiddeck_frame_acquire_v1` accepts a pending fence.
+There a commit is ready at once, as it is without 0998 on these kernels, and the pending fence goes to the host with
+the frame. The host hands it to the display or lets its own copy wait for it on the GPU. A fence that already failed is
+still never shown, and a version 1 host still gets signaled fences only.
+
+## 0159 steamcompmgr: the drawn cursor keeps its hotspot when nested
+
+`MouseCursor::paint` moved the picture back by the cursor's hotspot only when Gamescope was not nested, on the
+assumption that a nested session leaves the cursor to the host. With `gamescope_cursor_composite=2` (0101) this app has
+Gamescope draw it, so a cursor whose hotspot is not its top left corner, such as a crosshair, a hand or a text beam,
+appeared down and to the right of where the click landed. The hotspot is now applied whenever the cursor is drawn.
+`tools/gamescope/tests/cursor-in-window.cpp` checks that the hotspot lands on the pointer.
+
+## 0160 Cursor scale follows the current output height
+
+This patch changes the fractional calculation in upstream
+`src/steamcompmgr.cpp` (`MouseCursor::GetDesiredSize`): upstream floors
+`g_nOutputHeight / g_nCursorScaleHeight` before multiplying by the base cursor size. The patch
+floors after multiplication instead. Keep the threshold passed by `--cursor-scale-height` fixed
+at launch; recalculating it on each output resize would keep the cursor's pixel size constant
+instead of preserving its size relative to the output.
+
+At a 1080-pixel output height, the 150% option passes a threshold of 720. Upstream's
+`36 * floor(1080 / 720)` yields 36 px, the same as 100%; this patch uses
+`floor(36 * 1080 / 720)`, which yields 54 px. The cursor therefore scales with the current
+output height while retaining the selected ratio across resizes.
+
+The patch does not change `MouseCursor::paint`'s lower bound on cursor texture scaling.
+
+
+## 0161 rendervulkan: a composited picture is encoded with colour management off
+
+Compositing first turns every layer into linear light. The colour lookup tables put a layer back into the output's
+encoding, or without them the last step of the composite does. Steam can switch Gamescope's colour management off
+(`GAMESCOPE_COLOR_MANAGEMENT_DISABLE`). That dropped the tables and the last step together, so linear values reached the
+screen and every composited frame, for example one with the drawn cursor on it, was far too dark: 120 came out as 48.
+The last step is now left out only when the tables have already encoded the layers, which is what mura correction needs.
+With mura correction and colour management both off and on this gives:
+
+| Colour management | Mura correction | Tables | Last step | Compared with upstream |
+| --- | --- | --- | --- | --- |
+| on | off | yes | yes | same |
+| on | on | yes | no | same |
+| off | off | no | yes | changed, was too dark |
+| off | on | no | yes | changed, was too dark |
+
+In the last row the correction is blended in linear light instead of in the output's encoding, so it is slightly off
+while the picture itself is right. DroidDeck loads no mura image, so that row does not occur in its sessions.
+Upstream 3.16.29 through 3.17.4 and its main branch still drop the last step.
+`tools/gamescope/tests/composite-encoding.cpp` checks the four cases of the rule.
+
+## 0162 Wayland backend: the output images are given back while nothing is composited
+
+A composited frame goes into one of five shared output images as large as the screen, made on first use (0139). Opening
+the Steam menu once is such a use, and the set then stayed for the whole session: 41 MB at 1920x1080 and 62 MB at
+2688x1216, in graphics memory that cannot be swapped out, while the game's own buffers went to the display directly.
+Ten seconds after the last composited frame the set is now dropped. The next composited frame makes it again.
+On an AYN Thor the app's graphics memory was 212 MB with the menu open and 149 MB fifteen seconds after it closed, 45 MB
+of it from this patch. On a RedMagic 12 Pro with a 30 fps game it went from 155 back to the 79 MB from before the menu.
+Hosts that release buffers before scanout composite nearly every frame of a 60 fps game (0148, 0157), so the set stays
+in use for those.
+
+## 0163 Wayland backend: SDR frames are encoded for the colours they are shown in
+
+The app reports BT.2020 as its display's colours on every screen that can show HDR, with HDR on or off. The Wayland
+backend took that as the encoding of its SDR output as well, but an SDR output image is shown as sRGB, like a client's
+own buffer. A composited SDR frame was therefore pale and one that went straight to the display was not, so the picture
+changed with every notification, menu or drawn cursor. SDR output is now encoded for sRGB. HDR output is unchanged.
+
+Steam's colour slider sends a gamut wideness of 0.5 when nobody has touched it. For an sRGB output upstream reads that as
+half way to more vivid colours, which again differs from a frame shown directly. In this backend up to 0.5 now means no
+change and the range above it covers the whole effect. A colour setting that does change the picture (wideness above 0.5,
+night mode, a virtual white point, a look, a lookup table override) composites every SDR frame, since a buffer that goes
+straight to the display cannot carry it.
+
+A chart of known colours in a composited frame on an HDR-capable screen, with Steam's default setting:
+
+| Colour | Upstream | With the patch |
+| --- | --- | --- |
+| 200, 50, 50 | 184, 66, 54 | 200, 50, 50 |
+
+Upstream master (7b1e43e, not in the 3.16.29 this build is pinned to) treats SDR frames on the Wayland backend as native
+colours (`src/steamcompmgr.cpp:388-394`): it forces the wideness to -1, which stands for no change on a wide and on a
+normal screen. Taking that over instead would leave two gaps. Steam's colour slider would never do anything, and HDR
+content shown without HDR output would still be encoded for the display's BT.2020, because `GetNativeColorimetry` in
+`src/Backends/WaylandBackend.cpp` still returns those colours for SDR output. The rule for 0.5 differs from upstream's
+scale (`buildSDRColorimetry` in `src/color_helpers.cpp`) on screens without HDR as well: they also show a client's own
+buffer unchanged, so the default has to mean no change there too.
+
+`tools/gamescope/tests/unconverted-frames.cpp` checks both rules.

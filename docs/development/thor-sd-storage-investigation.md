@@ -536,6 +536,17 @@ it found. The same limit applies to the Java fallback. A delayed cleanup
 releases the shared list. Session start and lookup also discard expired
 entries if device sleep delayed the callback.
 
+The path can refer to a different file by the time the trim worker opens
+it. Check the open descriptor before giving cache advice. The file must
+still be a regular file of at least 8 MiB.
+
+If a trim fails, the next scan of that root retries only failed names that
+are still eligible, in addition to newly listed files. A failed trim does
+not force a new walk. The session tracks failures without modifying the
+shared list, and compares names as raw bytes. If a refresh and a failed
+trim overlap, the worker queues each name once for the new scan. A
+successful retry clears the failure for that name only.
+
 A read-only Android test on the same library took 51.2 and 39.1 seconds for
 two native walks. Looking up the first result took 25 microseconds. Both walks
 returned identical path bytes. This measures the avoided background work, not
@@ -572,6 +583,12 @@ which closed #3278:
   checks the cancel flag before the next write. Writes within 4 MiB of the
   current end go straight through, and concurrent writers to one file stay
   consistent.
+- Ubisoft downloads use the same bounded growth. Rockstar downloads create
+  their files empty, fetch each file's chunks from its start and grow a file
+  over a gap in 4 MiB steps that stop on cancel. Both used to
+  set every file to its full size before the first byte arrived, which made the
+  card write the whole game as zeros while the app still showed the manifest
+  stage.
 - The Steam depot writer sorts and deduplicates each file's chunks without
   guaranteeing write order, since shared chunks and concurrent fetches can
   complete out of order. Pre-sizing and finalizing use the same bounded growth. Epic and EA use the
