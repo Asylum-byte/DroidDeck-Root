@@ -111,7 +111,7 @@ diff --git a/src/rendervulkan.cpp b/src/rendervulkan.cpp
 index 42bc691e..47424930 100644
 --- a/src/rendervulkan.cpp
 +++ b/src/rendervulkan.cpp
-@@ -4734,6 +4734,57 @@ static uint32_t vulkan_free_output_image( uint32_t nFirst )
+@@ -4734,6 +4734,67 @@ static uint32_t vulkan_free_output_image( uint32_t nFirst )
  	return pick.image;
  }
  
@@ -127,8 +127,11 @@ index 42bc691e..47424930 100644
 +gamescope::Rc<CVulkanTexture> vulkan_next_game_size_image( uint32_t uWidth, uint32_t uHeight )
 +{
 +	static uint32_t s_uLast;
++	static uint32_t s_uFailed[ 3 ];
 +
 +	if ( GetBackend()->UsesVulkanSwapchain() || g_output.uOutputFormat == DRM_FORMAT_INVALID )
++		return nullptr;
++	if ( s_uFailed[ 0 ] == uWidth && s_uFailed[ 1 ] == uHeight && s_uFailed[ 2 ] == g_output.uOutputFormat )
 +		return nullptr;
 +
 +	if ( s_GameSizeImages[ 0 ] == nullptr || s_GameSizeImages[ 0 ]->width() != uWidth ||
@@ -147,6 +150,9 @@ index 42bc691e..47424930 100644
 +			if ( !pImage->BInit( uWidth, uHeight, 1u, g_output.uOutputFormat, flags ) )
 +			{
 +				s_GameSizeImages = {};
++				s_uFailed[ 0 ] = uWidth;
++				s_uFailed[ 1 ] = uHeight;
++				s_uFailed[ 2 ] = g_output.uOutputFormat;
 +				return nullptr;
 +			}
 +		}
@@ -161,7 +167,11 @@ index 42bc691e..47424930 100644
 +	if ( held( pick.image ) )
 +		return nullptr;
 +	if ( pick.scanoutPending )
++	{
 +		gamescope::WaitDmabufScanout( s_GameSizeImages[ pick.image ]->dmabuf().fd[0], 100 );
++		if ( busy( pick.image ) )
++			return nullptr;
++	}
 +	s_uLast = pick.image;
 +	return s_GameSizeImages[ pick.image ].get();
 +}
@@ -169,7 +179,7 @@ index 42bc691e..47424930 100644
  std::optional<uint64_t> vulkan_composite( struct FrameInfo_t *frameInfo, gamescope::Rc<CVulkanTexture> pPipewireTexture, bool partial, gamescope::Rc<CVulkanTexture> pOutputOverride, bool increment, std::unique_ptr<CVulkanCmdBuffer> pInCommandBuffer )
  {
  	const EOTF outputTF = composite_output_eotf( frameInfo );
-@@ -4928,7 +4979,9 @@ std::optional<uint64_t> vulkan_composite( struct FrameInfo_t *frameInfo, gamesco
+@@ -4928,7 +4989,9 @@ std::optional<uint64_t> vulkan_composite( struct FrameInfo_t *frameInfo, gamesco
  
  		const int pixelsPerGroup = 8;
  
