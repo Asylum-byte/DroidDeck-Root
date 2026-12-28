@@ -415,6 +415,40 @@ class UpdatesMenuTest {
     }
 
     @Test
+    fun checkWhilePausedKeepsFollowAlignedWithPausedTarget() {
+        val stable = sampleRelease()
+        downloadHandler = { _, _, progress ->
+            progress(50)
+            idle()
+            menu.actions().onPauseDownload()
+            throw CancellationException()
+        }
+        menu.actions().onInstall(stable)
+        downloadTasks.removeAt(0).run()
+        idle()
+        checkTasks.clear()
+        AppUpdates.setFollow(activity, AppUpdates.Follow(AppUpdates.Channel.NIGHTLY))
+        val fresh = AppUpdates.Catalog(stable, null, emptyList(), 1L)
+        refreshHandler = { fresh }
+
+        menu.check(force = true)
+        checkTasks.removeAt(0).run()
+        idle()
+
+        assertEquals(fresh, menu.catalog)
+        assertEquals(AppUpdates.Follow(AppUpdates.Channel.STABLE), menu.follow)
+        assertTrue(menu.state().paused)
+
+        menu.actions().onFollow(AppUpdates.Follow(AppUpdates.Channel.NIGHTLY))
+        idle()
+        assertEquals(AppUpdates.Follow(AppUpdates.Channel.NIGHTLY), menu.follow)
+        assertFalse(menu.state().paused)
+        assertEquals(1, downloadTasks.size)
+        downloadTasks.removeAt(0).run()
+        assertEquals(listOf(stable.apk!!), clearedApks.toList())
+    }
+
+    @Test
     fun cancelWhilePausedCleansPartialAndOpensWaitingLink() {
         val release = sampleRelease()
         downloadHandler = { _, _, progress ->

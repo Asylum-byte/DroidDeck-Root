@@ -249,7 +249,7 @@ internal class UpdatesMenu(
                 if ((stage != null && pausedDownload == null) || saveStateWarning != null) return@post
                 result.onSuccess {
                     catalog = it
-                    follow = AppUpdates.follow(activity, it)
+                    if (pausedDownload == null) follow = AppUpdates.follow(activity, it)
                     error = null
                 }.onFailure { if (force) error = activity.getString(R.string.upd_couldnt_check, it.message ?: it.javaClass.simpleName) }
             }
