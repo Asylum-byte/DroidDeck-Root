@@ -1,0 +1,84 @@
+# Mods
+
+The **Mods** tab, under **More** by default, gathers DroidDeck's mod sources. It took the place of the Nexus Mods tab:
+a layout that had Nexus Mods on the bar, under More or hidden puts Mods in the same place. The chips at the top pick a
+section:
+
+- **Nexus Mods** browses Nexus Mods for your installed games and installs mods into them. See [Nexus Mods](nexus-mods.md).
+  A build without a registered Nexus Mods OAuth client has no Nexus Mods section.
+- **Jackify** installs and opens Jackify, which installs Wabbajack modlists. See [Jackify](jackify.md).
+- **GameBanana**, **Thunderstore**, **ModWorkshop** and **Modrinth** browse those sites and download mod files.
+- **CurseForge** explains where CurseForge is used and why the tab does not browse it.
+
+![The Mods tab on its GameBanana section](images/mods-tab.png)
+
+## Browsing a site
+
+Each site section lists your installed games, from Steam or a store, that the site has, the most recently played first.
+Games are matched by name: the same name, or one name inside the other when both are at least 8 letters long, preferring a
+site name that ends the installed name, so "The Elder Scrolls V: Skyrim Special Edition" finds GameBanana's "Skyrim
+Special Edition" and not "The Elder Scrolls V: Skyrim". Modrinth covers only
+Minecraft: Java Edition, so its chips are kinds of content instead: **Mods**, **Modpacks**, **Resource packs** and
+**Shaders**.
+
+Mods are listed most downloaded first; a search uses the site's own search. Opening a mod lists its files with
+**Download**, and **Open on** the site.
+
+| Site | Games | What the section uses |
+|---|---|---|
+| [GameBanana](https://gamebanana.com) | Many, with most mods for anime and arcade games | `apiv11`: game search, `Mod/Index`, `Util/Search/Results`, `Mod/<id>/ProfilePage` |
+| [Thunderstore](https://thunderstore.io) | Unity games such as Lethal Company, Valheim, Risk of Rain 2 and R.E.P.O. | the community list, the paged listing and `experimental/package` |
+| [ModWorkshop](https://modworkshop.net) | PAYDAY 2 and 3, Borderlands, Project Zomboid, Subnautica and more | `games`, `games/<id>/mods`, `mods/<id>/files` |
+| [Modrinth](https://modrinth.com) | Minecraft: Java Edition | `v2/search`, `v2/project/<id>/version` |
+
+None of them needs an API key or a sign-in to browse or download. Every request sends the user agent
+`DroidDeck/<version> (+https://github.com/Droid-Deck/DroidDeck)`; Modrinth requires one that names the app.
+
+- GameBanana: a mod GameBanana rates for mature content shows no picture or summary. Only files that passed GameBanana's
+  file analysis and virus scan get **Download**; others open the site. A download is checked against GameBanana's MD5.
+- Thunderstore: packages marked NSFW are left out. Only the newest version is offered, and the packages it depends on are
+  listed under **Needs**. The documented v1 listing returns a game's whole catalogue in one answer (about 340 MB for
+  Lethal Company in December 2026), so the section uses the paged listing thunderstore.io's own pages load. That listing
+  is not in Thunderstore's API documentation and could change.
+- ModWorkshop: its game list, about 70 games, is fetched once. Its [API rules](https://modworkshop.net/document/api-rules) allow open-source, community-led mod managers
+  and downloaders, and ask apps not to spam the API. A mod whose author turned off mod managers, or that has no file on
+  the site, opens the site instead.
+- Modrinth: the newest 10 versions are offered, each with its Minecraft versions and loaders. A download is checked
+  against Modrinth's SHA-1. The API allows 300 requests a minute.
+
+## Where downloads go
+
+Files are saved to `Download/DroidDeck/Mods/<site>/<game>/`, which takes All files access; the section offers **Allow**
+when it is missing. A download goes to DroidDeck's cache first and is moved there only once it is complete and its hash
+matches.
+
+DroidDeck does not install these mods into the game yet. Each game installs mods its own way: most Thunderstore games
+need the BepInEx loader in the game folder and, for a Windows game, `winhttp` set to native in its Proton prefix;
+GameBanana's mods for HoYoverse games need XXMI; Minecraft content needs a launcher with the right loader. Per-game
+install rules are the bigger part of the work and are left for later.
+
+## CurseForge
+
+The game page's **Addons** tab already installs and opens the official CurseForge app for World of Warcraft addons. The
+CurseForge API that other apps use needs a key Overwolf issues after reviewing an application. Its terms say the key
+"is non-transferable and may not be shared with any third party", which a key in an open-source APK would break, and
+forbid saving or caching data from the API. Each mod author can also turn off third-party distribution. Browsing
+CurseForge from the tab would need DroidDeck's maintainers to apply for their own key.
+
+## Sites not included
+
+- [mod.io](https://mod.io): its mods install from inside the games that build it in, and its API needs a key per
+  developer and mod.io's branding.
+- [ModDB](https://www.moddb.com): no API.
+- Steam Workshop: Steam already downloads Workshop items.
+
+## Not tested yet
+
+None of this has run on a device. Open points:
+
+- How well name matching finds games whose Steam name differs from the site's.
+- ModWorkshop pictures load from `storage.modworkshop.net/mods/images/thumbnail_<file>`, the address its own mod pages
+  use. Its API documentation does not name it.
+- Thunderstore's community list and ModWorkshop's game list are fetched in full the first time each section opens.
+  GameBanana has thousands of games, so it is searched once for each installed game, and the answers are kept only until
+  DroidDeck closes.

@@ -2,9 +2,9 @@
 
 [Jackify](https://github.com/Omni-guides/Jackify) installs [Wabbajack](https://www.wabbajack.org) modlists on Linux:
 complete mod setups for Skyrim Special Edition, Fallout 4, Fallout New Vegas, Oblivion, Starfield and Enderal. The
-**Jackify** tab, under **More** by default, installs it and opens it on the Linux desktop.
+**Jackify** section of the [Mods tab](mods.md), under **More** by default, installs it and opens it on the Linux desktop.
 
-## What the tab does
+## What the section does
 
 - **Install Jackify** adds the newest `Jackify.AppImage` from Jackify's GitHub releases as a user app, the same way
   **Add an app** does from a GitHub repository. It is an x86_64 AppImage, so it runs through FEX.
@@ -25,7 +25,7 @@ other `pkill` call goes to `/usr/bin/pkill`. `steam -foreground` reaches the sam
 again.
 
 Opening Jackify while it is already open starts no second copy. If the runner ends within 5 s (for example when FEX is
-missing), the tab reports that Jackify couldn't start.
+missing), the section reports that Jackify couldn't start.
 
 Jackify's output is in `~/.cache/droiddeck/jackify.log`.
 

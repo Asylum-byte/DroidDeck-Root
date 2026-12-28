@@ -802,6 +802,7 @@ private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Com
                 ComponentsEntry.asks++
                 a.onComponentsTab(subtab)
             } else {
+                if (key == MODS_TAB) ModsSection.of(subtab)?.let(ModsView::show)
                 showRailPage(key, true)
             }
         }

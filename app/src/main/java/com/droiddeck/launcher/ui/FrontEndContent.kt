@@ -285,16 +285,12 @@ private fun Content(
         SteamTabPage(selected, a, modifier.padding(horizontal = padH).padding(top = padV))
         return
     }
-    if (selected == NEXUS_TAB) {
-        NexusPage(s, modifier.padding(horizontal = padH).padding(top = padV))
+    if (selected == MODS_TAB) {
+        ModsPage(s, modifier.padding(horizontal = padH).padding(top = padV))
         return
     }
     if (selected == "remote-controller") {
         RemoteControllerPage(modifier.padding(horizontal = padH).padding(top = padV))
-        return
-    }
-    if (selected == JACKIFY_TAB) {
-        JackifyPage(modifier.padding(horizontal = padH).padding(top = padV))
         return
     }
     if (selected == COMPANIONS_TAB) {

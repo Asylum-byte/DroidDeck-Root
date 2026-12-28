@@ -1077,7 +1077,8 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         request.getStringExtra(com.droiddeck.launcher.stores.download.StoreDownloadService.EXTRA_NAV)?.let { navRequest = it; request.removeExtra(com.droiddeck.launcher.stores.download.StoreDownloadService.EXTRA_NAV) }
         request.data?.takeIf { com.droiddeck.launcher.nexus.NexusOAuth.available && com.droiddeck.launcher.nexus.NexusOAuth.isCallback(it) }?.let { uri ->
             if (fresh && request.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) com.droiddeck.launcher.nexus.NexusOAuth.receive(this, uri)
-            navRequest = com.droiddeck.launcher.ui.NEXUS_TAB
+            com.droiddeck.launcher.ui.ModsView.show(com.droiddeck.launcher.ui.ModsSection.NEXUS)
+            navRequest = com.droiddeck.launcher.ui.MODS_TAB
             shortcutLaunch = true
             request.data = null
             request.action = Intent.ACTION_MAIN
@@ -1087,7 +1088,8 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         }
         request.data?.takeIf { com.droiddeck.launcher.nexus.NexusOAuth.available }?.let(com.droiddeck.launcher.nexus.NexusInstaller::parseLink)?.let { link ->
             com.droiddeck.launcher.nexus.NexusInstaller.incoming = link
-            navRequest = com.droiddeck.launcher.ui.NEXUS_TAB
+            com.droiddeck.launcher.ui.ModsView.show(com.droiddeck.launcher.ui.ModsSection.NEXUS)
+            navRequest = com.droiddeck.launcher.ui.MODS_TAB
             shortcutLaunch = true
             request.data = null
             request.action = Intent.ACTION_MAIN
@@ -1109,9 +1111,11 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         }
         request.data?.takeIf { it.scheme == "droiddeck" && it.host == "settings" }?.let { uri ->
             val section = uri.pathSegments.firstOrNull()
-            val tabs = setOf("files", "storage", "sync", "downloads", "decky", "boot-movies", "npu") +
-                if (com.droiddeck.launcher.nexus.NexusOAuth.available) setOf("nexus") else emptySet()
-            navRequest = if (section in tabs) section
+            val tabs = setOf("files", "storage", "sync", "downloads", "decky", "boot-movies", "npu", com.droiddeck.launcher.ui.MODS_TAB)
+            // Links from before the Mods tab name the Nexus Mods tab, now its section.
+            val nexus = section == com.droiddeck.launcher.ui.NEXUS_TAB && com.droiddeck.launcher.nexus.NexusOAuth.available
+            if (nexus) com.droiddeck.launcher.ui.ModsView.show(com.droiddeck.launcher.ui.ModsSection.NEXUS)
+            navRequest = if (nexus) com.droiddeck.launcher.ui.MODS_TAB else if (section in tabs) section
                 else "settings:" + (com.droiddeck.launcher.ui.SettingsSection.of(section) ?: com.droiddeck.launcher.ui.SettingsSection.OVERVIEW).key
             shortcutLaunch = true
             request.data = null

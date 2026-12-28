@@ -1,0 +1,383 @@
+package com.droiddeck.launcher.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.droiddeck.launcher.R
+import com.droiddeck.launcher.files.AllFilesAccess
+import com.droiddeck.launcher.frontend.Library
+import com.droiddeck.launcher.mods.ModDownloads
+import com.droiddeck.launcher.mods.ModSite
+import com.droiddeck.launcher.mods.ModSites
+import com.droiddeck.launcher.mods.SiteFile
+import com.droiddeck.launcher.mods.SiteGame
+import com.droiddeck.launcher.mods.SiteMod
+import com.droiddeck.launcher.nexus.NexusOAuth
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.NumberFormat
+
+internal const val MODS_TAB = "mods"
+
+/** The Mods tab's sections: the Nexus Mods browser, Jackify, a browser per site that needs no key, and CurseForge. */
+internal enum class ModsSection(val key: String) {
+    NEXUS(NEXUS_TAB), JACKIFY(JACKIFY_TAB), GAMEBANANA("gamebanana"), THUNDERSTORE("thunderstore"), MODWORKSHOP("modworkshop"),
+    MODRINTH("modrinth"), CURSEFORGE("curseforge");
+
+    companion object {
+        // Nexus Mods allows a public app only with an OAuth client it registered.
+        fun listed(nexus: Boolean = NexusOAuth.available): List<ModsSection> = entries.filter { it != NEXUS || nexus }
+
+        fun of(key: String?): ModsSection? = entries.firstOrNull { it.key == key }
+    }
+}
+
+internal object ModsView {
+    var section by mutableStateOf<String?>(null)
+    var query by mutableStateOf("")
+    /** Site key to the id of the game picked on it. */
+    val game = mutableStateMapOf<String, String>()
+    var open by mutableStateOf<SiteMod?>(null)
+    /** "site:Steam app id" to the site's game; a game the site lacks maps to null, a failed lookup stays out. */
+    val games = mutableStateMapOf<String, SiteGame?>()
+    /** The site behind a browser section; previews put sample data in its place. */
+    var sites: (String) -> ModSite? = ModSites::of
+
+    fun show(section: ModsSection) {
+        if (this.section == section.key) return
+        this.section = section.key
+        query = ""
+        open = null
+    }
+}
+
+@Composable
+internal fun ModsPage(s: FrontEndState, modifier: Modifier) {
+    val sections = ModsSection.listed()
+    val current = ModsSection.of(ModsView.section)?.takeIf { it in sections } ?: sections.first()
+    Column(modifier) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp).testTag("mods-sections"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for (section in sections) TabChip(sectionLabel(section), section == current, Modifier.testTag("mods-${section.key}")) { ModsView.show(section) }
+        }
+        val inner = Modifier.fillMaxWidth().weight(1f)
+        when (current) {
+            ModsSection.NEXUS -> NexusPage(s, inner)
+            ModsSection.JACKIFY -> JackifyPage(inner)
+            ModsSection.CURSEFORGE -> CurseForgeSection(inner)
+            else -> ModSiteBrowser(s, ModsView.sites(current.key) ?: return@Column, inner)
+        }
+    }
+}
+
+@Composable
+private fun sectionLabel(section: ModsSection): String = when (section) {
+    ModsSection.NEXUS -> stringResource(R.string.rail_nexus)
+    ModsSection.JACKIFY -> stringResource(R.string.rail_jackify)
+    ModsSection.CURSEFORGE -> stringResource(R.string.addons_source_curse)
+    else -> ModsView.sites(section.key)?.name.orEmpty()
+}
+
+@Composable
+private fun gameLabel(site: ModSite, game: SiteGame): String = if (site.fixed == null) game.name else when (game.id) {
+    "mod" -> stringResource(R.string.mods_modrinth_mods)
+    "modpack" -> stringResource(R.string.mods_modrinth_modpacks)
+    "resourcepack" -> stringResource(R.string.mods_modrinth_resource_packs)
+    "shader" -> stringResource(R.string.mods_modrinth_shaders)
+    else -> game.name
+}
+
+/** The user's installed games that [site] has, looked up in the background; [done] once each has been looked up once. */
+private data class SiteGames(val list: List<SiteGame>, val done: Boolean, val failed: Boolean)
+
+@Composable
+private fun rememberSiteGames(site: ModSite, games: List<Library.SteamGame>): SiteGames {
+    site.fixed?.let { return SiteGames(it, done = true, failed = false) }
+    val local = remember(games) { games.filter { it.gameFiles?.isDirectory == true }.distinctBy { it.gameId } }
+    var asked by remember(site.key, local) { mutableStateOf(false) }
+    var failed by remember(site.key, local) { mutableStateOf(false) }
+    LaunchedEffect(site.key, local) {
+        // A lookup the site could not answer is asked again until it is answered.
+        while (true) {
+            val missed = withContext(Dispatchers.IO) {
+                local.filter { "${site.key}:${it.gameId}" !in ModsView.games }.count { g ->
+                    val found = runCatching { site.findGame(g.name) }
+                    found.onSuccess { withContext(Dispatchers.Main) { ModsView.games["${site.key}:${g.gameId}"] = it } }
+                    found.isFailure
+                }
+            }
+            failed = missed > 0
+            asked = true
+            if (!failed) break
+            delay(30_000)
+        }
+    }
+    val found = local.sortedWith(compareByDescending<Library.SteamGame> { it.lastPlayed }.thenBy { it.name.lowercase() })
+        .mapNotNull { ModsView.games["${site.key}:${it.gameId}"] }.distinctBy { it.id }
+    return SiteGames(found, asked || local.all { "${site.key}:${it.gameId}" in ModsView.games }, failed)
+}
+
+@Composable
+private fun ModSiteBrowser(s: FrontEndState, site: ModSite, modifier: Modifier) {
+    val games = rememberSiteGames(site, s.steamGames)
+    val current = games.list.firstOrNull { it.id == ModsView.game[site.key] } ?: games.list.firstOrNull()
+    val opened = ModsView.open
+    if (opened != null && current != null) {
+        BackHandler { ModsView.open = null }
+        ModSiteDetail(site, current, opened, modifier)
+        return
+    }
+    val colors = MaterialTheme.colorScheme
+    Column(modifier) {
+        ModeHeader(
+            site.name, ModsView.query, { ModsView.query = it }, placeholder = stringResource(R.string.mods_search, site.name), inlineWhenStacked = true,
+            lead = {
+                Text(site.name, fontSize = if (LocalNarrowPane.current) 20.sp else 24.sp, fontWeight = FontWeight.Bold,
+                    color = colors.onBackground, maxLines = 1, modifier = Modifier.padding(end = 4.dp))
+            },
+        ) { DisplayButton() }
+        when {
+            current == null && !games.done -> {
+                Note(stringResource(R.string.mods_finding_games, site.name))
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp).height(3.dp))
+            }
+            current == null -> Column(Modifier.verticalScroll(rememberScrollState())) {
+                Note(stringResource(if (games.failed) R.string.mods_games_failed else R.string.mods_no_games, site.name))
+            }
+            else -> ModSiteList(site, games.list, current)
+        }
+    }
+}
+
+@Composable
+private fun ModSiteList(site: ModSite, games: List<SiteGame>, current: SiteGame) {
+    val scope = rememberCoroutineScope()
+    val query = ModsView.query
+    val mods = remember(site.key, current.id, query) { mutableStateListOf<SiteMod>() }
+    var more by remember(site.key, current.id, query) { mutableStateOf(false) }
+    var page by remember(site.key, current.id, query) { mutableStateOf(0) }
+    var failed by remember(site.key, current.id, query) { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    val grid = rememberLazyGridState()
+    fun load() {
+        if (loading) return
+        loading = true
+        scope.launch {
+            try {
+                val list = withContext(Dispatchers.IO) { site.mods(current, query, page) }
+                mods.addAll(list.mods.filter { m -> mods.none { it.id == m.id } })
+                more = list.more
+                page++
+                failed = null
+            } catch (e: Exception) {
+                failed = e.message ?: e.javaClass.simpleName
+            } finally {
+                loading = false
+            }
+        }
+    }
+    LaunchedEffect(site.key, current.id, query) {
+        // Typing settles before the search goes out.
+        if (query.isNotBlank()) delay(400)
+        loading = false
+        load()
+    }
+    if (games.size > 1) Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (g in games) TabChip(gameLabel(site, g), g.id == current.id, Modifier.testTag("mods-game-${g.id}")) { ModsView.game[site.key] = g.id }
+    }
+    ModDownloadStatus(site, current)
+    val level = LibraryDisplay.level
+    LazyVerticalGrid(
+        columns = remember(level) { LevelCells(ModTileWidth, level) }, state = grid,
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp), modifier = Modifier.fillMaxSize().testTag("mods-list"),
+    ) {
+        failed?.let { item(key = "failed", span = { GridItemSpan(maxLineSpan) }) { Note(stringResource(R.string.mods_offline, site.name, it)) } }
+        if (!loading && failed == null && mods.isEmpty()) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) { Note(stringResource(R.string.mods_no_mods)) }
+        items(mods, key = { it.id }) { mod -> ModSiteTile(site, mod, first = mod === mods.first()) { ModsView.open = mod } }
+        if (loading) item(key = "loading", span = { GridItemSpan(maxLineSpan) }) { LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp)) }
+        else if (more) item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                SecondaryButton(stringResource(R.string.nexus_more), modifier = Modifier.testTag("mods-more")) { load() }
+            }
+        }
+    }
+}
+
+private val ModTileWidth = 200.dp
+
+private fun count(n: Long): String = NumberFormat.getIntegerInstance().format(n)
+
+@Composable
+private fun ModSiteTile(site: ModSite, mod: SiteMod, first: Boolean, onOpen: () -> Unit) {
+    val pal = LocalPalette.current
+    val src = remember { MutableInteractionSource() }
+    val hot = rememberHot(src)
+    Column(
+        Modifier.fillMaxWidth().testTag("mods-mod-${mod.id}").paneItem("${site.key}:${mod.id}").then(if (first) Modifier.paneEntry() else Modifier)
+            .clip(RoundedCornerShape(10.dp)).glideBorder(hot, RoundedCornerShape(10.dp), pal.signal, pal.line)
+            .hoverable(src).clickable(role = Role.Button, interactionSource = src, indication = LocalIndication.current, onClick = onOpen)
+            .controllerConfirm(onClick = onOpen),
+    ) {
+        ArtCard(mod.name, wide = mod.image, tall = null, download = null, hot = hot, capsule = false, chip = null, showDetail = true) {
+            if (!LibraryDisplay.title && !hot) Text(mod.name, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(mod.author.ifEmpty { null }, mod.downloads.takeIf { it > 0 }?.let { "↓ ${count(it)}" }).joinToString(" · "),
+                fontSize = 10.sp, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Where downloads go and what the last one did, and a way to grant the storage access saving them takes. */
+@Composable
+private fun ModDownloadStatus(site: ModSite, game: SiteGame) {
+    val context = LocalContext.current
+    val busy = ModDownloads.busy
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("mods-status")) {
+        if (busy != null) {
+            Note(stringResource(R.string.mods_downloading, busy))
+            val p = ModDownloads.progress
+            if (p < 0f) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp).height(3.dp))
+            else LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(3.dp))
+        } else {
+            ModDownloads.note?.let { Note(it) }
+        }
+        var missing by remember { mutableStateOf(accessMissing()) }
+        // Access is granted on Android's own settings page, so the row checks again until it is.
+        LaunchedEffect(missing) { while (missing) { delay(1_000); missing = accessMissing() } }
+        if (missing) {
+            SettingsRow(stringResource(R.string.mods_storage_needed), null) {
+                SecondaryButton(stringResource(R.string.mods_storage_allow), compact = true, modifier = Modifier.testTag("mods-storage")) { AllFilesAccess.open(context) }
+            }
+        }
+        val folder = ModDownloads.folder(java.io.File("Download/DroidDeck/Mods"), site, game).path
+        Text(stringResource(R.string.mods_where, folder), fontSize = 12.sp, lineHeight = 17.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp))
+    }
+}
+
+private fun accessMissing() = runCatching { AllFilesAccess.missing() }.getOrDefault(false)
+
+@Composable
+private fun ModSiteDetail(site: ModSite, game: SiteGame, mod: SiteMod, modifier: Modifier) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    var files by remember(site.key, mod.id) { mutableStateOf<List<SiteFile>?>(null) }
+    var failed by remember(site.key, mod.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(site.key, mod.id) {
+        try {
+            files = withContext(Dispatchers.IO) { site.files(game, mod) }
+        } catch (e: Exception) {
+            failed = e.message ?: e.javaClass.simpleName
+        }
+    }
+    BoxWithConstraints(modifier) {
+        val stacked = maxWidth < 640.dp
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp).testTag("mods-detail-${mod.id}")) {
+            Box(Modifier.testTag("mods-back")) { BackLink(site.name) { ModsView.open = null } }
+            Row(horizontalArrangement = Arrangement.spacedBy(if (stacked) 14.dp else 22.dp), modifier = Modifier.padding(top = 8.dp)) {
+                Box(Modifier.width(if (stacked) 150.dp else 300.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(artBrush(hueOf(mod.name)))) {
+                    mod.image?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize()) }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(mod.name, fontSize = if (stacked) 22.sp else 26.sp, fontWeight = FontWeight.Bold, color = colors.onBackground)
+                    if (mod.author.isNotEmpty()) Text(mod.author, fontSize = 14.sp, color = colors.onSurfaceVariant)
+                    if (mod.summary.isNotBlank() && !mod.rated) Text(mod.summary, fontSize = 14.sp, lineHeight = 20.sp, color = colors.onBackground)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (mod.downloads > 0) Chip(stringResource(R.string.nexus_downloads_count, count(mod.downloads)), ok = false)
+                        if (mod.rated) Chip(stringResource(R.string.mods_rated, site.name), ok = false)
+                    }
+                }
+            }
+            ModDownloadStatus(site, game)
+            failed?.let { Box(Modifier.padding(top = 8.dp)) { Note(stringResource(R.string.mods_offline, site.name, it)) } }
+            if (mod.siteOnly) Box(Modifier.padding(top = 8.dp)) { Note(stringResource(R.string.mods_site_only, site.name)) }
+            val list = files
+            if (list == null && failed == null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp).height(3.dp))
+            if (list != null && !mod.siteOnly) SettingsGroup(stringResource(R.string.nexus_section_files), detail = gameLabel(site, game)) {
+                if (list.isEmpty()) SettingsRow(stringResource(R.string.mods_no_files), null) {}
+                for (f in list) {
+                    val size = f.size.takeIf { it > 0 }?.let { android.text.format.Formatter.formatShortFileSize(context, it) }
+                    val hint = listOfNotNull(f.detail.lineSequence().firstOrNull()?.take(160)?.ifBlank { null }, size).joinToString(" · ") +
+                        (if (f.needs.isNotEmpty()) "\n" + stringResource(R.string.mods_needs, f.needs.joinToString(", ")) else "") +
+                        (if (f.url == null) "\n" + stringResource(R.string.mods_not_checked, site.name) else "")
+                    SettingsRow(f.name, hint.ifBlank { null }, hintLines = 4) {
+                        if (f.url != null) PrimaryButton(stringResource(R.string.mods_download), enabled = ModDownloads.busy == null, compact = true,
+                            modifier = Modifier.testTag("mods-download-${f.name}")) { ModDownloads.start(context, site, game, f) }
+                        else SecondaryButton(stringResource(R.string.nexus_open), compact = true) { openUrl(context, mod.page) }
+                    }
+                }
+            }
+            SettingsGroup(stringResource(R.string.nexus_section_about)) {
+                SettingsRow(stringResource(R.string.mods_open_site, site.name), mod.page.removePrefix("https://")) {
+                    SecondaryButton(stringResource(R.string.nexus_open), compact = true, modifier = Modifier.testTag("mods-site")) { openUrl(context, mod.page) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CurseForgeSection(modifier: Modifier) {
+    Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        PageHeader(stringResource(R.string.addons_source_curse))
+        Note(stringResource(R.string.mods_curseforge_wow))
+        Box(Modifier.padding(top = 8.dp)) { Note(stringResource(R.string.mods_curseforge_key)) }
+    }
+}

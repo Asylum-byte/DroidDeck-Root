@@ -1,0 +1,37 @@
+package com.droiddeck.launcher.mods
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33])
+class ModSiteTest {
+    private val names = listOf("Skyrim Special Edition", "The Elder Scrolls V: Skyrim", "PAYDAY 2", "PAYDAY 3", "Lethal Company")
+
+    @Test fun theSameNameWinsOverANameInsideIt() {
+        assertEquals("Lethal Company", ModSites.match("Lethal Company™", names) { it })
+        assertEquals("PAYDAY 2", ModSites.match("PAYDAY 2", names) { it })
+    }
+
+    @Test fun aSeriesNameSteamAddsStillMatches() {
+        assertEquals("Skyrim Special Edition", ModSites.match("The Elder Scrolls V: Skyrim Special Edition", names) { it })
+        assertEquals("Skyrim Special Edition", ModSites.match("The Elder Scrolls V: Skyrim Special Edition", names.reversed()) { it })
+    }
+
+    @Test fun shortNamesDoNotMatchByContainment() {
+        assertNull(ModSites.match("PAYDAY", names) { it })
+        assertNull(ModSites.match("Hades", names) { it })
+        assertNull(ModSites.match("™", names) { it })
+    }
+
+    @Test fun everySiteNeedsNoKey() {
+        assertEquals(listOf("gamebanana", "thunderstore", "modworkshop", "modrinth"), ModSites.ALL.map { it.key })
+        assertTrue(ModHttp.agent.startsWith("DroidDeck/"))
+    }
+}
