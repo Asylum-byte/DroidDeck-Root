@@ -1630,6 +1630,11 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                 if (decky.deckyPendingZip != null) com.droiddeck.launcher.ui.DeckyZipWarningDialog(
                     onConfirm = { decky.confirmPluginZip() }, onCancel = { decky.cancelPluginZip() },
                 )
+                drivers.meteredQuestion?.let { pair ->
+                    androidx.compose.runtime.key(drivers.offered(pair)) {
+                        com.droiddeck.launcher.ui.MeteredDriverDialog(pair.name, pair.assets.sumOf { it.size }) { drivers.answerMetered(pair, it) }
+                    }
+                }
                 slowUsb?.let { drive ->
                     com.droiddeck.launcher.ui.SlowUsbDialog(drive, slowUsbNever, { slowUsbNever = it }) {
                         com.droiddeck.launcher.session.UsbLink.markShown(this, drive)

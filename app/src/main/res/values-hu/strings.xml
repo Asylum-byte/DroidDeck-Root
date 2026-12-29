@@ -1791,6 +1791,8 @@
     <string name="drivers_updated_to_restart">Frissítve erre: %1$s %2$s. A megjelenítő-illesztőprogram a DroidDeck újraindítása után lép érvénybe.</string>
     <string name="drivers_auto_waits_for_session">Az illesztőprogram-frissítések a munkamenet leállásáig várnak.</string>
     <string name="drivers_auto_waits_for_network">A(z) %1$s %2$s letöltése akkor indul, amikor kilépsz a mobilnetről és az energiatakarékos módból.</string>
+    <string name="drivers_metered_title">Letölti a grafikus illesztőprogramot?</string>
+    <string name="drivers_metered_body">A kiválasztott illesztőprogram nem támogatja ezt a GPU-t. A(z) %1$s letöltése %2$s a forgalomkorlátos kapcsolaton.</string>
     <string name="drivers_skipping_bad">A(z) %1$s %2$s nem tudott itt játékot futtatni, ezért az Automatikus mód a működő illesztőprogramokon marad.</string>
     <string name="drivers_rolled_back">A(z) %1$s kétszer nem tudott játékot futtatni, ezért az Automatikus mód visszatért a működő illesztőprogramokhoz.</string>
     <string name="drivers_switched_to">Átváltva erre: %1$s %2$s.</string>
