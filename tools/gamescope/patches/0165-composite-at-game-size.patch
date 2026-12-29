@@ -2,36 +2,41 @@ diff --git a/src/Backends/WaylandBackend.cpp b/src/Backends/WaylandBackend.cpp
 index 64bb9187..a737c8ae 100644
 --- a/src/Backends/WaylandBackend.cpp
 +++ b/src/Backends/WaylandBackend.cpp
-@@ -1213,6 +1213,28 @@ namespace gamescope
+@@ -1213,6 +1213,33 @@ namespace gamescope
              !static_cast<CWaylandFb *>( layer.tex->GetBackendFb()->EnsureImported() )->GetHostBuffer();
      }
  
-+    // One opaque SDR picture, scaled up to exactly the whole output with the plain linear filter, looks the same when
-+    // the host does the scaling.
-+    static bool CanCompositeAtGameSize( const FrameInfo_t &frame )
++    // One opaque SDR picture, scaled up with the plain linear filter, looks the same when the host does the scaling.
++    // The canvas has the output's shape and holds the picture at its own size, with any bars around it.
++    struct GameSizeCanvas_t { uint32_t uWidth, uHeight; vec2_t offset; };
++    static std::optional<GameSizeCanvas_t> GetGameSizeCanvas( const FrameInfo_t &frame )
 +    {
 +        if ( frame.layers.count() != 1 || g_bOutputHDREnabled || g_uOutputRotation || g_uCompositeDebug ||
 +             frame.eUpscaleScaler == GamescopeUpscaleScaler::INTEGER )
-+            return false;
++            return std::nullopt;
 +
 +        const FrameInfo_t::Layer_t &layer = frame.layers.get( 0 );
 +        if ( !layer.tex || layer.zpos != g_zposBase || layer.opacity != 1.0f || layer.isYcbcr() ||
 +             layer.hdr_metadata_blob || layer.ctm || ColorspaceIsHDR( layer.colorspace ) ||
 +             layer.filter != GamescopeUpscaleFilter::LINEAR )
-+            return false;
++            return std::nullopt;
 +
 +        if ( !( layer.scale.x > 0.0f && layer.scale.x < 1.0f && layer.scale.y > 0.0f && layer.scale.y < 1.0f ) )
-+            return false;
++            return std::nullopt;
 +
-+        return std::abs( layer.offset.x ) < 0.5f && std::abs( layer.offset.y ) < 0.5f &&
-+            std::abs( layer.tex->width() / double( layer.scale.x ) - g_nOutputWidth ) < 0.01 &&
-+            std::abs( layer.tex->height() / double( layer.scale.y ) - g_nOutputHeight ) < 0.01;
++        const long lWidth = std::lround( g_nOutputWidth * double( layer.scale.x ) );
++        const long lHeight = std::lround( g_nOutputHeight * double( layer.scale.y ) );
++        const long lX = std::lround( -layer.offset.x * double( layer.scale.x ) );
++        const long lY = std::lround( -layer.offset.y * double( layer.scale.y ) );
++        if ( lX < 0 || lY < 0 || lX + long( layer.tex->width() ) > lWidth || lY + long( layer.tex->height() ) > lHeight )
++            return std::nullopt;
++        return GameSizeCanvas_t{ uint32_t( lWidth ), uint32_t( lHeight ), { float( -lX ), float( -lY ) } };
 +    }
 +
      int CWaylandConnector::Present( const FrameInfo_t *pFrameInfo, bool bAsync )
      {
          droiddeck::frame_trace::Record( droiddeck::frame_trace::Event::OutputPresent );
-@@ -1241,7 +1263,7 @@ namespace gamescope
+@@ -1241,7 +1268,7 @@ namespace gamescope
              const wlserver_vk_swapchain_feedback *pSwapchain = steamcompmgr_get_base_layer_swapchain_feedback();
              const bool bOutlastsScanout = m_ForwardPace.Update( pFrameInfo->layers.get( 0 ).tex.get(),
                  pSwapchain ? pSwapchain->image_count : 0, get_time_in_nanos() );
@@ -40,11 +45,12 @@ index 64bb9187..a737c8ae 100644
                  !( bOutlastsScanout && pFrameInfo->layers.count() == 1 );
              bNeedsFullComposite |= cv_wayland_overlay_planes >= 0 && pFrameInfo->layers.count() > 1 + cv_wayland_overlay_planes;
              bNeedsFullComposite |= pFrameInfo->useFSRLayer0;
-@@ -1264,6 +1286,17 @@ namespace gamescope
+@@ -1264,6 +1291,18 @@ namespace gamescope
  
              bNeedsFullComposite |= !!(g_uCompositeDebug & CompositeDebugFlag::Heatmap);
  
-+            const bool bAtGameSize = bForRelease && !bNeedsFullComposite && CanCompositeAtGameSize( *pFrameInfo );
++            const std::optional<GameSizeCanvas_t> oCanvas = bForRelease && !bNeedsFullComposite ? GetGameSizeCanvas( *pFrameInfo ) : std::nullopt;
++            const bool bAtGameSize = oCanvas.has_value();
 +            bNeedsFullComposite |= bForRelease;
 +            {
 +                static bool s_bWasAtGameSize = false;
@@ -58,7 +64,7 @@ index 64bb9187..a737c8ae 100644
              if ( !bNeedsFullComposite )
              {
                  bool bNeedsBacking = true;
-@@ -1303,7 +1336,23 @@ namespace gamescope
+@@ -1303,7 +1342,23 @@ namespace gamescope
              }
              else
              {
@@ -70,8 +76,8 @@ index 64bb9187..a737c8ae 100644
 +                {
 +                    gameFrame = *pFrameInfo;
 +                    gameFrame.layers.get( 0 ).scale = { 1.0f, 1.0f };
-+                    gameFrame.layers.get( 0 ).offset = { 0.0f, 0.0f };
-+                    pGameSize = vulkan_next_game_size_image( gameFrame.layers.get( 0 ).tex->width(), gameFrame.layers.get( 0 ).tex->height() );
++                    gameFrame.layers.get( 0 ).offset = oCanvas->offset;
++                    pGameSize = vulkan_next_game_size_image( oCanvas->uWidth, oCanvas->uHeight );
 +                }
 +                if ( pGameSize )
 +                {
@@ -83,14 +89,14 @@ index 64bb9187..a737c8ae 100644
  
                  if ( !oCompositeResult )
                  {
-@@ -1319,7 +1368,13 @@ namespace gamescope
+@@ -1319,7 +1374,13 @@ namespace gamescope
                  compositeLayer.opacity = 1.0;
                  compositeLayer.zpos = g_zposBase;
  
 -                compositeLayer.tex = vulkan_get_last_output_image( false, false );
 +                if ( pGameSize )
 +                {
-+                    compositeLayer.scale = pFrameInfo->layers.get( 0 ).scale;
++                    compositeLayer.scale = { oCanvas->uWidth / float( g_nOutputWidth ), oCanvas->uHeight / float( g_nOutputHeight ) };
 +                    compositeLayer.tex = pGameSize;
 +                }
 +                else
@@ -98,7 +104,7 @@ index 64bb9187..a737c8ae 100644
                  compositeLayer.applyColorMgmt = false;
  
                  compositeLayer.filter = GamescopeUpscaleFilter::NEAREST;
-@@ -1331,6 +1386,8 @@ namespace gamescope
+@@ -1331,6 +1392,8 @@ namespace gamescope
                  for ( size_t i = 1; i < std::size( m_Planes ); i++ )
                      m_Planes[i].Present( nullptr );
              }

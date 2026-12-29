@@ -2811,26 +2811,35 @@ static int upscale_after_generation(void) {
     return !vkp_framegen_lsfg_npu() || vkp_effects_light_upscaler();
 }
 
+/* The game's picture at its own size, for the upscaling filters. With bars beside it, the input keeps the scene's shape. */
 static int effects_source_draw(int scene_w, int scene_h, const struct vkp_draw *draws, int n,
-                               struct vkp_draw *out) {
+                               struct vkp_draw *out, int *input_w, int *input_h) {
     if (!draws) return 0;
     int opaque_above = 0;
     for (int i = n - 1; i >= 0; i--) {
         const struct vkp_draw *d = &draws[i];
         const struct vkp_image *im = d->img;
-        if (!im || d->blend || d->dx != 0 || d->dy != 0 || d->dw != scene_w || d->dh != scene_h) {
+        const int barred = i == 0 && d->dx >= 0 && d->dy >= 0 && d->dw > 0 && d->dh > 0 &&
+                           d->dx + d->dw <= scene_w && d->dy + d->dh <= scene_h &&
+                           (d->dw == scene_w || d->dh == scene_h);
+        if (!im || d->blend ||
+            (!barred && (d->dx != 0 || d->dy != 0 || d->dw != scene_w || d->dh != scene_h))) {
             if (im && !d->blend && d->dw * d->dh > opaque_above) opaque_above = d->dw * d->dh;
             continue;
         }
         if (opaque_above > im->w * im->h) return 0;
         if (d->sx != 0 || d->sy != 0 || d->sw <= im->w - 1.0f || d->sw >= im->w + 1.0f ||
             d->sh <= im->h - 1.0f || d->sh >= im->h + 1.0f ||
-            im->w <= 0 || im->h <= 0 || im->w > scene_w || im->h > scene_h ||
-            (im->w == scene_w && im->h == scene_h) ||
+            im->w <= 0 || im->h <= 0 || im->w > d->dw || im->h > d->dh ||
+            (im->w == d->dw && im->h == d->dh) ||
             (i + 1 < n && vkp_effects_postprocessing())) return 0;
         *out = *d;
+        out->dx = (int)((float)d->dx * im->w / d->dw + 0.5f);
+        out->dy = (int)((float)d->dy * im->h / d->dh + 0.5f);
         out->dw = im->w;
         out->dh = im->h;
+        *input_w = (int)((float)scene_w * im->w / d->dw + 0.5f);
+        *input_h = (int)((float)scene_h * im->h / d->dh + 0.5f);
         return i + 1;
     }
     return 0;
@@ -3399,10 +3408,8 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
     struct vkp_draw source_draw;
     const struct vkp_draw *pass_draws = draws;
     const int source_end = fx && !hf && vkp_effects_upscaling()
-                               ? effects_source_draw(scene_w, scene_h, draws, n, &source_draw) : 0;
+                               ? effects_source_draw(scene_w, scene_h, draws, n, &source_draw, &input_w, &input_h) : 0;
     if (source_end) {
-        input_w = source_draw.dw;
-        input_h = source_draw.dh;
         pass_draws = &source_draw;
         pass_n = 1;
         overlay_start = source_end;
@@ -4418,10 +4425,7 @@ int vkp_pass_t2_size(int scene_w, int scene_h, const struct vkp_draw *draws, int
     if (vkp_update_map(scene_w, scene_h) != 0) return 0;
     int input_w = scene_w, input_h = scene_h;
     struct vkp_draw source_draw;
-    if (vkp_effects_upscaling() && effects_source_draw(scene_w, scene_h, draws, n, &source_draw)) {
-        input_w = source_draw.dw;
-        input_h = source_draw.dh;
-    }
+    if (vkp_effects_upscaling()) effects_source_draw(scene_w, scene_h, draws, n, &source_draw, &input_w, &input_h);
     int mapped_w = (int)(scene_w * g_map.kx + 0.5f), mapped_h = (int)(scene_h * g_map.ky + 0.5f);
     const int fx = vkp_effects_active();
     const int post_upscale = fx && upscale_after_generation() && vkp_effects_upscaling() &&
@@ -4459,10 +4463,8 @@ int vkp_pass_begin_generate_t2(int scene_w, int scene_h, const struct vkp_draw *
     const struct vkp_draw *pass_draws = draws;
     const int fx = vkp_effects_active();
     const int source_end = fx && vkp_effects_upscaling()
-                               ? effects_source_draw(scene_w, scene_h, draws, n, &source_draw) : 0;
+                               ? effects_source_draw(scene_w, scene_h, draws, n, &source_draw, &input_w, &input_h) : 0;
     if (source_end) {
-        input_w = source_draw.dw;
-        input_h = source_draw.dh;
         pass_draws = &source_draw;
         pass_n = 1;
         overlay_start = source_end;
@@ -4650,10 +4652,8 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
     struct vkp_draw source_draw;
     const struct vkp_draw *pass_draws = draws;
     const int source_end = !hf && vkp_effects_upscaling()
-                               ? effects_source_draw(scene_w, scene_h, draws, n, &source_draw) : 0;
+                               ? effects_source_draw(scene_w, scene_h, draws, n, &source_draw, &input_w, &input_h) : 0;
     if (source_end) {
-        input_w = source_draw.dw;
-        input_h = source_draw.dh;
         effects_source_note(scene_w, scene_h, draws, n, input_w, input_h,
                             (int)(scene_w * g_map.kx + 0.5f), (int)(scene_h * g_map.ky + 0.5f));
         pass_draws = &source_draw;
