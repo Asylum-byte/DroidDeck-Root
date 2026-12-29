@@ -1,5 +1,8 @@
 package com.droiddeck.launcher.session
 
+import com.droiddeck.launcher.ui.DrawerPages
+import com.droiddeck.launcher.ui.SessionDrawerPage
+import com.droiddeck.launcher.ui.sessionDrawerPages
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -26,5 +29,19 @@ class SlowModesTest {
         assertFalse(SlowModes.shouldTell(SlowMode.BOTH))
         SlowModes.newSession(context)
         assertTrue(SlowModes.shouldTell(SlowMode.BATTERY_SAVER))
+    }
+
+    @Test fun aHiddenPerformancePageIsThereWhileANoticePointsToIt() {
+        val context = RuntimeEnvironment.getApplication()
+        try {
+            DrawerPages.setHidden(context, SessionDrawerPage.HUD, true)
+            SlowModes.current = null
+            assertFalse(SessionDrawerPage.HUD in sessionDrawerPages())
+            SlowModes.current = SlowMode.BATTERY_SAVER
+            assertTrue(SessionDrawerPage.HUD in sessionDrawerPages())
+        } finally {
+            SlowModes.current = null
+            DrawerPages.reset(context)
+        }
     }
 }
