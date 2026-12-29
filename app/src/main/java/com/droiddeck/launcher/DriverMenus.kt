@@ -376,7 +376,7 @@ internal class DriverMenus(private val activity: Activity, private val ui: Handl
                 if (pairInstalled()) it.constrained(activity) else it.metered(activity)
             }
             val answer = SessionPrefs.meteredDriverAnswer(activity)
-            val missing = waits && answer != false && noDriverForGpu()
+            val missing = waits && answer != false && meteredQuestion == null && noDriverForGpu()
             val holdBack = waits && !(missing && answer == true)
             runCatching { com.droiddeck.launcher.gpu.VulkanInfo.query() }
             ui.post {
@@ -539,10 +539,10 @@ internal class DriverMenus(private val activity: Activity, private val ui: Handl
         if (gpu.family.mali) return maliHasNoRoute()
         if (gpu.family == GpuInfo.Family.POWERVR) return false
         val turnip = TurnipDriver(activity)
-        val display = turnip.effectiveId()
-        if (display != "system" && display !in TurnipDriver.BUNDLED) return false
         val bundled = turnip.autoId()
-        return bundled == "system" || SessionPrefs.refusedBundledDriver(activity) == bundledBuild(bundled)
+        if (bundled != "system" && SessionPrefs.refusedBundledDriver(activity) != bundledBuild(bundled)) return false
+        val display = turnip.effectiveId()
+        return display == "system" || display in TurnipDriver.BUNDLED
     }
 
     private fun bundledBuild(id: String) = "$id@${BuildConfig.VERSION_CODE}"
