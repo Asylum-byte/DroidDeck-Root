@@ -1792,7 +1792,7 @@
     <string name="drivers_auto_waits_for_session">Drivrutinsuppdateringar väntar tills sessionen stoppas.</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s hämtas när du lämnar mobildata och batterisparläge.</string>
     <string name="drivers_metered_title">Ladda ner en grafikdrivrutin?</string>
-    <string name="drivers_metered_body">Ingen av de installerade drivrutinerna stöder den här grafikprocessorn. %1$s är en nedladdning på %2$s via din anslutning med datapriser.</string>
+    <string name="drivers_metered_body">Den valda drivrutinen stöder inte den här grafikprocessorn. %1$s är en nedladdning på %2$s via din anslutning med datapriser.</string>
     <string name="drivers_skipping_bad">%1$s %2$s kunde inte få igång något spel här, så Automatiskt stannar kvar på drivrutinerna som klarade det.</string>
     <string name="drivers_rolled_back">%1$s kunde inte få igång ett spel två gånger, så Automatiskt gick tillbaka till drivrutinerna som fungerade.</string>
     <string name="drivers_switched_to">Bytte till %1$s %2$s.</string>

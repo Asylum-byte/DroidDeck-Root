@@ -305,7 +305,7 @@ class DriverMenusAutoTest {
     @Test fun aGpuWithNoDriverAsksOnceOnAMeteredNetwork() {
         val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
         assertEquals(DriverPairs.NAD_MALI_JM, menus.meteredQuestion?.key)
-        menus.answerMetered(false)
+        menus.answerMetered(menus.meteredQuestion!!, false)
         assertNull(menus.meteredQuestion)
         assertNull(menus.pairBusy)
         ReflectionHelpers.setStaticField(DriverMenus::class.java, "lastAutoCheck", 0L)
@@ -318,7 +318,7 @@ class DriverMenusAutoTest {
 
     @Test fun agreeingDownloadsOnTheMeteredNetwork() {
         val (_, menus) = autoWith(installed = false, saver = false, metered = true)
-        menus.answerMetered(true)
+        menus.answerMetered(menus.meteredQuestion!!, true)
         settle(menus)
         assertEquals("${DriverPairs.NAD_MALI_JM} failed: no download in tests", DriverMenus.autoNote)
     }
@@ -327,16 +327,31 @@ class DriverMenusAutoTest {
         val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
         val shown = menus.meteredQuestion!!
         setCachedMaliJmPair(activity, "PanVK-Larger-Pair.zip")
-        menus.answerMetered(true)
+        menus.answerMetered(menus.meteredQuestion!!, true)
         settle(menus)
         val updated = menus.meteredQuestion!!
         assertEquals("PanVK-New-Pair.zip", shown.assets.single().name)
         assertEquals("PanVK-Larger-Pair.zip", updated.assets.single().name)
         assertTrue(DriverMenus.autoNote!!, DriverMenus.autoNote!!.contains("waits:"))
-        menus.answerMetered(true)
+        menus.answerMetered(menus.meteredQuestion!!, true)
         settle(menus)
         assertNull(menus.meteredQuestion)
         assertEquals("${DriverPairs.NAD_MALI_JM} failed: no download in tests", DriverMenus.autoNote)
+    }
+
+    @Test fun anAnswerToAnOlderOfferLeavesTheNewerOneUnanswered() {
+        val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
+        val shown = menus.meteredQuestion!!
+        setCachedMaliJmPair(activity, "PanVK-Larger-Pair.zip")
+        ReflectionHelpers.setStaticField(DriverMenus::class.java, "lastAutoCheck", 0L)
+        menus.ensureAuto(force = false)
+        settle(menus)
+        for (download in listOf(true, false)) {
+            menus.answerMetered(shown, download)
+            settle(menus)
+            assertEquals("PanVK-Larger-Pair.zip", menus.meteredQuestion?.assets?.single()?.name)
+            assertNull(SessionPrefs.meteredDriverAnswer(activity))
+        }
     }
 
     @Test fun anUnansweredQuestionStaysWhenTheActivityIsRecreated() {
@@ -346,7 +361,7 @@ class DriverMenusAutoTest {
         settle(recreated)
         assertEquals(menus.meteredQuestion?.key, recreated.meteredQuestion?.key)
         assertEquals(DriverPairs.NAD_MALI_JM, recreated.meteredQuestion?.key)
-        recreated.answerMetered(false)
+        recreated.answerMetered(recreated.meteredQuestion!!, false)
         assertNull(menus.meteredQuestion)
         assertNull(recreated.meteredQuestion)
     }
@@ -402,6 +417,11 @@ class DriverMenusAutoTest {
             assertTrue(missing())
             SessionPrefs.setRefusedBundledDriver(activity, "$bundled@0")
             assertFalse(missing())
+            val dir = File(activity.filesDir, "graphics_driver/$bundled").apply { mkdirs() }
+            File(dir, "meta.json").writeText("""{"name":"Bundled","driverVersion":"1","libraryName":"vulkan.ad07xx.so"}""")
+            File(dir, "vulkan.ad07xx.so").writeText("/dev/kgsl-3d0")
+            assertFalse(TurnipDriver(activity).reachesGpu(bundled))
+            assertTrue(missing())
         } finally {
             override.delete()
         }

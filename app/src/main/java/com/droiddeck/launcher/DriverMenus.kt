@@ -543,7 +543,7 @@ internal class DriverMenus(private val activity: Activity, private val ui: Handl
         return noDriverForGpu().also { driverMissingFor = setup to it }
     }
 
-    private fun offered(pair: DriverPairs.DriverPair) =
+    fun offered(pair: DriverPairs.DriverPair) =
         pair.assets.joinToString("|") { "${it.tag}/${it.name}/${it.size}/${it.sha256}" }
 
     private fun noDriverForGpu(): Boolean {
@@ -552,15 +552,15 @@ internal class DriverMenus(private val activity: Activity, private val ui: Handl
         if (gpu.family == GpuInfo.Family.POWERVR) return false
         val turnip = TurnipDriver(activity)
         val bundled = turnip.autoId()
-        if (bundled != "system" && SessionPrefs.refusedBundledDriver(activity) != bundledBuild(bundled)) return false
+        if (bundled != "system" && turnip.reachesGpu(bundled) && SessionPrefs.refusedBundledDriver(activity) != bundledBuild(bundled)) return false
         val display = turnip.effectiveId()
         return display == "system" || display in TurnipDriver.BUNDLED
     }
 
     private fun bundledBuild(id: String) = "$id@${BuildConfig.VERSION_CODE}"
 
-    fun answerMetered(download: Boolean) {
-        val pair = pendingMeteredQuestion ?: return
+    fun answerMetered(pair: DriverPairs.DriverPair, download: Boolean) {
+        if (pendingMeteredQuestion?.let(::offered) != offered(pair)) return
         pendingMeteredQuestion = null
         SessionPrefs.setMeteredDriverAnswer(activity, if (download) offered(pair) else SessionPrefs.METERED_DRIVER_DECLINED)
         if (!download) return

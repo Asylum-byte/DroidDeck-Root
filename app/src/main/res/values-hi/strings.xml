@@ -1792,7 +1792,7 @@
     <string name="drivers_auto_waits_for_session">ड्राइवर अपडेट सेशन रुकने का इंतज़ार करेंगे।</string>
     <string name="drivers_auto_waits_for_network">मोबाइल डेटा और बैटरी सेवर बंद करते ही %1$s %2$s डाउनलोड होगा।</string>
     <string name="drivers_metered_title">ग्राफ़िक्स ड्राइवर डाउनलोड करें?</string>
-    <string name="drivers_metered_body">इंस्टॉल किए गए ड्राइवरों में से कोई भी इस GPU के साथ काम नहीं करता। आपके मीटर वाले कनेक्शन पर %1$s का डाउनलोड %2$s का है।</string>
+    <string name="drivers_metered_body">चुना गया ड्राइवर इस GPU के साथ काम नहीं करता। आपके मीटर वाले कनेक्शन पर %1$s का डाउनलोड %2$s का है।</string>
     <string name="drivers_skipping_bad">%1$s %2$s इस डिवाइस पर कोई गेम नहीं चला सका, इसलिए ऑटो उन्हीं ड्राइवरों पर बना हुआ है जो चले थे।</string>
     <string name="drivers_rolled_back">%1$s दो बार गेम नहीं चला सका, इसलिए ऑटो उन ड्राइवरों पर लौट गया जो काम करते थे।</string>
     <string name="drivers_switched_to">%1$s %2$s में बदल दिया गया।</string>

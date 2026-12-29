@@ -1779,7 +1779,7 @@
     <string name="drivers_auto_waits_for_session">Bản cập nhật driver sẽ chờ phiên dừng.</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s sẽ tải xuống khi bạn thoát dữ liệu di động và chế độ tiết kiệm pin.</string>
     <string name="drivers_metered_title">Tải trình điều khiển đồ họa?</string>
-    <string name="drivers_metered_body">Không trình điều khiển nào đã cài hỗ trợ GPU này. %1$s có dung lượng tải %2$s qua kết nối có đo lượng dữ liệu của bạn.</string>
+    <string name="drivers_metered_body">Trình điều khiển đã chọn không hỗ trợ GPU này. %1$s có dung lượng tải %2$s qua kết nối có đo lượng dữ liệu của bạn.</string>
     <string name="drivers_skipping_bad">%1$s %2$s không chạy được trò chơi nào ở đây, nên Tự động vẫn dùng trình điều khiển đã chạy được.</string>
     <string name="drivers_rolled_back">%1$s hai lần không chạy được trò chơi, nên Tự động đã quay lại trình điều khiển từng hoạt động.</string>
     <string name="drivers_switched_to">Đã chuyển sang %1$s %2$s.</string>

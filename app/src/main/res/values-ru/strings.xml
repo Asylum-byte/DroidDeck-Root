@@ -1821,7 +1821,7 @@
     <string name="drivers_auto_waits_for_session">Обновления драйверов ждут окончания сессии.</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s загрузится, когда вы отключите мобильные данные и экономию заряда.</string>
     <string name="drivers_metered_title">Скачать графический драйвер?</string>
-    <string name="drivers_metered_body">Ни один из установленных драйверов не поддерживает этот графический процессор. Загрузка %1$s через лимитное подключение: %2$s.</string>
+    <string name="drivers_metered_body">Выбранный драйвер не поддерживает этот графический процессор. Загрузка %1$s через лимитное подключение: %2$s.</string>
     <string name="drivers_skipping_bad">%1$s %2$s не смог запустить игру на этом устройстве, поэтому «Авто» остаётся на драйверах, которые работали.</string>
     <string name="drivers_rolled_back">%1$s дважды не смог запустить игру, поэтому «Авто» вернулся к драйверам, которые работали.</string>
     <string name="drivers_switched_to">Выбран %1$s %2$s.</string>

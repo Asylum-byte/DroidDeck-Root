@@ -1792,7 +1792,7 @@
     <string name="drivers_auto_waits_for_session">Актуализациите на драйверите изчакват спирането на сесията.</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s ще се изтегли, след като излезеш от мобилни данни и пестене на батерия.</string>
     <string name="drivers_metered_title">Да се изтегли ли графичен драйвер?</string>
-    <string name="drivers_metered_body">Никой от инсталираните драйвери не поддържа този графичен процесор. Изтеглянето на %1$s е %2$s през връзката ви с отчитане на трафика.</string>
+    <string name="drivers_metered_body">Избраният драйвер не поддържа този графичен процесор. Изтеглянето на %1$s е %2$s през връзката ви с отчитане на трафика.</string>
     <string name="drivers_skipping_bad">%1$s %2$s не успя да стартира игра тук, затова „Автоматично“ остава на драйверите, които успяха.</string>
     <string name="drivers_rolled_back">%1$s два пъти не успя да стартира игра, затова „Автоматично“ се върна към драйверите, които работеха.</string>
     <string name="drivers_switched_to">Превключено към %1$s %2$s.</string>

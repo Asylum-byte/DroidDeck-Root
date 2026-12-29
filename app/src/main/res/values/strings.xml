@@ -2203,7 +2203,7 @@
     <string name="drivers_auto_waits_for_session">Driver updates wait until the session ends.</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s will download once you\'re off mobile data and battery saver.</string>
     <string name="drivers_metered_title">Download a graphics driver?</string>
-    <string name="drivers_metered_body">None of the installed drivers support this GPU. %1$s is a %2$s download on your metered connection.</string>
+    <string name="drivers_metered_body">The selected driver doesn\'t support this GPU. %1$s is a %2$s download on your metered connection.</string>
     <string name="drivers_skipping_bad">%1$s %2$s couldn\'t get a game running here, so Auto is staying on the drivers that did.</string>
     <string name="drivers_rolled_back">%1$s couldn\'t get a game running twice, so Auto went back to the drivers that worked.</string>
     <string name="drivers_switched_to">Switched to %1$s %2$s.</string>
