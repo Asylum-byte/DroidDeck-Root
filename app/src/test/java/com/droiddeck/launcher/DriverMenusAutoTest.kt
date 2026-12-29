@@ -334,6 +334,23 @@ class DriverMenusAutoTest {
         assertEquals("${DriverPairs.NAD_MALI_JM} failed: no download in tests", DriverMenus.autoNote)
     }
 
+    @Test fun aPairInstallWaitsForTheOneAlreadyRunning() {
+        val (_, menus) = autoWith(installed = false, saver = false, metered = true)
+        synchronized(ReflectionHelpers.getStaticField<Any>(DriverMenus::class.java, "pairInstallLock")) {
+            menus.answerMetered(menus.meteredQuestion!!, true)
+            for (i in 0..60) {
+                shadowOf(Looper.getMainLooper()).idle()
+                if (menus.pairBusy != null) break
+                Thread.sleep(50)
+            }
+            Thread.sleep(300)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(DriverPairs.NAD_MALI_JM, menus.pairBusy)
+        }
+        settle(menus)
+        assertEquals("${DriverPairs.NAD_MALI_JM} failed: no download in tests", DriverMenus.autoNote)
+    }
+
     @Test fun agreeingCoversOnlyTheDriverThatWasShown() {
         val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
         val shown = menus.meteredQuestion!!
@@ -406,6 +423,11 @@ class DriverMenusAutoTest {
         assertTrue(second === known())
         SessionPrefs.setVkBridge(activity, false)
         assertTrue(missing())
+        val beforeExtraction = known()
+        File(activity.filesDir, "graphics_driver/${TurnipDriver(activity).autoId()}").apply { mkdirs() }
+            .resolve("meta.json").writeText("""{"libraryName":"libvulkan_freedreno.so"}""")
+        missing()
+        assertFalse(beforeExtraction === known())
     }
 
     @Test fun nothingIsAskedOffMeteredNetworksOrForAnUpdate() {

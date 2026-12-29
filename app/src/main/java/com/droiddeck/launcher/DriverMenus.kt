@@ -535,8 +535,9 @@ internal class DriverMenus(private val activity: Activity, private val ui: Handl
     }
 
     private fun driverMissing(): Boolean {
+        val turnip = TurnipDriver(activity)
         val setup = listOf(
-            gpu.name, SessionPrefs.linuxDriver(activity), SessionPrefs.androidDriver(activity), SessionPrefs.refusedBundledDriver(activity),
+            turnip.libraryName(turnip.autoId()).orEmpty(), gpu.name, SessionPrefs.linuxDriver(activity), SessionPrefs.androidDriver(activity), SessionPrefs.refusedBundledDriver(activity),
             SessionPrefs.vkBridge(activity), SessionPrefs.venus(activity),
         )
         driverMissingFor?.let { (known, missing) -> if (known == setup) return missing }
@@ -625,9 +626,11 @@ internal class DriverMenus(private val activity: Activity, private val ui: Handl
             var downloaded = false
             val result = runCatching {
                 val zips = pair.assets
-                val ids = zips.mapIndexed { i, asset ->
-                    (if (force) null else installedIdOf(asset))
-                        ?: installAsset(asset) { pct -> ui.post { pairPercent = (i * 100 + pct) / zips.size } }.also { downloaded = true }
+                val ids = synchronized(pairInstallLock) {
+                    zips.mapIndexed { i, asset ->
+                        (if (force) null else installedIdOf(asset))
+                            ?: installAsset(asset) { pct -> ui.post { pairPercent = (i * 100 + pct) / zips.size } }.also { downloaded = true }
+                    }
                 }
                 if (pair.bundle != null) DriverBundle.get(activity, ids[0])!!.let { listOf(it.androidId, it.linuxId) } else ids
             }
@@ -908,6 +911,7 @@ internal class DriverMenus(private val activity: Activity, private val ui: Handl
 
         private var lastAutoCheck = 0L
         private var checkedDisplayDriver: String? = null
+        private val pairInstallLock = Any()
         private var pendingMeteredQuestion by mutableStateOf<DriverPairs.DriverPair?>(null)
 
         @Volatile
