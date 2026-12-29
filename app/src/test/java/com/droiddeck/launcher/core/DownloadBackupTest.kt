@@ -58,6 +58,25 @@ class DownloadBackupTest {
         )) assertEquals(url, emptyList<String>(), DownloadSource.backups(url))
     }
 
+    @Test fun aProjectPageOpensWhereTheDownloadsComeFrom() {
+        val github = "https://github.com/Droid-Deck/DroidDeck"
+        val gitlab = "https://gitlab.com/droiddeck/DroidDeck"
+        assertEquals(gitlab, DownloadSource.page(github))
+        assertEquals("$gitlab/-/merge_requests/12", DownloadSource.page("$github/pull/12"))
+        assertEquals("$gitlab/-/commit/abc1234", DownloadSource.page("$github/commit/abc1234"))
+        assertEquals("$gitlab/-/releases/0.9.1", DownloadSource.page("$github/releases/tag/0.9.1"))
+        assertEquals("$gitlab/-/issues/3", DownloadSource.page("$github/issues/3"))
+        for (other in listOf("https://github.com/K1rAQu/Machlator/pull/228", "https://github.com/Droid-Deck", "https://droid-deck.dev/", ""))
+            assertEquals(other, DownloadSource.page(other))
+        order("\"first\":false,")
+        assertEquals("$github/pull/12", DownloadSource.page("$github/pull/12"))
+    }
+
+    @Test fun aProjectPageStaysWhenTheBackupHasNoPages() {
+        assertTrue(DownloadSource.useBackups("""{"backups":[{"files":"https://a/{repo}/","lists":"https://b/{repo}/","releases":"https://c/{repo}/"}]}"""))
+        assertEquals("https://github.com/Droid-Deck/DroidDeck/pull/12", DownloadSource.page("https://github.com/Droid-Deck/DroidDeck/pull/12"))
+    }
+
     private fun order(first: String) = assertTrue(DownloadSource.useBackups("""{$first"backups":[{"files":"https://gitlab.com/api/v4/projects/droiddeck%2F{repo}/packages/generic/release-files/",
         "lists":"https://gitlab.com/droiddeck/{repo}/-/raw/main/","releases":"https://gitlab.com/droiddeck/DroidDeck-CI/-/raw/main/releases/{repo}/"}]}"""))
 

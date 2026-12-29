@@ -2152,7 +2152,7 @@
     <string name="companion_off">Tắt</string>
     <string name="companion_all">Tất cả gói đồng hành</string>
     <string name="companion_on">Bật</string>
-    <string name="companion_make_one">Tự tạo từ Droid-Deck/DroidDeck-Companion-Template trên GitHub</string>
+    <string name="companion_make_one">Tự tạo từ Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Mở một trò chơi để bật gói đồng hành của nó</string>
     <string name="companion_for_game">Cho trò chơi này</string>
     <string name="companion_none_for_game">Chưa có gói đồng hành cho trò chơi này</string>

@@ -2147,7 +2147,7 @@
     <string name="companion_off">關閉</string>
     <string name="companion_all">全部伴侶套件</string>
     <string name="companion_on">已開啟</string>
-    <string name="companion_make_one">可用 GitHub 上的 Droid-Deck/DroidDeck-Companion-Template 自製</string>
+    <string name="companion_make_one">可用 Droid-Deck/DroidDeck-Companion-Template 自製</string>
     <string name="companion_no_game">啟動遊戲後即可開啟它的伴侶套件</string>
     <string name="companion_for_game">適用於此遊戲</string>
     <string name="companion_none_for_game">此遊戲暫時沒有伴侶套件</string>

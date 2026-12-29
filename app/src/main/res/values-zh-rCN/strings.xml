@@ -2242,7 +2242,7 @@
     <string name="companion_off">关闭</string>
     <string name="companion_all">全部伴侣包</string>
     <string name="companion_on">已开启</string>
-    <string name="companion_make_one">可用 GitHub 上的 Droid-Deck/DroidDeck-Companion-Template 自制</string>
+    <string name="companion_make_one">可用 Droid-Deck/DroidDeck-Companion-Template 自制</string>
     <string name="companion_no_game">启动游戏后即可开启它的伴侣包</string>
     <string name="companion_for_game">适用于此游戏</string>
     <string name="companion_none_for_game">此游戏还没有伴侣包</string>

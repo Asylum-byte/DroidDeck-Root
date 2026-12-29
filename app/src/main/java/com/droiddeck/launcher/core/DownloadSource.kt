@@ -63,6 +63,7 @@ object DownloadSource {
     @Volatile
     private var backupsFirst = true
     private val PROJECT_FILE = Regex("^https://github\\.com/Droid-Deck/([^/]+)/releases/download/(.+)$")
+    private val PROJECT_PAGE = Regex("^https://github\\.com/Droid-Deck/([^/?#]+)((?:/.*)?)$")
     private val PROJECT_LIST = Regex("^https://raw\\.githubusercontent\\.com/Droid-Deck/([^/]+)/main/([^?]+)(?:\\?.*)?$")
     private val PROJECT_TAG = Regex("^https://api\\.github\\.com/repos/Droid-Deck/([^/]+)/releases/tags/([^/?]+)$")
     private val PROJECT_RELEASES = Regex("^https://api\\.github\\.com/repos/Droid-Deck/([^/]+)/releases(?:\\?(.*))?$")
@@ -208,6 +209,19 @@ object DownloadSource {
             return backup.releases.of(it) + if (page <= 1) "all.json" else "none.json"
         }
         return null
+    }
+
+    fun page(target: String): String {
+        if (!backupsFirst) return target
+        val match = PROJECT_PAGE.find(target) ?: return target
+        val root = backups.first().lists.takeIf { "/-/raw/" in it }?.substringBefore("/-/raw/")?.of(match) ?: return target
+        val path = match.groupValues[2]
+        return when {
+            path.isEmpty() || path == "/" -> root
+            path.startsWith("/pull/") -> "$root/-/merge_requests/" + path.removePrefix("/pull/")
+            path.startsWith("/releases/tag/") -> "$root/-/releases/" + path.removePrefix("/releases/tag/")
+            else -> "$root/-$path"
+        }
     }
 
     private fun String.of(match: MatchResult): String = replace("{repo}", match.groupValues[1])

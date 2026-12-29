@@ -2174,7 +2174,7 @@
     <string name="companion_off">Fra</string>
     <string name="companion_all">Alle ledsagere</string>
     <string name="companion_on">Til</string>
-    <string name="companion_make_one">Lav din egen ud fra Droid-Deck/DroidDeck-Companion-Template på GitHub</string>
+    <string name="companion_make_one">Lav din egen ud fra Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Start et spil for at slå dets ledsager til</string>
     <string name="companion_for_game">Til dette spil</string>
     <string name="companion_none_for_game">Der er endnu ingen ledsagerpakker til dette spil</string>

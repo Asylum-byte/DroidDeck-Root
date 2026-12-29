@@ -2152,7 +2152,7 @@
     <string name="companion_off">끔</string>
     <string name="companion_all">모든 컴패니언</string>
     <string name="companion_on">켬</string>
-    <string name="companion_make_one">GitHub의 Droid-Deck/DroidDeck-Companion-Template으로 직접 만들 수 있습니다</string>
+    <string name="companion_make_one">Droid-Deck/DroidDeck-Companion-Template으로 직접 만들 수 있습니다</string>
     <string name="companion_no_game">게임을 시작하면 컴패니언을 켤 수 있습니다</string>
     <string name="companion_for_game">이 게임용</string>
     <string name="companion_none_for_game">이 게임용 컴패니언 패키지가 아직 없습니다</string>

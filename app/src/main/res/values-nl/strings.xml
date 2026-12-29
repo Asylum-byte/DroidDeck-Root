@@ -2174,7 +2174,7 @@
     <string name="companion_off">Uit</string>
     <string name="companion_all">Alle metgezellen</string>
     <string name="companion_on">Aan</string>
-    <string name="companion_make_one">Maak je eigen met Droid-Deck/DroidDeck-Companion-Template op GitHub</string>
+    <string name="companion_make_one">Maak je eigen met Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Start een game om de metgezel aan te zetten</string>
     <string name="companion_for_game">Voor deze game</string>
     <string name="companion_none_for_game">Nog geen metgezelpakketten voor deze game</string>

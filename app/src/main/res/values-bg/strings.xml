@@ -2174,7 +2174,7 @@
     <string name="companion_off">Изключено</string>
     <string name="companion_all">Всички придружители</string>
     <string name="companion_on">Включено</string>
-    <string name="companion_make_one">Направете свой от Droid-Deck/DroidDeck-Companion-Template в GitHub</string>
+    <string name="companion_make_one">Направете свой от Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Стартирайте игра, за да включите придружителя ѝ</string>
     <string name="companion_for_game">За тази игра</string>
     <string name="companion_none_for_game">Все още няма пакети-придружители за тази игра</string>

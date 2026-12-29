@@ -2220,7 +2220,7 @@
     <string name="companion_off">Вимкнено</string>
     <string name="companion_all">Усі компаньйони</string>
     <string name="companion_on">Увімкнено</string>
-    <string name="companion_make_one">Створіть власного з Droid-Deck/DroidDeck-Companion-Template на GitHub</string>
+    <string name="companion_make_one">Створіть власного з Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Запустіть гру, щоб увімкнути її компаньйона</string>
     <string name="companion_for_game">Для цієї гри</string>
     <string name="companion_none_for_game">Для цієї гри ще немає пакетів-компаньйонів</string>

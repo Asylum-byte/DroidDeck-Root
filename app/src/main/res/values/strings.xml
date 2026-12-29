@@ -2758,7 +2758,7 @@
     <string name="companion_off">Off</string>
     <string name="companion_all">All companions</string>
     <string name="companion_on">On</string>
-    <string name="companion_make_one">Make your own from Droid-Deck/DroidDeck-Companion-Template on GitHub</string>
+    <string name="companion_make_one">Make your own from Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Start a game to turn on its companion</string>
     <string name="companion_for_game">For this game</string>
     <string name="companion_none_for_game">No companion packages for this game yet</string>

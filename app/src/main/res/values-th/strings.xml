@@ -2152,7 +2152,7 @@
     <string name="companion_off">ปิด</string>
     <string name="companion_all">คู่หูทั้งหมด</string>
     <string name="companion_on">เปิด</string>
-    <string name="companion_make_one">สร้างของคุณเองจาก Droid-Deck/DroidDeck-Companion-Template บน GitHub</string>
+    <string name="companion_make_one">สร้างของคุณเองจาก Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">เริ่มเกมเพื่อเปิดคู่หูของเกม</string>
     <string name="companion_for_game">สำหรับเกมนี้</string>
     <string name="companion_none_for_game">ยังไม่มีแพ็กเกจคู่หูสำหรับเกมนี้</string>
