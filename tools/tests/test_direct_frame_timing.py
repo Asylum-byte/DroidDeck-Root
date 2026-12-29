@@ -64,6 +64,11 @@ int main(void) {
     /* A slow game's frame close behind the one before it waits its turn in that queue too, finished or not. */
     since = 20000000;
     assert(asks_for(1, 0) == 0 && asks_for(0, 0) == 1);
+    /* One due two refreshes after that frame cannot replace it, so it keeps its time and does not show early. */
+    held = 2;
+    assert(asks_for(1, 0) == 1 && asked == 1048000000 - 8000000);
+    assert(asks_for(1, 0) == 0);
+    held = 0;
     since = 28000000;
     assert(asks_for(1, 0) == 1);
     g_cadence_gap_ns = 16000000;
