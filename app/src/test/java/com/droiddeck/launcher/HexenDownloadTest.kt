@@ -34,6 +34,16 @@ class HexenDownloadTest {
         }
     }
 
+    @Test fun progressNeverGoesBackWhenAnotherSourceTakesOver() {
+        val archive = archive("tool")
+        serve(mapOf("/wrong" to ByteArray(archive.size), "/good" to archive)) { base, _ ->
+            val counts = mutableListOf<Long>()
+            HexenInstaller.fetch(temp.newFolder("work"), part("$base/wrong", archive), listOf("$base/wrong", "$base/good")) { counts += it }
+            assertEquals(archive.size.toLong(), counts.last())
+            assertEquals(counts.distinct().sorted(), counts)
+        }
+    }
+
     @Test fun setupPartFailsWhenNoSourceHasTheRightFile() {
         val archive = archive("tool")
         serve(mapOf("/wrong" to ByteArray(archive.size))) { base, _ ->

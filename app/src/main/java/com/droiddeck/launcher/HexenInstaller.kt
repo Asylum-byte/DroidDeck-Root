@@ -135,9 +135,15 @@ internal object HexenInstaller {
     ) {
         val offset = part.optLong("offset", -1)
         val tmp = File(work, "download.tmp")
+        var reported = 0L
         for ((index, source) in sources.withIndex()) {
             try {
-                download(source, part, tmp, progress)
+                download(source, part, tmp) { count ->
+                    if (count > reported) {
+                        reported = count
+                        progress(count)
+                    }
+                }
                 break
             } catch (e: Exception) {
                 if (index == sources.lastIndex) throw e
