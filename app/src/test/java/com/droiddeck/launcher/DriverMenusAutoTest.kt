@@ -418,6 +418,17 @@ class DriverMenusAutoTest {
         assertNull(recreated.meteredQuestion)
     }
 
+    @Test fun leavingAutoTakesTheQuestionAway() {
+        for (leave in listOf<(DriverMenus) -> Unit>({ it.setMode(auto = false) }, { it.setMode(auto = false, mix = true) })) {
+            reset()
+            val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
+            assertEquals(DriverPairs.NAD_MALI_JM, menus.meteredQuestion?.key)
+            leave(menus)
+            assertNull(menus.meteredQuestion)
+            assertNull(SessionPrefs.meteredDriverAnswer(activity))
+        }
+    }
+
     @Test fun theQuestionGoesAwayOnceTheNetworkIsUnmetered() {
         val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
         assertEquals(DriverPairs.NAD_MALI_JM, menus.meteredQuestion?.key)

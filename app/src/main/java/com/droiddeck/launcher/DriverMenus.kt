@@ -251,7 +251,10 @@ internal class DriverMenus(private val activity: Activity, private val ui: Handl
         }
         SessionPrefs.setGpuDriverMode(activity, mode)
         autoStatus = ""
-        if (!auto) noteAuto(null)
+        if (!auto) {
+            noteAuto(null)
+            pendingMeteredQuestion = null
+        }
         if (returningToAuto) {
             AutoDriverTrial.reset(activity)
             lastAutoCheck = 0L
