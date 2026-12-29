@@ -114,7 +114,6 @@ object GameEnvironment {
      */
     val knownGames: Map<String, Map<String, String?>> = mapOf(
         "12100" to mapOf("FEX_X87REDUCEDPRECISION" to "0"),
-        "15100" to mapOf("FEX_X87REDUCEDPRECISION" to "0"),
         "774361" to mapOf("FEX_MONOHACKS" to "0"),
     )
 

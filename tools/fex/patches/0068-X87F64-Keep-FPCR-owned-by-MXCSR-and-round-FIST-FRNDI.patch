@@ -1,0 +1,165 @@
+From 90977d007c5a19986ff6a3c868e08793060e0eb8 Mon Sep 17 00:00:00 2001
+From: K11MCH1 <81425424+K11MCH1@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 16:38:38 +0900
+Subject: [PATCH] X87F64: Keep FPCR owned by MXCSR and round FIST/FRNDINT by
+ FCW
+
+In reduced-precision x87 mode, X87FLDCWF64, X87LDENVF64, X87FRSTOR, and FNINIT wrote FCW rounding bits into ARM64's shared FPCR (and bit 12 IC into FPCR.FZ), overriding MXCSR rounding and FTZ for all SSE/SSE2 instructions. Games such as Assassin's Creed that set FCW to 0x0E3F (53-bit precision, RC=TowardsZero) while leaving MXCSR at Nearest then miscomputed negative arguments in SSE2 libm magic-constant rounders.
+
+Leave FPCR driven solely by MXCSR, round non-truncating FISTF64 and reduced-precision FRNDINT directly from CPUState.FCW[11:10], and drop the Steam 15100 X87ReducedPrecision=0 AppConfig overrides.
+---
+ .../Interface/Core/OpcodeDispatcher/X87.cpp   | 14 --------
+ .../Core/OpcodeDispatcher/X87F64.cpp          | 32 ++++++++-----------
+ .../IR/Passes/x87StackOptimizationPass.cpp    | 11 ++++++-
+ .../Steam_15100_AssassinsCreed_Dx10.exe.json  |  8 -----
+ .../Steam_15100_AssassinsCreed_Dx9.exe.json   |  8 -----
+ 5 files changed, 24 insertions(+), 49 deletions(-)
+ delete mode 100644 Source/Steam/AppConfig/Steam_15100_AssassinsCreed_Dx10.exe.json
+ delete mode 100644 Source/Steam/AppConfig/Steam_15100_AssassinsCreed_Dx9.exe.json
+
+diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher/X87.cpp b/FEXCore/Source/Interface/Core/OpcodeDispatcher/X87.cpp
+index 7cb516d..01eb639 100644
+--- a/FEXCore/Source/Interface/Core/OpcodeDispatcher/X87.cpp
++++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher/X87.cpp
+@@ -567,16 +567,6 @@ void OpDispatchBuilder::X87FRSTOR(OpcodeArgs) {
+ 
+   auto NewFCW = _LoadMemGPR(OpSize::i16Bit, Mem, OpSize::i16Bit);
+   _StoreContextGPR(OpSize::i16Bit, NewFCW, offsetof(FEXCore::Core::CPUState, FCW));
+-  if (ReducedPrecisionMode) {
+-    // ignore the rounding precision, we're always 64-bit in F64.
+-    // extract rounding mode
+-    Ref roundingMode = NewFCW;
+-    auto roundShift = Constant(10);
+-    auto roundMask = Constant(3);
+-    roundingMode = _Lshr(OpSize::i32Bit, roundingMode, roundShift);
+-    roundingMode = _And(OpSize::i32Bit, roundingMode, roundMask);
+-    _SetRoundingMode(roundingMode, false, roundingMode);
+-  }
+ 
+   auto NewFSW = _LoadMemGPR(Size, Mem, Constant(IR::OpSizeToSize(Size) * 1), Size, MemOffsetType::SXTX, 1);
+   Ref Top = ReconstructX87StateFromFSW_Helper(NewFSW);
+@@ -819,10 +809,6 @@ void OpDispatchBuilder::FNINIT(OpcodeArgs) {
+ 
+   auto Zero = Constant(0);
+ 
+-  if (ReducedPrecisionMode) {
+-    _SetRoundingMode(Zero, false, Zero);
+-  }
+-
+   // Init FCW to 0x037F
+   auto NewFCW = Constant(0x037F);
+   _StoreContextGPR(OpSize::i16Bit, NewFCW, offsetof(FEXCore::Core::CPUState, FCW));
+diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher/X87F64.cpp b/FEXCore/Source/Interface/Core/OpcodeDispatcher/X87F64.cpp
+index 28c0614..67b8cab 100644
+--- a/FEXCore/Source/Interface/Core/OpcodeDispatcher/X87F64.cpp
++++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher/X87F64.cpp
+@@ -30,10 +30,6 @@ void OpDispatchBuilder::X87LDENVF64(OpcodeArgs) {
+   Ref Mem = MakeSegmentAddress(Op, Op->Src[0]);
+ 
+   auto NewFCW = _LoadMemGPR(OpSize::i16Bit, Mem, OpSize::i16Bit);
+-  // ignore the rounding precision, we're always 64-bit in F64.
+-  // extract rounding mode
+-  Ref roundingMode = _Bfe(OpSize::i32Bit, 3, 10, NewFCW);
+-  _SetRoundingMode(roundingMode, false, roundingMode);
+   _StoreContextGPR(OpSize::i16Bit, NewFCW, offsetof(FEXCore::Core::CPUState, FCW));
+ 
+   auto NewFSW = _LoadMemGPR(Size, Mem, Constant(IR::OpSizeToSize(Size)), Size, MemOffsetType::SXTX, 1);
+@@ -49,10 +45,6 @@ void OpDispatchBuilder::X87FLDCWF64(OpcodeArgs) {
+   _StackForceSlow();
+ 
+   Ref NewFCW = LoadSourceGPR(Op, Op->Src[0], Op->Flags);
+-  // ignore the rounding precision, we're always 64-bit in F64.
+-  // extract rounding mode
+-  Ref roundingMode = _Bfe(OpSize::i32Bit, 3, 10, NewFCW);
+-  _SetRoundingMode(roundingMode, false, roundingMode);
+   _StoreContextGPR(OpSize::i16Bit, NewFCW, offsetof(FEXCore::Core::CPUState, FCW));
+ }
+ 
+@@ -111,21 +103,25 @@ void OpDispatchBuilder::FISTF64(OpcodeArgs, bool Truncate) {
+   const auto Size = OpSizeFromSrc(Op);
+ 
+   Ref data = _ReadStackValue(0);
++  if (!Truncate) {
++    Ref FCW = _LoadContextGPR(OpSize::i16Bit, offsetof(FEXCore::Core::CPUState, FCW));
++    Ref Mask0 = _VDupFromGPR(OpSize::i64Bit, OpSize::i64Bit, _Sbfe(OpSize::i64Bit, 1, 10, FCW));
++    Ref Mask1 = _VDupFromGPR(OpSize::i64Bit, OpSize::i64Bit, _Sbfe(OpSize::i64Bit, 1, 11, FCW));
++    Ref Nearest = _Vector_FToI(OpSize::i64Bit, OpSize::i64Bit, data, RoundMode::Nearest);
++    Ref NegInf = _Vector_FToI(OpSize::i64Bit, OpSize::i64Bit, data, RoundMode::NegInfinity);
++    Ref PosInf = _Vector_FToI(OpSize::i64Bit, OpSize::i64Bit, data, RoundMode::PosInfinity);
++    Ref TowardsZero = _Vector_FToI(OpSize::i64Bit, OpSize::i64Bit, data, RoundMode::TowardsZero);
++    Ref Lo = _VBSL(OpSize::i64Bit, Mask0, NegInf, Nearest);
++    Ref Hi = _VBSL(OpSize::i64Bit, Mask0, TowardsZero, PosInf);
++    data = _VBSL(OpSize::i64Bit, Mask1, Hi, Lo);
++  }
+   bool CanUseFloatReg = Size == OpSize::i64Bit;
+   if (CanUseFloatReg) {
+     // If possible, it's faster to keep the data in an FPR than doing a GPR transfer.
+-    if (Truncate) {
+-      data = _Vector_FToZS(OpSize::i128Bit, OpSize::i64Bit, data);
+-    } else {
+-      data = _Vector_FToS(OpSize::i128Bit, OpSize::i64Bit, data);
+-    }
++    data = _Vector_FToZS(OpSize::i128Bit, OpSize::i64Bit, data);
+     StoreResultFPR_WithOpSize(Op, Op->Dest, data, OpSize::i64Bit, OpSize::i8Bit);
+   } else {
+-    if (Truncate) {
+-      data = _Float_ToGPR_ZS(Size == OpSize::i32Bit ? OpSize::i32Bit : OpSize::i64Bit, OpSize::i64Bit, data);
+-    } else {
+-      data = _Float_ToGPR_S(Size == OpSize::i32Bit ? OpSize::i32Bit : OpSize::i64Bit, OpSize::i64Bit, data);
+-    }
++    data = _Float_ToGPR_ZS(Size == OpSize::i32Bit ? OpSize::i32Bit : OpSize::i64Bit, OpSize::i64Bit, data);
+     StoreResultGPR_WithOpSize(Op, Op->Dest, data, Size, OpSize::i8Bit,
+                               CTX->IsVectorAtomicTSOEnabled() ? MemoryAccessType::DEFAULT : MemoryAccessType::NONTSO);
+   }
+diff --git a/FEXCore/Source/Interface/IR/Passes/x87StackOptimizationPass.cpp b/FEXCore/Source/Interface/IR/Passes/x87StackOptimizationPass.cpp
+index f205097..4649fca 100644
+--- a/FEXCore/Source/Interface/IR/Passes/x87StackOptimizationPass.cpp
++++ b/FEXCore/Source/Interface/IR/Passes/x87StackOptimizationPass.cpp
+@@ -1198,7 +1198,16 @@ void X87StackOptimization::Run(IREmitter* Emit) {
+ 
+         Ref Value {};
+         if (ReducedPrecisionMode) {
+-          Value = IREmit->_Vector_FToI(OpSize::i64Bit, OpSize::i64Bit, St0, RoundMode::Host);
++          Ref FCW = IREmit->_LoadContextGPR(OpSize::i16Bit, offsetof(FEXCore::Core::CPUState, FCW));
++          Ref Mask0 = IREmit->_VDupFromGPR(OpSize::i64Bit, OpSize::i64Bit, IREmit->_Sbfe(OpSize::i64Bit, 1, 10, FCW));
++          Ref Mask1 = IREmit->_VDupFromGPR(OpSize::i64Bit, OpSize::i64Bit, IREmit->_Sbfe(OpSize::i64Bit, 1, 11, FCW));
++          Ref Nearest = IREmit->_Vector_FToI(OpSize::i64Bit, OpSize::i64Bit, St0, RoundMode::Nearest);
++          Ref NegInf = IREmit->_Vector_FToI(OpSize::i64Bit, OpSize::i64Bit, St0, RoundMode::NegInfinity);
++          Ref PosInf = IREmit->_Vector_FToI(OpSize::i64Bit, OpSize::i64Bit, St0, RoundMode::PosInfinity);
++          Ref TowardsZero = IREmit->_Vector_FToI(OpSize::i64Bit, OpSize::i64Bit, St0, RoundMode::TowardsZero);
++          Ref Lo = IREmit->_VBSL(OpSize::i64Bit, Mask0, NegInf, Nearest);
++          Ref Hi = IREmit->_VBSL(OpSize::i64Bit, Mask0, TowardsZero, PosInf);
++          Value = IREmit->_VBSL(OpSize::i64Bit, Mask1, Hi, Lo);
+         } else {
+           Value = IREmit->_F80Round(St0);
+         }
+diff --git a/Source/Steam/AppConfig/Steam_15100_AssassinsCreed_Dx10.exe.json b/Source/Steam/AppConfig/Steam_15100_AssassinsCreed_Dx10.exe.json
+deleted file mode 100644
+index 857adc7..0000000
+--- a/Source/Steam/AppConfig/Steam_15100_AssassinsCreed_Dx10.exe.json
++++ /dev/null
+@@ -1,8 +0,0 @@
+-{
+-  "Comment": [
+-    "Scimitar/Anvil engine is sensitive to x87 precision"
+-  ],
+-  "Config": {
+-    "X87ReducedPrecision": "0"
+-  }
+-}
+diff --git a/Source/Steam/AppConfig/Steam_15100_AssassinsCreed_Dx9.exe.json b/Source/Steam/AppConfig/Steam_15100_AssassinsCreed_Dx9.exe.json
+deleted file mode 100644
+index 857adc7..0000000
+--- a/Source/Steam/AppConfig/Steam_15100_AssassinsCreed_Dx9.exe.json
++++ /dev/null
+@@ -1,8 +0,0 @@
+-{
+-  "Comment": [
+-    "Scimitar/Anvil engine is sensitive to x87 precision"
+-  ],
+-  "Config": {
+-    "X87ReducedPrecision": "0"
+-  }
+-}
+-- 
+2.43.0

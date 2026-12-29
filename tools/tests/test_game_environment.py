@@ -3711,7 +3711,7 @@ class GameEnvironmentTest(unittest.TestCase):
                 (asylum / name).touch()
             self.assertEqual(MODULE["engine_fixes"](str(asylum / "BmLauncher.exe"), []), ({}, [], []))
 
-    def test_assassins_creed_gets_full_x87_precision_over_the_preset(self):
+    def test_assassins_creed_keeps_reduced_x87_precision_from_the_preset(self):
         with tempfile.TemporaryDirectory() as tmp:
             game = Path(tmp) / "Assassins Creed"
             game.mkdir()
@@ -3719,16 +3719,12 @@ class GameEnvironmentTest(unittest.TestCase):
                 (game / name).touch()
             for exe in ("AssassinsCreed_Game.exe", "AssassinsCreed_Dx9.exe", "AssassinsCreed_Dx10.exe"):
                 env, extra, notes = MODULE["engine_fixes"](str(game / exe), [])
-                self.assertEqual((env, extra), ({"FEX_X87REDUCEDPRECISION": "0"}, []))
+                self.assertEqual((env, extra, notes), ({}, [], []))
             config = {"version": 1, "shared": {"FEX_X87REDUCEDPRECISION": "1", "FEX_MULTIBLOCK": "1"}}
             result = MODULE["apply_config"]({}, config, "15100", env)
-            self.assertEqual((result["FEX_X87REDUCEDPRECISION"], result["FEX_MULTIBLOCK"]), ("0", "1"))
-            config["games"] = {"15100": {"FEX_X87REDUCEDPRECISION": "1"}}
-            self.assertEqual(MODULE["apply_config"]({}, config, "15100", env)["FEX_X87REDUCEDPRECISION"], "1")
-            sequel = Path(tmp) / "Assassins Creed 2"
-            sequel.mkdir()
-            (sequel / "AssassinsCreedIIGame.exe").touch()
-            self.assertEqual(MODULE["engine_fixes"](str(sequel / "AssassinsCreedIIGame.exe"), []), ({}, [], []))
+            self.assertEqual((result["FEX_X87REDUCEDPRECISION"], result["FEX_MULTIBLOCK"]), ("1", "1"))
+            config["games"] = {"15100": {"FEX_X87REDUCEDPRECISION": "0"}}
+            self.assertEqual(MODULE["apply_config"]({}, config, "15100", env)["FEX_X87REDUCEDPRECISION"], "0")
 
     def test_playstation_pc_sdk_games_get_full_x87_precision_over_the_preset(self):
         with tempfile.TemporaryDirectory() as tmp:
