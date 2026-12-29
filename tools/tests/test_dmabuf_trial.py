@@ -30,6 +30,7 @@ int main(int argc, char **argv) {
     assert(argc == 3);
     int fd = open("/dev/null", O_RDONLY | O_CLOEXEC);
     assert(fd >= 0);
+    assert(dup2(fd, 20) == 20);
     sigset_t blocked;
     sigemptyset(&blocked);
     sigaddset(&blocked, SIGSEGV);
@@ -56,6 +57,24 @@ int main(int argc, char **argv) {
     if (argc != 3 || strcmp(argv[1], "8192") || strcmp(argv[2], DIRECTION) || fcntl(3, F_GETFD) != 0) return 9;
     BEHAVIOUR
 }
+'''
+
+SHIPPED = r'''
+#include <assert.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include "dmabuf_trial.h"
+enum { IMPORTED = 0, REFUSED = 1, UNUSABLE = 2 };
+static int trial(uint64_t size, int written) {
+    if (size != 8192 || written || fcntl(DD_DMABUF_TRIAL_FD, F_GETFD) < 0 || fcntl(20, F_GETFD) != -1) return UNUSABLE;
+    usleep(150000);
+    %(behaviour)s
+}
+%(main)s
 '''
 
 POLICY = r'''
@@ -173,6 +192,16 @@ class DmabufTrialTest(unittest.TestCase):
                     self.assertEqual(ran.stdout.strip(), expected.strip())
         ran = subprocess.run([str(runner), str(self.tmp / "missing"), "0"], capture_output=True, text=True, timeout=30)
         self.assertEqual((ran.returncode, ran.stdout.strip()), (0, "could not run"), ran.stderr)
+
+    def test_the_shipped_helper_is_heard_until_it_ends(self):
+        runner = self.build("runner", RUNNER, SRC / "dmabuf_trial.c")
+        text = (CPP / "dmabuftrial/dddmabuftrial.c").read_text()
+        for expected, behaviour in {"imported": "return IMPORTED;", "refused": "return REFUSED;", "crashed": "abort();",
+                                    "timed out": "for (;;) pause();"}.items():
+            with self.subTest(expected=expected):
+                helper = self.build("shipped", SHIPPED % {"behaviour": behaviour, "main": function(text, "main")})
+                ran = subprocess.run([str(runner), str(helper), "0"], capture_output=True, text=True, timeout=30)
+                self.assertEqual((ran.returncode, ran.stdout.strip()), (0, expected), ran.stderr)
 
     def test_the_end_is_waited_for_without_polling_the_process(self):
         body = function((SRC / "dmabuf_trial.c").read_text(), "dd_dmabuf_trial_run")

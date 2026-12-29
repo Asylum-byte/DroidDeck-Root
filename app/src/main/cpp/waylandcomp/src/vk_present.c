@@ -71,7 +71,7 @@ struct vkp_image {
     void *cpu_dst;
     size_t cpu_size, cpu_map_size;
     int cpu_fd;
-    int cpu_fresh, cpu_ready, cpu_uploaded;
+    int cpu_fresh, cpu_ready, cpu_unread;
     uint64_t cpu_mark;
     enum vkp_image_source source_type;
     int source_fd;
@@ -1786,11 +1786,22 @@ static int copy_mapped_dmabuf(struct vkp_image *img) {
 }
 
 static int refresh_linear_dmabuf(struct vkp_image *img) {
-    if (!img || !img->cpu_src || !img->cpu_fresh || copy_mapped_dmabuf(img) == 0) return 0;
+    if (!img || !img->cpu_src || !img->cpu_fresh) return 0;
+    img->cpu_unread = copy_mapped_dmabuf(img) != 0;
+    if (!img->cpu_unread) return 0;
     static int told;
     if (!told++) LOGE("dmabuf: a mapped frame could not be read (%s); its last picture stays", strerror(errno));
     g_copy_retry = 1;
-    return g_dev_state == 1 && (img->cpu_ready || img->cpu_uploaded) ? 0 : -1;
+    return g_dev_state == 1 && img->cpu_ready ? 0 : -1;
+}
+
+int vkp_image_unread(const struct vkp_image *img) { return img && img->cpu_unread; }
+
+static int read_linear_dmabuf_now(struct vkp_image *img) {
+    int tries = 3;
+    while (refresh_linear_dmabuf(img) != 0 || vkp_image_unread(img))
+        if (g_dev_state != 1 || --tries == 0) return -1;
+    return 0;
 }
 
 static int refresh_linear_dmabufs(const struct vkp_draw *draws, int count) {
@@ -1800,9 +1811,11 @@ static int refresh_linear_dmabufs(const struct vkp_draw *draws, int count) {
 }
 
 int vkp_take_copy_retry(void) {
+    static int failed;
     const int retry = g_copy_retry;
     g_copy_retry = 0;
-    return retry;
+    if (!retry) return failed = 0;
+    return 16 << (failed < 6 ? failed++ : failed);
 }
 
 static void stage_linear_dmabuf(VkCommandBuffer cmd, struct vkp_image *img) {
@@ -1810,7 +1823,6 @@ static void stage_linear_dmabuf(VkCommandBuffer cmd, struct vkp_image *img) {
     const int mapped = img->cpu_src != NULL;
     if (mapped) {
         if (!img->cpu_ready) return;
-        img->cpu_uploaded = 1;
         img->cpu_mark = g_flights_in + 1;
     }
     const VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
@@ -1844,7 +1856,9 @@ static void stage_linear_dmabufs(VkCommandBuffer cmd, const struct vkp_draw *dra
 }
 
 void vkp_image_note_commit(struct vkp_image *img) {
-    if (img) img->cpu_fresh = 1;
+    if (!img) return;
+    img->cpu_fresh = 1;
+    img->cpu_unread = 0;
 }
 
 int vkp_image_is_dmabuf(const struct vkp_image *img) {
@@ -4053,7 +4067,7 @@ int vkp_blit_images(const struct vkp_blit *blits, int n) {
 
 int vkp_image_readback(struct vkp_image *src, uint32_t *out, int max_px) {
     if (!src || src->blit_dst || !out || src->w <= 0 || src->h <= 0 || src->w * src->h > max_px ||
-        dev_init() != 0 || refresh_linear_dmabuf(src) != 0)
+        dev_init() != 0 || read_linear_dmabuf_now(src) != 0)
         return -1;
     if (g_rb && (g_rb->w != src->w || g_rb->h != src->h)) { vkp_image_destroy(g_rb); g_rb = NULL; }
     if (!g_rb) {

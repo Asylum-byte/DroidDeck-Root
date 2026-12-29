@@ -3755,6 +3755,7 @@ static void render_scene(int64_t scene_clock_ns) {
             hud_frame_shown(t);
         }
         wl_list_for_each(s, &g_surfaces, link) {
+            if (s->drawn && vkp_image_unread(surface_image(s))) continue;
             if (s->drawn) feedback_present_all(&s->feedback, t);
             else g_pace.undrawn += feedback_discard_all(&s->feedback);
         }
@@ -3767,7 +3768,7 @@ static void render_scene(int64_t scene_clock_ns) {
         if (!g_frame_timer)
             g_frame_timer = wl_event_loop_add_timer(wl_display_get_event_loop(g_display),
                                                     on_frame_timer, NULL);
-        if (g_frame_timer) wl_event_source_timer_update(g_frame_timer, 16);
+        if (g_frame_timer) wl_event_source_timer_update(g_frame_timer, copy_retry ? copy_retry : 16);
     }
     free(dl.d);
     wl_display_flush_clients(g_display);

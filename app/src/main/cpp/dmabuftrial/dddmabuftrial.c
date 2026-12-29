@@ -99,7 +99,7 @@ int main(int argc, char **argv) {
     static const int faults[] = {SIGSEGV, SIGBUS, SIGABRT, SIGILL, SIGFPE, SIGTRAP, SIGSYS};
     for (unsigned i = 0; i < sizeof(faults) / sizeof(faults[0]); i++) signal(faults[i], SIG_DFL);
     const long top = sysconf(_SC_OPEN_MAX);
-    for (int fd = DD_DMABUF_TRIAL_FD + 1; fd < (top > 0 && top < 4096 ? top : 4096); fd++) close(fd);
+    for (int fd = DD_DMABUF_TRIAL_ALIVE_FD + 1; fd < (top > 0 && top < 4096 ? top : 4096); fd++) close(fd);
     const uint64_t size = argc > 2 ? strtoull(argv[1], NULL, 10) : 0;
     _exit(size ? trial(size, !strcmp(argv[2], "write")) : UNUSABLE);
 }

@@ -269,7 +269,7 @@ int main(void) {
         sync_errors[failing] = EIO;
         assert(show(&img) == -1);
         assert(copies == 0 && barriers == 0 && img.cpu_fresh);
-        assert(vkp_take_copy_retry() == 1 && vkp_take_copy_retry() == 0);
+        assert(vkp_take_copy_retry() == 16 && vkp_take_copy_retry() == 0);
         sync_errors[failing] = 0;
     }
 
@@ -329,12 +329,18 @@ int main(void) {
     assert(sync_calls == 1 && sync_ends == 0);
     assert(memcmp(staging, want, (size_t)need) == 0);
     assert(memcmp(picture, want, (size_t)need) == 0);
-    assert(vkp_take_copy_retry() == 1);
+    assert(vkp_take_copy_retry() == 16 && vkp_image_unread(&img));
+    vkp_image_note_commit(&img);
+    assert(!vkp_image_unread(&img));
+    sync_calls = 0;
+    assert(show(&img) == 0 && vkp_image_unread(&img));
+    assert(vkp_take_copy_retry() == 32);
     sync_calls = 0;
     sync_errors[0] = EINTR; sync_errors[1] = EAGAIN;
     assert(show(&img) == 0);
     assert(sync_calls == 4 && sync_starts == 1 && sync_ends == 1);
-    assert(memcmp(staging, next, (size_t)need) == 0);
+    assert(memcmp(staging, next, (size_t)need) == 0 && !vkp_image_unread(&img));
+    assert(vkp_take_copy_retry() == 0);
 
     fill(fd, 77, size);
     assert(pread(fd, next, (size_t)need, 0) == (ssize_t)need);
@@ -343,17 +349,33 @@ int main(void) {
     sync_errors[0] = 0; sync_errors[1] = EIO;
     memcpy(want, picture, (size_t)need);
     const int copied = copies;
-    assert(show(&img) == 0);
-    assert(sync_calls == 2 && img.cpu_fresh);
+    assert(show(&img) == -1);
+    assert(sync_calls == 2 && img.cpu_fresh && vkp_image_unread(&img));
     assert(copies == copied && memcmp(picture, want, (size_t)need) == 0);
-    assert(vkp_take_copy_retry() == 1);
+    assert(vkp_take_copy_retry() == 16);
+    for (int wait = 32; wait <= 8192; wait *= 2) {
+        sync_calls = 0;
+        assert(show(&img) == -1);
+        assert(vkp_take_copy_retry() == (wait < 1024 ? wait : 1024));
+    }
     sync_calls = 0;
     sync_errors[1] = 0;
     assert(show(&img) == 0);
-    assert(sync_calls == 2 && !img.cpu_fresh);
+    assert(sync_calls == 2 && !img.cpu_fresh && !vkp_image_unread(&img));
     assert(memcmp(staging, next, (size_t)need) == 0);
     assert(memcmp(picture, next, (size_t)need) == 0);
     assert(vkp_take_copy_retry() == 0);
+
+    vkp_image_note_commit(&img);
+    sync_calls = 0;
+    sync_errors[0] = sync_errors[1] = sync_errors[2] = EIO;
+    assert(read_linear_dmabuf_now(&img) == -1 && sync_calls == 3);
+    sync_calls = 0;
+    sync_errors[0] = sync_errors[2] = 0;
+    assert(read_linear_dmabuf_now(&img) == 0 && sync_calls == 4 && !img.cpu_fresh);
+    sync_errors[1] = 0;
+    assert(read_linear_dmabuf_now(&img) == 0 && sync_calls == 4);
+    vkp_take_copy_retry();
 
     assert(show(&img) == 0);
     queue_frame();
@@ -518,7 +540,7 @@ class VkLinearDmabufTest(unittest.TestCase):
             "note": function(vk, "vkp_image_note_commit"),
             "memory_type": function(vk, "memory_type"),
             "copy": function(vk, "sync_mapped_dmabuf").replace("static int", "static int g_copy_retry;\nstatic int", 1) + "\n" +
-                    "\n".join(function(vk, name) for name in ("copy_mapped_dmabuf", "refresh_linear_dmabuf", "vkp_take_copy_retry")),
+                    "\n".join(function(vk, name) for name in ("copy_mapped_dmabuf", "refresh_linear_dmabuf", "vkp_image_unread", "read_linear_dmabuf_now", "vkp_take_copy_retry")),
             "stage": function(vk, "stage_linear_dmabuf"),
             "destroy": function(vk, "destroy_image_objects"),
             "map": function(vk, "map_dmabuf_buffer"),
@@ -551,8 +573,13 @@ class VkLinearDmabufTest(unittest.TestCase):
                             ("vkp_pass_begin_generate_t2", "BeginCommandBuffer("),
                             ("vkp_blit_images", "take_wait_fd("), ("vkp_image_readback", "BeginCommandBuffer(")):
             body = function(vk, name)
-            self.assertLess(body.index("refresh_linear_dmabuf"), body.index(later), name)
+            self.assertLess(re.search(r"(refresh|read)_linear_dmabuf", body).start(), body.index(later), name)
             self.assertLess(body.index(later), body.index("stage_linear_dmabuf"), name)
+
+    def test_a_frame_that_was_not_read_is_not_reported_as_shown(self):
+        body = function((SRC / "compositor.c").read_text(), "render_scene")
+        self.assertRegex(body, r"if \(s->drawn && vkp_image_unread\(surface_image\(s\)\)\) continue;\s*"
+                               r"if \(s->drawn\) feedback_present_all\(&s->feedback, t\);")
 
     def test_a_failed_read_is_tried_again(self):
         body = function((SRC / "compositor.c").read_text(), "render_scene")

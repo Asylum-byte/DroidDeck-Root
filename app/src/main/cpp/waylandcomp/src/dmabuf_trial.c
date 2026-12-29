@@ -28,7 +28,7 @@ static int trial_spawn(const char *binary, int fd, uint64_t size, int written, i
         sigset_t none;
         sigemptyset(&none);
         sigprocmask(SIG_SETMASK, &none, NULL);
-        if (fcntl(alive, F_SETFD, 0) == 0 && dup2(fd, DD_DMABUF_TRIAL_FD) == DD_DMABUF_TRIAL_FD)
+        if (dup2(fd, DD_DMABUF_TRIAL_FD) == DD_DMABUF_TRIAL_FD && dup2(alive, DD_DMABUF_TRIAL_ALIVE_FD) == DD_DMABUF_TRIAL_ALIVE_FD)
             execve(binary, argv, environ);
         _exit(127);
     }
@@ -46,7 +46,7 @@ static int trial_pipe(int alive[2]) {
     int raw[2];
     if (pipe2(raw, O_CLOEXEC) != 0) return -1;
     for (int i = 0; i < 2; i++) {
-        alive[i] = fcntl(raw[i], F_DUPFD_CLOEXEC, DD_DMABUF_TRIAL_FD + 1);
+        alive[i] = fcntl(raw[i], F_DUPFD_CLOEXEC, DD_DMABUF_TRIAL_ALIVE_FD + 1);
         close(raw[i]);
     }
     if (alive[0] >= 0 && alive[1] >= 0) return 0;
