@@ -2174,7 +2174,7 @@
     <string name="companion_off">Av</string>
     <string name="companion_all">Alle følgesvenner</string>
     <string name="companion_on">På</string>
-    <string name="companion_make_one">Lag din egen fra Droid-Deck/DroidDeck-Companion-Template på GitHub</string>
+    <string name="companion_make_one">Lag din egen fra Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Start et spill for å slå på følgesvennen</string>
     <string name="companion_for_game">For dette spillet</string>
     <string name="companion_none_for_game">Ingen følgesvennpakker for dette spillet ennå</string>

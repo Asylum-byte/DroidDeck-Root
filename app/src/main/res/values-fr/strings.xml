@@ -2196,7 +2196,7 @@
     <string name="companion_off">Désactivé</string>
     <string name="companion_all">Tous les compagnons</string>
     <string name="companion_on">Activé</string>
-    <string name="companion_make_one">Créez le vôtre avec Droid-Deck/DroidDeck-Companion-Template sur GitHub</string>
+    <string name="companion_make_one">Créez le vôtre avec Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Lancez un jeu pour activer son compagnon</string>
     <string name="companion_for_game">Pour ce jeu</string>
     <string name="companion_none_for_game">Pas encore de paquet compagnon pour ce jeu</string>

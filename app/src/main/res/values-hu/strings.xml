@@ -2174,7 +2174,7 @@
     <string name="companion_off">Ki</string>
     <string name="companion_all">Összes társ</string>
     <string name="companion_on">Be</string>
-    <string name="companion_make_one">Készítsd el a sajátodat: Droid-Deck/DroidDeck-Companion-Template a GitHubon</string>
+    <string name="companion_make_one">Készítsd el a sajátodat: Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Indíts el egy játékot a társa bekapcsolásához</string>
     <string name="companion_for_game">Ehhez a játékhoz</string>
     <string name="companion_none_for_game">Ehhez a játékhoz még nincsenek társcsomagok</string>

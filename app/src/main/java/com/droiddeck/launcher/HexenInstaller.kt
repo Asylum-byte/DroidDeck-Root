@@ -3,6 +3,7 @@ package com.droiddeck.launcher
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import com.droiddeck.launcher.core.DownloadSource
 import com.droiddeck.launcher.core.HostProcess
 import com.droiddeck.launcher.session.UpscaleComponent
 import java.io.File
@@ -94,11 +95,10 @@ internal object HexenInstaller {
         }
     }
 
-    internal fun fetch(work: File, part: JSONObject, progress: (Long) -> Unit) {
+    private fun download(address: String, part: JSONObject, tmp: File, progress: (Long) -> Unit) {
         val size = part.getLong("size")
         val offset = part.optLong("offset", -1)
-        val tmp = File(work, "download.tmp")
-        val connection = URL(part.getString("url")).openConnection() as HttpURLConnection
+        val connection = URL(address).openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 20000
             connection.readTimeout = 45000
@@ -124,6 +124,31 @@ internal object HexenInstaller {
             }
         } finally {
             connection.disconnect()
+        }
+    }
+
+    internal fun fetch(
+        work: File,
+        part: JSONObject,
+        sources: List<String> = DownloadSource.candidates(part.getString("url")),
+        progress: (Long) -> Unit,
+    ) {
+        val offset = part.optLong("offset", -1)
+        val tmp = File(work, "download.tmp")
+        var reported = 0L
+        for ((index, source) in sources.withIndex()) {
+            try {
+                download(source, part, tmp) { count ->
+                    if (count > reported) {
+                        reported = count
+                        progress(count)
+                    }
+                }
+                break
+            } catch (e: Exception) {
+                if (index == sources.lastIndex) throw e
+                Log.w("HexEn", "retrying ${sources[index + 1]} after $source: $e")
+            }
         }
         // Never extract or execute unverified content.
         if (offset < 0) {

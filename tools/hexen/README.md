@@ -10,9 +10,9 @@ The renderer samples the primary game surface at up to 320×180 and uses all 71 
 
 ## What setup downloads
 
-The APK pins the source URLs, byte lengths and SHA-256 digests in `app/src/main/assets/hexen.json`. The installer fetches the Android Python runtime and wheels from Maven Central and Chaquopy, the [DroidDeck conversion tools](https://github.com/Droid-Deck/HexEn/releases/tag/android-v2), and just the required library ranges from Qualcomm’s QAIRT 2.53.0.261127 SDK. Use only authorized materials. Qualcomm and NVIDIA terms apply separately. The converter reads the PE file as data. Nothing from the DLL or generated model is uploaded. The app uses an Android ARM64 subprocess for calibration and the device driver for graph compilation.
+The APK pins the source URLs, byte lengths and SHA-256 digests in `app/src/main/assets/hexen.json`. The installer fetches the Android Python runtime and wheels from Maven Central and Chaquopy, the [DroidDeck conversion tools](https://gitlab.com/droiddeck/HexEn/-/releases/android-v2), and just the required library ranges from Qualcomm’s QAIRT 2.53.0.261127 SDK. Use only authorized materials. Qualcomm and NVIDIA terms apply separately. The converter reads the PE file as data. Nothing from the DLL or generated model is uploaded. The app uses an Android ARM64 subprocess for calibration and the device driver for graph compilation.
 
-[Droid-Deck/HexEn](https://github.com/Droid-Deck/HexEn/tree/b99c00252f6f8979a98226df462a56262e194314/android), our fork of [Wildbiftek/HexEn](https://github.com/Wildbiftek/HexEn), is MIT licensed. See LICENSE.HexEn and NOTICE.HexEn. No model, DLL or Qualcomm binaries are included in the tools release. The Android port replaces the calibration GELU’s SciPy erf with a small vector loop over Android libm.
+[Droid-Deck/HexEn](https://gitlab.com/droiddeck/HexEn/-/tree/b99c00252f6f8979a98226df462a56262e194314/android), our fork of [Wildbiftek/HexEn](https://github.com/Wildbiftek/HexEn), is MIT licensed. See LICENSE.HexEn and NOTICE.HexEn. No model, DLL or Qualcomm binaries are included in the tools release. The Android port replaces the calibration GELU’s SciPy erf with a small vector loop over Android libm.
 
 On Thor firmware 1.0.0.377 the FastRPC device can exist while CDSP is disabled in the device tree. A running daemon alone is insufficient. Check for a running CDSP in `/sys/class/remoteproc`. DroidDeck does not request root or change the kernel. The Odin 3 module is incompatible with Thor.
 
@@ -48,7 +48,7 @@ The test uses continuous frames with no scene pauses or setting changes. For eac
 End users can skip this section. With a clean HexEn checkout at the revision above, Windows x64, Python 3.13, the original QAIRT SDK ZIP and its extracted directory, and NDK 27.2.12479018, use the aarch64-linux-android29-clang++ driver. OUT must be new and outside both repositories.
 
 ```sh
-git clone https://github.com/Droid-Deck/HexEn.git "$HEXEN"
+git clone https://gitlab.com/droiddeck/HexEn.git "$HEXEN"
 git -C "$HEXEN" checkout --detach b99c00252f6f8979a98226df462a56262e194314
 python tools/hexen/component.py --hexen "$HEXEN" --qairt "$QAIRT" \
   --sdk-zip "$SDK_ZIP" --clang "$CLANG" --out "$OUT" --tag "$TAG"

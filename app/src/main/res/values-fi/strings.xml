@@ -2174,7 +2174,7 @@
     <string name="companion_off">Pois</string>
     <string name="companion_all">Kaikki kumppanit</string>
     <string name="companion_on">Päällä</string>
-    <string name="companion_make_one">Tee oma: Droid-Deck/DroidDeck-Companion-Template GitHubissa</string>
+    <string name="companion_make_one">Tee oma: Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Käynnistä peli ottaaksesi sen kumppanin käyttöön</string>
     <string name="companion_for_game">Tälle pelille</string>
     <string name="companion_none_for_game">Tälle pelille ei ole vielä kumppanipaketteja</string>

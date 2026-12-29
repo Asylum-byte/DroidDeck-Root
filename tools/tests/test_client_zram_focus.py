@@ -137,6 +137,7 @@ dd_zram_trim() { echo "trim:$NOW"; _dd_trimmed=$((64 * 1024)); }
 dd_zram_usage() { _dd_swap=$((64 * 1024)) _dd_anon=0; }
 dd_session_others() { :; }
 dd_steam_sleep() { :; }
+dd_end_desktop_services() { :; }
 step() { :; }
 kill() { echo "back:$NOW"; }
 game=1 focus=0 available=1500 target=1600
@@ -583,8 +584,8 @@ DISPLAY=:0 STEAM_GAME_DISPLAY_0=:1
     def test_programs_a_move_did_not_reach_are_tried_again(self):
         slow = self.MOVE + ('[ -e "$ROOT/go" ] && exit 0\nfor _ in $(seq 500); do [ ! -e "$ROOT/ctl.store.end" ] || '
                             '{ : > "$ROOT/go"; exit 0; }; sleep 0.01; done\n')
-        self.assertEqual([self.ASKED, 'move:180 10 /var/tmp 512'] + [f'move:780 {rest}' for rest in (
-            '10 /var/tmp 512', '12 /var/tmp 512', '20 /var/tmp 512 3', '11 /var/tmp 512 8')],
+        self.assertEqual([self.ASKED, 'move:180 10 /var/tmp 512'] + [f'move:240 {rest}' for rest in (
+            '10 /var/tmp 512', '12 /var/tmp 512', '20 /var/tmp 512 3', '11 /var/tmp 512 8')] + ['move:840 10 /var/tmp 512', 'move:840 12 /var/tmp 512'],
             self.store('beside=1; run 0 181; begun; psi=2000; run 182 183; wait; psi=0; beside=; run 184 1000\n', tool=slow))
 
     def test_an_early_end_says_why_once(self):

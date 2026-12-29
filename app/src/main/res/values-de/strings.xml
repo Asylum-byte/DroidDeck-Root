@@ -2166,7 +2166,7 @@
     <string name="companion_off">Aus</string>
     <string name="companion_all">Alle Begleiter</string>
     <string name="companion_on">An</string>
-    <string name="companion_make_one">Eigenen erstellen: Droid-Deck/DroidDeck-Companion-Template auf GitHub</string>
+    <string name="companion_make_one">Eigenen erstellen: Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Starte ein Spiel, um seinen Begleiter einzuschalten</string>
     <string name="companion_for_game">Für dieses Spiel</string>
     <string name="companion_none_for_game">Für dieses Spiel gibt es noch keine Begleitpakete</string>

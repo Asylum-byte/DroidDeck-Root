@@ -2174,7 +2174,7 @@
     <string name="companion_off">Av</string>
     <string name="companion_all">Alla följeslagare</string>
     <string name="companion_on">På</string>
-    <string name="companion_make_one">Gör en egen från Droid-Deck/DroidDeck-Companion-Template på GitHub</string>
+    <string name="companion_make_one">Gör en egen från Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Starta ett spel för att slå på dess följeslagare</string>
     <string name="companion_for_game">För det här spelet</string>
     <string name="companion_none_for_game">Inga följeslagarpaket för det här spelet ännu</string>

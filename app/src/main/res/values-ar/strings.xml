@@ -2266,7 +2266,7 @@
     <string name="companion_off">إيقاف</string>
     <string name="companion_all">كل المرافقين</string>
     <string name="companion_on">يعمل</string>
-    <string name="companion_make_one">اصنع مرافقك من Droid-Deck/DroidDeck-Companion-Template على GitHub</string>
+    <string name="companion_make_one">اصنع مرافقك من Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">شغّل لعبة لتفعيل مرافقها</string>
     <string name="companion_for_game">لهذه اللعبة</string>
     <string name="companion_none_for_game">لا توجد حزم مرافقة لهذه اللعبة بعد</string>

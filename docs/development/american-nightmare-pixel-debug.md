@@ -155,7 +155,7 @@ Routine Heartbeat must not launch games or automatically resume this engineering
 These opt-in runtime tools are submitted directly against official DroidDeck
 `main`. The standalone DXVK build recipe, source pin, BC-format prerequisite and
 presentation-semaphore patch/check are imported verbatim from the PowerVR proposal
-<https://github.com/Droid-Deck/DroidDeck/pull/570> at
+<https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/570> at
 `d0f7264ea8e402d30c868779198dc2fd74e7431c`. That proposal's attribution and existing
 source/license provenance are retained. The semaphore correction originated in
 <https://github.com/wallentx/DroidDeck/pull/3>. No Android app changes, managed pack
@@ -190,7 +190,7 @@ The recipe also requires a native C++17 compiler for
 compilation. Add `--sanitize` on supported hosts to run its ASan/UBSan controls.
 
 The compositor ownership safeguards are independently proposed in
-<https://github.com/Droid-Deck/DroidDeck/pull/561>. Those native changes were present
+<https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/561>. Those native changes were present
 in the integrated Pixel Lab APK used for the game experiments, but are not part
 of this runtime PR's diff. The original BC emulation is a prerequisite supplied by
 the separately proposed PowerVR runtime. This submission supplies source and reproducibility tools,

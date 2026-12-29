@@ -2197,7 +2197,7 @@
     <string name="companion_off">Oprit</string>
     <string name="companion_all">Toți însoțitorii</string>
     <string name="companion_on">Pornit</string>
-    <string name="companion_make_one">Creează-ți propriul însoțitor din Droid-Deck/DroidDeck-Companion-Template pe GitHub</string>
+    <string name="companion_make_one">Creează-ți propriul însoțitor din Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Pornește un joc pentru a-i activa însoțitorul</string>
     <string name="companion_for_game">Pentru acest joc</string>
     <string name="companion_none_for_game">Încă nu există pachete de însoțitor pentru acest joc</string>

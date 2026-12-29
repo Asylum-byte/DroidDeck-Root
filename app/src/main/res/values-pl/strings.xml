@@ -2220,7 +2220,7 @@
     <string name="companion_off">Wył.</string>
     <string name="companion_all">Wszyscy towarzysze</string>
     <string name="companion_on">Wł.</string>
-    <string name="companion_make_one">Zrób własnego z Droid-Deck/DroidDeck-Companion-Template na GitHubie</string>
+    <string name="companion_make_one">Zrób własnego z Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Uruchom grę, aby włączyć jej towarzysza</string>
     <string name="companion_for_game">Dla tej gry</string>
     <string name="companion_none_for_game">Brak jeszcze pakietów towarzysza dla tej gry</string>

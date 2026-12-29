@@ -2220,7 +2220,7 @@
     <string name="companion_off">Vypnuto</string>
     <string name="companion_all">Všichni společníci</string>
     <string name="companion_on">Zapnuto</string>
-    <string name="companion_make_one">Vytvořte si vlastního z Droid-Deck/DroidDeck-Companion-Template na GitHubu</string>
+    <string name="companion_make_one">Vytvořte si vlastního z Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Spusťte hru a zapněte jejího společníka</string>
     <string name="companion_for_game">Pro tuto hru</string>
     <string name="companion_none_for_game">Pro tuto hru zatím nejsou žádné balíčky společníka</string>

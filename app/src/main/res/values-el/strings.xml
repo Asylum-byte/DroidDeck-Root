@@ -2174,7 +2174,7 @@
     <string name="companion_off">Ανενεργό</string>
     <string name="companion_all">Όλοι οι συνοδοί</string>
     <string name="companion_on">Ενεργό</string>
-    <string name="companion_make_one">Φτιάξτε τον δικό σας από το Droid-Deck/DroidDeck-Companion-Template στο GitHub</string>
+    <string name="companion_make_one">Φτιάξτε τον δικό σας από το Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Ξεκινήστε ένα παιχνίδι για να ενεργοποιήσετε τον συνοδό του</string>
     <string name="companion_for_game">Για αυτό το παιχνίδι</string>
     <string name="companion_none_for_game">Δεν υπάρχουν ακόμη πακέτα συνοδού για αυτό το παιχνίδι</string>

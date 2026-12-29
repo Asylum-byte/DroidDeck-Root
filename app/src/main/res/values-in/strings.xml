@@ -2153,7 +2153,7 @@
     <string name="companion_off">Nonaktif</string>
     <string name="companion_all">Semua pendamping</string>
     <string name="companion_on">Aktif</string>
-    <string name="companion_make_one">Buat sendiri dari Droid-Deck/DroidDeck-Companion-Template di GitHub</string>
+    <string name="companion_make_one">Buat sendiri dari Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Mulai game untuk mengaktifkan pendampingnya</string>
     <string name="companion_for_game">Untuk game ini</string>
     <string name="companion_none_for_game">Belum ada paket pendamping untuk game ini</string>

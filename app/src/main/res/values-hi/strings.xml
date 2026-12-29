@@ -2174,7 +2174,7 @@
     <string name="companion_off">बंद</string>
     <string name="companion_all">सभी साथी</string>
     <string name="companion_on">चालू</string>
-    <string name="companion_make_one">GitHub पर Droid-Deck/DroidDeck-Companion-Template से अपना बनाएँ</string>
+    <string name="companion_make_one">Droid-Deck/DroidDeck-Companion-Template से अपना बनाएँ</string>
     <string name="companion_no_game">किसी गेम का साथी चालू करने के लिए गेम शुरू करें</string>
     <string name="companion_for_game">इस गेम के लिए</string>
     <string name="companion_none_for_game">इस गेम के लिए अभी कोई साथी पैकेज नहीं है</string>

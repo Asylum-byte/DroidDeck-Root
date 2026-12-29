@@ -1356,7 +1356,7 @@ internal fun openStoreUrl(ctx: android.content.Context, item: CatalogItem) = ope
 
 internal fun openUrl(ctx: android.content.Context, url: String) {
     if (url.isBlank()) return
-    runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(com.droiddeck.launcher.core.DownloadSource.page(url))).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
 internal fun launchStoreGame(store: Store, id: String, s: FrontEndState, a: FrontEndActions) {

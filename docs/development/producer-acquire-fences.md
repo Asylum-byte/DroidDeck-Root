@@ -1,6 +1,6 @@
 # Producer acquire fences for Steam
 
-[Thor investigation and captured benchmark](https://github.com/Droid-Deck/DroidDeck/pull/3636).
+[Thor investigation and captured benchmark](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/3636).
 
 Linux before 6.0 cannot export the fence of a game's buffer (`DMA_BUF_IOCTL_EXPORT_SYNC_FILE`), so without the producer's own fence every game frame there is copied before it is shown. **Direct game frames** in the Steam display settings asks for that fence. It is on by default on those kernels and off on newer ones, which already show frames without a copy. A choice the user made is kept. It applies at the next session and requires zero-copy presentation, an eligible Adreno/native-worker Steam session, and a signed APK containing a capable Gamescope asset. A session without the option, or a session with custom or Agent launch environment overrides, sees no private host global. Non-compatible clients and older components keep their current path. This is not a trust boundary against arbitrary code already executing as the Android app UID.
 

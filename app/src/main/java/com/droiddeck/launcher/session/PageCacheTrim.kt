@@ -109,6 +109,12 @@ internal object PageCacheTrim {
         private val missed = HashSet<File>()
         private val failed = HashMap<File, MutableSet<String>>()
         private val late = ArrayList<Advice>()
+        private val used = HashSet<File>()
+
+        @Synchronized fun use(root: File) { used += root }
+
+        // Walking a card library is slow and costly, and only cache of files the session has opened there can be dropped.
+        @Synchronized fun listWanted(root: File, now: Long) = root == localRoot || root in used || current(root, now) != null
 
         private fun current(root: File, now: Long): Scan? {
           if (root == localRoot) return scans[root]
@@ -228,7 +234,7 @@ internal object PageCacheTrim {
                         for (root in roots()) {
                             if (!active.asBoolean) return@Thread
                             val began = SystemClock.elapsedRealtime()
-                            if (!lists.needsScan(root, began)) continue
+                            if (!lists.listWanted(root, began) || !lists.needsScan(root, began)) continue
                             val card = root != localRoot
                             if (card && watch.unchanged(root, began)) continue
                             val collecting = untilCancelled { active.asBoolean }
@@ -294,8 +300,15 @@ internal object PageCacheTrim {
                             for (root in roots()) {
                                 if (!active.asBoolean) return@Thread
                                 if (!shouldTrim(after ?: mem, baseline)) break
-                                val batch = lists.forTrim(root, SystemClock.elapsedRealtime()) ?: continue
-                                count += advise(batch) ?: return@Thread
+                                val batch = lists.forTrim(root, SystemClock.elapsedRealtime())
+                                if (batch != null) {
+                                    count += advise(batch) ?: return@Thread
+                                } else {
+                                    val open = if (root == localRoot) emptyList() else openUnder(root)
+                                    if (open.isEmpty()) continue
+                                    lists.use(root)
+                                    count += open.count { PageCacheNative.fadviseDontNeed(it, MIN_FILE_BYTES) == 0 }
+                                }
                                 after = readMem()
                             }
                             baseline = after?.fileKb ?: mem.fileKb
@@ -313,6 +326,22 @@ internal object PageCacheTrim {
                 meminfo.close()
             }
         }, "page-cache-trim").apply { isDaemon = true }.start()
+    }
+
+    internal fun openUnder(root: File, proc: File = File("/proc")): List<ByteArray> {
+        val prefix = root.absolutePath + File.separator
+        val found = LinkedHashSet<String>()
+        for (pid in proc.list().orEmpty()) {
+            if (!pid.all(Char::isDigit)) continue
+            val dir = File(proc, pid)
+            val links = File(dir, "fd").listFiles().orEmpty().asList() + File(dir, "cwd")
+            for (link in links) {
+                // Other users' processes and descriptors closed meanwhile cannot be read.
+                val target = runCatching { Files.readSymbolicLink(link.toPath()).toString() }.getOrNull() ?: continue
+                if (target.startsWith(prefix)) found.add(target)
+            }
+        }
+        return found.map(String::toByteArray)
     }
 
     // java.io's directory listing hands raw entry names to JNI NewStringUTF, which aborts the

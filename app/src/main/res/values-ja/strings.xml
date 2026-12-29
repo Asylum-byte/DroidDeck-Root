@@ -2152,7 +2152,7 @@
     <string name="companion_off">オフ</string>
     <string name="companion_all">すべてのコンパニオン</string>
     <string name="companion_on">オン</string>
-    <string name="companion_make_one">GitHub の Droid-Deck/DroidDeck-Companion-Template で自作できます</string>
+    <string name="companion_make_one">Droid-Deck/DroidDeck-Companion-Template で自作できます</string>
     <string name="companion_no_game">ゲームを起動するとコンパニオンをオンにできます</string>
     <string name="companion_for_game">このゲーム用</string>
     <string name="companion_none_for_game">このゲーム用のコンパニオンパッケージはまだありません</string>
