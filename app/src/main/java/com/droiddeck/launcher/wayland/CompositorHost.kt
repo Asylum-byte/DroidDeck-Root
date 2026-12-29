@@ -18,6 +18,9 @@ object CompositorHost {
     var displayChoice: String? = null
 
     @Volatile
+    var displayDriverId: String? = null
+
+    @Volatile
     private var vsyncRunning = false
 
     @Volatile

@@ -524,16 +524,22 @@ internal class DriverMenus(private val activity: Activity, private val ui: Handl
     }
 
     private fun noteRefusedBundledDriver() {
-        val bundled = TurnipDriver(activity).autoId()
-        if (refusedBundledDriver(bundled, CompositorHost.displayChoice, WaylandCompositor.displayDriver()))
-            SessionPrefs.setRefusedBundledDriver(activity, bundledBuild(bundled))
+        if (CompositorHost.displayChoice != TurnipDriver.AUTO) return
+        val tried = CompositorHost.displayDriverId?.takeIf { it in TurnipDriver.BUNDLED } ?: return
+        val build = bundledBuild(tried)
+        if (SessionPrefs.refusedBundledDriver(activity) == build) return
+        if (refusedBundledDriver(WaylandCompositor.displayDriver()))
+            SessionPrefs.setRefusedBundledDriver(activity, build)
     }
 
     private fun noDriverForGpu(): Boolean {
         if (openLinuxDriverInstalled()) return false
         if (gpu.family.mali) return maliHasNoRoute()
         if (gpu.family == GpuInfo.Family.POWERVR) return false
-        val bundled = TurnipDriver(activity).autoId()
+        val turnip = TurnipDriver(activity)
+        val display = turnip.effectiveId()
+        if (display != "system" && display !in TurnipDriver.BUNDLED) return false
+        val bundled = turnip.autoId()
         return bundled == "system" || SessionPrefs.refusedBundledDriver(activity) == bundledBuild(bundled)
     }
 
@@ -888,8 +894,8 @@ internal class DriverMenus(private val activity: Activity, private val ui: Handl
 
         private const val TURNIP_DRIVER_ID = "driver id 18,"
 
-        internal fun refusedBundledDriver(bundled: String, choice: String?, running: String): Boolean =
-            bundled != "system" && choice == TurnipDriver.AUTO && "driver id " in running && TURNIP_DRIVER_ID !in running
+        internal fun refusedBundledDriver(running: String): Boolean =
+            "driver id " in running && TURNIP_DRIVER_ID !in running
 
         @Volatile
         var autoNote: String? = null

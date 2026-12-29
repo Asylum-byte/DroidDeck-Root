@@ -339,14 +339,42 @@ class DriverMenusAutoTest {
         assertEquals(bundled == "system", missing())
     }
 
+    @Test fun aWorkingImportedDisplayDriverIsNotAskedAbout() {
+        val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
+        ReflectionHelpers.setField(menus, "gpu", GpuInfo("Adreno 722", 722, Family.A7XX_LOW, "", false))
+        val dir = File(activity.filesDir, "graphics_driver/by-hand").apply { mkdirs() }
+        File(dir, "meta.json").writeText("""{"name":"By hand","driverVersion":"1","libraryName":"vulkan.ad07xx.so"}""")
+        File(dir, "vulkan.ad07xx.so").writeText("driver")
+        fun missing() = ReflectionHelpers.callInstanceMethod<Boolean>(menus, "noDriverForGpu")
+        SessionPrefs.setAndroidDriver(activity, "by-hand")
+        assertEquals("by-hand", TurnipDriver(activity).effectiveId())
+        assertFalse(missing())
+        SessionPrefs.setAndroidDriver(activity, TurnipDriver.AUTO)
+        assertEquals(TurnipDriver(activity).autoId() == "system", missing())
+    }
+
+    @Test fun theDriverTriedAtTheStartIsTheOneRecordedAsRefused() {
+        val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
+        fun note() = ReflectionHelpers.callInstanceMethod<Unit>(menus, "noteRefusedBundledDriver")
+        try {
+            CompositorHost.displayChoice = TurnipDriver.AUTO
+            CompositorHost.displayDriverId = null
+            note()
+            assertEquals("", SessionPrefs.refusedBundledDriver(activity))
+            CompositorHost.displayDriverId = "by-hand"
+            note()
+            assertEquals("", SessionPrefs.refusedBundledDriver(activity))
+        } finally {
+            CompositorHost.displayChoice = null
+            CompositorHost.displayDriverId = null
+        }
+    }
+
     @Test fun onlyAnotherDriverAnsweringForTheBundledOneCountsAsRefused() {
         val system = "Adreno (TM) 829: Qualcomm (driver id 8, Vulkan 1.4.295)"
-        assertTrue(DriverMenus.refusedBundledDriver("turnip-sdk36", TurnipDriver.AUTO, system))
-        assertFalse(DriverMenus.refusedBundledDriver("turnip-sdk36", TurnipDriver.AUTO, "Turnip Adreno (TM) 830: turnip (driver id 18, Vulkan 1.4.335)"))
-        assertFalse(DriverMenus.refusedBundledDriver("turnip-sdk36", "imported", system))
-        assertFalse(DriverMenus.refusedBundledDriver("turnip-sdk36", null, system))
-        assertFalse(DriverMenus.refusedBundledDriver("system", TurnipDriver.AUTO, system))
-        assertFalse(DriverMenus.refusedBundledDriver("turnip-sdk36", TurnipDriver.AUTO, ""))
+        assertTrue(DriverMenus.refusedBundledDriver(system))
+        assertFalse(DriverMenus.refusedBundledDriver("Turnip Adreno (TM) 830: turnip (driver id 18, Vulkan 1.4.335)"))
+        assertFalse(DriverMenus.refusedBundledDriver(""))
     }
 
     @Test fun anUpdateStillWaitsForBatterySaver() {
