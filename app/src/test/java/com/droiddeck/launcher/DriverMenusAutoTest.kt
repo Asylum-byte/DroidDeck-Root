@@ -73,6 +73,14 @@ class DriverMenusAutoTest {
         }
     }
 
+    @Implements(com.droiddeck.launcher.wayland.WaylandCompositor::class)
+    class NamedDisplayDriver {
+        companion object {
+            var running = ""
+            @JvmStatic @Implementation fun displayDriver() = running
+        }
+    }
+
     @Before fun reset() {
         XclipseDriver.enabled = false
         FailingDownloader.beforeFailure = {}
@@ -317,6 +325,22 @@ class DriverMenusAutoTest {
         assertEquals(SessionPrefs.METERED_DRIVER_DECLINED + shown, SessionPrefs.meteredDriverAnswer(activity))
     }
 
+    @Test fun aForcedCheckKeepsTheMeteredAnswerForAGpuWithNoDriver() {
+        val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
+        menus.ensureAuto(force = true)
+        settle(menus)
+        assertEquals(DriverPairs.NAD_MALI_JM, menus.meteredQuestion?.key)
+        menus.answerMetered(menus.meteredQuestion!!, false)
+        menus.ensureAuto(force = true)
+        settle(menus)
+        assertNull(menus.meteredQuestion)
+        assertTrue(DriverMenus.autoNote!!, DriverMenus.autoNote!!.contains("waits:"))
+        SessionPrefs.setVkBridge(activity, true)
+        menus.ensureAuto(force = true)
+        settle(menus)
+        assertEquals("${DriverPairs.NAD_MALI_JM} failed: no download in tests", DriverMenus.autoNote)
+    }
+
     @Test fun decliningOneDriverStillAsksAboutAnother() {
         val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
         SessionPrefs.setMeteredDriverAnswer(activity, SessionPrefs.METERED_DRIVER_DECLINED + "older/driver.zip/1/hash")
@@ -424,10 +448,18 @@ class DriverMenusAutoTest {
         SessionPrefs.setVkBridge(activity, false)
         assertTrue(missing())
         val beforeExtraction = known()
-        File(activity.filesDir, "graphics_driver/${TurnipDriver(activity).autoId()}").apply { mkdirs() }
-            .resolve("meta.json").writeText("""{"libraryName":"libvulkan_freedreno.so"}""")
+        val dir = File(activity.filesDir, "graphics_driver/${TurnipDriver(activity).autoId()}").apply { mkdirs() }
+        dir.resolve("meta.json").writeText("""{"libraryName":"libvulkan_freedreno.so"}""")
         missing()
-        assertFalse(beforeExtraction === known())
+        val named = known()
+        assertFalse(beforeExtraction === named)
+        dir.resolve("libvulkan_freedreno.so").writeText("driver")
+        missing()
+        val extracted = known()
+        assertFalse(named === extracted)
+        SessionPrefs.setHostVulkanApi(activity, "1.1.0")
+        missing()
+        assertFalse(extracted === known())
     }
 
     @Test fun nothingIsAskedOffMeteredNetworksOrForAnUpdate() {
@@ -488,6 +520,34 @@ class DriverMenusAutoTest {
         } finally {
             CompositorHost.displayChoice = null
             CompositorHost.displayDriverId = null
+        }
+    }
+
+    @Test
+    @Config(shadows = [NamedDisplayDriver::class])
+    fun aBundledDriverThatLoadsAgainIsNoLongerRefused() {
+        val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
+        val tried = TurnipDriver.BUNDLED.first()
+        val build = "$tried@${BuildConfig.VERSION_CODE}"
+        fun noted(running: String): String {
+            NamedDisplayDriver.running = running
+            ReflectionHelpers.setStaticField(DriverMenus::class.java, "checkedDisplayDriver", null)
+            ReflectionHelpers.callInstanceMethod<Unit>(menus, "noteRefusedBundledDriver")
+            return SessionPrefs.refusedBundledDriver(activity)
+        }
+        try {
+            CompositorHost.displayChoice = TurnipDriver.AUTO
+            CompositorHost.displayDriverId = tried
+            assertEquals(build, noted("Adreno (TM) 829: Qualcomm (driver id 8, Vulkan 1.4.295)"))
+            assertEquals(build, noted(""))
+            assertEquals(build, noted("unknown"))
+            assertEquals("", noted("Turnip Adreno (TM) 829: turnip (driver id 18, Vulkan 1.4.335)"))
+            SessionPrefs.setRefusedBundledDriver(activity, "$tried@0")
+            assertEquals("$tried@0", noted("Turnip Adreno (TM) 829: turnip (driver id 18, Vulkan 1.4.335)"))
+        } finally {
+            CompositorHost.displayChoice = null
+            CompositorHost.displayDriverId = null
+            NamedDisplayDriver.running = ""
         }
     }
 
@@ -627,6 +687,9 @@ class DriverMenusAutoTest {
         val original = TurnipReleases.fetch
         TurnipReleases.fetch = { _, _, _ -> throw java.io.IOException("offline") }
         try {
+            shadowOf(activity.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(ShadowNetworkInfo.newInstance(
+                NetworkInfo.DetailedState.CONNECTED, ConnectivityManager.TYPE_WIFI, 0, true, NetworkInfo.State.CONNECTED,
+            ))
             menus.ensureAuto(force = true)
             for (i in 0..60) {
                 shadowOf(Looper.getMainLooper()).idle()

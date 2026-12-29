@@ -371,11 +371,12 @@ internal class DriverMenus(private val activity: Activity, private val ui: Handl
                     pair?.key?.let { key -> DriverPairs.isNonAdreno(key) } == true || TurnipReleases.cached(activity)?.failed?.contains(it) == true
                 }
                 ?: activity.getString(R.string.setup_offline)
-            val waits = !force && com.droiddeck.launcher.frontend.AutoComponents.let {
-                if (pairInstalled()) it.constrained(activity) else it.metered(activity)
+            val constrained = com.droiddeck.launcher.frontend.AutoComponents.let {
+                if (pairInstalled()) !force && it.constrained(activity) else it.metered(activity)
             }
-            val missing = waits && driverMissing()
             runCatching { com.droiddeck.launcher.gpu.VulkanInfo.query() }
+            val missing = constrained && driverMissing()
+            val waits = constrained && (missing || !force)
             ui.post {
                 releaseChecking = false
                 if (gpu.family == GpuInfo.Family.POWERVR) gpu = GpuInfo.detect()
@@ -531,13 +532,19 @@ internal class DriverMenus(private val activity: Activity, private val ui: Handl
         if (tried == checkedDisplayDriver) return
         val running = WaylandCompositor.displayDriver().ifEmpty { return }
         if (refusedBundledDriver(running)) SessionPrefs.setRefusedBundledDriver(activity, bundledBuild(tried))
+        else if (TURNIP_DRIVER_ID in running && SessionPrefs.refusedBundledDriver(activity) == bundledBuild(tried))
+            SessionPrefs.setRefusedBundledDriver(activity, "")
         checkedDisplayDriver = tried
     }
 
     private fun driverMissing(): Boolean {
         val turnip = TurnipDriver(activity)
+        val bundled = turnip.autoId()
+        val library = turnip.libraryName(bundled).orEmpty()
         val setup = listOf(
-            turnip.libraryName(turnip.autoId()).orEmpty(), gpu.name, SessionPrefs.linuxDriver(activity), SessionPrefs.androidDriver(activity), SessionPrefs.refusedBundledDriver(activity),
+            library, File(turnip.driverPath(bundled), library).length(), gpu.name,
+            SessionPrefs.hostVulkanApi(activity), com.droiddeck.launcher.gpu.VulkanInfo.cachedOrNull()?.get("api").orEmpty(),
+            SessionPrefs.linuxDriver(activity), SessionPrefs.androidDriver(activity), SessionPrefs.refusedBundledDriver(activity),
             SessionPrefs.vkBridge(activity), SessionPrefs.venus(activity),
         )
         driverMissingFor?.let { (known, missing) -> if (known == setup) return missing }
