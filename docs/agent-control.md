@@ -48,7 +48,7 @@ Player controls and observations work over authorized ADB on any build: `state`,
 
 **Setup > Developer > droiddeckctl** is off by default in every build, including debug builds.
 It enables `run`, `guest`, `cdp`, all `env` operations, `override`, `prefs`, `settings set`, `steam`,
-`companion` ([companion packages](https://github.com/Droid-Deck/DroidDeck/blob/main/docs/development/bottom-screen-companion-api.md#companion-packages)),
+`companion` ([companion packages](https://gitlab.com/droiddeck/DroidDeck/-/blob/main/docs/development/bottom-screen-companion-api.md#companion-packages)),
 and `glasses raw`. The
 toggle switches directly without a confirmation dialog. The bridge refuses to change it through `ui`
 or preference writes. `prefs set` refuses to change the type a key is stored as; remove the key
@@ -327,7 +327,7 @@ the present-to-present histogram and the share of intervals off the usual cadenc
 counter counts frames handed over, not frames shown, so it can read 60 while one frame in four
 stays on screen for two refreshes.
 
-For paired tests on a rooted lab device, [session efficiency](https://github.com/Droid-Deck/DroidDeck/blob/main/docs/session-efficiency.md) measures displayed
+For paired tests on a rooted lab device, [session efficiency](https://gitlab.com/droiddeck/DroidDeck/-/blob/main/docs/session-efficiency.md) measures displayed
 frames, USB input energy and CPU time outside the game in one capture. Replay works without a device.
 
 `thermal` reports the battery temperature (`dumpsys battery`), the thermal status
@@ -603,5 +603,5 @@ ranks a saved local log without ADB. This measures PRoot handler work, not full 
 `override libddfastpath.so FILE` selects a glibc ARM64 shared library in the next session's preload
 list, reports its SHA-256, and refuses installation until the current session stops. It lasts for
 one session; the next session stages the bundled library again. See
-[the profiling workflow](https://github.com/Droid-Deck/DroidDeck/blob/main/docs/development/proot-performance.md#finding-the-next-fast-path) for timing
+[the profiling workflow](https://gitlab.com/droiddeck/DroidDeck/-/blob/main/docs/development/proot-performance.md#finding-the-next-fast-path) for timing
 boundaries, build commands, path diagnostics, and A/B validation.

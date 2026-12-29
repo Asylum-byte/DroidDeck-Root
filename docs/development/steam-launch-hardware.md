@@ -4,7 +4,7 @@ These are different failures, even when neither reaches the Steam interface.
 
 ## Steam exits with SIGILL (#1376)
 
-The [Redmi Note 8 report](https://github.com/Droid-Deck/DroidDeck/issues/1376)
+The [Redmi Note 8 report](https://gitlab.com/droiddeck/DroidDeck/-/issues/1376)
 shows gamescope selecting Adreno 610 successfully, all 17 client parts being
 downloaded, and the native Steam executable immediately exiting with status
 132 (`Illegal instruction`). The failure occurs after installation, not during
@@ -56,7 +56,7 @@ behavior.
 
 ## gamescope cannot find a Vulkan device (#1368)
 
-The [MT6993 report](https://github.com/Droid-Deck/DroidDeck/issues/1368) shows a
+The [MT6993 report](https://gitlab.com/droiddeck/DroidDeck/-/issues/1368) shows a
 non-Adreno device starting with an Adreno Turnip display driver, followed by
 gamescope failing to find a physical device through the Linux freedreno ICD.
 Steam has not been started in that trace.

@@ -76,10 +76,10 @@ not a statement about their future merge status.
 
 | PR | Tested head | Behavior |
 |---|---|---|
-| [#221](https://github.com/Droid-Deck/DroidDeck/pull/221) | `7962c19283bfb0f18a5c7672e08a879814a3d5a1` | Verify a native SD content alias and handle safe case aliases in the path fast path |
-| [#229](https://github.com/Droid-Deck/DroidDeck/pull/229) | `4628ae4c92cc5813013537165a0e95886e6de904` | Use a verified truncate fallback for unsupported selected-library allocation |
-| [#233](https://github.com/Droid-Deck/DroidDeck/pull/233) | `5c6765233ae5405d7bd4c1b29f20c9e8343a1fed` | Preserve the complete fast-path binding table, including later private overrides |
-| [#225](https://github.com/Droid-Deck/DroidDeck/pull/225) | `0b5908d6d63080f625b51bab3439e2e68466631e` | Repair repeated failed Steam client starts; reviewed separately, excluded from this storage build |
+| [#221](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/221) | `7962c19283bfb0f18a5c7672e08a879814a3d5a1` | Verify a native SD content alias and handle safe case aliases in the path fast path |
+| [#229](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/229) | `4628ae4c92cc5813013537165a0e95886e6de904` | Use a verified truncate fallback for unsupported selected-library allocation |
+| [#233](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/233) | `5c6765233ae5405d7bd4c1b29f20c9e8343a1fed` | Preserve the complete fast-path binding table, including later private overrides |
+| [#225](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/225) | `0b5908d6d63080f625b51bab3439e2e68466631e` | Repair repeated failed Steam client starts; reviewed separately, excluded from this storage build |
 
 ### Native content path and case handling: #221
 
@@ -573,7 +573,7 @@ waits for the active download; the Android storage service waits on the same
 file while deleting app data, which is why uninstalling the app froze the
 device.
 
-The fix is in [#3313](https://github.com/Droid-Deck/DroidDeck/pull/3313),
+The fix is in [#3313](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/3313),
 which closed #3278:
 
 - A per-install probe writes and removes a small file to check whether the
