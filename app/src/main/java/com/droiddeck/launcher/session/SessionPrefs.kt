@@ -1104,11 +1104,12 @@ object SessionPrefs {
         prefs(context).edit().putString("refusedBundledDriver", id).apply()
     }
 
-    fun meteredDriverAnswer(context: Context): Boolean? =
-        prefs(context).let { if (it.contains("meteredDriverDownload")) it.getBoolean("meteredDriverDownload", false) else null }
+    const val METERED_DRIVER_DECLINED = ""
 
-    fun setMeteredDriverAnswer(context: Context, download: Boolean) {
-        prefs(context).edit().putBoolean("meteredDriverDownload", download).apply()
+    fun meteredDriverAnswer(context: Context): String? = prefs(context).getString("meteredDriverAnswer", null)
+
+    fun setMeteredDriverAnswer(context: Context, answer: String) {
+        prefs(context).edit().putString("meteredDriverAnswer", answer).apply()
     }
 
     fun displayDriverFromAuto(context: Context): Boolean {

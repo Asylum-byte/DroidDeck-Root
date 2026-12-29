@@ -78,6 +78,7 @@ class DriverMenusAutoTest {
         FailingDownloader.beforeFailure = {}
         ReflectionHelpers.setStaticField(DriverMenus::class.java, "lastAutoCheck", 0L)
         ReflectionHelpers.setStaticField(DriverMenus::class.java, "autoNote", null)
+        ReflectionHelpers.setStaticField(DriverMenus::class.java, "driverMissingFor", null)
         ReflectionHelpers.setStaticField(TpUbwcHint::class.java, "resolved", false)
         ReflectionHelpers.setStaticField(TpUbwcHint::class.java, "cached", null)
         ReflectionHelpers.setStaticField(TpUbwcHint::class.java, "activeMode", null)
@@ -312,7 +313,7 @@ class DriverMenusAutoTest {
         settle(menus)
         assertNull(menus.meteredQuestion)
         assertTrue(DriverMenus.autoNote!!, DriverMenus.autoNote!!.contains("waits:"))
-        assertEquals(false, SessionPrefs.meteredDriverAnswer(activity))
+        assertEquals(SessionPrefs.METERED_DRIVER_DECLINED, SessionPrefs.meteredDriverAnswer(activity))
     }
 
     @Test fun agreeingDownloadsOnTheMeteredNetwork() {
@@ -320,6 +321,65 @@ class DriverMenusAutoTest {
         menus.answerMetered(true)
         settle(menus)
         assertEquals("${DriverPairs.NAD_MALI_JM} failed: no download in tests", DriverMenus.autoNote)
+    }
+
+    @Test fun agreeingCoversOnlyTheDriverThatWasShown() {
+        val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
+        val shown = menus.meteredQuestion!!
+        setCachedMaliJmPair(activity, "PanVK-Larger-Pair.zip")
+        menus.answerMetered(true)
+        settle(menus)
+        val updated = menus.meteredQuestion!!
+        assertEquals("PanVK-New-Pair.zip", shown.assets.single().name)
+        assertEquals("PanVK-Larger-Pair.zip", updated.assets.single().name)
+        assertTrue(DriverMenus.autoNote!!, DriverMenus.autoNote!!.contains("waits:"))
+        menus.answerMetered(true)
+        settle(menus)
+        assertNull(menus.meteredQuestion)
+        assertEquals("${DriverPairs.NAD_MALI_JM} failed: no download in tests", DriverMenus.autoNote)
+    }
+
+    @Test fun anUnansweredQuestionStaysWhenTheActivityIsRecreated() {
+        val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
+        val recreated = reopened(activity)
+        recreated.ensureAuto(force = false)
+        settle(recreated)
+        assertEquals(menus.meteredQuestion?.key, recreated.meteredQuestion?.key)
+        assertEquals(DriverPairs.NAD_MALI_JM, recreated.meteredQuestion?.key)
+        recreated.answerMetered(false)
+        assertNull(menus.meteredQuestion)
+        assertNull(recreated.meteredQuestion)
+    }
+
+    @Test fun theQuestionGoesAwayOnceTheNetworkIsUnmetered() {
+        val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
+        assertEquals(DriverPairs.NAD_MALI_JM, menus.meteredQuestion?.key)
+        shadowOf(activity.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(ShadowNetworkInfo.newInstance(
+            NetworkInfo.DetailedState.CONNECTED, ConnectivityManager.TYPE_WIFI, 0, true, NetworkInfo.State.CONNECTED,
+        ))
+        ReflectionHelpers.setStaticField(DriverMenus::class.java, "lastAutoCheck", 0L)
+        menus.ensureAuto(force = false)
+        settle(menus)
+        assertNull(menus.meteredQuestion)
+        assertNull(SessionPrefs.meteredDriverAnswer(activity))
+        assertEquals("${DriverPairs.NAD_MALI_JM} failed: no download in tests", DriverMenus.autoNote)
+    }
+
+    @Test fun theDriverCheckIsRepeatedOnlyWhenTheDriverSetupChanges() {
+        val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
+        fun missing() = ReflectionHelpers.callInstanceMethod<Boolean>(menus, "driverMissing")
+        fun known() = ReflectionHelpers.getStaticField<Any?>(DriverMenus::class.java, "driverMissingFor")
+        assertTrue(missing())
+        val first = known()
+        assertTrue(missing())
+        assertTrue(first === known())
+        SessionPrefs.setVkBridge(activity, true)
+        assertFalse(missing())
+        val second = known()
+        assertFalse(missing())
+        assertTrue(second === known())
+        SessionPrefs.setVkBridge(activity, false)
+        assertTrue(missing())
     }
 
     @Test fun nothingIsAskedOffMeteredNetworksOrForAnUpdate() {
