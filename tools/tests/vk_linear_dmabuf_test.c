@@ -163,6 +163,18 @@ static void check_ownership(void) {
     assert(written.srcAccessMask == VK_ACCESS_TRANSFER_WRITE_BIT);
 }
 
+static void check_import_refusal(void) {
+    assert(vkp_dmabuf_import_refused(VK_ERROR_INVALID_EXTERNAL_HANDLE));
+    assert(vkp_dmabuf_import_refused(VK_ERROR_FORMAT_NOT_SUPPORTED));
+    assert(vkp_dmabuf_import_refused(VK_ERROR_UNKNOWN));
+    assert(!vkp_dmabuf_import_refused(VK_SUCCESS));
+    assert(!vkp_dmabuf_import_refused(VK_ERROR_OUT_OF_HOST_MEMORY));
+    assert(!vkp_dmabuf_import_refused(VK_ERROR_OUT_OF_DEVICE_MEMORY));
+    assert(!vkp_dmabuf_import_refused(VK_ERROR_TOO_MANY_OBJECTS));
+    assert(!vkp_dmabuf_import_refused(VK_ERROR_MEMORY_MAP_FAILED));
+    assert(!vkp_dmabuf_import_refused(VK_ERROR_DEVICE_LOST));
+}
+
 int main(void) {
     check_padded_rows();
     check_offset_and_wide_texels();
@@ -172,6 +184,7 @@ int main(void) {
     check_describable_layouts();
     check_foreign_image();
     check_mapped_choice();
+    check_import_refusal();
     check_host_copy();
     check_readback_order();
     check_ownership();

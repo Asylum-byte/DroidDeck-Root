@@ -9,6 +9,7 @@ from pathlib import Path
 
 TESTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TESTS))
+from test_vk_external_image_sync import vulkan_include_args
 from test_vk_pending_completion import function
 
 CPP = TESTS.parents[1] / "app/src/main/cpp"
@@ -65,7 +66,9 @@ POLICY = r'''
 #include <string.h>
 #include <sys/mman.h>
 #include <unistd.h>
+#include <vulkan/vulkan.h>
 #include "dmabuf_trial.h"
+#include "vk_linear_dmabuf.h"
 
 static int g_dmabuf_import;
 static int g_dmabuf_trials[2] = {-1, -1};
@@ -99,7 +102,7 @@ int main(void) {
     g_dmabuf_import = 1;
     next = DD_DMABUF_TRIAL_CRASHED;
     assert(dmabuf_import_usable(fd, 0) == 1 && dmabuf_import_usable(fd, 1) == 1 && runs == 0);
-    note_refused_dmabuf(0);
+    note_refused_dmabuf(0, VK_ERROR_INVALID_EXTERNAL_HANDLE);
     assert(dmabuf_import_usable(fd, 0) == 1);
 
     g_dmabuf_import = 0;
@@ -112,7 +115,9 @@ int main(void) {
     next = DD_DMABUF_TRIAL_REFUSED;
     assert(dmabuf_import_usable(fd, 1) == 0 && runs == 2 && last_written == 1);
     assert(dmabuf_import_usable(fd, 1) == 0 && dmabuf_import_usable(fd, 0) == 1 && runs == 2);
-    note_refused_dmabuf(0);
+    note_refused_dmabuf(0, VK_ERROR_OUT_OF_DEVICE_MEMORY);
+    assert(dmabuf_import_usable(fd, 0) == 1 && runs == 2);
+    note_refused_dmabuf(0, VK_ERROR_INVALID_EXTERNAL_HANDLE);
     assert(dmabuf_import_usable(fd, 0) == 0 && runs == 2);
 
     for (next = DD_DMABUF_TRIAL_REFUSED; next <= DD_DMABUF_TRIAL_NOT_RUN; next++) {
@@ -123,7 +128,7 @@ int main(void) {
     forget();
     g_library_name = "libvulkan_custom.so";
     assert(dmabuf_import_usable(fd, 0) == 1 && dmabuf_import_usable(fd, 1) == 1 && runs == 0);
-    note_refused_dmabuf(1);
+    note_refused_dmabuf(1, VK_ERROR_INVALID_EXTERNAL_HANDLE);
     assert(dmabuf_import_usable(fd, 1) == 0 && dmabuf_import_usable(fd, 0) == 1 && runs == 0);
     return 0;
 }
@@ -143,8 +148,8 @@ class DmabufTrialTest(unittest.TestCase):
         source = self.tmp / f"{name}.c"
         source.write_text(text)
         out = self.tmp / name
-        built = subprocess.run([self.cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-UNDEBUG", "-I", str(SRC), str(source),
-                                *map(str, extra), "-o", str(out)], capture_output=True, text=True)
+        built = subprocess.run([self.cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-UNDEBUG", "-I", str(SRC), *vulkan_include_args(),
+                                str(source), *map(str, extra), "-o", str(out)], capture_output=True, text=True)
         self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
         return out
 

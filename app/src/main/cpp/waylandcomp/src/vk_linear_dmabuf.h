@@ -19,6 +19,11 @@ static inline int vkp_linear_dmabuf_mapped(int dmabuf_import, int blit_dst) {
     return !dmabuf_import && !blit_dst;
 }
 
+static inline int vkp_dmabuf_import_refused(VkResult result) {
+    return result != VK_SUCCESS && result != VK_ERROR_OUT_OF_HOST_MEMORY && result != VK_ERROR_OUT_OF_DEVICE_MEMORY &&
+           result != VK_ERROR_TOO_MANY_OBJECTS && result != VK_ERROR_MEMORY_MAP_FAILED && result != VK_ERROR_DEVICE_LOST;
+}
+
 static inline VkBufferMemoryBarrier vkp_linear_dmabuf_host_copy(VkBuffer buffer) {
     return (VkBufferMemoryBarrier){
         .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,

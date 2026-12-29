@@ -1771,17 +1771,17 @@ static int sync_mapped_dmabuf(int fd, uint64_t flags) {
 
 static void copy_mapped_dmabuf(struct vkp_image *img) {
     if (!img->cpu_fresh) return;
-    if (!vkp_queue_passed(img->cpu_mark) &&
-        timed_wait(g_flight[(img->cpu_mark - 1) % FLIGHTS].in_done, 1000000000ULL) != VK_SUCCESS)
+    const uint64_t mark = img->cpu_mark < g_flights_in ? img->cpu_mark : g_flights_in;
+    if (!vkp_queue_passed(mark) &&
+        timed_wait(g_flight[(mark - 1) % FLIGHTS].in_done, 1000000000ULL) != VK_SUCCESS)
         return;
     if (sync_mapped_dmabuf(img->cpu_fd, DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ) != 0) {
         static int told;
         if (!told++) LOGE("dmabuf: a mapped frame could not be made readable (%s)", strerror(errno));
         return;
     }
-    img->cpu_fresh = 0;
     memcpy(img->cpu_dst, img->cpu_src, img->cpu_size);
-    sync_mapped_dmabuf(img->cpu_fd, DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ);
+    if (sync_mapped_dmabuf(img->cpu_fd, DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ) == 0) img->cpu_fresh = 0;
 }
 
 static void stage_linear_dmabuf(VkCommandBuffer cmd, struct vkp_image *img) {
@@ -1951,8 +1951,8 @@ static int dmabuf_import_usable(int fd, int as_blit_dst) {
     return *known;
 }
 
-static void note_refused_dmabuf(int as_blit_dst) {
-    if (!g_dmabuf_import) g_dmabuf_trials[as_blit_dst ? 1 : 0] = 0;
+static void note_refused_dmabuf(int as_blit_dst, VkResult result) {
+    if (!g_dmabuf_import && vkp_dmabuf_import_refused(result)) g_dmabuf_trials[as_blit_dst ? 1 : 0] = 0;
 }
 
 static VkResult bind_dmabuf_buffer(struct vkp_image *img, int *fd, VkDeviceSize size) {
@@ -2015,6 +2015,7 @@ static VkResult map_dmabuf_buffer(struct vkp_image *img, int *fd, VkDeviceSize s
     if (r != VK_SUCCESS) return r;
     r = g_vk.MapMemory(g_dev, img->linear_mem, 0, VK_WHOLE_SIZE, 0, &img->cpu_dst);
     if (r != VK_SUCCESS) return r;
+    memset(img->cpu_dst, 0, (size_t)need);
     static int told;
     if (!told++)
         droiddeck_log("gpu", "dmabuf: the driver imports no dma-bufs; linear %dx%d frames are copied from their "
@@ -2071,7 +2072,7 @@ fail:
          img->blit_dst ? "writing" : "reading", img->w, img->h, vk_result_name(r));
     if (dupfd >= 0) close_refused_import_fd(dupfd, fd);
     destroy_image_objects(img);
-    note_refused_dmabuf(img->blit_dst);
+    note_refused_dmabuf(img->blit_dst, r);
     return -1;
 }
 
@@ -2228,7 +2229,7 @@ struct vkp_image *vkp_image_import_dmabuf(int fd, uint32_t drm_format, uint64_t 
         LOGE("%s: importing the %s dma-buf (%dx%d, pitch %u, offset %u, %llu bytes, memory type %d of image types "
              "%#x & fd types %#x) -> %s", as_blit_dst ? "layer" : "dmabuf", vkp_modifier_name(modifier), w, h,
              stride, offset, (unsigned long long)req.size, idx, req.memoryTypeBits, allowed, vk_result_name(mr));
-        note_refused_dmabuf(as_blit_dst);
+        note_refused_dmabuf(as_blit_dst, mr);
         g_vk.DestroyImage(g_dev, img->image, NULL); close_refused_import_fd(dupfd, fd); free(img); return NULL;
     }
     VkResult br = g_vk.BindImageMemory(g_dev, img->image, img->mem, 0);

@@ -245,6 +245,7 @@ int main(void) {
 
     struct vkp_image img = {.w = 12, .h = 8, .dmabuf = 1, .image = (VkImage)(uintptr_t)0x40};
     int take = fd;
+    memset(staging, 0xaa, sizeof(staging));
     assert(map_dmabuf_buffer(&img, &take, size, need) == VK_SUCCESS);
     assert(take == -1);
     assert(img.cpu_fd == fd);
@@ -253,6 +254,8 @@ int main(void) {
     assert(allocated_type == 1);
     img.linear_copy = copy;
     img.staged = 1;
+    for (size_t i = 0; i < (size_t)need; i++) assert(staging[i] == 0);
+    assert(staging[need] == 0xaa);
 
     fill(fd, 9, size);
     uint8_t want[4096];
@@ -313,6 +316,33 @@ int main(void) {
     sync_errors[0] = EINTR; sync_errors[1] = EAGAIN;
     stage_linear_dmabuf((VkCommandBuffer)(uintptr_t)0x56, &img);
     assert(sync_calls == 4 && sync_starts == 1 && sync_ends == 1);
+    assert(memcmp(staging, next, (size_t)need) == 0);
+
+    fill(fd, 77, size);
+    assert(pread(fd, next, (size_t)need, 0) == (ssize_t)need);
+    vkp_image_note_commit(&img);
+    sync_calls = 0;
+    sync_errors[0] = 0; sync_errors[1] = EIO;
+    stage_linear_dmabuf((VkCommandBuffer)(uintptr_t)0x57, &img);
+    assert(sync_calls == 2 && img.cpu_fresh);
+    sync_calls = 0;
+    sync_errors[1] = 0;
+    stage_linear_dmabuf((VkCommandBuffer)(uintptr_t)0x58, &img);
+    assert(sync_calls == 2 && !img.cpu_fresh);
+    assert(memcmp(staging, next, (size_t)need) == 0);
+
+    stage_linear_dmabuf((VkCommandBuffer)(uintptr_t)0x59, &img);
+    queue_frame();
+    stage_linear_dmabuf((VkCommandBuffer)(uintptr_t)0x5a, &img);
+    assert(img.cpu_mark == g_flights_in + 1);
+    memcpy(want, next, (size_t)need);
+    fill(fd, 91, size);
+    assert(pread(fd, next, (size_t)need, 0) == (ssize_t)need);
+    vkp_image_note_commit(&img);
+    waits = 0;
+    stage_linear_dmabuf((VkCommandBuffer)(uintptr_t)0x5b, &img);
+    assert(waits == 1 && waited == g_flight[(g_flights_in - 1) %% FLIGHTS].in_done);
+    assert(memcmp(staged_before_wait, want, (size_t)need) == 0);
     assert(memcmp(staging, next, (size_t)need) == 0);
 
     destroy_image_objects(&img);
