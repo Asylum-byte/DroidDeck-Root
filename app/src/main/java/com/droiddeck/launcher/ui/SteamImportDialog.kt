@@ -13,15 +13,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.stores.formatBytes
+import kotlinx.coroutines.flow.first
 
 @Composable
 internal fun SteamImportDialog(games: List<String>, onAnswer: (Boolean) -> Unit) {
@@ -47,8 +51,13 @@ private fun QuestionDialog(title: String, body: String, no: String, yes: String,
     val shown = rememberShown { onAnswer(answer[0]) }
     val close = { shown.targetState = false }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     AppDialog(shown, close, tag, wide = false, maxWidth = 520.dp) {
+        val window = LocalWindowInfo.current
+        LaunchedEffect(window) {
+            snapshotFlow { window.isWindowFocused }.first { it }
+            withFrameNanos { }
+            runCatching { focus.requestFocus() }
+        }
         DialogTitleRow(title, close) {
             Icon(icon, null, tint = LocalPalette.current.signal, modifier = Modifier.size(20.dp))
         }
