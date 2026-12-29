@@ -2155,6 +2155,8 @@ case $mode in
         # D-Bus starts these again at the next request (a file picker, an app reading the desktop's settings).
         dd_end_desktop_services() {
           [ "${DD_DESKTOP:-}" != 1 ] || return 0
+          # The desktop on a second screen uses them as well.
+          ! pgrep -f '/droiddeck-desktop( |$)' > /dev/null || return 0
           pkill -f '^/usr/libexec/(xdg-desktop-portal(-gtk)?|xdg-permission-store|at-spi-bus-launcher|at-spi2-registryd)( |$)' || :
         }
         dd_memory_tick() {

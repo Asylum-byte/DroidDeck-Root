@@ -102,8 +102,11 @@ NOW=105 game=1; sample
 pkill() { [[ /usr/libexec/xdg-desktop-portal =~ $2 ]] && [[ /usr/libexec/xdg-desktop-portal-gtk =~ $2 ]] &&
   [[ '/usr/libexec/at-spi2-registryd --use-gnome-session' =~ $2 ]] && ! [[ /usr/libexec/xdg-desktop-portal-kde =~ $2 ]] &&
   echo ended; }
+pgrep() { [ "$second_screen" = 1 ] && [[ '/bin/bash /usr/local/bin/droiddeck-desktop' =~ $2 ]] && echo 1; }
+second_screen=0
 dd_end_desktop_services
-DD_DESKTOP=1; dd_end_desktop_services
+second_screen=1; dd_end_desktop_services
+second_screen=0; DD_DESKTOP=1; dd_end_desktop_services
 """
         self.assertEqual(['ended'], self.run_policy(body, 'dd_end_desktop_services'))
 
