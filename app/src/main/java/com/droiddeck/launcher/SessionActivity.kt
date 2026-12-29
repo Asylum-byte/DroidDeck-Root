@@ -8037,6 +8037,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     override fun onResume() {
         super.onResume()
         uiHandler.post { deliverLocaleSaveResult() }
+        com.droiddeck.launcher.session.SlowModes.refresh(this)
         com.droiddeck.launcher.agent.AgentDrawer.attach(agentDrawerHost)
         SessionState.freezeScreen = { uiHandler.post { freezeSession() } }
         com.droiddeck.launcher.agent.AgentAttachments.picking = false
@@ -8903,6 +8904,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         // Game Space clears the distribute state when the launcher or Game Space itself comes to the front.
         if (hasFocus && airTriggersOpen) RedMagicAirTriggers.open(this)
         if (hasFocus && !pipUi) {
+            com.droiddeck.launcher.session.SlowModes.refresh(this)
             retryFieldKeyboard(true)
             applySessionFullscreen()
             refreshClipboard()

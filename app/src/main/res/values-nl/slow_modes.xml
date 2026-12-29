@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">Snelheid mogelijk beperkt</string>
+    <string name="slow_saver_label">Batterijbesparing staat aan</string>
+    <string name="slow_saver_hint">Batterijbesparing van Android kan de snelheid laag houden. Zet dit uit in de batterij-instellingen van Android.</string>
+    <string name="slow_game_mode_label">Gamemodus: batterij besparen</string>
+    <string name="slow_game_mode_hint">De gamemodus ‘Batterij besparen’ voor DroidDeck kan de snelheid laag houden. Wijzig dit voor DroidDeck in de game-instellingen van je telefoon.</string>
+    <string name="slow_toast_saver">Batterijbesparing kan games vertragen. Menu: Prestaties.</string>
+    <string name="slow_toast_game_mode">De gamemodus kan games vertragen. Menu: Prestaties.</string>
+    <string name="slow_toast_both">Batterijbesparing en gamemodus vertragen soms. Menu: Prestaties.</string>
+</resources>

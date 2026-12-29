@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">Скорость может быть ограничена</string>
+    <string name="slow_saver_label">Включён режим энергосбережения</string>
+    <string name="slow_saver_hint">Режим энергосбережения Android может снижать скорость. Отключите его в настройках батареи Android.</string>
+    <string name="slow_game_mode_label">Игровой режим: экономия батареи</string>
+    <string name="slow_game_mode_hint">Игровой режим «Экономия батареи» для DroidDeck может снижать скорость. Измените его для DroidDeck в игровых настройках телефона.</string>
+    <string name="slow_toast_saver">Энергосбережение может замедлять. Меню: Производительность.</string>
+    <string name="slow_toast_game_mode">Игровой режим может замедлять. Меню: Производительность.</string>
+    <string name="slow_toast_both">Энергосбережение и игровой режим могут замедлять. Меню: Производительность.</string>
+</resources>
