@@ -218,6 +218,15 @@ class PowerFloorTest {
     }
 
     @Test
+    fun aGameThatWasFineAgainIsNotKeptWaitingForAnEarlierSlowStretch() {
+        use(nearTop, found = 1)
+        PowerManager.step()
+        play(200, fps = 30)
+        assertTrue(play(10, fps = 60).takeLast(5).all { it == 9 })
+        assertTrue(play(12, fps = 45).contains(1))
+    }
+
+    @Test
     fun hidingTheSessionDuringAPushHandsTheFloorBackAndLowersItAgainLater() {
         use(nearTop, found = 1)
         PowerManager.step()

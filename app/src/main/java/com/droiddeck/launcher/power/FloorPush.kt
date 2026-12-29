@@ -26,6 +26,7 @@ internal class FloorPush {
         if (fps >= target * REACHED) {
             before = 0.0
             wait = FIRST_WAIT_MS
+            next = 0L
             return false
         }
         if (before > 0) {
