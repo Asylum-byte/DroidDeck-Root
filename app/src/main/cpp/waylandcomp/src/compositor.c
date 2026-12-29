@@ -2915,17 +2915,17 @@ static void fire_all_frames(void) {
     wl_list_for_each(s, &g_surfaces, link) fire_frames(&s->frames);
 }
 
-static void pace_without_output(void) {
+static void pace_without_output(int keep_drawn) {
     struct surface *s;
     wl_list_for_each(s, &g_surfaces, link) {
         fire_frames(&s->frames);
-        feedback_discard_all(&s->feedback);
+        if (!keep_drawn || !s->drawn) feedback_discard_all(&s->feedback);
     }
     wl_display_flush_clients(g_display);
 }
 
 static int on_frame_timer(void *data) {
-    if (!g_frame_timer_copies || !vkp_has_window()) pace_without_output();
+    if (!g_frame_timer_copies || !vkp_has_window()) pace_without_output(0);
     g_frame_timer_copies = 0;
     if (vkp_has_window()) schedule_render();
     else if (g_frame_timer) wl_event_source_timer_update(g_frame_timer, 16);
@@ -3749,6 +3749,7 @@ static void render_scene(int64_t scene_clock_ns) {
     free(hs.is_hdr);
     watch_queued_frames();
     if (hdr_copy && rendered && droiddeck_color_hdr_open()) hdr_count_copied(&dl, hdr_copy);
+    const int copy_retry = vkp_take_copy_retry();
     if (rendered) {
         int64_t t = presented_ns(t_scene);
         g_stat_frames++;
@@ -3763,10 +3764,9 @@ static void render_scene(int64_t scene_clock_ns) {
         }
         fire_all_frames();
     } else {
-        pace_without_output();
+        pace_without_output(copy_retry && vkp_has_window());
     }
-    const int copy_retry = vkp_take_copy_retry();
-    g_frame_timer_copies = rendered && copy_retry;
+    g_frame_timer_copies = copy_retry != 0;
     if (!rendered || copy_retry) {
         if (!g_frame_timer)
             g_frame_timer = wl_event_loop_add_timer(wl_display_get_event_loop(g_display),

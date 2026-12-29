@@ -463,14 +463,37 @@ RETRY_HARNESS = r'''
 struct wl_event_source { int delay; };
 static struct wl_event_source timer, *g_frame_timer = &timer;
 static int g_frame_timer_copies, window, paced, scheduled;
-static void pace_without_output(void) { paced++; }
+struct wl_list { struct wl_list *prev, *next; };
+struct surface { struct wl_list link, frames, feedback; int drawn, fired, discarded; };
+static struct wl_list g_surfaces;
+static void *g_display;
+#define wl_container_of(p, s, m) ((__typeof__(s))((char *)(p) - offsetof(__typeof__(*s), m)))
+#define wl_list_for_each(p, h, m) \
+    for (p = wl_container_of((h)->next, p, m); &p->m != (h); p = wl_container_of(p->m.next, p, m))
+static void fire_frames(struct wl_list *l) { struct surface *s = NULL; wl_container_of(l, s, frames)->fired++; }
+static unsigned feedback_discard_all(struct wl_list *l) {
+    struct surface *s = NULL;
+    wl_container_of(l, s, feedback)->discarded++;
+    return 1;
+}
+static void wl_display_flush_clients(void *d) { paced++; }
 static void schedule_render(void) { scheduled++; }
 static int vkp_has_window(void) { return window; }
 static int wl_event_source_timer_update(struct wl_event_source *s, int ms) { s->delay = ms; return 0; }
 
+%(pace)s
 %(timer)s
 
 int main(void) {
+    struct surface shown = {.drawn = 1}, hidden = {0};
+    g_surfaces.next = &shown.link;
+    shown.link.next = &hidden.link;
+    hidden.link.next = &g_surfaces;
+    pace_without_output(1);
+    assert(shown.fired == 1 && hidden.fired == 1 && !shown.discarded && hidden.discarded == 1);
+    pace_without_output(0);
+    assert(shown.fired == 2 && hidden.fired == 2 && shown.discarded == 1 && hidden.discarded == 2);
+    paced = 0;
     window = 1;
     g_frame_timer_copies = 1;
     on_frame_timer(NULL);
@@ -639,14 +662,16 @@ class VkLinearDmabufTest(unittest.TestCase):
 
     def test_a_failed_read_is_tried_again(self):
         body = function((SRC / "compositor.c").read_text(), "render_scene")
-        self.assertRegex(body, r"const int copy_retry = vkp_take_copy_retry\(\);\s*g_frame_timer_copies = rendered && copy_retry;"
+        self.assertLess(body.index("const int copy_retry = vkp_take_copy_retry();"), body.index("pace_without_output("))
+        self.assertRegex(body, r"pace_without_output\(copy_retry && vkp_has_window\(\)\);\s*\}\s*g_frame_timer_copies = copy_retry != 0;"
                                r"\s*if \(!rendered \|\| copy_retry\) \{\s*if \(!g_frame_timer\)")
 
     def test_a_copy_retry_leaves_presentation_feedback_waiting(self):
         comp = (SRC / "compositor.c").read_text()
         with tempfile.TemporaryDirectory(prefix="droiddeck-copy-retry-") as tmp:
             source = Path(tmp) / "copy_retry_test.c"
-            source.write_text(RETRY_HARNESS % {"timer": function(comp, "on_frame_timer")})
+            source.write_text(RETRY_HARNESS % {"pace": function(comp, "pace_without_output"),
+                                               "timer": function(comp, "on_frame_timer")})
             compile_and_run(self, source, tmp, "copy-retry")
 
     def test_every_dmabuf_commit_refreshes_the_mapped_copy(self):

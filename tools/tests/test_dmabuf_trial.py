@@ -92,8 +92,7 @@ POLICY = r'''
 static int g_dmabuf_import;
 static int g_dmabuf_trials[2] = {-1, -1};
 static char *g_native_lib_dir = "/libs";
-static int custom;
-static int vk_loader_custom(void) { return custom; }
+static int g_custom_driver_loaded;
 static int runs, last_written;
 static uint64_t last_size;
 static char last_binary[512];
@@ -147,10 +146,55 @@ int main(void) {
     }
 
     forget();
-    custom = 1;
+    g_custom_driver_loaded = 1;
     assert(dmabuf_import_usable(fd, 0) == 1 && dmabuf_import_usable(fd, 1) == 1 && runs == 0);
     note_refused_dmabuf(1, VK_ERROR_INVALID_EXTERNAL_HANDLE);
     assert(dmabuf_import_usable(fd, 1) == 0 && dmabuf_import_usable(fd, 0) == 1 && runs == 0);
+    return 0;
+}
+'''
+
+IDENTITY = r'''
+#include <assert.h>
+#include <stdio.h>
+#include <vulkan/vulkan.h>
+
+static struct { PFN_vkGetPhysicalDeviceProperties2 GetPhysicalDeviceProperties2; } g_vk;
+static VkPhysicalDevice g_pd;
+static char g_display_driver[512];
+static const char *g_gpu_name = "gpu", *g_library_name = "custom.so";
+static int g_custom_driver_loaded, custom = 1;
+static VkDriverId id;
+static int vk_loader_custom(void) { return custom; }
+static void droiddeck_log(const char *tag, const char *fmt, ...) { (void)tag; (void)fmt; }
+static void props(VkPhysicalDevice pd, VkPhysicalDeviceProperties2 *p) {
+    (void)pd;
+    ((VkPhysicalDeviceDriverProperties *)p->pNext)->driverID = id;
+}
+
+%(proprietary)s
+%(log)s
+
+static int loaded(VkDriverId running) {
+    id = running;
+    log_display_driver();
+    return g_custom_driver_loaded;
+}
+
+int main(void) {
+    g_vk.GetPhysicalDeviceProperties2 = props;
+    assert(loaded(VK_DRIVER_ID_MESA_TURNIP));
+    assert(!loaded(VK_DRIVER_ID_QUALCOMM_PROPRIETARY));
+    assert(loaded(VK_DRIVER_ID_MESA_PANVK));
+    assert(!loaded(VK_DRIVER_ID_ARM_PROPRIETARY));
+    assert(!loaded((VkDriverId)0));
+    custom = 0;
+    assert(!loaded(VK_DRIVER_ID_MESA_TURNIP));
+    custom = 1;
+    assert(loaded(VK_DRIVER_ID_MESA_TURNIP));
+    g_vk.GetPhysicalDeviceProperties2 = NULL;
+    log_display_driver();
+    assert(!g_custom_driver_loaded);
     return 0;
 }
 '''
@@ -283,6 +327,14 @@ class DmabufTrialTest(unittest.TestCase):
             "vk_loader_open", "vk_loader_custom", "vk_loader_close"))})
         ran = subprocess.run([str(loader), str(self.tmp / "driver")], capture_output=True, text=True, timeout=30)
         self.assertEqual(ran.returncode, 0, ran.stderr)
+
+    def test_a_custom_driver_is_trusted_only_when_it_is_the_one_running(self):
+        vk = (SRC / "vk_present.c").read_text()
+        identity = self.build("identity", IDENTITY % {"proprietary": function(vk, "is_proprietary"),
+                                                      "log": function(vk, "log_display_driver")})
+        ran = subprocess.run([str(identity)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertLess(vk.index("    log_display_driver();"), vk.index("static int dmabuf_import_usable("))
 
     def test_a_driver_change_forgets_the_trial(self):
         vk = (SRC / "vk_present.c").read_text()

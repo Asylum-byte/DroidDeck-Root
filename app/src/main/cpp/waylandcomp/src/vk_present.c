@@ -136,6 +136,7 @@ static ANativeWindow *g_window;
 static int g_ahb_import;
 static int g_dmabuf_import = 1;
 static int g_dmabuf_trials[2] = {-1, -1};
+static int g_custom_driver_loaded;
 static int g_drm_modifiers;
 static char *g_driver_path, *g_library_name, *g_native_lib_dir;
 static int g_allow_driver_fallback;
@@ -893,6 +894,7 @@ static void log_display_driver(void) {
     PFN_vkGetPhysicalDeviceProperties2 props2 = g_vk.GetPhysicalDeviceProperties2;
     VkPhysicalDeviceDriverProperties drv = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
     VkPhysicalDeviceProperties2 p2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &drv};
+    g_custom_driver_loaded = 0;
     if (!props2) {
         snprintf(g_display_driver, sizeof(g_display_driver), "%.200s (driver properties not available)", g_gpu_name);
         droiddeck_log("gpu", "display driver: %s", g_display_driver);
@@ -900,6 +902,7 @@ static void log_display_driver(void) {
     }
     props2(g_pd, &p2);
     int fell_back = g_library_name && is_proprietary(drv.driverID);
+    g_custom_driver_loaded = vk_loader_custom() && drv.driverID && !is_proprietary(drv.driverID);
     snprintf(g_display_driver, sizeof(g_display_driver), "%.80s: %.64s %.96s (driver id %d, Vulkan %u.%u.%u)%s", p2.properties.deviceName,
              drv.driverName, drv.driverInfo, (int)drv.driverID, VK_API_VERSION_MAJOR(p2.properties.apiVersion),
              VK_API_VERSION_MINOR(p2.properties.apiVersion), VK_API_VERSION_PATCH(p2.properties.apiVersion),
@@ -1971,7 +1974,7 @@ static int dmabuf_import_usable(int fd, int as_blit_dst) {
     if (g_dmabuf_import) return 1;
     int *known = &g_dmabuf_trials[as_blit_dst ? 1 : 0];
     if (*known >= 0) return *known;
-    if (vk_loader_custom()) return *known = 1;
+    if (g_custom_driver_loaded) return *known = 1;
     const off_t size = lseek(fd, 0, SEEK_END);
     if (size > 0) lseek(fd, 0, SEEK_SET);
     char binary[512];
