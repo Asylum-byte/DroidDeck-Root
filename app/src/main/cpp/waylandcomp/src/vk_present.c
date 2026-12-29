@@ -71,7 +71,7 @@ struct vkp_image {
     void *cpu_dst;
     size_t cpu_size, cpu_map_size;
     int cpu_fd;
-    int cpu_fresh;
+    int cpu_fresh, cpu_ready, cpu_uploaded;
     uint64_t cpu_mark;
     enum vkp_image_source source_type;
     int source_fd;
@@ -1762,33 +1762,55 @@ static void acquire_external_client_draws(VkCommandBuffer cmd, const struct vkp_
     }
 }
 
+static int g_copy_retry;
+
 static int sync_mapped_dmabuf(int fd, uint64_t flags) {
     struct dma_buf_sync sync = {.flags = flags};
     int r;
     do { r = ioctl(fd, DMA_BUF_IOCTL_SYNC, &sync); } while (r != 0 && (errno == EINTR || errno == EAGAIN));
-    return r != 0 && errno != ENOTTY ? -1 : 0;
+    return r != 0 ? -1 : 0;
 }
 
-static void copy_mapped_dmabuf(struct vkp_image *img) {
-    if (!img->cpu_fresh) return;
+static int copy_mapped_dmabuf(struct vkp_image *img) {
     const uint64_t mark = img->cpu_mark < g_flights_in ? img->cpu_mark : g_flights_in;
     if (!vkp_queue_passed(mark) &&
         timed_wait(g_flight[(mark - 1) % FLIGHTS].in_done, 1000000000ULL) != VK_SUCCESS)
-        return;
-    if (sync_mapped_dmabuf(img->cpu_fd, DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ) != 0) {
-        static int told;
-        if (!told++) LOGE("dmabuf: a mapped frame could not be made readable (%s)", strerror(errno));
-        return;
-    }
+        return -1;
+    if (sync_mapped_dmabuf(img->cpu_fd, DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ) != 0) return -1;
+    img->cpu_ready = 0;
     memcpy(img->cpu_dst, img->cpu_src, img->cpu_size);
-    if (sync_mapped_dmabuf(img->cpu_fd, DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ) == 0) img->cpu_fresh = 0;
+    if (sync_mapped_dmabuf(img->cpu_fd, DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ) != 0) return -1;
+    img->cpu_ready = 1;
+    img->cpu_fresh = 0;
+    return 0;
+}
+
+static int refresh_linear_dmabuf(struct vkp_image *img) {
+    if (!img || !img->cpu_src || !img->cpu_fresh || copy_mapped_dmabuf(img) == 0) return 0;
+    static int told;
+    if (!told++) LOGE("dmabuf: a mapped frame could not be read (%s); its last picture stays", strerror(errno));
+    g_copy_retry = 1;
+    return g_dev_state == 1 && (img->cpu_ready || img->cpu_uploaded) ? 0 : -1;
+}
+
+static int refresh_linear_dmabufs(const struct vkp_draw *draws, int count) {
+    int r = 0;
+    for (int i = 0; i < count; i++) if (refresh_linear_dmabuf(draws[i].img) != 0) r = -1;
+    return r;
+}
+
+int vkp_take_copy_retry(void) {
+    const int retry = g_copy_retry;
+    g_copy_retry = 0;
+    return retry;
 }
 
 static void stage_linear_dmabuf(VkCommandBuffer cmd, struct vkp_image *img) {
     if (!img || !img->linear_buf) return;
     const int mapped = img->cpu_src != NULL;
     if (mapped) {
-        copy_mapped_dmabuf(img);
+        if (!img->cpu_ready) return;
+        img->cpu_uploaded = 1;
         img->cpu_mark = g_flights_in + 1;
     }
     const VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
@@ -1988,6 +2010,11 @@ static VkResult bind_dmabuf_buffer(struct vkp_image *img, int *fd, VkDeviceSize 
 }
 
 static VkResult map_dmabuf_buffer(struct vkp_image *img, int *fd, VkDeviceSize size, VkDeviceSize need) {
+    if (sync_mapped_dmabuf(*fd, DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ) != 0 ||
+        sync_mapped_dmabuf(*fd, DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ) != 0) {
+        LOGE("dmabuf: the linear %dx%d buffer is not a readable dma-buf (%s)", img->w, img->h, strerror(errno));
+        return VK_ERROR_INVALID_EXTERNAL_HANDLE;
+    }
     void *src = mmap(NULL, (size_t)size, PROT_READ, MAP_SHARED, *fd, 0);
     if (src == MAP_FAILED) {
         LOGE("dmabuf: mapping the linear %dx%d buffer failed (%s)", img->w, img->h, strerror(errno));
@@ -2015,7 +2042,6 @@ static VkResult map_dmabuf_buffer(struct vkp_image *img, int *fd, VkDeviceSize s
     if (r != VK_SUCCESS) return r;
     r = g_vk.MapMemory(g_dev, img->linear_mem, 0, VK_WHOLE_SIZE, 0, &img->cpu_dst);
     if (r != VK_SUCCESS) return r;
-    memset(img->cpu_dst, 0, (size_t)need);
     static int told;
     if (!told++)
         droiddeck_log("gpu", "dmabuf: the driver imports no dma-bufs; linear %dx%d frames are copied from their "
@@ -2032,14 +2058,15 @@ static int import_linear_dmabuf(struct vkp_image *img, int fd, const VkBufferIma
     off_t end = lseek(dupfd, 0, SEEK_END);
     if (end > 0 && (VkDeviceSize)end >= need) size = (VkDeviceSize)end;
     lseek(dupfd, 0, SEEK_SET);
-    if (end > 0 && (VkDeviceSize)end < need) {
+    const int mapped = vkp_linear_dmabuf_mapped(importable, img->blit_dst);
+    if ((end > 0 || mapped) && (end < 0 || (VkDeviceSize)end < need)) {
         LOGE("dmabuf: the linear %dx%d buffer holds %lld bytes, its row pitch needs %llu", img->w, img->h,
              (long long)end, (unsigned long long)need);
         close(dupfd);
         return -1;
     }
-    VkResult r = vkp_linear_dmabuf_mapped(importable, img->blit_dst) ? map_dmabuf_buffer(img, &dupfd, size, need)
-                                                                     : bind_dmabuf_buffer(img, &dupfd, size);
+    VkResult r = mapped ? map_dmabuf_buffer(img, &dupfd, size, need)
+                        : bind_dmabuf_buffer(img, &dupfd, size);
     if (r != VK_SUCCESS) goto fail;
 
     VkImageCreateInfo ici = {
@@ -3327,7 +3354,7 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
                                      : "no HDR frames through the screen swapchain any more: rebuilding it as SDR");
         destroy_swapchain();
     }
-    if (g_dev_state != 1) return -1;
+    if (g_dev_state != 1 || refresh_linear_dmabufs(draws, n) != 0) return -1;
     g_swap_hdr_want = want_hdr;
 
     uint32_t img = 0;
@@ -3953,7 +3980,9 @@ int vkp_blit_images(const struct vkp_blit *blits, int n) {
         const struct vkp_image *src = blits[i].src, *dst = blits[i].dst;
         if (!src || src->blit_dst || !dst || !dst->blit_dst) valid = 0;
     }
-    if (!valid || dev_init() != 0) {
+    if (valid && dev_init() != 0) valid = 0;
+    for (int i = 0; valid && i < n; i++) valid = refresh_linear_dmabuf(blits[i].src) == 0;
+    if (!valid) {
         if (wait_fd >= 0) close(wait_fd);
         return -1;
     }
@@ -4024,7 +4053,7 @@ int vkp_blit_images(const struct vkp_blit *blits, int n) {
 
 int vkp_image_readback(struct vkp_image *src, uint32_t *out, int max_px) {
     if (!src || src->blit_dst || !out || src->w <= 0 || src->h <= 0 || src->w * src->h > max_px ||
-        dev_init() != 0)
+        dev_init() != 0 || refresh_linear_dmabuf(src) != 0)
         return -1;
     if (g_rb && (g_rb->w != src->w || g_rb->h != src->h)) { vkp_image_destroy(g_rb); g_rb = NULL; }
     if (!g_rb) {
@@ -4405,7 +4434,7 @@ int vkp_pass_begin_generate_t2(int scene_w, int scene_h, const struct vkp_draw *
         return -1;
     if (g_dev_state != 1 || !vkp_queue_supported() || !draws || n <= 0) return -1;
     if (g_pass.active) vkp_pass_abort();
-    if (g_dev_state != 1 || vkp_update_map(scene_w, scene_h) != 0) return -1;
+    if (g_dev_state != 1 || vkp_update_map(scene_w, scene_h) != 0 || refresh_linear_dmabufs(draws, n) != 0) return -1;
 
     int input_w = scene_w, input_h = scene_h;
     int pass_n = n, overlay_start = n;
@@ -4598,7 +4627,7 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
     if (g_pass.active) vkp_pass_abort();
     g_pass.ngen = 0;
     g_pass.direct_gens = 0;
-    if (vkp_update_map(scene_w, scene_h) != 0) return -1;
+    if (vkp_update_map(scene_w, scene_h) != 0 || refresh_linear_dmabufs(draws, n) != 0) return -1;
     int input_w = scene_w, input_h = scene_h;
     int pass_n = n, overlay_start = n;
     struct vkp_draw source_draw;

@@ -100,9 +100,9 @@ MAPPED_HARNESS = r'''
 typedef struct AHardwareBuffer AHardwareBuffer;
 %(image)s
 
-static int sync_errors[4], sync_calls, sync_starts, sync_ends;
+static int sync_errors[4], sync_calls, sync_starts, sync_ends, sync_real;
 static int stub_ioctl(int fd, unsigned long request, struct dma_buf_sync *sync) {
-    (void)fd;
+    if (sync_real) return ioctl(fd, request, sync);
     assert(request == DMA_BUF_IOCTL_SYNC);
     const int error = sync_calls < 4 ? sync_errors[sync_calls] : 0;
     sync_calls++;
@@ -119,7 +119,7 @@ static void droiddeck_log(const char *tag, const char *fmt, ...) { (void)tag; (v
 static const VkDevice g_dev = (VkDevice)(uintptr_t)0x10;
 static const uint32_t g_qfam = 2;
 static VkPhysicalDeviceMemoryProperties g_memprops;
-static uint8_t staging[4096];
+static uint8_t staging[4096], picture[4096];
 static uint32_t allocated_type = 99;
 static int barriers, copies, freed_buffers, freed_memory;
 static VkBufferMemoryBarrier first_buffer_barrier;
@@ -135,6 +135,7 @@ static void stub_barrier(VkCommandBuffer cmd, VkPipelineStageFlags src, VkPipeli
 }
 static void stub_copy(VkCommandBuffer cmd, VkBuffer b, VkImage i, VkImageLayout l, uint32_t n, const VkBufferImageCopy *r) {
     (void)cmd; (void)b; (void)i; (void)l; (void)n; (void)r;
+    memcpy(picture, staging, sizeof(picture));
     copies++;
 }
 static VkResult stub_create_buffer(VkDevice d, const VkBufferCreateInfo *ci, const VkAllocationCallbacks *a, VkBuffer *out) {
@@ -223,6 +224,12 @@ static struct {
 %(destroy)s
 %(map)s
 
+static int show(struct vkp_image *img) {
+    if (refresh_linear_dmabuf(img) != 0) return -1;
+    stage_linear_dmabuf((VkCommandBuffer)(uintptr_t)0x50, img);
+    return 0;
+}
+
 static void fill(int fd, uint8_t seed, size_t n) {
     uint8_t buf[4096];
     for (size_t i = 0; i < n; i++) buf[i] = (uint8_t)(seed + i * 7);
@@ -254,13 +261,22 @@ int main(void) {
     assert(allocated_type == 1);
     img.linear_copy = copy;
     img.staged = 1;
-    for (size_t i = 0; i < (size_t)need; i++) assert(staging[i] == 0);
-    assert(staging[need] == 0xaa);
+    assert(sync_starts == 1 && sync_ends == 1);
+    for (size_t i = 0; i < sizeof(staging); i++) assert(staging[i] == 0xaa);
+
+    for (int failing = 0; failing < 2; failing++) {
+        sync_calls = 0;
+        sync_errors[failing] = EIO;
+        assert(show(&img) == -1);
+        assert(copies == 0 && barriers == 0 && img.cpu_fresh);
+        assert(vkp_take_copy_retry() == 1 && vkp_take_copy_retry() == 0);
+        sync_errors[failing] = 0;
+    }
 
     fill(fd, 9, size);
     uint8_t want[4096];
     assert(pread(fd, want, (size_t)need, 0) == (ssize_t)need);
-    stage_linear_dmabuf((VkCommandBuffer)(uintptr_t)0x50, &img);
+    assert(show(&img) == 0);
     assert(memcmp(staging, want, (size_t)need) == 0);
     assert(copies == 1 && barriers == 2);
     assert(first_buffer_barrier.srcQueueFamilyIndex == VK_QUEUE_FAMILY_IGNORED);
@@ -271,7 +287,7 @@ int main(void) {
     for (int i = 0; i < FLIGHTS; i++) g_flight[i].in_done = (VkFence)(uintptr_t)(0x60 + i);
     queue_frame();
     fill(fd, 17, size);
-    stage_linear_dmabuf((VkCommandBuffer)(uintptr_t)0x51, &img);
+    assert(show(&img) == 0);
     assert(copies == 2 && waits == 0);
     assert(memcmp(staging, want, (size_t)need) == 0);
     queue_frame();
@@ -279,7 +295,7 @@ int main(void) {
     vkp_image_note_commit(&img);
     uint8_t next[4096];
     assert(pread(fd, next, (size_t)need, 0) == (ssize_t)need);
-    stage_linear_dmabuf((VkCommandBuffer)(uintptr_t)0x52, &img);
+    assert(show(&img) == 0);
     assert(waits == 1 && waited == g_flight[1].in_done);
     assert(memcmp(staged_before_wait, want, (size_t)need) == 0);
     assert(memcmp(staging, next, (size_t)need) == 0);
@@ -290,7 +306,7 @@ int main(void) {
     fill(fd, 33, size);
     assert(pread(fd, next, (size_t)need, 0) == (ssize_t)need);
     vkp_image_note_commit(&img);
-    stage_linear_dmabuf((VkCommandBuffer)(uintptr_t)0x53, &img);
+    assert(show(&img) == 0);
     assert(waits == 1);
     assert(memcmp(staging, next, (size_t)need) == 0);
 
@@ -298,7 +314,7 @@ int main(void) {
     fill(fd, 45, size);
     assert(pread(fd, next, (size_t)need, 0) == (ssize_t)need);
     vkp_image_note_commit(&img);
-    stage_linear_dmabuf((VkCommandBuffer)(uintptr_t)0x54, &img);
+    assert(show(&img) == 0);
     assert(waits == 1);
     assert(memcmp(staging, next, (size_t)need) == 0);
 
@@ -309,12 +325,14 @@ int main(void) {
     for (int i = 0; i < FLIGHTS; i++) fence_done[i] = 1;
     sync_calls = sync_starts = sync_ends = 0;
     sync_errors[0] = EIO;
-    stage_linear_dmabuf((VkCommandBuffer)(uintptr_t)0x55, &img);
+    assert(show(&img) == 0);
     assert(sync_calls == 1 && sync_ends == 0);
     assert(memcmp(staging, want, (size_t)need) == 0);
+    assert(memcmp(picture, want, (size_t)need) == 0);
+    assert(vkp_take_copy_retry() == 1);
     sync_calls = 0;
     sync_errors[0] = EINTR; sync_errors[1] = EAGAIN;
-    stage_linear_dmabuf((VkCommandBuffer)(uintptr_t)0x56, &img);
+    assert(show(&img) == 0);
     assert(sync_calls == 4 && sync_starts == 1 && sync_ends == 1);
     assert(memcmp(staging, next, (size_t)need) == 0);
 
@@ -323,24 +341,30 @@ int main(void) {
     vkp_image_note_commit(&img);
     sync_calls = 0;
     sync_errors[0] = 0; sync_errors[1] = EIO;
-    stage_linear_dmabuf((VkCommandBuffer)(uintptr_t)0x57, &img);
+    memcpy(want, picture, (size_t)need);
+    const int copied = copies;
+    assert(show(&img) == 0);
     assert(sync_calls == 2 && img.cpu_fresh);
+    assert(copies == copied && memcmp(picture, want, (size_t)need) == 0);
+    assert(vkp_take_copy_retry() == 1);
     sync_calls = 0;
     sync_errors[1] = 0;
-    stage_linear_dmabuf((VkCommandBuffer)(uintptr_t)0x58, &img);
+    assert(show(&img) == 0);
     assert(sync_calls == 2 && !img.cpu_fresh);
     assert(memcmp(staging, next, (size_t)need) == 0);
+    assert(memcmp(picture, next, (size_t)need) == 0);
+    assert(vkp_take_copy_retry() == 0);
 
-    stage_linear_dmabuf((VkCommandBuffer)(uintptr_t)0x59, &img);
+    assert(show(&img) == 0);
     queue_frame();
-    stage_linear_dmabuf((VkCommandBuffer)(uintptr_t)0x5a, &img);
+    assert(show(&img) == 0);
     assert(img.cpu_mark == g_flights_in + 1);
     memcpy(want, next, (size_t)need);
     fill(fd, 91, size);
     assert(pread(fd, next, (size_t)need, 0) == (ssize_t)need);
     vkp_image_note_commit(&img);
     waits = 0;
-    stage_linear_dmabuf((VkCommandBuffer)(uintptr_t)0x5b, &img);
+    assert(show(&img) == 0);
     assert(waits == 1 && waited == g_flight[(g_flights_in - 1) %% FLIGHTS].in_done);
     assert(memcmp(staged_before_wait, want, (size_t)need) == 0);
     assert(memcmp(staging, next, (size_t)need) == 0);
@@ -369,6 +393,16 @@ int main(void) {
     assert(keep == bad);
     assert(unmappable.cpu_src == NULL && unmappable.linear_buf == VK_NULL_HANDLE);
     close(bad);
+
+    sync_real = 1;
+    for (int length = 0; length <= (int)size; length += (int)size) {
+        int plain = memfd_create("not-a-dma-buf", 0);
+        assert(plain >= 0 && ftruncate(plain, length) == 0);
+        keep = plain;
+        assert(map_dmabuf_buffer(&unmappable, &keep, size, need) == VK_ERROR_INVALID_EXTERNAL_HANDLE);
+        assert(keep == plain && unmappable.cpu_src == NULL && unmappable.linear_buf == VK_NULL_HANDLE);
+        close(plain);
+    }
     return 0;
 }
 '''
@@ -483,7 +517,8 @@ class VkLinearDmabufTest(unittest.TestCase):
             "passed": function(vk, "vkp_queue_passed"),
             "note": function(vk, "vkp_image_note_commit"),
             "memory_type": function(vk, "memory_type"),
-            "copy": function(vk, "sync_mapped_dmabuf") + "\n" + function(vk, "copy_mapped_dmabuf"),
+            "copy": function(vk, "sync_mapped_dmabuf").replace("static int", "static int g_copy_retry;\nstatic int", 1) + "\n" +
+                    "\n".join(function(vk, name) for name in ("copy_mapped_dmabuf", "refresh_linear_dmabuf", "vkp_take_copy_retry")),
             "stage": function(vk, "stage_linear_dmabuf"),
             "destroy": function(vk, "destroy_image_objects"),
             "map": function(vk, "map_dmabuf_buffer"),
@@ -502,11 +537,26 @@ class VkLinearDmabufTest(unittest.TestCase):
                                  'has_ext(exts, ne, "VK_EXT_external_memory_dma_buf")'])
         self.assertIn("static int g_dmabuf_import = 1;", vk)
         body = function(vk, "import_linear_dmabuf")
-        self.assertRegex(body, r"vkp_linear_dmabuf_mapped\(importable, img->blit_dst\)\s*\?\s*map_dmabuf_buffer\(")
+        self.assertIn("const int mapped = vkp_linear_dmabuf_mapped(importable, img->blit_dst);", body)
+        self.assertRegex(body, r"mapped\s*\?\s*map_dmabuf_buffer\(")
+        self.assertIn("(end > 0 || mapped) && (end < 0 || (VkDeviceSize)end < need)", body)
         self.assertIn("bind_dmabuf_buffer(img, &dupfd, size)", body)
         imp = function(vk, "vkp_image_import_dmabuf")
         self.assertIn("vkp_linear_dmabuf_through_buffer(g_drm_modifiers && importable, modifier, as_blit_dst)", imp)
         self.assertIn("vkp_padded_linear_target_needs_layout(g_drm_modifiers, modifier, format, w, stride, offset)", imp)
+
+    def test_frames_are_read_before_anything_is_acquired_or_recorded(self):
+        vk = (SRC / "vk_present.c").read_text()
+        for name, later in (("render_impl", "acquire_image("), ("pass_begin_impl", "BeginCommandBuffer("),
+                            ("vkp_pass_begin_generate_t2", "BeginCommandBuffer("),
+                            ("vkp_blit_images", "take_wait_fd("), ("vkp_image_readback", "BeginCommandBuffer(")):
+            body = function(vk, name)
+            self.assertLess(body.index("refresh_linear_dmabuf"), body.index(later), name)
+            self.assertLess(body.index(later), body.index("stage_linear_dmabuf"), name)
+
+    def test_a_failed_read_is_tried_again(self):
+        body = function((SRC / "compositor.c").read_text(), "render_scene")
+        self.assertRegex(body, r"const int copy_retry = vkp_take_copy_retry\(\);\s*if \(!rendered \|\| copy_retry\) \{\s*if \(!g_frame_timer\)")
 
     def test_every_dmabuf_commit_refreshes_the_mapped_copy(self):
         comp = (SRC / "compositor.c").read_text()

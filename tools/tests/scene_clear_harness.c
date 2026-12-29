@@ -273,7 +273,10 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int sw, int sh, int 
     return scene;
 }
 
-static void copy_mapped_dmabuf(struct vkp_image *img) { (void)img; assert(0); }
+static int refresh_linear_dmabufs(const struct vkp_draw *draws, int count) {
+    for (int i = 0; i < count; i++) assert(!draws[i].img || !draws[i].img->cpu_src);
+    return 0;
+}
 
 #include "present_functions.inc"
 

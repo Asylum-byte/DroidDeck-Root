@@ -3761,6 +3761,9 @@ static void render_scene(int64_t scene_clock_ns) {
         fire_all_frames();
     } else {
         pace_without_output();
+    }
+    const int copy_retry = vkp_take_copy_retry();
+    if (!rendered || copy_retry) {
         if (!g_frame_timer)
             g_frame_timer = wl_event_loop_add_timer(wl_display_get_event_loop(g_display),
                                                     on_frame_timer, NULL);

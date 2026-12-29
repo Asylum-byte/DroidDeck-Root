@@ -161,6 +161,7 @@ class DmabufTrialTest(unittest.TestCase):
             "could not run": "return 2;",
             "crashed": "raise(SIGSEGV); return 0;",
             "timed out": "for (;;) pause();",
+            "imported ": "if (fork() == 0) { sleep(2); _exit(0); } return 0;",
         }
         for i, (expected, behaviour) in enumerate(cases.items()):
             for written, direction in ((0, "read"), (1, "write")):
@@ -169,9 +170,14 @@ class DmabufTrialTest(unittest.TestCase):
                                         .replace("BEHAVIOUR", behaviour))
                     ran = subprocess.run([str(runner), str(helper), str(written)], capture_output=True, text=True, timeout=30)
                     self.assertEqual(ran.returncode, 0, ran.stderr)
-                    self.assertEqual(ran.stdout.strip(), expected)
+                    self.assertEqual(ran.stdout.strip(), expected.strip())
         ran = subprocess.run([str(runner), str(self.tmp / "missing"), "0"], capture_output=True, text=True, timeout=30)
         self.assertEqual((ran.returncode, ran.stdout.strip()), (0, "could not run"), ran.stderr)
+
+    def test_the_end_is_waited_for_without_polling_the_process(self):
+        body = function((SRC / "dmabuf_trial.c").read_text(), "dd_dmabuf_trial_run")
+        self.assertNotRegex(body, r"\b(for|while|nanosleep|usleep)\b")
+        self.assertIn("trial_wait(alive[0], limit_ms)", body)
 
     def test_who_is_tried_and_what_is_remembered(self):
         vk = (SRC / "vk_present.c").read_text()
