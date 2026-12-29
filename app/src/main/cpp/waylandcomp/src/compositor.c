@@ -350,6 +350,7 @@ static struct surface *g_desktop;
 static uint32_t *g_zorder;
 static size_t g_zorder_count;
 static struct wl_event_source *g_render_idle, *g_frame_timer;
+static int g_frame_timer_copies;
 
 
 
@@ -1290,6 +1291,7 @@ static void take_dmabuf(struct surface *s, struct dmabuf_buffer *b, struct wl_re
                   b->format, (unsigned long long)b->modifier);
         }
     }
+    vkp_image_note_commit(b->img);
     if (s->shm_img) { vkp_image_destroy(s->shm_img); s->shm_img = NULL; }
     if (s->announced_vulkan && s->buf_w && s->buf_h &&
         (s->buf_w != b->width || s->buf_h != b->height)) {
@@ -1593,6 +1595,7 @@ static void cursor_publish_buffer(struct surface *s, struct wl_resource *buffer)
             if (!db->img) db->import_failed = 1;
         }
         if (!db->img) return;
+        vkp_image_note_commit(db->img);
         struct pollfd p = {.fd = db->fd[0], .events = POLLIN};
         int r;
         do { r = poll(&p, 1, 100); } while (r < 0 && errno == EINTR);
@@ -2912,17 +2915,18 @@ static void fire_all_frames(void) {
     wl_list_for_each(s, &g_surfaces, link) fire_frames(&s->frames);
 }
 
-static void pace_without_output(void) {
+static void pace_without_output(int keep_drawn) {
     struct surface *s;
     wl_list_for_each(s, &g_surfaces, link) {
         fire_frames(&s->frames);
-        feedback_discard_all(&s->feedback);
+        if (!keep_drawn || !s->drawn) feedback_discard_all(&s->feedback);
     }
     wl_display_flush_clients(g_display);
 }
 
 static int on_frame_timer(void *data) {
-    pace_without_output();
+    if (!g_frame_timer_copies || !vkp_has_window()) pace_without_output(0);
+    g_frame_timer_copies = 0;
     if (vkp_has_window()) schedule_render();
     else if (g_frame_timer) wl_event_source_timer_update(g_frame_timer, 16);
     return 0;
@@ -3745,6 +3749,7 @@ static void render_scene(int64_t scene_clock_ns) {
     free(hs.is_hdr);
     watch_queued_frames();
     if (hdr_copy && rendered && droiddeck_color_hdr_open()) hdr_count_copied(&dl, hdr_copy);
+    const int copy_retry = vkp_take_copy_retry();
     if (rendered) {
         int64_t t = presented_ns(t_scene);
         g_stat_frames++;
@@ -3753,16 +3758,20 @@ static void render_scene(int64_t scene_clock_ns) {
             hud_frame_shown(t);
         }
         wl_list_for_each(s, &g_surfaces, link) {
+            if (s->drawn && vkp_image_unread(surface_image(s))) continue;
             if (s->drawn) feedback_present_all(&s->feedback, t);
             else g_pace.undrawn += feedback_discard_all(&s->feedback);
         }
         fire_all_frames();
     } else {
-        pace_without_output();
+        pace_without_output(copy_retry && vkp_has_window());
+    }
+    g_frame_timer_copies = copy_retry != 0;
+    if (!rendered || copy_retry) {
         if (!g_frame_timer)
             g_frame_timer = wl_event_loop_add_timer(wl_display_get_event_loop(g_display),
                                                     on_frame_timer, NULL);
-        if (g_frame_timer) wl_event_source_timer_update(g_frame_timer, 16);
+        if (g_frame_timer) wl_event_source_timer_update(g_frame_timer, copy_retry ? copy_retry : 16);
     }
     free(dl.d);
     wl_display_flush_clients(g_display);

@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include <assert.h>
+#include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -75,6 +76,27 @@ static void check_path_choice(void) {
     assert(!vkp_linear_dmabuf_through_buffer(1, linear, 1));
 }
 
+static void check_mapped_choice(void) {
+    assert(vkp_linear_dmabuf_mapped(0, 0));
+    assert(!vkp_linear_dmabuf_mapped(1, 0));
+    assert(!vkp_linear_dmabuf_mapped(0, 1));
+    assert(!vkp_linear_dmabuf_mapped(1, 1));
+}
+
+static void check_host_copy(void) {
+    const VkBuffer buffer = (VkBuffer)(uintptr_t)0x1234;
+    const VkBufferMemoryBarrier b = vkp_linear_dmabuf_host_copy(buffer);
+    assert(b.sType == VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER);
+    assert(b.pNext == NULL);
+    assert(b.srcQueueFamilyIndex == VK_QUEUE_FAMILY_IGNORED);
+    assert(b.dstQueueFamilyIndex == VK_QUEUE_FAMILY_IGNORED);
+    assert(b.srcAccessMask == 0);
+    assert(b.dstAccessMask == VK_ACCESS_TRANSFER_READ_BIT);
+    assert(b.buffer == buffer);
+    assert(b.offset == 0);
+    assert(b.size == VK_WHOLE_SIZE);
+}
+
 static void check_describable_layouts(void) {
     const uint64_t linear = 0;
     const uint64_t qcom_compressed = 0x0500000000000001ULL;
@@ -142,6 +164,25 @@ static void check_ownership(void) {
     assert(written.srcAccessMask == VK_ACCESS_TRANSFER_WRITE_BIT);
 }
 
+static void check_import_refusal(void) {
+    assert(vkp_dmabuf_import_refused(VK_ERROR_INVALID_EXTERNAL_HANDLE));
+    assert(vkp_dmabuf_import_refused(VK_ERROR_FORMAT_NOT_SUPPORTED));
+    assert(vkp_dmabuf_import_refused(VK_ERROR_UNKNOWN));
+    assert(!vkp_dmabuf_import_refused(VK_SUCCESS));
+    assert(!vkp_dmabuf_import_refused(VK_ERROR_OUT_OF_HOST_MEMORY));
+    assert(!vkp_dmabuf_import_refused(VK_ERROR_OUT_OF_DEVICE_MEMORY));
+    assert(!vkp_dmabuf_import_refused(VK_ERROR_TOO_MANY_OBJECTS));
+    assert(!vkp_dmabuf_import_refused(VK_ERROR_MEMORY_MAP_FAILED));
+    assert(!vkp_dmabuf_import_refused(VK_ERROR_DEVICE_LOST));
+}
+
+static void check_sync_refusal(void) {
+    const int refused[] = {ENOTTY, EINVAL, EBADF, EACCES, EPERM, EOPNOTSUPP};
+    const int retried[] = {EIO, ENOMEM, EBUSY, ETIMEDOUT};
+    for (size_t i = 0; i < sizeof(refused) / sizeof(*refused); i++) assert(vkp_dmabuf_sync_refused(refused[i]));
+    for (size_t i = 0; i < sizeof(retried) / sizeof(*retried); i++) assert(!vkp_dmabuf_sync_refused(retried[i]));
+}
+
 int main(void) {
     check_padded_rows();
     check_offset_and_wide_texels();
@@ -150,6 +191,10 @@ int main(void) {
     check_padded_layer_targets();
     check_describable_layouts();
     check_foreign_image();
+    check_mapped_choice();
+    check_import_refusal();
+    check_sync_refusal();
+    check_host_copy();
     check_readback_order();
     check_ownership();
     check_descriptor_identity();

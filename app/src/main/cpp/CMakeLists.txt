@@ -79,6 +79,17 @@ set_target_properties(ddwatchdog PROPERTIES
 target_compile_options(ddwatchdog PRIVATE -O2 -Wall -Wextra)
 target_link_options(ddwatchdog PRIVATE -Wl,-z,noexecstack -Wl,-z,max-page-size=16384)
 
+add_executable(dddmabuftrial dmabuftrial/dddmabuftrial.c)
+set_target_properties(dddmabuftrial PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}"
+    OUTPUT_NAME "dddmabuftrial"
+    PREFIX "lib"
+    SUFFIX ".so"
+)
+target_compile_options(dddmabuftrial PRIVATE -O2 -Wall -Wextra)
+target_link_options(dddmabuftrial PRIVATE -Wl,-z,noexecstack -Wl,-z,max-page-size=16384)
+target_link_libraries(dddmabuftrial PRIVATE dl)
+
 add_library(ddvenc SHARED venc/venc_server.cpp)
 target_compile_features(ddvenc PRIVATE cxx_std_17)
 target_link_libraries(ddvenc mediandk log)
