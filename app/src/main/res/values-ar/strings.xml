@@ -1847,6 +1847,8 @@
     <string name="drivers_updated_to_restart">تم التحديث إلى %1$s %2$s. يُطبَّق برنامج تشغيل العرض بعد إعادة تشغيل DroidDeck.</string>
     <string name="drivers_auto_waits_for_session">تنتظر تحديثات برامج التشغيل توقف الجلسة.</string>
     <string name="drivers_auto_waits_for_network">سيتم تنزيل %1$s %2$s بعد إيقاف بيانات الجوال وتوفير البطارية.</string>
+    <string name="drivers_metered_title">تنزيل برنامج تشغيل الرسومات؟</string>
+    <string name="drivers_metered_body">لا يدعم أي من برامج التشغيل المثبتة معالج الرسومات هذا. حجم تنزيل %1$s هو %2$s عبر اتصالك المحدود.</string>
     <string name="drivers_skipping_bad">لم يتمكن %1$s %2$s من تشغيل أي لعبة على هذا الجهاز، لذا يبقى الوضع التلقائي على برامج التشغيل التي نجحت.</string>
     <string name="drivers_rolled_back">لم يتمكن %1$s من تشغيل لعبة مرتين، لذا عاد الوضع التلقائي إلى برامج التشغيل التي نجحت.</string>
     <string name="drivers_switched_to">تم التبديل إلى %1$s %2$s.</string>

@@ -1804,6 +1804,8 @@
     <string name="drivers_updated_to_restart">Mis à jour vers %1$s %2$s. Le pilote d\'affichage prendra effet après le redémarrage de DroidDeck.</string>
     <string name="drivers_auto_waits_for_session">Les mises à jour de pilotes attendent la fin de la session.</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s sera téléchargé dès que vous quitterez les données mobiles et l\'économiseur de batterie.</string>
+    <string name="drivers_metered_title">Télécharger un pilote graphique ?</string>
+    <string name="drivers_metered_body">Aucun des pilotes installés ne prend en charge ce GPU. %1$s représente un téléchargement de %2$s sur votre connexion limitée.</string>
     <string name="drivers_skipping_bad">%1$s %2$s n\'a pu lancer aucun jeu ici, donc le mode Auto reste sur les pilotes qui fonctionnaient.</string>
     <string name="drivers_rolled_back">%1$s n\'a pas pu lancer de jeu deux fois, donc le mode Auto est revenu aux pilotes qui fonctionnaient.</string>
     <string name="drivers_switched_to">Basculé vers %1$s %2$s.</string>

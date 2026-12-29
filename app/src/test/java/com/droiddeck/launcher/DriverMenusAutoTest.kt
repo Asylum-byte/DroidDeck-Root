@@ -301,6 +301,54 @@ class DriverMenusAutoTest {
         assertEquals("${DriverPairs.NAD_MALI_JM} waits: battery saver false, thermal status 0, metered true", DriverMenus.autoNote)
     }
 
+    @Test fun aGpuWithNoDriverAsksOnceOnAMeteredNetwork() {
+        val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
+        assertEquals(DriverPairs.NAD_MALI_JM, menus.meteredQuestion?.key)
+        menus.answerMetered(false)
+        assertNull(menus.meteredQuestion)
+        assertNull(menus.pairBusy)
+        ReflectionHelpers.setStaticField(DriverMenus::class.java, "lastAutoCheck", 0L)
+        menus.ensureAuto(force = false)
+        settle(menus)
+        assertNull(menus.meteredQuestion)
+        assertTrue(DriverMenus.autoNote!!, DriverMenus.autoNote!!.contains("waits:"))
+        assertEquals(false, SessionPrefs.meteredDriverAnswer(activity))
+    }
+
+    @Test fun agreeingDownloadsOnTheMeteredNetwork() {
+        val (_, menus) = autoWith(installed = false, saver = false, metered = true)
+        menus.answerMetered(true)
+        settle(menus)
+        assertEquals("${DriverPairs.NAD_MALI_JM} failed: no download in tests", DriverMenus.autoNote)
+    }
+
+    @Test fun nothingIsAskedOffMeteredNetworksOrForAnUpdate() {
+        assertNull(autoWith(installed = false, saver = false, metered = false).second.meteredQuestion)
+        assertNull(autoWith(installed = true, saver = false, metered = true).second.meteredQuestion)
+    }
+
+    @Test fun aGpuTheBundledDriverMayRunIsNotAskedAbout() {
+        val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
+        ReflectionHelpers.setField(menus, "gpu", GpuInfo("Adreno 740", 740, Family.A7XX, "", false))
+        val bundled = TurnipDriver(activity).autoId()
+        fun missing() = ReflectionHelpers.callInstanceMethod<Boolean>(menus, "noDriverForGpu")
+        assertEquals(bundled == "system", missing())
+        SessionPrefs.setRefusedBundledDriver(activity, "$bundled@${BuildConfig.VERSION_CODE}")
+        assertTrue(missing())
+        SessionPrefs.setRefusedBundledDriver(activity, "$bundled@0")
+        assertEquals(bundled == "system", missing())
+    }
+
+    @Test fun onlyAnotherDriverAnsweringForTheBundledOneCountsAsRefused() {
+        val system = "Adreno (TM) 829: Qualcomm (driver id 8, Vulkan 1.4.295)"
+        assertTrue(DriverMenus.refusedBundledDriver("turnip-sdk36", TurnipDriver.AUTO, system))
+        assertFalse(DriverMenus.refusedBundledDriver("turnip-sdk36", TurnipDriver.AUTO, "Turnip Adreno (TM) 830: turnip (driver id 18, Vulkan 1.4.335)"))
+        assertFalse(DriverMenus.refusedBundledDriver("turnip-sdk36", "imported", system))
+        assertFalse(DriverMenus.refusedBundledDriver("turnip-sdk36", null, system))
+        assertFalse(DriverMenus.refusedBundledDriver("system", TurnipDriver.AUTO, system))
+        assertFalse(DriverMenus.refusedBundledDriver("turnip-sdk36", TurnipDriver.AUTO, ""))
+    }
+
     @Test fun anUpdateStillWaitsForBatterySaver() {
         val (activity, menus) = autoWith(installed = true, saver = true, metered = false)
         val linux = SessionPrefs.linuxDriver(activity)
