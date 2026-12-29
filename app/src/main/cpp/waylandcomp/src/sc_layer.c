@@ -429,9 +429,9 @@ static void apply_present_time(ASurfaceTransaction *tx, int game, int unfinished
      * with little time left. A game that stays that close to the deadline would miss it, and moves back by one. */
     static int tight;
     const int64_t step = present + ahead * period - g_game_target_ns;
-    const int next = game && step > period / 2 && step < period * 3 / 2;
+    const int next = game && !g_group_index && step > period / 2 && step < period * 3 / 2;
     g_timeline_late = slack < (g_timeline_late && !next ? period * 5 / 8 : period / 8);
-    if (game) tight = g_timeline_late && next ? tight + 1 : 0;
+    if (game && !g_group_index) tight = g_timeline_late && next ? tight + 1 : 0;
     if (next && tight <= 4 && slack >= period / 32) g_timeline_late = 0;
     if (g_timeline_late) ahead++;
     int64_t target = present + ahead * period;
