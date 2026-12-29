@@ -1811,6 +1811,7 @@ case $mode in
         # ddspill and the job beside this loop stop once this file is there.
         dd_store_end() {
           [ -n "$_dd_store_pid" ] && [ ! -e /tmp/.dd-zram.store.end ] && kill -0 "$_dd_store_pid" 2>/dev/null || return 0
+          _dd_store_cut=1
           : > /tmp/.dd-zram.store.end
           step "memory: move to storage ends early: $1"
         }
@@ -1903,7 +1904,8 @@ case $mode in
           fi
           local _wait=60 _p _i _name _ms _room=$_dd_swap_room _helpers=() _ask=()
           [ -z "$_dd_heavy_pid" ] || ! kill -0 "$_dd_heavy_pid" 2>/dev/null || return 0
-          case $_dd_store_step in 1) _wait=120 ;; 2) _wait=600 ;; esac
+          # A move cut short is tried again as soon as memory is calm, not only at the next round.
+          case $_dd_store_step:$_dd_store_cut in 1:*) _wait=120 ;; 2:0) _wait=600 ;; esac
           [ $((SECONDS - _dd_store_from)) -ge "$_wait" ] || return 0
           if dd_store_strained 500 20; then
             [ "$_dd_store_off" = "$_dd_store_step" ] || step "memory: move to storage put off: $_dd_store_why"
@@ -1913,7 +1915,7 @@ case $mode in
           _dd_store_off=
           dd_store_list
           [ "${#_helpers[@]}" -gt 0 ] || return 0
-          _dd_store_from=$SECONDS
+          _dd_store_from=$SECONDS _dd_store_cut=0
           if [ "$_dd_store_step" = 0 ]; then
             _dd_store_step=1
             # They give up all they have. Where zram has no room for that, only what Android has put there already moves.
@@ -2233,7 +2235,7 @@ case $mode in
         _dd_trim_at=-30 _dd_back_at=-30 _dd_forced_at=-10 _dd_full_at=-60 _dd_noted_at=-5
         _dd_rest=0 _dd_rest_until=0 _dd_rest_available=0
         _dd_game=0 _dd_launch_poll_until=0
-        _dd_store_apps= _dd_store_from=0 _dd_store_step=0 _dd_store_pid= _dd_store_asked=-30 _dd_store_by= _dd_store_why= _dd_store_off= _dd_file=-1
+        _dd_store_apps= _dd_store_from=0 _dd_store_step=0 _dd_store_cut=0 _dd_store_pid= _dd_store_asked=-30 _dd_store_by= _dd_store_why= _dd_store_off= _dd_file=-1
         _dd_slept= _dd_sleep_from= _dd_quiet= _dd_held= _dd_held_at=0 _dd_slow= _dd_loud=0 _dd_resumed=
         rm -f /tmp/.dd-zram.asleep /tmp/.dd-zram.loud /tmp/.dd-zram.quiet
         while kill -0 "$dd_session_pid" 2>/dev/null; do
