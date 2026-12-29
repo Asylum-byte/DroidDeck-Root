@@ -1971,7 +1971,7 @@ static int dmabuf_import_usable(int fd, int as_blit_dst) {
     if (g_dmabuf_import) return 1;
     int *known = &g_dmabuf_trials[as_blit_dst ? 1 : 0];
     if (*known >= 0) return *known;
-    if (g_library_name) return *known = 1;
+    if (vk_loader_custom()) return *known = 1;
     const off_t size = lseek(fd, 0, SEEK_END);
     if (size > 0) lseek(fd, 0, SEEK_SET);
     char binary[512];
@@ -2024,8 +2024,8 @@ static VkResult bind_dmabuf_buffer(struct vkp_image *img, int *fd, VkDeviceSize 
 }
 
 static VkResult map_dmabuf_buffer(struct vkp_image *img, int *fd, VkDeviceSize size, VkDeviceSize need) {
-    if (sync_mapped_dmabuf(*fd, DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ) != 0 ||
-        sync_mapped_dmabuf(*fd, DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ) != 0) {
+    if ((sync_mapped_dmabuf(*fd, DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ) != 0 ||
+         sync_mapped_dmabuf(*fd, DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ) != 0) && vkp_dmabuf_sync_refused(errno)) {
         LOGE("dmabuf: the linear %dx%d buffer is not a readable dma-buf (%s)", img->w, img->h, strerror(errno));
         return VK_ERROR_INVALID_EXTERNAL_HANDLE;
     }

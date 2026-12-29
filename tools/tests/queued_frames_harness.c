@@ -802,6 +802,7 @@ int32_t ANativeWindow_getHeight(ANativeWindow *w) { (void)w; return win_h; }
 void ANativeWindow_release(ANativeWindow *w) {}
 int vk_loader_open(const char *a, const char *b, const char *c) { return -1; }
 void vk_loader_close(void) {}
+int vk_loader_custom(void) { return 0; }
 void vk_loader_load_instance(VkInstance i) {}
 void vk_loader_load_device(VkDevice d) {}
 PFN_vkGetInstanceProcAddr vk_loader_gipa(void) { return NULL; }

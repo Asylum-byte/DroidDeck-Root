@@ -91,7 +91,9 @@ POLICY = r'''
 
 static int g_dmabuf_import;
 static int g_dmabuf_trials[2] = {-1, -1};
-static char *g_library_name, *g_native_lib_dir = "/libs";
+static char *g_native_lib_dir = "/libs";
+static int custom;
+static int vk_loader_custom(void) { return custom; }
 static int runs, last_written;
 static uint64_t last_size;
 static char last_binary[512];
@@ -145,10 +147,62 @@ int main(void) {
     }
 
     forget();
-    g_library_name = "libvulkan_custom.so";
+    custom = 1;
     assert(dmabuf_import_usable(fd, 0) == 1 && dmabuf_import_usable(fd, 1) == 1 && runs == 0);
     note_refused_dmabuf(1, VK_ERROR_INVALID_EXTERNAL_HANDLE);
     assert(dmabuf_import_usable(fd, 1) == 0 && dmabuf_import_usable(fd, 0) == 1 && runs == 0);
+    return 0;
+}
+'''
+
+LOADER = r'''
+#define _GNU_SOURCE
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <vulkan/vulkan.h>
+
+#define TAG ""
+#define RTLD_LOCAL 0
+#define RTLD_NOW 2
+#define ADRENOTOOLS_DRIVER_CUSTOM 1
+#define ANDROID_LOG_INFO 4
+#define ANDROID_LOG_WARN 5
+#define ANDROID_LOG_ERROR 6
+#define __android_log_print(...) ((void)0)
+#define VK_GLOBAL_FUNCS(X) X(CreateInstance)
+static struct { PFN_vkCreateInstance CreateInstance; } g_vk;
+static void *g_handle;
+static int g_custom;
+static PFN_vkGetInstanceProcAddr g_gip;
+static int loads, system_opened, object;
+static VkResult create(const VkInstanceCreateInfo *i, const VkAllocationCallbacks *a, VkInstance *o) {
+    (void)i; (void)a; (void)o;
+    return VK_SUCCESS;
+}
+static PFN_vkVoidFunction proc(VkInstance i, const char *name) { (void)i; (void)name; return (PFN_vkVoidFunction)create; }
+static void *adrenotools_open_libvulkan(int mode, int flags, const char *tmp, const char *hooks, const char *dir,
+                                        const char *name, const char *redirect, void **mapping) {
+    (void)mode; (void)flags; (void)tmp; (void)hooks; (void)dir; (void)name; (void)redirect; (void)mapping;
+    return loads ? &object : NULL;
+}
+static void *dlopen(const char *name, int mode) { (void)name; (void)mode; system_opened++; return &object; }
+static void *dlsym(void *handle, const char *name) { (void)handle; (void)name; return (void *)proc; }
+static int dlclose(void *handle) { (void)handle; return 0; }
+
+%(functions)s
+
+int main(int argc, char **argv) {
+    assert(argc == 2);
+    assert(vk_loader_open(argv[1], "custom.so", "/libs") == 0 && system_opened == 1 && !vk_loader_custom());
+    vk_loader_close();
+    loads = 1;
+    assert(vk_loader_open(argv[1], "custom.so", "/libs") == 0 && system_opened == 1 && vk_loader_custom());
+    vk_loader_close();
+    assert(!vk_loader_custom());
+    assert(vk_loader_open(NULL, NULL, NULL) == 0 && system_opened == 2 && !vk_loader_custom());
     return 0;
 }
 '''
@@ -222,6 +276,13 @@ class DmabufTrialTest(unittest.TestCase):
         self.assertLess(trial, body.index("AllocateMemory("))
         self.assertIn("if (!importable && (as_blit_dst || modifier != 0)) return NULL;", body)
         self.assertLess(body.index("if (padded_target || !importable) { free(img); return NULL; }"), body.index("AllocateMemory("))
+
+    def test_a_custom_driver_that_did_not_load_is_not_trusted(self):
+        text = (SRC / "vk_loader.c").read_text()
+        loader = self.build("loader", LOADER % {"functions": "\n".join(function(text, name) for name in (
+            "vk_loader_open", "vk_loader_custom", "vk_loader_close"))})
+        ran = subprocess.run([str(loader), str(self.tmp / "driver")], capture_output=True, text=True, timeout=30)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
 
     def test_a_driver_change_forgets_the_trial(self):
         vk = (SRC / "vk_present.c").read_text()

@@ -350,6 +350,7 @@ static struct surface *g_desktop;
 static uint32_t *g_zorder;
 static size_t g_zorder_count;
 static struct wl_event_source *g_render_idle, *g_frame_timer;
+static int g_frame_timer_copies;
 
 
 
@@ -2924,7 +2925,8 @@ static void pace_without_output(void) {
 }
 
 static int on_frame_timer(void *data) {
-    pace_without_output();
+    if (!g_frame_timer_copies || !vkp_has_window()) pace_without_output();
+    g_frame_timer_copies = 0;
     if (vkp_has_window()) schedule_render();
     else if (g_frame_timer) wl_event_source_timer_update(g_frame_timer, 16);
     return 0;
@@ -3764,6 +3766,7 @@ static void render_scene(int64_t scene_clock_ns) {
         pace_without_output();
     }
     const int copy_retry = vkp_take_copy_retry();
+    g_frame_timer_copies = rendered && copy_retry;
     if (!rendered || copy_retry) {
         if (!g_frame_timer)
             g_frame_timer = wl_event_loop_add_timer(wl_display_get_event_loop(g_display),

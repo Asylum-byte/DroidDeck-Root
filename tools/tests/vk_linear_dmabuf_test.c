@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include <assert.h>
+#include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -175,6 +176,13 @@ static void check_import_refusal(void) {
     assert(!vkp_dmabuf_import_refused(VK_ERROR_DEVICE_LOST));
 }
 
+static void check_sync_refusal(void) {
+    const int refused[] = {ENOTTY, EINVAL, EBADF, EACCES, EPERM, EOPNOTSUPP};
+    const int retried[] = {EIO, ENOMEM, EBUSY, ETIMEDOUT};
+    for (size_t i = 0; i < sizeof(refused) / sizeof(*refused); i++) assert(vkp_dmabuf_sync_refused(refused[i]));
+    for (size_t i = 0; i < sizeof(retried) / sizeof(*retried); i++) assert(!vkp_dmabuf_sync_refused(retried[i]));
+}
+
 int main(void) {
     check_padded_rows();
     check_offset_and_wide_texels();
@@ -185,6 +193,7 @@ int main(void) {
     check_foreign_image();
     check_mapped_choice();
     check_import_refusal();
+    check_sync_refusal();
     check_host_copy();
     check_readback_order();
     check_ownership();

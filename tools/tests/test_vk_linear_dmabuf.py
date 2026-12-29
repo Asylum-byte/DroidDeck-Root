@@ -407,6 +407,31 @@ int main(void) {
     assert(buffer_barrier_counts[0] == 1 && buffer_barrier_counts[1] == 1);
     for (size_t i = 0; i < sizeof(staging); i++) assert(staging[i] == 0);
 
+    vkp_take_copy_retry();
+    const int retryable[] = {EIO, ENOMEM, EBUSY};
+    for (int failing = 0; failing < 2; failing++)
+        for (size_t e = 0; e < sizeof(retryable) / sizeof(*retryable); e++) {
+            struct vkp_image late = {.w = 12, .h = 8, .dmabuf = 1, .image = (VkImage)(uintptr_t)0x42};
+            int own = memfd_create("late-frame", 0);
+            assert(own >= 0 && ftruncate(own, (off_t)size) == 0);
+            fill(own, (uint8_t)(101 + e), size);
+            assert(pread(own, next, (size_t)need, 0) == (ssize_t)need);
+            sync_calls = 0;
+            sync_errors[0] = sync_errors[1] = 0;
+            sync_errors[failing] = retryable[e];
+            assert(map_dmabuf_buffer(&late, &own, size, need) == VK_SUCCESS && own == -1);
+            assert(sync_calls == failing + 1 && late.cpu_fresh && !late.cpu_ready);
+            late.linear_copy = copy;
+            late.staged = 1;
+            sync_calls = 0;
+            assert(show(&late) == -1 && vkp_take_copy_retry() == 16);
+            sync_errors[failing] = 0;
+            assert(show(&late) == 0 && !vkp_image_unread(&late));
+            assert(memcmp(staging, next, (size_t)need) == 0);
+            assert(vkp_take_copy_retry() == 0);
+            destroy_image_objects(&late);
+        }
+
     struct vkp_image unmappable = {.w = 12, .h = 8, .dmabuf = 1};
     int bad = open("/dev/null", O_WRONLY);
     assert(bad >= 0);
@@ -425,6 +450,37 @@ int main(void) {
         assert(keep == plain && unmappable.cpu_src == NULL && unmappable.linear_buf == VK_NULL_HANDLE);
         close(plain);
     }
+    return 0;
+}
+'''
+
+
+RETRY_HARNESS = r'''
+#include <assert.h>
+#include <stddef.h>
+
+#pragma GCC diagnostic ignored "-Wunused-parameter"
+struct wl_event_source { int delay; };
+static struct wl_event_source timer, *g_frame_timer = &timer;
+static int g_frame_timer_copies, window, paced, scheduled;
+static void pace_without_output(void) { paced++; }
+static void schedule_render(void) { scheduled++; }
+static int vkp_has_window(void) { return window; }
+static int wl_event_source_timer_update(struct wl_event_source *s, int ms) { s->delay = ms; return 0; }
+
+%(timer)s
+
+int main(void) {
+    window = 1;
+    g_frame_timer_copies = 1;
+    on_frame_timer(NULL);
+    assert(paced == 0 && scheduled == 1 && !g_frame_timer_copies && timer.delay == 0);
+    on_frame_timer(NULL);
+    assert(paced == 1 && scheduled == 2);
+    window = 0;
+    g_frame_timer_copies = 1;
+    on_frame_timer(NULL);
+    assert(paced == 2 && scheduled == 2 && !g_frame_timer_copies && timer.delay == 16);
     return 0;
 }
 '''
@@ -583,7 +639,15 @@ class VkLinearDmabufTest(unittest.TestCase):
 
     def test_a_failed_read_is_tried_again(self):
         body = function((SRC / "compositor.c").read_text(), "render_scene")
-        self.assertRegex(body, r"const int copy_retry = vkp_take_copy_retry\(\);\s*if \(!rendered \|\| copy_retry\) \{\s*if \(!g_frame_timer\)")
+        self.assertRegex(body, r"const int copy_retry = vkp_take_copy_retry\(\);\s*g_frame_timer_copies = rendered && copy_retry;"
+                               r"\s*if \(!rendered \|\| copy_retry\) \{\s*if \(!g_frame_timer\)")
+
+    def test_a_copy_retry_leaves_presentation_feedback_waiting(self):
+        comp = (SRC / "compositor.c").read_text()
+        with tempfile.TemporaryDirectory(prefix="droiddeck-copy-retry-") as tmp:
+            source = Path(tmp) / "copy_retry_test.c"
+            source.write_text(RETRY_HARNESS % {"timer": function(comp, "on_frame_timer")})
+            compile_and_run(self, source, tmp, "copy-retry")
 
     def test_every_dmabuf_commit_refreshes_the_mapped_copy(self):
         comp = (SRC / "compositor.c").read_text()
