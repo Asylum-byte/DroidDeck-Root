@@ -372,10 +372,12 @@ internal class DriverMenus(private val activity: Activity, private val ui: Handl
                     pair?.key?.let { key -> DriverPairs.isNonAdreno(key) } == true || TurnipReleases.cached(activity)?.failed?.contains(it) == true
                 }
                 ?: activity.getString(R.string.setup_offline)
-            val missing = noDriverForGpu()
-            val holdBack = !force && !(missing && SessionPrefs.meteredDriverAnswer(activity) == true) && com.droiddeck.launcher.frontend.AutoComponents.let {
+            val waits = !force && com.droiddeck.launcher.frontend.AutoComponents.let {
                 if (pairInstalled()) it.constrained(activity) else it.metered(activity)
             }
+            val answer = SessionPrefs.meteredDriverAnswer(activity)
+            val missing = waits && answer != false && noDriverForGpu()
+            val holdBack = waits && !(missing && answer == true)
             runCatching { com.droiddeck.launcher.gpu.VulkanInfo.query() }
             ui.post {
                 releaseChecking = false
@@ -526,10 +528,10 @@ internal class DriverMenus(private val activity: Activity, private val ui: Handl
     private fun noteRefusedBundledDriver() {
         if (CompositorHost.displayChoice != TurnipDriver.AUTO) return
         val tried = CompositorHost.displayDriverId?.takeIf { it in TurnipDriver.BUNDLED } ?: return
-        val build = bundledBuild(tried)
-        if (SessionPrefs.refusedBundledDriver(activity) == build) return
-        if (refusedBundledDriver(WaylandCompositor.displayDriver()))
-            SessionPrefs.setRefusedBundledDriver(activity, build)
+        if (tried == checkedDisplayDriver) return
+        val running = WaylandCompositor.displayDriver().ifEmpty { return }
+        if (refusedBundledDriver(running)) SessionPrefs.setRefusedBundledDriver(activity, bundledBuild(tried))
+        checkedDisplayDriver = tried
     }
 
     private fun noDriverForGpu(): Boolean {
@@ -891,6 +893,7 @@ internal class DriverMenus(private val activity: Activity, private val ui: Handl
         const val FIRST_PAIR_CHECK_INTERVAL_MS = 60_000L
 
         private var lastAutoCheck = 0L
+        private var checkedDisplayDriver: String? = null
 
         private const val TURNIP_DRIVER_ID = "driver id 18,"
 

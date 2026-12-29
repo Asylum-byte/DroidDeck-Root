@@ -330,13 +330,21 @@ class DriverMenusAutoTest {
     @Test fun aGpuTheBundledDriverMayRunIsNotAskedAbout() {
         val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
         ReflectionHelpers.setField(menus, "gpu", GpuInfo("Adreno 740", 740, Family.A7XX, "", false))
-        val bundled = TurnipDriver(activity).autoId()
-        fun missing() = ReflectionHelpers.callInstanceMethod<Boolean>(menus, "noDriverForGpu")
-        assertEquals(bundled == "system", missing())
-        SessionPrefs.setRefusedBundledDriver(activity, "$bundled@${BuildConfig.VERSION_CODE}")
-        assertTrue(missing())
-        SessionPrefs.setRefusedBundledDriver(activity, "$bundled@0")
-        assertEquals(bundled == "system", missing())
+        val override = File(android.os.Environment.getExternalStorageDirectory(), "Download/droiddeck-driver")
+        override.parentFile!!.mkdirs()
+        override.writeText("a7")
+        try {
+            val bundled = TurnipDriver(activity).autoId()
+            assertTrue(bundled in TurnipDriver.BUNDLED)
+            fun missing() = ReflectionHelpers.callInstanceMethod<Boolean>(menus, "noDriverForGpu")
+            assertFalse(missing())
+            SessionPrefs.setRefusedBundledDriver(activity, "$bundled@${BuildConfig.VERSION_CODE}")
+            assertTrue(missing())
+            SessionPrefs.setRefusedBundledDriver(activity, "$bundled@0")
+            assertFalse(missing())
+        } finally {
+            override.delete()
+        }
     }
 
     @Test fun aWorkingImportedDisplayDriverIsNotAskedAbout() {
