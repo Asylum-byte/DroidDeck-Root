@@ -1104,7 +1104,7 @@ object SessionPrefs {
         prefs(context).edit().putString("refusedBundledDriver", id).apply()
     }
 
-    const val METERED_DRIVER_DECLINED = ""
+    const val METERED_DRIVER_DECLINED = "declined:"
 
     fun meteredDriverAnswer(context: Context): String? = prefs(context).getString("meteredDriverAnswer", null)
 

@@ -305,6 +305,7 @@ class DriverMenusAutoTest {
     @Test fun aGpuWithNoDriverAsksOnceOnAMeteredNetwork() {
         val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
         assertEquals(DriverPairs.NAD_MALI_JM, menus.meteredQuestion?.key)
+        val shown = menus.offered(menus.meteredQuestion!!)
         menus.answerMetered(menus.meteredQuestion!!, false)
         assertNull(menus.meteredQuestion)
         assertNull(menus.pairBusy)
@@ -313,7 +314,17 @@ class DriverMenusAutoTest {
         settle(menus)
         assertNull(menus.meteredQuestion)
         assertTrue(DriverMenus.autoNote!!, DriverMenus.autoNote!!.contains("waits:"))
-        assertEquals(SessionPrefs.METERED_DRIVER_DECLINED, SessionPrefs.meteredDriverAnswer(activity))
+        assertEquals(SessionPrefs.METERED_DRIVER_DECLINED + shown, SessionPrefs.meteredDriverAnswer(activity))
+    }
+
+    @Test fun decliningOneDriverStillAsksAboutAnother() {
+        val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
+        SessionPrefs.setMeteredDriverAnswer(activity, SessionPrefs.METERED_DRIVER_DECLINED + "older/driver.zip/1/hash")
+        ReflectionHelpers.setStaticField(DriverMenus::class.java, "lastAutoCheck", 0L)
+        menus.ensureAuto(force = false)
+        settle(menus)
+        assertEquals(DriverPairs.NAD_MALI_JM, menus.meteredQuestion?.key)
+        assertNull(menus.pairBusy)
     }
 
     @Test fun agreeingDownloadsOnTheMeteredNetwork() {

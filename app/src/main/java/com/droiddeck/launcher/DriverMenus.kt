@@ -374,7 +374,7 @@ internal class DriverMenus(private val activity: Activity, private val ui: Handl
             val waits = !force && com.droiddeck.launcher.frontend.AutoComponents.let {
                 if (pairInstalled()) it.constrained(activity) else it.metered(activity)
             }
-            val missing = waits && SessionPrefs.meteredDriverAnswer(activity) != SessionPrefs.METERED_DRIVER_DECLINED && driverMissing()
+            val missing = waits && driverMissing()
             runCatching { com.droiddeck.launcher.gpu.VulkanInfo.query() }
             ui.post {
                 releaseChecking = false
@@ -458,7 +458,7 @@ internal class DriverMenus(private val activity: Activity, private val ui: Handl
                     holdBack && row?.installed != true -> {
                         noteAuto("${pair.key} waits: ${com.droiddeck.launcher.frontend.AutoComponents.constraints(activity)}")
                         autoStatus = activity.getString(R.string.drivers_auto_waits_for_network, pair.name, pair.version)
-                        if (missing && answer != SessionPrefs.METERED_DRIVER_DECLINED) pendingMeteredQuestion = pair
+                        if (missing && answer != SessionPrefs.METERED_DRIVER_DECLINED + offered(pair)) pendingMeteredQuestion = pair
                     }
                     else -> installPair(pair, auto = true)
                 }
@@ -562,7 +562,7 @@ internal class DriverMenus(private val activity: Activity, private val ui: Handl
     fun answerMetered(pair: DriverPairs.DriverPair, download: Boolean) {
         if (pendingMeteredQuestion?.let(::offered) != offered(pair)) return
         pendingMeteredQuestion = null
-        SessionPrefs.setMeteredDriverAnswer(activity, if (download) offered(pair) else SessionPrefs.METERED_DRIVER_DECLINED)
+        SessionPrefs.setMeteredDriverAnswer(activity, (if (download) "" else SessionPrefs.METERED_DRIVER_DECLINED) + offered(pair))
         if (!download) return
         lastAutoCheck = 0L
         ensureAuto(force = false)
