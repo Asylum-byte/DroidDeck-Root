@@ -100,6 +100,19 @@ MAPPED_HARNESS = r'''
 typedef struct AHardwareBuffer AHardwareBuffer;
 %(image)s
 
+static int sync_errors[4], sync_calls, sync_starts, sync_ends;
+static int stub_ioctl(int fd, unsigned long request, struct dma_buf_sync *sync) {
+    (void)fd;
+    assert(request == DMA_BUF_IOCTL_SYNC);
+    const int error = sync_calls < 4 ? sync_errors[sync_calls] : 0;
+    sync_calls++;
+    if (error) { errno = error; return -1; }
+    if (sync->flags & DMA_BUF_SYNC_END) sync_ends++;
+    else sync_starts++;
+    return 0;
+}
+#define ioctl stub_ioctl
+
 static void droiddeck_log(const char *tag, const char *fmt, ...) { (void)tag; (void)fmt; }
 #define LOGE(...) droiddeck_log("error", __VA_ARGS__)
 
@@ -181,7 +194,7 @@ static VkResult timed_wait(VkFence fence, uint64_t timeout) {
     return VK_SUCCESS;
 }
 static void queue_frame(void) {
-    fence_done[g_flights_in % FLIGHTS] = 0;
+    fence_done[g_flights_in %% FLIGHTS] = 0;
     g_flights_in++;
     g_unsettled = 1;
 }
@@ -194,11 +207,12 @@ static struct {
     PFN_vkAllocateMemory AllocateMemory;
     PFN_vkBindBufferMemory BindBufferMemory;
     PFN_vkMapMemory MapMemory;
+    PFN_vkUnmapMemory UnmapMemory;
     PFN_vkDestroyImage DestroyImage;
     PFN_vkDestroyBuffer DestroyBuffer;
     PFN_vkFreeMemory FreeMemory;
     PFN_vkWaitForFences WaitForFences;
-} g_vk = {stub_barrier, stub_copy, stub_create_buffer, stub_buffer_reqs, stub_allocate, stub_bind, stub_map,
+} g_vk = {stub_barrier, stub_copy, stub_create_buffer, stub_buffer_reqs, stub_allocate, stub_bind, stub_map, NULL,
           stub_destroy_image, stub_destroy_buffer, stub_free, stub_wait_fences};
 
 %(passed)s
@@ -283,6 +297,22 @@ int main(void) {
     vkp_image_note_commit(&img);
     stage_linear_dmabuf((VkCommandBuffer)(uintptr_t)0x54, &img);
     assert(waits == 1);
+    assert(memcmp(staging, next, (size_t)need) == 0);
+
+    memcpy(want, next, (size_t)need);
+    fill(fd, 61, size);
+    assert(pread(fd, next, (size_t)need, 0) == (ssize_t)need);
+    vkp_image_note_commit(&img);
+    for (int i = 0; i < FLIGHTS; i++) fence_done[i] = 1;
+    sync_calls = sync_starts = sync_ends = 0;
+    sync_errors[0] = EIO;
+    stage_linear_dmabuf((VkCommandBuffer)(uintptr_t)0x55, &img);
+    assert(sync_calls == 1 && sync_ends == 0);
+    assert(memcmp(staging, want, (size_t)need) == 0);
+    sync_calls = 0;
+    sync_errors[0] = EINTR; sync_errors[1] = EAGAIN;
+    stage_linear_dmabuf((VkCommandBuffer)(uintptr_t)0x56, &img);
+    assert(sync_calls == 4 && sync_starts == 1 && sync_ends == 1);
     assert(memcmp(staging, next, (size_t)need) == 0);
 
     destroy_image_objects(&img);
@@ -423,7 +453,7 @@ class VkLinearDmabufTest(unittest.TestCase):
             "passed": function(vk, "vkp_queue_passed"),
             "note": function(vk, "vkp_image_note_commit"),
             "memory_type": function(vk, "memory_type"),
-            "copy": function(vk, "copy_mapped_dmabuf"),
+            "copy": function(vk, "sync_mapped_dmabuf") + "\n" + function(vk, "copy_mapped_dmabuf"),
             "stage": function(vk, "stage_linear_dmabuf"),
             "destroy": function(vk, "destroy_image_objects"),
             "map": function(vk, "map_dmabuf_buffer"),
@@ -442,10 +472,10 @@ class VkLinearDmabufTest(unittest.TestCase):
                                  'has_ext(exts, ne, "VK_EXT_external_memory_dma_buf")'])
         self.assertIn("static int g_dmabuf_import = 1;", vk)
         body = function(vk, "import_linear_dmabuf")
-        self.assertRegex(body, r"vkp_linear_dmabuf_mapped\(g_dmabuf_import, img->blit_dst\)\s*\?\s*map_dmabuf_buffer\(")
+        self.assertRegex(body, r"vkp_linear_dmabuf_mapped\(importable, img->blit_dst\)\s*\?\s*map_dmabuf_buffer\(")
         self.assertIn("bind_dmabuf_buffer(img, &dupfd, size)", body)
         imp = function(vk, "vkp_image_import_dmabuf")
-        self.assertIn("vkp_linear_dmabuf_through_buffer(g_drm_modifiers && g_dmabuf_import, modifier, as_blit_dst)", imp)
+        self.assertIn("vkp_linear_dmabuf_through_buffer(g_drm_modifiers && importable, modifier, as_blit_dst)", imp)
         self.assertIn("vkp_padded_linear_target_needs_layout(g_drm_modifiers, modifier, format, w, stride, offset)", imp)
 
     def test_every_dmabuf_commit_refreshes_the_mapped_copy(self):

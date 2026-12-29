@@ -4,6 +4,7 @@
 #include "vk_loader.h"
 #include "vk_external_image_sync.h"
 #include "vk_linear_dmabuf.h"
+#include "dmabuf_trial.h"
 #include "sc_layer.h"
 #include "effects_chain.h"
 #include "cardboard.h"
@@ -134,6 +135,7 @@ static void destroy_image_objects(struct vkp_image *img);
 static ANativeWindow *g_window;
 static int g_ahb_import;
 static int g_dmabuf_import = 1;
+static int g_dmabuf_trials[2] = {-1, -1};
 static int g_drm_modifiers;
 static char *g_driver_path, *g_library_name, *g_native_lib_dir;
 static int g_allow_driver_fallback;
@@ -376,6 +378,7 @@ void vk_present_set_driver(const char *driver_path, const char *library_name,
     g_driver_path = driver_path ? strdup(driver_path) : NULL;
     g_library_name = library_name ? strdup(library_name) : NULL;
     g_native_lib_dir = native_lib_dir ? strdup(native_lib_dir) : NULL;
+    g_dmabuf_trials[0] = g_dmabuf_trials[1] = -1;
 }
 
 void vk_present_set_driver_fallback(int allow) { g_allow_driver_fallback = allow; }
@@ -961,6 +964,7 @@ static int dev_init_once(void) {
             vk_loader_close();
             free(g_driver_path); g_driver_path = NULL;
             free(g_library_name); g_library_name = NULL;
+            g_dmabuf_trials[0] = g_dmabuf_trials[1] = -1;
             g_allow_driver_fallback = 0;
             g_colorspace_ext = 0;
             g_dev_state = 0;
@@ -1758,17 +1762,26 @@ static void acquire_external_client_draws(VkCommandBuffer cmd, const struct vkp_
     }
 }
 
+static int sync_mapped_dmabuf(int fd, uint64_t flags) {
+    struct dma_buf_sync sync = {.flags = flags};
+    int r;
+    do { r = ioctl(fd, DMA_BUF_IOCTL_SYNC, &sync); } while (r != 0 && (errno == EINTR || errno == EAGAIN));
+    return r != 0 && errno != ENOTTY ? -1 : 0;
+}
+
 static void copy_mapped_dmabuf(struct vkp_image *img) {
     if (!img->cpu_fresh) return;
     if (!vkp_queue_passed(img->cpu_mark) &&
         timed_wait(g_flight[(img->cpu_mark - 1) % FLIGHTS].in_done, 1000000000ULL) != VK_SUCCESS)
         return;
+    if (sync_mapped_dmabuf(img->cpu_fd, DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ) != 0) {
+        static int told;
+        if (!told++) LOGE("dmabuf: a mapped frame could not be made readable (%s)", strerror(errno));
+        return;
+    }
     img->cpu_fresh = 0;
-    struct dma_buf_sync sync = {.flags = DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ};
-    ioctl(img->cpu_fd, DMA_BUF_IOCTL_SYNC, &sync);
     memcpy(img->cpu_dst, img->cpu_src, img->cpu_size);
-    sync.flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ;
-    ioctl(img->cpu_fd, DMA_BUF_IOCTL_SYNC, &sync);
+    sync_mapped_dmabuf(img->cpu_fd, DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ);
 }
 
 static void stage_linear_dmabuf(VkCommandBuffer cmd, struct vkp_image *img) {
@@ -1918,6 +1931,30 @@ static void close_refused_import_fd(int dupfd, int fd) {
     else droiddeck_log("error", "dmabuf: the driver closed the descriptor of an import it refused");
 }
 
+static int dmabuf_import_usable(int fd, int as_blit_dst) {
+    if (g_dmabuf_import) return 1;
+    int *known = &g_dmabuf_trials[as_blit_dst ? 1 : 0];
+    if (*known >= 0) return *known;
+    if (g_library_name) return *known = 1;
+    const off_t size = lseek(fd, 0, SEEK_END);
+    if (size > 0) lseek(fd, 0, SEEK_SET);
+    char binary[512];
+    snprintf(binary, sizeof(binary), "%s/" DD_DMABUF_TRIAL_BINARY, g_native_lib_dir ? g_native_lib_dir : "");
+    const int64_t started = perf_now();
+    const enum dd_dmabuf_trial_result result =
+        dd_dmabuf_trial_run(binary, fd, size > 0 ? (uint64_t)size : 0, as_blit_dst, DD_DMABUF_TRIAL_LIMIT_MS);
+    *known = result == DD_DMABUF_TRIAL_IMPORTED;
+    droiddeck_log("gpu", "dmabuf: the driver does not list VK_EXT_external_memory_dma_buf; a trial import of a %s in its own "
+                         "process %s after %lld ms: %s", as_blit_dst ? "layer target" : "client frame",
+                  dd_dmabuf_trial_name(result), (long long)((perf_now() - started) / 1000000),
+                  *known ? "importing as usual" : "nothing of this kind is imported in this session");
+    return *known;
+}
+
+static void note_refused_dmabuf(int as_blit_dst) {
+    if (!g_dmabuf_import) g_dmabuf_trials[as_blit_dst ? 1 : 0] = 0;
+}
+
 static VkResult bind_dmabuf_buffer(struct vkp_image *img, int *fd, VkDeviceSize size) {
     VkExternalMemoryBufferCreateInfo ext = {
         .sType = VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO,
@@ -1986,7 +2023,8 @@ static VkResult map_dmabuf_buffer(struct vkp_image *img, int *fd, VkDeviceSize s
     return VK_SUCCESS;
 }
 
-static int import_linear_dmabuf(struct vkp_image *img, int fd, const VkBufferImageCopy *copy, VkDeviceSize need) {
+static int import_linear_dmabuf(struct vkp_image *img, int fd, const VkBufferImageCopy *copy, VkDeviceSize need,
+                                int importable) {
     int dupfd = dup(fd);
     if (dupfd < 0) return -1;
     VkDeviceSize size = need;
@@ -1999,8 +2037,8 @@ static int import_linear_dmabuf(struct vkp_image *img, int fd, const VkBufferIma
         close(dupfd);
         return -1;
     }
-    VkResult r = vkp_linear_dmabuf_mapped(g_dmabuf_import, img->blit_dst) ? map_dmabuf_buffer(img, &dupfd, size, need)
-                                                                          : bind_dmabuf_buffer(img, &dupfd, size);
+    VkResult r = vkp_linear_dmabuf_mapped(importable, img->blit_dst) ? map_dmabuf_buffer(img, &dupfd, size, need)
+                                                                     : bind_dmabuf_buffer(img, &dupfd, size);
     if (r != VK_SUCCESS) goto fail;
 
     VkImageCreateInfo ici = {
@@ -2033,6 +2071,7 @@ fail:
          img->blit_dst ? "writing" : "reading", img->w, img->h, vk_result_name(r));
     if (dupfd >= 0) close_refused_import_fd(dupfd, fd);
     destroy_image_objects(img);
+    note_refused_dmabuf(img->blit_dst);
     return -1;
 }
 
@@ -2073,13 +2112,15 @@ struct vkp_image *vkp_image_import_dmabuf(int fd, uint32_t drm_format, uint64_t 
     const int padded_target = as_blit_dst &&
                               vkp_padded_linear_target_needs_layout(g_drm_modifiers, modifier, format, w, stride, offset);
     if (padded_target && !g_vk.CmdCopyImageToBuffer) return NULL;
+    int importable = dmabuf_import_usable(fd, as_blit_dst);
+    if (!importable && (as_blit_dst || modifier != 0)) return NULL;
 
     struct vkp_image *img = calloc(1, sizeof(*img));
     if (!img) return NULL;
     img->w = w; img->h = h; img->dmabuf = 1; img->blit_dst = as_blit_dst ? 1 : 0;
     img->fmt = format;
     const int through_buffer = padded_target ||
-                               vkp_linear_dmabuf_through_buffer(g_drm_modifiers && g_dmabuf_import, modifier, as_blit_dst);
+                               vkp_linear_dmabuf_through_buffer(g_drm_modifiers && importable, modifier, as_blit_dst);
     const VkImageUsageFlags sampled_usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
     const int modifier_sampled = !as_blit_dst && g_drm_modifiers && g_vk.GetPhysicalDeviceImageFormatProperties2 &&
                                  modifier_importable(img->fmt, modifier, sampled_usage);
@@ -2109,13 +2150,19 @@ struct vkp_image *vkp_image_import_dmabuf(int fd, uint32_t drm_format, uint64_t 
     if (through_buffer) {
         VkBufferImageCopy linear_copy;
         const VkDeviceSize linear_size = vkp_linear_dmabuf_copy(img->fmt, w, h, stride, offset, &linear_copy);
-        if (linear_size && import_linear_dmabuf(img, fd, &linear_copy, linear_size) == 0) {
+        int imported = linear_size && import_linear_dmabuf(img, fd, &linear_copy, linear_size, importable) == 0;
+        if (!imported && importable && !dmabuf_import_usable(fd, as_blit_dst)) {
+            importable = 0;
+            imported = linear_size && !as_blit_dst &&
+                       import_linear_dmabuf(img, fd, &linear_copy, linear_size, importable) == 0;
+        }
+        if (imported) {
             if (padded_target) droiddeck_log("gpu", "linear layer target %dx%d writes at pitch %u via DMA-BUF",
                                             w, h, stride);
             image_track_dmabuf(img, fd, drm_format, modifier, stride, offset);
             return img;
         }
-        if (padded_target) { free(img); return NULL; }
+        if (padded_target || !importable) { free(img); return NULL; }
         img->sampled = modifier_sampled;
     }
     VkSubresourceLayout plane = {.offset = offset, .rowPitch = stride};
@@ -2181,6 +2228,7 @@ struct vkp_image *vkp_image_import_dmabuf(int fd, uint32_t drm_format, uint64_t 
         LOGE("%s: importing the %s dma-buf (%dx%d, pitch %u, offset %u, %llu bytes, memory type %d of image types "
              "%#x & fd types %#x) -> %s", as_blit_dst ? "layer" : "dmabuf", vkp_modifier_name(modifier), w, h,
              stride, offset, (unsigned long long)req.size, idx, req.memoryTypeBits, allowed, vk_result_name(mr));
+        note_refused_dmabuf(as_blit_dst);
         g_vk.DestroyImage(g_dev, img->image, NULL); close_refused_import_fd(dupfd, fd); free(img); return NULL;
     }
     VkResult br = g_vk.BindImageMemory(g_dev, img->image, img->mem, 0);

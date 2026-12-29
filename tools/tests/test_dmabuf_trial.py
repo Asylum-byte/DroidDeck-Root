@@ -1,0 +1,201 @@
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+TESTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(TESTS))
+from test_vk_pending_completion import function
+
+CPP = TESTS.parents[1] / "app/src/main/cpp"
+SRC = CPP / "waylandcomp/src"
+
+RUNNER = r'''
+#include <assert.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include "dmabuf_trial.h"
+
+int main(int argc, char **argv) {
+    assert(argc == 3);
+    int fd = open("/dev/null", O_RDONLY | O_CLOEXEC);
+    assert(fd >= 0);
+    sigset_t blocked;
+    sigemptyset(&blocked);
+    sigaddset(&blocked, SIGSEGV);
+    sigaddset(&blocked, SIGTERM);
+    assert(sigprocmask(SIG_BLOCK, &blocked, NULL) == 0);
+    const enum dd_dmabuf_trial_result r = dd_dmabuf_trial_run(argv[1], fd, 8192, atoi(argv[2]), 700);
+    assert(waitpid(-1, NULL, WNOHANG) == -1 && errno == ECHILD);
+    assert(fcntl(fd, F_GETFD) == FD_CLOEXEC);
+    assert(dd_dmabuf_trial_run(argv[1], -1, 8192, 0, 700) == DD_DMABUF_TRIAL_NOT_RUN);
+    assert(dd_dmabuf_trial_run(argv[1], fd, 0, 0, 700) == DD_DMABUF_TRIAL_NOT_RUN);
+    assert(dd_dmabuf_trial_run(NULL, fd, 8192, 0, 700) == DD_DMABUF_TRIAL_NOT_RUN);
+    puts(dd_dmabuf_trial_name(r));
+    return 0;
+}
+'''
+
+HELPER = r'''
+#include <fcntl.h>
+#include <signal.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+int main(int argc, char **argv) {
+    if (argc != 3 || strcmp(argv[1], "8192") || strcmp(argv[2], DIRECTION) || fcntl(3, F_GETFD) != 0) return 9;
+    BEHAVIOUR
+}
+'''
+
+POLICY = r'''
+#define _GNU_SOURCE
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#include "dmabuf_trial.h"
+
+static int g_dmabuf_import;
+static int g_dmabuf_trials[2] = {-1, -1};
+static char *g_library_name, *g_native_lib_dir = "/libs";
+static int runs, last_written;
+static uint64_t last_size;
+static char last_binary[512];
+static enum dd_dmabuf_trial_result next;
+static int64_t perf_now(void) { return 0; }
+static void droiddeck_log(const char *tag, const char *fmt, ...) { (void)tag; (void)fmt; }
+enum dd_dmabuf_trial_result dd_dmabuf_trial_run(const char *binary, int fd, uint64_t size, int written, int limit_ms) {
+    (void)fd;
+    assert(limit_ms == DD_DMABUF_TRIAL_LIMIT_MS);
+    runs++;
+    last_written = written;
+    last_size = size;
+    snprintf(last_binary, sizeof(last_binary), "%%s", binary);
+    return next;
+}
+const char *dd_dmabuf_trial_name(enum dd_dmabuf_trial_result r) { (void)r; return ""; }
+
+%(usable)s
+%(note)s
+
+static void forget(void) { g_dmabuf_trials[0] = g_dmabuf_trials[1] = -1; runs = 0; }
+
+int main(void) {
+    int fd = memfd_create("frame", 0);
+    assert(fd >= 0 && ftruncate(fd, 12288) == 0);
+
+    g_dmabuf_import = 1;
+    next = DD_DMABUF_TRIAL_CRASHED;
+    assert(dmabuf_import_usable(fd, 0) == 1 && dmabuf_import_usable(fd, 1) == 1 && runs == 0);
+    note_refused_dmabuf(0);
+    assert(dmabuf_import_usable(fd, 0) == 1);
+
+    g_dmabuf_import = 0;
+    forget();
+    next = DD_DMABUF_TRIAL_IMPORTED;
+    assert(dmabuf_import_usable(fd, 0) == 1 && runs == 1 && last_written == 0 && last_size == 12288);
+    assert(!strcmp(last_binary, "/libs/libdddmabuftrial.so"));
+    assert(lseek(fd, 0, SEEK_CUR) == 0);
+    assert(dmabuf_import_usable(fd, 0) == 1 && runs == 1);
+    next = DD_DMABUF_TRIAL_REFUSED;
+    assert(dmabuf_import_usable(fd, 1) == 0 && runs == 2 && last_written == 1);
+    assert(dmabuf_import_usable(fd, 1) == 0 && dmabuf_import_usable(fd, 0) == 1 && runs == 2);
+    note_refused_dmabuf(0);
+    assert(dmabuf_import_usable(fd, 0) == 0 && runs == 2);
+
+    for (next = DD_DMABUF_TRIAL_REFUSED; next <= DD_DMABUF_TRIAL_NOT_RUN; next++) {
+        forget();
+        assert(dmabuf_import_usable(fd, 0) == 0 && runs == 1);
+    }
+
+    forget();
+    g_library_name = "libvulkan_custom.so";
+    assert(dmabuf_import_usable(fd, 0) == 1 && dmabuf_import_usable(fd, 1) == 1 && runs == 0);
+    note_refused_dmabuf(1);
+    assert(dmabuf_import_usable(fd, 1) == 0 && dmabuf_import_usable(fd, 0) == 1 && runs == 0);
+    return 0;
+}
+'''
+
+
+class DmabufTrialTest(unittest.TestCase):
+    def setUp(self):
+        self.cc = shutil.which(os.environ.get("CC", "cc"))
+        if not self.cc:
+            self.fail("A C compiler is required for the dma-buf trial tests")
+        temp = tempfile.TemporaryDirectory(prefix="droiddeck-dmabuf-trial-")
+        self.addCleanup(temp.cleanup)
+        self.tmp = Path(temp.name)
+
+    def build(self, name, text, *extra):
+        source = self.tmp / f"{name}.c"
+        source.write_text(text)
+        out = self.tmp / name
+        built = subprocess.run([self.cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-UNDEBUG", "-I", str(SRC), str(source),
+                                *map(str, extra), "-o", str(out)], capture_output=True, text=True)
+        self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+        return out
+
+    def test_each_way_the_trial_can_end(self):
+        runner = self.build("runner", RUNNER, SRC / "dmabuf_trial.c")
+        cases = {
+            "imported": "return 0;",
+            "refused": "return 1;",
+            "could not run": "return 2;",
+            "crashed": "raise(SIGSEGV); return 0;",
+            "timed out": "for (;;) pause();",
+        }
+        for i, (expected, behaviour) in enumerate(cases.items()):
+            for written, direction in ((0, "read"), (1, "write")):
+                with self.subTest(expected=expected, direction=direction):
+                    helper = self.build(f"helper{i}{written}", HELPER.replace("DIRECTION", f'"{direction}"')
+                                        .replace("BEHAVIOUR", behaviour))
+                    ran = subprocess.run([str(runner), str(helper), str(written)], capture_output=True, text=True, timeout=30)
+                    self.assertEqual(ran.returncode, 0, ran.stderr)
+                    self.assertEqual(ran.stdout.strip(), expected)
+        ran = subprocess.run([str(runner), str(self.tmp / "missing"), "0"], capture_output=True, text=True, timeout=30)
+        self.assertEqual((ran.returncode, ran.stdout.strip()), (0, "could not run"), ran.stderr)
+
+    def test_who_is_tried_and_what_is_remembered(self):
+        vk = (SRC / "vk_present.c").read_text()
+        policy = self.build("policy", POLICY % {"usable": function(vk, "dmabuf_import_usable"),
+                                                "note": function(vk, "note_refused_dmabuf")})
+        ran = subprocess.run([str(policy)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+
+    def test_no_import_is_reached_before_the_trial(self):
+        body = function((SRC / "vk_present.c").read_text(), "vkp_image_import_dmabuf")
+        trial = body.index("int importable = dmabuf_import_usable(fd, as_blit_dst);")
+        self.assertLess(trial, body.index("import_linear_dmabuf("))
+        self.assertLess(trial, body.index("AllocateMemory("))
+        self.assertIn("if (!importable && (as_blit_dst || modifier != 0)) return NULL;", body)
+        self.assertLess(body.index("if (padded_target || !importable) { free(img); return NULL; }"), body.index("AllocateMemory("))
+
+    def test_a_driver_change_forgets_the_trial(self):
+        vk = (SRC / "vk_present.c").read_text()
+        reset = "g_dmabuf_trials[0] = g_dmabuf_trials[1] = -1;"
+        self.assertIn(reset, function(vk, "vk_present_set_driver"))
+        self.assertRegex(vk, r"g_library_name = NULL;\s*" + re.escape(reset))
+
+    def test_the_helper_is_packaged_under_the_name_the_compositor_runs(self):
+        cmake = (CPP / "CMakeLists.txt").read_text()
+        name = re.search(r'#define DD_DMABUF_TRIAL_BINARY "lib(\w+)\.so"', (SRC / "dmabuf_trial.h").read_text()).group(1)
+        self.assertIn(f"add_executable({name} ", cmake)
+        self.assertIn(f'OUTPUT_NAME "{name}"', cmake)
+        self.assertIn("src/dmabuf_trial.c", (CPP / "waylandcomp/CMakeLists.txt").read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()
