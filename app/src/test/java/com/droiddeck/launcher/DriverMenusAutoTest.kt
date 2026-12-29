@@ -527,7 +527,10 @@ class DriverMenusAutoTest {
     @Config(shadows = [NamedDisplayDriver::class])
     fun aBundledDriverThatLoadsAgainIsNoLongerRefused() {
         val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
-        val tried = TurnipDriver.BUNDLED.first()
+        val override = File(android.os.Environment.getExternalStorageDirectory(), "Download/droiddeck-driver")
+        override.parentFile!!.mkdirs()
+        override.writeText("a7")
+        val tried = TurnipDriver(activity).autoId()
         val build = "$tried@${BuildConfig.VERSION_CODE}"
         fun noted(running: String): String {
             NamedDisplayDriver.running = running
@@ -544,7 +547,14 @@ class DriverMenusAutoTest {
             assertEquals("", noted("Turnip Adreno (TM) 829: turnip (driver id 18, Vulkan 1.4.335)"))
             SessionPrefs.setRefusedBundledDriver(activity, "$tried@0")
             assertEquals("$tried@0", noted("Turnip Adreno (TM) 829: turnip (driver id 18, Vulkan 1.4.335)"))
+            SessionPrefs.setRefusedBundledDriver(activity, "")
+            CompositorHost.displayChoice = tried
+            assertEquals(build, noted("Adreno (TM) 829: Qualcomm (driver id 8, Vulkan 1.4.295)"))
+            SessionPrefs.setRefusedBundledDriver(activity, "")
+            CompositorHost.displayDriverId = TurnipDriver.BUNDLED.first { it != tried }
+            assertEquals("", noted("Adreno (TM) 829: Qualcomm (driver id 8, Vulkan 1.4.295)"))
         } finally {
+            override.delete()
             CompositorHost.displayChoice = null
             CompositorHost.displayDriverId = null
             NamedDisplayDriver.running = ""

@@ -527,9 +527,8 @@ internal class DriverMenus(private val activity: Activity, private val ui: Handl
     }
 
     private fun noteRefusedBundledDriver() {
-        if (CompositorHost.displayChoice != TurnipDriver.AUTO) return
         val tried = CompositorHost.displayDriverId?.takeIf { it in TurnipDriver.BUNDLED } ?: return
-        if (tried == checkedDisplayDriver) return
+        if (tried == checkedDisplayDriver || tried != TurnipDriver(activity).autoId()) return
         val running = WaylandCompositor.displayDriver().ifEmpty { return }
         if (refusedBundledDriver(running)) SessionPrefs.setRefusedBundledDriver(activity, bundledBuild(tried))
         else if (TURNIP_DRIVER_ID in running && SessionPrefs.refusedBundledDriver(activity) == bundledBuild(tried))
