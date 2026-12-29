@@ -33,6 +33,14 @@ class DownloadBackupTest {
             backup("https://raw.githubusercontent.com/Droid-Deck/DroidDeck-Companions/main/screenshots/isaac-duo.png"))
     }
 
+    @Test fun anUpdateCheckReadsTheCachedListInTheBackup() {
+        val url = "https://raw.githubusercontent.com/Droid-Deck/DroidDeck-CI/main/catalog.json?checked=123"
+        val copy = "https://gitlab.com/droiddeck/DroidDeck-CI/-/raw/main/catalog.json"
+        assertEquals(copy, backup(url))
+        assertEquals(listOf(copy, url), DownloadSource.candidates(url))
+        assertTrue(DownloadSource.isCatalog(copy))
+    }
+
     @Test fun aReleaseLookupIsAFileInTheBackup() {
         val api = "https://api.github.com/repos/Droid-Deck/DroidDeck-Proton/releases"
         assertEquals("$releases/tags/DroidDeck-Proton-11-19.12.json", backup("$api/tags/DroidDeck-Proton-11-19.12"))
