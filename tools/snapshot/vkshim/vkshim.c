@@ -4340,8 +4340,7 @@ static int names_gone(const struct obj_state *st, int is_secondary) {
 
 // Secondary command buffers first: a primary takes their commands as it is recorded. An ended one that names a
 // destroyed object is left unrecorded: the application may not submit it anyway. One still being recorded is
-// begun, and the commands that name such objects are left out, with those that need them: the rest of a pass
-// that did not begin, and all work after the first one left out.
+// begun, and only the commands that name or need such objects are left out.
 static int commands_replay(void) {
   size_t unrecorded = 0, left_out = 0;
   for (int level = 1; level >= 0; level--)
