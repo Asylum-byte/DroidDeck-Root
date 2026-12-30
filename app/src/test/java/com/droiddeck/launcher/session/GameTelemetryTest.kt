@@ -1,6 +1,7 @@
 package com.droiddeck.launcher.session
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -206,6 +207,13 @@ class GameStatusFilesTest {
         assertEquals(22, rows.size)
         assertTrue(com.droiddeck.launcher.ui.FlightLabels.drawable(rows))
         assertEquals("110", rows.toMap()["throttle 1, %"])
+    }
+
+    @Test fun warThunderIsAskedForUnlessAnotherSteamGameRuns() {
+        for (game in listOf(GameStatusFiles.WAR_THUNDER_APP, null, "4294967000", "-12", "warthunder")) {
+            assertTrue(GameStatusFiles.mayBeWarThunder(game))
+        }
+        assertFalse(GameStatusFiles.mayBeWarThunder("730"))
     }
 
     @Test fun eliteAtTheMenusShowsNothing() {
