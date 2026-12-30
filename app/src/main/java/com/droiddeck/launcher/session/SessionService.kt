@@ -782,6 +782,7 @@ class SessionService : Service() {
         Log.i(TAG, SessionEvents.step("thread-hints") { GameThreadHints.start(this) })
         com.droiddeck.launcher.power.PowerManager.sessionShown = { hasVisibleSurface }
         runCatching { com.droiddeck.launcher.power.PowerManager.onSessionStart(this) }.onFailure { Log.w(TAG, "power", it) }
+        runCatching { com.droiddeck.launcher.sync.Syncthing.notifySessionChanged() }
 
         val output = SessionState.output
         val size = output.size
@@ -1345,6 +1346,7 @@ class SessionService : Service() {
                 GpuClockPin.stop(this)
                 GameThreadHints.stop()
                 runCatching { com.droiddeck.launcher.power.PowerManager.onSessionStop(this) }
+        runCatching { com.droiddeck.launcher.sync.Syncthing.notifySessionChanged() }
                 com.droiddeck.launcher.stores.StoreLaunchRequests.stop()
                 MemoryLog.stop()
                 val ended = synchronized(SessionPaths) {
@@ -3363,6 +3365,7 @@ class SessionService : Service() {
         GpuClockPin.stop(this)
         GameThreadHints.stop()
         runCatching { com.droiddeck.launcher.power.PowerManager.onSessionStop(this) }
+        runCatching { com.droiddeck.launcher.sync.Syncthing.notifySessionChanged() }
         suspendOperationPending = false
         freezePending = false
         SessionState.suspending = false
@@ -3461,6 +3464,7 @@ class SessionService : Service() {
         stopSession(0)
         GameThreadHints.stop()
         runCatching { com.droiddeck.launcher.power.PowerManager.onSessionStop(this) }
+        runCatching { com.droiddeck.launcher.sync.Syncthing.notifySessionChanged() }
         if (screenReceiverRegistered) {
             unregisterReceiver(screenReceiver)
             screenReceiverRegistered = false

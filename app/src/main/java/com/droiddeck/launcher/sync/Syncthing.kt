@@ -73,6 +73,7 @@ object Syncthing {
     private var visible = 0
     private var foreground = false
     private val watchers = AtomicInteger()
+    private val pollWake = Object()
     private val pauseFailures = AtomicInteger()
     private val pauseLock = Any()
     private val leaveForeground = Runnable { foreground = false; evaluate() }
@@ -230,8 +231,12 @@ object Syncthing {
     }
 
     fun watch(): () -> Unit {
-        watchers.incrementAndGet()
+        if (watchers.incrementAndGet() == 1) synchronized(pollWake) { pollWake.notifyAll() }
         return { watchers.decrementAndGet() }
+    }
+
+    fun notifySessionChanged() {
+        synchronized(pollWake) { pollWake.notifyAll() }
     }
 
     private fun start() {
@@ -421,7 +426,9 @@ object Syncthing {
                 devicesPaused || !anyConnected -> 30_000L
                 else -> 10_000L
             }
-            Thread.sleep(sleepMs)
+            synchronized(pollWake) {
+                if (gen == generation) pollWake.wait(sleepMs)
+            }
         }
     }
 

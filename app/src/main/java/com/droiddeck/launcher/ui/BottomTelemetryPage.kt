@@ -235,7 +235,8 @@ fun BottomTelemetryPage(fps: () -> Float?, runningGame: () -> String? = { null }
             }
             playedSeconds = if (pid > 0 && running != null) withContext(Dispatchers.IO) { processSeconds(pid) } else null
             val sampledAt = android.os.SystemClock.elapsedRealtime()
-            currentFps()?.takeIf { it > 0f }?.let { fpsHistory.add(it, sampledAt) }
+            val sampledFps = if (hudOn) currentFps() else fps()
+            sampledFps?.takeIf { it > 0f }?.let { fpsHistory.add(it, sampledAt) }
             device?.let { s ->
                 s.cpuPercent?.let { cpuHistory.add(it.toFloat(), sampledAt) }
                 s.gpuPercent?.let { gpuHistory.add(it.toFloat(), sampledAt) }
@@ -248,8 +249,14 @@ fun BottomTelemetryPage(fps: () -> Float?, runningGame: () -> String? = { null }
             delay(METRICS_MS)
         }
     }
-    LaunchedEffect(running) {
-        if (running != GameStatusFiles.WAR_THUNDER_APP) {
+    val telemetryGame = remember(running) {
+        val noSteam = com.droiddeck.launcher.session.NoSteamLaunch
+        if (SessionState.program == noSteam.PROTON_RUN) {
+            noSteam.scopeOf(SessionState.program, SessionState.programArgs)
+        } else running
+    }
+    LaunchedEffect(telemetryGame) {
+        if (telemetryGame != GameStatusFiles.WAR_THUNDER_APP) {
             thunder = emptyList()
             return@LaunchedEffect
         }
@@ -259,8 +266,8 @@ fun BottomTelemetryPage(fps: () -> Float?, runningGame: () -> String? = { null }
             delay(if (rows == null) THUNDER_RETRY_MS else THUNDER_MS)
         }
     }
-    LaunchedEffect(running) {
-        if (running != GameStatusFiles.ELITE_APP) {
+    LaunchedEffect(telemetryGame) {
+        if (telemetryGame != GameStatusFiles.ELITE_APP) {
             elite = null
             return@LaunchedEffect
         }
