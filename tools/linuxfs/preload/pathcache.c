@@ -45,8 +45,6 @@ static void after_fork(void) {
   memset(table, 0, sizeof table);
 }
 
-__attribute__((constructor)) static void pathcache_init(void) { pthread_atfork(NULL, NULL, after_fork); }
-
 static long long now_ns(void) {
   struct timespec t;
 
@@ -54,17 +52,23 @@ static long long now_ns(void) {
   return (long long)t.tv_sec * 1000000000LL + t.tv_nsec;
 }
 
+static int wants_cache(void) {
+  const char *off = getenv("DD_NO_PATH_CACHE");
+  return strcmp(program_invocation_short_name, "steam") == 0 &&
+         (strstr(program_invocation_name, "steamrtarm64") != NULL ||
+          strstr(program_invocation_name, "steamrt64") != NULL) &&
+         !(off != NULL && off[0] == '1');
+}
+
 static int enabled(void) {
   static int cached = -1;
-  const char *off;
-
   if (cached >= 0) return cached;
-  off = getenv("DD_NO_PATH_CACHE");
-  cached = strcmp(program_invocation_short_name, "steam") == 0 &&
-           (strstr(program_invocation_name, "steamrtarm64") != NULL ||
-            strstr(program_invocation_name, "steamrt64") != NULL) &&
-           !(off != NULL && off[0] == '1');
+  cached = wants_cache();
   return cached;
+}
+
+__attribute__((constructor)) static void pathcache_init(void) {
+  if (wants_cache()) pthread_atfork(NULL, NULL, after_fork);
 }
 
 static int prepare_key(const char *path, int kind, int mode, int flags, unsigned *hash_out, size_t *len_out) {
