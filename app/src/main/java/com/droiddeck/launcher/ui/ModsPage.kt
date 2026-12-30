@@ -58,6 +58,8 @@ import com.droiddeck.launcher.frontend.Library
 import com.droiddeck.launcher.mods.ModDownloads
 import com.droiddeck.launcher.mods.ModSite
 import com.droiddeck.launcher.mods.ModSites
+import com.droiddeck.launcher.mods.OwnSite
+import com.droiddeck.launcher.mods.OwnSites
 import com.droiddeck.launcher.mods.SiteFile
 import com.droiddeck.launcher.mods.SiteGame
 import com.droiddeck.launcher.mods.SiteMod
@@ -70,7 +72,7 @@ import java.text.NumberFormat
 
 internal const val MODS_TAB = "mods"
 
-/** The Mods tab's sections: the Nexus Mods browser, Jackify, a browser per site that needs no key, and CurseForge. */
+/** The Mods tab's built-in sections: the Nexus Mods browser, Jackify, a browser per site that needs no key, and CurseForge. The user's own sites follow them. */
 internal enum class ModsSection(val key: String) {
     NEXUS(NEXUS_TAB), JACKIFY(JACKIFY_TAB), GAMEBANANA("gamebanana"), THUNDERSTORE("thunderstore"), MODWORKSHOP("modworkshop"),
     MODRINTH("modrinth"), CURSEFORGE("curseforge");
@@ -93,10 +95,15 @@ internal object ModsView {
     val games = mutableStateMapOf<String, SiteGame?>()
     /** The site behind a browser section; previews put sample data in its place. */
     var sites: (String) -> ModSite? = ModSites::of
+    /** The page each of the user's own sites was last on, by site id, so going back to its section goes back to that page. */
+    val pages = mutableMapOf<String, String>()
 
-    fun show(section: ModsSection) {
-        if (this.section == section.key) return
-        this.section = section.key
+    fun show(section: ModsSection) = show(section.key)
+
+    /** Opens a section by its key: a [ModsSection]'s, a user's site's ([OwnSite.key]) or [ADD_SITE]. */
+    fun show(key: String) {
+        if (section == key) return
+        section = key
         query = ""
         open = null
     }
@@ -104,17 +111,24 @@ internal object ModsView {
 
 @Composable
 internal fun ModsPage(s: FrontEndState, modifier: Modifier) {
+    val context = LocalContext.current
+    remember { OwnSites.load(context) }
     val sections = ModsSection.listed()
-    val current = ModsSection.of(ModsView.section)?.takeIf { it in sections } ?: sections.first()
+    val own = OwnSites.of(ModsView.section)
+    val adding = ModsView.section == ADD_SITE
+    val current = ModsSection.of(ModsView.section)?.takeIf { it in sections } ?: sections.first().takeIf { own == null && !adding }
     Column(modifier) {
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp).testTag("mods-sections"),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             for (section in sections) TabChip(sectionLabel(section), section == current, Modifier.testTag("mods-${section.key}")) { ModsView.show(section) }
+            for (site in OwnSites.list) TabChip(site.name, site == own, Modifier.testTag("mods-${site.key}")) { ModsView.show(site.key) }
+            TabChip("+ " + stringResource(R.string.mods_add_site), adding, Modifier.testTag("mods-$ADD_SITE")) { ModsView.show(ADD_SITE) }
         }
         val inner = Modifier.fillMaxWidth().weight(1f)
         when (current) {
+            null -> if (own != null) OwnSiteSection(own, inner) else AddModSite(inner)
             ModsSection.NEXUS -> NexusPage(s, inner)
             ModsSection.JACKIFY -> JackifyPage(inner)
             ModsSection.CURSEFORGE -> CurseForgeSection(inner)
@@ -284,9 +298,15 @@ private fun ModSiteTile(site: ModSite, mod: SiteMod, first: Boolean, onOpen: () 
     }
 }
 
-/** Where downloads go and what the last one did, and a way to grant the storage access saving them takes. */
 @Composable
 private fun ModDownloadStatus(site: ModSite, game: SiteGame) {
+    val folder = ModDownloads.folder(java.io.File("Download/DroidDeck/Mods"), site, game).path
+    DownloadStatus(stringResource(R.string.mods_where, folder))
+}
+
+/** What the download running or last finished did, a way to grant the storage access saving takes, and [where] files go. */
+@Composable
+internal fun DownloadStatus(where: String) {
     val context = LocalContext.current
     val busy = ModDownloads.busy
     Column(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("mods-status")) {
@@ -306,8 +326,7 @@ private fun ModDownloadStatus(site: ModSite, game: SiteGame) {
                 SecondaryButton(stringResource(R.string.mods_storage_allow), compact = true, modifier = Modifier.testTag("mods-storage")) { AllFilesAccess.open(context) }
             }
         }
-        val folder = ModDownloads.folder(java.io.File("Download/DroidDeck/Mods"), site, game).path
-        Text(stringResource(R.string.mods_where, folder), fontSize = 12.sp, lineHeight = 17.sp,
+        Text(where, fontSize = 12.sp, lineHeight = 17.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp))
     }
 }

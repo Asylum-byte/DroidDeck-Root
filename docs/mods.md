@@ -9,6 +9,7 @@ section:
 - **Jackify** installs and opens Jackify, which installs Wabbajack modlists. See [Jackify](jackify.md).
 - **GameBanana**, **Thunderstore**, **ModWorkshop** and **Modrinth** browse those sites and download mod files.
 - **CurseForge** explains where CurseForge is used and why the tab does not browse it.
+- Sites you add yourself with **+ Add a mod site** follow, one chip each. See [Your own mod sites](#your-own-mod-sites).
 
 ![The Mods tab on its GameBanana section](images/mods-tab.png)
 
@@ -65,6 +66,28 @@ CurseForge API that other apps use needs a key Overwolf issues after reviewing a
 forbid saving or caching data from the API. Each mod author can also turn off third-party distribution. Browsing
 CurseForge from the tab would need DroidDeck's maintainers to apply for their own key.
 
+## Your own mod sites
+
+**+ Add a mod site** adds a site the tab has no section for. Enter a name and an address (`https://` is added when the
+address has none), or pick a preset under **Fill in**, then **Add**. The site gets its own chip, and its section shows
+the site in a web view with **Reload**, **Open in browser** and **Remove** (tap twice). **Back**, and Android's back
+action, go back a page while the site has one to go back to.
+
+- You sign in on the site itself. DroidDeck keeps the web view's cookies, so the sign-in lasts as it would in a browser,
+  and removing a site does not sign you out of it.
+- A file the site offers for download is saved to `Download/DroidDeck/Mods/<name>/`, through the same download row as
+  the other sections. It is sent with the web view's user agent and, for each address on the way, only the cookies the
+  web view holds for that address, so a redirect to a file server never carries the site's sign-in.
+- A download the page builds itself (a `blob:` or `data:` address) cannot be saved this way; the section says so and
+  **Open in browser** is the way to get it.
+- Only `http` and `https` pages open in the section. Links to other schemes, such as `intent:` or `market:`, do nothing.
+- Sites are kept in the app's preferences (`mod_sites`) as a name and an address.
+
+The one preset is [LoversLab](https://www.loverslab.com), whose files need an account: a file
+page says to sign in to download, and its download link answers 403 without one. Its
+[terms](https://www.loverslab.com/terms/) say members must be 18 or older. It has no public API, so a section like
+GameBanana's is not possible, and nothing is added until you add it.
+
 ## Sites not included
 
 - [mod.io](https://mod.io): its mods install from inside the games that build it in, and its API needs a key per
@@ -83,6 +106,10 @@ CurseForge from the tab would need DroidDeck's maintainers to apply for their ow
   [API rules](https://modworkshop.net/document/api-rules).
 - The CurseForge facts come from CurseForge's [3rd Party API terms](https://support.curseforge.com/support/solutions/articles/9000207405-curseforge-3rd-party-api-terms-and-conditions)
   and [Project Distribution Toggle](https://support.curseforge.com/support/solutions/articles/9000207877-project-distribution-toggle) articles.
+- The LoversLab facts come from its [terms](https://www.loverslab.com/terms/), [guidelines](https://www.loverslab.com/guidelines/)
+  and [robots.txt](https://www.loverslab.com/robots.txt), and from opening a file page without an account, in December 2026.
+  Sites you add belong to their owners, and their terms apply when you use them.
+- The web view sends Chrome's user agent with the same code as DroidDeck's store sign-ins (`StoreLoginActivity`).
 - [Jackify](https://github.com/Omni-guides/Jackify) is by Omni-guides (GPL-3.0-or-later) and installs
   [Wabbajack](https://github.com/wabbajack-tools/wabbajack) (GPL-3.0) modlists. DroidDeck downloads it from Jackify's
   GitHub releases at install time and ships no copy.
@@ -94,6 +121,8 @@ None of this has run on a device. Open points:
 - How well name matching finds games whose Steam name differs from the site's.
 - ModWorkshop pictures load from `storage.modworkshop.net/mods/images/thumbnail_<file>`, the address its own mod pages
   use. Its API documentation does not name it.
+- Your own sites: signing in, downloads that need a sign-in (LoversLab's included), typing into the page with the
+  on-screen and bottom-screen keyboards, and moving around the page with a controller.
 - Thunderstore's community list and ModWorkshop's game list are fetched in full the first time each section opens.
   GameBanana has thousands of games, so it is searched once for each installed game, and the answers are kept only until
   DroidDeck closes.

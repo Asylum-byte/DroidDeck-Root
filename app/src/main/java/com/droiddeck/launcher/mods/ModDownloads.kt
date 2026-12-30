@@ -11,7 +11,7 @@ import androidx.compose.runtime.setValue
 import com.droiddeck.launcher.R
 import java.io.File
 
-/** Saves files from the mod sites to Download/DroidDeck/Mods, one at a time. Installing them into a game is left to the user. */
+/** Saves files from the mod sites, and from the user's own sites, to Download/DroidDeck/Mods, one at a time. Installing them into a game is left to the user. */
 object ModDownloads {
     var busy by mutableStateOf<String?>(null)
         private set
@@ -28,19 +28,27 @@ object ModDownloads {
 
     fun start(context: Context, site: ModSite, game: SiteGame, file: SiteFile): Boolean {
         val url = file.url ?: return false
+        return run(context, file.name) { app, progress -> save(app, url, folder(root(), site, game), file, progress) }
+    }
+
+    /** Saves a file that a page of the user's own [site] offered, signed in as the page is. */
+    fun startFromPage(context: Context, site: OwnSite, url: String, name: String, page: PageSession): Boolean =
+        run(context, name) { app, progress -> save(app, url, OwnSites.folder(root(), site), SiteFile(name, url, 0), progress, page) }
+
+    private fun run(context: Context, name: String, work: (Context, (Float) -> Unit) -> File): Boolean {
         if (busy != null) return false
         val app = context.applicationContext
         val main = Handler(Looper.getMainLooper())
-        busy = file.name
+        busy = name
         progress = -1f
         note = null
         Thread({
-            val result = runCatching { save(app, url, folder(root(), site, game), file) { p -> main.post { progress = p } } }
+            val result = runCatching { work(app) { p -> main.post { progress = p } } }
             main.post {
                 busy = null
                 note = result.fold(
-                    { app.getString(R.string.mods_saved, file.name, it.parent.orEmpty()) },
-                    { e -> if (e is Damaged) app.getString(R.string.mods_damaged, file.name) else app.getString(R.string.mods_failed, file.name, e.message ?: e.javaClass.simpleName) },
+                    { app.getString(R.string.mods_saved, name, it.parent.orEmpty()) },
+                    { e -> if (e is Damaged) app.getString(R.string.mods_damaged, name) else app.getString(R.string.mods_failed, name, e.message ?: e.javaClass.simpleName) },
                 )
             }
         }, "mod-download").start()
@@ -50,10 +58,10 @@ object ModDownloads {
     class Damaged : Exception()
 
     /** Downloads to the cache first, so a broken or unchecked download never lands beside finished ones. */
-    internal fun save(context: Context, url: String, dir: File, file: SiteFile, progress: (Float) -> Unit): File {
+    internal fun save(context: Context, url: String, dir: File, file: SiteFile, progress: (Float) -> Unit, page: PageSession? = null): File {
         val part = File(context.cacheDir, "mod-download.part")
         try {
-            ModHttp.download(url, part, progress)
+            ModHttp.download(url, part, progress, page)
             val md5 = file.md5
             val sha1 = file.sha1
             if ((md5 != null && !ModHttp.digest(part, "MD5").equals(md5, true)) || (sha1 != null && !ModHttp.digest(part, "SHA-1").equals(sha1, true))) throw Damaged()

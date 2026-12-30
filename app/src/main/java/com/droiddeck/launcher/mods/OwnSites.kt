@@ -1,0 +1,105 @@
+package com.droiddeck.launcher.mods
+
+import android.content.Context
+import androidx.compose.runtime.mutableStateListOf
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.net.URI
+
+/** A mod site the user added. It opens in a web view, where the user signs in and downloads files themselves. */
+data class OwnSite(val id: String, val name: String, val home: String) {
+    val key: String get() = KEY_PREFIX + id
+
+    companion object {
+        const val KEY_PREFIX = "site:"
+    }
+}
+
+/** The user's own mod sites, kept in the app's preferences. */
+object OwnSites {
+    /** Sites the add form can fill in. None is added until the user adds it. */
+    val PRESETS = listOf(OwnSite("loverslab", "LoversLab", "https://www.loverslab.com/"))
+
+    val list = mutableStateListOf<OwnSite>()
+    private var loaded = false
+
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("mod_sites", Context.MODE_PRIVATE)
+
+    fun load(context: Context) {
+        if (loaded) return
+        loaded = true
+        list.clear()
+        list.addAll(decode(prefs(context).getString("sites", null)))
+    }
+
+    /** Puts [sites] in place of the saved list without reading or writing preferences, for previews and tests. */
+    internal fun use(sites: List<OwnSite>) {
+        loaded = true
+        list.clear()
+        list.addAll(sites)
+    }
+
+    /** Adds the site at [typed], or returns the one already added for the same host. Null when [typed] is not a web address. */
+    fun add(context: Context, name: String, typed: String): OwnSite? {
+        val home = address(typed) ?: return null
+        val host = host(home)
+        list.firstOrNull { host(it.home) == host }?.let { return it }
+        val label = name.trim().take(NAME_MAX).ifEmpty { host.removePrefix("www.") }
+        val site = OwnSite(newId(label), label, home)
+        list.add(site)
+        save(context)
+        return site
+    }
+
+    fun remove(context: Context, site: OwnSite) {
+        list.removeAll { it.id == site.id }
+        save(context)
+    }
+
+    fun of(key: String?): OwnSite? = list.firstOrNull { it.key == key }
+
+    const val NAME_MAX = 40
+
+    /** [typed] as an address the web view opens: https:// is added when no scheme is given, and only http and https with a host pass. */
+    fun address(typed: String): String? {
+        val text = typed.trim()
+        if (text.isEmpty() || text.any { it.isWhitespace() }) return null
+        val full = if (Regex("^[A-Za-z][A-Za-z0-9+.-]*://").containsMatchIn(text)) text else "https://$text"
+        val uri = runCatching { URI(full) }.getOrNull() ?: return null
+        if (uri.scheme?.lowercase() !in setOf("http", "https")) return null
+        val host = uri.host ?: return null
+        if ('.' !in host.trim('.')) return null
+        return uri.toString()
+    }
+
+    /** Where files downloaded from [site] go, under [root]. */
+    fun folder(root: File, site: OwnSite): File = File(root, ModDownloads.safe(site.name))
+
+    private fun host(address: String): String = runCatching { URI(address).host.lowercase() }.getOrDefault(address)
+
+    private fun newId(name: String): String {
+        val base = ModSites.plain(name).take(24).ifEmpty { "site" }
+        if (list.none { it.id == base }) return base
+        return generateSequence(2) { it + 1 }.map { "$base$it" }.first { id -> list.none { it.id == id } }
+    }
+
+    private fun save(context: Context) {
+        prefs(context).edit().putString("sites", encode(list)).apply()
+    }
+
+    internal fun encode(sites: List<OwnSite>): String = JSONArray().apply {
+        for (s in sites) put(JSONObject().put("id", s.id).put("name", s.name).put("home", s.home))
+    }.toString()
+
+    /** The saved list, leaving out any entry that is damaged or no longer a web address. */
+    internal fun decode(json: String?): List<OwnSite> {
+        val array = runCatching { JSONArray(json ?: return emptyList()) }.getOrNull() ?: return emptyList()
+        return (0 until array.length()).mapNotNull { i ->
+            val o = array.optJSONObject(i) ?: return@mapNotNull null
+            val id = o.optString("id").ifEmpty { null } ?: return@mapNotNull null
+            val home = address(o.optString("home")) ?: return@mapNotNull null
+            OwnSite(id, o.optString("name").ifEmpty { id }, home)
+        }.distinctBy { it.id }
+    }
+}

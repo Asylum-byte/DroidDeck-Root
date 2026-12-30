@@ -89,13 +89,27 @@ internal object ModHttp {
         }
     }
 
-    /** Saves [url] to [into], calling [progress] with the share done, or -1 while the size is unknown. */
-    fun download(url: String, into: File, progress: (Float) -> Unit) {
-        val connection = open(url)
-        connection.readTimeout = 60_000
+    /**
+     * Saves [url] to [into], calling [progress] with the share done, or -1 while the size is unknown. With [page], the
+     * download is sent as the page's web view would send it: its user agent, and the cookies the web view holds for each
+     * address on the way, so a redirect to another site never carries the first site's sign-in.
+     */
+    fun download(url: String, into: File, progress: (Float) -> Unit, page: PageSession? = null) {
+        var current = url
+        var connection = open(current, page, read = 60_000)
         try {
+            var hops = 0
+            while (page != null && connection.responseCode in REDIRECTS) {
+                val code = connection.responseCode
+                val next = connection.getHeaderField("Location")
+                connection.disconnect()
+                if (next == null || ++hops > 8) throw SiteError("${URL(current).host} answered $code")
+                current = URL(URL(current), next).toString()
+                if (URL(current).protocol !in setOf("http", "https")) throw SiteError("${URL(url).host} sent the download somewhere DroidDeck cannot follow")
+                connection = open(current, page, read = 60_000)
+            }
             val code = connection.responseCode
-            if (code !in 200..299) throw SiteError("${URL(url).host} answered $code")
+            if (code !in 200..299) throw SiteError("${URL(current).host} answered $code")
             val total = connection.contentLengthLong
             var done = 0L
             connection.inputStream.use { input ->
@@ -128,10 +142,19 @@ internal object ModHttp {
         return md.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun open(url: String): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
+    private val REDIRECTS = setOf(301, 302, 303, 307, 308)
+
+    private fun open(url: String, page: PageSession? = null, read: Int = 30_000): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
         connectTimeout = 15_000
-        readTimeout = 30_000
-        instanceFollowRedirects = true
-        setRequestProperty("User-Agent", agent)
+        readTimeout = read
+        // HttpURLConnection would send the same cookies on to wherever a redirect leads, so a page's downloads follow
+        // redirects one at a time.
+        instanceFollowRedirects = page == null
+        setRequestProperty("User-Agent", page?.agent ?: agent)
+        page?.cookies?.invoke(url)?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Cookie", it) }
+        page?.referer?.takeIf { URL(it).host == URL(url).host }?.let { setRequestProperty("Referer", it) }
     }
 }
+
+/** How a web view page sends requests: its user agent, its cookies for an address, and the page itself as the referer on its own site. */
+class PageSession(val agent: String, val referer: String?, val cookies: (String) -> String?)

@@ -143,7 +143,7 @@ internal object SettingsIndex {
         SettingsEntry(SettingsPlace.TAB, R.string.rail_sync, tab = "sync", words = listOf("syncthing", "saves")),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_decky, tab = "decky", words = listOf("plugins", "plugin store", "homebrew", "loader")),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_companions, tab = COMPANIONS_TAB, words = listOf("dual screen", "bottom screen", "companion", "ddcompanion", "mods")),
-        SettingsEntry(SettingsPlace.TAB, R.string.rail_mods, tab = MODS_TAB, words = listOf("mods", "mod", "modding", "mod manager", "gamebanana", "thunderstore", "modworkshop", "modrinth", "curseforge", "bepinex", "minecraft")),
+        SettingsEntry(SettingsPlace.TAB, R.string.rail_mods, tab = MODS_TAB, words = listOf("mods", "mod", "modding", "mod manager", "gamebanana", "thunderstore", "modworkshop", "modrinth", "curseforge", "bepinex", "minecraft", "mod site", "add a mod site", "loverslab")),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_nexus, tab = MODS_TAB, subtab = NEXUS_TAB, words = listOf("nexus", "nexusmods", "mods", "mod manager", "skse", "smapi", "plugins")),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_jackify, tab = MODS_TAB, subtab = JACKIFY_TAB, words = listOf("jackify", "wabbajack", "modlist", "modlists", "mod organizer", "skyrim", "fallout")),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_boot_movies, tab = "boot-movies", words = listOf("startup movie", "boot video", "animation", "steamdeckrepo")),

@@ -5,6 +5,8 @@ import androidx.compose.runtime.remember
 import com.droiddeck.launcher.mods.ModList
 import com.droiddeck.launcher.mods.ModSite
 import com.droiddeck.launcher.mods.ModSites
+import com.droiddeck.launcher.mods.OwnSite
+import com.droiddeck.launcher.mods.OwnSites
 import com.droiddeck.launcher.mods.SiteFile
 import com.droiddeck.launcher.mods.SiteGame
 import com.droiddeck.launcher.mods.SiteMod
@@ -29,21 +31,32 @@ private object SampleBanana : ModSite {
 }
 
 @Composable
-private fun ModsOn(section: ModsSection, site: ModSite? = null) {
-    remember(section) {
-        ModsView.sites = { key -> site?.takeIf { it.key == key } ?: ModSites.of(key) }
-        ModsView.section = section.key
+private fun ModsOn(section: ModsSection, site: ModSite? = null) = ModsOn(section.key, site)
+
+/** The Mods tab on the section [key], with [own] as the user's own sites in place of saved ones. */
+@Composable
+private fun ModsOn(key: String, site: ModSite? = null, own: List<OwnSite> = emptyList()) {
+    remember(key) {
+        ModsView.sites = { k -> site?.takeIf { it.key == k } ?: ModSites.of(k) }
+        OwnSites.use(own)
+        ModsView.section = key
         ModsView.open = null
     }
     Launcher(MODS_TAB)
 }
 
+private val SampleOwn = OwnSite("modhaven", "Mod Haven", "https://mods.example.com/")
+
 @DroidDeckPreviews @Composable private fun ModsBrowserPreview() = ModsOn(ModsSection.GAMEBANANA, SampleBanana)
 @DroidDeckPreviews @Composable private fun ModsJackifyPreview() = ModsOn(ModsSection.JACKIFY)
 @DroidDeckPreviews @Composable private fun ModsCurseForgePreview() = ModsOn(ModsSection.CURSEFORGE)
+@DroidDeckPreviews @Composable private fun ModsAddSitePreview() = ModsOn(ADD_SITE, own = listOf(SampleOwn))
+@DroidDeckPreviews @Composable private fun ModsOwnSitePreview() = ModsOn(SampleOwn.key, own = listOf(SampleOwn))
 
 internal val modsPreviewCases = listOf(
     PreviewCase("mods-tab", ready = { SampleBanana.served }) { ModsOn(ModsSection.GAMEBANANA, SampleBanana) },
     PreviewCase("mods-jackify") { ModsOn(ModsSection.JACKIFY) },
     PreviewCase("mods-curseforge") { ModsOn(ModsSection.CURSEFORGE) },
+    PreviewCase("mods-add-site") { ModsOn(ADD_SITE, own = listOf(SampleOwn)) },
+    PreviewCase("mods-own-site") { ModsOn(SampleOwn.key, own = listOf(SampleOwn)) },
 )
