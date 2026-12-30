@@ -3,6 +3,7 @@ import errno
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -1921,7 +1922,7 @@ class NativeHookMountTest(unittest.TestCase):
     def test_a_card_that_refuses_a_guarded_rename_still_gets_whole_links_and_keeps_its_files(self):
         tmp, whole = Path(self.tmp.name), self.hook
         (tmp / "refuse.h").write_text("#include <sys/syscall.h>\n#undef SYS_renameat2\n#define SYS_renameat2 9999\n")
-        (tmp / "refusing-gcc").write_text(f'#!/bin/sh\nexec {self.cc} -include {tmp / "refuse.h"} "$@"\n')
+        (tmp / "refusing-gcc").write_text(f'#!/bin/sh\nexec {self.cc} -include {shlex.quote(str(tmp / "refuse.h"))} "$@"\n')
         (tmp / "refusing-gcc").chmod(0o755)
         (tmp / "refusing-strip").symlink_to(shutil.which(self.cc[:-3] + "strip"))
         self.addCleanup(setattr, self, "hook", whole)
