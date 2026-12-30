@@ -28,12 +28,13 @@ object GameBananaSite : ModSite {
     internal fun parseMods(text: String): ModList {
         val json = JSONObject(text)
         val mods = records(json).filter { it.optString("_sModelName", "Mod") == "Mod" }.map { r ->
-            val rated = r.optBoolean("_bHasContentRatings") || r.optString("_sInitialVisibility", "show") != "show"
+            val hidden = r.optString("_sInitialVisibility", "show") != "show"
+            val rated = r.optBoolean("_bHasContentRatings") || hidden
             val image = r.optJSONObject("_aPreviewMedia")?.optJSONArray("_aImages")?.optJSONObject(0)?.let { i ->
                 val base = i.optString("_sBaseUrl")
                 val file = i.optString("_sFile220").ifEmpty { i.optString("_sFile") }
                 if (base.isEmpty() || file.isEmpty()) null else "$base/$file"
-            }
+            }?.takeUnless { hidden }
             SiteMod(
                 r.getLong("_idRow").toString(), r.getString("_sName"), r.optJSONObject("_aSubmitter")?.optString("_sName").orEmpty(), "",
                 image, r.optLong("_nDownloadCount"), r.optString("_sProfileUrl"), rated = rated,

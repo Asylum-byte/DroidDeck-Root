@@ -13,7 +13,7 @@ data class SiteGame(val id: String, val name: String)
 
 data class SiteMod(
     val id: String, val name: String, val author: String, val summary: String, val image: String?, val downloads: Long, val page: String,
-    /** Set when the site rates the mod for mature content; its picture and summary stay hidden. */
+    /** Set when the site rates the mod for mature content; the mod is marked with the site's rating. */
     val rated: Boolean = false,
     /** Set when the author asks for downloads from the site itself rather than from other apps. */
     val siteOnly: Boolean = false,

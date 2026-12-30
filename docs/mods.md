@@ -35,9 +35,11 @@ Mods are listed most downloaded first; a search uses the site's own search. Open
 None of them needs an API key or a sign-in to browse or download. Every request sends the user agent
 `DroidDeck/<version> (+https://github.com/Droid-Deck/DroidDeck)`; Modrinth requires one that names the app.
 
-- GameBanana: mods GameBanana rates for mature content are shown in full and marked **Rated on GameBanana**. Only files that passed GameBanana's
+- GameBanana: mods GameBanana rates for mature content are listed and marked **Rated on GameBanana**. Where GameBanana itself
+  hides a mod's preview at first (its `_sInitialVisibility` is not `show`), the card has no picture either. Only files that passed GameBanana's
   file analysis and virus scan get **Download**; others open the site. A download is checked against GameBanana's MD5.
-- Thunderstore: packages marked NSFW are shown and marked **Rated on Thunderstore**. Only the newest version is offered, and the packages it depends on are
+- Thunderstore: its listing leaves out packages marked NSFW unless asked for them, and the section keeps that default
+  (the `nsfw` parameter of `api/cyberstorm/listing` is false unless sent). Only the newest version is offered, and the packages it depends on are
   listed under **Needs**. The documented v1 listing returns a game's whole catalogue in one answer (about 340 MB for
   Lethal Company in December 2026), so the section uses the paged listing thunderstore.io's own pages load. That listing
   is not in Thunderstore's API documentation and could change.
@@ -50,8 +52,8 @@ None of them needs an API key or a sign-in to browse or download. Every request 
 ## Where downloads go
 
 Files are saved to `Download/DroidDeck/Mods/<site>/<game>/`, which takes All files access; the section offers **Allow**
-when it is missing. A download goes to DroidDeck's cache first and is moved there only once it is complete and its hash
-matches.
+when it is missing. A download goes to DroidDeck's cache first and is moved there only once it is complete and, where the
+site gives a hash (GameBanana MD5, Modrinth SHA-1), that hash matches. Thunderstore and ModWorkshop files have none to check.
 
 DroidDeck does not install these mods into the game yet. Each game installs mods its own way: most Thunderstore games
 need the BepInEx loader in the game folder and, for a Windows game, `winhttp` set to native in its Proton prefix;
@@ -77,7 +79,8 @@ action, go back a page while the site has one to go back to.
   and removing a site does not sign you out of it.
 - A file the site offers for download is saved to `Download/DroidDeck/Mods/<name>/`, through the same download row as
   the other sections. It is sent with the web view's user agent and, for each address on the way, only the cookies the
-  web view holds for that address, so a redirect to a file server never carries the site's sign-in.
+  web view holds for that address. A file server on another domain gets none of the site's cookies; one under the
+  site's own domain gets any cookie the site set for the whole domain, as a browser would send it.
 - A download the page builds itself (a `blob:` or `data:` address) cannot be saved this way; the section says so and
   **Open in browser** is the way to get it.
 - Only `http` and `https` pages open in the section. Links to other schemes, such as `intent:` or `market:`, do nothing.

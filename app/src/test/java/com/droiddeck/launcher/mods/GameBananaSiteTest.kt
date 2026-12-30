@@ -18,19 +18,23 @@ class GameBananaSiteTest {
         assertEquals(listOf(SiteGame("101", "Sample Game")), GameBananaSite.parseGames(text))
     }
 
-    @Test fun ratedModsKeepTheirPictureAndAreMarked() {
+    @Test fun ratedModsAreMarkedAndKeepGameBananasOwnPictureSetting() {
         val text = """{"_aMetadata":{"_bIsComplete":false},"_aRecords":[
             {"_idRow":1,"_sModelName":"Mod","_sName":"Plain","_sProfileUrl":"https://gamebanana.com/mods/1","_aSubmitter":{"_sName":"Maker"},
              "_sInitialVisibility":"show","_aPreviewMedia":{"_aImages":[{"_sBaseUrl":"https://images.example/ss","_sFile220":"a_220.jpg"}]}},
             {"_idRow":2,"_sModelName":"Mod","_sName":"Rated","_sInitialVisibility":"warn","_bHasContentRatings":true,
-             "_aPreviewMedia":{"_aImages":[{"_sBaseUrl":"https://images.example/ss","_sFile220":"b_220.jpg"}]}}]}"""
+             "_aPreviewMedia":{"_aImages":[{"_sBaseUrl":"https://images.example/ss","_sFile220":"b_220.jpg"}]}},
+            {"_idRow":3,"_sModelName":"Mod","_sName":"Rated, shown","_sInitialVisibility":"show","_bHasContentRatings":true,
+             "_aPreviewMedia":{"_aImages":[{"_sBaseUrl":"https://images.example/ss","_sFile220":"c_220.jpg"}]}}]}"""
         val list = GameBananaSite.parseMods(text)
         assertTrue(list.more)
         assertEquals("https://images.example/ss/a_220.jpg", list.mods[0].image)
         assertEquals("Maker", list.mods[0].author)
         assertFalse(list.mods[0].rated)
-        assertEquals("https://images.example/ss/b_220.jpg", list.mods[1].image)
+        assertNull(list.mods[1].image)
         assertTrue(list.mods[1].rated)
+        assertEquals("https://images.example/ss/c_220.jpg", list.mods[2].image)
+        assertTrue(list.mods[2].rated)
     }
 
     @Test fun onlyCheckedFilesGetADownload() {
