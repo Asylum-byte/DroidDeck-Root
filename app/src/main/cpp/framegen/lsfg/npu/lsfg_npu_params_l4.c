@@ -210,8 +210,10 @@ static int read_linear(pass* p, const form* f, linear* L) {
         /* where output o is stored: four to an image; 426: two images of one; 431: the state is the second image */
         const int image = id == 426 ? o : id == 431 ? 1 : o / 4, comp = id == 426 || id == 431 ? 0 : o % 4;
         const lnp_term* t;
-        int nt, skip = 0, rc = output_of(p, image, comp, f->unit ? PLAIN : CLAMPED, &t, &nt);
+        int nt, rc = output_of(p, image, comp, f->unit ? PLAIN : CLAMPED, &t, &nt);
+        double own = 0;
         if (rc) return rc;
+        /* two terms may read one pixel through positions written differently: they add up */
         for (int k = 0; k < nt; k++) {
             const int x = leaf_of(&p->s, &t[k]);
             place q;
@@ -220,33 +222,33 @@ static int read_linear(pass* p, const form* f, linear* L) {
             if ((rc = place_of(p, x, 0, &q))) return rc;
             const int g = q.img - first, tap = 3 * (q.dy + 1) + q.dx + 1, centre = !q.dx && !q.dy;
             const int near = q.dx >= -1 && q.dx <= 1 && q.dy >= -1 && q.dy <= 1 && !q.clamp && q.ref == ref && q.mul == f->mul;
-            if (g >= 0 && g < nwin && near && 4 * g + q.ch < f->cin) L->w[tap][4 * g + q.ch][o] = t[k].c;
-            else if (id == 418 && g < 0 && centre && q.mul == 1 && q.ref == ref && 4 * q.img + q.ch == o && t[k].c == 1.0) skip = 1;
-            else if (id == 420 && g < 0 && centre && q.mul == 2 && q.ref == 0) L->one[o][4 * q.img + q.ch] = t[k].c;
-            else if (id == 428 && g == 2 && near && q.ch == 0) L->state[o][tap] = t[k].c;
-            else if ((id == 410 || id == 415) && g == 4 && centre && q.clamp && q.mul == 1 && q.ref == 0 && q.ch == o) L->again[o] = t[k].c;
-            else if (id == 426 && g == 2 + o && centre && q.clamp && q.mul == 1 && q.ref == 0 && q.ch == 0) L->again[o] = t[k].c;
+            if (g >= 0 && g < nwin && near && 4 * g + q.ch < f->cin) L->w[tap][4 * g + q.ch][o] += t[k].c;
+            else if (id == 418 && g < 0 && centre && q.mul == 1 && q.ref == ref && 4 * q.img + q.ch == o) own += t[k].c;
+            else if (id == 420 && g < 0 && centre && q.mul == 2 && q.ref == 0) L->one[o][4 * q.img + q.ch] += t[k].c;
+            else if (id == 428 && g == 2 && near && q.ch == 0) L->state[o][tap] += t[k].c;
+            else if ((id == 410 || id == 415) && g == 4 && centre && q.clamp && q.mul == 1 && q.ref == 0 && q.ch == o) L->again[o] += t[k].c;
+            else if (id == 426 && g == 2 + o && centre && q.clamp && q.mul == 1 && q.ref == 0 && q.ch == 0) L->again[o] += t[k].c;
             else return lnp_fail(p->e, ESH, "output %d reads image %d where this pass should not", o, q.img);
         }
-        if (id == 418 && !skip) return lnp_fail(p->e, ESH, "output %d lacks its own earlier value", o);
+        if (id == 418 && own != 1.0) return lnp_fail(p->e, ESH, "output %d lacks its own earlier value", o);
     }
     if (id == 431) {           /* the mask is the state's sigmoid: 1 / (1 + exp(-state)) */
         const lnp_term* t;
-        int nt, rc = output_of(p, 0, 0, SIGMOID, &t, &nt), n = 0;
+        int nt, rc = output_of(p, 0, 0, SIGMOID, &t, &nt);
         if (rc) return rc;
-        double b = 0;
+        double b = 0, m[9][8] = {{0}};
         for (int k = 0; k < nt; k++) {
             const int x = leaf_of(&p->s, &t[k]);
             place q;
             if (x == -1) { b = t[k].c; continue; }
             if (x < 0) return lnp_fail(p->e, ESH, "the mask is not linear inside");
             if ((rc = place_of(p, x, 0, &q))) return rc;
-            if (q.img > 1 || q.clamp || q.mul != 1 || q.ref != ref || abs(q.dx) > 1 || abs(q.dy) > 1 || fabs(L->w[3 * (q.dy + 1) + q.dx + 1][4 * q.img + q.ch][0] + t[k].c) > 1e-6 * fabs(t[k].c))
-                return lnp_fail(p->e, ESH, "the mask is not the state's sigmoid");
-            n++;
+            if (q.img > 1 || q.clamp || q.mul != 1 || q.ref != ref || abs(q.dx) > 1 || abs(q.dy) > 1) return lnp_fail(p->e, ESH, "the mask is not the state's sigmoid");
+            m[3 * (q.dy + 1) + q.dx + 1][4 * q.img + q.ch] += t[k].c;
         }
-        for (int k = 0; k < 9 * 8; k++) n -= L->w[k / 8][k % 8][0] != 0.0;
-        if (n || fabs(b + L->b[0]) > 1e-6 * fabs(b)) return lnp_fail(p->e, ESH, "the mask is not the state's sigmoid");
+        int same = fabs(b + L->b[0]) <= 1e-6 * fabs(b);
+        for (int k = 0; k < 9 * 8; k++) same &= fabs(L->w[k / 8][k % 8][0] + m[k / 8][k % 8]) <= 1e-6 * fabs(m[k / 8][k % 8]);
+        if (!same) return lnp_fail(p->e, ESH, "the mask is not the state's sigmoid");
     }
     return 0;
 }
