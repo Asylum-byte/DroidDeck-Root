@@ -140,8 +140,14 @@ object ShaderPrecompManager {
         val own = pass.filter { isRecording(it) && archiveKind(it) == ArchiveKind.PIPELINES }.flatMap { applications(it) }.toSet()
         val first = firstApplication(pass)
         val selected = if (own.isNotEmpty() && (first == null || usable(first, own))) own.map { it.name }.sorted()
-            else listOfNotNull((mostUsedApplication(pass).takeIf { own.isEmpty() && it != null && first != null && it.version >= maxOf(first.version, 1) } ?: first)?.name)
+            else listOfNotNull((replacementApplication(pass) ?: first)?.name)
         return sha256(selected.joinToString("\n")).take(PROFILE_LENGTH)
+    }
+
+    private fun replacementApplication(pass: List<File>): Application? {
+        if (pass.any { isRecording(it) && archiveKind(it) == ArchiveKind.PIPELINES }) return null
+        val first = firstApplication(pass) ?: return null
+        return mostUsedApplication(pass)?.takeIf { it != first && it.version >= maxOf(first.version, 1) }
     }
 
     private fun mostUsedApplication(pass: List<File>): Application? {
@@ -490,6 +496,7 @@ object ShaderPrecompManager {
         val text = buildString {
             append(STAMP_FORMAT).append('\n')
             if (mixed) append("recorded-profile-3\n")
+            replacementApplication(archives.filter { archiveKind(it) != ArchiveKind.HASHES })?.let { append("profile=").append(it.name).append('\n') }
             append(driver.id).append('\n')
             stampEnv(env).toSortedMap().forEach { (k, v) -> append(k).append('=').append(v).append('\n') }
         }

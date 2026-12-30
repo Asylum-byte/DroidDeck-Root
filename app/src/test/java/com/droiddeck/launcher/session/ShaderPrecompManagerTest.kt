@@ -622,6 +622,20 @@ class ShaderPrecompManagerTest {
         assertEquals(list("newer", Profile(5, vulkan13)), list("older", Profile(5, vulkan13), Profile(9, vulkan11)) { link(9, 6 to 0, 6 to 1) })
     }
 
+    @Test fun aDownloadIsPreparedAgainOnlyWhenAnotherProgramMadeMostPipelines() {
+        val driver = ShaderPrecompManager.Driver(emptyMap(), "driver")
+        val foz = recordings("932")
+        fun stamp(name: String, vararg profiles: Profile, links: File.() -> Unit = {}): String {
+            val archive = foz.put("$name/steam_pipeline_cache.foz", profiles.toList(), 6 to 24, 7 to 10).apply(links)
+            return ShaderPrecompManager.stamp(driver, emptyMap(), archive.parentFile!!, listOf(archive)).lines().first()
+        }
+        val single = stamp("single", Profile(5, vulkan13))
+
+        assertEquals(single, stamp("unlinked", Profile(5, vulkan13), Profile(9, vulkan13)))
+        assertEquals(single, stamp("same", Profile(5, vulkan13), Profile(9, vulkan13)) { link(5, 6 to 0) })
+        assertTrue(single != stamp("other", Profile(5, vulkan13), Profile(9, vulkan13)) { link(9, 6 to 0) })
+    }
+
     @Test fun aRecordingKeepsItsOwnListWhateverTheDownloadLinks() {
         val foz = recordings("931")
         val recording = foz.put("steamapprun_pipeline_cache.aaa.1.foz", listOf(Profile(10, vulkan13)), 6 to 24)
