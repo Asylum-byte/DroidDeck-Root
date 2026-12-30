@@ -1756,11 +1756,13 @@ static struct ddnatv_at_dir *g_at_dirs = NULL;
 static int g_n_at_dirs = 0;
 static pthread_once_t g_at_once = PTHREAD_ONCE_INIT;
 
-static void ddnatv_add_at_dir(const char *guest) {
+// own_place: for a mount at its own host path, whose names already lead there from an ancestor that is a host path too.
+static void ddnatv_add_at_dir(const char *guest, int own_place) {
 #if defined(__aarch64__)
     for (int i = 0; i < g_n_at_dirs; i++) if (strcmp(g_at_dirs[i].guest, guest) == 0) return;
     char buf[PATH_MAX];
     const char *host = rewrite_path_in_root(guest, buf, sizeof(buf));
+    if (own_place && strcmp(host, guest) == 0) return;
     struct stat st;
     if (raw_fstatat(AT_FDCWD, host, &st, 0) != 0 || !S_ISDIR(st.st_mode)) return;
     struct ddnatv_at_dir *grown = realloc(g_at_dirs, sizeof(*grown) * (size_t)(g_n_at_dirs + 1));
@@ -1772,18 +1774,19 @@ static void ddnatv_add_at_dir(const char *guest) {
     if (g_at_dirs[g_n_at_dirs].guest) g_n_at_dirs++;
 #else
     (void)guest;
+    (void)own_place;
 #endif
 }
 
 static void ddnatv_build_at_dirs(void) {
     if (g_nbinds == 0) return;
-    ddnatv_add_at_dir("/");
+    ddnatv_add_at_dir("/", 0);
     for (int i = 0; i < g_nbinds; i++) {
         char guest[PATH_MAX];
         ddnatv_copy_cstr(guest, sizeof(guest), g_binds[i].dst);
         for (char *slash = strrchr(guest, '/'); slash && slash > guest; slash = strrchr(guest, '/')) {
             *slash = '\0';
-            ddnatv_add_at_dir(guest);
+            ddnatv_add_at_dir(guest, g_binds[i].identity);
         }
     }
 }
