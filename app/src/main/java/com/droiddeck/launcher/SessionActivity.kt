@@ -33,7 +33,10 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.outlined.LightMode
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -1441,38 +1444,42 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             updateHandCamera()
         } }
         glassesScope.launch { com.droiddeck.launcher.handtracking.HandTracking.settings.collect { updateHandCamera() } }
-        glassesScope.launch {
-            var lastRunGameId: String? = null
-            while (true) {
-                updateTrackingRecovery()
-                if (SessionState.mode == SessionService.MODE_RUN) {
-                    val gameId = SessionState.gameId
-                        ?.takeIf { it.toLongOrNull() != null }
-                        ?: intent.getStringExtra(SessionService.EXTRA_GAME_ID)
+        var lastRunGameId: String? = null
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    updateTrackingRecovery()
+                    if (SessionState.mode == SessionService.MODE_RUN) {
+                        val gameId = SessionState.gameId
                             ?.takeIf { it.toLongOrNull() != null }
-                    if (gameId != lastRunGameId) {
-                        lastRunGameId = gameId
-                        if (drawerGameProfileFollowState.followsSteam) {
-                            loadFrameGenFor(gameId?.toLongOrNull())
+                            ?: intent.getStringExtra(SessionService.EXTRA_GAME_ID)
+                                ?.takeIf { it.toLongOrNull() != null }
+                        if (gameId != lastRunGameId) {
+                            lastRunGameId = gameId
+                            if (drawerGameProfileFollowState.followsSteam) {
+                                loadFrameGenFor(gameId?.toLongOrNull())
+                            }
+                            applyFrameGen()
                         }
-                        applyFrameGen()
+                    } else {
+                        lastRunGameId = null
                     }
-                } else {
-                    lastRunGameId = null
+                    kotlinx.coroutines.delay(100)
                 }
-                kotlinx.coroutines.delay(100)
             }
         }
-        glassesScope.launch {
-            while (true) {
-                if (SessionState.running && SessionState.mode == SessionService.MODE_STEAM &&
-                    (SessionState.steamVr || steamVrStatus == SteamVr.Status.RUNNING)) {
-                    val lost = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        com.droiddeck.launcher.gpu.SteamVrHealth.deviceLost()
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    if (SessionState.running && SessionState.mode == SessionService.MODE_STEAM &&
+                        (SessionState.steamVr || steamVrStatus == SteamVr.Status.RUNNING)) {
+                        val lost = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            com.droiddeck.launcher.gpu.SteamVrHealth.deviceLost()
+                        }
+                        if (lost) steamVrRecovery.detected()
                     }
-                    if (lost) steamVrRecovery.detected()
+                    kotlinx.coroutines.delay(2000)
                 }
-                kotlinx.coroutines.delay(2000)
             }
         }
         pip = com.droiddeck.launcher.session.SessionPipController(this, ::pipBounds, ::showPipUi,
@@ -8994,18 +9001,16 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         backQamInput.cancel()
         steamVrRecovery.close()
         sessionTextInput.stop()
-        uiHandler.removeCallbacks(steamTouchRetry)
-        uiHandler.removeCallbacks(cursorResync)
-        uiHandler.removeCallbacks(usbMouseFallback)
+        uiHandler.removeCallbacksAndMessages(null)
         usbMouse.close()
         releaseEvdevMouse()
+        glassesScope.cancel()
         if (runtimeRemovalBlocked) { super.onDestroy(); return }
         watching = false
         releaseDrawerDirection()
         backTaps.cancel()
         if (::pip.isInitialized) pip.destroyed()
         closeSecondScreen(reset = false)
-        glassesScope.cancel()
         glassesScreen?.let { screen -> glassesScreen = null; runCatching { screen.dismiss() } }
         bottomInputControls?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
         bottomInputControls = null
