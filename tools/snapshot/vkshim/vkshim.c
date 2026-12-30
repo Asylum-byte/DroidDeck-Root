@@ -4340,7 +4340,8 @@ static int names_gone(const struct obj_state *st, int is_secondary) {
 
 // Secondary command buffers first: a primary takes their commands as it is recorded. An ended one that names a
 // destroyed object is left unrecorded: the application may not submit it anyway. One still being recorded is
-// begun, and only the commands that name such objects are left out.
+// begun, and the commands that name such objects are left out, with those that need them: the rest of a pass
+// that did not begin, and all work after the first one left out.
 static int commands_replay(void) {
   size_t unrecorded = 0, left_out = 0;
   for (int level = 1; level >= 0; level--)
@@ -4360,9 +4361,17 @@ static int commands_replay(void) {
         shim_log("restore: command buffer %llx did not begin: %d", (unsigned long long)h, st->begin->replay_result);
         return -1;
       }
+      int incomplete = 0, pass_missing = 0;
       for (struct shim_command *c = st->commands->first; c; c = c->next) {
-        if (shim_command_gone(c, command_gone, &c->seq)) left_out++;
-        else shim_replay_command(c);
+        int traits = shim_command_traits(c->cmd), gone = shim_command_gone(c, command_gone, &c->seq);
+        if (gone || (incomplete && (traits & SHIM_WORKS)) || (pass_missing && (traits & SHIM_NEEDS_PASS))) {
+          incomplete = 1;
+          left_out++;
+        } else {
+          shim_replay_command(c);
+        }
+        if (traits & SHIM_BEGINS_PASS) pass_missing = gone;
+        if (traits & SHIM_ENDS_PASS) pass_missing = 0;
       }
       VkResult end = st->ended ? down.vkEndCommandBuffer((VkCommandBuffer)(uintptr_t)h) : VK_SUCCESS;
       if (end < 0) {
