@@ -1603,6 +1603,17 @@ class NativeHookMountTest(unittest.TestCase):
             for op in ("dlopen", "dlmopen"):
                 self.try_all({f"try:{op}|/mnt/card/game/{name}.so": (0, "") for name in ("part", "again")}, **given)
 
+    def test_links_work_in_a_card_folder_whose_name_holds_a_space(self):
+        with self.card() as (card, given):
+            for source, volume in ((card / "My Games", card), (card / "My Card/Games", card / "My Card")):
+                source.mkdir(parents=True)
+                (source / "file").write_text("text")
+                given["binds"] = f"{source}:/mnt/card"
+                given["mounts"] = [("/", "ext4", "/dev/root"), (str(volume).replace(" ", "\\040"), "exfat", "/dev/sdb1")]
+                self.assertEqual(["1", "0"], self.run_probe("link:file|/mnt/card/again", **given)["link:file|/mnt/card/again"])
+                self.assertFalse((source / "again").is_symlink())
+                self.assertEqual(["1", "text"], self.run_probe("/mnt/card/again", **given)["/mnt/card/again"])
+
     def test_an_open_that_refuses_magic_links_refuses_a_descriptor_path_but_not_a_link(self):
         with self.card() as (card, given):
             self.run_probe(*self.KIT_LINKS, **given)

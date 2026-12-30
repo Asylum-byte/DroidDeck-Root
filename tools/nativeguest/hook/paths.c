@@ -576,6 +576,19 @@ static int is_volume_fuse_point(const char *point, const char *name) {
     return rest && rest == name && name[0];
 }
 
+static void restore_mount_name(char *name) {
+    char *out = name;
+    for (const char *p = name; *p; p++) {
+        if (p[0] == '\\' && p[1] >= '0' && p[1] <= '3' && p[2] >= '0' && p[2] <= '7' && p[3] >= '0' && p[3] <= '7') {
+            *out++ = (char)((p[1] - '0') * 64 + (p[2] - '0') * 8 + p[3] - '0');
+            p += 3;
+        } else {
+            *out++ = *p;
+        }
+    }
+    *out = '\0';
+}
+
 static void mount_scan_line(struct mount_scan *scan, char *line) {
     char *field[5];
     char *p = line;
@@ -594,6 +607,7 @@ static void mount_scan_line(struct mount_scan *scan, char *line) {
     *source++ = '\0';
     char *end = strchr(source, ' ');
     if (end) *end = '\0';
+    restore_mount_name(field[4]);
     const char *point = field[4];
     size_t point_len = strlen(point);
     int plain = fs_type_holds_no_links(type);
@@ -645,7 +659,7 @@ static size_t mount_holds_no_links(const char *src, size_t src_len) {
     // Android's private data and virtual filesystems support links. Walk them normally
     // instead of reading the entire mount table in every short-lived guest process.
     if (is_never_a_card(src)) return 0;
-    if (src_len == 0 || src_len >= PATH_MAX || strpbrk(src, " \t\n\\")) return 0;
+    if (src_len == 0 || src_len >= PATH_MAX) return 0;
     long fd = raw_open_read(g_mount_table);
     if (fd < 0) return MOUNTS_UNREAD;
     struct mount_scan *scan = calloc(1, sizeof(*scan));
