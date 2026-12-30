@@ -207,10 +207,14 @@ fun BottomTelemetryPage(fps: () -> Float?, runningGame: () -> String? = { null }
             delay(if (race != null || unknown.isNotEmpty()) DRAW_MS else METRICS_MS)
         }
     }
-    LaunchedEffect(frames) {
+    LaunchedEffect(frames, hudOn) {
+        if (!hudOn) {
+            frames.close()
+            return@LaunchedEffect
+        }
         while (isActive) {
-            if (hudOn && frames.poll(System.nanoTime())) hudTick++
-            delay(if (hudOn) FRAME_MS else METRICS_MS)
+            if (frames.poll(System.nanoTime())) hudTick++
+            delay(FRAME_MS)
         }
     }
     LaunchedEffect(Unit) {
