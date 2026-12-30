@@ -533,6 +533,7 @@ class SessionService : Service() {
                 SessionState.steamClientArch = null
                 SessionState.gameZoom = 1.0f
                 SessionState.running = true
+                com.droiddeck.launcher.sync.Syncthing.notifySessionChanged()
                 // where the generation is taken: an older generation's startup thread can no longer clear a newer session's record
                 com.droiddeck.launcher.gpu.VkBridgeComponent.newSession()
                 synchronized(saveStateLock) {
@@ -782,7 +783,6 @@ class SessionService : Service() {
         Log.i(TAG, SessionEvents.step("thread-hints") { GameThreadHints.start(this) })
         com.droiddeck.launcher.power.PowerManager.sessionShown = { hasVisibleSurface }
         runCatching { com.droiddeck.launcher.power.PowerManager.onSessionStart(this) }.onFailure { Log.w(TAG, "power", it) }
-        runCatching { com.droiddeck.launcher.sync.Syncthing.notifySessionChanged() }
 
         val output = SessionState.output
         val size = output.size
