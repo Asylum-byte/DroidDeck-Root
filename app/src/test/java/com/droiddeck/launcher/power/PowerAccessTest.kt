@@ -5,6 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 
@@ -80,23 +81,30 @@ class PowerAccessTest {
 
     @Test fun queueWaitDoesNotConsumeExecutionTimeout() {
         val pool = ServiceWriter.newCallPool(maxThreads = 1)
+        val caller = Executors.newSingleThreadExecutor()
         val blockerStarted = CountDownLatch(1)
         val releaseBlocker = CountDownLatch(1)
         try {
             pool.submit {
                 blockerStarted.countDown()
-                Thread.sleep(90)
                 releaseBlocker.await(5, TimeUnit.SECONDS)
             }
             assertTrue(blockerStarted.await(5, TimeUnit.SECONDS))
-            releaseBlocker.countDown()
-            val result = ServiceWriter.runCall(pool, 120, TimeUnit.MILLISECONDS) {
-                Thread.sleep(80)
-                "ok"
+            val result = caller.submit<String?> {
+                ServiceWriter.runCall(pool, 200, TimeUnit.MILLISECONDS) {
+                    Thread.sleep(150)
+                    "ok"
+                }
             }
-            assertEquals("ok", result)
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (pool.queue.isEmpty() && System.nanoTime() < deadline) Thread.yield()
+            assertTrue(pool.queue.isNotEmpty())
+            Thread.sleep(120)
+            releaseBlocker.countDown()
+            assertEquals("ok", result.get(5, TimeUnit.SECONDS))
         } finally {
             releaseBlocker.countDown()
+            caller.shutdownNow()
             pool.shutdownNow()
         }
     }
