@@ -74,7 +74,9 @@ std::atomic<int> g_vtcmBytes{0};   // the most VTCM the next engine may take (0:
 // process's start, the first decoding of Lossless.dll and a retry.
 std::atomic<double> g_closedSince{0};
 constexpr double kOpenMs = 10000.0;
-constexpr double kNoMemoryMs = 5000.0;   // between two attempts at the exchange buffers
+// Between two attempts at the exchange buffers. No timer: a game frame after that tries again. A clock, because Vulkan says
+// that an allocation failed but not when there is memory again.
+constexpr double kNoMemoryMs = 5000.0;
 std::mutex g_gate;
 // The DSP that the last probe met, and the number of such probes.
 std::mutex g_dspLock;

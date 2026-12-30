@@ -411,7 +411,7 @@ private fun rememberLsfgNpuState(
             }
             if (poll.generation != LsfgNpu.reportGeneration) poll = LsfgNpu.Poll(liveFlow)
             current = poll.current
-            if (liveFlow > 0) onFlowRoom(LsfgNpu.flowRoom())
+            if (liveFlow > 0) onFlowRoom(withContext(Dispatchers.IO) { LsfgNpu.flowRoom() })
             if (poll.finished) break
             // A clock and not an event: an engine that has not opened for ten seconds is one of the answers.
             delay(1000)
