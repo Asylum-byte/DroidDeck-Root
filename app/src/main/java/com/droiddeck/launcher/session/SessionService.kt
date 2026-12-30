@@ -3063,6 +3063,7 @@ class SessionService : Service() {
                             SessionState.suspended = true
                             updateBridgeNoFramePauseState()
                             SessionState.resumeFailed = rollbackPending
+                            runCatching { com.droiddeck.launcher.power.PowerManager.onSuspendChanged(this, true) }
                             if (rollbackPending) Log.w(TAG, "could not return the session to running after the suspend failed")
                             refreshNotification()
                         }

@@ -43,6 +43,8 @@ object GameThreadHints {
     @Synchronized
     fun start(context: Context): String {
         if (!SessionPrefs.gameThreadHints(context)) return "game thread hints: off"
+        if (!SessionState.running) return "game thread hints: stopped"
+        if (SessionState.suspended) return "game thread hints: suspended"
         if (Build.VERSION.SDK_INT < 31 || !supported(SocNames.model())) return "game thread hints: not on this chip"
         val hm = context.getSystemService(PerformanceHintManager::class.java)
             ?: return "game thread hints: no PerformanceHintManager"

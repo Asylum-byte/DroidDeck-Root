@@ -287,7 +287,16 @@ object PowerManager {
 
     fun onSuspendChanged(context: Context, suspended: Boolean) {
         appContext = context.applicationContext
-        if (suspended) needAutoFrames = false
+        if (suspended) {
+            needAutoFrames = false
+            runCatching { com.droiddeck.launcher.session.GameThreadHints.stop() }
+        } else {
+            post {
+                if (SessionState.running && !SessionState.suspended && !pausedBoosts) {
+                    runCatching { com.droiddeck.launcher.session.GameThreadHints.start(context) }
+                }
+            }
+        }
         syncSchedules()
         if (suspended) post { if (saved?.floorOnly == true) restore(context, endPause = false) }
         if (suspended && ui.sleep) post { step() }
