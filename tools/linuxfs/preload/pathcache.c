@@ -60,15 +60,18 @@ static int wants_cache(void) {
          !(off != NULL && off[0] == '1');
 }
 
+static pthread_once_t atfork_once = PTHREAD_ONCE_INIT;
+
+static void register_atfork(void) { pthread_atfork(NULL, NULL, after_fork); }
+
 static int enabled(void) {
   static int cached = -1;
-  if (cached >= 0) return cached;
-  cached = wants_cache();
-  return cached;
-}
-
-__attribute__((constructor)) static void pathcache_init(void) {
-  if (wants_cache()) pthread_atfork(NULL, NULL, after_fork);
+  int v = __atomic_load_n(&cached, __ATOMIC_ACQUIRE);
+  if (v >= 0) return v;
+  v = wants_cache();
+  if (v) pthread_once(&atfork_once, register_atfork);
+  __atomic_store_n(&cached, v, __ATOMIC_RELEASE);
+  return v;
 }
 
 static int prepare_key(const char *path, int kind, int mode, int flags, unsigned *hash_out, size_t *len_out) {
