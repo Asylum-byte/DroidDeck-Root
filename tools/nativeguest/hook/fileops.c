@@ -757,7 +757,14 @@ int truncate(const char *path, off_t length) {
     if (!orig_truncate) orig_truncate = (int (*)(const char *, off_t))dlsym(RTLD_NEXT, "truncate");
     char buf[PATH_MAX];
     char reached[PATH_MAX];
-    const char *target = card_link_reached(AT_FDCWD, rewrite_path_follow(path, buf, sizeof(buf)), reached, sizeof(reached));
+    const char *target = rewrite_path_follow(path, buf, sizeof(buf));
+#if defined(__aarch64__)
+    if (t_card_link_error) {
+        errno = t_card_link_error;
+        return -1;
+    }
+#endif
+    target = card_link_reached(AT_FDCWD, target, reached, sizeof(reached));
     if ((path && !target) || would_empty_card_link(target)) return -1;
     return orig_truncate(target, length);
 }

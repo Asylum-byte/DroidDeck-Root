@@ -85,7 +85,7 @@ void *dlmopen(Lmid_t lmid, const char *filename, int flags) {
     if (!filename) return orig_dlmopen ? orig_dlmopen(lmid, NULL, flags) : NULL;
 
     char buf[PATH_MAX];
-    const char *target = rewrite_path(filename, buf, sizeof(buf));
+    const char *target = rewrite_path_follow(filename, buf, sizeof(buf));
     return orig_dlmopen ? orig_dlmopen(lmid, target, flags) : NULL;
 }
 
@@ -424,6 +424,9 @@ struct ddnatv_open_how {
     uint64_t mode;
     uint64_t resolve;
 };
+#ifndef RESOLVE_NO_MAGICLINKS
+#define RESOLVE_NO_MAGICLINKS 0x02
+#endif
 #ifndef RESOLVE_NO_SYMLINKS
 #define RESOLVE_NO_SYMLINKS 0x04
 #endif
@@ -477,7 +480,6 @@ static int ends_at_card_link(const char *path, char *buf, size_t size) {
         if (len <= 0) return 0;
     }
     unsigned followed = t_card_links_followed;
-    t_card_link_error = 0;
     const char *target = rewrite_path_follow(path, buf, size);
     if (t_card_link_error) {
         errno = t_card_link_error;
@@ -493,9 +495,10 @@ static int ends_at_card_link(const char *path, char *buf, size_t size) {
 }
 
 static const char *metadata_target(int dirfd, const char *path, int flags, char *buf, size_t size) {
+    forget_card_error();
     if (path && path[0] == '/') return ((flags & AT_SYMLINK_NOFOLLOW) ? rewrite_path : rewrite_path_follow)(path, buf, size);
     const char *reached = (flags & AT_SYMLINK_NOFOLLOW) ? path : card_link_reached(dirfd, path, buf, size);
-    return reached ? reached : path;
+    return reached ? reached : path_after_failure(path, buf, size);
 }
 
 static int rewrite_for_metadata(int dirfd, const char **path, int flags, char *buf, size_t size) {
@@ -520,7 +523,7 @@ static int rewrite_for_metadata(int dirfd, const char **path, int flags, char *b
 
 static const char *rewrite_card_open(const char *path, const struct ddnatv_open_how *how, char *buf, size_t size) {
 #if defined(__aarch64__)
-    unsigned followed = t_card_links_followed + t_folder_links_removed;
+    unsigned followed = t_card_links_followed + t_folder_links_removed, magic = t_magic_links_removed;
     const char *target = rewrite_path(path, buf, size);
     if (!how || !card_links_exist()) return target;
     if (!opens_last_link((int)how->flags)) {
@@ -528,7 +531,8 @@ static const char *rewrite_card_open(const char *path, const struct ddnatv_open_
         if (ends < 0) return NULL;
         target = ends ? buf : rewrite_path(path, buf, size);
     }
-    if ((how->resolve & RESOLVE_NO_SYMLINKS) && followed != t_card_links_followed + t_folder_links_removed) {
+    if (((how->resolve & RESOLVE_NO_SYMLINKS) && followed != t_card_links_followed + t_folder_links_removed) ||
+        ((how->resolve & RESOLVE_NO_MAGICLINKS) && magic != t_magic_links_removed)) {
         errno = ELOOP;
         return NULL;
     }
@@ -589,7 +593,7 @@ int openat2(int dirfd, const char *pathname, struct ddnatv_open_how *how, size_t
         return openat2_or_reopen_memfd((int)sret, pathname, how);
     }
 #endif
-    if (!how || usize < 16) {
+    if (!how || usize < sizeof(*how)) {
         errno = EINVAL;
         return -1;
     }
@@ -875,7 +879,7 @@ int stat(const char *pathname, struct stat *statbuf) {
     if (!orig_stat) orig_stat = (int (*)(const char *, struct stat *))dlsym(RTLD_NEXT, "stat");
     char buf[PATH_MAX];
     const char *target = rewrite_path_follow(pathname, buf, sizeof(buf));
-    int ret = orig_stat ? orig_stat(target, statbuf) : -1;
+    int ret = with_card_error(orig_stat ? orig_stat(target, statbuf) : -1);
     if (ret != 0 && errno == ENOENT) {
         char alt[PATH_MAX];
         const char *retry = usrmerge_retry_path(target, alt, sizeof(alt));
@@ -926,7 +930,7 @@ int fstatat(int dirfd, const char *pathname, struct stat *statbuf, int flags) {
     DDNATV_AT_LOOKUP(dirfd, pathname, 1);
     char buf[PATH_MAX];
     const char *target = metadata_target(dirfd, pathname, flags, buf, sizeof(buf));
-    int ret = orig_fstatat ? orig_fstatat(dirfd, target, statbuf, flags) : -1;
+    int ret = with_card_error(orig_fstatat ? orig_fstatat(dirfd, target, statbuf, flags) : -1);
     char alt[PATH_MAX];
     if (ret != 0 && errno == ENOENT && pathname && pathname[0] == '/') {
         const char *retry = usrmerge_retry_path(target, alt, sizeof(alt));
@@ -970,7 +974,7 @@ int __xstat(int ver, const char *pathname, struct stat *statbuf) {
     if (!orig___xstat) orig___xstat = (int (*)(int, const char *, struct stat *))dlsym(RTLD_NEXT, "__xstat");
     if (!orig___xstat) return stat(pathname, statbuf);
     char buf[PATH_MAX];
-    int ret = orig___xstat(ver, rewrite_path_follow(pathname, buf, sizeof(buf)), statbuf);
+    int ret = with_card_error(orig___xstat(ver, rewrite_path_follow(pathname, buf, sizeof(buf)), statbuf));
     if (ret == 0) apply_stat_emulation(statbuf);
     return ret;
 }
@@ -980,7 +984,7 @@ int __xstat64(int ver, const char *pathname, struct stat64 *statbuf) {
     if (!orig___xstat64) orig___xstat64 = (int (*)(int, const char *, struct stat64 *))dlsym(RTLD_NEXT, "__xstat64");
     if (!orig___xstat64) return stat(pathname, (struct stat *)statbuf);
     char buf[PATH_MAX];
-    int ret = orig___xstat64(ver, rewrite_path_follow(pathname, buf, sizeof(buf)), statbuf);
+    int ret = with_card_error(orig___xstat64(ver, rewrite_path_follow(pathname, buf, sizeof(buf)), statbuf));
     if (ret == 0) apply_stat_emulation((struct stat *)statbuf);
     return ret;
 }
@@ -1034,7 +1038,7 @@ int __fxstatat(int ver, int dirfd, const char *pathname, struct stat *statbuf, i
     DDNATV_AT_REMAP(dirfd, pathname);
     char buf[PATH_MAX];
     const char *target = metadata_target(dirfd, pathname, flags, buf, sizeof(buf));
-    int ret = orig___fxstatat(ver, dirfd, target, statbuf, flags);
+    int ret = with_card_error(orig___fxstatat(ver, dirfd, target, statbuf, flags));
     if (ret == 0 && (flags & AT_SYMLINK_NOFOLLOW)) ret = present_card_link(target, statbuf);
     if (ret == 0) apply_stat_emulation(statbuf);
     return ret;
@@ -1047,7 +1051,7 @@ int __fxstatat64(int ver, int dirfd, const char *pathname, struct stat64 *statbu
     DDNATV_AT_REMAP(dirfd, pathname);
     char buf[PATH_MAX];
     const char *target = metadata_target(dirfd, pathname, flags, buf, sizeof(buf));
-    int ret = orig___fxstatat64(ver, dirfd, target, statbuf, flags);
+    int ret = with_card_error(orig___fxstatat64(ver, dirfd, target, statbuf, flags));
     if (ret == 0 && (flags & AT_SYMLINK_NOFOLLOW)) ret = present_card_link(target, (struct stat *)statbuf);
     if (ret == 0) apply_stat_emulation((struct stat *)statbuf);
     return ret;
@@ -1064,7 +1068,7 @@ int statx(int dirfd, const char *pathname, int flags, unsigned int mask, struct 
     DDNATV_AT_REMAP(dirfd, pathname);
     char buf[PATH_MAX];
     const char *target = metadata_target(dirfd, pathname, flags, buf, sizeof(buf));
-    int ret = orig_statx ? orig_statx(dirfd, target, flags, mask, statxbuf) : -1;
+    int ret = with_card_error(orig_statx ? orig_statx(dirfd, target, flags, mask, statxbuf) : -1);
     if (ret == 0 && statxbuf && (flags & AT_SYMLINK_NOFOLLOW)) {
         struct stat st = { .st_mode = statxbuf->stx_mode, .st_size = (off_t)statxbuf->stx_size };
         ret = present_card_link(target, &st);

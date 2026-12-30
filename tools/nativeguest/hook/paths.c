@@ -694,6 +694,7 @@ static __thread unsigned t_card_links_followed = 0;
 static __thread unsigned t_card_links_read = 0;
 static __thread int t_card_link_error = 0;
 static __thread unsigned t_folder_links_removed = 0;
+static __thread unsigned t_magic_links_removed = 0;
 #define CARD_LINKS_GUEST "/var/lib/ddnatv/card-links"
 
 static long raw_call5(long number, long a, long b, long c, long d, long e) {
@@ -770,6 +771,12 @@ static struct ddnatv_bind *bind_of_source(const char *host) {
 static size_t card_links_path(char *out, size_t size) {
     size_t n = ddnatv_append(out, size, 0, g_ddnatv_root, g_ddnatv_root_len);
     return ddnatv_append(out, size, n, CARD_LINKS_GUEST, sizeof(CARD_LINKS_GUEST) - 1);
+}
+
+static const char *path_that_fails(char *out, size_t size) {
+    size_t n = card_links_path(out, size);
+    ddnatv_append(out, size, n, "/loop", 5);
+    return out;
 }
 
 static int settle_state(int *state, int found) {
@@ -865,8 +872,6 @@ static long fill_card_link(const char *host, const char *data) {
 static long write_card_link(const char *host, const char *target) {
     static unsigned made_count = 0;
     char data[CARD_LINK_SIZE], made[PATH_MAX];
-    struct stat st;
-    if (raw_fstatat(AT_FDCWD, host, &st, AT_SYMLINK_NOFOLLOW) == 0) return -EEXIST;
     memset(data, 0, sizeof(data));
     memcpy(data, card_link_magic, sizeof(card_link_magic));
     ddnatv_copy_cstr(data + sizeof(card_link_magic), sizeof(data) - sizeof(card_link_magic), target);
@@ -934,7 +939,10 @@ static void recheck_card_links(void) {
 static int on_marked_card(const char *host) {
     if (!card_links_exist() || !host || host[0] != '/') return 0;
     struct ddnatv_bind *b = bind_of_source(host);
-    return b && bind_holds_no_links(b) && __atomic_load_n(&b->links, __ATOMIC_RELAXED) == 3;
+    if (!b) return 0;
+    bind_holds_no_links(b);
+    int state = __atomic_load_n(&b->links, __ATOMIC_RELAXED);
+    return state == 3 || (state == 0 && !is_never_a_card(b->src) && card_is_marked(b->src, next_folder(b->src, 0)));
 }
 
 static long read_link_or_card_link(const char *host, char *target, size_t size) {
@@ -1006,7 +1014,9 @@ static int make_card_link(const char *target, int dirfd, const char *link) {
     if (link[strlen(link) - 1] == '/' || !real_place(dirfd, link, host, sizeof(host))) return 0;
     struct ddnatv_bind *b = bind_of_source(host);
     if (!b || !bind_holds_no_links(b)) return 0;
+    struct stat st;
     long failed = target[0] ? 0 : -ENOENT;
+    if (!failed && raw_fstatat(AT_FDCWD, host, &st, AT_SYMLINK_NOFOLLOW) == 0) failed = -EEXIST;
     if (!failed && strlen(target) >= CARD_LINK_SIZE - sizeof(card_link_magic)) failed = -ENAMETOOLONG;
     if (!failed) failed = mark_cards_of(host);
     if (!failed) failed = write_card_link(host, target);
@@ -1027,15 +1037,15 @@ static int card_links_can_move(int from_fd, const char *from, int to_fd, const c
     }
     struct ddnatv_bind *source = bind_of_source(from_host), *place = bind_of_source(to_host);
     struct stat a, b;
-    if (!place) {
-        char target[PATH_MAX];
-        if (raw_fstatat(AT_FDCWD, from_host, &a, AT_SYMLINK_NOFOLLOW) != 0) return 1;
-        long read = S_ISDIR(a.st_mode) ? 1 : read_card_link(from_host, target, sizeof(target));
-        if (is_no_card_link(read) || read == -EACCES) return 1;
-        errno = read < 0 ? (int)-read : EXDEV;
+    char target[PATH_MAX];
+    if (place == source || raw_fstatat(AT_FDCWD, from_host, &a, AT_SYMLINK_NOFOLLOW) != 0) return 1;
+    long read = S_ISDIR(a.st_mode) ? 1 : read_card_link(from_host, target, sizeof(target));
+    if (is_no_card_link(read)) return 1;
+    if (!place || (read < 0 && read != -EACCES)) {
+        errno = read < 0 && read != -EACCES ? (int)-read : EXDEV;
         return 0;
     }
-    if (place == source || raw_fstatat(AT_FDCWD, source->src, &a, 0) != 0 ||
+    if (raw_fstatat(AT_FDCWD, source->src, &a, 0) != 0 ||
         raw_fstatat(AT_FDCWD, place->src, &b, 0) != 0 || a.st_dev != b.st_dev) return 1;
     failed = mark_cards_of(to_host);
     if (!failed && !on_marked_card(to_host)) failed = -EXDEV;
@@ -1051,9 +1061,7 @@ static const char *resolve_links_after(const char *host, size_t src_len, char *b
     if (t_bind_link_depth >= 8) {
         struct stat st;
         if (!on_marked_card(host) || raw_fstatat(AT_FDCWD, host, &st, AT_SYMLINK_NOFOLLOW) != -ENOTDIR) return host;
-        size_t n = card_links_path(buffer, bufsize);
-        ddnatv_append(buffer, bufsize, n, "/loop", 5);
-        return buffer;
+        return path_that_fails(buffer, bufsize);
     }
     const char *last = strrchr(host, '/');
     size_t dir_len = last ? (size_t)(last - host) : 0;
@@ -1155,7 +1163,9 @@ static const char *past_descriptor_link(const char *path, char *buffer, size_t b
     if (!(fds && strchr(fds + 4, '/')) && !strstr(path, "/cwd/")) return NULL;
     struct stat st;
     if (raw_fstatat(AT_FDCWD, path, &st, AT_SYMLINK_NOFOLLOW) != -ENOTDIR) return NULL;
-    return meet_card_link_through_links(path, buffer, bufsize);
+    const char *past = meet_card_link_through_links(path, buffer, bufsize);
+    if (past) t_magic_links_removed++;
+    return past;
 #else
     (void)path; (void)buffer; (void)bufsize;
     return NULL;

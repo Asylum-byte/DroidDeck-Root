@@ -160,6 +160,25 @@ int main(int argc, char **argv) {
       if (!strcmp(op, "excl")) done = open(path, O_WRONLY | O_CREAT | O_EXCL, 0644);
       if (!strcmp(op, "exclat")) done = openat(AT_FDCWD, path, O_WRONLY | O_CREAT | O_EXCL, 0644);
       if (!strcmp(op, "read")) done = open(path, O_RDONLY);
+      if (!strcmp(op, "dlopen") || !strcmp(op, "dlmopen")) {
+        done = (!strcmp(op, "dlopen") ? dlopen(path, RTLD_NOW) : dlmopen(LM_ID_BASE, path, RTLD_NOW)) ? 0 : -1;
+        errno = done ? ENOEXEC : 0;
+      }
+      if (!strcmp(op, "stat-full") || !strcmp(op, "fstatat-full") || !strcmp(op, "statx-full")) {
+        int opened[64], used = 0;
+        struct rlimit limit;
+        struct statx sx;
+        getrlimit(RLIMIT_NOFILE, &limit);
+        limit.rlim_cur = 64;
+        setrlimit(RLIMIT_NOFILE, &limit);
+        while (used < 64 && (opened[used] = dup(1)) >= 0) used++;
+        if (!strcmp(op, "stat-full")) done = stat(path, &st);
+        if (!strcmp(op, "fstatat-full")) done = fstatat(AT_FDCWD, path, &st, 0);
+        if (!strcmp(op, "statx-full")) done = statx(AT_FDCWD, path, 0, STATX_BASIC_STATS, &sx);
+        int why = errno;
+        while (used) close(opened[--used]);
+        errno = why;
+      }
       if (!strcmp(op, "read-full")) {
         int opened[256], used = 0;
         struct rlimit limit;
@@ -380,6 +399,7 @@ int main(int argc, char **argv) {
       if (!strcmp(op, "openat2-short")) how.resolve = 4;
       if (!strcmp(op, "openat2-nofollow")) how.flags = O_NOFOLLOW;
       if (!strcmp(op, "openat2-nolinks")) how.resolve = 4;
+      if (!strcmp(op, "openat2-nomagic")) how.resolve = 2;
       if (!strcmp(op, "openat2-empty")) how.flags = O_WRONLY | O_TRUNC;
       if (!strcmp(op, "path-excl")) done = open(path, O_PATH | O_CREAT | O_EXCL, 0644);
       if (!strcmp(op, "path-itself")) done = open(path, O_PATH | O_NOFOLLOW);
@@ -1558,6 +1578,47 @@ class NativeHookMountTest(unittest.TestCase):
             self.assertEqual({f"try:fd-size-{op}|{self.KIT}|Kit": [size, "0"] for op, size in
                               (("readlink", length), ("lstat", length), ("stat", "4"))},
                              self.run_probe(*(f"try:fd-size-{op}|{self.KIT}|Kit" for op in ("readlink", "lstat", "stat")), **given))
+
+    def test_a_link_on_a_card_is_reported_as_an_error_and_not_as_its_record_without_a_free_descriptor(self):
+        with self.card() as (card, given):
+            outer = self.root / "to-kit"
+            outer.symlink_to(f"{card}/game/Kit.framework/Kit")
+            try:
+                self.run_probe(*self.KIT_LINKS, **given)
+                for name in (f"{self.KIT}/Kit", "/to-kit"):
+                    self.try_all({f"try:{op}-full|{name}": (errno.EMFILE, "") for op in ("stat", "fstatat", "statx")}, **given)
+                near = self.run_probe("in:/", *(f"try:{op}-full|to-kit" for op in ("stat", "fstatat", "statx")), **given)
+                self.assertEqual({(str(errno.EMFILE), "")}, {tuple(v) for k, v in near.items() if k.startswith("try:")})
+                plain = f"{self.KIT}/Versions/A/Kit"
+                self.try_all({f"try:{op}-full|{plain}": (0, "") for op in ("stat", "fstatat", "statx")}, **given)
+            finally:
+                outer.unlink(missing_ok=True)
+
+    def test_a_library_named_through_a_link_on_a_card_is_loaded(self):
+        with self.card() as (card, given):
+            source = self.root / "part.c"
+            source.write_text("int part(void) { return 1; }\n")
+            subprocess.run([self.cc, "-shared", "-fPIC", "-o", str(card / "game/part.so"), str(source)], check=True)
+            self.run_probe("link:part.so|/mnt/card/game/again.so", **given)
+            for op in ("dlopen", "dlmopen"):
+                self.try_all({f"try:{op}|/mnt/card/game/{name}.so": (0, "") for name in ("part", "again")}, **given)
+
+    def test_an_open_that_refuses_magic_links_refuses_a_descriptor_path_but_not_a_link(self):
+        with self.card() as (card, given):
+            self.run_probe(*self.KIT_LINKS, **given)
+            for name in ("Kit", "Versions/Current/Kit"):
+                self.try_all({f"try:fd-openat2-nomagic|{self.KIT}|{name}": (errno.ELOOP, ""),
+                              f"try:fd-openat2|{self.KIT}|{name}": (0, "code")}, **given)
+                plain = f"try:openat2-nomagic|{self.KIT}/{name}"
+                self.assertIn(self.run_probe(plain, **given)[plain], (["0", "code"], [str(errno.ENOSYS), ""]))
+
+    def test_a_link_that_cannot_be_made_leaves_the_card_unmarked(self):
+        with self.card() as (card, given):
+            (card / "file").write_text("file")
+            (card / "taken").write_text("taken")
+            self.run_probe("link:file|/mnt/card/taken", **given)
+            self.assertFalse((card / ".droiddeck-links").exists())
+            self.assertEqual("taken", (card / "taken").read_text())
 
     def test_a_link_on_a_card_that_cannot_be_read_keeps_its_mode(self):
         with self.card() as (card, given):

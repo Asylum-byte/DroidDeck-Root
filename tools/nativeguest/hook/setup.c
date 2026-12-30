@@ -900,13 +900,43 @@ static const char *rewrite_real_path_follow(const char *path, char *buffer, size
 
 static const char *card_link_reached(int dirfd, const char *path, char *buf, size_t size);
 
+static void forget_card_error(void) {
+#if defined(__aarch64__)
+    t_card_link_error = 0;
+#endif
+}
+
+static int with_card_error(int ret) {
+#if defined(__aarch64__)
+    if (ret < 0 && t_card_link_error) errno = t_card_link_error;
+#endif
+    return ret;
+}
+
+static const char *path_after_failure(const char *path, char *buf, size_t size) {
+#if defined(__aarch64__)
+    if (path && errno != EACCES) {
+        t_card_link_error = errno;
+        return path_that_fails(buf, size);
+    }
+#else
+    (void)buf; (void)size;
+#endif
+    return path;
+}
+
 static const char *rewrite_path_follow(const char *path, char *buffer, size_t bufsize) {
     char pid[PATH_MAX];
+    forget_card_error();
     const char *real = proc_pid_path(path, pid, sizeof(pid));
     const char *target = !real ? rewrite_real_path_follow(path, buffer, bufsize)
                                : pid_path_result(rewrite_real_path_follow(real, buffer, bufsize), pid, sizeof(pid), buffer, bufsize);
+#if defined(__aarch64__)
+    if (t_card_link_error) return path_that_fails(buffer, bufsize);
+#endif
     const char *reached = card_link_reached(AT_FDCWD, target, pid, sizeof(pid));
-    if (!reached || reached == target) return target;
+    if (!reached) return path_after_failure(target, buffer, bufsize);
+    if (reached == target) return target;
     ddnatv_copy_cstr(buffer, bufsize, reached);
     return buffer;
 }
@@ -945,6 +975,7 @@ static const char *card_link_reached(int dirfd, const char *path, char *buf, siz
         errno = ELOOP;
         return NULL;
     }
+    if (asked[0] == '/') t_magic_links_removed++;
     return rewrite_real_path_follow(real, buf, size);
 #else
     (void)dirfd; (void)buf; (void)size;
