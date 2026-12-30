@@ -65,7 +65,9 @@ public:
     // Motion estimation on the Hexagon compute DSP (lsfg_npu_host.hpp). npuActive is the option as prepare() last
     // read it; npuFrame then takes the place of process() and generateInto() for one compositor frame.
     void configureNpu(bool on, const char* dspDir, const char* paramsDir) {
+        const bool was = npu_.enabled();
         npu_.configure(on, dspDir, paramsDir);
+        if (npu_.enabled() != was) unavailable_ = lsfg4Failed_ = false;   // each has a chain of its own
     }
     bool npuActive() const { return npuOn_; }
     uint32_t npuFrame(VkCommandBuffer cmd, VkImage source, uint32_t planned, const VkImage* images,
@@ -79,7 +81,8 @@ public:
 private:
     float effectiveFlowScale(uint32_t width) const;
 
-    // LSFG 4 runs when asked for and the imported DLL has it; LSFG 3.1 otherwise.
+    // LSFG 4 runs when asked for and the imported DLL has it; LSFG 3.1 otherwise. On the GPU chain4_ is all
+    // of LSFG 4; on the NPU chain_ has its two GPU passes.
     bool wantLsfg4() const;
     bool built() const;
 
@@ -94,7 +97,7 @@ private:
     std::unique_ptr<Lsfg4Chain>  chain4_;
     uint32_t       model_ = kModelLsfg31;
     bool           built4_{};
-    bool           lsfg4Failed_{};
+    bool           lsfg4Failed_{};      // until the model or the NPU option changes
     bool           warnedNoLsfg4_{};
     LsfgPacer      pacer_;
     ProbeGovernor  governor_;

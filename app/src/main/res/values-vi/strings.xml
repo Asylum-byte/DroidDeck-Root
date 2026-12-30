@@ -66,11 +66,12 @@
     <string name="lsfg_npu_failed">Công cụ NPU không khởi động được</string>
     <string name="lsfg_npu_lower_flow">Không đủ bộ nhớ để tạo khung hình bằng NPU. Hãy thử giảm tỷ lệ luồng xuống %1$d%%. Dung lượng bộ nhớ cần thiết có thể vẫn như cũ.</string>
     <string name="lsfg_npu_lower_resolution">Không đủ bộ nhớ để tạo khung hình bằng NPU. Hãy thử giảm độ phân giải của trò chơi.</string>
+    <string name="lsfg_npu_flow_room">Ở độ phân giải của trò chơi này, NPU có đủ bộ nhớ cho tỷ lệ luồng %1$d%%. Các mức cao hơn sẽ chạy ở giá trị đó.</string>
     <string name="lsfg_npu_hud_hold_title">Giữ cố định HUD (BacterIA)</string>
     <string name="lsfg_npu_hud_hold_hint">Bảo vệ các thành phần HUD tĩnh khỏi bị biến dạng bằng mô hình mạng nơ-ron BacterIA trên NPU.</string>
     <string name="lsfg_flow_scale">Tỷ lệ luồng %1$d%%</string>
     <string name="lsfg_flow_scale_hint">Áp dụng cho mọi trò chơi. Giá trị cao hơn cho ít lỗi hình hơn và dùng nhiều GPU hơn</string>
-    <string name="lsfg_model_hint">Mô hình tạo khung hình mới hơn của Lossless Scaling, ít bóng mờ hơn khi chuyển động nhanh. Áp dụng cho mọi trò chơi. Chỉ chạy trên GPU.</string>
+    <string name="lsfg_model_hint">Mô hình tạo khung hình mới hơn của Lossless Scaling, ít bóng mờ hơn khi chuyển động nhanh. Áp dụng cho mọi trò chơi.</string>
     <string name="lsfg_model_needs_update">Cần Lossless Scaling 3.3 trở lên. Hãy cập nhật trong Steam.</string>
     <string name="hud_fg_unsupported">%1$s: không hỗ trợ</string>
     <string name="hud_fg_failed">%1$s: engine lỗi</string>

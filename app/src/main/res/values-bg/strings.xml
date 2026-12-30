@@ -66,11 +66,12 @@
     <string name="lsfg_npu_failed">Двигателят за NPU не стартира</string>
     <string name="lsfg_npu_lower_flow">Недостатъчно памет за генериране на кадри с NPU. Опитайте да намалите мащаба на потока до %1$d%%. Необходимата памет може да остане същата.</string>
     <string name="lsfg_npu_lower_resolution">Недостатъчно памет за генериране на кадри с NPU. Опитайте да намалите разделителната способност на играта.</string>
+    <string name="lsfg_npu_flow_room">При разделителната способност на тази игра паметта на NPU стига за мащаб на потока %1$d%%. По-високите настройки работят с него.</string>
     <string name="lsfg_npu_hud_hold_title">Задържане на HUD (BacterIA)</string>
     <string name="lsfg_npu_hud_hold_hint">Предпазва статичните елементи на HUD от изкривяване чрез невронния модел BacterIA на NPU.</string>
     <string name="lsfg_flow_scale">Мащаб на потока %1$d%%</string>
     <string name="lsfg_flow_scale_hint">Важи за всички игри. По-високата стойност дава по-малко артефакти и използва повече GPU</string>
-    <string name="lsfg_model_hint">По-новият модел за генериране на кадри на Lossless Scaling, с по-малко двоене при бързо движение. Важи за всички игри. Работи само на GPU.</string>
+    <string name="lsfg_model_hint">По-новият модел за генериране на кадри на Lossless Scaling, с по-малко двоене при бързо движение. Важи за всички игри.</string>
     <string name="lsfg_model_needs_update">Изисква Lossless Scaling 3.3 или по-нова версия. Обновете го в Steam.</string>
     <string name="hud_fg_unsupported">%1$s: не се поддържа</string>
     <string name="hud_fg_failed">%1$s: грешка в двигателя</string>

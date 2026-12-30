@@ -2,6 +2,7 @@ package com.droiddeck.launcher.gpu
 
 import android.content.Context
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import com.droiddeck.launcher.R
 import java.io.File
 import java.io.FileNotFoundException
@@ -47,6 +48,7 @@ object LsfgNpu {
 
     private val reportLock = Any()
     private var state = State.NONE
+    @Volatile private var dspAsked = false
     @Volatile internal var reportGeneration = 0L
         private set
 
@@ -90,15 +92,39 @@ object LsfgNpu {
         return Check(State(prefs.getInt(KEY_STATUS, UNCHECKED), prefs.getString(KEY_DETAIL, null).orEmpty()), prefs.getLong(KEY_AT, 0L))
     }
 
+    /** Asks the DSP once how much it holds: a game can start before any menu has checked the NPU. */
+    fun learnDsp(context: Context) {
+        if (dspAsked) return
+        val status = try {
+            LsfgNative.nativeNpuStatus(dspDir(context).path, "", null, CAPABILITY_ONLY, false)
+        } catch (t: Throwable) {
+            NO_TRANSPORT
+        }
+        dspAsked = status != BUSY
+    }
+
+    @VisibleForTesting
+    internal fun forgetDsp() {
+        dspAsked = false
+    }
+
+    /** The largest flow scale, in percent, that the NPU has memory for at the running game's resolution; null while unknown. */
+    internal fun flowRoom(): Int? = try {
+        LsfgNative.nativeNpuFlowRoom().takeIf { it >= 0 }
+    } catch (t: Throwable) {
+        null
+    }
+
     // Only a capability check opens a DSP session and may decode Lossless.dll.
     internal fun check(context: Context, liveFlow: Int): State? {
-        // The old drawer effect can start another poll before Compose handles a model or preset change.
-        if (FrameGen.lsfgModel(context) == FrameGen.LSFG_MODEL_4) return null
+        // The old drawer effect can start another poll before Compose handles a preset change.
         if (liveFlow > 0 && liveFlow != FrameGen.lsfgFlowPercent(context)) return null
         if (liveFlow <= 0) install(context)
+        // Only a capability check needs it: the menu asks for a live flow every second, and this reads the shader cache's file.
+        val lsfg4 = liveFlow <= 0 && FrameGen.lsfgModel(context) == FrameGen.LSFG_MODEL_4 && Lossless.hasLsfg4(context)
         val detail = arrayOfNulls<String>(1)
         val status = try {
-            LsfgNative.nativeNpuStatus(dspDir(context).path, paramsDir(context).path, detail, liveFlow)
+            LsfgNative.nativeNpuStatus(dspDir(context).path, paramsDir(context).path, detail, liveFlow, lsfg4)
         } catch (t: Throwable) {
             Log.w(TAG, "no engine in this build", t)
             NO_TRANSPORT

@@ -66,11 +66,12 @@
     <string name="lsfg_npu_failed">El motor de la NPU no se inició</string>
     <string name="lsfg_npu_lower_flow">No hay suficiente memoria para generar fotogramas con la NPU. Intenta reducir la escala de flujo al %1$d %%. Es posible que se siga necesitando la misma cantidad de memoria.</string>
     <string name="lsfg_npu_lower_resolution">No hay suficiente memoria para generar fotogramas con la NPU. Intenta bajar la resolución del juego.</string>
+    <string name="lsfg_npu_flow_room">Con la resolución de este juego, la NPU tiene memoria para una escala de flujo del %1$d %%. Los valores más altos funcionan con esa escala.</string>
     <string name="lsfg_npu_hud_hold_title">Estabilizar HUD (BacterIA)</string>
     <string name="lsfg_npu_hud_hold_hint">Protege los elementos estáticos del HUD contra deformaciones usando el modelo neuronal BacterIA en la NPU.</string>
     <string name="lsfg_flow_scale">Escala de flujo %1$d%%</string>
     <string name="lsfg_flow_scale_hint">Se aplica a todos los juegos. Un valor más alto muestra menos artefactos y usa más GPU</string>
-    <string name="lsfg_model_hint">El modelo de generación de fotogramas más reciente de Lossless Scaling, con menos efecto fantasma en movimientos rápidos. Se aplica a todos los juegos. Solo usa la GPU.</string>
+    <string name="lsfg_model_hint">El modelo de generación de fotogramas más reciente de Lossless Scaling, con menos efecto fantasma en movimientos rápidos. Se aplica a todos los juegos.</string>
     <string name="lsfg_model_needs_update">Requiere Lossless Scaling 3.3 o posterior. Actualízalo en Steam.</string>
     <string name="hud_fg_unsupported">%1$s: no compatible</string>
     <string name="hud_fg_failed">%1$s: falló el motor</string>

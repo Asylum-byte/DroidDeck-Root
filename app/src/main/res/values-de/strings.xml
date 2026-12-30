@@ -66,11 +66,12 @@
     <string name="lsfg_npu_failed">Die NPU-Engine ist nicht gestartet</string>
     <string name="lsfg_npu_lower_flow">Zu wenig Speicher für die Framegenerierung mit der NPU. Versuche, die Flow-Skalierung auf %1$d %% zu senken. Der Speicherbedarf kann dabei gleich bleiben.</string>
     <string name="lsfg_npu_lower_resolution">Zu wenig Speicher für die Framegenerierung mit der NPU. Versuche, die Spielauflösung zu senken.</string>
+    <string name="lsfg_npu_flow_room">Bei der Auflösung dieses Spiels reicht der Speicher der NPU für eine Flow-Skalierung von %1$d %%. Höhere Einstellungen laufen mit diesem Wert.</string>
     <string name="lsfg_npu_hud_hold_title">HUD-Stabilisierung (BacterIA)</string>
     <string name="lsfg_npu_hud_hold_hint">Schützt statische HUD-Elemente vor Verzerrungen mit dem neuronalen BacterIA-Modell auf der NPU.</string>
     <string name="lsfg_flow_scale">Flow-Skalierung %1$d%%</string>
     <string name="lsfg_flow_scale_hint">Gilt für alle Spiele. Höher zeigt weniger Artefakte und nutzt mehr GPU</string>
-    <string name="lsfg_model_hint">Das neuere Bildgenerierungsmodell von Lossless Scaling mit weniger Ghosting bei schnellen Bewegungen. Gilt für alle Spiele. Läuft nur auf der GPU.</string>
+    <string name="lsfg_model_hint">Das neuere Bildgenerierungsmodell von Lossless Scaling mit weniger Ghosting bei schnellen Bewegungen. Gilt für alle Spiele.</string>
     <string name="lsfg_model_needs_update">Erfordert Lossless Scaling 3.3 oder neuer. Aktualisiere es in Steam.</string>
     <string name="hud_fg_unsupported">%1$s: nicht unterstützt</string>
     <string name="hud_fg_failed">%1$s: Engine-Fehler</string>

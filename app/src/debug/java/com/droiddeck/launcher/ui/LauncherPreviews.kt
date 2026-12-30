@@ -37,14 +37,15 @@ private fun Launcher(tab: String, games: List<com.droiddeck.launcher.frontend.Li
 
 @DroidDeckPreviews @Composable private fun NpuFlowPreview() = NpuFlow(80)
 @DroidDeckPreviews @Composable private fun NpuResolutionPreview() = NpuFlow(60)
+@DroidDeckPreviews @Composable private fun NpuFlowRoomPreview() = NpuFlow(80, LsfgNpu.OK, room = 66)
 
 @Composable
-private fun NpuFlow(percent: Int) = PreviewHost {
+private fun NpuFlow(percent: Int, status: Int = LsfgNpu.FLOW_MEMORY, room: Int? = null) = PreviewHost {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 440.dp).padding(16.dp)) {
             LsfgSettings(
                 FrameGen.Mode(FrameGen.ENGINE_LSFG, 2, npu = true), {}, percent, {}, true,
-                LsfgNpu.State(LsfgNpu.FLOW_MEMORY), FrameGen.LSFG_MODEL_31, {},
+                LsfgNpu.State(status), FrameGen.LSFG_MODEL_31, {}, flowRoom = room,
             )
         }
     }
@@ -400,6 +401,7 @@ internal val previewCases: List<PreviewCase> = com.droiddeck.launcher.files.expl
     PreviewCase("more-list") { MoreLayout(rows = true) },
     PreviewCase("npu-flow") { NpuFlowPreview() },
     PreviewCase("npu-resolution") { NpuResolutionPreview() },
+    PreviewCase("npu-flow-room") { NpuFlowRoomPreview() },
     PreviewCase("steam-tab") { Launcher("steam") },
     PreviewCase("remote-controller") { Launcher("remote-controller") },
     PreviewCase("steam-tab-hibernated") { PreviewHost { FrontEndScreen(sampleState(navigate = "steam", frozen = samplePicture()), sampleActions) } },

@@ -66,11 +66,12 @@
     <string name="lsfg_npu_failed">Motorul NPU nu a pornit</string>
     <string name="lsfg_npu_lower_flow">Memorie insuficientă pentru generarea cadrelor cu NPU. Încearcă să reduci scara fluxului la %1$d%%. Este posibil să fie nevoie de la fel de multă memorie.</string>
     <string name="lsfg_npu_lower_resolution">Memorie insuficientă pentru generarea cadrelor cu NPU. Încearcă să reduci rezoluția jocului.</string>
+    <string name="lsfg_npu_flow_room">La rezoluția acestui joc, NPU are memorie pentru o scară a fluxului de %1$d%%. Setările mai mari rulează la această valoare.</string>
     <string name="lsfg_npu_hud_hold_title">Fixare HUD (BacterIA)</string>
     <string name="lsfg_npu_hud_hold_hint">Protejează elementele statice ale HUD împotriva distorsionării folosind modelul neuronal BacterIA pe NPU.</string>
     <string name="lsfg_flow_scale">Scara fluxului %1$d%%</string>
     <string name="lsfg_flow_scale_hint">Se aplică tuturor jocurilor. O valoare mai mare afișează mai puține artefacte și folosește mai mult GPU</string>
-    <string name="lsfg_model_hint">Modelul mai nou de generare a cadrelor din Lossless Scaling, cu mai puține imagini fantomă la mișcări rapide. Se aplică tuturor jocurilor. Rulează doar pe GPU.</string>
+    <string name="lsfg_model_hint">Modelul mai nou de generare a cadrelor din Lossless Scaling, cu mai puține imagini fantomă la mișcări rapide. Se aplică tuturor jocurilor.</string>
     <string name="lsfg_model_needs_update">Necesită Lossless Scaling 3.3 sau o versiune mai nouă. Actualizează-l în Steam.</string>
     <string name="hud_fg_unsupported">%1$s: neacceptat</string>
     <string name="hud_fg_failed">%1$s: motor eșuat</string>

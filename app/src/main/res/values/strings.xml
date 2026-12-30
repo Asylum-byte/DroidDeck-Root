@@ -102,12 +102,13 @@
     <string name="lsfg_npu_failed">The NPU engine didn\'t start</string>
     <string name="lsfg_npu_lower_flow">Not enough memory to start NPU frame generation. Try lowering the flow scale to %1$d%%. This may not reduce memory requirements.</string>
     <string name="lsfg_npu_lower_resolution">Not enough memory to start NPU frame generation. Try lowering the game resolution.</string>
+    <string name="lsfg_npu_flow_room">At this game\'s resolution the NPU has memory for a flow scale of %1$d%%. Higher settings run at that.</string>
     <string name="lsfg_npu_hud_hold_title">HUD hold (BacterIA)</string>
     <string name="lsfg_npu_hud_hold_hint">Protects static HUD elements from warping using the BacterIA neural model on the NPU.</string>
     <string name="lsfg_flow_scale">Flow scale %1$d%%</string>
     <string name="lsfg_flow_scale_hint">Applies to all games. Higher shows fewer artifacts and uses more GPU</string>
     <string name="lsfg_model_title" translatable="false">LSFG 4</string>
-    <string name="lsfg_model_hint">Lossless Scaling\'s newer frame generation model, with less ghosting in fast motion. Applies to all games. Runs on the GPU only.</string>
+    <string name="lsfg_model_hint">Lossless Scaling\'s newer frame generation model, with less ghosting in fast motion. Applies to all games.</string>
     <string name="lsfg_model_needs_update">Needs Lossless Scaling 3.3 or later. Update it in Steam.</string>
     <string name="hud_fg_unsupported">%1$s: unsupported</string>
     <string name="hud_fg_failed">%1$s: engine failed</string>
