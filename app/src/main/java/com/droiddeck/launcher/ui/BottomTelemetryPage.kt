@@ -203,13 +203,13 @@ fun BottomTelemetryPage(fps: () -> Float?, runningGame: () -> String? = { null }
             }
             fpsNow = currentFps()
             unknown = traffic.filter { (_, t) -> t.packets > 0 && !t.readable }.map { (port, t) -> UnknownTraffic(port, t.packets, t.length) }
-            delay(DRAW_MS)
+            delay(if (race != null || unknown.isNotEmpty()) DRAW_MS else METRICS_MS)
         }
     }
     LaunchedEffect(frames) {
         while (isActive) {
-            if (frames.poll(System.nanoTime())) hudTick++
-            delay(FRAME_MS)
+            if (hudOn && frames.poll(System.nanoTime())) hudTick++
+            delay(if (hudOn) FRAME_MS else METRICS_MS)
         }
     }
     LaunchedEffect(Unit) {
@@ -248,14 +248,22 @@ fun BottomTelemetryPage(fps: () -> Float?, runningGame: () -> String? = { null }
             delay(METRICS_MS)
         }
     }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(running) {
+        if (running != GameStatusFiles.WAR_THUNDER_APP) {
+            thunder = emptyList()
+            return@LaunchedEffect
+        }
         while (isActive) {
             val rows = withContext(Dispatchers.IO) { runCatching { GameStatusFiles.warThunder(httpGet(GameStatusFiles.WAR_THUNDER_STATE)) }.getOrNull() }
             thunder = rows.orEmpty()
             delay(if (rows == null) THUNDER_RETRY_MS else THUNDER_MS)
         }
     }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(running) {
+        if (running != GameStatusFiles.ELITE_APP) {
+            elite = null
+            return@LaunchedEffect
+        }
         var file: File? = null
         var searchedAt = 0L
         while (isActive) {
@@ -284,12 +292,14 @@ fun BottomTelemetryPage(fps: () -> Float?, runningGame: () -> String? = { null }
             else withContext(Dispatchers.IO) { runCatching { SteamTouchConfig.gameName(context, id.toInt()) }.getOrNull() }
         cover = if (id == null) null else withContext(Dispatchers.IO) { runCatching { gameCover(context, id.toInt()) }.getOrNull() }
     }
-    LaunchedEffect(rescan) {
+    LaunchedEffect(Unit) {
         while (isActive) {
-            outputs = withContext(Dispatchers.IO) { runCatching { TelemetryOutput.scan(Library.compatdataDirs(context)) }.getOrDefault(emptyList()) }
             running = runningGame()
             delay(OUTPUT_SCAN_MS)
         }
+    }
+    LaunchedEffect(rescan, running) {
+        outputs = withContext(Dispatchers.IO) { runCatching { TelemetryOutput.scan(Library.compatdataDirs(context)) }.getOrDefault(emptyList()) }
     }
 
     val title = if (running != null) gameName else steamClient?.let { stringResource(steamClientLabel(it)) }

@@ -392,6 +392,7 @@ object Syncthing {
     private fun poll(gen: Int, guard: SyncthingGuard) {
         var previous: Pair<Long, Pair<Long, Long>>? = null
         var myId: String? = null
+        var anyConnected = false
         while (gen == generation) {
             val client = api ?: return
             applyPause(client)
@@ -407,6 +408,7 @@ object Syncthing {
                 } ?: (0L to 0L)
                 previous = now to bytes
                 val snap = collect(client, guard, id, connections, rates)
+                anyConnected = snap.devices.any { it.connected }
                 main.post { if (gen == generation) { snapshot = snap; changed() } }
             } catch (e: PolicyFailure) {
                 failClosed(gen, e)
@@ -414,7 +416,12 @@ object Syncthing {
             } catch (e: Exception) {
                 Log.d(TAG, "status poll failed: $e")
             }
-            Thread.sleep(if (watchers.get() > 0) 2_000 else 10_000)
+            val sleepMs = when {
+                watchers.get() > 0 -> 2_000L
+                devicesPaused || !anyConnected -> 30_000L
+                else -> 10_000L
+            }
+            Thread.sleep(sleepMs)
         }
     }
 
