@@ -628,7 +628,14 @@ internal fun LibraryPage(
         grid = {
             StoreTheme(Store.byId(source)) { LibraryGrid(
                 s, a, grid, visible, split, visible.size, sources, source, sortPending, syncing,
-                showUninstalled = listUninstalled.takeIf { !s.shortcutPicker },onShowUninstalled = setShowUninstalled,
+                showUninstalled = listUninstalled.takeIf { !s.shortcutPicker }, onShowUninstalled = setShowUninstalled,
+                showAndroidGames = showAndroidGames,
+                onToggleAndroidGames = {
+                    val show = !showAndroidGames
+                    showAndroidGames = show
+                    SessionPrefs.setLibraryShowAndroidGames(ctx, show)
+                    if (!show && source == Library.SOURCE_ANDROID) LibraryView.source = LIBRARY_ALL
+                },
                 hiddenUninstalled = hiddenUninstalled,
                 nonSteam = NonSteamSection(nonSteamStart, nonSteamTotal, nonSteamExpanded) { show ->
                     showNonSteam = show
@@ -722,7 +729,9 @@ internal class NonSteamSection(val start: Int, val total: Int, val expanded: Boo
 private fun LibraryGrid(
     s: FrontEndState, a: FrontEndActions, grid: LazyGridState, visible: List<LibraryEntry>, split: Int, total: Int,
     sources: List<String>, source: String, sortPending: Boolean, syncing: List<Pair<Store, String>>,
-    showUninstalled: Boolean?, onShowUninstalled: (Boolean) -> Unit, hiddenUninstalled: Int, nonSteam: NonSteamSection,
+    showUninstalled: Boolean?, onShowUninstalled: (Boolean) -> Unit,
+    showAndroidGames: Boolean, onToggleAndroidGames: () -> Unit,
+    hiddenUninstalled: Int, nonSteam: NonSteamSection,
     onSource: (String) -> Unit, onCycle: (Int) -> Unit, onOpen: (String) -> Unit, onFocus: (Boolean) -> Unit, searchCleared: Boolean,
     soundMode: Boolean = false, emptyText: Int = R.string.stores_nothing_matches, onAddSoundtrack: () -> Unit = {},
     onCollections: () -> Unit = {}, trackHits: List<SoundtrackIndex.Hit> = emptyList(), onPlayHit: (SoundtrackIndex.Hit) -> Unit = {},
@@ -874,7 +883,7 @@ private fun LibraryGrid(
         contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
     ) {
         val header: @Composable () -> Unit = {
-            LibraryHeader(s, a, if (soundMode) total else visible.size + hiddenUninstalled + hiddenNonSteam, searchCleared, source == Store.XBOX.id, showUninstalled, onShowUninstalled, collections = Store.byId(source)?.takeIf { it == Store.ITCH || it == Store.GAMEJOLT }, soundMode = soundMode, onAddSoundtrack = onAddSoundtrack, onCollections = onCollections, source = source,
+            LibraryHeader(s, a, if (soundMode) total else visible.size + hiddenUninstalled + hiddenNonSteam, searchCleared, source == Store.XBOX.id, showUninstalled, onShowUninstalled, showAndroidGames, onToggleAndroidGames, collections = Store.byId(source)?.takeIf { it == Store.ITCH || it == Store.GAMEJOLT }, soundMode = soundMode, onAddSoundtrack = onAddSoundtrack, onCollections = onCollections, source = source,
                 canRandom = random.isNotEmpty(), onRandom = { random.randomOrNull()?.let { onOpen(it.key) } })
         }
         val filters: @Composable () -> Unit = { LibraryFilters(sources, source, onSource, manage) }
@@ -982,7 +991,8 @@ private fun LazyGridScope.libraryGrid(entries: List<LibraryEntry>, empty: Int, t
 @Composable
 private fun LibraryHeader(
     s: FrontEndState, a: FrontEndActions, total: Int, searchCleared: Boolean, xbox: Boolean,
-    showUninstalled: Boolean?, onShowUninstalled: (Boolean) -> Unit, collections: Store?,
+    showUninstalled: Boolean?, onShowUninstalled: (Boolean) -> Unit,
+    showAndroidGames: Boolean, onToggleAndroidGames: () -> Unit, collections: Store?,
     soundMode: Boolean = false, onAddSoundtrack: () -> Unit = {}, onCollections: () -> Unit = {}, source: String = LIBRARY_ALL,
     canRandom: Boolean = false, onRandom: () -> Unit = {},
 ) {
@@ -1017,11 +1027,7 @@ private fun LibraryHeader(
         if (!soundMode && !s.shortcutPicker && (source == LIBRARY_ALL || source == Library.SOURCE_ANDROID)) HeaderIconButton(
             stringResource(if (showAndroidGames) R.string.library_hide_android_games else R.string.library_show_android_games),
             Icons.Filled.Visibility, "library-android-games",
-        ) {
-            showAndroidGames = !showAndroidGames
-            SessionPrefs.setLibraryShowAndroidGames(ctx, showAndroidGames)
-            if (!showAndroidGames && source == Library.SOURCE_ANDROID) LibraryView.source = LIBRARY_ALL
-        }
+        ) { onToggleAndroidGames() }
         if (!soundMode && xbox) LibraryFilterButton(null, onShowUninstalled, xbox)
         if (collections != null) CollectionsButton(collections)
         SortButton(s, a, ratings = !soundMode)
