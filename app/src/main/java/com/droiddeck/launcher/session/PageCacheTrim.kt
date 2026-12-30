@@ -29,6 +29,8 @@ internal object PageCacheTrim {
     private val generation = AtomicLong()
     private val watchOwner = AtomicReference<CardWatch>()
     private val library = RecentScan()
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+    private val expireLibrary = Runnable { library.expire(SystemClock.elapsedRealtime()) }
 
     data class Mem(val freeKb: Long, val fileKb: Long)
     internal enum class Coverage { COMPLETE, PARTIAL }
@@ -213,7 +215,13 @@ internal object PageCacheTrim {
       } while (active.asBoolean && refresh.poll(1, TimeUnit.SECONDS) == null)
     }
 
-    fun start(localRoot: File, libraryRoot: () -> File?, gameCores: () -> CpuCores.GameCores, alive: () -> Boolean) {
+    fun start(
+        localRoot: File,
+        libraryRoot: () -> File?,
+        gameCores: () -> CpuCores.GameCores,
+        alive: () -> Boolean,
+        paused: () -> Boolean = { false },
+    ) {
         fun roots() = listOfNotNull(localRoot, libraryRoot()).filter(File::isDirectory)
         // A new service instance can start while the previous instance is still scanning.
         val id = synchronized(library) {
@@ -247,9 +255,8 @@ internal object PageCacheTrim {
                             if (!lists.publish(found, collecting)) return@Thread
                             if (card) watch.finish(found)
                             if (card && found.coverage == Coverage.COMPLETE) {
-                                Handler(Looper.getMainLooper()).postDelayed({
-                                    library.expire(SystemClock.elapsedRealtime())
-                                }, RESCAN_MS)
+                                mainHandler.removeCallbacks(expireLibrary)
+                                mainHandler.postDelayed(expireLibrary, RESCAN_MS)
                             }
                             Log.i(TAG, "scan: ${found.files.size} files, ${found.at - began} ms")
                         }
@@ -284,6 +291,10 @@ internal object PageCacheTrim {
             }
             try {
                 while (active.asBoolean) {
+                    if (paused()) {
+                        Thread.sleep(POLL_MS)
+                        continue
+                    }
                     runCatching {
                         val late = lists.takeLate()
                         if (late.isNotEmpty()) {
