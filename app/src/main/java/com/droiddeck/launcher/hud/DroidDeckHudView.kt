@@ -387,6 +387,7 @@ class DroidDeckHudView(context: Context) : View(context) {
 
     override fun onDetachedFromWindow() {
         stopUpdates()
+        lockController.release()
         super.onDetachedFromWindow()
     }
 
