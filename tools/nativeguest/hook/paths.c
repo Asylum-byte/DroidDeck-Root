@@ -883,6 +883,20 @@ static long fill_card_link(const char *host, const char *data) {
     return failed;
 }
 
+static long claim_card_link(const char *made, const char *host) {
+    struct stat claimed, named;
+    long fd = raw_call4(SYS_openat, AT_FDCWD, (long)host, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0644);
+    if (fd < 0) return fd;
+    long failed = raw_fstatat((int)fd, "", &claimed, AT_EMPTY_PATH);
+    raw_close_fd(fd);
+    if (!failed) failed = raw_fstatat(AT_FDCWD, host, &named, AT_SYMLINK_NOFOLLOW);
+    if (failed) return failed;
+    if (claimed.st_dev != named.st_dev || claimed.st_ino != named.st_ino || named.st_size != 0) return -EEXIST;
+    failed = raw_call4(SYS_renameat, AT_FDCWD, (long)made, AT_FDCWD, (long)host);
+    if (failed) raw_call4(SYS_unlinkat, AT_FDCWD, (long)host, 0, 0);
+    return failed;
+}
+
 static long write_card_link(const char *host, const char *target) {
     static unsigned made_count = 0;
     char data[CARD_LINK_SIZE], made[PATH_MAX];
@@ -899,8 +913,8 @@ static long write_card_link(const char *host, const char *target) {
     }
     if (failed) return failed;
     failed = raw_call5(SYS_renameat2, AT_FDCWD, (long)made, AT_FDCWD, (long)host, RENAME_NOREPLACE);
+    if (failed == -EINVAL || failed == -ENOSYS || failed == -EOPNOTSUPP) failed = claim_card_link(made, host);
     if (failed) raw_call4(SYS_unlinkat, AT_FDCWD, (long)made, 0, 0);
-    if (failed == -EINVAL || failed == -ENOSYS || failed == -EOPNOTSUPP) failed = fill_card_link(host, data);
     return failed;
 }
 

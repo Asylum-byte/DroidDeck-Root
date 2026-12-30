@@ -626,7 +626,7 @@ class NativeHookMountTest(unittest.TestCase):
             if syscalls and not shutil.which("strace"):
                 self.skipTest("no strace")
             if syscalls:
-                cmd = ["strace", "-f", "-qq", "-e", "trace=openat,readlinkat,newfstatat,fstatat64,statx,unlinkat"]
+                cmd = ["strace", "-f", "-qq", "-e", "trace=openat,readlinkat,newfstatat,fstatat64,statx,unlinkat,renameat"]
                 cmd += [arg for key, value in hook_env.items() for arg in ("-E", f"{key}={value}")]
             else:
                 cmd = []
@@ -1149,7 +1149,8 @@ class NativeHookMountTest(unittest.TestCase):
             self.try_all(wanted, "link:still|/mnt/card/still-link", "link:script|/mnt/card/script-link", **given)
             same = self.run_probe(*(f"try:{op}|/mnt/card/{name}" for op in ("run", "spawn") for name in ("script", "script-link")), **given)
             for op in ("run", "spawn"):
-                self.assertEqual(same[f"try:{op}|/mnt/card/script"], same[f"try:{op}|/mnt/card/script-link"])
+                self.assertEqual(["9", ""], same[f"try:{op}|/mnt/card/script"])
+                self.assertEqual(["9", ""], same[f"try:{op}|/mnt/card/script-link"])
 
     def test_a_script_started_by_an_android_program_through_a_link_on_a_card_is_named_by_its_own_file(self):
         with self.card() as (card, given):
@@ -1916,6 +1917,25 @@ class NativeHookMountTest(unittest.TestCase):
             self.assertEqual(["Kit", "Resources", "Versions"], sorted(p.name for p in kit.iterdir()))
             self.assertEqual({4111}, {(kit / name).stat().st_size for name in ("Kit", "Resources")})
             self.assertEqual([], [p for p in card.rglob(".droiddeck-link-*")])
+
+    def test_a_card_that_refuses_a_guarded_rename_still_gets_whole_links_and_keeps_its_files(self):
+        tmp, whole = Path(self.tmp.name), self.hook
+        (tmp / "refuse.h").write_text("#include <sys/syscall.h>\n#undef SYS_renameat2\n#define SYS_renameat2 9999\n")
+        (tmp / "refusing-gcc").write_text(f'#!/bin/sh\nexec {self.cc} -include {tmp / "refuse.h"} "$@"\n')
+        (tmp / "refusing-gcc").chmod(0o755)
+        (tmp / "refusing-strip").symlink_to(shutil.which(self.cc[:-3] + "strip"))
+        self.addCleanup(setattr, self, "hook", whole)
+        self.hook = tmp / "refusing.so"
+        subprocess.run(["bash", str(HOOK_BUILD), str(self.hook), str(tmp / "refusing-gcc")], check=True, capture_output=True)
+        with self.card() as (card, given):
+            (card / "taken").write_text("mine")
+            made, log = self.run_probe("link:real|/mnt/card/made", "link:real|/mnt/card/taken", syscalls=True, **given)
+            self.assertEqual(["1", "0"], made["link:real|/mnt/card/made"])
+            self.assertEqual("17", made["link:real|/mnt/card/taken"][1])
+            self.assertRegex(log, r'renameat\([^)]*\.droiddeck-link-[^)]*/made"\) = 0')
+            self.assertEqual("mine", (card / "taken").read_text())
+            self.assertEqual(4111, (card / "made").stat().st_size)
+            self.assertEqual([], list(card.glob(".droiddeck-link-*")))
 
     def test_a_file_that_only_has_the_size_of_a_card_link_stays_a_file(self):
         with self.card() as (card, given):
