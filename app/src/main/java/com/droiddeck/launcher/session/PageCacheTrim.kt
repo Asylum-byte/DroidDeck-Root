@@ -269,7 +269,7 @@ internal object PageCacheTrim {
             }
         }, "page-cache-list").apply { isDaemon = true }.start()
         Thread({
-            var baseline: Long? = null
+            var baseline = 0L
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
             fun advise(batch: Advice): Int? {
                 val errors = ArrayList<ByteArray>()
@@ -299,20 +299,18 @@ internal object PageCacheTrim {
                         val late = lists.takeLate()
                         if (late.isNotEmpty()) {
                             val advised = late.sumOf { advise(it) ?: return@Thread }
-                            readMem()?.let { m -> baseline = baseline?.let { minOf(it, m.fileKb) } ?: m.fileKb }
+                            readMem()?.let { baseline = minOf(baseline, it.fileKb) }
                             Log.i(TAG, "advised $advised files listed after a trim needed them")
                         }
                         val mem = readMem()
-                        if (mem != null && baseline == null) baseline = mem.fileKb
-                        val base = baseline
-                        if (mem != null && base != null && shouldTrim(mem, base)) {
+                        if (mem != null && shouldTrim(mem, baseline)) {
                             val began = System.nanoTime()
                             var count = 0
                             var after: Mem? = mem
                             // Reclaim local files before those behind Android's SD card provider.
                             for (root in roots()) {
                                 if (!active.asBoolean) return@Thread
-                                if (!shouldTrim(after ?: mem, base)) break
+                                if (!shouldTrim(after ?: mem, baseline)) break
                                 val batch = lists.forTrim(root, SystemClock.elapsedRealtime())
                                 if (batch != null) {
                                     count += advise(batch) ?: return@Thread
