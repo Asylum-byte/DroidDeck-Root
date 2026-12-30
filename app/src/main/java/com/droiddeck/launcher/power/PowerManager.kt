@@ -290,8 +290,12 @@ object PowerManager {
         if (suspended) {
             needAutoFrames = false
             runCatching { com.droiddeck.launcher.session.GameThreadHints.stop() }
-        } else if (SessionState.running && !pausedBoosts) {
-            runCatching { com.droiddeck.launcher.session.GameThreadHints.start(context) }
+        } else {
+            post {
+                if (SessionState.running && !SessionState.suspended && !pausedBoosts) {
+                    runCatching { com.droiddeck.launcher.session.GameThreadHints.start(context) }
+                }
+            }
         }
         syncSchedules()
         if (suspended) post { if (saved?.floorOnly == true) restore(context, endPause = false) }
