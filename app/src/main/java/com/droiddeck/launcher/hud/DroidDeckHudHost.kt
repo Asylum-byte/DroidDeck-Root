@@ -247,7 +247,13 @@ class DroidDeckHudHost(context: Context) {
         handler.removeCallbacks(hiddenPoll)
         previewFade?.cancel(); previewFade = null
         throwSpring?.cancel(); throwSpring = null
-        view?.animate()?.cancel()
+        snapping = false
+        view?.let { hud ->
+            hud.animate().setUpdateListener(null).cancel()
+            hud.scaleX = 1f; hud.scaleY = 1f
+            hud.setDockPreview(DroidDeckHudDock.NONE, 0f)
+            keepOnScreen(hud)
+        }
         Choreographer.getInstance().removeFrameCallback(frameCallback)
         WaylandCompositor.clearGameListener(listener)
         feed.close()
