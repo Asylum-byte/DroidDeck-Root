@@ -30,6 +30,7 @@ internal object PageCacheTrim {
     private val watchOwner = AtomicReference<CardWatch>()
     private val library = RecentScan()
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+    private val expireLibrary = Runnable { library.expire(SystemClock.elapsedRealtime()) }
 
     data class Mem(val freeKb: Long, val fileKb: Long)
     internal enum class Coverage { COMPLETE, PARTIAL }
@@ -233,43 +234,38 @@ internal object PageCacheTrim {
         val cores = WalkCores(gameCores)
         // Walking the guest tree takes 15 s and more on some devices, longer than a game's load takes to bring
         // on a low-memory kill, so the lists are made on their own thread from the start and a trim never waits.
-        val expire = Runnable { if (generation.get() == id) library.expire(SystemClock.elapsedRealtime()) }
         Thread({
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
-            try {
-                CardWatch().use { watch ->
-                    while (active.asBoolean) {
-                        runCatching {
-                            for (root in roots()) {
-                                if (!active.asBoolean) return@Thread
-                                val began = SystemClock.elapsedRealtime()
-                                if (!lists.listWanted(root, began) || !lists.needsScan(root, began)) continue
-                                val card = root != localRoot
-                                if (card && watch.unchanged(root, began)) continue
-                                val collecting = untilCancelled { active.asBoolean }
-                                val again = lists.canWait(root, began)
-                                val walk = {
-                                    if (card) Log.i(TAG, "${if (again) "" else "first "}listing the card on cores ${cores.current()}")
-                                    scan(root, collecting, if (card) watch.reset() else null)
-                                }
-                                val found = if (again) cores.besideGames(walk) else walk()
-                                if (!lists.publish(found, collecting)) return@Thread
-                                if (card) watch.finish(found)
-                                if (card && found.coverage == Coverage.COMPLETE) {
-                                    mainHandler.removeCallbacks(expire)
-                                    mainHandler.postDelayed(expire, RESCAN_MS)
-                                }
-                                Log.i(TAG, "scan: ${found.files.size} files, ${found.at - began} ms")
+            CardWatch().use { watch ->
+                while (active.asBoolean) {
+                    runCatching {
+                        for (root in roots()) {
+                            if (!active.asBoolean) return@Thread
+                            val began = SystemClock.elapsedRealtime()
+                            if (!lists.listWanted(root, began) || !lists.needsScan(root, began)) continue
+                            val card = root != localRoot
+                            if (card && watch.unchanged(root, began)) continue
+                            val collecting = untilCancelled { active.asBoolean }
+                            val again = lists.canWait(root, began)
+                            val walk = {
+                                if (card) Log.i(TAG, "${if (again) "" else "first "}listing the card on cores ${cores.current()}")
+                                scan(root, collecting, if (card) watch.reset() else null)
                             }
-                        }.onFailure {
-                            watch.close()
-                            Log.w(TAG, "scan failed: $it")
+                            val found = if (again) cores.besideGames(walk) else walk()
+                            if (!lists.publish(found, collecting)) return@Thread
+                            if (card) watch.finish(found)
+                            if (card && found.coverage == Coverage.COMPLETE) {
+                                mainHandler.removeCallbacks(expireLibrary)
+                                mainHandler.postDelayed(expireLibrary, RESCAN_MS)
+                            }
+                            Log.i(TAG, "scan: ${found.files.size} files, ${found.at - began} ms")
                         }
-                        awaitTrim(refresh, active) { watch.expire(SystemClock.elapsedRealtime()) }
+                    }.onFailure {
+                        watch.close()
+                        Log.w(TAG, "scan failed: $it")
                     }
+                    awaitTrim(refresh, active) { watch.expire(SystemClock.elapsedRealtime()) }
                 }
-            } finally {
-                mainHandler.removeCallbacks(expire)
             }
         }, "page-cache-list").apply { isDaemon = true }.start()
         Thread({

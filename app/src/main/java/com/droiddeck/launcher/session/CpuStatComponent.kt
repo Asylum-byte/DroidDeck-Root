@@ -29,17 +29,23 @@ class CpuStatComponent @JvmOverloads constructor(
 
     fun prepare(): Boolean {
         if (procStat.canRead() || cores.isEmpty() || idleUs(0) == null) return false
+        resetBaseline()
+        write()
+        Log.i(TAG, "hud: /proc/stat from the cores' idle times (${cores.size} cores)")
+        return true
+    }
+
+    private fun resetBaseline() {
         lastMs = nowMs()
         for (i in cores) {
             val us = idleUs(i)
             if (us != null) {
                 lastIdleUs[i] = us
                 hasBaseline[i] = true
+            } else {
+                hasBaseline[i] = false
             }
         }
-        write()
-        Log.i(TAG, "hud: /proc/stat from the cores' idle times (${cores.size} cores)")
-        return true
     }
 
     override fun start() {
@@ -55,7 +61,7 @@ class CpuStatComponent @JvmOverloads constructor(
                 }
                 if (wasPaused) {
                     wasPaused = false
-                    lastMs = nowMs()
+                    resetBaseline()
                 }
                 sample()
                 write()
