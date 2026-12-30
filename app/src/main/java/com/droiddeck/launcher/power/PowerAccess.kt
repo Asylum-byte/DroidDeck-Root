@@ -129,7 +129,6 @@ internal class ServiceWriter private constructor(private val binder: IBinder) : 
         ) { r -> Thread(r, "power-binder").apply { isDaemon = true } }.apply {
             allowCoreThreadTimeOut(true)
         }
-        // A hung native transact() cannot be interrupted; four permanently stuck calls exhaust the pool until restart.
         internal fun <T> runCall(
             pool: ThreadPoolExecutor,
             timeout: Long,
