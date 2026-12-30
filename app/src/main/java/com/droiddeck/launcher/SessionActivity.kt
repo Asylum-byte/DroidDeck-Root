@@ -6117,11 +6117,19 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     }
 
     private var pictureHolds = 0
+    private val bfiPictureReleases = mutableSetOf<() -> Unit>()
 
     /** The hold reaches the process-wide compositor, so none may outlive this window. */
     private fun releasePictureHolds() {
         repeat(pictureHolds) { holdComposedOutput(false) }
         pictureHolds = 0
+    }
+
+    private fun releaseBfiPictureHolds() {
+        val pending = synchronized(bfiPictureReleases) {
+            bfiPictureReleases.toList().also { bfiPictureReleases.clear() }
+        }
+        pending.forEach { it() }
     }
 
     /** PixelCopy cannot see frames shown on the game's own display layer, so they are composed for the copy. */
@@ -6147,13 +6155,16 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     /** PixelCopy reads the last queued buffer, which black frame insertion makes black every other refresh. */
     private fun withPictureFrame(copy: (done: () -> Unit) -> Unit) {
         if (!CompositorHost.holdPicture()) return copy {}
-        uiHandler.postDelayed({
-            var released = false
-            copy {
-                if (!released) CompositorHost.releasePicture()
-                released = true
-            }
-        }, BFI_PICTURE_SETTLE_MS)
+        val released = java.util.concurrent.atomic.AtomicBoolean(false)
+        val release = {
+            if (released.compareAndSet(false, true)) CompositorHost.releasePicture()
+        }
+        synchronized(bfiPictureReleases) { bfiPictureReleases.add(release) }
+        val done = {
+            synchronized(bfiPictureReleases) { bfiPictureReleases.remove(release) }
+            release()
+        }
+        uiHandler.postDelayed({ copy(done) }, BFI_PICTURE_SETTLE_MS)
     }
 
     private fun tapSteamButton() {
@@ -9013,6 +9024,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             desktopGrabKeyDown = false
             WaylandCompositor.nativeSendKey(KEY_RIGHTCTRL, 0)
         }
+        releaseBfiPictureHolds()
         uiHandler.removeCallbacksAndMessages(null)
         usbMouse.close()
         releaseEvdevMouse()
