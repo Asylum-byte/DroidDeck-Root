@@ -40,15 +40,34 @@ class SteamWallService : WallpaperService() {
         private var lastFrame = 0L
         private var phase = 0f
         private var choreographer: Choreographer? = null
-        private val cappedTick = Runnable {
-            if (!visible || !synchronized(lock) { surfaceLive && !destroyed }) return@Runnable
+        private var nextFrameUptimeMs = 0L
+        private val cappedTick = Runnable { onCappedTick() }
+
+        private fun onCappedTick() {
+            if (!visible || !synchronized(lock) { surfaceLive && !destroyed }) return
             val fps = framesPerSecond()
             if (fps == WallPrefs.MATCH_SCREEN) {
+                nextFrameUptimeMs = 0L
                 startTicking()
-                return@Runnable
+                return
+            }
+            val startMs = SystemClock.uptimeMillis()
+            val intervalMs = (1_000L / fps.coerceAtLeast(1)).coerceAtLeast(1L)
+            nextFrameUptimeMs = if (nextFrameUptimeMs == 0L || startMs - nextFrameUptimeMs >= intervalMs) {
+                startMs + intervalMs
+            } else {
+                nextFrameUptimeMs + intervalMs
             }
             runCatching { draw() }
-            scheduleNext(fps)
+            val nowMs = SystemClock.uptimeMillis()
+            if (nextFrameUptimeMs <= nowMs) {
+                val skipped = (nowMs - nextFrameUptimeMs) / intervalMs + 1
+                nextFrameUptimeMs += skipped * intervalMs
+            }
+            if (visible && synchronized(lock) { surfaceLive && !destroyed }) {
+                handler.removeCallbacks(cappedTick)
+                handler.postAtTime(cappedTick, nextFrameUptimeMs)
+            }
         }
         private val tick = object : Choreographer.FrameCallback {
             override fun doFrame(frameTimeNanos: Long) {
@@ -68,13 +87,15 @@ class SteamWallService : WallpaperService() {
         private fun scheduleNext(fps: Int) {
             if (!visible || !synchronized(lock) { surfaceLive && !destroyed }) return
             if (fps == WallPrefs.MATCH_SCREEN) {
+                nextFrameUptimeMs = 0L
                 val c = choreographer ?: Choreographer.getInstance().also { choreographer = it }
                 c.removeFrameCallback(tick)
                 c.postFrameCallback(tick)
             } else {
-                val delayMs = (1_000L / fps.coerceAtLeast(1)).coerceAtLeast(1L)
+                val intervalMs = (1_000L / fps.coerceAtLeast(1)).coerceAtLeast(1L)
+                nextFrameUptimeMs = SystemClock.uptimeMillis() + intervalMs
                 handler.removeCallbacks(cappedTick)
-                handler.postDelayed(cappedTick, delayMs)
+                handler.postAtTime(cappedTick, nextFrameUptimeMs)
             }
         }
 
@@ -89,6 +110,7 @@ class SteamWallService : WallpaperService() {
         }
 
         private fun stopTicking() {
+            nextFrameUptimeMs = 0L
             choreographer?.removeFrameCallback(tick)
             handler.removeCallbacks(cappedTick)
         }

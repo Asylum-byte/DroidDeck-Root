@@ -111,7 +111,7 @@ private val sparks = listOf(
 internal fun DeeDee(state: PetState, modifier: Modifier, crop: Rect = Rect(35f, 15f, 365f, 345f)) {
     val time by produceState(0f, state, Motion.scale) {
         if (Motion.scale == 0f) {
-            value = 0f
+            value = if (state == PetState.QUESTION) 1.2f else 0f
             return@produceState
         }
         val start = withFrameNanos { it }
