@@ -74,6 +74,7 @@ object Syncthing {
     private var foreground = false
     private val watchers = AtomicInteger()
     private val pollWake = Object()
+    private var pollWakeCount = 0L
     private val pauseFailures = AtomicInteger()
     private val pauseLock = Any()
     private val leaveForeground = Runnable { foreground = false; evaluate() }
@@ -230,13 +231,20 @@ object Syncthing {
         return runCatching { SyncthingProxy(guiSocket(context), "Basic $token") }.onFailure { Log.w(TAG, "web UI proxy failed", it) }.getOrNull()
     }
 
+    private fun wakePoll() {
+        synchronized(pollWake) {
+            pollWakeCount++
+            pollWake.notifyAll()
+        }
+    }
+
     fun watch(): () -> Unit {
-        if (watchers.incrementAndGet() == 1) synchronized(pollWake) { pollWake.notifyAll() }
+        if (watchers.incrementAndGet() == 1) wakePoll()
         return { watchers.decrementAndGet() }
     }
 
     fun notifySessionChanged() {
-        synchronized(pollWake) { pollWake.notifyAll() }
+        wakePoll()
     }
 
     private fun start() {
@@ -399,6 +407,7 @@ object Syncthing {
         var myId: String? = null
         var anyConnected = false
         while (gen == generation) {
+            val seenWake = synchronized(pollWake) { pollWakeCount }
             val client = api ?: return
             applyPause(client)
             try {
@@ -427,7 +436,7 @@ object Syncthing {
                 else -> 10_000L
             }
             synchronized(pollWake) {
-                if (gen == generation) pollWake.wait(sleepMs)
+                if (gen == generation && pollWakeCount == seenWake) pollWake.wait(sleepMs)
             }
         }
     }
