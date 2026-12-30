@@ -62,16 +62,23 @@ class SurroundComponent(
             }
         }
         val context = app() ?: return
-        try {
-            val watched = listOfNotNull(watchDevices(context), if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S_V2) watchSpatializer(context) else null)
-            val late = synchronized(lock) {
-                if (!stopped) unwatch = watched
-                stopped
-            }
-            if (late) watched.forEach { it() }
+        keep { watchDevices(context) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S_V2) keep { watchSpatializer(context) }
+    }
+
+    /** Each watch by itself: one that fails neither loses the other's end nor keeps it from starting. */
+    private fun keep(watch: () -> (() -> Unit)?) {
+        val end = try {
+            watch()
         } catch (e: Exception) {
             Log.w(TAG, "audio: could not watch the output's speakers", e)
+            null
+        } ?: return
+        val late = synchronized(lock) {
+            if (!stopped) unwatch += end
+            stopped
         }
+        if (late) end()
     }
 
     private fun watchDevices(context: Context): (() -> Unit)? {

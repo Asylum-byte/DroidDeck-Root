@@ -1,6 +1,8 @@
 package com.droiddeck.launcher.audio
 
 import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.Spatializer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -10,8 +12,13 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.util.ReflectionHelpers
 import java.io.File
+import java.util.concurrent.Executor
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -54,6 +61,24 @@ class SurroundSoundTest {
         assertFalse(control.exists())
         surround.publish()
         assertFalse(control.exists())
+    }
+
+    @Test @Config(sdk = [33], shadows = [NoSpatializerCallbacks::class]) fun aFailedWatchLeavesNoOtherBehind() {
+        val context = RuntimeEnvironment.getApplication()
+        val callbacks: Set<*> = ReflectionHelpers.getField(shadowOf(context.getSystemService(AudioManager::class.java)), "audioDeviceCallbacks")
+        val surround = SurroundComponent(File(folder.root, SurroundSound.FILE_NAME), probe = { SurroundSound.STEREO }, onSpeakers = {})
+        surround.attach(context)
+        surround.start()
+        assertEquals(1, callbacks.size)
+        surround.stop()
+        assertTrue(callbacks.isEmpty())
+    }
+
+    @Implements(Spatializer::class)
+    class NoSpatializerCallbacks {
+        @Implementation fun addOnSpatializerStateChangedListener(executor: Executor, listener: Spatializer.OnSpatializerStateChangedListener) {
+            throw RuntimeException("no audio service")
+        }
     }
 
     @Test fun aSurroundSinkIsToldItsSpeakersAndAStereoOneIsLoadedAsBefore() {
