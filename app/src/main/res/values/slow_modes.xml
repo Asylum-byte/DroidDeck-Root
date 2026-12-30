@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">Speed may be limited</string>
+    <string name="slow_saver_label">Battery Saver is on</string>
+    <string name="slow_saver_hint">Android’s Battery Saver can hold the speed down. Turn it off in Android’s battery settings.</string>
+    <string name="slow_game_mode_label">Game Mode: Battery saving</string>
+    <string name="slow_game_mode_hint">The “Battery saving” Game Mode for DroidDeck can hold the speed down. Change it for DroidDeck in your phone’s game settings.</string>
+    <string name="slow_toast_saver">Battery Saver can slow games. Menu: Performance.</string>
+    <string name="slow_toast_game_mode">Game Mode can slow games. Menu: Performance.</string>
+    <string name="slow_toast_both">Battery Saver and Game Mode can slow games. Menu: Performance.</string>
+</resources>

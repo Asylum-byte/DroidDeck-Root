@@ -1,0 +1,113 @@
+Replay a download with the profile of the application that made most of its
+pipelines. A download holds the profiles of every program that ran with the
+game. The first one can be older and leave out most pipelines. Recordings
+keep selecting the profile, and an older profile than before is never used.
+
+diff --git a/cli/fossilize_replay.cpp b/cli/fossilize_replay.cpp
+index 62fcbef..c05ab41 100644
+--- a/cli/fossilize_replay.cpp
++++ b/cli/fossilize_replay.cpp
+@@ -34,6 +34,7 @@
+ #include "file.hpp"
+ #include "path.hpp"
+ #include "fossilize_db.hpp"
++#include "fossilize_hasher.hpp"
+ #include "fossilize_external_replayer.hpp"
+ #include "fossilize_external_replayer_control_block.hpp"
+ #include "fossilize_errors.hpp"
+@@ -2048,9 +2049,10 @@ struct ThreadedReplayer : StateCreatorInterface
+ 		}
+ 	};
+ 
+-	Application original, recorded;
++	Application original, recorded, most_used;
+ 	bool have_original = false;
+ 	bool reading_recording = false;
++	bool reading_most_used = false;
+ 	unordered_set<Hash> recorded_layouts;
+ 	unordered_set<VkDescriptorSetLayout> slotless_layouts;
+ 
+@@ -2091,6 +2093,8 @@ struct ThreadedReplayer : StateCreatorInterface
+ 			have_original = true;
+ 		}
+ 		const Application candidate = { app, features };
++		if (reading_most_used)
++			most_used = candidate;
+ 		if (reading_recording && (!recorded.app || candidate.version() > recorded.version()))
+ 			recorded = candidate;
+ 	}
+@@ -2115,7 +2119,8 @@ struct ThreadedReplayer : StateCreatorInterface
+ 			// The recording knows the game's features. One from another GPU may need an API this driver lacks.
+ 			const bool prefer = original.version() != 0 && recorded.version() >= original.version();
+ 			const bool preferred = prefer && create(recorded);
+-			if (!preferred && !create(original))
++			const bool created = preferred || (most_used.version() != 0 && most_used.version() >= original.version() && create(most_used));
++			if (!created && !create(original))
+ 			{
+ 				LOGE("Failed to create Vulkan device, bailing ...\n");
+ 				exit(EXIT_FAILURE);
+@@ -4452,6 +4457,42 @@ static unordered_set<Hash> recorded_applications(DatabaseInterface &resolver, co
+ 	return selected;
+ }
+ 
++static Hash most_used_application(DatabaseInterface &resolver, const vector<Hash> &applications)
++{
++	size_t link_count = 0;
++	if (!resolver.get_hash_list_for_resource_tag(RESOURCE_APPLICATION_BLOB_LINK, &link_count, nullptr) || link_count == 0)
++		return 0;
++	vector<Hash> links(link_count);
++	if (!resolver.get_hash_list_for_resource_tag(RESOURCE_APPLICATION_BLOB_LINK, &link_count, links.data()))
++		return 0;
++	const unordered_set<Hash> known(links.begin(), links.end());
++
++	vector<size_t> pipelines(applications.size());
++	for (auto tag : { RESOURCE_GRAPHICS_PIPELINE, RESOURCE_COMPUTE_PIPELINE, RESOURCE_RAYTRACING_PIPELINE })
++	{
++		size_t count = 0;
++		if (!resolver.get_hash_list_for_resource_tag(tag, &count, nullptr) || count == 0)
++			continue;
++		vector<Hash> hashes(count);
++		if (!resolver.get_hash_list_for_resource_tag(tag, &count, hashes.data()))
++			continue;
++		for (auto hash : hashes)
++		{
++			for (size_t i = 0; i < applications.size(); i++)
++			{
++				Hasher link;
++				link.u64(applications[i]);
++				link.s32(tag);
++				link.u64(hash);
++				pipelines[i] += known.count(link.get());
++			}
++		}
++	}
++
++	const auto most = max_element(pipelines.begin(), pipelines.end());
++	return most == pipelines.end() || *most == 0 ? 0 : applications[most - pipelines.begin()];
++}
++
+ static int run_normal_process(ThreadedReplayer &replayer, const vector<const char *> &databases,
+                               const char *whitelist, uint32_t whitelist_mask,
+                               intptr_t metadata_handle)
+@@ -4585,8 +4626,13 @@ static int run_normal_process(ThreadedReplayer &replayer, const vector<const cha
+ 		}
+ 
+ 		unordered_set<Hash> recordings;
++		Hash most_used = 0;
+ 		if (tag == RESOURCE_APPLICATION_INFO && resource_hashes.size() > 1)
++		{
+ 			recordings = recorded_applications(*resolver, databases);
++			if (recordings.empty())
++				most_used = most_used_application(*resolver, resource_hashes);
++		}
+ 		else if (tag == RESOURCE_PIPELINE_LAYOUT)
+ 			replayer.recorded_layouts = recorded_pipeline_layouts(*resolver, databases);
+ 
+@@ -4617,6 +4663,7 @@ static int run_normal_process(ThreadedReplayer &replayer, const vector<const cha
+ 			}
+ 
+ 			replayer.reading_recording = recordings.count(hash) != 0;
++			replayer.reading_most_used = most_used != 0 && hash == most_used;
+ 			if (!state_replayer.parse(replayer, resolver.get(), state_json.data(), state_json.size()))
+ 				LOGW("Did not replay blob (tag: %s, hash: %016" PRIx64 "). See previous logs for context.\n", tag_names[tag], hash);
+ 		}

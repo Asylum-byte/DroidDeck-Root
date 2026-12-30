@@ -1791,6 +1791,8 @@
     <string name="drivers_updated_to_restart">Opdateret til %1$s %2$s. Skærmdriveren træder i kraft, når DroidDeck genstarter.</string>
     <string name="drivers_auto_waits_for_session">Driveropdateringer venter, til sessionen stoppes.</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s hentes, når du forlader mobildata og batterisparetilstand.</string>
+    <string name="drivers_metered_title">Hent en grafikdriver?</string>
+    <string name="drivers_metered_body">Den valgte driver understøtter ikke denne GPU. %1$s fylder %2$s at hente via din forbrugsafregnede forbindelse.</string>
     <string name="drivers_skipping_bad">%1$s %2$s kunne ikke få et spil til at køre her, så Automatisk bliver ved de drivere, der kunne.</string>
     <string name="drivers_rolled_back">%1$s kunne ikke få et spil til at køre to gange, så Automatisk gik tilbage til de drivere, der virkede.</string>
     <string name="drivers_switched_to">Skiftet til %1$s %2$s.</string>
@@ -2174,7 +2176,7 @@
     <string name="companion_off">Fra</string>
     <string name="companion_all">Alle ledsagere</string>
     <string name="companion_on">Til</string>
-    <string name="companion_make_one">Lav din egen ud fra Droid-Deck/DroidDeck-Companion-Template på GitHub</string>
+    <string name="companion_make_one">Lav din egen ud fra Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Start et spil for at slå dets ledsager til</string>
     <string name="companion_for_game">Til dette spil</string>
     <string name="companion_none_for_game">Der er endnu ingen ledsagerpakker til dette spil</string>

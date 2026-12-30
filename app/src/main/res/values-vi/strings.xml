@@ -1778,6 +1778,8 @@
     <string name="drivers_updated_to_restart">Đã cập nhật lên %1$s %2$s. Driver hiển thị áp dụng sau khi DroidDeck khởi động lại.</string>
     <string name="drivers_auto_waits_for_session">Bản cập nhật driver sẽ chờ phiên dừng.</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s sẽ tải xuống khi bạn thoát dữ liệu di động và chế độ tiết kiệm pin.</string>
+    <string name="drivers_metered_title">Tải trình điều khiển đồ họa?</string>
+    <string name="drivers_metered_body">Trình điều khiển đã chọn không hỗ trợ GPU này. %1$s có dung lượng tải %2$s qua kết nối có đo lượng dữ liệu của bạn.</string>
     <string name="drivers_skipping_bad">%1$s %2$s không chạy được trò chơi nào ở đây, nên Tự động vẫn dùng trình điều khiển đã chạy được.</string>
     <string name="drivers_rolled_back">%1$s hai lần không chạy được trò chơi, nên Tự động đã quay lại trình điều khiển từng hoạt động.</string>
     <string name="drivers_switched_to">Đã chuyển sang %1$s %2$s.</string>
@@ -2152,7 +2154,7 @@
     <string name="companion_off">Tắt</string>
     <string name="companion_all">Tất cả gói đồng hành</string>
     <string name="companion_on">Bật</string>
-    <string name="companion_make_one">Tự tạo từ Droid-Deck/DroidDeck-Companion-Template trên GitHub</string>
+    <string name="companion_make_one">Tự tạo từ Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Mở một trò chơi để bật gói đồng hành của nó</string>
     <string name="companion_for_game">Cho trò chơi này</string>
     <string name="companion_none_for_game">Chưa có gói đồng hành cho trò chơi này</string>

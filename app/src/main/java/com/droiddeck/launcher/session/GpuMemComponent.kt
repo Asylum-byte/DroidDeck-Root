@@ -16,6 +16,7 @@ class GpuMemComponent(
     private val procRoot: File = File("/proc"),
 ) : SessionPart() {
     @Volatile private var running = false
+    @Volatile private var paused = false
     private var thread: Thread? = null
     private var source = ""
     private val readBuf = ByteArray(32)
@@ -34,10 +35,14 @@ class GpuMemComponent(
         thread = Thread({
             while (running) {
                 try { Thread.sleep(PERIOD_MS) } catch (e: InterruptedException) { break }
-                if (running && ("showVram" in DroidDeckHudHost.visibleRows || BottomHudPresence.showing ||
+                if (running && !paused && ("showVram" in DroidDeckHudHost.visibleRows || BottomHudPresence.showing ||
                         OverlayShown.check(root))) sample()?.let { write(it) }
             }
         }, "gpu-mem").apply { isDaemon = true; start() }
+    }
+
+    fun setPaused(paused: Boolean) {
+        this.paused = paused
     }
 
     override fun stop() {

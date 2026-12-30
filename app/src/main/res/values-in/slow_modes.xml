@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">Kecepatan mungkin dibatasi</string>
+    <string name="slow_saver_label">Penghemat Baterai aktif</string>
+    <string name="slow_saver_hint">Penghemat Baterai Android dapat menahan kecepatan. Matikan di setelan baterai Android.</string>
+    <string name="slow_game_mode_label">Mode Game: Hemat baterai</string>
+    <string name="slow_game_mode_hint">Mode Game “Hemat baterai” untuk DroidDeck dapat menahan kecepatan. Ubah untuk DroidDeck di setelan game ponsel Anda.</string>
+    <string name="slow_toast_saver">Penghemat Baterai bisa memperlambat game. Menu: Performa.</string>
+    <string name="slow_toast_game_mode">Mode Game bisa memperlambat game. Menu: Performa.</string>
+    <string name="slow_toast_both">Penghemat dan Mode Game bisa memperlambat. Menu: Performa.</string>
+</resources>

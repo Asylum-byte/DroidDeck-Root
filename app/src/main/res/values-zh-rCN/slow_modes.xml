@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">速度可能受限</string>
+    <string name="slow_saver_label">省电模式已开启</string>
+    <string name="slow_saver_hint">Android 的省电模式可能会压低速度。请在 Android 电池设置中关闭。</string>
+    <string name="slow_game_mode_label">游戏模式：省电</string>
+    <string name="slow_game_mode_hint">DroidDeck 的“省电”游戏模式可能会压低速度。请在手机的游戏设置中为 DroidDeck 更改。</string>
+    <string name="slow_toast_saver">省电模式可能让游戏变慢。菜单：性能</string>
+    <string name="slow_toast_game_mode">游戏模式可能让游戏变慢。菜单：性能</string>
+    <string name="slow_toast_both">省电模式和游戏模式可能让游戏变慢。菜单：性能</string>
+</resources>

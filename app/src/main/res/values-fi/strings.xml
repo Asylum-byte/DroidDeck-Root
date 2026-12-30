@@ -1791,6 +1791,8 @@
     <string name="drivers_updated_to_restart">Päivitetty versioon %1$s %2$s. Näyttöajuri otetaan käyttöön, kun DroidDeck käynnistyy uudelleen.</string>
     <string name="drivers_auto_waits_for_session">Ajuripäivitykset odottavat, kunnes istunto pysäytetään.</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s ladataan, kun poistut mobiilidatasta ja virransäästöstä.</string>
+    <string name="drivers_metered_title">Ladataanko näytönohjaimen ajuri?</string>
+    <string name="drivers_metered_body">Valittu ajuri ei tue tätä grafiikkasuoritinta. %1$s on %2$s:n lataus käytön mukaan laskutettavalla yhteydellä.</string>
     <string name="drivers_skipping_bad">%1$s %2$s ei saanut peliä käyntiin tällä laitteella, joten Automaattinen pysyy toimineissa ajureissa.</string>
     <string name="drivers_rolled_back">%1$s ei saanut peliä käyntiin kahdesti, joten Automaattinen palasi toimineisiin ajureihin.</string>
     <string name="drivers_switched_to">Vaihdettu versioon %1$s %2$s.</string>
@@ -2174,7 +2176,7 @@
     <string name="companion_off">Pois</string>
     <string name="companion_all">Kaikki kumppanit</string>
     <string name="companion_on">Päällä</string>
-    <string name="companion_make_one">Tee oma: Droid-Deck/DroidDeck-Companion-Template GitHubissa</string>
+    <string name="companion_make_one">Tee oma: Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Käynnistä peli ottaaksesi sen kumppanin käyttöön</string>
     <string name="companion_for_game">Tälle pelille</string>
     <string name="companion_none_for_game">Tälle pelille ei ole vielä kumppanipaketteja</string>

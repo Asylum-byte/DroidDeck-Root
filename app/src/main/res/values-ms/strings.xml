@@ -1778,6 +1778,8 @@
     <string name="drivers_updated_to_restart">Dikemas kini ke %1$s %2$s. Pemacu paparan berkuat kuasa selepas DroidDeck dimulakan semula.</string>
     <string name="drivers_auto_waits_for_session">Kemas kini pemacu menunggu sesi berhenti.</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s akan dimuat turun selepas anda keluar daripada data mudah alih dan penjimat bateri.</string>
+    <string name="drivers_metered_title">Muat turun pemacu grafik?</string>
+    <string name="drivers_metered_body">Pemacu yang dipilih tidak menyokong GPU ini. %1$s ialah muat turun %2$s melalui sambungan bermeter anda.</string>
     <string name="drivers_skipping_bad">%1$s %2$s tidak dapat menjalankan permainan di sini, jadi Auto kekal pada pemacu yang berjaya.</string>
     <string name="drivers_rolled_back">%1$s tidak dapat menjalankan permainan dua kali, jadi Auto kembali kepada pemacu yang berfungsi.</string>
     <string name="drivers_switched_to">Ditukar ke %1$s %2$s.</string>
@@ -2152,7 +2154,7 @@
     <string name="companion_off">Mati</string>
     <string name="companion_all">Semua peneman</string>
     <string name="companion_on">Hidup</string>
-    <string name="companion_make_one">Buat sendiri daripada Droid-Deck/DroidDeck-Companion-Template di GitHub</string>
+    <string name="companion_make_one">Buat sendiri daripada Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Mulakan permainan untuk menghidupkan penemannya</string>
     <string name="companion_for_game">Untuk permainan ini</string>
     <string name="companion_none_for_game">Belum ada pakej peneman untuk permainan ini</string>

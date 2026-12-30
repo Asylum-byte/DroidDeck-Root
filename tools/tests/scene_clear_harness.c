@@ -29,6 +29,7 @@ static int g_black_state;
 static VkImage g_black_img;
 static VkCommandBuffer g_cmds[1];
 static uint32_t g_qfam;
+static uint64_t g_flights_in;
 static int g_dev_state = 1;
 static const struct vkp_draw *g_effects_draws;
 static int g_effects_draw_count;
@@ -270,6 +271,11 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int sw, int sh, int 
     m->layout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
     *rw = sw; *rh = sh;
     return scene;
+}
+
+static int refresh_linear_dmabufs(const struct vkp_draw *draws, int count) {
+    for (int i = 0; i < count; i++) assert(!draws[i].img || !draws[i].img->cpu_src);
+    return 0;
 }
 
 #include "present_functions.inc"

@@ -1093,10 +1093,12 @@ internal fun LaunchSettings(s: FrontEndState, a: FrontEndActions, host: MenuHost
             }
         }
         if (frameGenProfileKey != null) add { m ->
+            val filter = scalingFilterChoices.firstOrNull { it.first == gameUpscaler }?.second ?: scalingFilterChoices.first().second
+            val hint = scalingFilterHint(gameUpscaler)
             Box(m) {
                 SettingCard(
                     stringResource(R.string.display_filter),
-                    scalingFilterChoices.firstOrNull { it.first == gameUpscaler }?.second ?: scalingFilterChoices.first().second,
+                    if (hint == null) filter else "$filter · $hint",
                     "card:scaling-filter", Modifier.fillMaxSize(),
                 ) {
                     host.open = if (host.open == "scaling-filter") null else "scaling-filter"

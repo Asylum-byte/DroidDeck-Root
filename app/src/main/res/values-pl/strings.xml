@@ -1819,6 +1819,8 @@
     <string name="drivers_updated_to_restart">Zaktualizowano do %1$s %2$s. Sterownik wyświetlania zadziała po ponownym uruchomieniu DroidDeck.</string>
     <string name="drivers_auto_waits_for_session">Aktualizacje sterowników poczekają, aż sesja się zakończy.</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s zostanie pobrany, gdy wyłączysz transmisję danych i oszczędzanie baterii.</string>
+    <string name="drivers_metered_title">Pobrać sterownik graficzny?</string>
+    <string name="drivers_metered_body">Wybrany sterownik nie obsługuje tego układu graficznego. Pobranie %1$s przez połączenie taryfowe to %2$s.</string>
     <string name="drivers_skipping_bad">%1$s %2$s nie uruchomił tu żadnej gry, więc tryb automatyczny zostaje przy sterownikach, które działały.</string>
     <string name="drivers_rolled_back">%1$s dwa razy nie uruchomił gry, więc tryb automatyczny wrócił do sterowników, które działały.</string>
     <string name="drivers_switched_to">Przełączono na %1$s %2$s.</string>
@@ -2220,7 +2222,7 @@
     <string name="companion_off">Wył.</string>
     <string name="companion_all">Wszyscy towarzysze</string>
     <string name="companion_on">Wł.</string>
-    <string name="companion_make_one">Zrób własnego z Droid-Deck/DroidDeck-Companion-Template na GitHubie</string>
+    <string name="companion_make_one">Zrób własnego z Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Uruchom grę, aby włączyć jej towarzysza</string>
     <string name="companion_for_game">Dla tej gry</string>
     <string name="companion_none_for_game">Brak jeszcze pakietów towarzysza dla tej gry</string>

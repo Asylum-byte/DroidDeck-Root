@@ -1791,6 +1791,8 @@
     <string name="drivers_updated_to_restart">Frissítve erre: %1$s %2$s. A megjelenítő-illesztőprogram a DroidDeck újraindítása után lép érvénybe.</string>
     <string name="drivers_auto_waits_for_session">Az illesztőprogram-frissítések a munkamenet leállásáig várnak.</string>
     <string name="drivers_auto_waits_for_network">A(z) %1$s %2$s letöltése akkor indul, amikor kilépsz a mobilnetről és az energiatakarékos módból.</string>
+    <string name="drivers_metered_title">Letölti a grafikus illesztőprogramot?</string>
+    <string name="drivers_metered_body">A kiválasztott illesztőprogram nem támogatja ezt a GPU-t. A(z) %1$s letöltése %2$s a forgalomkorlátos kapcsolaton.</string>
     <string name="drivers_skipping_bad">A(z) %1$s %2$s nem tudott itt játékot futtatni, ezért az Automatikus mód a működő illesztőprogramokon marad.</string>
     <string name="drivers_rolled_back">A(z) %1$s kétszer nem tudott játékot futtatni, ezért az Automatikus mód visszatért a működő illesztőprogramokhoz.</string>
     <string name="drivers_switched_to">Átváltva erre: %1$s %2$s.</string>
@@ -2174,7 +2176,7 @@
     <string name="companion_off">Ki</string>
     <string name="companion_all">Összes társ</string>
     <string name="companion_on">Be</string>
-    <string name="companion_make_one">Készítsd el a sajátodat: Droid-Deck/DroidDeck-Companion-Template a GitHubon</string>
+    <string name="companion_make_one">Készítsd el a sajátodat: Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Indíts el egy játékot a társa bekapcsolásához</string>
     <string name="companion_for_game">Ehhez a játékhoz</string>
     <string name="companion_none_for_game">Ehhez a játékhoz még nincsenek társcsomagok</string>

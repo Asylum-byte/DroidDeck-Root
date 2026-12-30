@@ -208,6 +208,10 @@ object SteamTouchBindings {
     }
     private val missing = HashSet<String>()
 
+    fun clearCache() {
+        cache.evictAll()
+    }
+
     fun libraryDir(context: Context) = File(SteamTouchConfig.steamRoot(context), "tenfoot/resource/images/library/controller/binding_icons")
 
     fun gameIconsDir(context: Context, appId: Int): File? = try {

@@ -13,6 +13,7 @@ class CpuStatComponent @JvmOverloads constructor(
     private val nowMs: () -> Long = SystemClock::elapsedRealtime,
 ) : SessionPart() {
     @Volatile private var running = false
+    @Volatile private var paused = false
     private var thread: Thread? = null
     private val cores = (0 until coreCount(cpuRoot)).toList()
     private val idleTimeFiles: Array<Array<File>?> = Array(cores.size) { core -> discoverIdleFiles(cpuRoot, core) }
@@ -28,29 +29,48 @@ class CpuStatComponent @JvmOverloads constructor(
 
     fun prepare(): Boolean {
         if (procStat.canRead() || cores.isEmpty() || idleUs(0) == null) return false
+        resetBaseline()
+        write()
+        Log.i(TAG, "hud: /proc/stat from the cores' idle times (${cores.size} cores)")
+        return true
+    }
+
+    private fun resetBaseline() {
         lastMs = nowMs()
         for (i in cores) {
             val us = idleUs(i)
             if (us != null) {
                 lastIdleUs[i] = us
                 hasBaseline[i] = true
+            } else {
+                hasBaseline[i] = false
             }
         }
-        write()
-        Log.i(TAG, "hud: /proc/stat from the cores' idle times (${cores.size} cores)")
-        return true
     }
 
     override fun start() {
         running = true
         thread = Thread({
+            var wasPaused = false
             while (running) {
                 try { Thread.sleep(PERIOD_MS) } catch (e: InterruptedException) { break }
                 if (!running) break
+                if (paused) {
+                    wasPaused = true
+                    continue
+                }
+                if (wasPaused) {
+                    wasPaused = false
+                    resetBaseline()
+                }
                 sample()
                 write()
             }
         }, "cpu-stat").apply { isDaemon = true; start() }
+    }
+
+    fun setPaused(paused: Boolean) {
+        this.paused = paused
     }
 
     override fun stop() {

@@ -141,7 +141,7 @@ knowledge_base:
   web_search:
     enabled: true
   linked_repositories:
-    - repository: Droid-Deck/DroidDeck-Proton
+    - repository: droiddeck/DroidDeck-Proton
       instructions: >-
         Our Proton builds with their Wine, DXVK and FEX parts. Check here before
         a workaround for a Windows game goes into the app or a preload.

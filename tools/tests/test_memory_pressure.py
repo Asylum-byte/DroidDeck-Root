@@ -81,6 +81,7 @@ dd_client_readback() { :; }
 dd_client_store() { :; }
 dd_heavy_store() { :; }
 dd_steam_sleep() { :; }
+dd_end_desktop_services() { echo end:$NOW; }
 sample() { dd_memory_tick; dd_memory_poll_interval; echo "$NOW:$_dd_poll_seconds"; }
 game=0; sample
 NOW=5 game=1; sample
@@ -91,10 +92,23 @@ NOW=100 game=0; sample
 NOW=105 game=1; sample
 """
         self.assertEqual(
-            ['scan:0', '0:5', 'scan:5', '5:1', '6:1', 'scan:94', '94:1',
-             '95:5', 'scan:100', '100:5', 'scan:105', '105:1'],
+            ['scan:0', '0:5', 'scan:5', 'end:5', '5:1', '6:1', 'scan:94', '94:1',
+             '95:5', 'scan:100', '100:5', 'scan:105', 'end:105', '105:1'],
             self.run_policy(self.sample() + body, 'dd_memory_scan_due', 'dd_memory_tick', 'dd_memory_poll_interval'),
         )
+
+    def test_desktop_services_are_ended_outside_a_desktop_session_only(self):
+        body = """
+pkill() { [[ /usr/libexec/xdg-desktop-portal =~ $2 ]] && [[ /usr/libexec/xdg-desktop-portal-gtk =~ $2 ]] &&
+  [[ '/usr/libexec/at-spi2-registryd --use-gnome-session' =~ $2 ]] && ! [[ /usr/libexec/xdg-desktop-portal-kde =~ $2 ]] &&
+  echo ended; }
+pgrep() { [ "$second_screen" = 1 ] && [[ '/bin/bash /usr/local/bin/droiddeck-desktop' =~ $2 ]] && echo 1; }
+second_screen=0
+dd_end_desktop_services
+second_screen=1; dd_end_desktop_services
+second_screen=0; DD_DESKTOP=1; dd_end_desktop_services
+"""
+        self.assertEqual(['ended'], self.run_policy(body, 'dd_end_desktop_services'))
 
     def test_startup_burst_reaches_client_reclaim_before_swap_reserve_is_hit(self):
         for launch_window, expected in (

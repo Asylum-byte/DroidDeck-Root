@@ -85,7 +85,7 @@ class QueuedFramesTest(unittest.TestCase):
             if built.returncode:
                 raise AssertionError(built.stdout + built.stderr)
         cls.binary = tmp / 'queued-frames'
-        linked = subprocess.run([compiler, *objects, '-pthread', '-lm', '-ldl', '-o', str(cls.binary)],
+        linked = subprocess.run([compiler, *objects, '-I', str(SRC), str(SRC / 'dmabuf_trial.c'), '-pthread', '-lm', '-ldl', '-o', str(cls.binary)],
                                 capture_output=True, text=True)
         if linked.returncode:
             raise AssertionError(linked.stdout + linked.stderr)

@@ -38,6 +38,15 @@ class DroidDeckHudHost(context: Context) {
     private var hidden = false
     private var backgrounded = false
     private var polling = false
+    private var hiddenPolling = false
+    private val hiddenPoll = object : Runnable {
+        override fun run() {
+            if (!running || !hiddenPolling) return
+            feed.poll(System.nanoTime())
+            reconcileGameActivity()
+            if (running && hiddenPolling) handler.postDelayed(this, HIDDEN_POLL_MS)
+        }
+    }
     private var wantX = Float.NaN
     private var wantY = Float.NaN
     private var anchorX = Float.NaN
@@ -107,6 +116,8 @@ class DroidDeckHudHost(context: Context) {
                     onPresentingWindowChanged?.invoke()
                     applyShown()
                 }
+            } else if (running && !hidden && !backgrounded && SessionPrefs.hudOnlyDuringGame(context)) {
+                handler.post { applyShown() }
             }
         }
 
@@ -232,6 +243,17 @@ class DroidDeckHudHost(context: Context) {
         running = false
         visibleRows = emptyList()
         polling = false
+        hiddenPolling = false
+        handler.removeCallbacks(hiddenPoll)
+        previewFade?.cancel(); previewFade = null
+        throwSpring?.cancel(); throwSpring = null
+        snapping = false
+        view?.let { hud ->
+            hud.animate().setUpdateListener(null).cancel()
+            hud.scaleX = 1f; hud.scaleY = 1f
+            hud.setDockPreview(DroidDeckHudDock.NONE, 0f)
+            keepOnScreen(hud)
+        }
         Choreographer.getInstance().removeFrameCallback(frameCallback)
         WaylandCompositor.clearGameListener(listener)
         feed.close()
@@ -284,11 +306,17 @@ class DroidDeckHudHost(context: Context) {
         if (!show) graph?.hide()
         visibleRows = if (show) view?.enabledRows.orEmpty() else emptyList()
         lastVisibilityGameActive = gameActive
-        val shouldPoll = !hidden && !backgrounded && (show || onlyDuringGame)
+        val shouldPoll = !hidden && !backgrounded && show
         if (shouldPoll != polling) {
             polling = shouldPoll
             if (shouldPoll) Choreographer.getInstance().postFrameCallback(frameCallback)
             else Choreographer.getInstance().removeFrameCallback(frameCallback)
+        }
+        val shouldHiddenPoll = !hidden && !backgrounded && onlyDuringGame && !show
+        if (shouldHiddenPoll != hiddenPolling) {
+            hiddenPolling = shouldHiddenPoll
+            handler.removeCallbacks(hiddenPoll)
+            if (shouldHiddenPoll) handler.postDelayed(hiddenPoll, HIDDEN_POLL_MS)
         }
     }
 
@@ -662,6 +690,7 @@ class DroidDeckHudHost(context: Context) {
 
     companion object {
         private const val GAME_ACTIVITY_STABLE_NS = 350_000_000L
+        private const val HIDDEN_POLL_MS = 250L
         private const val DOCK_OVERHANG = 0.4f
         private const val CONTROL_CHECK_MS = 500L
         private const val CONTROL_STEP_DP = 10f

@@ -26,7 +26,7 @@ event.
 - The Touch column is for a pen on the phone's screen. In Touch an external tablet stays on the mouse path, so its
   hover moves the pointer. The stylus rules under Android capture apply in both modes.
 - A touch mode change ends the pen whatever its route, so it cannot leave a pen click held
-  ([#318](https://github.com/Droid-Deck/DroidDeck/issues/318)).
+  ([#318](https://gitlab.com/droiddeck/DroidDeck/-/issues/318)).
 
 ## Side button
 

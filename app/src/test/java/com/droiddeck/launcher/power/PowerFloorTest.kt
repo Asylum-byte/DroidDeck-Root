@@ -29,6 +29,7 @@ class PowerFloorTest {
     private var chmodWorks = true
     private var watchdogWorks = true
     private var reads = 0
+    private var frames = 0L
     private var duringWatch: () -> Unit = {}
 
     private val fakeFs = object : SysFs {
@@ -78,6 +79,8 @@ class PowerFloorTest {
     @Before
     fun setUp() {
         PowerManager.floorSettled = false
+        PowerManager.shownFrames = { frames }
+        PowerManager.targetFps = { 60.0 }
         PowerManager.sessionShown = { true }
         PowerManager.screenOnOverride = { true }
     }
@@ -144,6 +147,99 @@ class PowerFloorTest {
             assertNull(PowerStore.snapshot(context))
         }
         assertEquals(0, writes)
+    }
+
+    /** Runs the steps of [seconds] with the game at [fps] and returns the levels seen after each. */
+    private fun play(seconds: Int, fps: Int): List<Int> = (1..seconds).map {
+        frames += fps
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1))
+        PowerManager.step()
+        level
+    }
+
+    private fun toThePush() = assertTrue((1..20).any { play(1, fps = 40) == listOf(1) })
+
+    @Test
+    fun aValueAnotherWriterSetIsNeitherPushedNorLowered() {
+        use(nearTop, found = 1)
+        PowerManager.step()
+        level = 1
+        play(20, fps = 40)
+        assertEquals(1, level)
+        assertEquals("444", mode)
+        assertFalse(PowerManager.ui.floorHeld)
+
+        PowerManager.floorSettled = false
+        use(nearTop, found = 1)
+        PowerManager.step()
+        toThePush()
+        level = 3
+        PowerManager.sessionShown = { false }
+        PowerManager.step()
+        PowerManager.sessionShown = { true }
+        play(20, fps = 40)
+        assertEquals(3, level)
+    }
+
+    @Test
+    fun aWriteThatFailsAfterAPushIsTriedAgain() {
+        use(nearTop, found = 1)
+        PowerManager.step()
+        toThePush()
+        chmodWorks = false
+        play(1, fps = 60)
+        assertEquals(1, level)
+        chmodWorks = true
+        play(1, fps = 60)
+        assertEquals(9, level)
+        assertTrue(PowerManager.ui.floorHeld)
+    }
+
+    @Test
+    fun aGameBelowItsRateGetsTheFloorBackForOneSecond() {
+        use(nearTop, found = 1)
+        PowerManager.step()
+        assertTrue(play(20, fps = 60).all { it == 9 })
+        val slow = play(20, fps = 40)
+        assertEquals(1, slow.indexOf(1).let { at -> slow.subList(at, at + 2).count { it == 1 } })
+        assertEquals(9, slow.last())
+        assertEquals("444", mode)
+        assertTrue(PowerManager.ui.floorHeld)
+    }
+
+    @Test
+    fun aGameThePushDoesNotHelpIsPushedLessAndLessOften() {
+        use(nearTop, found = 1)
+        PowerManager.step()
+        val pushes = play(600, fps = 45).withIndex().filter { it.value == 1 }.map { it.index }
+        assertTrue("$pushes", pushes.size in 7..11)
+        assertTrue("$pushes", pushes.zipWithNext { a, b -> b - a }.zipWithNext().all { (a, b) -> b >= a })
+        assertTrue("$pushes", pushes[1] - pushes[0] < 30 && pushes.last() - pushes[pushes.size - 2] >= 80)
+    }
+
+    @Test
+    fun aGameThatWasFineAgainIsNotKeptWaitingForAnEarlierSlowStretch() {
+        use(nearTop, found = 1)
+        PowerManager.step()
+        play(200, fps = 30)
+        assertTrue(play(10, fps = 60).takeLast(5).all { it == 9 })
+        assertTrue(play(12, fps = 45).contains(1))
+    }
+
+    @Test
+    fun hidingTheSessionDuringAPushHandsTheFloorBackAndLowersItAgainLater() {
+        use(nearTop, found = 1)
+        PowerManager.step()
+        toThePush()
+        assertEquals("644", mode)
+        PowerManager.sessionShown = { false }
+        PowerManager.step()
+        assertEquals(1, level)
+        assertEquals("644", mode)
+        assertNull(PowerStore.snapshot(context))
+        PowerManager.sessionShown = { true }
+        PowerManager.step()
+        assertEquals(9, level)
     }
 
     @Test

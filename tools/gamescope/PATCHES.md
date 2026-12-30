@@ -774,8 +774,9 @@ white of the sRGB output, so the adaptation to it does nothing. A white point no
 ## 0165 Wayland backend: a smaller game is composited at its own size
 
 Where a frame is composited only so that the game gets its buffer back (0148, 0157) and the picture is one opaque SDR
-layer scaled up to exactly the whole output with the linear filter, the composite is now made at the game's size and the
-host scales it, as it would the game's own buffer. Frames with an overlay, a drawn cursor, another filter or the integer
+layer scaled up with the linear filter, the composite is now made at the game's size and the host scales it, as it would
+the game's own buffer. A picture that leaves bars on the output keeps them: the composite then has the output's shape,
+with the picture at its own size on it (a 960x540 game on a 2688x1216 screen: 1194x540). Frames with an overlay, a drawn cursor, another filter or the integer
 scaler, a colour change, HDR or a rotated output are composited at the output's size as before. The smaller images are
 a set of four, given back ten seconds after their last use; the output-sized set is given back the same way while the
 smaller one is in use (0162). When the host still holds all four, that frame is composited at the output's size.
