@@ -1819,6 +1819,8 @@
     <string name="drivers_updated_to_restart">Aktualizováno na %1$s %2$s. Ovladač zobrazení se použije po restartu DroidDecku.</string>
     <string name="drivers_auto_waits_for_session">Aktualizace ovladačů počkají, až se relace zastaví.</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s se stáhne, jakmile opustíš mobilní data a spořič baterie.</string>
+    <string name="drivers_metered_title">Stáhnout ovladač grafiky?</string>
+    <string name="drivers_metered_body">Vybraný ovladač nepodporuje tento grafický čip. Stažení %1$s přes měřené připojení má %2$s.</string>
     <string name="drivers_skipping_bad">%1$s %2$s tu nedokázal spustit žádnou hru, takže Automaticky zůstává u ovladačů, které to zvládly.</string>
     <string name="drivers_rolled_back">%1$s dvakrát nedokázal spustit hru, takže Automaticky se vrátil k ovladačům, které fungovaly.</string>
     <string name="drivers_switched_to">Přepnuto na %1$s %2$s.</string>
@@ -2220,7 +2222,7 @@
     <string name="companion_off">Vypnuto</string>
     <string name="companion_all">Všichni společníci</string>
     <string name="companion_on">Zapnuto</string>
-    <string name="companion_make_one">Vytvořte si vlastního z Droid-Deck/DroidDeck-Companion-Template na GitHubu</string>
+    <string name="companion_make_one">Vytvořte si vlastního z Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Spusťte hru a zapněte jejího společníka</string>
     <string name="companion_for_game">Pro tuto hru</string>
     <string name="companion_none_for_game">Pro tuto hru zatím nejsou žádné balíčky společníka</string>
@@ -5335,6 +5337,8 @@
     <string name="fx_fault_no_trash">Toto úložiště nemá koš</string>
     <string name="fx_fault_password">Chybné nebo chybějící heslo</string>
     <string name="fx_fault_damaged">Soubor je poškozený</string>
+    <string name="fx_fault_rar_locked">Archivy RAR chráněné heslem nejsou podporovány</string>
+    <string name="fx_fault_part_missing">Chybí část tohoto archivu</string>
     <string name="fx_fault_linux">K otevření tohoto typu nainstalujte systém Linuxu</string>
     <string name="fx_fault_unsupported">Nepodporovaný typ</string>
     <string name="fx_fault_other">Nepodařilo se</string>

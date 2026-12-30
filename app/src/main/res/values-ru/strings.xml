@@ -1820,6 +1820,8 @@
     <string name="drivers_updated_to_restart">Обновлено до %1$s %2$s. Драйвер дисплея применится после перезапуска DroidDeck.</string>
     <string name="drivers_auto_waits_for_session">Обновления драйверов ждут окончания сессии.</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s загрузится, когда вы отключите мобильные данные и экономию заряда.</string>
+    <string name="drivers_metered_title">Скачать графический драйвер?</string>
+    <string name="drivers_metered_body">Выбранный драйвер не поддерживает этот графический процессор. Загрузка %1$s через лимитное подключение: %2$s.</string>
     <string name="drivers_skipping_bad">%1$s %2$s не смог запустить игру на этом устройстве, поэтому «Авто» остаётся на драйверах, которые работали.</string>
     <string name="drivers_rolled_back">%1$s дважды не смог запустить игру, поэтому «Авто» вернулся к драйверам, которые работали.</string>
     <string name="drivers_switched_to">Выбран %1$s %2$s.</string>
@@ -2221,7 +2223,7 @@
     <string name="companion_off">Выкл.</string>
     <string name="companion_all">Все компаньоны</string>
     <string name="companion_on">Вкл.</string>
-    <string name="companion_make_one">Сделайте свой на основе Droid-Deck/DroidDeck-Companion-Template на GitHub</string>
+    <string name="companion_make_one">Сделайте свой на основе Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Запустите игру, чтобы включить её компаньона</string>
     <string name="companion_for_game">Для этой игры</string>
     <string name="companion_none_for_game">Для этой игры пока нет пакетов-компаньонов</string>
@@ -5335,6 +5337,8 @@
     <string name="fx_fault_no_trash">В этом хранилище нет корзины</string>
     <string name="fx_fault_password">Неверный пароль или он не указан</string>
     <string name="fx_fault_damaged">Файл поврежден</string>
+    <string name="fx_fault_rar_locked">RAR-архивы с паролем не поддерживаются</string>
+    <string name="fx_fault_part_missing">Не хватает части этого архива</string>
     <string name="fx_fault_linux">Установите систему Linux, чтобы открывать этот тип</string>
     <string name="fx_fault_unsupported">Тип не поддерживается</string>
     <string name="fx_fault_other">Не получилось</string>

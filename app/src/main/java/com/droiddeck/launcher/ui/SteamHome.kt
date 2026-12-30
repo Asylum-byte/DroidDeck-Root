@@ -1,5 +1,7 @@
 package com.droiddeck.launcher.ui
 
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
 import android.view.KeyEvent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -80,10 +82,14 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import coil.size.Scale
 import coil.transform.RoundedCornersTransformation
+import coil.transform.Transformation
+import java.util.Collections
+import java.util.WeakHashMap
 import kotlin.math.roundToInt
 import com.droiddeck.launcher.session.OfflineMode.Mode
 import kotlinx.coroutines.Dispatchers
@@ -425,6 +431,24 @@ internal fun TiltedWall(
     }
 }
 
+/** Rounding gives every cover an alpha channel, so whether the tile behind shows through is read from the picture before it. */
+internal class RoundedCover(radius: Float) : Transformation {
+    private val corners = RoundedCornersTransformation(radius)
+    override val cacheKey = "cover-${corners.cacheKey}"
+    override suspend fun transform(input: Bitmap, size: coil.size.Size): Bitmap =
+        corners.transform(input, size).also { if (input.hasAlpha()) seeThrough.add(it) }
+
+    companion object {
+        private val seeThrough: MutableSet<Bitmap> = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
+        fun hidesTile(rounded: Bitmap): Boolean = rounded !in seeThrough
+    }
+}
+
+private fun hidesTile(art: Painter?): Boolean {
+    val loaded = (art as? AsyncImagePainter)?.state as? AsyncImagePainter.State.Success
+    return (loaded?.result?.drawable as? BitmapDrawable)?.bitmap?.let(RoundedCover::hidesTile) ?: false
+}
+
 @Composable
 private fun rememberCapsuleArt(model: Any, size: Size, radius: Float): Painter {
     val context = LocalContext.current
@@ -433,7 +457,7 @@ private fun rememberCapsuleArt(model: Any, size: Size, radius: Float): Painter {
     return rememberAsyncImagePainter(
         remember(model, w, h, radius) {
             ImageRequest.Builder(context).data(model).apply { if (w > 0 && h > 0) this.size(w, h) }.scale(Scale.FILL)
-                .transformations(RoundedCornersTransformation(radius)).build()
+                .transformations(RoundedCover(radius)).build()
         },
     )
 }
@@ -443,7 +467,7 @@ private fun rememberIcon(model: Any): Painter =
     if (model is Int) androidx.compose.ui.res.painterResource(model) else rememberAsyncImagePainter(model)
 
 private fun DrawScope.drawCapsule(look: WallCapsule, art: Painter?, radius: Float, line: Float, barH: Float = 0f) {
-    drawRoundRect(look.ground, size = size, cornerRadius = CornerRadius(radius))
+    if (look.icon != null || !hidesTile(art)) drawRoundRect(look.ground, size = size, cornerRadius = CornerRadius(radius))
     look.bar?.let { drawRect(it, Offset(0f, size.height - barH), Size(size.width, barH)) }
     if (art != null && look.icon != null) {
         val side = minOf(size.width, size.height - (if (look.bar != null) barH else 0f)) * 0.5f

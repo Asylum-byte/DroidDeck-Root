@@ -1778,6 +1778,8 @@
     <string name="drivers_updated_to_restart">%1$s %2$s(으)로 업데이트했습니다. 디스플레이 드라이버는 DroidDeck을 다시 시작한 후 적용됩니다.</string>
     <string name="drivers_auto_waits_for_session">드라이버 업데이트는 세션이 끝난 뒤 진행됩니다.</string>
     <string name="drivers_auto_waits_for_network">모바일 데이터와 절전 모드를 해제하면 다음을 내려받습니다: %1$s %2$s</string>
+    <string name="drivers_metered_title">그래픽 드라이버를 다운로드할까요?</string>
+    <string name="drivers_metered_body">선택한 드라이버가 이 GPU를 지원하지 않습니다. 데이터 통화량 제한이 있는 연결로 %1$s(%2$s)을(를) 다운로드합니다.</string>
     <string name="drivers_skipping_bad">%1$s %2$s(으)로 이 기기에서 게임을 실행하지 못해 자동 모드가 작동하던 드라이버를 계속 사용합니다.</string>
     <string name="drivers_rolled_back">%1$s(으)로 게임을 두 번 실행하지 못해 자동 모드가 작동하던 드라이버로 돌아갔습니다.</string>
     <string name="drivers_switched_to">%1$s %2$s(으)로 전환했습니다.</string>
@@ -2152,7 +2154,7 @@
     <string name="companion_off">끔</string>
     <string name="companion_all">모든 컴패니언</string>
     <string name="companion_on">켬</string>
-    <string name="companion_make_one">GitHub의 Droid-Deck/DroidDeck-Companion-Template으로 직접 만들 수 있습니다</string>
+    <string name="companion_make_one">Droid-Deck/DroidDeck-Companion-Template으로 직접 만들 수 있습니다</string>
     <string name="companion_no_game">게임을 시작하면 컴패니언을 켤 수 있습니다</string>
     <string name="companion_for_game">이 게임용</string>
     <string name="companion_none_for_game">이 게임용 컴패니언 패키지가 아직 없습니다</string>
@@ -5225,6 +5227,8 @@
     <string name="fx_fault_no_trash">이 저장소에는 휴지통이 없습니다</string>
     <string name="fx_fault_password">비밀번호가 틀렸거나 없습니다</string>
     <string name="fx_fault_damaged">파일이 손상되었습니다</string>
+    <string name="fx_fault_rar_locked">암호로 보호된 RAR 압축 파일은 지원되지 않습니다</string>
+    <string name="fx_fault_part_missing">이 압축 파일의 일부가 없습니다</string>
     <string name="fx_fault_linux">이 유형을 열려면 Linux 시스템을 설치하세요</string>
     <string name="fx_fault_unsupported">지원하지 않는 유형입니다</string>
     <string name="fx_fault_other">실패했습니다</string>

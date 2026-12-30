@@ -28,7 +28,18 @@ static long retargeted(const uint32_t *pc, long nr, long a0, long a1, int at) {
   return (long)threads[0].regs.regs[at];
 }
 
+static int moved_to(int64_t sec, int64_t nsec, int64_t ns, int64_t want_sec, int64_t want_nsec) {
+  int64_t ts[2] = {sec, nsec};
+  deadline_add(ts, ns);
+  return ts[0] == want_sec && ts[1] == want_nsec;
+}
+
 int main(void) {
+  assert(moved_to(100, 5, -1000000006LL, 98, 999999999));
+  assert(moved_to(100, 999999999, 1000000001LL, 102, 0));
+  assert(moved_to(INT64_MAX, 0, 60000000000LL, INT64_MAX, 0));
+  assert(moved_to(18446744073LL, 709551615LL, 60000000000LL, 18446744133LL, 709551615LL));
+
   static struct pm_table table = {.magic = PM_MAGIC, .count = 3, .e = {{100, 4100}, {101, 4101}, {102, 4102}}};
   pm_table = &table;
   set.nprocs = 1;

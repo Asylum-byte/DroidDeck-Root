@@ -1,6 +1,7 @@
 package com.droiddeck.launcher.ui
 
 import com.droiddeck.launcher.R
+import com.droiddeck.launcher.core.DownloadSource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.AnimatedVisibility
@@ -818,7 +819,7 @@ private fun TestRow(t: Release, selected: Boolean, tooOld: Boolean = false, stat
 private fun buildDetails(me: AppUpdates.Installed, label: String): String = buildString {
     append("DroidDeck ").append(me.version).append(" (versionCode ").append(me.versionCode).append(")\n")
     append(label)
-    if (me.pr > 0) append("\nPR #").append(me.pr).append(" https://github.com/Droid-Deck/DroidDeck/pull/").append(me.pr)
+    if (me.pr > 0) append("\nPR #").append(me.pr).append(" ").append(DownloadSource.page("https://github.com/Droid-Deck/DroidDeck/pull/${me.pr}"))
     if (me.commit.length >= 7) append("\nCommit ").append(me.commit)
 }
 

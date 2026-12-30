@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">Tempo eventuell begrenzt</string>
+    <string name="slow_saver_label">Energiesparmodus ist an</string>
+    <string name="slow_saver_hint">Der Energiesparmodus von Android kann das Tempo drosseln. Schalte ihn in den Akkueinstellungen von Android aus.</string>
+    <string name="slow_game_mode_label">Spielemodus: Akku sparen</string>
+    <string name="slow_game_mode_hint">Der Spielemodus „Akku sparen“ für DroidDeck kann das Tempo drosseln. Ändere ihn für DroidDeck in den Spieleinstellungen deines Telefons.</string>
+    <string name="slow_toast_saver">Energiesparen kann Spiele bremsen. Menü: Leistung.</string>
+    <string name="slow_toast_game_mode">Spielemodus kann Spiele bremsen. Menü: Leistung.</string>
+    <string name="slow_toast_both">Energiesparen und Spielemodus bremsen evtl. Menü: Leistung.</string>
+</resources>

@@ -1098,6 +1098,20 @@ object SessionPrefs {
         prefs(context).edit().putStringSet("gpuAutoInstalled", ids.toSet()).apply()
     }
 
+    fun refusedBundledDriver(context: Context): String = prefs(context).getString("refusedBundledDriver", "").orEmpty()
+
+    fun setRefusedBundledDriver(context: Context, id: String) {
+        prefs(context).edit().putString("refusedBundledDriver", id).apply()
+    }
+
+    const val METERED_DRIVER_DECLINED = "declined:"
+
+    fun meteredDriverAnswer(context: Context): String? = prefs(context).getString("meteredDriverAnswer", null)
+
+    fun setMeteredDriverAnswer(context: Context, answer: String) {
+        prefs(context).edit().putString("meteredDriverAnswer", answer).apply()
+    }
+
     fun displayDriverFromAuto(context: Context): Boolean {
         val id = androidDriver(context)
         return id.isEmpty() || (gpuDriverMode(context) == GPU_DRIVERS_AUTO && id in gpuAutoInstalled(context))

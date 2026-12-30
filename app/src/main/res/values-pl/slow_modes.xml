@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">Szybkość może być ograniczona</string>
+    <string name="slow_saver_label">Oszczędzanie baterii jest włączone</string>
+    <string name="slow_saver_hint">Oszczędzanie baterii w Androidzie może obniżać szybkość. Wyłącz je w ustawieniach baterii Androida.</string>
+    <string name="slow_game_mode_label">Tryb gry: oszczędzanie baterii</string>
+    <string name="slow_game_mode_hint">Tryb gry „Oszczędzanie baterii” dla DroidDeck może obniżać szybkość. Zmień go dla DroidDeck w ustawieniach gier telefonu.</string>
+    <string name="slow_toast_saver">Oszczędzanie baterii może spowalniać. Menu: Wydajność.</string>
+    <string name="slow_toast_game_mode">Tryb gry może spowalniać. Menu: Wydajność.</string>
+    <string name="slow_toast_both">Oszczędzanie i tryb gry mogą spowalniać. Menu: Wydajność.</string>
+</resources>

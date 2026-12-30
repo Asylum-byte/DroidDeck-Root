@@ -1778,6 +1778,8 @@
     <string name="drivers_updated_to_restart">อัปเดตเป็น %1$s %2$s แล้ว ไดรเวอร์แสดงผลจะมีผลหลัง DroidDeck รีสตาร์ท</string>
     <string name="drivers_auto_waits_for_session">การอัปเดตไดรเวอร์จะรอจนกว่าเซสชันจะหยุด</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s จะดาวน์โหลดเมื่อคุณออกจากข้อมูลมือถือและโหมดประหยัดแบตเตอรี่</string>
+    <string name="drivers_metered_title">ดาวน์โหลดไดรเวอร์กราฟิกไหม</string>
+    <string name="drivers_metered_body">ไดรเวอร์ที่เลือกไว้ไม่รองรับ GPU นี้ %1$s มีขนาดดาวน์โหลด %2$s ผ่านการเชื่อมต่อแบบจำกัดปริมาณข้อมูล</string>
     <string name="drivers_skipping_bad">%1$s %2$s เปิดเกมบนอุปกรณ์นี้ไม่ได้ อัตโนมัติจึงใช้ไดรเวอร์ที่ใช้งานได้ต่อไป</string>
     <string name="drivers_rolled_back">%1$s เปิดเกมไม่ได้สองครั้ง อัตโนมัติจึงกลับไปใช้ไดรเวอร์ที่ใช้งานได้</string>
     <string name="drivers_switched_to">สลับเป็น %1$s %2$s แล้ว</string>
@@ -2152,7 +2154,7 @@
     <string name="companion_off">ปิด</string>
     <string name="companion_all">คู่หูทั้งหมด</string>
     <string name="companion_on">เปิด</string>
-    <string name="companion_make_one">สร้างของคุณเองจาก Droid-Deck/DroidDeck-Companion-Template บน GitHub</string>
+    <string name="companion_make_one">สร้างของคุณเองจาก Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">เริ่มเกมเพื่อเปิดคู่หูของเกม</string>
     <string name="companion_for_game">สำหรับเกมนี้</string>
     <string name="companion_none_for_game">ยังไม่มีแพ็กเกจคู่หูสำหรับเกมนี้</string>
@@ -5225,6 +5227,8 @@
     <string name="fx_fault_no_trash">พื้นที่จัดเก็บนี้ไม่มีถังขยะ</string>
     <string name="fx_fault_password">รหัสผ่านไม่ถูกต้องหรือไม่ได้ใส่</string>
     <string name="fx_fault_damaged">ไฟล์เสียหาย</string>
+    <string name="fx_fault_rar_locked">ไม่รองรับไฟล์ RAR ที่มีรหัสผ่าน</string>
+    <string name="fx_fault_part_missing">ไฟล์เก็บถาวรนี้ขาดบางส่วน</string>
     <string name="fx_fault_linux">ติดตั้งระบบ Linux เพื่อเปิดไฟล์ประเภทนี้</string>
     <string name="fx_fault_unsupported">ไม่รองรับประเภทนี้</string>
     <string name="fx_fault_other">ไม่สำเร็จ</string>

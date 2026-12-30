@@ -1791,6 +1791,8 @@
     <string name="drivers_updated_to_restart">%1$s %2$s में अपडेट हो गया। DroidDeck रीस्टार्ट होने के बाद डिस्प्ले ड्राइवर लागू होता है।</string>
     <string name="drivers_auto_waits_for_session">ड्राइवर अपडेट सेशन रुकने का इंतज़ार करेंगे।</string>
     <string name="drivers_auto_waits_for_network">मोबाइल डेटा और बैटरी सेवर बंद करते ही %1$s %2$s डाउनलोड होगा।</string>
+    <string name="drivers_metered_title">ग्राफ़िक्स ड्राइवर डाउनलोड करें?</string>
+    <string name="drivers_metered_body">चुना गया ड्राइवर इस GPU के साथ काम नहीं करता। आपके मीटर वाले कनेक्शन पर %1$s का डाउनलोड %2$s का है।</string>
     <string name="drivers_skipping_bad">%1$s %2$s इस डिवाइस पर कोई गेम नहीं चला सका, इसलिए ऑटो उन्हीं ड्राइवरों पर बना हुआ है जो चले थे।</string>
     <string name="drivers_rolled_back">%1$s दो बार गेम नहीं चला सका, इसलिए ऑटो उन ड्राइवरों पर लौट गया जो काम करते थे।</string>
     <string name="drivers_switched_to">%1$s %2$s में बदल दिया गया।</string>
@@ -2174,7 +2176,7 @@
     <string name="companion_off">बंद</string>
     <string name="companion_all">सभी साथी</string>
     <string name="companion_on">चालू</string>
-    <string name="companion_make_one">GitHub पर Droid-Deck/DroidDeck-Companion-Template से अपना बनाएँ</string>
+    <string name="companion_make_one">Droid-Deck/DroidDeck-Companion-Template से अपना बनाएँ</string>
     <string name="companion_no_game">किसी गेम का साथी चालू करने के लिए गेम शुरू करें</string>
     <string name="companion_for_game">इस गेम के लिए</string>
     <string name="companion_none_for_game">इस गेम के लिए अभी कोई साथी पैकेज नहीं है</string>
@@ -5255,6 +5257,8 @@
     <string name="fx_fault_no_trash">इस स्टोरेज में ट्रैश नहीं है</string>
     <string name="fx_fault_password">पासवर्ड गलत है या नहीं दिया गया</string>
     <string name="fx_fault_damaged">फ़ाइल खराब है</string>
+    <string name="fx_fault_rar_locked">पासवर्ड वाले RAR संग्रह समर्थित नहीं हैं</string>
+    <string name="fx_fault_part_missing">इस संग्रह का एक भाग गायब है</string>
     <string name="fx_fault_linux">यह टाइप खोलने के लिए Linux सिस्टम इंस्टॉल करें</string>
     <string name="fx_fault_unsupported">यह टाइप समर्थित नहीं है</string>
     <string name="fx_fault_other">काम नहीं हुआ</string>

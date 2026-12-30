@@ -145,6 +145,7 @@ class SessionService : Service() {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> screenOn = readScreenOn(false)
                 Intent.ACTION_SCREEN_ON -> screenOn = readScreenOn(true)
+                PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> return SlowModes.refresh(this@SessionService)
                 else -> return
             }
             if (screenOn) resumeSteamSleepOnReturn()
@@ -219,6 +220,7 @@ class SessionService : Service() {
         registerReceiver(screenReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
+            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
         })
         screenReceiverRegistered = true
         (getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)?.let {
@@ -531,6 +533,7 @@ class SessionService : Service() {
                 SessionState.steamClientArch = null
                 SessionState.gameZoom = 1.0f
                 SessionState.running = true
+                com.droiddeck.launcher.sync.Syncthing.notifySessionChanged()
                 // where the generation is taken: an older generation's startup thread can no longer clear a newer session's record
                 com.droiddeck.launcher.gpu.VkBridgeComponent.newSession()
                 synchronized(saveStateLock) {
@@ -539,6 +542,7 @@ class SessionService : Service() {
                 }
             }
         }
+        SlowModes.newSession(this)
         val trimGen = gen
         PageCacheTrim.start(
             localRoot = File(filesDir, "linuxfs"),
@@ -548,6 +552,7 @@ class SessionService : Service() {
                 CpuCores.gameCores(SessionPrefs.gameCpus(applicationContext), single.mapNotNull { it["DROIDDECK_GAME_CORES"] })
             },
             alive = { SessionState.running && sessionGen == trimGen },
+            paused = { SessionState.suspended },
         )
         if (SessionState.stopRequested) {
             stopSession(0)
@@ -1342,6 +1347,7 @@ class SessionService : Service() {
                 GpuClockPin.stop(this)
                 GameThreadHints.stop()
                 runCatching { com.droiddeck.launcher.power.PowerManager.onSessionStop(this) }
+                runCatching { com.droiddeck.launcher.sync.Syncthing.notifySessionChanged() }
                 com.droiddeck.launcher.stores.StoreLaunchRequests.stop()
                 MemoryLog.stop()
                 val ended = synchronized(SessionPaths) {
@@ -1552,6 +1558,11 @@ class SessionService : Service() {
         }
         ComponentUpdater.fexLinux(this)?.let { guest.addAll(FexCatalog.environment(it)) }
         if (DownloadSource.mode(this) == DownloadSource.MODE_DIRECT) guest.add("DD_DIRECT_DOWNLOADS=1")
+        DownloadSource.backups().let { all ->
+            guest.add("DD_BACKUP_FILES=" + all.joinToString(" ") { it.files })
+            guest.add("DD_BACKUP_RELEASES=" + all.joinToString(" ") { it.releases })
+            guest.add("DD_BACKUPS_FIRST=" + (if (DownloadSource.backupsFirst()) "1" else "0"))
+        }
         if (SessionState.mode == MODE_STEAM) {
             guest.add("DD_GAMESCOPE_STRETCH_16X9=" + (if (SessionPrefs.stretch16x9(this)) "1" else "0"))
         }
@@ -1604,6 +1615,18 @@ class SessionService : Service() {
     }
     private fun bridgeNoFrameShouldPause(): Boolean =
         SessionState.suspended || !hasPresentationOutput()
+
+    private fun setTelemetryPaused(paused: Boolean) {
+        components.forEach {
+            when (it) {
+                is BatteryComponent -> it.setPaused(paused)
+                is CpuStatComponent -> it.setPaused(paused)
+                is GpuMemComponent -> it.setPaused(paused)
+                is GpuStatsComponent -> it.setPaused(paused)
+                is HwmonComponent -> it.setPaused(paused)
+            }
+        }
+    }
 
     private fun updateBridgeNoFramePauseState() {
         synchronized(bridgeNoFrameLock) {
@@ -3031,6 +3054,7 @@ class SessionService : Service() {
                     if (success) {
                         refreezeAudioOnly = false
                         SessionState.suspended = true
+                        setTelemetryPaused(true)
                         updateBridgeNoFramePauseState()
                         SessionState.resumeFailed = false
                         runCatching { com.droiddeck.launcher.power.PowerManager.onSuspendChanged(this, true) }
@@ -3053,8 +3077,10 @@ class SessionService : Service() {
                         if (rollbackPending || refreeze) {
                             refreezeAudioOnly = refreeze && !rollbackPending
                             SessionState.suspended = true
+                            setTelemetryPaused(true)
                             updateBridgeNoFramePauseState()
                             SessionState.resumeFailed = rollbackPending
+                            runCatching { com.droiddeck.launcher.power.PowerManager.onSuspendChanged(this, true) }
                             if (rollbackPending) Log.w(TAG, "could not return the session to running after the suspend failed")
                             refreshNotification()
                         }
@@ -3083,6 +3109,7 @@ class SessionService : Service() {
                     if (success) {
                         refreezeAudioOnly = false
                         SessionState.suspended = false
+                        setTelemetryPaused(false)
                         updateBridgeNoFramePauseState()
                         SessionState.resumeFailed = false
                         runCatching { com.droiddeck.launcher.power.PowerManager.onSuspendChanged(this, false) }
@@ -3101,6 +3128,7 @@ class SessionService : Service() {
                         suspendAttemptFailed = false
                         resumeRecovery.reset()
                         mainHandler.removeCallbacks(retryResume)
+                        setTelemetryPaused(false)
                         updateBridgeNoFramePauseState()
                         runCatching { com.droiddeck.launcher.power.PowerManager.onSuspendChanged(this, false) }
                         SessionEvents.transition(SessionEvents.resumePhase(), "session.resume_lost_guest")
@@ -3355,6 +3383,7 @@ class SessionService : Service() {
         GpuClockPin.stop(this)
         GameThreadHints.stop()
         runCatching { com.droiddeck.launcher.power.PowerManager.onSessionStop(this) }
+        runCatching { com.droiddeck.launcher.sync.Syncthing.notifySessionChanged() }
         suspendOperationPending = false
         freezePending = false
         SessionState.suspending = false
@@ -3453,6 +3482,7 @@ class SessionService : Service() {
         stopSession(0)
         GameThreadHints.stop()
         runCatching { com.droiddeck.launcher.power.PowerManager.onSessionStop(this) }
+        runCatching { com.droiddeck.launcher.sync.Syncthing.notifySessionChanged() }
         if (screenReceiverRegistered) {
             unregisterReceiver(screenReceiver)
             screenReceiverRegistered = false

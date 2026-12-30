@@ -10,7 +10,7 @@ The Mesa patch preserves dma-buf modifiers on import and allocation and includes
 
 ## Building and verifying the native components
 
-DroidDeck-Components builds the eight ARM64 executables and libraries and the two matching license archives. Its [Mali Xwayland workflow](https://github.com/Droid-Deck/DroidDeck-Components/blob/main/.github/workflows/build-mali-xwayland.yml) pins the DroidDeck source revision, Mesa and Xwayland archives. This directory supplies the two downstream patches and the cross file. The preload helper is in `tools/linuxfs/desktop/mesa-server-env.c`.
+DroidDeck-Components builds the eight ARM64 executables and libraries and the two matching license archives. Its [Mali Xwayland workflow](https://gitlab.com/droiddeck/DroidDeck-Components/-/blob/main/.github/workflows/build-mali-xwayland.yml) pins the DroidDeck source revision, Mesa and Xwayland archives. This directory supplies the two downstream patches and the cross file. The preload helper is in `tools/linuxfs/desktop/mesa-server-env.c`.
 
 APK staging downloads the component release in `release.json`, checks the archive size and SHA-256, and verifies the source inputs and the expected APK members. The first successful build populates `build/mali-xwayland/` for offline use. To test an independently obtained copy, set `DROIDDECK_MALI_XWAYLAND_ARCHIVE` to the ZIP path. It must match the same pin. Check the final APK with `python3 tools/release/check_session_assets.py path/to/app.apk`.
 

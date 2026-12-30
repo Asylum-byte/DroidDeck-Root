@@ -224,6 +224,14 @@ private fun SessionMenu(
 @DroidDeckPreviews @Composable private fun SessionMenuControllerPreview() = SessionMenu(SessionDrawerPage.CONTROLLER)
 @DroidDeckPreviews @Composable private fun SessionMenuDisplayPreview() = SessionMenu(SessionDrawerPage.DISPLAY)
 @DroidDeckPreviews @Composable private fun SessionMenuHudPreview() = SessionMenu(SessionDrawerPage.HUD)
+@DroidDeckPreviews @Composable private fun SessionMenuSlowModesPreview() {
+    androidx.compose.runtime.remember {
+        com.droiddeck.launcher.session.SlowModes.current = com.droiddeck.launcher.session.SlowMode.BOTH
+        com.droiddeck.launcher.session.SlowModes.saverSettingsOpen = true
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { com.droiddeck.launcher.session.SlowModes.current = null } }
+    SessionMenu(SessionDrawerPage.HUD)
+}
 @DroidDeckPreviews @Composable private fun SessionMenuSessionPreview() = SessionMenu(SessionDrawerPage.SESSION)
 @DroidDeckPreviews @Composable private fun SessionMenuSaveStatePreview() = SessionMenu(SessionDrawerPage.SESSION, saveStates = true)
 @DroidDeckPreviews @Composable private fun SessionMenuDesktopPreview() = SessionMenu(SessionDrawerPage.CONTROLLER, steam = false, desktop = true)
@@ -418,6 +426,7 @@ internal val previewCases: List<PreviewCase> = com.droiddeck.launcher.files.expl
     PreviewCase("session-menu-controller") { SessionMenu(SessionDrawerPage.CONTROLLER) },
     PreviewCase("session-menu-display") { SessionMenu(SessionDrawerPage.DISPLAY) },
     PreviewCase("session-menu-hud") { SessionMenu(SessionDrawerPage.HUD) },
+    PreviewCase("session-menu-slow-modes") { SessionMenuSlowModesPreview() },
     PreviewCase("session-menu-session") { SessionMenu(SessionDrawerPage.SESSION) },
     PreviewCase("session-menu-save-state") { SessionMenu(SessionDrawerPage.SESSION, saveStates = true) },
     PreviewCase("session-menu-desktop") { SessionMenu(SessionDrawerPage.CONTROLLER, steam = false, desktop = true) },

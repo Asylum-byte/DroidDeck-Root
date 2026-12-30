@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">Tốc độ có thể bị giới hạn</string>
+    <string name="slow_saver_label">Trình tiết kiệm pin đang bật</string>
+    <string name="slow_saver_hint">Trình tiết kiệm pin của Android có thể kìm tốc độ. Hãy tắt trong phần cài đặt pin của Android.</string>
+    <string name="slow_game_mode_label">Chế độ trò chơi: Tiết kiệm pin</string>
+    <string name="slow_game_mode_hint">Chế độ trò chơi “Tiết kiệm pin” cho DroidDeck có thể kìm tốc độ. Hãy đổi cho DroidDeck trong phần cài đặt trò chơi của điện thoại.</string>
+    <string name="slow_toast_saver">Tiết kiệm pin có thể làm chậm game. Trình đơn: Hiệu năng.</string>
+    <string name="slow_toast_game_mode">Chế độ trò chơi có thể làm chậm. Trình đơn: Hiệu năng.</string>
+    <string name="slow_toast_both">Tiết kiệm pin và chế độ game có thể gây chậm. Trình đơn: Hiệu năng.</string>
+</resources>

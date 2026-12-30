@@ -26,7 +26,7 @@ void dc_free(struct dc *a);
 // One recorded call. Creating calls also remember which allocation of the call each handle came from.
 struct shim_steer {
   uint64_t handle;
-  uint32_t ordinal;  // the allocation's place among the call's allocations
+  uint32_t ordinal;  // the allocation's place among the call's allocations of its scope
   uint32_t live;
   uint64_t addr, size;
   uint64_t loader;  // a dispatchable object's first word (the loader's dispatch pointer), kept at checkpoint

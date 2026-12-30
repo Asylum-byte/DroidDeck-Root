@@ -1783,6 +1783,8 @@
     <string name="drivers_updated_to_restart">Auf %1$s %2$s aktualisiert. Der Anzeigetreiber gilt nach einem Neustart von DroidDeck.</string>
     <string name="drivers_auto_waits_for_session">Treiber-Updates werden nach dem Ende der Sitzung ausgeführt.</string>
     <string name="drivers_auto_waits_for_network">Sobald mobile Daten und Energiesparmodus aus sind, wird %1$s %2$s geladen.</string>
+    <string name="drivers_metered_title">Grafiktreiber herunterladen?</string>
+    <string name="drivers_metered_body">Der ausgewählte Treiber unterstützt diese GPU nicht. %1$s ist ein Download von %2$s über deine getaktete Verbindung.</string>
     <string name="drivers_skipping_bad">%1$s %2$s konnte auf diesem Gerät kein Spiel zum Laufen bringen, deshalb bleibt der Automatikmodus beim funktionierenden Treiber.</string>
     <string name="drivers_rolled_back">%1$s konnte zweimal kein Spiel zum Laufen bringen, deshalb ist der Automatikmodus zum funktionierenden Treiber zurückgekehrt.</string>
     <string name="drivers_switched_to">Zu %1$s %2$s gewechselt.</string>
@@ -2166,7 +2168,7 @@
     <string name="companion_off">Aus</string>
     <string name="companion_all">Alle Begleiter</string>
     <string name="companion_on">An</string>
-    <string name="companion_make_one">Eigenen erstellen: Droid-Deck/DroidDeck-Companion-Template auf GitHub</string>
+    <string name="companion_make_one">Eigenen erstellen: Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Starte ein Spiel, um seinen Begleiter einzuschalten</string>
     <string name="companion_for_game">Für dieses Spiel</string>
     <string name="companion_none_for_game">Für dieses Spiel gibt es noch keine Begleitpakete</string>
@@ -5255,6 +5257,8 @@
     <string name="fx_fault_no_trash">Dieser Speicher hat keinen Papierkorb</string>
     <string name="fx_fault_password">Passwort falsch oder fehlt</string>
     <string name="fx_fault_damaged">Datei ist beschädigt</string>
+    <string name="fx_fault_rar_locked">Passwortgeschützte RAR-Archive werden nicht unterstützt</string>
+    <string name="fx_fault_part_missing">Ein Teil dieses Archivs fehlt</string>
     <string name="fx_fault_linux">Installiere das Linux-System, um diesen Typ zu öffnen</string>
     <string name="fx_fault_unsupported">Typ wird nicht unterstützt</string>
     <string name="fx_fault_other">Hat nicht geklappt</string>

@@ -11,6 +11,7 @@ import java.util.Locale
 
 class HwmonComponent(val dir: File, private val root: File) : SessionPart() {
     @Volatile private var running = false
+    @Volatile private var paused = false
     private var thread: Thread? = null
     private var fanSource: String? = null
     private val fanFile = File(dir, "hwmon1/fan1_input")
@@ -49,9 +50,13 @@ class HwmonComponent(val dir: File, private val root: File) : SessionPart() {
         thread = Thread({
             while (running) {
                 try { Thread.sleep(FAN_PERIOD_MS) } catch (e: InterruptedException) { break }
-                if (running && OverlayShown.check(root)) writeFan(sampleFan())
+                if (running && !paused && OverlayShown.check(root)) writeFan(sampleFan())
             }
         }, "hwmon-fan").apply { isDaemon = true; start() }
+    }
+
+    fun setPaused(paused: Boolean) {
+        this.paused = paused
     }
 
     override fun stop() {

@@ -1,5 +1,6 @@
 package com.droiddeck.launcher.companion
 
+import com.droiddeck.launcher.core.DownloadSource
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
@@ -42,8 +43,22 @@ class CompanionCatalogTest {
         val isaac = entries.single()
         assertEquals(listOf(250900L), isaac.games)
         assertEquals(setOf("commands", "game-files:read"), isaac.permissions)
-        assertEquals("https://raw.githubusercontent.com/Droid-Deck/DroidDeck-Companions/main/screenshots/isaac-duo.png",
+        assertEquals("https://gitlab.com/droiddeck/DroidDeck-Companions/-/raw/main/screenshots/isaac-duo.png",
             CompanionCatalog.screenshotUrl(isaac))
+    }
+
+    @Test
+    fun picturesComeFromWhereDownloadsComeFromFirst() {
+        val row = """{"id":"a","name":"A","version":"1","games":[1],"url":"https://x/y","sha256":"$sha","size":1,"screenshot":"screenshots/a.jpg"}"""
+        val entry = CompanionCatalog.parse("""{"version":1,"packages":[$row]}""").single()
+        try {
+            assertTrue(DownloadSource.useBackups("""{"first":false,"backups":[{"files":"https://f/{repo}/","lists":"https://l/{repo}/","releases":"https://r/{repo}/"}]}"""))
+            assertEquals("https://raw.githubusercontent.com/Droid-Deck/DroidDeck-Companions/main/screenshots/a.jpg", CompanionCatalog.screenshotUrl(entry))
+            assertTrue(DownloadSource.useBackups("""{"first":true,"backups":[{"files":"https://f/{repo}/","lists":"https://l/{repo}/","releases":"https://r/{repo}/"}]}"""))
+            assertEquals("https://l/DroidDeck-Companions/screenshots/a.jpg", CompanionCatalog.screenshotUrl(entry))
+        } finally {
+            DownloadSource.useDefaultBackups()
+        }
     }
 
     @Test

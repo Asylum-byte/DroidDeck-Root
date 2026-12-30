@@ -9,6 +9,7 @@ add_library(droiddeckwayland SHARED
         src/cardboard.c
         src/spatialpose.c
         src/vk_loader.c
+        src/dmabuf_trial.c
         src/sc_layer.c
         src/ahb_swapchain.c
         src/display_buffers.c

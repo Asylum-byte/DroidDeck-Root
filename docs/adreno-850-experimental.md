@@ -1,7 +1,7 @@
 # Experimental Adreno 850 detection and driver imports
 
-Reports [#342](https://github.com/Droid-Deck/DroidDeck/issues/342) and
-[#723](https://github.com/Droid-Deck/DroidDeck/issues/723) describe Turnip failing
+Reports [#342](https://gitlab.com/droiddeck/DroidDeck/-/issues/342) and
+[#723](https://gitlab.com/droiddeck/DroidDeck/-/issues/723) describe Turnip failing
 on Adreno 850, including an SM8975 / Adreno850v2 device reporting
 `VK_ERROR_INCOMPATIBLE_DRIVER`. These reports motivate the detection changes;
 they are not proof that the application's existing Turnip builds support A850.

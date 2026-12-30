@@ -71,11 +71,19 @@ internal fun kindIcon(kind: FileKind): ImageVector = when (kind) {
 }
 
 /** Pictures drawn from the files themselves: app icons, video frames and album covers. */
+internal fun clearEntryArtCache() {
+    Thumbs.clear()
+}
+
 private object Thumbs {
     private const val SIDE = 192
     private val made = LruCache<String, Any>(160)
     private val turns = Semaphore(2)
     private val NONE = Any()
+
+    fun clear() {
+        made.evictAll()
+    }
 
     fun known(entry: FileEntry): Bitmap? = made.get(key(entry)) as? Bitmap
 

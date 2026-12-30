@@ -81,6 +81,7 @@ object PowerManager {
     private const val VENDOR_FAN = -100
     private const val STOP_WAIT_S = 6L
     internal const val FLOOR_CHECK_TICKS = 15
+    private const val FLOOR_TRIES = 3
     private const val WATCH_FILES = "/data/local/tmp/ddpw."
 
     val ui = PowerUiState()
@@ -116,6 +117,16 @@ object PowerManager {
     /** The GPU floor needs no further look this session: it is low enough, or someone else's to set. */
     internal var floorSettled = false
     private var floorTicks = 0
+    private var floorPush = FloorPush()
+    /** The floor is back up for a moment, see [FloorPush]. */
+    private var floorPushed = false
+    private var floorTries = 0
+    internal var shownFrames: () -> Long = { WaylandCompositor.gameFrameCount() }
+    internal var targetFps: () -> Double = {
+        val refresh = SessionState.refreshHz.toDouble()
+        val limit = com.droiddeck.launcher.session.GameThreadHints.frameLimit()
+        if (limit > 0) minOf(limit.toDouble(), refresh) else refresh
+    }
     private var watches = 0
     private var fanInfo: FanInfo? = null
     private var sensors: PowerSensors? = null
@@ -276,7 +287,16 @@ object PowerManager {
 
     fun onSuspendChanged(context: Context, suspended: Boolean) {
         appContext = context.applicationContext
-        if (suspended) needAutoFrames = false
+        if (suspended) {
+            needAutoFrames = false
+            runCatching { com.droiddeck.launcher.session.GameThreadHints.stop() }
+        } else {
+            post {
+                if (SessionState.running && !SessionState.suspended && !pausedBoosts) {
+                    runCatching { com.droiddeck.launcher.session.GameThreadHints.start(context) }
+                }
+            }
+        }
         syncSchedules()
         if (suspended) post { if (saved?.floorOnly == true) restore(context, endPause = false) }
         if (suspended && ui.sleep) post { step() }
@@ -579,7 +599,24 @@ object PowerManager {
         val gpu = hw.gpu ?: return
         val path = PowerNodes.GPU_MIN_LEVEL
         val lowest = gpu.levelOf(0)
-        if (saved != null) {
+        val held = saved
+        if (held != null) {
+            val found = held.limits.gpu?.minLevel ?: return
+            if (floorPushed) {
+                w.run(PowerScripts.floorSwap(found, lowest, "444"))
+                // A write that did not arrive is tried again on the next steps before the floor is given up.
+                if (++floorTries < FLOOR_TRIES && fs.read(path)?.toIntOrNull() == found) return
+                floorPushed = false
+                floorTicks = FLOOR_CHECK_TICKS - 1
+            } else if (floorPush.due(SystemClock.elapsedRealtime(), shownFrames(), targetFps())) {
+                if (fs.read(path)?.toIntOrNull() == lowest) {
+                    floorPushed = true
+                    floorTries = 0
+                    w.run(PowerScripts.floorSwap(lowest, found, held.modes[path] ?: "644"))
+                    return
+                }
+                floorTicks = FLOOR_CHECK_TICKS - 1
+            }
             if (++floorTicks % FLOOR_CHECK_TICKS != 0) return
             // A read that failed says nothing about who owns the value.
             val now = fs.read(path)?.toIntOrNull() ?: return
@@ -604,6 +641,8 @@ object PowerManager {
             return
         }
         floorTicks = 0
+        floorPush = FloorPush()
+        floorPushed = false
         w.run(PowerScripts.floorSwap(found, lowest, "444"))
         if (fs.read(path)?.toIntOrNull() != lowest) {
             floorSettled = true
@@ -882,7 +921,8 @@ object PowerManager {
         if (hw != null && before != null && w != null) {
             if (before.floorOnly) {
                 val now = fs.read(PowerNodes.GPU_MIN_LEVEL)?.toIntOrNull()
-                if (now != null && now != hw.gpu?.levelOf(0)) floorSettled = true
+                if (now != null && now != hw.gpu?.levelOf(0) && !(floorPushed && now == before.limits.gpu?.minLevel)) floorSettled = true
+                floorPushed = false
             }
             // Limits another tool has since changed are its own now: writing the snapshot back would undo its work.
             if (!ownershipLost) ok = w.run(PowerScripts.restore(hw, before).joinToString("\n")) && restored(w, hw, before, limits = true)

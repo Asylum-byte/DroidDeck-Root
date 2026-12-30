@@ -65,10 +65,20 @@ struct shift_ts {
 };
 
 static void shift_add(struct shift_ts *ts, int64_t ns) {
-    int64_t total = ts->sec * 1000000000LL + ts->nsec + ns;
-    if (total < 0) total = 0;
-    ts->sec = total / 1000000000LL;
-    ts->nsec = total % 1000000000LL;
+    int64_t sec = ns / 1000000000LL, nsec = ts->nsec + ns % 1000000000LL;
+    if (nsec < 0) {
+        nsec += 1000000000LL;
+        sec--;
+    } else if (nsec >= 1000000000LL) {
+        nsec -= 1000000000LL;
+        sec++;
+    }
+    if (__builtin_add_overflow(ts->sec, sec, &sec)) {
+        sec = ts->sec < 0 ? -1 : INT64_MAX;
+        nsec = 0;
+    }
+    ts->sec = sec < 0 ? 0 : sec;
+    ts->nsec = sec < 0 ? 0 : nsec;
 }
 
 // What the vDSO's clock_gettime does from now on.

@@ -301,7 +301,11 @@ static int waited_id(const struct user_pt_regs *r, uint32_t insn, int32_t *id) {
 
 static void deadline_add(int64_t ts[2], int64_t ns) {
   int64_t total = ts[1] + ns % 1000000000LL;
-  ts[0] += ns / 1000000000LL + total / 1000000000LL;
+  if (__builtin_add_overflow(ts[0], ns / 1000000000LL + total / 1000000000LL, &ts[0])) {
+    ts[0] = INT64_MAX;
+    ts[1] = 0;
+    return;
+  }
   ts[1] = total % 1000000000LL;
   if (ts[1] < 0) {
     ts[1] += 1000000000LL;
@@ -5332,7 +5336,7 @@ static void broker_run(int ls, int rootfd) {
   while (rootfd >= 0 || quiet < 5 || nasks > 0) {
     struct pollfd pfd[2 + MAX_ORPHANS] = {{ls, POLLIN, 0}, {rootfd, POLLIN, 0}};
     for (int i = 0; i < norphans; i++) pfd[2 + i] = (struct pollfd){orphan_pipes[i], POLLIN, 0};
-    int ready = poll(pfd, (nfds_t)(2 + norphans), 1000);
+    int ready = poll(pfd, (nfds_t)(2 + norphans), rootfd < 0 ? 1000 : -1);
     if (rootfd >= 0 && (pfd[1].revents & POLLIN)) break;  // the session ended
     drain_orphans(pfd + 2);
     if (ready <= 0 || !(pfd[0].revents & POLLIN)) {

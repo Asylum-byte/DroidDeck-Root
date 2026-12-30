@@ -3,6 +3,7 @@ package com.droiddeck.launcher.discord
 import android.content.Context
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.agent.AgentGuest
+import com.droiddeck.launcher.core.DownloadSource
 import com.droiddeck.launcher.frontend.Library
 import com.droiddeck.launcher.frontend.LibraryCache
 import com.droiddeck.launcher.session.SessionPrefs
@@ -19,6 +20,7 @@ object DiscordPresence {
     val available: Boolean get() = APPLICATION_ID != 0L
 
     private const val ICON = "https://raw.githubusercontent.com/Droid-Deck/DroidDeck/main/artwork/discord/droiddeck-icon.png"
+    private fun icon() = DownloadSource.withBackups(ICON).first()
     private const val STEAM_ART = "https://cdn.cloudflare.steamstatic.com/steam/apps/"
 
     internal data class Status(val game: String?, val activity: String?, val steamAppId: Int?)
@@ -84,9 +86,9 @@ object DiscordPresence {
     internal fun activity(status: Status, since: Long): JSONObject {
         val art = status.steamAppId?.let { "$STEAM_ART$it/header.jpg" }
         val assets = JSONObject()
-            .put("large_image", art ?: ICON)
+            .put("large_image", art ?: icon())
             .put("large_text", status.game ?: "DroidDeck")
-        if (art != null) assets.put("small_image", ICON).put("small_text", "DroidDeck")
+        if (art != null) assets.put("small_image", icon()).put("small_text", "DroidDeck")
         val activity = JSONObject()
             .put("name", "DroidDeck")
             .put("type", 0)

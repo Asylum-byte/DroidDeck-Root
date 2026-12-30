@@ -1031,6 +1031,8 @@
     <string name="setup_linux_apps">Linux 应用（测试版）</string>
     <string name="drivers_auto_waits_for_session">驱动更新会等到会话结束后进行。</string>
     <string name="drivers_auto_waits_for_network">退出移动数据与省电模式后，将下载 %1$s %2$s。</string>
+    <string name="drivers_metered_title">下载图形驱动？</string>
+    <string name="drivers_metered_body">所选驱动不支持此 GPU。将通过按流量计费的网络下载 %1$s（%2$s）。</string>
     <string name="drivers_skipping_bad">%1$s %2$s 在此设备上无法运行游戏，因此自动模式继续使用可用的驱动。</string>
     <string name="drivers_rolled_back">%1$s 两次无法运行游戏，因此自动模式已改回可用的驱动。</string>
     <string name="drivers_using_quest">使用内置的 Quest 显示驱动与运行时默认值。</string>
@@ -2242,7 +2244,7 @@
     <string name="companion_off">关闭</string>
     <string name="companion_all">全部伴侣包</string>
     <string name="companion_on">已开启</string>
-    <string name="companion_make_one">可用 GitHub 上的 Droid-Deck/DroidDeck-Companion-Template 自制</string>
+    <string name="companion_make_one">可用 Droid-Deck/DroidDeck-Companion-Template 自制</string>
     <string name="companion_no_game">启动游戏后即可开启它的伴侣包</string>
     <string name="companion_for_game">适用于此游戏</string>
     <string name="companion_none_for_game">此游戏还没有伴侣包</string>
@@ -5225,6 +5227,8 @@
     <string name="fx_fault_no_trash">此存储没有回收站</string>
     <string name="fx_fault_password">密码错误或缺失</string>
     <string name="fx_fault_damaged">文件已损坏</string>
+    <string name="fx_fault_rar_locked">不支持带密码的 RAR 压缩包</string>
+    <string name="fx_fault_part_missing">缺少该压缩包的某个分卷</string>
     <string name="fx_fault_linux">安装 Linux 系统后才能打开此类型</string>
     <string name="fx_fault_unsupported">不支持该类型</string>
     <string name="fx_fault_other">操作失败</string>

@@ -1804,6 +1804,8 @@
     <string name="drivers_updated_to_restart">Mis à jour vers %1$s %2$s. Le pilote d\'affichage prendra effet après le redémarrage de DroidDeck.</string>
     <string name="drivers_auto_waits_for_session">Les mises à jour de pilotes attendent la fin de la session.</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s sera téléchargé dès que vous quitterez les données mobiles et l\'économiseur de batterie.</string>
+    <string name="drivers_metered_title">Télécharger un pilote graphique ?</string>
+    <string name="drivers_metered_body">Le pilote sélectionné ne prend pas en charge ce GPU. %1$s représente un téléchargement de %2$s sur votre connexion limitée.</string>
     <string name="drivers_skipping_bad">%1$s %2$s n\'a pu lancer aucun jeu ici, donc le mode Auto reste sur les pilotes qui fonctionnaient.</string>
     <string name="drivers_rolled_back">%1$s n\'a pas pu lancer de jeu deux fois, donc le mode Auto est revenu aux pilotes qui fonctionnaient.</string>
     <string name="drivers_switched_to">Basculé vers %1$s %2$s.</string>
@@ -2196,7 +2198,7 @@
     <string name="companion_off">Désactivé</string>
     <string name="companion_all">Tous les compagnons</string>
     <string name="companion_on">Activé</string>
-    <string name="companion_make_one">Créez le vôtre avec Droid-Deck/DroidDeck-Companion-Template sur GitHub</string>
+    <string name="companion_make_one">Créez le vôtre avec Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Lancez un jeu pour activer son compagnon</string>
     <string name="companion_for_game">Pour ce jeu</string>
     <string name="companion_none_for_game">Pas encore de paquet compagnon pour ce jeu</string>
@@ -5292,6 +5294,8 @@
     <string name="fx_fault_no_trash">Ce stockage n\'a pas de corbeille</string>
     <string name="fx_fault_password">Mot de passe erroné ou manquant</string>
     <string name="fx_fault_damaged">Le fichier est endommagé</string>
+    <string name="fx_fault_rar_locked">Les archives RAR protégées par mot de passe ne sont pas prises en charge</string>
+    <string name="fx_fault_part_missing">Il manque une partie de cette archive</string>
     <string name="fx_fault_linux">Installez le système Linux pour ouvrir ce type</string>
     <string name="fx_fault_unsupported">Type non pris en charge</string>
     <string name="fx_fault_other">Échec de l\'opération</string>

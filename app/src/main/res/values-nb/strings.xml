@@ -1791,6 +1791,8 @@
     <string name="drivers_updated_to_restart">Oppdatert til %1$s %2$s. Skjermdriveren gjelder etter at DroidDeck starter på nytt.</string>
     <string name="drivers_auto_waits_for_session">Driveroppdateringer venter til økten stoppes.</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s lastes ned når du går av mobildata og batterisparing.</string>
+    <string name="drivers_metered_title">Laste ned en grafikkdriver?</string>
+    <string name="drivers_metered_body">Den valgte driveren støtter ikke denne GPU-en. %1$s er en nedlasting på %2$s over tilkoblingen din med datamåling.</string>
     <string name="drivers_skipping_bad">%1$s %2$s fikk ikke et spill til å kjøre her, så Automatisk blir værende på driverne som fikk det til.</string>
     <string name="drivers_rolled_back">%1$s fikk ikke et spill til å kjøre to ganger, så Automatisk gikk tilbake til driverne som fungerte.</string>
     <string name="drivers_switched_to">Byttet til %1$s %2$s.</string>
@@ -2174,7 +2176,7 @@
     <string name="companion_off">Av</string>
     <string name="companion_all">Alle følgesvenner</string>
     <string name="companion_on">På</string>
-    <string name="companion_make_one">Lag din egen fra Droid-Deck/DroidDeck-Companion-Template på GitHub</string>
+    <string name="companion_make_one">Lag din egen fra Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Start et spill for å slå på følgesvennen</string>
     <string name="companion_for_game">For dette spillet</string>
     <string name="companion_none_for_game">Ingen følgesvennpakker for dette spillet ennå</string>
@@ -5255,6 +5257,8 @@
     <string name="fx_fault_no_trash">Denne lagringen har ingen papirkurv</string>
     <string name="fx_fault_password">Feil eller manglende passord</string>
     <string name="fx_fault_damaged">Filen er skadet</string>
+    <string name="fx_fault_rar_locked">Passordbeskyttede RAR-arkiver støttes ikke</string>
+    <string name="fx_fault_part_missing">En del av dette arkivet mangler</string>
     <string name="fx_fault_linux">Installer Linux-systemet for å åpne denne typen</string>
     <string name="fx_fault_unsupported">Typen støttes ikke</string>
     <string name="fx_fault_other">Det gikk ikke</string>

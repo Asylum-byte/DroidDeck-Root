@@ -2202,6 +2202,8 @@
     <string name="drivers_updated_to_restart">Updated to %1$s %2$s. The display driver applies after DroidDeck restarts.</string>
     <string name="drivers_auto_waits_for_session">Driver updates wait until the session ends.</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s will download once you\'re off mobile data and battery saver.</string>
+    <string name="drivers_metered_title">Download a graphics driver?</string>
+    <string name="drivers_metered_body">The selected driver doesn\'t support this GPU. %1$s is a %2$s download on your metered connection.</string>
     <string name="drivers_skipping_bad">%1$s %2$s couldn\'t get a game running here, so Auto is staying on the drivers that did.</string>
     <string name="drivers_rolled_back">%1$s couldn\'t get a game running twice, so Auto went back to the drivers that worked.</string>
     <string name="drivers_switched_to">Switched to %1$s %2$s.</string>
@@ -2488,6 +2490,8 @@
     <string name="fx_fault_no_trash">This storage has no trash</string>
     <string name="fx_fault_password">Wrong or missing password</string>
     <string name="fx_fault_damaged">File is damaged</string>
+    <string name="fx_fault_rar_locked">Password-protected RAR archives are not supported</string>
+    <string name="fx_fault_part_missing">A part of this archive is missing</string>
     <string name="fx_fault_linux">Install the Linux system to open this type</string>
     <string name="fx_fault_unsupported">Type not supported</string>
     <string name="fx_fault_other">Didn\'t work</string>
@@ -2756,7 +2760,7 @@
     <string name="companion_off">Off</string>
     <string name="companion_all">All companions</string>
     <string name="companion_on">On</string>
-    <string name="companion_make_one">Make your own from Droid-Deck/DroidDeck-Companion-Template on GitHub</string>
+    <string name="companion_make_one">Make your own from Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Start a game to turn on its companion</string>
     <string name="companion_for_game">For this game</string>
     <string name="companion_none_for_game">No companion packages for this game yet</string>

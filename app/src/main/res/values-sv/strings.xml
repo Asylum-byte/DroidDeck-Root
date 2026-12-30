@@ -1791,6 +1791,8 @@
     <string name="drivers_updated_to_restart">Uppdaterad till %1$s %2$s. Skärmdrivrutinen tillämpas efter att DroidDeck har startats om.</string>
     <string name="drivers_auto_waits_for_session">Drivrutinsuppdateringar väntar tills sessionen stoppas.</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s hämtas när du lämnar mobildata och batterisparläge.</string>
+    <string name="drivers_metered_title">Ladda ner en grafikdrivrutin?</string>
+    <string name="drivers_metered_body">Den valda drivrutinen stöder inte den här grafikprocessorn. %1$s är en nedladdning på %2$s via din anslutning med datapriser.</string>
     <string name="drivers_skipping_bad">%1$s %2$s kunde inte få igång något spel här, så Automatiskt stannar kvar på drivrutinerna som klarade det.</string>
     <string name="drivers_rolled_back">%1$s kunde inte få igång ett spel två gånger, så Automatiskt gick tillbaka till drivrutinerna som fungerade.</string>
     <string name="drivers_switched_to">Bytte till %1$s %2$s.</string>
@@ -2174,7 +2176,7 @@
     <string name="companion_off">Av</string>
     <string name="companion_all">Alla följeslagare</string>
     <string name="companion_on">På</string>
-    <string name="companion_make_one">Gör en egen från Droid-Deck/DroidDeck-Companion-Template på GitHub</string>
+    <string name="companion_make_one">Gör en egen från Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Starta ett spel för att slå på dess följeslagare</string>
     <string name="companion_for_game">För det här spelet</string>
     <string name="companion_none_for_game">Inga följeslagarpaket för det här spelet ännu</string>
@@ -5255,6 +5257,8 @@
     <string name="fx_fault_no_trash">Den här lagringen har ingen papperskorg</string>
     <string name="fx_fault_password">Fel eller saknat lösenord</string>
     <string name="fx_fault_damaged">Filen är skadad</string>
+    <string name="fx_fault_rar_locked">Lösenordsskyddade RAR-arkiv stöds inte</string>
+    <string name="fx_fault_part_missing">En del av det här arkivet saknas</string>
     <string name="fx_fault_linux">Installera Linux-systemet för att öppna den här typen</string>
     <string name="fx_fault_unsupported">Typen stöds inte</string>
     <string name="fx_fault_other">Det gick inte</string>

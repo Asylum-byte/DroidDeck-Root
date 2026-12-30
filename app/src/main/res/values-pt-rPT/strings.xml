@@ -1795,6 +1795,8 @@
     <string name="drivers_updated_to_restart">Atualizado para %1$s %2$s. O controlador de ecrã aplica-se depois de reiniciar o DroidDeck.</string>
     <string name="drivers_auto_waits_for_session">As atualizações de controladores esperam pelo fim da sessão.</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s será transferido quando desligar os dados móveis e a poupança de bateria.</string>
+    <string name="drivers_metered_title">Transferir um controlador gráfico?</string>
+    <string name="drivers_metered_body">O controlador selecionado não suporta esta GPU. %1$s é uma transferência de %2$s na sua ligação com tráfego limitado.</string>
     <string name="drivers_skipping_bad">%1$s %2$s não conseguiu executar nenhum jogo aqui, por isso o Automático mantém os controladores que funcionaram.</string>
     <string name="drivers_rolled_back">%1$s não conseguiu executar um jogo duas vezes, por isso o Automático voltou aos controladores que funcionavam.</string>
     <string name="drivers_switched_to">Alterado para %1$s %2$s.</string>
@@ -2202,7 +2204,7 @@
     <string name="companion_off">Desativado</string>
     <string name="companion_all">Todos os companheiros</string>
     <string name="companion_on">Ativado</string>
-    <string name="companion_make_one">Crie o seu a partir de Droid-Deck/DroidDeck-Companion-Template no GitHub</string>
+    <string name="companion_make_one">Crie o seu a partir de Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Inicie um jogo para ativar o companheiro</string>
     <string name="companion_for_game">Para este jogo</string>
     <string name="companion_none_for_game">Ainda não há pacotes de companheiro para este jogo</string>
@@ -5291,6 +5293,8 @@
     <string name="fx_fault_no_trash">Este armazenamento não tem lixo</string>
     <string name="fx_fault_password">Palavra-passe errada ou em falta</string>
     <string name="fx_fault_damaged">O ficheiro está danificado</string>
+    <string name="fx_fault_rar_locked">Os arquivos RAR protegidos por palavra-passe não são suportados</string>
+    <string name="fx_fault_part_missing">Falta uma parte deste arquivo</string>
     <string name="fx_fault_linux">Instale o sistema Linux para abrir este tipo</string>
     <string name="fx_fault_unsupported">Tipo não suportado</string>
     <string name="fx_fault_other">Não resultou</string>
