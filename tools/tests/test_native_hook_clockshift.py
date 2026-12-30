@@ -26,6 +26,13 @@ HARNESS = r"""
 #include <unistd.h>
 #include "clockshift.c"
 
+static void interrupted(int sig) { (void)sig; }
+
+static void moved(const char *name, struct shift_ts ts, int64_t ns) {
+  shift_add(&ts, ns);
+  printf("%s %lld %lld\n", name, (long long)ts.sec, (long long)ts.nsec);
+}
+
 int main(void) {
   g_shift_mono_ns = -60LL * 1000000000LL;
   int t = timerfd_create(CLOCK_MONOTONIC, 0);
@@ -49,6 +56,20 @@ int main(void) {
   r = shift_trapped(86, x);
   timerfd_gettime(t, &left);
   printf("starved %ld %d\n", r, left.it_value.tv_sec || left.it_value.tv_nsec);
+
+  struct sigaction interrupt = {.sa_handler = interrupted};
+  sigaction(SIGALRM, &interrupt, NULL);
+  int word = 0;
+  const struct shift_ts endless[] = {{18446744073LL, 709551615LL}, {INT64_MAX, 999999999LL}, {9223372036LL, 854775807LL}};
+  for (int i = 0; i < 3; i++) {
+    unsigned long long wait[6] = {(unsigned long long)(uintptr_t)&word, 137, 0, (unsigned long long)(uintptr_t)&endless[i], 0, ~0U};
+    ualarm(100000, 0);
+    printf("endless%d %ld\n", i, shift_trapped(98, wait));
+  }
+  moved("borrow", (struct shift_ts){100, 5}, -1000000006LL);
+  moved("carry", (struct shift_ts){100, 999999999}, 1000000001LL);
+  moved("past", (struct shift_ts){100, 0}, -100000000001LL);
+  moved("least", (struct shift_ts){INT64_MIN, 0}, -1000000000LL);
   return 0;
 }
 """
@@ -71,10 +92,25 @@ class NativeHookClockShiftTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def test_timerfd_deadline_moves_onto_the_kernel_clock_or_the_call_fails(self):
+    def seen(self):
         out = subprocess.run(list(self.prefix or []) + [str(self.harness)], capture_output=True, text=True, timeout=120)
         self.assertEqual(out.returncode, 0, out.stderr)
-        seen = {line.split()[0]: line.split()[1:] for line in out.stdout.splitlines()}
+        return {line.split()[0]: line.split()[1:] for line in out.stdout.splitlines()}
+
+    def test_a_deadline_beyond_the_clock_stays_endless(self):
+        seen = self.seen()
+        for i in range(3):
+            self.assertEqual(["-4"], seen[f"endless{i}"])
+
+    def test_a_moved_time_keeps_its_nanoseconds_and_never_turns_negative(self):
+        seen = self.seen()
+        self.assertEqual(["98", "999999999"], seen["borrow"])
+        self.assertEqual(["102", "0"], seen["carry"])
+        self.assertEqual(["0", "0"], seen["past"])
+        self.assertEqual(["0", "0"], seen["least"])
+
+    def test_timerfd_deadline_moves_onto_the_kernel_clock_or_the_call_fails(self):
+        seen = self.seen()
         self.assertEqual("0", seen["armed"][0])
         self.assertIn(int(seen["armed"][1]), (28, 29, 30))
         # armed unmoved, the deadline would be half a minute in the past and fire at once
