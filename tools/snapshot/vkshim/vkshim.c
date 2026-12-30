@@ -309,14 +309,24 @@ static pthread_mutex_t arena_lock = PTHREAD_MUTEX_INITIALIZER;
 
 struct alloc_log {
   uint64_t addr, size;
+  uint32_t ordinal;
 };
 static __thread int logging;
 static __thread uint32_t log_count;
+static __thread uint32_t log_scopes[VK_SYSTEM_ALLOCATION_SCOPE_INSTANCE + 1];
 static __thread struct alloc_log *log_entries;
 static __thread uint32_t log_cap;
 static __thread int log_lost;  // an allocation of the current call could not be logged
 static __thread struct shim_steer *steer_plan;
 static __thread size_t steer_count;
+
+static void log_reset(int on) {
+  logging = on;
+  log_count = 0;
+  memset(log_scopes, 0, sizeof(log_scopes));
+}
+
+static uint32_t scope_ordinal(VkSystemAllocationScope scope) { return (uint32_t)scope << 24 | log_scopes[scope]++; }
 
 static void arena_init(void) {
   if (arena) return;
@@ -367,10 +377,9 @@ static void *arena_take(uint64_t size, size_t align) {
 
 static void *VKAPI_PTR shim_alloc_fn(void *user, size_t size, size_t align, VkSystemAllocationScope scope) {
   (void)user;
-  (void)scope;
   pthread_mutex_lock(&arena_lock);
   void *p = NULL;
-  uint32_t ordinal = log_count++;
+  uint32_t entry = log_count++, ordinal = scope_ordinal(scope);
   for (size_t i = 0; i < steer_count && !p; i++) {
     if (steer_plan[i].ordinal != ordinal || !steer_plan[i].addr) continue;
     if (class_of(size) * BLOCK_ALIGN > steer_plan[i].size) continue;
@@ -390,8 +399,8 @@ static void *VKAPI_PTR shim_alloc_fn(void *user, size_t size, size_t align, VkSy
         log_cap = cap;
       }
     }
-    if (ordinal < log_cap)
-      log_entries[ordinal] = (struct alloc_log){(uint64_t)(uintptr_t)p, p ? ((struct hdr *)((char *)p - sizeof(struct hdr)))->size : 0};
+    if (entry < log_cap)
+      log_entries[entry] = (struct alloc_log){(uint64_t)(uintptr_t)p, p ? ((struct hdr *)((char *)p - sizeof(struct hdr)))->size : 0, ordinal};
     else
       log_lost = 1;
   }
@@ -853,8 +862,7 @@ static uint64_t import_ino_of(const void *chain, int *fd_out) {
 }
 
 void shim_create_begin(struct shim_rec *r) {
-  logging = 1;
-  log_count = 0;
+  log_reset(1);
   if (r && !r->dc.failed && r->cmd == SHIM_vkAllocateMemory && ((struct rec_vkAllocateMemory *)r)->pAllocateInfo)
     r->import_ino = import_ino_of(((struct rec_vkAllocateMemory *)r)->pAllocateInfo->pNext, NULL);
 }
@@ -863,7 +871,7 @@ void shim_create_begin(struct shim_rec *r) {
 static int find_alloc(uint64_t h, struct shim_steer *s) {
   for (uint32_t i = 0; i < log_count && i < log_cap; i++)
     if (h >= log_entries[i].addr && h < log_entries[i].addr + log_entries[i].size) {
-      s->ordinal = i;
+      s->ordinal = log_entries[i].ordinal;
       s->addr = log_entries[i].addr;
       s->size = log_entries[i].size;
       return 1;
@@ -1091,7 +1099,7 @@ void shim_created(struct shim_rec *r, VkResult res, const uint64_t *handles, siz
       // were, which is where the application and the loader hold the physical devices.
       r->steer = calloc(calls, sizeof(*r->steer));
       for (uint32_t i = 0; r->steer && i < calls && i < log_cap; i++) {
-        r->steer[i].ordinal = i;
+        r->steer[i].ordinal = log_entries[i].ordinal;
         r->steer[i].addr = log_entries[i].addr;
         r->steer[i].size = log_entries[i].size;
         r->nsteer++;
@@ -1140,7 +1148,7 @@ void shim_created(struct shim_rec *r, VkResult res, const uint64_t *handles, siz
   }
   // every other allocation of the call, for handles fetched later from inside it (queues, images)
   for (uint32_t i = 0; i < calls && i < log_cap; i++) {
-    r->made[r->nmade++] = (struct shim_steer){0, i, 0, log_entries[i].addr, log_entries[i].size};
+    r->made[r->nmade++] = (struct shim_steer){0, log_entries[i].ordinal, 0, log_entries[i].addr, log_entries[i].size};
   }
   r->out = dc_alloc(&r->dc, (n ? n : 1) * sizeof(uint64_t));
   if (!r->out) recs_incomplete = 1;
@@ -4087,8 +4095,7 @@ static int replay_create(struct shim_rec *r) {
                                                     : *(uint64_t *)(uintptr_t)r->made[i].handle;
   steer_plan = r->made;
   steer_count = r->nmade;
-  logging = 0;
-  log_count = 0;
+  log_reset(0);
   shim_replay(r);
   steer_plan = NULL;
   steer_count = 0;
@@ -4333,7 +4340,7 @@ static int names_gone(const struct obj_state *st, int is_secondary) {
 
 // Secondary command buffers first: a primary takes their commands as it is recorded. An ended one that names a
 // destroyed object is left unrecorded: the application may not submit it anyway. One still being recorded is
-// begun, and only the commands that name such objects are left out.
+// begun, and only the commands that name or need such objects are left out.
 static int commands_replay(void) {
   size_t unrecorded = 0, left_out = 0;
   for (int level = 1; level >= 0; level--)
@@ -4353,9 +4360,17 @@ static int commands_replay(void) {
         shim_log("restore: command buffer %llx did not begin: %d", (unsigned long long)h, st->begin->replay_result);
         return -1;
       }
+      int incomplete = 0, pass_missing = 0;
       for (struct shim_command *c = st->commands->first; c; c = c->next) {
-        if (shim_command_gone(c, command_gone, &c->seq)) left_out++;
-        else shim_replay_command(c);
+        int traits = shim_command_traits(c->cmd), gone = shim_command_gone(c, command_gone, &c->seq);
+        if (gone || (incomplete && (traits & SHIM_WORKS)) || (pass_missing && (traits & SHIM_NEEDS_PASS))) {
+          incomplete = 1;
+          left_out++;
+        } else {
+          shim_replay_command(c);
+        }
+        if (traits & SHIM_BEGINS_PASS) pass_missing = gone;
+        if (traits & SHIM_ENDS_PASS) pass_missing = 0;
       }
       VkResult end = st->ended ? down.vkEndCommandBuffer((VkCommandBuffer)(uintptr_t)h) : VK_SUCCESS;
       if (end < 0) {
@@ -4395,8 +4410,7 @@ static int restore(int alone) {
         uint32_t count = 0;
         steer_plan = r->steer;
         steer_count = r->nsteer;
-        logging = 0;
-        log_count = 0;
+        log_reset(0);
         down.vkEnumeratePhysicalDevices((VkInstance)(uintptr_t)r->owner, &count, NULL);
         steer_plan = NULL;
         steer_count = 0;
