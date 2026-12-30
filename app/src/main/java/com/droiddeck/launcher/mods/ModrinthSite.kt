@@ -16,7 +16,7 @@ object ModrinthSite : ModSite {
 
     override fun findGame(name: String): SiteGame? = null
 
-    override fun mods(game: SiteGame, query: String, page: Int): ModList {
+    override fun mods(game: SiteGame, query: String, page: Int, nsfw: Boolean): ModList {
         val facets = ModHttp.q("[[\"project_type:${game.id}\"]]")
         return parseMods(game, ModHttp.get("$API/search?limit=$PER_PAGE&offset=${page * PER_PAGE}&index=downloads&facets=$facets&query=${ModHttp.q(query)}"))
     }

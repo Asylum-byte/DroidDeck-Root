@@ -20,7 +20,12 @@ object ModDownloads {
         private set
     var note by mutableStateOf<String?>(null)
 
-    fun root(): File = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "DroidDeck/Mods")
+    fun root(): File = ModsSettings.folder.value?.let(::File) ?: File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), DEFAULT)
+
+    /** [root] as the tab shows it: the default as a path under Download, a folder the user picked as it is. */
+    fun shownRoot(): File = ModsSettings.folder.value?.let(::File) ?: File("Download", DEFAULT)
+
+    const val DEFAULT = "DroidDeck/Mods"
 
     fun folder(root: File, site: ModSite, game: SiteGame): File = File(root, safe(site.name) + "/" + safe(game.name))
 
@@ -43,7 +48,17 @@ object ModDownloads {
         progress = -1f
         note = null
         Thread({
-            val result = runCatching { work(app) { p -> main.post { progress = p } } }
+            var shown = Int.MIN_VALUE
+            val result = runCatching {
+                work(app) { p ->
+                    // The download reports every 64 KiB; the bar only moves by whole percents.
+                    val percent = if (p < 0f) -1 else (p * 100).toInt()
+                    if (percent != shown) {
+                        shown = percent
+                        main.post { progress = p }
+                    }
+                }
+            }
             main.post {
                 busy = null
                 note = result.fold(
@@ -57,20 +72,33 @@ object ModDownloads {
 
     class Damaged : Exception()
 
-    /** Downloads to the cache first, so a broken or unchecked download never lands beside finished ones. */
+    /**
+     * Downloads into a hidden file in [dir] and renames it once complete and checked, so a broken download never
+     * takes a finished file's name. A name already taken gets a number, as a browser does, rather than replacing it.
+     */
     internal fun save(context: Context, url: String, dir: File, file: SiteFile, progress: (Float) -> Unit, page: PageSession? = null): File {
-        val part = File(context.cacheDir, "mod-download.part")
+        if (!dir.isDirectory && !dir.mkdirs()) throw java.io.IOException(context.getString(R.string.mods_no_folder, dir.path))
+        val part = File(dir, PART)
         try {
             ModHttp.download(url, part, progress, page)
             val md5 = file.md5
             val sha1 = file.sha1
             if ((md5 != null && !ModHttp.digest(part, "MD5").equals(md5, true)) || (sha1 != null && !ModHttp.digest(part, "SHA-1").equals(sha1, true))) throw Damaged()
-            if (!dir.isDirectory && !dir.mkdirs()) throw java.io.IOException(context.getString(R.string.mods_no_folder, dir.path))
-            val out = File(dir, safe(file.name))
-            part.copyTo(out, overwrite = true)
+            val out = free(dir, safe(file.name))
+            if (!part.renameTo(out)) throw java.io.IOException(context.getString(R.string.mods_not_saved, out.path))
             return out
         } finally {
             part.delete()
         }
+    }
+
+    internal const val PART = ".droiddeck-download.part"
+
+    /** [name] in [dir], or "name (2).ext" and so on when it is taken. */
+    internal fun free(dir: File, name: String): File {
+        File(dir, name).takeUnless { it.exists() }?.let { return it }
+        val dot = name.lastIndexOf('.').takeIf { it > 0 } ?: name.length
+        val (base, ext) = name.substring(0, dot) to name.substring(dot)
+        return generateSequence(2) { it + 1 }.map { File(dir, "$base ($it)$ext") }.first { !it.exists() }
     }
 }

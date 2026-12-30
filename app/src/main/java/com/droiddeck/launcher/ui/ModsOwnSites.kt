@@ -10,6 +10,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.mods.ModDownloads
+import com.droiddeck.launcher.mods.ModsSettings
 import com.droiddeck.launcher.mods.OwnSite
 import com.droiddeck.launcher.mods.OwnSites
 import com.droiddeck.launcher.mods.PageSession
@@ -58,26 +60,34 @@ import java.io.File
 /** The Mods tab's key for the form that adds a site. */
 internal const val ADD_SITE = "add-site"
 
-private val ModsRoot = File("Download/DroidDeck/Mods")
+/** The Mods tab's key for the form's own page for NSFW sites, which opens only with adult content on. */
+internal const val ADD_NSFW_SITE = "add-nsfw-site"
 
-/** A form for a name and an address, with presets that fill both in. Adding opens the new site's section. */
+/**
+ * A form for a name and an address. Adding opens the new site's section. Sites with adult content have their own
+ * page ([nsfw]), with an example that fills both in, and the main page offers it only while adult content is on.
+ */
 @Composable
-internal fun AddModSite(modifier: Modifier) {
+internal fun AddModSite(modifier: Modifier, nsfw: Boolean = false) {
     val context = LocalContext.current
     val view = LocalView.current
-    var name by remember { mutableStateOf("") }
-    var typed by remember { mutableStateOf("") }
+    var name by remember(nsfw) { mutableStateOf("") }
+    var typed by remember(nsfw) { mutableStateOf("") }
     val address = OwnSites.address(typed)
     val host = address?.let { runCatching { java.net.URI(it).host.lowercase().removePrefix("www.") }.getOrNull() }
     val label = name.trim().ifEmpty { host ?: stringResource(R.string.mods_site_name) }
-    Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp).testTag("mods-add-site")) {
-        PageHeader(stringResource(R.string.mods_add_site))
-        Note(stringResource(R.string.mods_add_site_about, File(ModsRoot, ModDownloads.safe(label)).path))
+    val blocked = address != null && !ModsSettings.nsfw && OwnSites.knownNsfw(address)
+    if (nsfw) BackHandler { ModsView.show(ADD_SITE) }
+    Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp).testTag(if (nsfw) "mods-add-nsfw-site" else "mods-add-site")) {
+        if (nsfw) Box(Modifier.testTag("mods-add-back")) { BackLink(stringResource(R.string.mods_add_site)) { ModsView.show(ADD_SITE) } }
+        PageHeader(stringResource(if (nsfw) R.string.mods_add_nsfw_site else R.string.mods_add_site))
+        val folder = File(ModDownloads.shownRoot(), ModDownloads.safe(label)).path
+        Note(stringResource(if (nsfw) R.string.mods_add_nsfw_site_about else R.string.mods_add_site_about, folder))
         Column(Modifier.widthIn(max = 560.dp).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            if (nsfw) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                Text(stringResource(R.string.mods_site_presets), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                for (preset in OwnSites.PRESETS) TabChip(preset.name, address == preset.home, Modifier.testTag("mods-preset-${preset.id}")) {
+                Text(stringResource(R.string.mods_site_example), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                for (preset in OwnSites.NSFW_PRESETS) TabChip(preset.name, address == preset.home, Modifier.testTag("mods-preset-${preset.id}")) {
                     name = preset.name
                     typed = preset.home
                 }
@@ -91,12 +101,16 @@ internal fun AddModSite(modifier: Modifier) {
                 placeholder = "https://", compact = true, modifier = Modifier.testTag("mods-site-address"), onDone = { hideKeyboard(view) },
             )
             if (typed.isNotBlank() && address == null) Small(stringResource(R.string.mods_site_address_bad), error = true)
-            if (host == "loverslab.com") Small(stringResource(R.string.mods_site_loverslab))
+            if (blocked) Small(stringResource(R.string.mods_site_nsfw_off), error = true)
+            else if (host == "loverslab.com") Small(stringResource(R.string.mods_site_loverslab))
             Row {
-                PrimaryButton(stringResource(R.string.mods_site_add), enabled = address != null, modifier = Modifier.testTag("mods-site-add")) {
+                PrimaryButton(stringResource(R.string.mods_site_add), enabled = address != null && !blocked, modifier = Modifier.testTag("mods-site-add")) {
                     hideKeyboard(view)
-                    OwnSites.add(context, name, typed)?.let { ModsView.show(it.key) }
+                    OwnSites.add(context, name, typed, nsfw)?.let { ModsView.show(it.key) }
                 }
+            }
+            if (!nsfw && ModsSettings.nsfw) SettingsRow(stringResource(R.string.mods_add_nsfw_site), stringResource(R.string.mods_add_nsfw_site_hint)) {
+                SecondaryButton(stringResource(R.string.mods_add_nsfw_site), compact = true, modifier = Modifier.testTag("mods-add-nsfw")) { ModsView.show(ADD_NSFW_SITE) }
             }
         }
     }
@@ -141,7 +155,7 @@ internal fun OwnSiteSection(site: OwnSite, modifier: Modifier) {
                 ModsView.show(ModsSection.listed().first())
             }
         }
-        DownloadStatus(stringResource(R.string.mods_site_where, OwnSites.folder(ModsRoot, site).path))
+        DownloadStatus(stringResource(R.string.mods_site_where, OwnSites.folder(ModDownloads.shownRoot(), site).path))
         if (loaded < 1f && !stopped) LinearProgressIndicator(progress = { loaded }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(3.dp))
         Box(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp)) {
             val background = colors.background.toArgb()
@@ -188,7 +202,8 @@ internal fun OwnSiteSection(site: OwnSite, modifier: Modifier) {
                             }
                             val file = URLUtil.guessFileName(url, disposition, mime)
                             val cookies = CookieManager.getInstance()
-                            ModDownloads.startFromPage(ctx, site, url, file, PageSession(agent ?: settings.userAgentString, this.url) { cookies.getCookie(it) })
+                            val started = ModDownloads.startFromPage(ctx, site, url, file, PageSession(agent ?: settings.userAgentString, this.url) { cookies.getCookie(it) })
+                            if (!started) Toast.makeText(ctx, ctx.getString(R.string.mods_site_busy, file), Toast.LENGTH_LONG).show()
                         }
                         web = this
                         loadUrl(ModsView.pages[site.id] ?: site.home)

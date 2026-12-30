@@ -94,6 +94,16 @@ class Jackify(unittest.TestCase):
         self.assertEqual(0, J["close_steam"](wait=5, running=lambda: next(state), ask=asked.append))
         self.assertEqual(1, len(asked))
 
+    def test_steam_is_found_by_its_web_helper_in_proc(self):
+        proc = self.root / "proc-steam"
+        (proc / "12").mkdir(parents=True)
+        (proc / "12" / "cmdline").write_bytes(b"/bin/bash\0" + b"/usr/bin/sleep\0")
+        (proc / "self").mkdir()
+        self.assertFalse(J["steam_running"](proc))
+        (proc / "40").mkdir()
+        (proc / "40" / "cmdline").write_bytes(b"/opt/steam/ubuntu12_64/steamwebhelper\0--type=renderer\0")
+        self.assertTrue(J["steam_running"](proc))
+
     def test_closing_steam_answers_within_jackifys_15_second_timeout(self):
         self.assertLess(J["STEAM_WAIT"], 15)
 

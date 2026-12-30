@@ -15,6 +15,8 @@ data class SiteMod(
     val id: String, val name: String, val author: String, val summary: String, val image: String?, val downloads: Long, val page: String,
     /** Set when the site rates the mod for mature content; the mod is marked with the site's rating. */
     val rated: Boolean = false,
+    /** Set when the site itself hides the mod until adult content is asked for; it is listed only then. */
+    val hidden: Boolean = false,
     /** Set when the author asks for downloads from the site itself rather than from other apps. */
     val siteOnly: Boolean = false,
 )
@@ -40,8 +42,8 @@ interface ModSite {
     /** The site's page for the installed game called [name], or null when the site has none. */
     fun findGame(name: String): SiteGame?
 
-    /** One page of mods, from 0, most downloaded first, or matching [query]. */
-    fun mods(game: SiteGame, query: String, page: Int): ModList
+    /** One page of mods, from 0, most downloaded first, or matching [query]; [nsfw] asks the site for the adult mods it leaves out by default. */
+    fun mods(game: SiteGame, query: String, page: Int, nsfw: Boolean = false): ModList
 
     fun files(game: SiteGame, mod: SiteMod): List<SiteFile>
 }
@@ -63,10 +65,15 @@ object ModSites {
         // Steam's beats one that starts it ("The Elder Scrolls V: Skyrim" is another game). Short names would match too much.
         val near = candidates.filter {
             val have = plain(name(it))
-            minOf(have.length, want.length) >= 8 && (have.contains(want) || want.contains(have))
+            minOf(have.length, want.length) >= 8 && (have.contains(want) || want.contains(have)) && !sequel(have, want)
         }
         return near.filter { want.endsWith(plain(name(it))) }.ifEmpty { near }.minByOrNull { kotlin.math.abs(plain(name(it)).length - want.length) }
     }
+
+    private val SEQUEL = Regex("\\d+|i{2,3}|iv|vi{0,3}|ix|x")
+
+    /** "Dark Souls II" is another game than an installed "Dark Souls", not a longer name for it. */
+    private fun sequel(have: String, want: String): Boolean = have.startsWith(want) && SEQUEL.matches(have.removePrefix(want))
 }
 
 class SiteError(message: String) : IOException(message)

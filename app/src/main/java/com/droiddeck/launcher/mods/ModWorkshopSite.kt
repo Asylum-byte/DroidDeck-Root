@@ -15,6 +15,8 @@ object ModWorkshopSite : ModSite {
     private const val STORAGE = "https://storage.modworkshop.net"
     private const val PER_PAGE = 20
     private const val GAMES_PER_PAGE = 50
+    private const val FILES_PER_PAGE = 50
+    private const val FILE_PAGES = 20
     @Volatile private var games: List<SiteGame>? = null
 
     // The site lists about 70 games, so the whole list is fetched once rather than searched for each installed game.
@@ -33,14 +35,23 @@ object ModWorkshopSite : ModSite {
         return all.also { games = it }
     }
 
-    private fun hasMore(json: JSONObject): Boolean = json.optJSONObject("meta")?.let { it.optInt("current_page") < it.optInt("last_page") } ?: false
+    internal fun hasMore(json: JSONObject): Boolean = json.optJSONObject("meta")?.let { it.optInt("current_page") < it.optInt("last_page") } ?: false
 
-    override fun mods(game: SiteGame, query: String, page: Int): ModList =
+    override fun mods(game: SiteGame, query: String, page: Int, nsfw: Boolean): ModList =
         parseMods(ModHttp.get("$API/games/${game.id}/mods?limit=$PER_PAGE&page=${page + 1}&sort=downloads" +
             if (query.isBlank()) "" else "&query=${ModHttp.q(query.take(150))}"))
 
-    override fun files(game: SiteGame, mod: SiteMod): List<SiteFile> =
-        if (mod.siteOnly) emptyList() else parseFiles(ModHttp.get("$API/mods/${mod.id}/files"))
+    // A mod's files come 20 to a page unless a limit is sent, and the site caps it at 100.
+    override fun files(game: SiteGame, mod: SiteMod): List<SiteFile> {
+        if (mod.siteOnly) return emptyList()
+        val all = mutableListOf<SiteFile>()
+        for (page in 1..FILE_PAGES) {
+            val text = ModHttp.get("$API/mods/${mod.id}/files?limit=$FILES_PER_PAGE&page=$page")
+            all += parseFiles(text)
+            if (!hasMore(JSONObject(text))) break
+        }
+        return all
+    }
 
     internal fun parseGames(text: String): List<SiteGame> = data(JSONObject(text)).map { SiteGame(it.getLong("id").toString(), it.getString("name")) }
 

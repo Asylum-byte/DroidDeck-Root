@@ -14,7 +14,7 @@ object GameBananaSite : ModSite {
     override fun findGame(name: String): SiteGame? =
         ModSites.match(name, parseGames(ModHttp.get("$API/Util/Search/Results?_sModelName=Game&_sOrder=best_match&_nPage=1&_sSearchString=${ModHttp.q(name)}"))) { it.name }
 
-    override fun mods(game: SiteGame, query: String, page: Int): ModList = parseMods(ModHttp.get(
+    override fun mods(game: SiteGame, query: String, page: Int, nsfw: Boolean): ModList = parseMods(ModHttp.get(
         if (query.isBlank()) "$API/Mod/Index?_nPage=${page + 1}&_nPerpage=$PER_PAGE&_sSort=Generic_MostDownloaded&_aFilters%5BGeneric_Game%5D=${game.id}"
         else "$API/Util/Search/Results?_sModelName=Mod&_sOrder=best_match&_idGameRow=${game.id}&_nPage=${page + 1}&_sSearchString=${ModHttp.q(query)}",
     ))
@@ -34,10 +34,10 @@ object GameBananaSite : ModSite {
                 val base = i.optString("_sBaseUrl")
                 val file = i.optString("_sFile220").ifEmpty { i.optString("_sFile") }
                 if (base.isEmpty() || file.isEmpty()) null else "$base/$file"
-            }?.takeUnless { hidden }
+            }
             SiteMod(
                 r.getLong("_idRow").toString(), r.getString("_sName"), r.optJSONObject("_aSubmitter")?.optString("_sName").orEmpty(), "",
-                image, r.optLong("_nDownloadCount"), r.optString("_sProfileUrl"), rated = rated,
+                image, r.optLong("_nDownloadCount"), r.optString("_sProfileUrl"), rated = rated, hidden = hidden,
             )
         }
         return ModList(mods, !(json.optJSONObject("_aMetadata")?.optBoolean("_bIsComplete", true) ?: true))

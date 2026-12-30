@@ -3,6 +3,8 @@ package com.droiddeck.launcher.mods
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Before
@@ -24,7 +26,12 @@ class OwnSitesTest {
     @Test fun anAddressWithoutASchemeGetsHttps() {
         assertEquals("https://example.com", OwnSites.address("example.com"))
         assertEquals("https://www.example.com/mods", OwnSites.address("  www.example.com/mods "))
-        assertEquals("http://example.com/", OwnSites.address("http://example.com/"))
+    }
+
+    @Test fun plainHttpBecomesHttpsBecauseTheAppAllowsNoCleartext() {
+        assertEquals("https://example.com/", OwnSites.address("http://example.com/"))
+        assertEquals("https://example.com/mods", OwnSites.address("HTTP://example.com/mods"))
+        assertEquals("https://example.com", OwnSites.decode("""[{"id":"a","name":"A","home":"http://example.com"}]""").single().home)
     }
 
     @Test fun onlyWebAddressesPass() {
@@ -34,8 +41,25 @@ class OwnSitesTest {
         }
     }
 
-    @Test fun everyPresetIsAWebAddress() {
-        for (p in OwnSites.PRESETS) assertEquals(p.home, OwnSites.address(p.home))
+    @Test fun everyNsfwPresetIsAWebAddressAndMarkedNsfw() {
+        for (p in OwnSites.NSFW_PRESETS) {
+            assertEquals(p.home, OwnSites.address(p.home))
+            assertTrue(p.nsfw)
+        }
+    }
+
+    @Test fun nsfwSitesAreHiddenUntilAdultContentIsOn() {
+        val plain = OwnSites.add(context, "Example", "example.com")!!
+        val adult = OwnSites.add(context, "Adult", "adult.example.net", nsfw = true)!!
+        assertEquals(listOf(plain), OwnSites.shown(false))
+        assertEquals(listOf(plain, adult), OwnSites.shown(true))
+        assertEquals(listOf(false, true), saved().map { it.nsfw })
+    }
+
+    @Test fun aKnownNsfwSiteIsMarkedFromEitherPage() {
+        assertTrue(OwnSites.add(context, "", "loverslab.com")!!.nsfw)
+        assertTrue(OwnSites.decode("""[{"id":"ll","name":"LL","home":"https://www.loverslab.com/"}]""").single().nsfw)
+        assertFalse(OwnSites.knownNsfw("https://example.com/"))
     }
 
     @Test fun addedSitesAreSavedAndReadBack() {

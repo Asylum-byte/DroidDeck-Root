@@ -7,8 +7,8 @@ import org.json.JSONObject
 import java.io.File
 import java.net.URI
 
-/** A mod site the user added. It opens in a web view, where the user signs in and downloads files themselves. */
-data class OwnSite(val id: String, val name: String, val home: String) {
+/** A mod site the user added. It opens in a web view, where the user signs in and downloads files themselves. [nsfw] sites show only with adult content on. */
+data class OwnSite(val id: String, val name: String, val home: String, val nsfw: Boolean = false) {
     val key: String get() = KEY_PREFIX + id
 
     companion object {
@@ -18,8 +18,16 @@ data class OwnSite(val id: String, val name: String, val home: String) {
 
 /** The user's own mod sites, kept in the app's preferences. */
 object OwnSites {
-    /** Sites the add form can fill in. None is added until the user adds it. */
-    val PRESETS = listOf(OwnSite("loverslab", "LoversLab", "https://www.loverslab.com/"))
+    /** Sites the NSFW page of the add form can fill in. None is added until the user adds it. */
+    val NSFW_PRESETS = listOf(OwnSite("loverslab", "LoversLab", "https://www.loverslab.com/", nsfw = true))
+
+    private val nsfwHosts = NSFW_PRESETS.map { host(it.home).removePrefix("www.") }.toSet()
+
+    /** Whether [address] is a site DroidDeck knows to be NSFW, whichever page it was added from. */
+    fun knownNsfw(address: String): Boolean = host(address).removePrefix("www.") in nsfwHosts
+
+    /** The sites the tab shows: NSFW ones only when [nsfw] is on. */
+    fun shown(nsfw: Boolean): List<OwnSite> = list.filter { nsfw || !it.nsfw }
 
     val list = mutableStateListOf<OwnSite>()
     private var loaded = false
@@ -41,12 +49,12 @@ object OwnSites {
     }
 
     /** Adds the site at [typed], or returns the one already added for the same host. Null when [typed] is not a web address. */
-    fun add(context: Context, name: String, typed: String): OwnSite? {
+    fun add(context: Context, name: String, typed: String, nsfw: Boolean = false): OwnSite? {
         val home = address(typed) ?: return null
         val host = host(home)
         list.firstOrNull { host(it.home) == host }?.let { return it }
         val label = name.trim().take(NAME_MAX).ifEmpty { host.removePrefix("www.") }
-        val site = OwnSite(newId(label), label, home)
+        val site = OwnSite(newId(label), label, home, nsfw || knownNsfw(home))
         list.add(site)
         save(context)
         return site
@@ -61,11 +69,18 @@ object OwnSites {
 
     const val NAME_MAX = 40
 
-    /** [typed] as an address the web view opens: https:// is added when no scheme is given, and only http and https with a host pass. */
+    /**
+     * [typed] as an address the web view opens: https:// is added when no scheme is given, and http:// becomes https://
+     * because DroidDeck's network settings allow plain http only to the device itself. Other schemes do not pass.
+     */
     fun address(typed: String): String? {
         val text = typed.trim()
         if (text.isEmpty() || text.any { it.isWhitespace() }) return null
-        val full = if (Regex("^[A-Za-z][A-Za-z0-9+.-]*://").containsMatchIn(text)) text else "https://$text"
+        val full = when {
+            Regex("^http://", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "https://" + text.substring(7)
+            Regex("^[A-Za-z][A-Za-z0-9+.-]*://").containsMatchIn(text) -> text
+            else -> "https://$text"
+        }
         val uri = runCatching { URI(full) }.getOrNull() ?: return null
         if (uri.scheme?.lowercase() !in setOf("http", "https")) return null
         val host = uri.host ?: return null
@@ -89,7 +104,7 @@ object OwnSites {
     }
 
     internal fun encode(sites: List<OwnSite>): String = JSONArray().apply {
-        for (s in sites) put(JSONObject().put("id", s.id).put("name", s.name).put("home", s.home))
+        for (s in sites) put(JSONObject().put("id", s.id).put("name", s.name).put("home", s.home).put("nsfw", s.nsfw))
     }.toString()
 
     /** The saved list, leaving out any entry that is damaged or no longer a web address. */
@@ -99,7 +114,7 @@ object OwnSites {
             val o = array.optJSONObject(i) ?: return@mapNotNull null
             val id = o.optString("id").ifEmpty { null } ?: return@mapNotNull null
             val home = address(o.optString("home")) ?: return@mapNotNull null
-            OwnSite(id, o.optString("name").ifEmpty { id }, home)
+            OwnSite(id, o.optString("name").ifEmpty { id }, home, o.optBoolean("nsfw") || knownNsfw(home))
         }.distinctBy { it.id }
     }
 }

@@ -23,6 +23,43 @@ class ModDownloadsTest {
         assertEquals("file.zip", ModDownloads.safe("file.zip"))
     }
 
+    @Test fun aTakenNameGetsANumberInsteadOfReplacingTheFile() {
+        val dir = java.nio.file.Files.createTempDirectory("mods").toFile().apply { deleteOnExit() }
+        assertEquals("pack.zip", ModDownloads.free(dir, "pack.zip").name)
+        File(dir, "pack.zip").writeText("first")
+        assertEquals("pack (2).zip", ModDownloads.free(dir, "pack.zip").name)
+        File(dir, "pack (2).zip").writeText("second")
+        assertEquals("pack (3).zip", ModDownloads.free(dir, "pack.zip").name)
+        assertEquals("README (2)", ModDownloads.free(dir.also { File(it, "README").writeText("x") }, "README").name)
+    }
+
+    @Test fun aFinishedDownloadIsRenamedFromAHiddenPartFileBesideIt() {
+        val served = ServerSocket(0)
+        Thread {
+            runCatching {
+                served.accept().use { socket ->
+                    val input = socket.getInputStream()
+                    val head = StringBuilder()
+                    while (!head.endsWith("\r\n\r\n")) head.append(input.read().takeIf { it >= 0 }?.toChar() ?: break)
+                    socket.getOutputStream().apply { write("HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc".toByteArray()); flush() }
+                }
+            }
+        }.apply { isDaemon = true; start() }
+        try {
+            val dir = java.nio.file.Files.createTempDirectory("mods").toFile().apply { deleteOnExit() }
+            File(dir, "pack.zip").writeText("older")
+            val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            val out = ModDownloads.save(context, "http://127.0.0.1:${served.localPort}/pack.zip", dir,
+                SiteFile("pack.zip", null, 3, md5 = "900150983cd24fb0d6963f7d28e17f72"), {})
+            assertEquals("pack (2).zip", out.name)
+            assertEquals("abc", out.readText())
+            assertEquals("older", File(dir, "pack.zip").readText())
+            assertEquals(listOf("pack (2).zip", "pack.zip"), dir.list()!!.sorted())
+        } finally {
+            served.close()
+        }
+    }
+
     @Test fun digestsMatchTheSitesHashes() {
         val file = File.createTempFile("mod", ".bin").apply { writeText("abc"); deleteOnExit() }
         assertEquals("900150983cd24fb0d6963f7d28e17f72", ModHttp.digest(file, "MD5"))

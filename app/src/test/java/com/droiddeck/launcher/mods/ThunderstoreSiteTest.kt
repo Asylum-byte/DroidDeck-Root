@@ -22,17 +22,25 @@ class ThunderstoreSiteTest {
         assertNull(ThunderstoreSite.parseCommunities("""{"pagination":{"next_link":null},"results":[]}""").second)
     }
 
-    @Test fun listingKeepsNsfwPackagesAndMarksThem() {
+    @Test fun anNsfwPackageIsMarkedAndHiddenUntilAskedFor() {
         val list = ThunderstoreSite.parseMods(game, """{"count":2,"next":null,"results":[
             {"namespace":"Maker","name":"Better_Lights","icon_url":"https://cdn.example/i.png","download_count":42,"description":"Lights.","is_nsfw":false},
             {"namespace":"Other","name":"Hidden","is_nsfw":true}]}""")
         assertFalse(list.more)
         assertEquals(2, list.mods.size)
         assertFalse(list.mods[0].rated)
+        assertFalse(list.mods[0].hidden)
         assertTrue(list.mods[1].rated)
+        assertTrue(list.mods[1].hidden)
         assertEquals("Maker/Better_Lights", list.mods[0].id)
         assertEquals("Better Lights", list.mods[0].name)
         assertEquals("https://thunderstore.io/c/sample-game/p/Maker/Better_Lights/", list.mods[0].page)
+    }
+
+    @Test fun nsfwPackagesAreAskedForOnlyWithAdultContentOn() {
+        val game = SiteGame("lethal-company", "Lethal Company")
+        assertFalse("nsfw" in ThunderstoreSite.listing(game, "", 0, nsfw = false))
+        assertTrue(ThunderstoreSite.listing(game, "", 0, nsfw = true).endsWith("&nsfw=true"))
     }
 
     @Test fun theLatestVersionNamesWhatItNeeds() {

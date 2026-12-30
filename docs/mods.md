@@ -10,6 +10,9 @@ section:
 - **GameBanana**, **Thunderstore**, **ModWorkshop** and **Modrinth** browse those sites and download mod files.
 - **CurseForge** explains where CurseForge is used and why the tab does not browse it.
 - Sites you add yourself with **+ Add a mod site** follow, one chip each. See [Your own mod sites](#your-own-mod-sites).
+- **Settings** sets the download folder and whether NSFW mods and sites show. See [Settings](#settings).
+
+The built-in sections always come first, as they are; the sites you add come after them.
 
 ![The Mods tab on its GameBanana section](images/mods-tab.png)
 
@@ -35,15 +38,16 @@ Mods are listed most downloaded first; a search uses the site's own search. Open
 None of them needs an API key or a sign-in to browse or download. Every request sends the user agent
 `DroidDeck/<version> (+https://github.com/Droid-Deck/DroidDeck)`; Modrinth requires one that names the app.
 
-- GameBanana: mods GameBanana rates for mature content are listed and marked **Rated on GameBanana**. Where GameBanana itself
-  hides a mod's preview at first (its `_sInitialVisibility` is not `show`), the card has no picture either. Only files that passed GameBanana's
+- GameBanana: a mod GameBanana itself hides at first (its `_sInitialVisibility` is not `show`) is listed only with
+  **Show NSFW mods and sites** on. Rated mods that are listed are marked **Rated on GameBanana**. Only files that passed GameBanana's
   file analysis and virus scan get **Download**; others open the site. A download is checked against GameBanana's MD5.
-- Thunderstore: its listing leaves out packages marked NSFW unless asked for them, and the section keeps that default
-  (the `nsfw` parameter of `api/cyberstorm/listing` is false unless sent). Only the newest version is offered, and the packages it depends on are
+- Thunderstore: its listing leaves out packages marked NSFW unless asked for them (the `nsfw` parameter of
+  `api/cyberstorm/listing` is false unless sent). The section asks only with **Show NSFW mods and sites** on, and marks
+  them **Rated on Thunderstore**. Only the newest version is offered, and the packages it depends on are
   listed under **Needs**. The documented v1 listing returns a game's whole catalogue in one answer (about 340 MB for
   Lethal Company in December 2026), so the section uses the paged listing thunderstore.io's own pages load. That listing
   is not in Thunderstore's API documentation and could change.
-- ModWorkshop: its game list, about 70 games, is fetched once. Its [API rules](https://modworkshop.net/document/api-rules) allow open-source, community-led mod managers
+- ModWorkshop: its game list, about 70 games, is fetched once. A mod's files come 50 to a page, and every page is read. Its [API rules](https://modworkshop.net/document/api-rules) allow open-source, community-led mod managers
   and downloaders, and ask apps not to spam the API. A mod whose author turned off mod managers, or that has no file on
   the site, opens the site instead.
 - Modrinth: the newest 10 versions are offered, each with its Minecraft versions and loaders. A download is checked
@@ -51,9 +55,26 @@ None of them needs an API key or a sign-in to browse or download. Every request 
 
 ## Where downloads go
 
-Files are saved to `Download/DroidDeck/Mods/<site>/<game>/`, which takes All files access; the section offers **Allow**
-when it is missing. A download goes to DroidDeck's cache first and is moved there only once it is complete and, where the
-site gives a hash (GameBanana MD5, Modrinth SHA-1), that hash matches. Thunderstore and ModWorkshop files have none to check.
+Files are saved to `Download/DroidDeck/Mods/<site>/<game>/`, or to `<site>/<game>/` in the folder picked in
+[Settings](#settings). Saving takes All files access; the section offers **Allow** when it is missing and checks again
+when DroidDeck comes back from Android's settings. A download is written to a hidden `.droiddeck-download.part` file in
+that folder and gets its name only once it is complete and, where the site gives a hash (GameBanana MD5, Modrinth
+SHA-1), that hash matches. Thunderstore and ModWorkshop files have none to check. A name already taken gets a number,
+such as `pack (2).zip`, rather than replacing the file.
+
+Downloads run one at a time. A site page that offers a file while another downloads says so and saves nothing.
+
+## Settings
+
+The **Settings** chip, last in the row, holds the tab's settings. Settings search finds them as "Mods settings".
+
+- **Download folder**: **Change** picks a folder in DroidDeck's folder picker, on internal storage or an SD card, and
+  **Use the default** goes back to `Download/DroidDeck/Mods`.
+- **Show NSFW mods and sites**, off by default. Off, each site's own default holds: Nexus Mods leaves out adult mods,
+  GameBanana mods it hides at first are not listed, Thunderstore is not asked for NSFW packages, and NSFW sites you added
+  have no chip. On, they are listed and marked with the site's rating, and **+ Add a mod site** offers
+  **Add an NSFW site**. It is the same switch as the Nexus Mods section's **Show adult mods**.
+- **Sites you added**, each with **Remove** (tap twice). While the switch is off, NSFW sites are left out and counted.
 
 DroidDeck does not install these mods into the game yet. Each game installs mods its own way: most Thunderstore games
 need the BepInEx loader in the game folder and, for a Windows game, `winhttp` set to native in its Proton prefix;
@@ -71,25 +92,32 @@ CurseForge from the tab would need DroidDeck's maintainers to apply for their ow
 ## Your own mod sites
 
 **+ Add a mod site** adds a site the tab has no section for. Enter a name and an address (`https://` is added when the
-address has none), or pick a preset under **Fill in**, then **Add**. The site gets its own chip, and its section shows
+address has none, and `http://` becomes `https://`, because DroidDeck allows plain http only to the device itself), then
+**Add**. The site gets its own chip, and its section shows
 the site in a web view with **Reload**, **Open in browser** and **Remove** (tap twice). **Back**, and Android's back
 action, go back a page while the site has one to go back to.
 
 - You sign in on the site itself. DroidDeck keeps the web view's cookies, so the sign-in lasts as it would in a browser,
   and removing a site does not sign you out of it.
-- A file the site offers for download is saved to `Download/DroidDeck/Mods/<name>/`, through the same download row as
+- A file the site offers for download is saved to `<name>/` in the download folder, through the same download row as
   the other sections. It is sent with the web view's user agent and, for each address on the way, only the cookies the
   web view holds for that address. A file server on another domain gets none of the site's cookies; one under the
   site's own domain gets any cookie the site set for the whole domain, as a browser would send it.
 - A download the page builds itself (a `blob:` or `data:` address) cannot be saved this way; the section says so and
   **Open in browser** is the way to get it.
 - Only `http` and `https` pages open in the section. Links to other schemes, such as `intent:` or `market:`, do nothing.
-- Sites are kept in the app's preferences (`mod_sites`) as a name and an address.
+- Sites are kept in the app's preferences (`mod_sites`) as a name, an address and whether the site is NSFW.
 
-The one preset is [LoversLab](https://www.loverslab.com), whose files need an account: a file
-page says to sign in to download, and its download link answers 403 without one. Its
+### NSFW sites
+
+Sites with adult content are added on their own page. With **Show NSFW mods and sites** on, **+ Add a mod site** shows
+**Add an NSFW site**, and that page has one example under **For example**: [LoversLab](https://www.loverslab.com), whose
+files need an account. A file page says to sign in to download, and its download link answers 403 without one. Its
 [terms](https://www.loverslab.com/terms/) say members must be 18 or older. It has no public API, so a section like
 GameBanana's is not possible, and nothing is added until you add it.
+
+An NSFW site's chip shows only while the switch is on. LoversLab's address counts as NSFW whichever page it is typed on;
+with the switch off, the main page says so and does not add it.
 
 ## Sites not included
 
@@ -107,6 +135,9 @@ GameBanana's is not possible, and nothing is added until you add it.
 - [Thunderstore](https://thunderstore.io/api/docs/), [ModWorkshop](https://api.modworkshop.net) and
   [Modrinth](https://docs.modrinth.com/api/) document their APIs; ModWorkshop's use here follows its
   [API rules](https://modworkshop.net/document/api-rules).
+- Thunderstore's NSFW default and ModWorkshop's file page size were read from their own source,
+  [Thunderstore](https://github.com/thunderstore-io/Thunderstore) and [ModWorkshop](https://github.com/ModWorkShop/site),
+  both AGPL-3.0.
 - The CurseForge facts come from CurseForge's [3rd Party API terms](https://support.curseforge.com/support/solutions/articles/9000207405-curseforge-3rd-party-api-terms-and-conditions)
   and [Project Distribution Toggle](https://support.curseforge.com/support/solutions/articles/9000207877-project-distribution-toggle) articles.
 - The LoversLab facts come from its [terms](https://www.loverslab.com/terms/), [guidelines](https://www.loverslab.com/guidelines/)
@@ -124,6 +155,7 @@ None of this has run on a device. Open points:
 - How well name matching finds games whose Steam name differs from the site's.
 - ModWorkshop pictures load from `storage.modworkshop.net/mods/images/thumbnail_<file>`, the address its own mod pages
   use. Its API documentation does not name it.
+- A download folder on an SD card: saving there and renaming the finished file.
 - Your own sites: signing in, downloads that need a sign-in (LoversLab's included), typing into the page with the
   on-screen and bottom-screen keyboards, and moving around the page with a controller.
 - Thunderstore's community list and ModWorkshop's game list are fetched in full the first time each section opens.

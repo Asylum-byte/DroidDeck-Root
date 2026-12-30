@@ -14,8 +14,11 @@ object ThunderstoreSite : ModSite {
 
     // The documented v1 listing returns a game's whole catalogue in one answer, hundreds of megabytes for the
     // largest games, so browsing uses the paged listing thunderstore.io's own pages load.
-    override fun mods(game: SiteGame, query: String, page: Int): ModList = parseMods(game,
-        ModHttp.get("$home/api/cyberstorm/listing/${game.id}/?page=${page + 1}&ordering=most-downloaded&q=${ModHttp.q(query)}"))
+    override fun mods(game: SiteGame, query: String, page: Int, nsfw: Boolean): ModList = parseMods(game, ModHttp.get(listing(game, query, page, nsfw)))
+
+    /** The listing leaves NSFW packages out unless `nsfw` is sent. */
+    internal fun listing(game: SiteGame, query: String, page: Int, nsfw: Boolean): String =
+        "$home/api/cyberstorm/listing/${game.id}/?page=${page + 1}&ordering=most-downloaded&q=${ModHttp.q(query)}" + if (nsfw) "&nsfw=true" else ""
 
     override fun files(game: SiteGame, mod: SiteMod): List<SiteFile> = parseFiles(ModHttp.get("$home/api/experimental/package/${mod.id}/"))
 
@@ -47,7 +50,7 @@ object ThunderstoreSite : ModSite {
             val name = p.getString("name")
             SiteMod(
                 "$namespace/$name", name.replace('_', ' '), namespace, p.optString("description"), p.optString("icon_url").ifEmpty { null },
-                p.optLong("download_count"), "$home/c/${game.id}/p/$namespace/$name/", rated = p.optBoolean("is_nsfw"),
+                p.optLong("download_count"), "$home/c/${game.id}/p/$namespace/$name/", rated = p.optBoolean("is_nsfw"), hidden = p.optBoolean("is_nsfw"),
             )
         }
         return ModList(mods, json.optString("next").startsWith("https://"))

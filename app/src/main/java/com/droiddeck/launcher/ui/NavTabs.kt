@@ -84,6 +84,8 @@ internal object NavTabs {
         SessionPrefs.finishTabSwitchMigration(context, LAYOUT_VERSION)
     }
 
+    internal fun renamed(key: String): String = RENAMED[key] ?: key
+
     internal fun renamed(keys: List<String>): List<String> = keys.map { RENAMED[it] ?: it }.distinct()
 
     internal fun renamed(keys: Set<String>): Set<String> = keys.mapTo(LinkedHashSet()) { RENAMED[it] ?: it }

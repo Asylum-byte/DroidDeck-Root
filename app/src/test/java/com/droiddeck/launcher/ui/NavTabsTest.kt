@@ -167,6 +167,11 @@ class NavTabsTest : NavTabsFixture() {
         assertEquals(TabPlace.HIDDEN, NavTabs.place(state(), MODS_TAB))
     }
 
+    @Test fun aRestoredNexusSelectionOpensMods() {
+        assertEquals(MODS_TAB, NavTabs.renamed("nexus"))
+        assertEquals("games", NavTabs.renamed("games"))
+    }
+
     @Test fun companionsSitInMoreOnDualScreenDevicesOnly() {
         assertFalse("companions" in NavTabs.listed(state()))
         assertEquals(listOf("frozen", "stores", "recomps", "soundtracks", "components", "files", "storage", "sync", "decky", "boot-movies", "npu", "companions", "remote-controller", "mods"),

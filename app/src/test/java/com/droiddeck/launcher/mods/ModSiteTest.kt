@@ -24,6 +24,12 @@ class ModSiteTest {
         assertEquals("Skyrim Special Edition", ModSites.match("The Elder Scrolls V: Skyrim Special Edition", names.reversed()) { it })
     }
 
+    @Test fun aSequelIsNotTakenForTheGameItFollows() {
+        assertNull(ModSites.match("Dark Souls", listOf("Dark Souls II", "Dark Souls III")) { it })
+        assertNull(ModSites.match("Left 4 Dead", listOf("Left 4 Dead 2")) { it })
+        assertEquals("Dark Souls Remastered", ModSites.match("Dark Souls", listOf("Dark Souls III", "Dark Souls Remastered")) { it })
+    }
+
     @Test fun shortNamesDoNotMatchByContainment() {
         assertNull(ModSites.match("PAYDAY", names) { it })
         assertNull(ModSites.match("Hades", names) { it })

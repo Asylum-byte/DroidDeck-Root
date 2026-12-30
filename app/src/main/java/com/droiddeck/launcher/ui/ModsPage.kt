@@ -24,12 +24,15 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -43,7 +46,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -51,6 +56,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import coil.compose.AsyncImage
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.files.AllFilesAccess
@@ -58,6 +65,7 @@ import com.droiddeck.launcher.frontend.Library
 import com.droiddeck.launcher.mods.ModDownloads
 import com.droiddeck.launcher.mods.ModSite
 import com.droiddeck.launcher.mods.ModSites
+import com.droiddeck.launcher.mods.ModsSettings
 import com.droiddeck.launcher.mods.OwnSite
 import com.droiddeck.launcher.mods.OwnSites
 import com.droiddeck.launcher.mods.SiteFile
@@ -100,7 +108,7 @@ internal object ModsView {
 
     fun show(section: ModsSection) = show(section.key)
 
-    /** Opens a section by its key: a [ModsSection]'s, a user's site's ([OwnSite.key]) or [ADD_SITE]. */
+    /** Opens a section by its key: a [ModsSection]'s, a user's site's ([OwnSite.key]), [ADD_SITE], [ADD_NSFW_SITE] or [MODS_SETTINGS]. */
     fun show(key: String) {
         if (section == key) return
         section = key
@@ -112,29 +120,50 @@ internal object ModsView {
 @Composable
 internal fun ModsPage(s: FrontEndState, modifier: Modifier) {
     val context = LocalContext.current
-    remember { OwnSites.load(context) }
+    remember {
+        OwnSites.load(context)
+        ModsSettings.load(context)
+    }
+    val nsfw = ModsSettings.nsfw
     val sections = ModsSection.listed()
-    val own = OwnSites.of(ModsView.section)
-    val adding = ModsView.section == ADD_SITE
-    val current = ModsSection.of(ModsView.section)?.takeIf { it in sections } ?: sections.first().takeIf { own == null && !adding }
+    val sites = OwnSites.shown(nsfw)
+    val own = sites.firstOrNull { it.key == ModsView.section }
+    val addingNsfw = ModsView.section == ADD_NSFW_SITE && nsfw
+    val adding = ModsView.section == ADD_SITE || addingNsfw
+    val settings = ModsView.section == MODS_SETTINGS
+    val current = ModsSection.of(ModsView.section)?.takeIf { it in sections } ?: sections.first().takeIf { own == null && !adding && !settings }
     Column(modifier) {
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp).testTag("mods-sections"),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            for (section in sections) TabChip(sectionLabel(section), section == current, Modifier.testTag("mods-${section.key}")) { ModsView.show(section) }
-            for (site in OwnSites.list) TabChip(site.name, site == own, Modifier.testTag("mods-${site.key}")) { ModsView.show(site.key) }
-            TabChip("+ " + stringResource(R.string.mods_add_site), adding, Modifier.testTag("mods-$ADD_SITE")) { ModsView.show(ADD_SITE) }
+            for (section in sections) SectionChip(sectionLabel(section), section == current, "mods-${section.key}") { ModsView.show(section) }
+            for (site in sites) SectionChip(site.name, site == own, "mods-${site.key}") { ModsView.show(site.key) }
+            SectionChip("+ " + stringResource(R.string.mods_add_site), adding, "mods-$ADD_SITE") { ModsView.show(ADD_SITE) }
+            SectionChip(stringResource(R.string.mods_settings), settings, "mods-$MODS_SETTINGS") { ModsView.show(MODS_SETTINGS) }
         }
         val inner = Modifier.fillMaxWidth().weight(1f)
         when (current) {
-            null -> if (own != null) OwnSiteSection(own, inner) else AddModSite(inner)
+            null -> when {
+                own != null -> OwnSiteSection(own, inner)
+                settings -> ModsSettingsSection(inner)
+                else -> AddModSite(inner, nsfw = addingNsfw)
+            }
             ModsSection.NEXUS -> NexusPage(s, inner)
             ModsSection.JACKIFY -> JackifyPage(inner)
             ModsSection.CURSEFORGE -> CurseForgeSection(inner)
             else -> ModSiteBrowser(s, ModsView.sites(current.key) ?: return@Column, inner)
         }
     }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun SectionChip(label: String, selected: Boolean, tag: String, onClick: () -> Unit) {
+    val reveal = remember { BringIntoViewRequester() }
+    var positioned by remember { mutableStateOf(false) }
+    LaunchedEffect(selected, positioned) { if (selected && positioned) reveal.scrollIntoView() }
+    TabChip(label, selected, Modifier.bringIntoViewRequester(reveal).onGloballyPositioned { positioned = true }.testTag(tag), onClick)
 }
 
 @Composable
@@ -164,7 +193,8 @@ private fun rememberSiteGames(site: ModSite, games: List<Library.SteamGame>): Si
     var asked by remember(site.key, local) { mutableStateOf(false) }
     var failed by remember(site.key, local) { mutableStateOf(false) }
     LaunchedEffect(site.key, local) {
-        // A lookup the site could not answer is asked again until it is answered.
+        // A lookup the site could not answer is asked again, less often each time, while the section is open.
+        var wait = 30_000L
         while (true) {
             val missed = withContext(Dispatchers.IO) {
                 local.filter { "${site.key}:${it.gameId}" !in ModsView.games }.count { g ->
@@ -176,7 +206,8 @@ private fun rememberSiteGames(site: ModSite, games: List<Library.SteamGame>): Si
             failed = missed > 0
             asked = true
             if (!failed) break
-            delay(30_000)
+            delay(wait)
+            wait = (wait * 2).coerceAtMost(8 * 60_000L)
         }
     }
     val found = local.sortedWith(compareByDescending<Library.SteamGame> { it.lastPlayed }.thenBy { it.name.lowercase() })
@@ -220,19 +251,20 @@ private fun ModSiteBrowser(s: FrontEndState, site: ModSite, modifier: Modifier) 
 private fun ModSiteList(site: ModSite, games: List<SiteGame>, current: SiteGame) {
     val scope = rememberCoroutineScope()
     val query = ModsView.query
-    val mods = remember(site.key, current.id, query) { mutableStateListOf<SiteMod>() }
-    var more by remember(site.key, current.id, query) { mutableStateOf(false) }
-    var page by remember(site.key, current.id, query) { mutableStateOf(0) }
-    var failed by remember(site.key, current.id, query) { mutableStateOf<String?>(null) }
-    var loading by remember { mutableStateOf(false) }
+    val nsfw = ModsSettings.nsfw
+    val mods = remember(site.key, current.id, query, nsfw) { mutableStateListOf<SiteMod>() }
+    var more by remember(site.key, current.id, query, nsfw) { mutableStateOf(false) }
+    var page by remember(site.key, current.id, query, nsfw) { mutableStateOf(0) }
+    var failed by remember(site.key, current.id, query, nsfw) { mutableStateOf<String?>(null) }
+    var loading by remember(site.key, current.id, query, nsfw) { mutableStateOf(false) }
     val grid = rememberLazyGridState()
     fun load() {
         if (loading) return
         loading = true
         scope.launch {
             try {
-                val list = withContext(Dispatchers.IO) { site.mods(current, query, page) }
-                mods.addAll(list.mods.filter { m -> mods.none { it.id == m.id } })
+                val list = withContext(Dispatchers.IO) { site.mods(current, query, page, nsfw) }
+                mods.addAll(list.mods.filter { m -> (nsfw || !m.hidden) && mods.none { it.id == m.id } })
                 more = list.more
                 page++
                 failed = null
@@ -243,10 +275,9 @@ private fun ModSiteList(site: ModSite, games: List<SiteGame>, current: SiteGame)
             }
         }
     }
-    LaunchedEffect(site.key, current.id, query) {
+    LaunchedEffect(site.key, current.id, query, nsfw) {
         // Typing settles before the search goes out.
         if (query.isNotBlank()) delay(400)
-        loading = false
         load()
     }
     if (games.size > 1) Row(
@@ -262,9 +293,22 @@ private fun ModSiteList(site: ModSite, games: List<SiteGame>, current: SiteGame)
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp), modifier = Modifier.fillMaxSize().testTag("mods-list"),
     ) {
-        failed?.let { item(key = "failed", span = { GridItemSpan(maxLineSpan) }) { Note(stringResource(R.string.mods_offline, site.name, it)) } }
+        failed?.let {
+            item(key = "failed", span = { GridItemSpan(maxLineSpan) }) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Note(stringResource(R.string.mods_offline, site.name, it))
+                    if (!loading) SecondaryButton(stringResource(R.string.store_try_again), compact = true, modifier = Modifier.testTag("mods-retry")) { load() }
+                }
+            }
+        }
         if (!loading && failed == null && mods.isEmpty()) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) { Note(stringResource(R.string.mods_no_mods)) }
-        items(mods, key = { it.id }) { mod -> ModSiteTile(site, mod, first = mod === mods.first()) { ModsView.open = mod } }
+        items(mods, key = { it.id }) { mod ->
+            ModSiteTile(site, mod, first = mod === mods.first()) {
+                // The game the list shows stays picked, so a game found later cannot take the mod's downloads.
+                ModsView.game[site.key] = current.id
+                ModsView.open = mod
+            }
+        }
         if (loading) item(key = "loading", span = { GridItemSpan(maxLineSpan) }) { LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp)) }
         else if (more) item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -300,7 +344,7 @@ private fun ModSiteTile(site: ModSite, mod: SiteMod, first: Boolean, onOpen: () 
 
 @Composable
 private fun ModDownloadStatus(site: ModSite, game: SiteGame) {
-    val folder = ModDownloads.folder(java.io.File("Download/DroidDeck/Mods"), site, game).path
+    val folder = ModDownloads.folder(ModDownloads.shownRoot(), site, game).path
     DownloadStatus(stringResource(R.string.mods_where, folder))
 }
 
@@ -319,8 +363,13 @@ internal fun DownloadStatus(where: String) {
             ModDownloads.note?.let { Note(it) }
         }
         var missing by remember { mutableStateOf(accessMissing()) }
-        // Access is granted on Android's own settings page, so the row checks again until it is.
-        LaunchedEffect(missing) { while (missing) { delay(1_000); missing = accessMissing() } }
+        // Access is granted on Android's own settings page, so the row checks again when DroidDeck comes back.
+        val owner = LocalLifecycleOwner.current
+        DisposableEffect(owner) {
+            val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) missing = accessMissing() }
+            owner.lifecycle.addObserver(observer)
+            onDispose { owner.lifecycle.removeObserver(observer) }
+        }
         if (missing) {
             SettingsRow(stringResource(R.string.mods_storage_needed), null) {
                 SecondaryButton(stringResource(R.string.mods_storage_allow), compact = true, modifier = Modifier.testTag("mods-storage")) { AllFilesAccess.open(context) }

@@ -18,7 +18,7 @@ class GameBananaSiteTest {
         assertEquals(listOf(SiteGame("101", "Sample Game")), GameBananaSite.parseGames(text))
     }
 
-    @Test fun ratedModsAreMarkedAndKeepGameBananasOwnPictureSetting() {
+    @Test fun ratedModsAreMarkedAndThoseGameBananaHidesAtFirstStayHidden() {
         val text = """{"_aMetadata":{"_bIsComplete":false},"_aRecords":[
             {"_idRow":1,"_sModelName":"Mod","_sName":"Plain","_sProfileUrl":"https://gamebanana.com/mods/1","_aSubmitter":{"_sName":"Maker"},
              "_sInitialVisibility":"show","_aPreviewMedia":{"_aImages":[{"_sBaseUrl":"https://images.example/ss","_sFile220":"a_220.jpg"}]}},
@@ -31,10 +31,13 @@ class GameBananaSiteTest {
         assertEquals("https://images.example/ss/a_220.jpg", list.mods[0].image)
         assertEquals("Maker", list.mods[0].author)
         assertFalse(list.mods[0].rated)
-        assertNull(list.mods[1].image)
+        assertFalse(list.mods[0].hidden)
         assertTrue(list.mods[1].rated)
-        assertEquals("https://images.example/ss/c_220.jpg", list.mods[2].image)
+        assertTrue(list.mods[1].hidden)
+        assertEquals("https://images.example/ss/b_220.jpg", list.mods[1].image)
         assertTrue(list.mods[2].rated)
+        assertFalse(list.mods[2].hidden)
+        assertEquals("https://images.example/ss/c_220.jpg", list.mods[2].image)
     }
 
     @Test fun onlyCheckedFilesGetADownload() {
