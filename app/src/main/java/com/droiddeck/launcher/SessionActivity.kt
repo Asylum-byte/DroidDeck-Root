@@ -7174,13 +7174,21 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private fun desktopMouseGrabAllowed(): Boolean =
         SessionState.mode == SessionService.MODE_DESKTOP && !penStream.inProximity && relativeMouseAttached() && !panelOwnsInput()
 
+    private var desktopGrabKeyDown = false
+
     private fun tapDesktopGrabKey() {
         val now = android.os.SystemClock.uptimeMillis()
         if (now - desktopGrabTapAt < DESKTOP_GRAB_TAP_MS) return
         desktopGrabTapAt = now
         desktopGrabTaps++
+        desktopGrabKeyDown = true
         WaylandCompositor.nativeSendKey(KEY_RIGHTCTRL, 1)
-        uiHandler.postDelayed({ WaylandCompositor.nativeSendKey(KEY_RIGHTCTRL, 0) }, DESKTOP_GRAB_KEY_HOLD_MS)
+        uiHandler.postDelayed({
+            if (desktopGrabKeyDown) {
+                desktopGrabKeyDown = false
+                WaylandCompositor.nativeSendKey(KEY_RIGHTCTRL, 0)
+            }
+        }, DESKTOP_GRAB_KEY_HOLD_MS)
     }
 
     private fun grabDesktopMouse() {
@@ -9001,6 +9009,10 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         backQamInput.cancel()
         steamVrRecovery.close()
         sessionTextInput.stop()
+        if (desktopGrabKeyDown) {
+            desktopGrabKeyDown = false
+            WaylandCompositor.nativeSendKey(KEY_RIGHTCTRL, 0)
+        }
         uiHandler.removeCallbacksAndMessages(null)
         usbMouse.close()
         releaseEvdevMouse()
