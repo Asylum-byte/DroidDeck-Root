@@ -28,6 +28,9 @@ public class PulseAudioComponent extends SessionPart {
     public static final String SOCKET_NAME = "PS0";
     private static final String MIC_SOURCE = "DirectAudioMic";
     private static final String BUNDLE_STAMP = "2026-10-08-pa13-directaudio-native";
+    private static final String LIBS_STAMP_FILE = ".libs-stamp";
+    static final String[] BUNDLED_LIBS = {"libltdl.so", "libpulseaudio.so", "libpulse.so",
+            "libpulsecommon-13.0.so", "libpulsecore-13.0.so", "libsndfile.so", "libffi.so"};
 
 
 
@@ -49,6 +52,7 @@ public class PulseAudioComponent extends SessionPart {
         private boolean preferStandardPerformanceMode;
         private boolean sinkReady;
         private int startupCrashRestarts;
+        private Thread guard;
         private final IntConsumer terminate;
         final ReentrantReadWriteLock commands = new ReentrantReadWriteLock();
 
@@ -69,6 +73,21 @@ public class PulseAudioComponent extends SessionPart {
             if (pid > 1) terminate.accept(pid);
             pid = -1;
             sinkReady = false;
+            interruptGuard();
+        }
+
+        synchronized void setGuard(long token, Thread thread) {
+            if (token != launches || pid <= 1) return;
+            interruptGuard();
+            guard = thread;
+            thread.start();
+        }
+
+        private void interruptGuard() {
+            if (guard != null) {
+                guard.interrupt();
+                guard = null;
+            }
         }
 
         boolean launch(long expected, IntSupplier launch) {
@@ -78,6 +97,7 @@ public class PulseAudioComponent extends SessionPart {
                     if (expected != generation) return false;
                     launches++;
                     sinkReady = false;
+                    interruptGuard();
                     pid = launch.getAsInt();
                     return true;
                 }
@@ -126,6 +146,7 @@ public class PulseAudioComponent extends SessionPart {
         synchronized boolean exited(long expected) {
             if (expected != generation || pid <= 1) return false;
             pid = -1;
+            interruptGuard();
             return true;
         }
 
@@ -280,7 +301,7 @@ public class PulseAudioComponent extends SessionPart {
         long token = host.token();
         Thread guard = new Thread(() -> ensureClientSink(out, token), "pulse-sink-guard");
         guard.setDaemon(true);
-        guard.start();
+        host.setGuard(token, guard);
     }
 
     private boolean loadDirectAudioSink(long token, String performanceMode) {
@@ -509,14 +530,36 @@ public class PulseAudioComponent extends SessionPart {
         log = null;
     }
 
-    private void copyFromLibraryDir() {
-        String[] libs = {"libltdl.so", "libpulseaudio.so", "libpulse.so",
-                "libpulsecommon-13.0.so", "libpulsecore-13.0.so", "libsndfile.so", "libffi.so"};
-        ClassLoader loader = PulseAudioComponent.class.getClassLoader();
+    private String apkLibsStamp() {
+        try {
+            Context context = app();
+            long updated = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).lastUpdateTime;
+            return updated > 0L ? Long.toString(updated) : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    static boolean libsUpToDate(File dir, String[] libs, String apkStamp) {
+        if (apkStamp == null || apkStamp.isEmpty()) return false;
+        String have = FileUtils.readString(new File(dir, LIBS_STAMP_FILE));
+        if (have == null || !apkStamp.equals(have.trim())) return false;
         for (String lib : libs) {
+            if (!new File(dir, lib).isFile()) return false;
+        }
+        return true;
+    }
+
+    private void copyFromLibraryDir() {
+        String apkStamp = apkLibsStamp();
+        if (libsUpToDate(workingDir, BUNDLED_LIBS, apkStamp)) return;
+        ClassLoader loader = PulseAudioComponent.class.getClassLoader();
+        boolean allCopied = true;
+        for (String lib : BUNDLED_LIBS) {
             URL resource = loader != null ? loader.getResource("lib/arm64-v8a/" + lib) : null;
             if (resource == null) {
                 Log.w(TAG, lib + " missing from the apk");
+                allCopied = false;
                 continue;
             }
             File destination = new File(workingDir, lib);
@@ -534,9 +577,13 @@ public class PulseAudioComponent extends SessionPart {
                 temp = null;
             } catch (Exception e) {
                 Log.w(TAG, "copy " + lib, e);
+                allCopied = false;
             } finally {
                 if (temp != null) temp.delete();
             }
+        }
+        if (allCopied && apkStamp != null && !apkStamp.isEmpty()) {
+            FileUtils.writeString(new File(workingDir, LIBS_STAMP_FILE), apkStamp);
         }
     }
 }
