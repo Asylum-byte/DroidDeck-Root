@@ -300,6 +300,7 @@ struct exec_probe {
     int android_interp; // AArch64 ELF whose PT_INTERP is Android's linker (a Go program for GOOS=android)
     uint16_t e_machine;
     mode_t mode;        // st_mode, filled in for dynamic ELF files only
+    int through_card_link;
     int runpath_is_rpath; // runpath holds a DT_RPATH (searched before LD_LIBRARY_PATH), not a DT_RUNPATH
     char runpath[1024]; // DT_RUNPATH (else DT_RPATH) of a dynamic ELF as written in it, or ""
 };
@@ -928,6 +929,7 @@ static void probe_exec_file(const char *path, struct exec_probe *p) {
     p->mode = 0;
     p->runpath[0] = '\0';
     p->runpath_is_rpath = 0;
+    p->through_card_link = 0;
     if (!path || path[0] == '\0') return;
     int fd = open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) return;
