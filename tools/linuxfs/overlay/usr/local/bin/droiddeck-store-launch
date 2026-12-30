@@ -121,6 +121,15 @@ def through_client(folder, sidecar, timeout=CLIENT_TIMEOUT):
     return str(answer.get("reason") or "failed")
 
 
+def launch_owner():
+    pid = os.getppid()
+    try:
+        started = int(Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[19])
+    except (OSError, ValueError, IndexError):
+        started = 0
+    return {"owner": pid, "started": started}
+
+
 def ask(channel, request, timeout=TIMEOUT, claim=False):
     req_dir, resp_dir = channel / "req", channel / "resp"
     req_dir.mkdir(parents=True, exist_ok=True)
@@ -456,7 +465,7 @@ def exited(argv, code=0):
                 steam_ea_cloud(launch_dir, "up", game, state.get("appId") or steam_ea_app_id(argv), state["folder"])
         return 0
     if found is not None and launch_dir and str(found[1].get("store")) == "rockstar":
-        ask(Path(launch_dir) / "stores", {"op": "rockstar-exited", "store": "rockstar", "id": str(found[1].get("id"))}, timeout=1.0)
+        ask(Path(launch_dir) / "stores", {"op": "rockstar-exited", "store": "rockstar", "id": str(found[1].get("id")), **launch_owner()}, timeout=1.0)
         compat_data = os.environ.get("STEAM_COMPAT_DATA_PATH")
         if compat_data:
             (Path(compat_data) / "pfx" / ROCKSTAR_FOLDER / "launch.json").unlink(missing_ok=True)
@@ -772,7 +781,7 @@ def prepare_rockstar(folder, sidecar, compat_data, launch_dir, proton="", ask_ap
             temporary_path.unlink(missing_ok=True)
             raise
     os.replace(temporary_path, target / "Launcher.exe")
-    answer = (ask_app or ask)(Path(launch_dir) / "stores", {"op": "rockstar-launch", "store": "rockstar", "id": str(sidecar.get("id"))}, timeout=120.0)
+    answer = (ask_app or ask)(Path(launch_dir) / "stores", {"op": "rockstar-launch", "store": "rockstar", "id": str(sidecar.get("id")), **launch_owner()}, timeout=120.0)
     if not isinstance(answer, dict) or not answer.get("ok"):
         return "session-" + (str(answer.get("reason") or "refused") if isinstance(answer, dict) else "timeout")
     if legacy and (not isinstance(answer.get("material"), str) or not re.fullmatch(r"[0-9A-Fa-f]{640}", answer["material"])):
@@ -2684,7 +2693,7 @@ def main(argv):
             state = "preparation-failed"
         log("rockstar %s: %s" % (game, state))
         if state != "ready" and launch_dir:
-            ask(Path(launch_dir) / "stores", {"op": "rockstar-exited", "store": "rockstar", "id": game}, timeout=1.0)
+            ask(Path(launch_dir) / "stores", {"op": "rockstar-exited", "store": "rockstar", "id": game, **launch_owner()}, timeout=1.0)
         return STORE_GAME if state == "ready" else RAN_FAILED
     if store == "ubisoft":
         try:
