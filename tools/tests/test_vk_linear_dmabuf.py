@@ -167,9 +167,10 @@ static void stub_destroy_buffer(VkDevice d, VkBuffer b, const VkAllocationCallba
 static void stub_free(VkDevice d, VkDeviceMemory m, const VkAllocationCallbacks *a) { (void)d; (void)m; (void)a; freed_memory++; }
 
 #define FLIGHTS 6
-static struct { VkFence in_done; } g_flight[FLIGHTS];
+static struct { VkFence in_done, out_done; } g_flight[FLIGHTS];
 static int fence_done[FLIGHTS];
-static uint64_t g_flights_in;
+static uint64_t g_flights_in, g_flights_out;
+#define OUT_MARK (1ull << 63)
 static int g_unsettled;
 static const int g_dev_state = 1;
 static int waits;
@@ -658,7 +659,7 @@ class VkLinearDmabufTest(unittest.TestCase):
     def test_a_frame_that_was_not_read_is_not_reported_as_shown(self):
         body = function((SRC / "compositor.c").read_text(), "render_scene")
         self.assertRegex(body, r"if \(s->drawn && vkp_image_unread\(surface_image\(s\)\)\) continue;\s*"
-                               r"if \(s->drawn\) feedback_present_all\(&s->feedback, t\);")
+                               r"if \(s->drawn\) feedback_present_all\(&s->feedback, t, feedback_refresh_ns\(\)\);")
 
     def test_a_failed_read_is_tried_again(self):
         body = function((SRC / "compositor.c").read_text(), "render_scene")
