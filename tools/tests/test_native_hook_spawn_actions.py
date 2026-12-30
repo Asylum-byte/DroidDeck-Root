@@ -196,7 +196,7 @@ int main(int argc, char **argv) {
   int st = 0;
   if (rc != 0 || waitpid(pid, &st, 0) != pid || !WIFEXITED(st) || WEXITSTATUS(st) != 0) return 8;
 
-  // Absolute addopen: plain uses follow, O_NOFOLLOW and O_CREAT|O_EXCL use nofollow, unless O_PATH ignores them
+  // Absolute addopen: plain uses follow, O_NOFOLLOW and O_CREAT|O_EXCL use nofollow
   g_follow_calls = 0;
   g_nofollow_calls = 0;
   if (posix_spawn_file_actions_init(&fa) != 0) return 9;
