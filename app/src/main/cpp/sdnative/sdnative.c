@@ -12,6 +12,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <sys/inotify.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -431,6 +432,30 @@ Java_com_droiddeck_launcher_session_PageCacheNative_collect(JNIEnv *env, jclass 
     }
     fts_close(tree);
     return status;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_droiddeck_launcher_session_PageCacheNative_cacheStays(JNIEnv *env, jclass clazz, jbyteArray dir) {
+    (void)clazz;
+    char path[PATH_MAX], page[4096] = {1};
+    if (!copy_path(env, dir, path)) return -1;
+    size_t len = strlen(path);
+    if (snprintf(path + len, sizeof path - len, "/.droiddeck-cache") >= (int)(sizeof path - len)) return -1;
+    int fd = open(path, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (fd < 0) return -1;
+    int result = -1;
+    unsigned char cached;
+    void *map = MAP_FAILED;
+    if (write(fd, page, sizeof page) == sizeof page && fdatasync(fd) == 0)
+        map = mmap(NULL, sizeof page, PROT_READ, MAP_SHARED, fd, 0);
+    if (map != MAP_FAILED) {
+        // A passed-through file maps the card's own inode, which the app does not own: mincore() then always says cached.
+        if (posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED) == 0 && mincore(map, sizeof page, &cached) == 0) result = cached & 1;
+        munmap(map, sizeof page);
+    }
+    close(fd);
+    unlink(path);
+    return result;
 }
 
 JNIEXPORT jint JNICALL

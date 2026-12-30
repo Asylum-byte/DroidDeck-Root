@@ -315,7 +315,7 @@ internal object PageCacheTrim {
                                 if (batch != null) {
                                     count += advise(batch) ?: return@Thread
                                 } else {
-                                    val open = if (root == localRoot) emptyList() else openUnder(root)
+                                    val open = if (root == localRoot || cacheStays(root)) emptyList() else openUnder(root)
                                     if (open.isEmpty()) continue
                                     lists.use(root)
                                     count += open.count { PageCacheNative.fadviseDontNeed(it, MIN_FILE_BYTES) == 0 }
@@ -338,6 +338,15 @@ internal object PageCacheTrim {
             }
         }, "page-cache-trim").apply { isDaemon = true }.start()
     }
+
+    private val stays = java.util.concurrent.ConcurrentHashMap<File, Boolean>()
+
+    /**
+     * Whether Android passes reads below [root] through to the card's own file system. Its cache is then not the app's
+     * to drop: a list of the card would cost a walk of it and free nothing.
+     */
+    internal fun cacheStays(root: File): Boolean = stays[root]
+        ?: PageCacheNative.cacheStays(root.path.toByteArray()).let { if (it >= 0) stays[root] = it == 1; it == 1 }
 
     internal fun openUnder(root: File, proc: File = File("/proc")): List<ByteArray> {
         val prefix = root.absolutePath + File.separator
@@ -433,5 +442,7 @@ internal object PageCacheNative {
     @JvmStatic external fun collect(root: ByteArray, minimum: Long, results: ArrayList<ByteArray>, active: BooleanSupplier, watch: IntArray?): Int
     @JvmStatic external fun unchanged(watch: IntArray, root: ByteArray, minimum: Long): Boolean
     @JvmStatic external fun closeWatch(fd: Int)
+    /** 1: a file's cache stays below [dir] when the app drops it, 0: it goes, -1: unknown. */
+    @JvmStatic external fun cacheStays(dir: ByteArray): Int
     @JvmStatic external fun fadviseDontNeed(path: ByteArray, minimum: Long): Int
 }
