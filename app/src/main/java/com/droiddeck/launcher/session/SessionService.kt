@@ -1346,7 +1346,7 @@ class SessionService : Service() {
                 GpuClockPin.stop(this)
                 GameThreadHints.stop()
                 runCatching { com.droiddeck.launcher.power.PowerManager.onSessionStop(this) }
-        runCatching { com.droiddeck.launcher.sync.Syncthing.notifySessionChanged() }
+                runCatching { com.droiddeck.launcher.sync.Syncthing.notifySessionChanged() }
                 com.droiddeck.launcher.stores.StoreLaunchRequests.stop()
                 MemoryLog.stop()
                 val ended = synchronized(SessionPaths) {

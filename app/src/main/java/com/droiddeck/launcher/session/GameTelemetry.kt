@@ -176,6 +176,9 @@ object GameStatusFiles {
     private const val ELITE_STATUS = "pfx/drive_c/users/steamuser/Saved Games/Frontier Developments/Elite Dangerous/Status.json"
     const val WAR_THUNDER_ROWS = 12
 
+    internal fun mayBeWarThunder(game: String?): Boolean =
+        game == WAR_THUNDER_APP || game?.toLongOrNull()?.let { it in 1..Int.MAX_VALUE } != true
+
     internal fun warThunder(json: String): List<Pair<String, String>> {
         val state = org.json.JSONObject(json)
         if (!state.optBoolean("valid", false)) return emptyList()

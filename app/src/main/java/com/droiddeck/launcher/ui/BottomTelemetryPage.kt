@@ -94,6 +94,7 @@ private const val THUNDER_RETRY_MS = 3_000L
 private const val ELITE_MS = 1_000L
 private const val ELITE_SEARCH_MS = 10_000L
 private const val OUTPUT_SCAN_MS = 3_000L
+private const val OUTPUT_RESCAN_MS = 30_000L
 private const val PERF_N = 60
 private const val FRAME_MS = 33L
 private const val MINUTE_NS = 60_000_000_000L
@@ -256,7 +257,7 @@ fun BottomTelemetryPage(fps: () -> Float?, runningGame: () -> String? = { null }
         } else running
     }
     LaunchedEffect(telemetryGame) {
-        if (telemetryGame != GameStatusFiles.WAR_THUNDER_APP) {
+        if (!GameStatusFiles.mayBeWarThunder(telemetryGame)) {
             thunder = emptyList()
             return@LaunchedEffect
         }
@@ -306,7 +307,10 @@ fun BottomTelemetryPage(fps: () -> Float?, runningGame: () -> String? = { null }
         }
     }
     LaunchedEffect(rescan, running) {
-        outputs = withContext(Dispatchers.IO) { runCatching { TelemetryOutput.scan(Library.compatdataDirs(context)) }.getOrDefault(emptyList()) }
+        while (isActive) {
+            outputs = withContext(Dispatchers.IO) { runCatching { TelemetryOutput.scan(Library.compatdataDirs(context)) }.getOrDefault(emptyList()) }
+            delay(OUTPUT_RESCAN_MS)
+        }
     }
 
     val title = if (running != null) gameName else steamClient?.let { stringResource(steamClientLabel(it)) }
