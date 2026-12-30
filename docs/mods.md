@@ -100,7 +100,7 @@ GameBanana's is not possible, and nothing is added until you add it.
 - Mods belong to their authors, and each site's listings, pictures and files belong to that site and its uploaders. The
   tab only shows what the sites' public APIs return and downloads files from the sites themselves.
 - [GameBanana](https://gamebanana.com)'s `apiv11` routes, fields and file checks follow the notes of
-  [zxc](https://github.com/22688989/zxc) (GPL-3.0), an Android app that browses and installs GameBanana mods.
+  [zxc](https://gitlab.com/Arcsay/zxc) (GPL-3.0), an Android app that browses and installs GameBanana mods.
 - [Thunderstore](https://thunderstore.io/api/docs/), [ModWorkshop](https://api.modworkshop.net) and
   [Modrinth](https://docs.modrinth.com/api/) document their APIs; ModWorkshop's use here follows its
   [API rules](https://modworkshop.net/document/api-rules).
