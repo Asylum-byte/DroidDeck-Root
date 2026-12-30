@@ -5332,7 +5332,7 @@ static void broker_run(int ls, int rootfd) {
   while (rootfd >= 0 || quiet < 5 || nasks > 0) {
     struct pollfd pfd[2 + MAX_ORPHANS] = {{ls, POLLIN, 0}, {rootfd, POLLIN, 0}};
     for (int i = 0; i < norphans; i++) pfd[2 + i] = (struct pollfd){orphan_pipes[i], POLLIN, 0};
-    int ready = poll(pfd, (nfds_t)(2 + norphans), 1000);
+    int ready = poll(pfd, (nfds_t)(2 + norphans), rootfd < 0 ? 1000 : -1);
     if (rootfd >= 0 && (pfd[1].revents & POLLIN)) break;  // the session ended
     drain_orphans(pfd + 2);
     if (ready <= 0 || !(pfd[0].revents & POLLIN)) {

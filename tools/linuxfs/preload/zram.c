@@ -1351,6 +1351,10 @@ static int zr_spill(void) {
     if (zr_helper_discarded && !zr_helper_released) zr_sys(SYS_kill, zr_sys(SYS_getpid), SIGKILL);
   }
   __atomic_store_n(&zr_owner, 0, __ATOMIC_RELEASE);
+  if (child > 0) {
+    if (zr_runs && zr_run_count > 0) zr_sys(SYS_madvise, zr_runs, zr_run_count * sizeof(*zr_runs), MADV_DONTNEED);
+    if (zr_bounce && zr_helper_spilled > 0) zr_sys(SYS_madvise, zr_bounce, ZR_BOUNCE, MADV_DONTNEED);
+  }
   return child > 0 && zr_helper_done && zr_helper_spilled > 0;
 }
 #endif

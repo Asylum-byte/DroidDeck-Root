@@ -298,9 +298,18 @@ static int post_delayed(int thread, dd_cef_task *task, int64_t delay_ms) {
     }
   }
   static unsigned lookups;
+  static unsigned attempts;
   int current_x_fd = __atomic_load_n(&x_fd, __ATOMIC_ACQUIRE);
-  if (pacing != 1 || (current_x_fd < 0 && (__atomic_fetch_add(&lookups, 1, __ATOMIC_RELAXED) % 64 || ((current_x_fd = sdl_x11_fd()) < 0 ? true : (__atomic_store_n(&x_fd, current_x_fd, __ATOMIC_RELEASE), false)))))
-    return real_post_delayed(thread, task, delay_ms);
+  if (pacing != 1) return real_post_delayed(thread, task, delay_ms);
+  if (current_x_fd < 0) {
+    unsigned n = __atomic_fetch_add(&lookups, 1, __ATOMIC_RELAXED);
+    if (n % 64 != 0 || __atomic_load_n(&attempts, __ATOMIC_RELAXED) >= 8)
+      return real_post_delayed(thread, task, delay_ms);
+    __atomic_fetch_add(&attempts, 1, __ATOMIC_RELAXED);
+    current_x_fd = sdl_x11_fd();
+    if (current_x_fd < 0) return real_post_delayed(thread, task, delay_ms);
+    __atomic_store_n(&x_fd, current_x_fd, __ATOMIC_RELEASE);
+  }
   int64_t now = now_ns();
   pthread_mutex_lock(&lock);
   st_ticks++;
