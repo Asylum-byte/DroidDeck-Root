@@ -13,6 +13,7 @@ class CpuStatComponent @JvmOverloads constructor(
     private val nowMs: () -> Long = SystemClock::elapsedRealtime,
 ) : SessionPart() {
     @Volatile private var running = false
+    @Volatile private var paused = false
     private var thread: Thread? = null
     private val cores = (0 until coreCount(cpuRoot)).toList()
     private val idleTimeFiles: Array<Array<File>?> = Array(cores.size) { core -> discoverIdleFiles(cpuRoot, core) }
@@ -44,13 +45,26 @@ class CpuStatComponent @JvmOverloads constructor(
     override fun start() {
         running = true
         thread = Thread({
+            var wasPaused = false
             while (running) {
                 try { Thread.sleep(PERIOD_MS) } catch (e: InterruptedException) { break }
                 if (!running) break
+                if (paused) {
+                    wasPaused = true
+                    continue
+                }
+                if (wasPaused) {
+                    wasPaused = false
+                    lastMs = nowMs()
+                }
                 sample()
                 write()
             }
         }, "cpu-stat").apply { isDaemon = true; start() }
+    }
+
+    fun setPaused(paused: Boolean) {
+        this.paused = paused
     }
 
     override fun stop() {

@@ -29,6 +29,7 @@ internal object PageCacheTrim {
     private val generation = AtomicLong()
     private val watchOwner = AtomicReference<CardWatch>()
     private val library = RecentScan()
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
     data class Mem(val freeKb: Long, val fileKb: Long)
     internal enum class Coverage { COMPLETE, PARTIAL }
@@ -213,7 +214,13 @@ internal object PageCacheTrim {
       } while (active.asBoolean && refresh.poll(1, TimeUnit.SECONDS) == null)
     }
 
-    fun start(localRoot: File, libraryRoot: () -> File?, gameCores: () -> CpuCores.GameCores, alive: () -> Boolean) {
+    fun start(
+        localRoot: File,
+        libraryRoot: () -> File?,
+        gameCores: () -> CpuCores.GameCores,
+        alive: () -> Boolean,
+        paused: () -> Boolean = { false },
+    ) {
         fun roots() = listOfNotNull(localRoot, libraryRoot()).filter(File::isDirectory)
         // A new service instance can start while the previous instance is still scanning.
         val id = synchronized(library) {
@@ -226,43 +233,47 @@ internal object PageCacheTrim {
         val cores = WalkCores(gameCores)
         // Walking the guest tree takes 15 s and more on some devices, longer than a game's load takes to bring
         // on a low-memory kill, so the lists are made on their own thread from the start and a trim never waits.
+        val expire = Runnable { if (generation.get() == id) library.expire(SystemClock.elapsedRealtime()) }
         Thread({
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
-            CardWatch().use { watch ->
-                while (active.asBoolean) {
-                    runCatching {
-                        for (root in roots()) {
-                            if (!active.asBoolean) return@Thread
-                            val began = SystemClock.elapsedRealtime()
-                            if (!lists.listWanted(root, began) || !lists.needsScan(root, began)) continue
-                            val card = root != localRoot
-                            if (card && watch.unchanged(root, began)) continue
-                            val collecting = untilCancelled { active.asBoolean }
-                            val again = lists.canWait(root, began)
-                            val walk = {
-                                if (card) Log.i(TAG, "${if (again) "" else "first "}listing the card on cores ${cores.current()}")
-                                scan(root, collecting, if (card) watch.reset() else null)
+            try {
+                CardWatch().use { watch ->
+                    while (active.asBoolean) {
+                        runCatching {
+                            for (root in roots()) {
+                                if (!active.asBoolean) return@Thread
+                                val began = SystemClock.elapsedRealtime()
+                                if (!lists.listWanted(root, began) || !lists.needsScan(root, began)) continue
+                                val card = root != localRoot
+                                if (card && watch.unchanged(root, began)) continue
+                                val collecting = untilCancelled { active.asBoolean }
+                                val again = lists.canWait(root, began)
+                                val walk = {
+                                    if (card) Log.i(TAG, "${if (again) "" else "first "}listing the card on cores ${cores.current()}")
+                                    scan(root, collecting, if (card) watch.reset() else null)
+                                }
+                                val found = if (again) cores.besideGames(walk) else walk()
+                                if (!lists.publish(found, collecting)) return@Thread
+                                if (card) watch.finish(found)
+                                if (card && found.coverage == Coverage.COMPLETE) {
+                                    mainHandler.removeCallbacks(expire)
+                                    mainHandler.postDelayed(expire, RESCAN_MS)
+                                }
+                                Log.i(TAG, "scan: ${found.files.size} files, ${found.at - began} ms")
                             }
-                            val found = if (again) cores.besideGames(walk) else walk()
-                            if (!lists.publish(found, collecting)) return@Thread
-                            if (card) watch.finish(found)
-                            if (card && found.coverage == Coverage.COMPLETE) {
-                                Handler(Looper.getMainLooper()).postDelayed({
-                                    library.expire(SystemClock.elapsedRealtime())
-                                }, RESCAN_MS)
-                            }
-                            Log.i(TAG, "scan: ${found.files.size} files, ${found.at - began} ms")
+                        }.onFailure {
+                            watch.close()
+                            Log.w(TAG, "scan failed: $it")
                         }
-                    }.onFailure {
-                        watch.close()
-                        Log.w(TAG, "scan failed: $it")
+                        awaitTrim(refresh, active) { watch.expire(SystemClock.elapsedRealtime()) }
                     }
-                    awaitTrim(refresh, active) { watch.expire(SystemClock.elapsedRealtime()) }
                 }
+            } finally {
+                mainHandler.removeCallbacks(expire)
             }
         }, "page-cache-list").apply { isDaemon = true }.start()
         Thread({
-            var baseline = 0L
+            var baseline: Long? = null
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
             fun advise(batch: Advice): Int? {
                 val errors = ArrayList<ByteArray>()
@@ -284,22 +295,28 @@ internal object PageCacheTrim {
             }
             try {
                 while (active.asBoolean) {
+                    if (paused()) {
+                        Thread.sleep(POLL_MS)
+                        continue
+                    }
                     runCatching {
                         val late = lists.takeLate()
                         if (late.isNotEmpty()) {
                             val advised = late.sumOf { advise(it) ?: return@Thread }
-                            readMem()?.let { baseline = minOf(baseline, it.fileKb) }
+                            readMem()?.let { m -> baseline = baseline?.let { minOf(it, m.fileKb) } ?: m.fileKb }
                             Log.i(TAG, "advised $advised files listed after a trim needed them")
                         }
                         val mem = readMem()
-                        if (mem != null && shouldTrim(mem, baseline)) {
+                        if (mem != null && baseline == null) baseline = mem.fileKb
+                        val base = baseline
+                        if (mem != null && base != null && shouldTrim(mem, base)) {
                             val began = System.nanoTime()
                             var count = 0
                             var after: Mem? = mem
                             // Reclaim local files before those behind Android's SD card provider.
                             for (root in roots()) {
                                 if (!active.asBoolean) return@Thread
-                                if (!shouldTrim(after ?: mem, baseline)) break
+                                if (!shouldTrim(after ?: mem, base)) break
                                 val batch = lists.forTrim(root, SystemClock.elapsedRealtime())
                                 if (batch != null) {
                                     count += advise(batch) ?: return@Thread

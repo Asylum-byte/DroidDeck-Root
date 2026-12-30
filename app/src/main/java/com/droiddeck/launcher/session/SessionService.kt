@@ -551,6 +551,7 @@ class SessionService : Service() {
                 CpuCores.gameCores(SessionPrefs.gameCpus(applicationContext), single.mapNotNull { it["DROIDDECK_GAME_CORES"] })
             },
             alive = { SessionState.running && sessionGen == trimGen },
+            paused = { SessionState.suspended },
         )
         if (SessionState.stopRequested) {
             stopSession(0)
@@ -1612,6 +1613,18 @@ class SessionService : Service() {
     }
     private fun bridgeNoFrameShouldPause(): Boolean =
         SessionState.suspended || !hasPresentationOutput()
+
+    private fun setTelemetryPaused(paused: Boolean) {
+        components.forEach {
+            when (it) {
+                is BatteryComponent -> it.setPaused(paused)
+                is CpuStatComponent -> it.setPaused(paused)
+                is GpuMemComponent -> it.setPaused(paused)
+                is GpuStatsComponent -> it.setPaused(paused)
+                is HwmonComponent -> it.setPaused(paused)
+            }
+        }
+    }
 
     private fun updateBridgeNoFramePauseState() {
         synchronized(bridgeNoFrameLock) {
@@ -3039,6 +3052,7 @@ class SessionService : Service() {
                     if (success) {
                         refreezeAudioOnly = false
                         SessionState.suspended = true
+                        setTelemetryPaused(true)
                         updateBridgeNoFramePauseState()
                         SessionState.resumeFailed = false
                         runCatching { com.droiddeck.launcher.power.PowerManager.onSuspendChanged(this, true) }
@@ -3061,6 +3075,7 @@ class SessionService : Service() {
                         if (rollbackPending || refreeze) {
                             refreezeAudioOnly = refreeze && !rollbackPending
                             SessionState.suspended = true
+                            setTelemetryPaused(true)
                             updateBridgeNoFramePauseState()
                             SessionState.resumeFailed = rollbackPending
                             if (rollbackPending) Log.w(TAG, "could not return the session to running after the suspend failed")
@@ -3091,6 +3106,7 @@ class SessionService : Service() {
                     if (success) {
                         refreezeAudioOnly = false
                         SessionState.suspended = false
+                        setTelemetryPaused(false)
                         updateBridgeNoFramePauseState()
                         SessionState.resumeFailed = false
                         runCatching { com.droiddeck.launcher.power.PowerManager.onSuspendChanged(this, false) }
@@ -3109,6 +3125,7 @@ class SessionService : Service() {
                         suspendAttemptFailed = false
                         resumeRecovery.reset()
                         mainHandler.removeCallbacks(retryResume)
+                        setTelemetryPaused(false)
                         updateBridgeNoFramePauseState()
                         runCatching { com.droiddeck.launcher.power.PowerManager.onSuspendChanged(this, false) }
                         SessionEvents.transition(SessionEvents.resumePhase(), "session.resume_lost_guest")
