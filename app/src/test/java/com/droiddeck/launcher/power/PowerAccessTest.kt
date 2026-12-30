@@ -4,6 +4,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
 
 class PowerAccessTest {
     private class Recorder(private val answer: (String) -> String?) : PowerWriter {
@@ -41,5 +44,30 @@ class PowerAccessTest {
     @Test fun aWriterThatCannotRunReadsNothing() {
         val out = Recorder { null }.readMany(listOf("/a", "/b"))
         assertEquals(mapOf("/a" to null, "/b" to null), out)
+    }
+
+    @Test fun callPoolCapsConcurrentThreadsAndRecovers() {
+        val pool = ServiceWriter.newCallPool(maxThreads = 2)
+        val started = CountDownLatch(2)
+        val release = CountDownLatch(1)
+        try {
+            val first = pool.submit { started.countDown(); release.await(5, TimeUnit.SECONDS) }
+            val second = pool.submit { started.countDown(); release.await(5, TimeUnit.SECONDS) }
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            val rejected = try {
+                pool.submit { }
+                false
+            } catch (_: RejectedExecutionException) {
+                true
+            }
+            assertTrue(rejected)
+            release.countDown()
+            first.get(5, TimeUnit.SECONDS)
+            second.get(5, TimeUnit.SECONDS)
+            assertEquals("ok", pool.submit<String> { "ok" }.get(5, TimeUnit.SECONDS))
+        } finally {
+            release.countDown()
+            pool.shutdownNow()
+        }
     }
 }

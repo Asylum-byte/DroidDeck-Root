@@ -4,7 +4,10 @@ import android.content.Context
 import android.os.IBinder
 import android.os.Parcel
 import java.io.File
-import java.util.concurrent.Executors
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 /** How DroidDeck is allowed to write clock limits and the fan on this device. */
@@ -96,7 +99,11 @@ internal class ServiceWriter private constructor(private val binder: IBinder) : 
     /** A call that does not come back within a few seconds counts as failed, so a stuck service cannot wedge Power. */
     override fun exec(command: String): String? {
         if (command.length > PowerWriter.MAX_COMMAND) return null
-        val call = CALLS.submit<String?> { transact(command) }
+        val call = try {
+            CALLS.submit<String?> { transact(command) }
+        } catch (_: RejectedExecutionException) {
+            return null
+        }
         return try {
             call.get(CALL_TIMEOUT_S, TimeUnit.SECONDS)
         } catch (e: Exception) {
@@ -126,7 +133,11 @@ internal class ServiceWriter private constructor(private val binder: IBinder) : 
     companion object {
         private const val SERVICE = "PServerBinder"
         private const val CALL_TIMEOUT_S = 5L
-        private val CALLS = Executors.newCachedThreadPool { r -> Thread(r, "power-binder").apply { isDaemon = true } }
+        internal const val MAX_CALL_THREADS = 4
+        internal fun newCallPool(maxThreads: Int = MAX_CALL_THREADS): ExecutorService = ThreadPoolExecutor(
+            0, maxThreads, 60L, TimeUnit.SECONDS, SynchronousQueue(),
+        ) { r -> Thread(r, "power-binder").apply { isDaemon = true } }
+        private val CALLS = newCallPool()
 
         fun open(): ServiceWriter? = runCatching {
             val manager = Class.forName("android.os.ServiceManager")
