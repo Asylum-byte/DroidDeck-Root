@@ -584,6 +584,30 @@ static void swapchain_replay(int reuse) {
   if (reuse) handle_died((uintptr_t)old);
 }
 
+static int window_connected;
+
+static VkResult create_connected_swapchain(VkDevice dev, const VkSwapchainCreateInfoKHR *info,
+                                           const VkAllocationCallbacks *alloc, VkSwapchainKHR *out) {
+  if (!window_connected) assert(alloc->pfnAllocation(alloc->pUserData, 64, 8, VK_SYSTEM_ALLOCATION_SCOPE_INSTANCE));
+  window_connected = 1;
+  void *chain = alloc->pfnAllocation(alloc->pUserData, 512, 8, VK_SYSTEM_ALLOCATION_SCOPE_OBJECT);
+  assert(chain && alloc->pfnAllocation(alloc->pUserData, 128, 8, VK_SYSTEM_ALLOCATION_SCOPE_OBJECT));
+  *out = (VkSwapchainKHR)(uintptr_t)chain;
+  return VK_SUCCESS;
+}
+
+static void swapchain_placement(int connected_before, int connected_after) {
+  VkSwapchainCreateInfoKHR info = {.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
+  VkSwapchainKHR made;
+  arena_init();
+  down.vkCreateSwapchainKHR = create_connected_swapchain;
+  window_connected = connected_before;
+  assert(CALL(vkCreateSwapchainKHR)((VkDevice)4, &info, NULL, &made) == VK_SUCCESS);
+  window_connected = connected_after;
+  assert(!replay_create(hget((uintptr_t)made)->rec));
+  handle_died((uintptr_t)made);
+}
+
 static uint64_t next_set = 1000;
 
 static VkResult allocate_sets(VkDevice dev, const VkDescriptorSetAllocateInfo *info, VkDescriptorSet *out) {
@@ -2964,6 +2988,7 @@ int main(void) {
   apart(a_failed_restore_drops_shared_memory_fds);
   swapchain_replay(0);
   swapchain_replay(1);
+  for (int i = 0; i < 4; i++) swapchain_placement(i & 1, i >> 1);
   pipelines_outlive_modules();
   pipelines_outlive_libraries();
   libraries_outlive_layouts_and_passes();
