@@ -109,9 +109,21 @@ private val sparks = listOf(
 /** The rig of the DeeDee mock (a 400 by 360 view box) looping through [state]; [crop] is the part of the view box shown. */
 @Composable
 internal fun DeeDee(state: PetState, modifier: Modifier, crop: Rect = Rect(35f, 15f, 365f, 345f)) {
-    val time by produceState(0f) {
+    val time by produceState(0f, state, Motion.scale) {
+        if (Motion.scale == 0f) {
+            value = 0f
+            return@produceState
+        }
         val start = withFrameNanos { it }
-        while (true) withFrameNanos { value = (it - start) / 1_000_000_000f }
+        var last = 0L
+        while (true) {
+            withFrameNanos { now ->
+                if (now - last >= 33_000_000L) {
+                    last = now
+                    value = (now - start) / 1_000_000_000f
+                }
+            }
+        }
     }
     val text = rememberTextMeasurer()
     Canvas(modifier) {
