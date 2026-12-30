@@ -4,9 +4,8 @@ import android.content.Context
 import android.os.IBinder
 import android.os.Parcel
 import java.io.File
-import java.util.concurrent.ExecutorService
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.RejectedExecutionException
-import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
@@ -108,6 +107,7 @@ internal class ServiceWriter private constructor(private val binder: IBinder) : 
             call.get(CALL_TIMEOUT_S, TimeUnit.SECONDS)
         } catch (e: Exception) {
             call.cancel(true)
+            (call as? Runnable)?.let { CALLS.remove(it) }
             null
         }
     }
@@ -134,9 +134,12 @@ internal class ServiceWriter private constructor(private val binder: IBinder) : 
         private const val SERVICE = "PServerBinder"
         private const val CALL_TIMEOUT_S = 5L
         internal const val MAX_CALL_THREADS = 4
-        internal fun newCallPool(maxThreads: Int = MAX_CALL_THREADS): ExecutorService = ThreadPoolExecutor(
-            0, maxThreads, 60L, TimeUnit.SECONDS, SynchronousQueue(),
-        ) { r -> Thread(r, "power-binder").apply { isDaemon = true } }
+        internal fun newCallPool(maxThreads: Int = MAX_CALL_THREADS): ThreadPoolExecutor = ThreadPoolExecutor(
+            maxThreads, maxThreads, 60L, TimeUnit.SECONDS, LinkedBlockingQueue(maxThreads * 2),
+        ) { r -> Thread(r, "power-binder").apply { isDaemon = true } }.apply {
+            allowCoreThreadTimeOut(true)
+        }
+        // A hung native transact() cannot be interrupted; four permanently stuck calls exhaust the pool until restart.
         private val CALLS = newCallPool()
 
         fun open(): ServiceWriter? = runCatching {

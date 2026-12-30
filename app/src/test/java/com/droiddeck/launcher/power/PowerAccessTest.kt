@@ -46,14 +46,17 @@ class PowerAccessTest {
         assertEquals(mapOf("/a" to null, "/b" to null), out)
     }
 
-    @Test fun callPoolCapsConcurrentThreadsAndRecovers() {
+    @Test fun callPoolCapsConcurrentThreadsAndQueuesOverlap() {
         val pool = ServiceWriter.newCallPool(maxThreads = 2)
         val started = CountDownLatch(2)
+        val thirdStarted = CountDownLatch(1)
         val release = CountDownLatch(1)
         try {
             val first = pool.submit { started.countDown(); release.await(5, TimeUnit.SECONDS) }
             val second = pool.submit { started.countDown(); release.await(5, TimeUnit.SECONDS) }
             assertTrue(started.await(5, TimeUnit.SECONDS))
+            val third = pool.submit<String> { thirdStarted.countDown(); "queued" }
+            val overflow = (1..3).map { pool.submit { release.await(5, TimeUnit.SECONDS) } }
             val rejected = try {
                 pool.submit { }
                 false
@@ -61,9 +64,13 @@ class PowerAccessTest {
                 true
             }
             assertTrue(rejected)
+            assertEquals(1L, thirdStarted.count)
+            assertEquals(2, pool.poolSize)
             release.countDown()
             first.get(5, TimeUnit.SECONDS)
             second.get(5, TimeUnit.SECONDS)
+            assertEquals("queued", third.get(5, TimeUnit.SECONDS))
+            overflow.forEach { it.get(5, TimeUnit.SECONDS) }
             assertEquals("ok", pool.submit<String> { "ok" }.get(5, TimeUnit.SECONDS))
         } finally {
             release.countDown()
