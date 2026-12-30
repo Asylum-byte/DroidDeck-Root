@@ -77,4 +77,27 @@ class PowerAccessTest {
             pool.shutdownNow()
         }
     }
+
+    @Test fun queueWaitDoesNotConsumeExecutionTimeout() {
+        val pool = ServiceWriter.newCallPool(maxThreads = 1)
+        val blockerStarted = CountDownLatch(1)
+        val releaseBlocker = CountDownLatch(1)
+        try {
+            pool.submit {
+                blockerStarted.countDown()
+                Thread.sleep(90)
+                releaseBlocker.await(5, TimeUnit.SECONDS)
+            }
+            assertTrue(blockerStarted.await(5, TimeUnit.SECONDS))
+            releaseBlocker.countDown()
+            val result = ServiceWriter.runCall(pool, 120, TimeUnit.MILLISECONDS) {
+                Thread.sleep(80)
+                "ok"
+            }
+            assertEquals("ok", result)
+        } finally {
+            releaseBlocker.countDown()
+            pool.shutdownNow()
+        }
+    }
 }

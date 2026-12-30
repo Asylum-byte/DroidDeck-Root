@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.IBinder
 import android.os.Parcel
 import java.io.File
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
@@ -98,18 +99,7 @@ internal class ServiceWriter private constructor(private val binder: IBinder) : 
     /** A call that does not come back within a few seconds counts as failed, so a stuck service cannot wedge Power. */
     override fun exec(command: String): String? {
         if (command.length > PowerWriter.MAX_COMMAND) return null
-        val call = try {
-            CALLS.submit<String?> { transact(command) }
-        } catch (_: RejectedExecutionException) {
-            return null
-        }
-        return try {
-            call.get(CALL_TIMEOUT_S, TimeUnit.SECONDS)
-        } catch (e: Exception) {
-            call.cancel(true)
-            (call as? Runnable)?.let { CALLS.remove(it) }
-            null
-        }
+        return runCall(CALLS, CALL_TIMEOUT_S, TimeUnit.SECONDS) { transact(command) }
     }
 
     private fun transact(command: String): String? {
@@ -140,6 +130,35 @@ internal class ServiceWriter private constructor(private val binder: IBinder) : 
             allowCoreThreadTimeOut(true)
         }
         // A hung native transact() cannot be interrupted; four permanently stuck calls exhaust the pool until restart.
+        internal fun <T> runCall(
+            pool: ThreadPoolExecutor,
+            timeout: Long,
+            unit: TimeUnit,
+            block: () -> T?,
+        ): T? {
+            val started = CountDownLatch(1)
+            val call = try {
+                pool.submit<T?> {
+                    started.countDown()
+                    block()
+                }
+            } catch (_: RejectedExecutionException) {
+                return null
+            }
+            return try {
+                if (!started.await(timeout, unit)) {
+                    call.cancel(true)
+                    (call as? Runnable)?.let { pool.remove(it) }
+                    return null
+                }
+                call.get(timeout, unit)
+            } catch (_: Exception) {
+                call.cancel(true)
+                (call as? Runnable)?.let { pool.remove(it) }
+                null
+            }
+        }
+
         private val CALLS = newCallPool()
 
         fun open(): ServiceWriter? = runCatching {
