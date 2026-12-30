@@ -31,6 +31,16 @@ class SettingsResetTest {
         }
     }
 
+    @Test fun steamDeckIdentityGoesBackToOff() {
+        assertFalse(SessionPrefs.steamDeckIdentity(app))
+        SessionPrefs.setSteamDeckIdentity(app, true)
+        assertTrue(SessionPrefs.steamDeckIdentity(app))
+
+        assertTrue(SettingsReset.resetAll(app, gameProfiles = false))
+        assertFalse(session.contains("steamDeckIdentity"))
+        assertFalse(SessionPrefs.steamDeckIdentity(app))
+    }
+
     @Test fun settingsGoBackToTheirDefaults() {
         SessionPrefs.setTheme(app, "ocean")
         SessionPrefs.setBackDoubleTapMs(app, 100)

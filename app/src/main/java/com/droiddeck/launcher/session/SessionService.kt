@@ -1040,10 +1040,13 @@ class SessionService : Service() {
         synchronized(stopLock) {
             if (gen == sessionGen && SessionState.running) com.droiddeck.launcher.runtime.NativeGuest.sessionMode = nativeUserland
         }
+        val sharedBindSpecs = LinuxRuntime.binds(this, sessionRoot, runtimeDir, sharedStorage, binds)
+        LinuxRuntime.rememberSessionBinds(sharedBindSpecs)
+        val sessionBindSpecs = SteamDeckIdentity.sessionBinds(
+            this, sharedBindSpecs, SessionState.mode, SessionState.steamClientArch, restoring != null, fastPath,
+        )
         val fastPathKey = if (fastPath) {
-            val prootBinds = LinuxRuntime.binds(
-                this, sessionRoot, runtimeDir, sharedStorage, binds,
-            )
+            val prootBinds = sessionBindSpecs
             val root = LinuxRuntime.rootDir(this)
             ProotFastPath.key(root, prootBinds)?.also { key ->
                 val env = ProotFastPath.guestEnv(root, prootBinds, key)
@@ -1056,14 +1059,12 @@ class SessionService : Service() {
             }
         } else null
 
-        val sessionBindSpecs = LinuxRuntime.binds(this, sessionRoot, runtimeDir, sharedStorage, binds)
         val command = if (nativeUserland) {
-            LinuxRuntime.rememberSessionBinds(sessionBindSpecs)
             com.droiddeck.launcher.runtime.NativeGuest.command(root, guest.first(), guest.drop(1))
         } else {
             val reason = if (NativeGuest.loader(root) == null) "missing glibc loader" else "missing native hook"
             Log.i(TAG, "guest runtime: using PRoot ($reason)")
-            LinuxRuntime.command(this, sessionRoot, runtimeDir, sharedStorage, binds, guest)
+            LinuxRuntime.commandWithBinds(this, root, sessionBindSpecs, guest)
         }
 
         val prootEnv = HostEnvironment()
@@ -1076,7 +1077,7 @@ class SessionService : Service() {
         val prootLibs = LinuxRuntime.prootLibraryPath(this)
         if (prootLibs.isNotEmpty()) prootEnv["LD_LIBRARY_PATH"] = prootLibs
 
-        val drives = com.droiddeck.launcher.runtime.NativeGuest.relinkPrefixDrives(root, sessionBindSpecs)
+        val drives = com.droiddeck.launcher.runtime.NativeGuest.relinkPrefixDrives(root, sharedBindSpecs)
         if (drives > 0) Log.i(TAG, "$drives Wine drive links given their guest paths back")
         val hostEnv = if (nativeUserland) HostEnvironment().also { env ->
             Log.i(TAG, "native userland: no proot (${sessionBindSpecs.size} mounts)")
@@ -1091,7 +1092,7 @@ class SessionService : Service() {
         val terminalCommand = if (nativeUserland) {
             com.droiddeck.launcher.runtime.NativeGuest.command(root, shellGuest.first(), shellGuest.drop(1))
         } else {
-            LinuxRuntime.command(this, sessionRoot, runtimeDir, sharedStorage, binds, shellGuest)
+            LinuxRuntime.commandWithBinds(this, root, sessionBindSpecs, shellGuest)
         }
         val terminalHostEnvironment = LinkedHashMap(System.getenv())
         hostEnv.asArray().forEach { entry ->
