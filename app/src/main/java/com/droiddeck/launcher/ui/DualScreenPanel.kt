@@ -77,6 +77,7 @@ object DualScreenPanel {
     private var ownerTask = -1
     private var ownerYielded = false
     private var ownerPaused = false
+    private var clearedDisplay = -1
 
     var typing by mutableStateOf<TypingRequest?>(null)
         private set
@@ -125,6 +126,7 @@ object DualScreenPanel {
     }
 
     fun show(context: Context, display: Int, task: Int) {
+        if (display == clearedDisplay) return
         if (shownOn == display) { ownerTask = task; return }
         hide()
         displayId = display
@@ -234,6 +236,14 @@ object DualScreenPanel {
         if (ownerTask == task || ownerTask < 0) hide()
     }
 
+    fun clear(display: Int): Boolean {
+        clearedDisplay = display
+        if (shownOn != display) return false
+        val presented = presentation != null
+        hide()
+        return presented
+    }
+
     internal fun attach(host: DualScreenActivity): Boolean {
         if (!launching && activity == null) return false
         presentation?.dismiss()
@@ -256,6 +266,7 @@ object DualScreenPanel {
     fun outsideLaunchDisplay(own: Int): Int? = own.takeIf { shownOn >= 0 && shownOn != it }
 
     fun ownerPaused(task: Int, paused: Boolean) {
+        if (!paused) clearedDisplay = -1
         if (ownerTask == task) ownerPaused = paused
     }
 

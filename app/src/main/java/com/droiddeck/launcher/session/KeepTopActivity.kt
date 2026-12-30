@@ -94,8 +94,10 @@ class KeepTopActivity : Activity() {
 
         // Without this feature Android ignores the launch display and would put the guard over the game. Before
         // Android 10 only one activity is resumed at a time, so the guard would pause the session it is there to keep.
-        private fun canStart(context: Context) = android.os.Build.VERSION.SDK_INT >= 29 &&
+        private fun honoursLaunchDisplay(context: Context) = android.os.Build.VERSION.SDK_INT >= 29 &&
             context.packageManager.hasSystemFeature(PackageManager.FEATURE_ACTIVITIES_ON_SECONDARY_DISPLAYS)
+
+        private fun canStart(context: Context) = android.os.Build.VERSION.SDK_INT <= 36 && honoursLaunchDisplay(context)
 
         /** The page was shown again: a guard that stood down for a touch or a lost audio focus may return. */
         fun rearm() {
@@ -125,7 +127,7 @@ class KeepTopActivity : Activity() {
             if (audioFocus != null) return true
             if (!gameAssistant(context)) return true
             // A guard that stood down for another app's audio stays down until the page is shown again.
-            if (stoodDown || !canStart(context)) return false
+            if (stoodDown || !honoursLaunchDisplay(context)) return false
             val manager = context.getSystemService(AudioManager::class.java) ?: return false
             val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build())
