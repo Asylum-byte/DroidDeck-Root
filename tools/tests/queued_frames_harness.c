@@ -14,6 +14,7 @@ void layer_last_geometry(int src[4], int dst[4], int *xform);
 void layer_test_rotate_t2_crop(int out_rot, int t2_w, int t2_h, const int r[8], int rr[8]);
 void test_blittable(struct vkp_image *img, int yes);
 void test_storage_ok(struct vkp_image *img, int yes);
+void test_sampled(struct vkp_image *img);
 void present_setup(void);
 void layer_setup(void);
 void ordinary_targets(void);
@@ -34,6 +35,8 @@ int layer_queue_reserve(void);
 struct vkp_draw;
 int present_render(int w, int h, const struct vkp_draw *draw);
 int present_quarantined(void);
+void present_swapchain(void);
+extern int swap_presents;
 
 #ifdef PART_PRESENT
 #include "vk_present.c"
@@ -101,6 +104,7 @@ void present_set_zoom(float zoom) { g_zoom = zoom; g_map.valid = 0; }
 void present_set_extent(int w, int h) { g_extent = g_caps_extent = (VkExtent2D){(uint32_t)w, (uint32_t)h}; g_map.valid = 0; }
 void test_blittable(struct vkp_image *img, int yes) { img->blit_dst = yes; }
 void test_storage_ok(struct vkp_image *img, int yes) { img->storage_ok = yes; }
+void test_sampled(struct vkp_image *img) { img->sampled = 1; }
 
 void present_setup(void) {
     g_dev_state = 1;
@@ -120,13 +124,23 @@ void present_setup(void) {
     g_vk.AllocateCommandBuffers(g_dev, &ai, g_cmds);
 }
 
-static VkResult acquire(VkDevice d, VkSwapchainKHR s, uint64_t t, VkSemaphore sem, VkFence f, uint32_t *i) { *i = 0; return VK_SUCCESS; }
+static VkResult acquire(VkDevice d, VkSwapchainKHR s, uint64_t t, VkSemaphore sem, VkFence f, uint32_t *i) { *i = 0; return gpu_import_fd(sem, -1); }
 int present_render(int w, int h, const struct vkp_draw *draw) {
     g_vk.AcquireNextImageKHR = acquire;
     g_swap_extra = vkp_framegen_extra_images();
     return vkp_render(w, h, draw, 1);
 }
 int present_quarantined(void) { return vkp_completion_unknown(); }
+int swap_presents;
+static VkResult swap_present(VkQueue q, const VkPresentInfoKHR *p) { swap_presents++; return VK_SUCCESS; }
+/* A screen of one image, for a frame that is drawn straight to it. */
+void present_swapchain(void) {
+    g_images = calloc(g_nimg = 1, sizeof(*g_images));
+    g_images[0] = (VkImage)(uintptr_t)9;
+    reset_sync();
+    create_present_semaphores();
+    g_vk.QueuePresentKHR = swap_present;
+}
 
 #elif defined(PART_LAYER)
 #include <sys/mman.h>
@@ -874,7 +888,8 @@ void vkp_effects_forget_image(VkImage i) {}
 const void *vkp_framegen_device_features(VkInstance i, PFN_vkGetInstanceProcAddr p, VkPhysicalDevice d) { return NULL; }
 void vkp_framegen_device_ready(VkDevice d, VkQueue q, uint32_t f, int e) {}
 void vkp_framegen_device_lost(void) {}
-int vkp_framegen_active(void) { return 1; }
+static int framegen_off;
+int vkp_framegen_active(void) { return !framegen_off; }
 int vkp_framegen_lsfg_npu(void) { return 1; }
 void vkp_framegen_set_layer_timing(int layer) {}
 void vkp_framegen_set_paced_route(int composed) {}
@@ -907,7 +922,12 @@ void vkp_effects_begin_frame(void) {
     vkp_queue_settle();
     frozen = present_quarantined();
 }
-int blendp_draw(VkCommandBuffer c, VkImage s, VkFormat sf, int sw, int sh, int sg, VkImage d, VkFormat df, int dw, int dh, const VkImageBlit *b) { return -1; }
+static int blend_waits;
+/* A blended draw whose cache is full settles the queued frames before it frees the oldest entry. */
+int blendp_draw(VkCommandBuffer c, VkImage s, VkFormat sf, int sw, int sh, int sg, VkImage d, VkFormat df, int dw, int dh, const VkImageBlit *b) {
+    if (blend_waits) { vkp_queue_settle(); blend_waits = 0; }
+    return -1;
+}
 struct droiddeck_color;
 int droiddeck_color_requested(void) { return 0; }
 float droiddeck_color_sdr_white(void) { return 203.0f; }
@@ -1537,6 +1557,24 @@ static void begin_frame_quarantine(int queued) {
     assert(begun == begun_before + 1 && frozen && present_quarantined() && submitted == before);
 }
 
+/* A blended draw's wait fails while the screen's frame is recorded: the frame is neither submitted nor presented. Without
+   frame generation, which looks at the GPU's state after the engine, nothing else stops it. */
+static void blend_quarantine(void) {
+    present_swapchain();
+    test_sampled(draw.img);
+    draw.blend = framegen_off = 1;
+    assert(present_render(64, 64, &draw) == 0 && submitted == 1 && swap_presents == 1);
+    finish(1);
+    sems[subs[0].sem].signalled = 0;   /* the screen has shown it */
+    framegen_off = 0;
+    frame();
+    fail_idle = blend_waits = framegen_off = 1;
+    const int before = submitted, idles_before = idles;
+    assert(present_render(64, 64, &draw) == -1);
+    assert(!blend_waits && idles == idles_before + 1 && present_quarantined());
+    assert(submitted == before && swap_presents == 1);
+}
+
 static void framegen_resize_quarantine(void) {
     frame();
     fail_idle = frozen = 1;
@@ -1789,6 +1827,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(name, "begin-frame-quarantine")) begin_frame_quarantine(0);
     else if (!strcmp(name, "queued-begin-frame-quarantine")) begin_frame_quarantine(1);
     else if (!strcmp(name, "framegen-resize-quarantine")) framegen_resize_quarantine();
+    else if (!strcmp(name, "blend-quarantine")) blend_quarantine();
     else if (!strcmp(name, "recording-refused")) recording_refused();
     else if (!strcmp(name, "undrawable")) undrawable();
     else if (!strcmp(name, "cut-floor-1") || !strcmp(name, "cut-floor-2")) cut_floor(name[10] == '2');

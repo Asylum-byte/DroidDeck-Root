@@ -72,7 +72,7 @@ struct vkp_image {
     size_t cpu_size, cpu_map_size;
     int cpu_fd;
     int cpu_fresh, cpu_ready, cpu_unread;
-    uint64_t cpu_mark;
+    uint64_t cpu_mark, cpu_out_mark;
     enum vkp_image_source source_type;
     int source_fd;
     uint32_t source_drm_format, source_stride, source_offset;
@@ -1782,6 +1782,10 @@ static int copy_mapped_dmabuf(struct vkp_image *img) {
     const uint64_t mark = img->cpu_mark < g_flights_in ? img->cpu_mark : g_flights_in;
     if (!vkp_queue_passed(mark) &&
         timed_wait(g_flight[(mark - 1) % FLIGHTS].in_done, 1000000000ULL) != VK_SUCCESS)
+        return -1;
+    const uint64_t out = img->cpu_out_mark < g_flights_out ? img->cpu_out_mark : g_flights_out;
+    if (!vkp_queue_passed(out | OUT_MARK) &&
+        timed_wait(g_flight[(out - 1) % FLIGHTS].out_done, 1000000000ULL) != VK_SUCCESS)
         return -1;
     if (sync_mapped_dmabuf(img->cpu_fd, DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ) != 0) return -1;
     img->cpu_ready = 0;
@@ -3620,6 +3624,11 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
         }
         record_screen_blit(cmd, screen, screen_w, screen_h, scene_w, scene_h, img, blit_filter, cb);
     }
+    /* Making room for a blended draw may settle the queued frames too, and that wait can fail while this is recorded. */
+    if (g_dev_state != 1) {
+        if (history_staged) { vkp_framegen_timing_aborted(); zfg_discard_history_update(); }
+        return -1;
+    }
     g_vk.EndCommandBuffer(cmd);
 
     const int presents = 1 + ngen;
@@ -4220,7 +4229,12 @@ int vkp_pass_begin_generate(int scene_w, int scene_h, const struct vkp_draw *dra
     if (g_pass.queued) { g_pass.active = 0; return VKP_PASS_QUEUED; }
     /* LSFG on the GPU: sent without a wait. Only on the composed route this pass was given: a direct pass has no real slot to
      * queue, and the settings may have changed since the compositor chose its route. */
-    if (!hf && allow_gpu_queue && vkp_framegen_pass_queues()) g_pass.from_queue = g_pass.gpu_queued = 1;
+    if (!hf && allow_gpu_queue && vkp_framegen_pass_queues()) {
+        g_pass.from_queue = g_pass.gpu_queued = 1;
+        /* This display pass reads the mapped copies itself, so they stay as they are until it is done. */
+        for (int i = 0; i < n; i++)
+            if (draws[i].img && draws[i].img->cpu_src) draws[i].img->cpu_out_mark = g_flights_out + 1;
+    }
     return g_pass.ngen;
 }
 
@@ -4671,7 +4685,11 @@ static int send_queued_pass(VkCommandBuffer cmd, int gpu_wait) {
     g_flight[k].wait = waited;
     g_flights_out++;
     g_unsettled = 1;
-    if (gpu) g_marks_out = 1;
+    if (gpu) {
+        g_marks_out = 1;
+        /* Nothing waits for this pass, and every later one runs after it: its history is there for the next frame. */
+        vkp_framegen_timing_completed();
+    }
     const VkSemaphoreGetFdInfoKHR gi = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_GET_FD_INFO_KHR,
                                         .semaphore = g_flight[k].finished,
                                         .handleType = VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT};

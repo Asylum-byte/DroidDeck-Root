@@ -165,6 +165,7 @@ class QueuedFramesTest(unittest.TestCase):
         self.check('framegen-resize-quarantine')
         self.check('begin-frame-quarantine')
         self.check('queued-begin-frame-quarantine')
+        self.check('blend-quarantine')
 
     def test_a_frame_sent_in_two_halves_never_keeps_the_games_image(self):
         for how in (1, 2, 3, 4, 5):

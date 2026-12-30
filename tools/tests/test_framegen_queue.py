@@ -88,6 +88,9 @@ class FramegenQueueTest(unittest.TestCase):
                                                  function(compositor, 'framegen_composed_pass') + '\n' +
                                                  function(compositor, 'watch_queued_frames') + '\n' +
                                                  function(compositor, 'on_pictures_finished'))
+        bridge = (SRC / 'framegen_bridge.c').read_text()
+        (tmp / 'history.inc').write_text('\n'.join(function(bridge, name) for name in (
+            'take_history_refill', 'restore_history_refill', 'vkp_framegen_timing_completed', 'vkp_framegen_timing_aborted')))
         objects = []
         for part in ('PRESENT', 'LAYER', 'CASES'):
             objects.append(str(tmp / f'{part}.o'))
@@ -125,6 +128,20 @@ class FramegenQueueTest(unittest.TestCase):
     def test_a_frame_that_was_not_read_keeps_its_feedback(self):
         self.check('feedback-unread')
         self.check('feedback-unread-full')
+
+    def test_a_mapped_copy_is_not_overwritten_while_a_queued_pass_reads_it(self):
+        self.check('mapped-retry')
+
+    def test_one_queued_frame_refills_the_history_after_a_hold(self):
+        self.check('history-refill')
+        self.check('history-refill-refused')
+        # The harness repeats this part of vkp_framegen_run around the functions it takes from the bridge.
+        run = function((SRC / 'framegen_bridge.c').read_text(), 'vkp_framegen_run')
+        self.assertLess(run.index('restore_history_refill();'), run.index('n_gen = take_history_refill(n_gen);'))
+        self.assertLess(run.index('n_gen = take_history_refill(n_gen);'), run.index('g_run_pending = 1;'))
+
+    def test_the_retry_timer_does_not_run_while_every_fence_has_a_watch(self):
+        self.check('retry-idle')
 
     def test_a_previous_windows_backlog_cannot_suppress_the_new_windows_original(self):
         self.check('backlog-handoff')

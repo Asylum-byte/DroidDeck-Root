@@ -1586,10 +1586,10 @@ static int64_t display_presented_ns(int fd) {
     return when ? when : now_ns();
 }
 
+/* Polls what has no watch of its own: the queue's first picture (g_retry_pictures) or a displayed one. Stopped otherwise. */
 static int g_feedback_retry_fd = -1;
 static struct wl_event_source *g_feedback_retry;
-static unsigned g_feedback_pending;
-static int g_retry_pictures;
+static int g_retry_running, g_retry_pictures;
 static struct wl_event_source *g_pictures_source;
 static void watch_queued_frames(void);
 
@@ -1598,13 +1598,15 @@ static void close_feedback_retry(void) {
     if (g_feedback_retry_fd >= 0) close(g_feedback_retry_fd);
     g_feedback_retry = NULL;
     g_feedback_retry_fd = -1;
-    g_retry_pictures = 0;
+    g_retry_running = g_retry_pictures = 0;
 }
 
 static void stop_unused_retry(void) {
-    if (g_feedback_retry_fd >= 0 && !g_feedback_pending && !g_retry_pictures &&
-        timerfd_settime(g_feedback_retry_fd, 0, &(struct itimerspec){0}, NULL) != 0)
-        close_feedback_retry();
+    if (!g_retry_running || g_retry_pictures) return;
+    for (size_t i = 0; i < sizeof(g_queued_feedback) / sizeof(g_queued_feedback[0]); i++)
+        if (g_queued_feedback[i].serial && !g_queued_feedback[i].source) return;
+    g_retry_running = 0;
+    if (timerfd_settime(g_feedback_retry_fd, 0, &(struct itimerspec){0}, NULL) != 0) close_feedback_retry();
 }
 
 /* Shutdown and slot reuse can beat either Wayland watch. Take the callback result and
@@ -1625,7 +1627,6 @@ static void resolve_feedback(struct queued_feedback *f, int shutdown) {
         close(fence);
     }
     f->owner = NULL;
-    g_feedback_pending--;
     stop_unused_retry();
     if (when > 0) {
         /* A mode switch can precede delivery of an older fence, even if the mode switches back. */
@@ -1701,7 +1702,7 @@ static int retry_display_feedback(int fd, uint32_t mask, void *data) {
     (void)mask; (void)data;
     uint64_t ticks;
     while (read(fd, &ticks, sizeof(ticks)) < 0 && errno == EINTR) {}
-    if (g_retry_pictures && (!g_pictures_source || sc_layer_queue_needs_retry() || sc_layer_queue_fd() < 0)) {
+    if (g_retry_pictures) {
         if (!g_pictures_source || sc_layer_queue_needs_retry()) sc_layer_queue_pump(0);
         watch_queued_frames();
     }
@@ -1713,20 +1714,23 @@ static int retry_display_feedback(int fd, uint32_t mask, void *data) {
     return 0;
 }
 
-/* Arm the fallback before queueing so a failed fence watch needs no new resources. */
-static int ensure_feedback_retry(void) {
-    if (g_feedback_retry && (g_feedback_pending || g_retry_pictures)) return 1;
-    if (g_feedback_retry_fd < 0) {
-        g_feedback_retry_fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
-        if (g_feedback_retry_fd < 0) return 0;
-        g_feedback_retry = wl_event_loop_add_fd(wl_display_get_event_loop(g_display), g_feedback_retry_fd,
-                                                WL_EVENT_READABLE, retry_display_feedback, NULL);
-    }
+/* Make the timer before queueing and leave it stopped: starting it when a fence cannot be watched needs no descriptor. */
+static int have_feedback_retry(void) {
+    if (g_feedback_retry) return 1;
+    g_feedback_retry_fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
+    if (g_feedback_retry_fd < 0) return 0;
+    g_feedback_retry = wl_event_loop_add_fd(wl_display_get_event_loop(g_display), g_feedback_retry_fd,
+                                            WL_EVENT_READABLE, retry_display_feedback, NULL);
+    if (!g_feedback_retry) close_feedback_retry();
+    return g_feedback_retry != NULL;
+}
+
+static int start_feedback_retry(void) {
+    if (g_retry_running) return 1;
     const struct timespec period = {.tv_nsec = 32000000};
     const struct itimerspec timer = {.it_value = period, .it_interval = period};
-    if (g_feedback_retry && timerfd_settime(g_feedback_retry_fd, 0, &timer, NULL) == 0) return 1;
-    close_feedback_retry();
-    return 0;
+    g_retry_running = have_feedback_retry() && timerfd_settime(g_feedback_retry_fd, 0, &timer, NULL) == 0;
+    return g_retry_running;
 }
 
 static int on_picture_completed(int fd, uint32_t mask, void *data) {
@@ -1748,7 +1752,7 @@ static int on_picture_completed(int fd, uint32_t mask, void *data) {
                                      WL_EVENT_READABLE, on_display_presented, f);
     if (!f->source) {
         if (display_fence_ready(fence)) finish_feedback(f);
-        else if (!ensure_feedback_retry()) {
+        else if (!start_feedback_retry()) {
             /* Neither watch is available. Use the latched OnComplete time as on a fenceless display. */
             close(fence);
             f->fence = -1;
@@ -1795,27 +1799,24 @@ static struct queued_feedback *reserve_layer_feedback(struct surface *s, struct 
                                                         int queues) {
     if (!queues) goto synchronous;
     submission->feedback.owner = s;
-    if (wl_list_empty(&s->feedback) || vkp_image_unread(surface_image(s))) {
-        /* Keep a timer for the entire queue, even while its first fence has a watch.
-         * Descriptor exhaustion after export can prevent watching the next fence. */
-        if (!ensure_feedback_retry()) goto synchronous;
-        g_retry_pictures = 1;
+    if (wl_list_empty(&s->feedback)) {
+        /* Descriptor exhaustion after export can prevent watching the picture's fence. */
+        if (!have_feedback_retry()) goto synchronous;
         return NULL;
     }
     static uint64_t serial;
     struct queued_feedback *f = feedback_slot(s);
     if (!f) goto unavailable;
-    const int retry = ensure_feedback_retry();
+    const int retry = have_feedback_retry();
     int wake = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
     f->source = wake < 0 ? NULL : wl_event_loop_add_fd(wl_display_get_event_loop(g_display), wake,
                                                        WL_EVENT_READABLE, on_picture_completed, f);
     if (!f->source) {
         if (wake >= 0) close(wake);
-        if (!retry) goto unavailable;
+        if (!start_feedback_retry()) goto unavailable;
         wake = -1;
     }
     submission->wait_for_gpu = !retry || wake < 0 || f >= g_queued_feedback + QUEUE_FEEDBACK_SLOTS;
-    g_feedback_pending++;
     pthread_mutex_lock(&g_feedback_lock);
     if (++serial == 0) ++serial;
     f->serial = serial;
@@ -1846,7 +1847,9 @@ static void layer_feedback(struct surface *s, struct sc_layer_submission submiss
         return;
     }
     if (submission.queued) *submission.queued = submission.feedback;
-    if (!f) return;
+    /* Only the pass knows whether the client's frame could be read. If not, this picture is the one before it, and the
+     * requests stay for the next try. */
+    if (!f || vkp_image_unread(surface_image(s))) return;
     wl_list_insert_list(&f->list, &s->feedback);
     wl_list_init(&s->feedback);
 }
@@ -3799,22 +3802,20 @@ static void watch_queued_frames(void) {
     if (!g_pictures_source && pictures >= 0) {
         g_pictures_source = wl_event_loop_add_fd(loop, pictures, WL_EVENT_READABLE, on_pictures_finished, NULL);
         if (g_pictures_source) watched = serial;
-        else if (ensure_feedback_retry()) {
+        else if (start_feedback_retry()) {
             g_retry_pictures = 1;
             return;
         } else sc_layer_wait_pictures();
     }
     if (sc_layer_queue_needs_retry()) {
-        if (ensure_feedback_retry()) {
+        if (start_feedback_retry()) {
             g_retry_pictures = 1;
             return;
         }
         sc_layer_wait_pictures();
     }
-    if (g_retry_pictures && pictures < 0) {
-        g_retry_pictures = 0;
-        stop_unused_retry();
-    }
+    g_retry_pictures = 0;
+    stop_unused_retry();
 }
 
 static int on_engine_answer(int fd, uint32_t mask, void *data) {

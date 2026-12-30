@@ -5,6 +5,8 @@
 
 struct vkp_image;
 struct vkp_image *test_image(uintptr_t image, int dmabuf);
+struct vkp_image *mapped_image(uintptr_t image, int *client, int *staging);
+extern int fail_read;
 void present_setup(void);
 void present_recover(void);
 void use_fifo_backdrop(void);
@@ -19,7 +21,26 @@ extern int force_clip, mapped_left;
 extern int fail_transaction, display_fence, unlatched;
 
 #ifdef PART_PRESENT
+#include <errno.h>
+#include <sys/ioctl.h>
+#include <linux/dma-buf.h>
+int fail_read;
+static int sync_client(int fd, unsigned long request, void *arg) {
+    if (request != DMA_BUF_IOCTL_SYNC) return ioctl(fd, request, arg);
+    if (fail_read && !(((const struct dma_buf_sync *)arg)->flags & DMA_BUF_SYNC_END)) { errno = EIO; return -1; }
+    return 0;
+}
+#define ioctl sync_client
 #include "vk_present.c"
+#undef ioctl
+
+/* A client buffer the driver cannot import: the presenter copies it from `client` to `staging`, and the pass reads that. */
+struct vkp_image *mapped_image(uintptr_t image, int *client, int *staging) {
+    struct vkp_image *img = test_image(image, 1);
+    img->cpu_src = client; img->cpu_dst = staging; img->cpu_size = sizeof(*client); img->cpu_fd = -1;
+    img->linear_buf = (VkBuffer)(uintptr_t)staging;
+    return img;
+}
 
 int send_npu_output(void) {
     const VkCommandBufferBeginInfo begin = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
@@ -217,11 +238,13 @@ static int tags[IMAGES], last_use[IMAGES];    /* what an image holds, and the su
 static struct { uintptr_t cmd; uintptr_t image; } uses[64];
 static int nuses;
 
+static int *staged[HANDLES], gpu_read;   /* the copy of a mapped buffer a command reads, and what the last one to run read */
 static void finish(int n) {
     for (; n > 0 && completed < submitted; n--, completed++) {
         const uintptr_t c = subs[completed].cmd;
         cmds[c].pending--;
         if (cmds[c].engine_frame) engine_done[cmds[c].engine_frame]++;
+        if (staged[c]) gpu_read = *staged[c];
         if (subs[completed].fence) { fences[subs[completed].fence].pending = 0; fences[subs[completed].fence].signalled = 1; }
         const uintptr_t s = subs[completed].sem;
         if (s) {
@@ -273,6 +296,7 @@ static PFN_vkVoidFunction proc(VkDevice d, const char *n) { return strcmp(n, "vk
 static VkResult reset_cmd(VkCommandBuffer c, VkCommandBufferResetFlags f) {
     assert(!cmds[(uintptr_t)c].pending);
     cmds[(uintptr_t)c].engine_frame = 0;
+    staged[(uintptr_t)c] = NULL;
     nuses = 0;
     return VK_SUCCESS;
 }
@@ -286,6 +310,10 @@ static void record(VkCommandBuffer c) { assert(cmds[(uintptr_t)c].recording && !
 static void barrier(VkCommandBuffer c, VkPipelineStageFlags s, VkPipelineStageFlags d, VkDependencyFlags f, uint32_t nm,
                     const VkMemoryBarrier *m, uint32_t nb, const VkBufferMemoryBarrier *b, uint32_t ni, const VkImageMemoryBarrier *i) { record(c); }
 static void clear(VkCommandBuffer c, VkImage i, VkImageLayout l, const VkClearColorValue *v, uint32_t n, const VkImageSubresourceRange *r) { record(c); }
+static void copy_staged(VkCommandBuffer c, VkBuffer b, VkImage i, VkImageLayout l, uint32_t n, const VkBufferImageCopy *r) {
+    record(c);
+    staged[(uintptr_t)c] = (int *)(uintptr_t)b;
+}
 static VkImageBlit viewport[IMAGES];
 static void blit(VkCommandBuffer c, VkImage s, VkImageLayout sl, VkImage d, VkImageLayout dl, uint32_t n, const VkImageBlit *b, VkFilter f) {
     record(c);
@@ -404,24 +432,29 @@ static void refresh(void) {
 }
 
 /* ---------- the engine ---------- */
+static int g_history_stale, g_run_refilled, g_run_pending;
+static void fge_timing_completed(void) {}
+static void fge_timing_aborted(void) {}
+#include "history.inc"
 static int engine_on, effects_on, waits, zerofg_pass, generations = 2, frame_number, engine_frames;
 int vkp_framegen_run(VkCommandBuffer c, VkImage s, VkImageView v, int w, int h, VkFormat f, VkImage gens[VKP_FG_MAX_GENERATIONS]) {
     record(c);
     assert(frame_number >= 0 && frame_number < SUBMITS);
+    if (g_run_pending) { restore_history_refill(); fge_timing_aborted(); g_run_pending = 0; }
+    const int made = (int)take_history_refill((uint32_t)generations);
+    g_run_pending = 1;
     cmds[(uintptr_t)c].engine_frame = frame_number;
     if (effects_on) assert((uintptr_t)s == EFFECT);
     tags[effects_on ? EFFECT : SCENE] = frame_number * 10 + 9;
-    for (int g = 0; g < generations; g++) { gens[g] = (VkImage)(uintptr_t)(RING + g); tags[RING + g] = frame_number * 10 + g + 1; }
+    for (int g = 0; g < made; g++) { gens[g] = (VkImage)(uintptr_t)(RING + g); tags[RING + g] = frame_number * 10 + g + 1; }
     engine_frames++;
-    return generations;
+    return made;
 }
 int vkp_framegen_queues(void) { return engine_on && !waits && vkp_queue_supported(); }
 void vkp_framegen_set_paced_route(int composed) {}
 int vkp_framegen_pass_queues(void) { return !zerofg_pass && vkp_framegen_queues(); }
 void vkp_framegen_presented(int n) {}
 void vkp_framegen_timing_submitted(void) {}
-void vkp_framegen_timing_completed(void) {}
-void vkp_framegen_timing_aborted(void) {}
 static int history_lost;
 void vkp_framegen_history_lost(void) { history_lost++; }
 /* The NPU route (main's queue for it) is off here: these frames are LSFG's own on the GPU. */
@@ -792,12 +825,10 @@ struct surface {
     struct wl_list feedback, pending_feedback;
     struct surface_state *waiting;
     struct surface *children, *child_link, *link;
-    int unread;
+    struct vkp_image *mapped;
 };
 static struct surface *g_surfaces;
-static struct vkp_image *surface_image(struct surface *s) { return (struct vkp_image *)s; }
-static int surface_unread(const void *s) { return ((const struct surface *)s)->unread; }
-#define vkp_image_unread surface_unread
+static struct vkp_image *surface_image(struct surface *s) { return s->mapped; }
 #define wl_list_for_each(it, list, link) for ((it) = *(list); (it); (it) = (it)->link)
 static struct { unsigned undrawn; } g_pace;
 static uint64_t presented, discarded, released;
@@ -866,8 +897,13 @@ static struct wl_event_source {
 static int fail_watch, watches, removals;
 #include <sys/timerfd.h>
 static struct wl_event_source retry_timer;
-static int fail_timer_watch, fail_timer_arm;
+static int fail_timer_create, fail_timer_watch, fail_timer_arm;
 static int retry_display_feedback(int fd, uint32_t mask, void *data);
+static int test_timer_create(int clock, int flags) {
+    if (fail_timer_create) { errno = EMFILE; return -1; }
+    return timerfd_create(clock, flags);
+}
+#define timerfd_create test_timer_create
 static int test_timer_settime(int fd, int flags, const struct itimerspec *timer, struct itimerspec *old) {
     if (fail_timer_arm && timer->it_value.tv_nsec) { errno = ENOMEM; return -1; }
     return timerfd_settime(fd, flags, timer, old);
@@ -934,8 +970,15 @@ static int test_eventfd(unsigned int value, int flags) {
 #define eventfd test_eventfd
 #include "queued_feedback.inc"
 #undef eventfd
+#undef timerfd_create
 #undef timerfd_settime
 #undef ioctl
+
+static unsigned feedback_pending(void) {
+    unsigned n = 0;
+    for (size_t i = 0; i < sizeof(g_queued_feedback) / sizeof(g_queued_feedback[0]); i++) n += g_queued_feedback[i].serial != 0;
+    return n;
+}
 
 static void tracked_frame(struct surface *s, uint64_t requests) {
     struct sc_layer_submission submission = {0};
@@ -1019,17 +1062,17 @@ static void history_only(int clip, int reject) {
         finish(1);
         assert(discarded == 1 && engine_done[1] == 1);
     }
-    assert(!g_feedback_pending);
+    assert(!feedback_pending());
 }
 
 static void redraw_geometry(int waited) {
     struct surface s = {0};
     generations = 0;
-    fail_timer_arm = !!waited;
+    fail_timer_create = !!waited;
     const unsigned request = waited == 2 ? 0 : 1;
     tracked_frame(&s, request);
     if (waited) assert(nshown == 1 && !sc_layer_queue_needs_retry());
-    fail_timer_arm = 0;
+    fail_timer_create = 0;
     finish(1);
     sc_layer_queue_pump(0);
     assert(nshown == 1 && !presented);
@@ -1322,7 +1365,7 @@ static void display_shutdown(void) {
     finish_display_feedback();
     const uint64_t dropped = 60 | 128 | 256;
     assert(presented == 3 && when == fence_timestamp && discarded == dropped && released == 64);
-    assert(!g_feedback_pending && !retry_scheduled());
+    assert(!feedback_pending() && !retry_scheduled());
     for (int i = 0; i < 64; i++) assert(!events[i].callback);
     dispatch_feedback();
     finish_display_feedback();
@@ -1407,36 +1450,131 @@ static void display_reservation_unused(void) {
     s.feedback.requests = 1;
     struct sc_layer_submission submission = {0};
     struct queued_feedback *reserved = reserve_layer_feedback(&s, &submission, 1);
-    assert(reserved && retry_scheduled());
+    assert(reserved && retry_timer.callback && !retry_scheduled());
     zerofg_pass = 1;    /* engine selection changed after the compositor chose the route */
     frame_number++;
     assert(sc_layer_present_generated(&draw, 1, NULL, 64, 64, 1, NULL, &submission) >= 0);
     assert(!submission.queued && !submission.dropped && nshown == 3);
     layer_feedback(&s, submission, reserved);
-    assert(!g_feedback_pending && !retry_scheduled() && !reserved->serial);
+    assert(!feedback_pending() && !retry_scheduled() && !reserved->serial);
     assert(s.feedback.requests == 1 && !presented && !discarded);
     feedback_present_all(&s.feedback, now, feedback_refresh_ns());
     assert(presented == 1 && feedback_period == 33333333);
 }
 
-/* A frame that could not be read yet is shown again later, and its feedback waits for that. */
-static void feedback_unread(int full) {
-    struct surface s = {.feedback.requests = 1, .unread = 1};
+/* One scene with a client buffer that is copied from its mapping while the pass begins. */
+static struct sc_layer_submission mapped_frame(struct surface *s) {
     struct sc_layer_submission submission = {0};
-    assert(!reserve_layer_feedback(&s, &submission, 1) && !submission.wait_for_gpu);
-    if (full) hold_display_slots();
+    struct queued_feedback *reserved = reserve_layer_feedback(s, &submission, 1);
+    assert(!submission.wait_for_gpu && !submission.use_compositor);
     frame_number++;
     assert(sc_layer_present_generated(&draw, 1, NULL, 64, 64, 1, NULL, &submission) >= 0);
-    assert(full ? submission.dropped : submission.queued != NULL);
-    layer_feedback(&s, submission, NULL);
-    assert(s.feedback.requests == 1 && !presented && !discarded);
+    layer_feedback(s, submission, reserved);
+    return submission;
+}
+static void mapped_commit(struct surface *s, uint64_t requests, int content, int *client) {
+    *client = content;
+    vkp_image_note_commit(s->mapped);
+    s->feedback.requests |= requests;
+}
+
+/* Whether the client's frame can be read is known only once the pass has begun. A frame that was not read is shown again
+ * later, and its feedback waits for that picture to be displayed. */
+static void feedback_unread(int full) {
+    int client = 0, staging = 0;
+    struct surface s = {.mapped = draw.img = mapped_image(GAME, &client, &staging)};
+    mapped_commit(&s, 1, 1, &client);
+    assert(mapped_frame(&s).queued && wl_list_empty(&s.feedback));
+    between(1);
+    assert(gpu_read == 1 && presented == 1 && !discarded);
+
+    mapped_commit(&s, 2, 2, &client);
+    if (full) hold_display_slots();
+    fail_read = 1;
+    for (int i = 0; i < 3; i++) {
+        const struct sc_layer_submission kept = mapped_frame(&s);
+        assert(full ? kept.dropped : kept.queued != NULL);
+        assert(vkp_image_unread(s.mapped) && s.feedback.requests == 2);
+        between(1);
+        assert(gpu_read == 1 && s.feedback.requests == 2 && presented == 1 && !discarded && !feedback_pending());
+    }
+    if (full) return;
+
+    fail_read = 0;
+    assert(mapped_frame(&s).queued && !vkp_image_unread(s.mapped));
+    assert(wl_list_empty(&s.feedback) && presented == 1 && !discarded);   /* read, and not on the display yet */
+    between(1);
+    assert(gpu_read == 2 && presented == 3 && when == now && !discarded && !feedback_pending());
+}
+
+/* The copy of a mapped client buffer is left alone while a queued pass may still read it. */
+static void mapped_retry(void) {
+    int client = 0, staging = 0;
+    struct surface s = {.mapped = draw.img = mapped_image(GAME, &client, &staging)};
+    mapped_commit(&s, 0, 1, &client);
+    mapped_frame(&s);
+    between(1);
+    mapped_commit(&s, 0, 2, &client);
+    fail_read = 1;
+    mapped_frame(&s);   /* reads the copy of the first frame again */
+    assert(submitted == 2 && completed == 1 && !blocked);
+    fail_read = 0;
+    mapped_frame(&s);
+    assert(blocked == 1 && completed == 2 && gpu_read == 1);
+    between(1);
+    assert(gpu_read == 2);
+    /* Nothing is waited for when the GPU keeps up. */
+    for (int i = 3; i < 20; i++) {
+        mapped_commit(&s, 0, i, &client);
+        mapped_frame(&s);
+        between(1);
+        assert(gpu_read == i && blocked == 1 && !idles);
+    }
+}
+
+/* After a hold one frame only refills the engine's history, on the queue as well as when it is waited for. */
+static void history_refill(int refused) {
+    frame();
+    between(1);
+    assert(nshown == 3 && blocked == 0);
+    g_history_stale = 1;
+    if (refused) {
+        /* A refill that never reached the GPU is due again. */
+        fail_submit = 1;
+        frame_number++;
+        assert(sc_layer_present_generated(&draw, 1, NULL, 64, 64, 1, NULL, NULL) < 0 && nshown == 3);
+        fail_submit = 0;
+    }
+    frame();
+    between(1);
+    assert(nshown == 4 && shown[3] == frame_number * 10 + 9);
+    for (int i = 0; i < 5; i++) {
+        frame();
+        between(1);
+        assert(nshown == 4 + 3 * (i + 1) && !idles == !refused && blocked == (refused ? 2 + i : 0));
+    }
+    in_order();
+}
+
+/* The timer is there for the whole queue, and it only runs while something has no watch of its own. */
+static void retry_idle(void) {
+    struct surface s = {0};
+    for (int i = 0; i < 60; i++) {
+        tracked_frame(&s, i % 3 ? 0 : UINT64_C(1) << i);
+        watch_queued_frames();
+        assert(g_pictures_source && retry_timer.callback && !retry_scheduled());
+        finish(1);
+        watch.callback(watch.fd, WL_EVENT_READABLE, watch.data);
+        for (int e = 0; e < 3; e++) { refresh(); assert(!retry_scheduled()); }
+    }
+    assert(in_order() == 60 && !feedback_pending() && !discarded && !blocked && !idles);
 }
 
 static void display_wake_unavailable(void) {
     struct surface s = {0};
     fail_wake = unlatched = 1;
     tracked_frame(&s, 3);
-    assert(nshown == 3 && !presented && !discarded && g_feedback_pending);
+    assert(nshown == 3 && !presented && !discarded && feedback_pending());
     retry_tick();
     assert(!presented && !discarded);
     between(1);
@@ -1445,7 +1583,7 @@ static void display_wake_unavailable(void) {
     fail_wake = unlatched = 0;
     tracked_frame(&s, 4);
     between(1);
-    assert(nshown == 6 && presented == 4 && discarded == 3 && !g_feedback_pending);
+    assert(nshown == 6 && presented == 4 && discarded == 3 && !feedback_pending());
     s.feedback.requests = 8;
     struct sc_layer_submission submission = {0};
     assert(!reserve_layer_feedback(&s, &submission, 0));
@@ -1456,7 +1594,7 @@ static void display_unavailable(void) {
     struct surface s = {0};
     fail_wake = fail_timer_arm = 1;
     tracked_frame(&s, 1);
-    assert(!nshown && presented == 1 && !discarded && !g_feedback_pending);
+    assert(!nshown && presented == 1 && !discarded && !feedback_pending());
     fail_timer_arm = 0;
     display_fence = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
     assert(display_fence >= 0);
@@ -1484,11 +1622,11 @@ static void display_retry_unavailable(void) {
     assert(nshown == 6 && presented == 1 && discarded == 2 && !retry_scheduled());
     fail_timer_arm = unlatched = 0;
     tracked_frame(&s, 4);
-    assert(retry_scheduled());
+    assert(retry_timer.callback && !retry_scheduled());
     between(1);
     assert(nshown == 9 && shown[8] == 39 && presented == 5 && discarded == 2 && !retry_scheduled());
     finish_display_feedback();
-    assert(!retry_timer.callback && g_feedback_retry_fd < 0 && !g_feedback_pending);
+    assert(!retry_timer.callback && g_feedback_retry_fd < 0 && !feedback_pending());
 }
 
 static void display_watch_failure(void) {
@@ -1497,8 +1635,8 @@ static void display_watch_failure(void) {
     assert(display_fence >= 0);
     tracked_frame(&s, 1);
     tracked_frame(&s, 2);
-    assert(retry_scheduled());
-    fail_timer_watch = fail_timer_arm = 1;   /* cannot create or rearm any timer after submission */
+    assert(retry_timer.callback && !retry_scheduled());
+    fail_timer_create = fail_timer_watch = 1;   /* no descriptor for another timer after submission */
     fail_feedback_watch = 1;
     between(2);
     refresh(); refresh(); refresh();
@@ -1510,7 +1648,7 @@ static void display_watch_failure(void) {
     assert(eventfd_write(display_fence, 1) == 0);
     retry_tick();   /* no new render */
     assert(presented == 3 && !discarded && when == fence_timestamp && !retry_scheduled());
-    fail_feedback_watch = fail_timer_watch = fail_timer_arm = 0;
+    fail_feedback_watch = fail_timer_create = fail_timer_watch = 0;
     tracked_frame(&s, 4);
     fail_feedback_watch = 1;
     fence_status = -EIO;
@@ -1528,11 +1666,11 @@ static void display_fence_copy_failure(void) {
     tracked_frame(&s, 1);
     fail_dup = EMFILE;
     between(1);
-    assert(nshown == 3 && presented == 1 && when == now && !discarded && !g_feedback_pending);
+    assert(nshown == 3 && presented == 1 && when == now && !discarded && !feedback_pending());
     tracked_frame(&s, 2);
     fail_dup = ENFILE;
     between(1);
-    assert(nshown == 6 && presented == 3 && when == now && !discarded && !g_feedback_pending);
+    assert(nshown == 6 && presented == 3 && when == now && !discarded && !feedback_pending());
     fail_dup = 0;
     tracked_frame(&s, 4);
     between(1);
@@ -1540,7 +1678,7 @@ static void display_fence_copy_failure(void) {
     fence_timestamp = now;
     assert(eventfd_write(display_fence, 1) == 0);
     dispatch_feedback();
-    assert(presented == 7 && when == fence_timestamp && !g_feedback_pending);
+    assert(presented == 7 && when == fence_timestamp && !feedback_pending());
     close(display_fence);
     display_fence = -1;
     tracked_frame(&s, 8);
@@ -1554,7 +1692,7 @@ static void display_fence_copy_failure(void) {
     tracked_frame(&s, 16);
     fail_dup = EMFILE;
     between(1);
-    assert(presented == 15 && discarded == 16 && !g_feedback_pending);
+    assert(presented == 15 && discarded == 16 && !feedback_pending());
 }
 
 static void display_estimate(void) {
@@ -1579,7 +1717,7 @@ static void display_estimate(void) {
     fail_feedback_watch = 1;
     assert(!retry_scheduled() && presented == 1 && !discarded);
     between(1);
-    assert(presented == 3 && when == now && !discarded && !g_feedback_pending);
+    assert(presented == 3 && when == now && !discarded && !feedback_pending());
     close(display_fence);
 }
 
@@ -1649,7 +1787,7 @@ static void display_completion(void) {
     between(1);
     assert(discarded == 6 && released == 8 && presented == 17 && nshown == before + 3);
     retry_tick();
-    assert(discarded == 6 && presented == 49 && !g_feedback_pending);
+    assert(discarded == 6 && presented == 49 && !feedback_pending());
     for (int i = 0; i < 64; i++) assert(!events[i].callback);
 }
 
@@ -1774,7 +1912,7 @@ static void watch_failure(void) {
     watch_queued_frames();
     assert(watches == 2 && removals == 1 && !g_pictures_source && sc_layer_queue_fd() >= 0);
     assert(!presented && !discarded && completed == 1 && !idles);
-    fail_timer_arm = 1;   /* only the timer already reserved for feedback is available */
+    fail_timer_create = fail_timer_watch = 1;   /* only the timer made before queueing is available */
     retry_tick();
     assert(!g_pictures_source && completed == 1 && in_order() == 1);
     finish(1);
@@ -1785,7 +1923,7 @@ static void watch_failure(void) {
     assert(sc_layer_queue_fd() < 0 && in_order() == 3 && !presented && !discarded);
     while (ncompletions) refresh();
     assert(presented == 7 && !retry_scheduled() && !idles);
-    fail_watch = fail_dup = fail_timer_arm = 0;
+    fail_watch = fail_dup = fail_timer_create = fail_timer_watch = 0;
     tracked_frame(&s, 8);
     watch_queued_frames();
     assert(g_pictures_source && watch.fd == sc_layer_queue_fd());
@@ -1806,7 +1944,7 @@ static void watch_without_feedback(void) {
     watch_queued_frames();
     fail_watch = 0;
     retry_tick();
-    assert(g_pictures_source && watch.fd == sc_layer_queue_fd() && retry_scheduled());
+    assert(g_pictures_source && watch.fd == sc_layer_queue_fd() && !retry_scheduled());
     between(1);
     watch_queued_frames();
     assert(in_order() == 2 && !g_pictures_source && !retry_scheduled());
@@ -1818,18 +1956,18 @@ static void reserve_without_feedback(void) {
     tracked_frame(&s, 0);
     assert(sc_layer_queue_fd() < 0 && !retry_scheduled() && in_order() == 1);
     fail_timer_watch = 0;
-    fail_timer_arm = 1;
+    fail_timer_create = 1;
     tracked_frame(&s, 0);
     assert(sc_layer_queue_fd() < 0 && !retry_scheduled() && in_order() == 2);
-    fail_timer_arm = 0;
+    fail_timer_create = 0;
     while (ncompletions) refresh();
 
     tracked_frame(&s, 0);
     watch_queued_frames();
-    assert(g_pictures_source && retry_scheduled() && !g_feedback_pending);
+    assert(g_pictures_source && retry_timer.callback && !retry_scheduled() && !feedback_pending());
     tracked_frame(&s, 0);
     watch_queued_frames();
-    fail_watch = fail_timer_watch = fail_timer_arm = fail_dup = 1;
+    fail_watch = fail_timer_create = fail_timer_watch = fail_dup = 1;
     finish(1);
     sc_layer_queue_pump(0);
     watch_queued_frames();
@@ -2016,7 +2154,7 @@ static void backlog_submission(int failure) {
         assert(nshown == (failure ? 9 : 10) && discarded == (failure ? 3 : 1));
     }
     drain();
-    assert(nshown == (failure ? 9 : 10) && !g_feedback_pending && !retry_scheduled());
+    assert(nshown == (failure ? 9 : 10) && !feedback_pending() && !retry_scheduled());
     assert(presented == (failure == 1 ? 1 : failure == 2 ? 0 : 2));
 }
 
@@ -2103,7 +2241,7 @@ static void export_feedback(int latched) {
         dispatch_feedback();
         assert(presented == 1 && when == fence_timestamp && !discarded);
     } else assert(!presented && discarded == 1);
-    assert(!g_feedback_pending);
+    assert(!feedback_pending());
     close(display_fence);
 }
 
@@ -2163,7 +2301,7 @@ int main(int argc, char **argv) {
         .WaitForFences = wait_fences, .ResetFences = reset_fence, .DeviceWaitIdle = idle, .DestroyImage = destroy_image,
         .DestroySwapchainKHR = destroy_swapchain, .DestroySurfaceKHR = destroy_surface,
         .FreeMemory = free_memory, .CreateImage = create_image, .GetImageMemoryRequirements = image_needs,
-        .AllocateMemory = alloc_memory, .BindImageMemory = bind_memory};
+        .AllocateMemory = alloc_memory, .BindImageMemory = bind_memory, .CmdCopyBufferToImage = copy_staged};
     present_setup();
     layer_setup();
     draw = (struct vkp_draw){test_image(GAME, 1), 0, 0, 64, 64, 0, 0, 64, 64, 0};
@@ -2254,6 +2392,10 @@ int main(int argc, char **argv) {
     else if (!strcmp(name, "direct")) direct();
     else if (!strcmp(name, "feedback-unread")) feedback_unread(0);
     else if (!strcmp(name, "feedback-unread-full")) feedback_unread(1);
+    else if (!strcmp(name, "mapped-retry")) mapped_retry();
+    else if (!strcmp(name, "history-refill")) history_refill(0);
+    else if (!strcmp(name, "history-refill-refused")) history_refill(1);
+    else if (!strcmp(name, "retry-idle")) retry_idle();
     else if (!strcmp(name, "hdr")) hdr();
     else if (!strcmp(name, "no-copy")) no_copy();
     else if (!strcmp(name, "marks")) marks();
