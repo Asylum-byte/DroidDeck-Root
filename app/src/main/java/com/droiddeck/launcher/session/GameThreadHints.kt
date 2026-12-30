@@ -67,6 +67,18 @@ object GameThreadHints {
         var pacedFor = 0
         try {
             while (!Thread.currentThread().isInterrupted) {
+                if (SessionState.suspended) {
+                    if (session != null) {
+                        session.close()
+                        session = null
+                        boosted = emptySet()
+                    }
+                    frames.clear()
+                    pacedFor = 0
+                    targetNs = 0L
+                    Thread.sleep(REPORT_MS * SCAN_EVERY)
+                    continue
+                }
                 frames.addLast(WaylandCompositor.gameFrameCount() to System.nanoTime())
                 if (frames.size > PACE_WINDOW_S + 1) frames.removeFirst()
                 val fps = measuredFps(frames.first().first, frames.first().second, frames.last().first, frames.last().second)
