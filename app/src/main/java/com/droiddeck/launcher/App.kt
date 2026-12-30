@@ -1,6 +1,10 @@
 package com.droiddeck.launcher
 
 import android.app.Application
+import android.content.ComponentCallbacks2
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import coil.memory.MemoryCache
 import com.droiddeck.launcher.npu.NpuUpscalerService
 import com.droiddeck.launcher.runtime.BwrapSpawner
 import com.droiddeck.launcher.session.CrashHandler
@@ -8,7 +12,36 @@ import com.droiddeck.launcher.session.EnhancedSessionLogShare
 import com.droiddeck.launcher.session.GpuClockPin
 import com.droiddeck.launcher.session.UpscaleNpuPrepService
 
-class App : Application() {
+class App : Application(), ImageLoaderFactory {
+    @Volatile private var mainProcess = false
+    @Volatile private var imageLoader: ImageLoader? = null
+
+    override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
+        .memoryCache {
+            MemoryCache.Builder(this)
+                .maxSizePercent(COIL_MEMORY_PERCENT)
+                .build()
+        }
+        .build()
+        .also { imageLoader = it }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (mainProcess && shouldClearCachesOnTrim(level)) clearMemoryCaches()
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        if (mainProcess) clearMemoryCaches()
+    }
+
+    private fun clearMemoryCaches() {
+        imageLoader?.memoryCache?.clear()
+        com.droiddeck.launcher.input.SteamTouchBindings.clearCache()
+        com.droiddeck.launcher.files.clearEntryArtCache()
+        com.droiddeck.launcher.frontend.SteamAppInfo.clearCache()
+    }
+
     override fun attachBaseContext(base: android.content.Context) {
         super.attachBaseContext(com.droiddeck.launcher.core.AppLanguage.wrap(base))
         val process = if (android.os.Build.VERSION.SDK_INT >= 28) Application.getProcessName() else packageName
@@ -95,6 +128,7 @@ class App : Application() {
         com.droiddeck.launcher.stores.StoresState.register(com.droiddeck.launcher.stores.ea.EaBackend)
         com.droiddeck.launcher.stores.StoresState.register(com.droiddeck.launcher.stores.rockstar.RockstarBackend)
         com.droiddeck.launcher.stores.StoresState.register(com.droiddeck.launcher.stores.steam.SteamBackend)
+        mainProcess = true
     }
 
     private fun prefetchAddonPacks() {
@@ -118,5 +152,12 @@ class App : Application() {
                 com.droiddeck.launcher.handtracking.HandTracking.load(app)
             }.onFailure { android.util.Log.w("App", "add-on pack prefetch failed", it) }
         }, "addon-packs").start()
+    }
+
+    companion object {
+        internal const val COIL_MEMORY_PERCENT = 0.10
+
+        internal fun shouldClearCachesOnTrim(level: Int): Boolean =
+            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
     }
 }
