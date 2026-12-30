@@ -891,15 +891,17 @@
  
  serve:
      /* Now just listen: mic start/stop, and EOF when the game exits. */
-@@ -1537,21 +1692,49 @@ serve:
+@@ -1537,21 +1692,51 @@ serve:
      return NULL;
  }
  
 +static void speakers_control_update(void)
 +{
-+    uint32_t speakers = da_read_speakers(g_speakers_control);
++    static uint32_t last;
++    uint32_t output, speakers = da_read_speakers(g_speakers_control, &output);
 +
-+    if (speakers == __atomic_load_n(&g_speakers, __ATOMIC_ACQUIRE)) return;
++    if (output == last && speakers == __atomic_load_n(&g_speakers, __ATOMIC_ACQUIRE)) return;
++    last = output;
 +    __atomic_store_n(&g_speakers, speakers, __ATOMIC_RELEASE);
 +    __atomic_add_fetch(&g_route_changes, 1, __ATOMIC_SEQ_CST);
 +    REVENT("speakers on this route: 0x%x", speakers);
@@ -945,7 +947,7 @@
          if (++tick % 10) continue;
  
          if (g_rt_path[0])
-@@ -1592,7 +1775,7 @@ int main(int argc, char **argv)
+@@ -1592,7 +1777,7 @@ int main(int argc, char **argv)
      const char *path = NULL, *fifo_path = NULL;
      struct sockaddr_un addr;
      pthread_t th;
@@ -954,7 +956,7 @@
  
      for (i = 1; i < argc; i++)
      {
-@@ -1600,8 +1783,9 @@ int main(int argc, char **argv)
+@@ -1600,8 +1785,9 @@ int main(int argc, char **argv)
          else if (!strcmp(argv[i], "--mic-fifo") && i + 1 < argc) fifo_path = argv[++i];
          else if (!strcmp(argv[i], "--mic-control") && i + 1 < argc) g_mic_control = argv[++i];
          else if (!strcmp(argv[i], "--output-control") && i + 1 < argc) g_output_control = argv[++i];
@@ -965,7 +967,7 @@
      }
      if (!path)
      {
-@@ -1630,7 +1814,10 @@ int main(int argc, char **argv)
+@@ -1630,7 +1816,10 @@ int main(int argc, char **argv)
      mic_control_update();
      REVENT("mic enabled=%d", __atomic_load_n(&g_mic_enabled, __ATOMIC_ACQUIRE));
      output_control_update();

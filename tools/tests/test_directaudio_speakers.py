@@ -186,6 +186,21 @@ static void *last_callback(void *stream) {
 static void pass(struct userdata *u, uint64_t ns) {
     for (uint64_t end = clock_ns + ns; clock_ns < end; clock_ns += 2000000) follow_speakers(u);
 }
+static void write_speakers(const char *path, const char *text) {
+    char next[600];
+    FILE *file;
+
+    snprintf(next, sizeof(next), "%s.new", path);
+    file = fopen(next, "w");
+    fputs(text, file);
+    fclose(file);
+    assert(!rename(next, path));
+}
+static void route(struct userdata *u, const char *text) {
+    write_speakers(u->speakers_control, text);
+    read_speakers(u);
+    pass(u, 9000000000ull);
+}
 static void rest(struct userdata *u) {
     assert(!sink_set_state_in_io_thread_cb(u->sink, PA_SINK_SUSPENDED, 0) && u->suspended);
     assert(!sink_set_state_in_io_thread_cb(u->sink, PA_SINK_RUNNING, 0) && !u->suspended);
@@ -249,6 +264,26 @@ int main(int argc, char **argv) {
         }
         assert(reopens == 3 && opened == 0x63f && u->aq->open);
         break;
+    case 'o': {  /* the sound goes to another output that renders the same speakers, and Android tells the stream nothing */
+        u->speakers_control = argv[2];
+        route(u, "1599 1");
+        assert(!reopens);
+        refuse_surround = u->surround = 1;
+        for (int i = 0; i < 3; i++) {
+            route(u, "1599 1");
+            assert(reopens == 1 && refusals == 1 && opened == DA_STEREO && u->aq->open);
+        }
+        for (int i = 0; i < 3; i++) {  /* it is refused there too: asked for once, not each time Android tells of that output */
+            route(u, "1599 2");
+            assert(reopens == 2 && refusals == 2 && opened == DA_STEREO && u->aq->open);
+        }
+        refuse_surround = 0;
+        route(u, "1599 3");
+        assert(reopens == 3 && refusals == 2 && opened == 0x63f && u->aq->open);
+        route(u, "1599 4");  /* nothing was refused: the stream plays on */
+        assert(reopens == 3 && u->route_changes == 5);
+        break;
+    }
     case 'e':  /* Android ends a stream while another one replaces it */
         refuse_surround = u->surround = 1;
         dying_stream = argv[2][0] == 'o' ? &streams[0] : &streams[1];
@@ -446,19 +481,18 @@ int main(int argc, char **argv) {
     case 'w': {
         char next[600];
         int fd = da_watch_speakers(argv[2]), again;
-        FILE *file;
+        uint32_t output;
 
         assert(fd >= 0 && read(fd, next, sizeof(next)) < 0);
-        snprintf(next, sizeof(next), "%s.new", argv[2]);
-        file = fopen(next, "w");
-        fputs("1599", file);
-        fclose(file);
-        assert(!rename(next, argv[2]) && da_read_speakers(argv[2]) == 0x63f);
+        write_speakers(argv[2], "1599 7");
+        assert(da_read_speakers(argv[2], &output) == 0x63f && output == 7);
         assert(read(fd, next, sizeof(next)) > 0);
         da_clear_watch(fd);
         assert(read(fd, next, sizeof(next)) < 0);
         remove(argv[2]);
-        assert(read(fd, next, sizeof(next)) > 0 && da_read_speakers(argv[2]) == DA_STEREO);
+        assert(read(fd, next, sizeof(next)) > 0 && da_read_speakers(argv[2], &output) == DA_STEREO && !output);
+        write_speakers(argv[2], "63");  /* from an app that gives no number */
+        assert(da_read_speakers(argv[2], &output) == 0x3f && !output);
         again = da_watch_speakers(NULL);
         assert(again == -1 && da_watch_speakers("speakers") == -1 && da_watch_speakers("/nowhere/at/all/speakers") == -1);
         break;
@@ -479,7 +513,7 @@ class DirectAudioSpeakersTest(unittest.TestCase):
             return sink[sink.index(start):sink.index(end)]
         source = (cut('static void play(', '/* Most of what') +
                   cut('static uint32_t wanted_speakers(', 'static int leave_mmap(') +
-                  cut('static void close_output(', 'static void read_speakers(') +
+                  cut('static void close_output(', 'static void speakers_written(') +
                   cut('static void follow_speakers(', 'static void channel_map(') +
                   cut('static void produce(', 'static int sink_process_msg(') +
                   cut('static int sink_set_state_in_io_thread_cb(', 'static void thread_func('))
@@ -508,6 +542,9 @@ class DirectAudioSpeakersTest(unittest.TestCase):
         for change in ('playing', 'suspended'):
             with self.subTest(change):
                 self.check('refused', change)
+
+    def test_refused_surround_is_asked_for_once_on_another_output_with_the_same_speakers(self):
+        self.check('output', str(pathlib.Path(self.dir.name, 'route')))
 
     def test_an_error_concerns_only_the_stream_it_came_from(self):
         for stream in ('old', 'new', 'first'):
@@ -550,6 +587,99 @@ class DirectAudioSpeakersTest(unittest.TestCase):
 
     def test_the_watch_tells_of_every_new_speakers_file(self):
         self.check('watch', str(pathlib.Path(self.dir.name, 'speakers')))
+
+
+RELAY = r'''
+#include <assert.h>
+#include <pthread.h>
+#include <stdlib.h>
+#include "da_speakers.h"
+
+#define REVENT(...) ((void) 0)
+enum { REOPEN_IDLE };
+struct output { int unused; };
+struct client {
+    struct client *next;
+    AAudioStream *aq;
+    int pid, dead, surround, reopen;
+    uint32_t asked, refused_at;
+    uint64_t layout_retry_ns;
+};
+static pthread_mutex_t g_clients_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct client *g_clients;
+static uint64_t clock_ns = 10000000000ull;
+static uint64_t now_ns(void) { return clock_ns; }
+static void look(AAudioStream *s) { }
+static int reopens, refusals, refuse_surround;
+static aaudio_result_t open_speakers(struct client *c, uint32_t speakers, struct output **out) {
+    if (!refuse_surround || speakers == DA_STEREO) return AAUDIO_OK;
+    refusals++;
+    return AAUDIO_ERROR_UNAVAILABLE;
+}
+static aaudio_result_t open_output(struct client *c, struct output **out);
+static void request_reopen(struct client *c, const char *why) {
+    struct output *neu;
+
+    reopens++;
+    assert(open_output(c, &neu) == AAUDIO_OK);
+}
+
+SOURCE
+static void route(const char *text) {
+    FILE *file = fopen(g_speakers_control, "w");
+
+    fputs(text, file);
+    fclose(file);
+    speakers_control_update();
+    for (int i = 0; i < 90; i++, clock_ns += 100000000) follow_speakers();
+}
+int main(int argc, char **argv) {
+    AAudioStream stream = { 0 };
+    struct client stereo = { .aq = &stream, .asked = DA_STEREO }, game = { .next = &stereo, .aq = &stream, .asked = DA_STEREO, .surround = 1 };
+
+    g_speakers_control = argv[1];
+    g_clients = &game;
+    refuse_surround = 1;
+    for (int i = 0; i < 3; i++) {
+        route("1599 1");
+        assert(reopens == 1 && refusals == 1 && game.asked == DA_STEREO);
+    }
+    for (int i = 0; i < 3; i++) {  /* another output with the same speakers, which refuses them too */
+        route("1599 2");
+        assert(reopens == 2 && refusals == 2 && game.asked == DA_STEREO);
+    }
+    refuse_surround = 0;
+    route("1599 3");
+    assert(reopens == 3 && refusals == 2 && game.asked == 0x63f);
+    route("1599 4");  /* nothing was refused: the stream plays on */
+    assert(reopens == 3 && g_route_changes == 5 && stereo.asked == DA_STEREO);
+    return 0;
+}
+'''
+
+
+@unittest.skipUnless(sys.platform == 'linux', 'inotify')
+class DirectAudioRelaySpeakersTest(unittest.TestCase):
+    def test_refused_surround_is_asked_for_once_on_another_output_with_the_same_speakers(self):
+        # The relay's source is fetched for a build only; these functions are whole in the patch.
+        patched = '\n'.join(line[1:] for line in (FOLDER / 'surround.patch').read_text().splitlines()
+                            if line.startswith(('+', ' ')))
+
+        def function(start):
+            at = patched.index(start)
+            return patched[at:patched.index('\n}\n', at) + 3]
+        route = [line for line in patched.splitlines() if line.startswith(('static const char *g_speakers', 'static uint32_t g_'))]
+        source = '\n'.join(route + list(map(function, (
+            'static uint32_t wanted_speakers(', 'static aaudio_result_t open_output(',
+            'static void speakers_control_update(', 'static void follow_speakers('))))
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder)
+            (path / 'aaudio').mkdir()
+            (path / 'aaudio/AAudio.h').write_text(AAUDIO)
+            (path / 'relay.c').write_text(RELAY.replace('SOURCE', source))
+            subprocess.run(['cc', '-O1', '-Werror', '-D_GNU_SOURCE', '-D__builtin_available(...)=1', f'-I{path}', f'-I{FOLDER}',
+                            str(path / 'relay.c'), '-o', str(path / 'relay'), '-pthread', '-lm'], check=True)
+            subprocess.run([str(path / 'relay'), str(path / 'speakers')], check=True, timeout=10)
 
 
 if __name__ == '__main__':

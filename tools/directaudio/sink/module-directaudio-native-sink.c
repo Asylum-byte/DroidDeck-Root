@@ -139,6 +139,7 @@ struct userdata {
     uint64_t layout_retry_ns;
     int surround;
     char *speakers_control;
+    uint32_t route_output;                  /* the app's number for it */
     int speakers_watch;
     pa_io_event *speakers_event;
 
@@ -622,9 +623,10 @@ static void close_output(struct userdata *u) {
 }
 
 static void read_speakers(struct userdata *u) {
-    uint32_t speakers = da_read_speakers(u->speakers_control);
+    uint32_t output, speakers = da_read_speakers(u->speakers_control, &output);
 
-    if (speakers != __atomic_load_n(&u->route_speakers, __ATOMIC_ACQUIRE)) {
+    if (output != u->route_output || speakers != __atomic_load_n(&u->route_speakers, __ATOMIC_ACQUIRE)) {
+        u->route_output = output;
         pa_log("directaudio-native-sink: speakers on this route: 0x%x", speakers);
         __atomic_store_n(&u->route_speakers, speakers, __ATOMIC_RELEASE);
         __atomic_add_fetch(&u->route_changes, 1, __ATOMIC_SEQ_CST);

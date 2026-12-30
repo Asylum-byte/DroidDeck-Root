@@ -20,12 +20,15 @@ class SurroundComponent(
     val control: File,
     private val debounceMs: Long = AudioTimingComponent.ROUTE_DEBOUNCE_MS,
     private val probe: () -> Int,
+    private val outputs: () -> Set<Int>,
     private val onSpeakers: (Int) -> Unit,
 ) : SessionPart() {
     private val lock = Any()
     private var executor: ScheduledExecutorService? = null
     private var unwatch: List<() -> Unit> = emptyList()
     private var stopped = false
+    private var publishedOutputs: Set<Int>? = null
+    private var outputChanges = 0
 
     @Volatile
     private var published: Int? = null
@@ -35,12 +38,17 @@ class SurroundComponent(
 
     fun publish() {
         val found = probe()
+        val on = outputs()
         synchronized(lock) {
-            if (stopped || found == published) return
-            if (!SurroundSound.write(control, found)) {
+            if (stopped || (found == published && on == publishedOutputs)) return
+            val change = if (on == publishedOutputs) outputChanges else outputChanges + 1
+            if (!SurroundSound.write(control, found, change)) {
                 Log.w(TAG, "could not write $control")
                 return
             }
+            publishedOutputs = on
+            outputChanges = change
+            if (found == published) return
             published = found
         }
         Log.i(TAG, "audio: this output renders speakers 0x${found.toString(16)}")

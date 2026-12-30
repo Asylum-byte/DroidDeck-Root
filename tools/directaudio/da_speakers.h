@@ -29,7 +29,8 @@ static inline uint32_t da_speakers_of(AAudioStream *aq) {
     return DA_STEREO;
 }
 
-/* A stream Android would not open with other speakers is asked for again after this long. */
+/* When Android opens neither the speakers a stream needs nor stereo, the old stream stays and a new one is asked for
+ * again after this long. */
 #define DA_LAYOUT_RETRY_NS 2000000000ull
 
 /* Readable when the app may have written the file at `path` again. It is replaced whole, so its folder is watched.
@@ -56,14 +57,17 @@ static inline void da_clear_watch(int fd) {
     while (read(fd, events, sizeof(events)) > 0) { }
 }
 
-/* The speakers Android renders on the current route, as the app last wrote them. */
-static inline uint32_t da_read_speakers(const char *path) {
+/* The speakers Android renders on the current route, as the app last wrote them, and the number it gave that output:
+ * two outputs can render the same speakers. 0 from an app older than the number. */
+static inline uint32_t da_read_speakers(const char *path, uint32_t *output) {
     FILE *file = path ? fopen(path, "r") : NULL;
-    unsigned int speakers = 0;
+    unsigned int speakers = 0, number = 0;
 
-    if (!file) return DA_STEREO;
-    if (fscanf(file, "%u", &speakers) != 1) speakers = 0;
-    fclose(file);
+    if (file) {
+        if (fscanf(file, "%u %u", &speakers, &number) < 1) speakers = 0;
+        fclose(file);
+    }
+    *output = number;
     return da_layout_or_stereo(speakers);
 }
 

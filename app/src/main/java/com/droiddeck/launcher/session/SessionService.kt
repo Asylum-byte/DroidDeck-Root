@@ -1708,7 +1708,8 @@ class SessionService : Service() {
         timing.publishInitial()
         components.add(timing)
         val surround = if (!SessionPrefs.surroundSound(this)) null else
-            SurroundComponent(File(audioDir, SurroundSound.FILE_NAME), probe = { SurroundSound.current(this) }, onSpeakers = timing::onSpeakers)
+            SurroundComponent(File(audioDir, SurroundSound.FILE_NAME), probe = { SurroundSound.current(this) },
+                outputs = { SurroundSound.outputs(this) }, onSpeakers = timing::onSpeakers)
         surround?.attach(this)
         surround?.publish()
         surround?.let { components.add(it) }
