@@ -2516,8 +2516,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             onFexPreset = menuOnFexPreset,
             onSelectMenuMode = ::pickMenuMode,
             onSecondScreenMode = { mode ->
-                if (docked) drawerOpen = false
                 pickSecondScreenMode(mode)
+                if (docked) drawerOpen = false
             },
             onSecondScreenDisplay = ::selectSecondScreenDisplay,
             onLaunchAndroidApp = ::launchAndroidApp,
@@ -5728,6 +5728,10 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
 
     private fun pinDockedMenu(preservePage: Boolean = false) {
         if (!dockDrawer()) return
+        if (launcherPanelLeaving) {
+            menuAfterLauncherPanel = true
+            return
+        }
         if (!preservePage && !menuShownOnBottom()) {
             drawerPage = com.droiddeck.launcher.ui.defaultDrawerPage(achievementsInFront != null)
         }
@@ -5899,6 +5903,10 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             panelMode(mode)
             return
         }
+        if (launcherPanelLeaving) {
+            panelMode(mode)
+            return
+        }
         var presentation = secondScreenPresentation
         if (presentation?.display?.displayId != target.displayId) {
             if (target.displayId in inputWindowDisplays) {
@@ -5919,9 +5927,33 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             com.droiddeck.launcher.session.KeepTopActivity.rearm()
             updateKeepTop()
         } catch (e: Exception) {
+            if (e is WindowManager.InvalidDisplayException && !entered && com.droiddeck.launcher.ui.DualScreenPanel.clear(target.displayId)) {
+                Log.i(TAG, "second screen refused on ${target.name}; waiting for the launcher's panel to leave")
+                launcherPanelLeaving = true
+                secondScreenPresentation?.closeControls()
+                secondScreenPresentation = null
+                panelMode(mode)
+                return
+            }
             Log.w(TAG, "could not show second-screen controls on ${target.name}", e)
             closeSecondScreen(reset = true)
         }
+    }
+
+    private var entered = false
+    private var launcherPanelLeaving = false
+    private var menuAfterLauncherPanel = false
+
+    override fun onEnterAnimationComplete() {
+        super.onEnterAnimationComplete()
+        entered = true
+        if (!launcherPanelLeaving) return
+        launcherPanelLeaving = false
+        val menu = menuAfterLauncherPanel
+        menuAfterLauncherPanel = false
+        if (!started || secondScreenMode == SecondScreenMode.NONE) return
+        showSecondScreen(secondScreenMode)
+        if (menu && !menuShownOnBottom()) pinDockedMenu()
     }
 
     private fun pickSecondScreenMode(mode: SecondScreenMode) {
@@ -8012,6 +8044,9 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     override fun onStop() {
         if (runtimeRemovalBlocked) { super.onStop(); return }
         started = false
+        entered = false
+        launcherPanelLeaving = false
+        menuAfterLauncherPanel = false
         if (::hud.isInitialized) hud.setBackgrounded(true)
         updateHandCamera()
         displayManager.unregisterDisplayListener(displayListener)

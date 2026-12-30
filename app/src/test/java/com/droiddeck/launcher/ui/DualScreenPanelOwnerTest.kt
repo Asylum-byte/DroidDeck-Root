@@ -33,6 +33,20 @@ class DualScreenPanelOwnerTest {
         assertEquals(-1, DualScreenPanel.shownOn)
     }
 
+    @Test fun aSessionClearsTheLauncherPanelOnlyFromTheDisplayItTakes() {
+        DualScreenPanel.show(app, 2, 10)
+        DualScreenPanel.clear(3)
+        assertEquals(2, DualScreenPanel.shownOn)
+        DualScreenPanel.clear(2)
+        assertEquals(-1, DualScreenPanel.shownOn)
+        DualScreenPanel.ownerPaused(10, true)
+        DualScreenPanel.show(app, 2, 10)
+        assertEquals(-1, DualScreenPanel.shownOn)
+        DualScreenPanel.ownerPaused(10, false)
+        DualScreenPanel.show(app, 2, 10)
+        assertEquals(2, DualScreenPanel.shownOn)
+    }
+
     @Test fun aPausedLauncherIsOnlyBroughtBackWhenThePanelTookFocusItself() {
         DualScreenPanel.show(app, 2, 10)
         assertEquals(10, DualScreenPanel.focusTask(fromPanel = false))
