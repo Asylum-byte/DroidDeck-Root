@@ -46,6 +46,10 @@ object SteamAppInfo {
     private val picsLock = Any()
     private var cached: CacheSnapshot? = null
 
+    internal fun clearCache() {
+        synchronized(cacheLock) { cached = null }
+    }
+
     fun appinfoFile(context: Context) = File(com.droiddeck.launcher.session.SessionPrefs.activeSteamRoot(context), "appcache/appinfo.vdf")
 
     fun info(context: Context, appId: Int, appinfo: File = appinfoFile(context)): Info? =
