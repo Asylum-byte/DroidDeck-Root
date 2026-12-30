@@ -43,6 +43,7 @@ object GameThreadHints {
     @Synchronized
     fun start(context: Context): String {
         if (!SessionPrefs.gameThreadHints(context)) return "game thread hints: off"
+        if (SessionState.suspended) return "game thread hints: suspended"
         if (Build.VERSION.SDK_INT < 31 || !supported(SocNames.model())) return "game thread hints: not on this chip"
         val hm = context.getSystemService(PerformanceHintManager::class.java)
             ?: return "game thread hints: no PerformanceHintManager"
@@ -67,18 +68,6 @@ object GameThreadHints {
         var pacedFor = 0
         try {
             while (!Thread.currentThread().isInterrupted) {
-                if (SessionState.suspended) {
-                    if (session != null) {
-                        session.close()
-                        session = null
-                        boosted = emptySet()
-                    }
-                    frames.clear()
-                    pacedFor = 0
-                    targetNs = 0L
-                    Thread.sleep(REPORT_MS * SCAN_EVERY)
-                    continue
-                }
                 frames.addLast(WaylandCompositor.gameFrameCount() to System.nanoTime())
                 if (frames.size > PACE_WINDOW_S + 1) frames.removeFirst()
                 val fps = measuredFps(frames.first().first, frames.first().second, frames.last().first, frames.last().second)
