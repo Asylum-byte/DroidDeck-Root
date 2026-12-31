@@ -79,6 +79,16 @@ set_target_properties(ddwatchdog PROPERTIES
 target_compile_options(ddwatchdog PRIVATE -O2 -Wall -Wextra)
 target_link_options(ddwatchdog PRIVATE -Wl,-z,noexecstack -Wl,-z,max-page-size=16384)
 
+add_executable(ddworker worker/ddworker.c)
+set_target_properties(ddworker PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}"
+    OUTPUT_NAME "ddworker"
+    PREFIX "lib"
+    SUFFIX ".so"
+)
+target_compile_options(ddworker PRIVATE -O2 -Wall -Wextra)
+target_link_options(ddworker PRIVATE -static -Wl,-z,noexecstack -Wl,-z,max-page-size=16384)
+
 add_executable(dddmabuftrial dmabuftrial/dddmabuftrial.c)
 set_target_properties(dddmabuftrial PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}"

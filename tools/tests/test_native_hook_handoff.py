@@ -456,23 +456,6 @@ static int nap_wait(int by_id) {
   return waitpid(nap_child, &status, 0) == nap_child ? 0 : -1;
 }
 
-static void nap_own_timers(void) {
-  struct itimerspec hour = {{0, 0}, {3600, 0}}, left;
-  char link[64], name[64];
-  int own = timerfd_create(CLOCK_MONOTONIC, 0), replaced = 0, kept = 0;
-  timerfd_settime(own, 0, &hour, NULL);
-  for (int fd = 3; fd < 256; fd++) {
-    snprintf(link, sizeof(link), "/proc/self/fd/%d", fd);
-    ssize_t n = readlink(link, name, sizeof(name) - 1);
-    name[n > 0 ? n : 0] = 0;
-    if (fd != own && strstr(name, "timerfd")) replaced += dup2(own, fd) == fd;
-  }
-  nap_set("plain");
-  raise(SIGALRM);
-  kept = timerfd_gettime(own, &left) == 0 && left.it_value.tv_sec > 3000;
-  printf("replaced\t%d\nkept\t%d\n", replaced > 0, kept);
-}
-
 // prepclose: another thread's close_range(799, 801) has looked at the kept fds, none of them the
 // table's yet, and waits on the hook's test gate while the first fork makes the table at 800
 static int prep_in[2], prep_out[2];
@@ -970,7 +953,6 @@ int main(int argc, char **argv) {
     printf("waited\t%d\n", !left && waited == 0);
     printf("handled\t%d\n", (int)nap_handled);
     printf("inner\t%d\n", (int)nap_inner_ended);
-    if (left) nap_own_timers();
     if (left || waited == -1) printf("again\t%d\n", nap_wait(by_id));
     return 0;
   }
@@ -2281,6 +2263,32 @@ class NativeHookHandoffTest(unittest.TestCase):
         self.assertEqual([], requests)
         self.assertEqual(str(errno.ENOENT), result.get("spawned"), out.stdout)
 
+    def test_the_request_carries_the_exec_the_worker_can_run_as_it_is(self):
+        loader = subprocess.run([self.cc, "-print-file-name=ld-linux-aarch64.so.1"], capture_output=True, text=True, check=True)
+        lib = self.root / "lib"
+        lib.mkdir(exist_ok=True)
+        self.addCleanup(shutil.rmtree, lib)
+        shutil.copy(loader.stdout.strip(), lib / "ld-linux-aarch64.so.1")
+        script = self.root / "bin/wrapped"
+        script.write_text("#!/bin/wrap -x\n")
+        script.chmod(0o755)
+        for program, end in (("wrap", ["/bin/wrap"]), ("wrapped", ["/bin/wrap", "-x", "/bin/wrapped"])):
+            with self.subTest(program):
+                _, requests, out = self.run_parent("spawn", "6", "/bin/" + program, handoff=program)
+                self.assertEqual(1, len(requests), out.stderr)
+                request = requests[0]
+                self.assertEqual("/bin/" + program, request["file"])
+                self.assertEqual(str(lib / "ld-linux-aarch64.so.1"), request["hostfile"])
+                ran = request["hostargv"][request["hostargv"].index("--argv0") + 2:]
+                paths = [part.removeprefix(str(self.root)) for part in ran]
+                self.assertEqual(end, paths[:len(end)])
+                self.assertEqual(request["argv"][1:], ran[len(end):])
+                self.assertTrue(os.path.isdir(request["hostcwd"]))
+                self.assertIn("DDNATV_REAL_EXE=" + str(self.root / "bin/wrap"), request["envlist"])
+        # A static program has no hook in it to restore what it would have inherited: it goes through the shell
+        _, requests, out = self.run_parent("spawn", "6", "/bin/target")
+        self.assertEqual([None], [request.get("hostfile") for request in requests], out.stderr)
+
     def test_posix_spawn_addchdir_and_addopen_translate_guest_paths(self):
         work = self.root / "root/spawn-work"
         work.mkdir(parents=True, exist_ok=True)
@@ -2752,8 +2760,6 @@ class NativeHookHandoffTest(unittest.TestCase):
     def test_a_handler_that_jumps_out_of_a_wait(self):
         result, _, out = self.run_parent("napsignal", "2", "leaves", "waitpid")
         self.assertEqual("1", result.get("left"), out.stdout + out.stderr)
-        self.assertEqual("1", result.get("replaced"), out.stdout)
-        self.assertEqual("1", result.get("kept"), out.stdout)
         self.assertEqual("0", result.get("again"), out.stdout)
 
     def test_a_program_reads_back_the_signal_actions_it_set(self):

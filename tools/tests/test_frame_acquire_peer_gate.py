@@ -34,15 +34,11 @@ class FrameAcquirePeerGateTest(unittest.TestCase):
         broker=workers.split("private fun start(",1)[1].split("private fun takeWarm",1)[0]
         check=broker.index("if (stopping() || !confirmed())")
         publish=broker.index("FrameAcquireWorkerProbe.publish",check)
-        self.assertLess(publish,broker.index("Os.write(go[1]",check))
-        self.assertIn("if (slot.service === service) startTicks else 0L",broker)
-        self.assertIn("val size = reply.dataAvail()",broker)
-        self.assertIn("if (size == FrameAcquireWorkerProbe.RECEIPT_BYTES)",broker)
-        service=workers.split("override fun onTransact",1)[1].split("Handler(",1)[0]
-        self.assertIn("data.readInt() == FrameAcquireWorkerProbe.RECEIPT_TAG",service)
-        self.assertIn("Binder.getCallingUid() == Process.myUid()",service)
-        self.assertIn("data.dataAvail() == Int.SIZE_BYTES",service)
-        self.assertIn("reply.writeLong(FrameAcquireWorkerProbe.selfStartTicks(pid))",service)
+        self.assertLess(publish,broker.index("Os.write(channel",check))
+        self.assertIn("publish(testWorker, pid, slot.startTicks)",broker)
+        service=workers.split("override fun onTransact",1)[1].split("override fun onBind",1)[0]
+        self.assertIn("Binder.getCallingUid() != Process.myUid()",service)
+        self.assertIn(".putLong(FrameAcquireWorkerProbe.selfStartTicks(pid))",workers)
         self.assertIn('if (pid <= 0 && testWorker != null && worker > 1) FrameAcquireWorkerProbe.revoke',workers)
         comp=(SRC/'compositor.c').read_text()
         bind=comp.split('static void bind_frame_acquire',1)[1].split('#endif',1)[0]

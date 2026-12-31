@@ -242,7 +242,7 @@ vfork-safe (Python's subprocess execs under `vfork`). Details that mattered:
   from `SteamGameId`, but a store game's is a 64-bit id and is not set: Splinter Cell (Ubisoft)
   ran without ever taking focus. The agent now tags such a window from its process's `SteamAppId`
   also on the arm64 client.
-- One-shot programs cost a worker start (~100 ms) each, so the list names long-lived programs only
+- One-shot programs cost a few milliseconds each (see Cost), so the list names long-lived programs only
   (`xprop+-spy`: `name+prefix` matches only when an argument starts with prefix).
 - **Near the limit, a shell's children too.** Once 20 of the app's processes are counted (the hook
   counts them in `/proc`: this uid's processes in an app process's cgroup other than that process,
@@ -402,8 +402,8 @@ lingers in its worker; see below).
   exec): it sits at fd 800 or above and is one of the hook's kept fds. Reopening it from
   `/proc/<owner>/fd` does not work on Android (EACCES). A nonce in the table's header tells it from
   a file a program put at that number (inode numbers are rewritten by the hardlink emulation).
-- **The exit status comes from the program itself.** The worker first runs a `bash` that `cd`s and
-  execs the program; that `bash` closed the `DDH_TABLE` fd as someone else's table, so the
+- **The exit status comes from the program itself.** A worker first ran a `bash` that `cd`s and
+  execs the program (still so when the hook sends no ready-made exec); that `bash` closed the `DDH_TABLE` fd as someone else's table, so the
   program after it could never report, and statuses came from `ApplicationExitInfo`, late or
   unknown. The `DDH_TABLE` fd is now kept through that exec, and `_exit()` reports as `exit()` does.
 - **Daemons:** Android kills every process in a worker's cgroup when the worker's own process ends
@@ -522,13 +522,23 @@ sessions each:
 | in game: frames, CPU of the app's uid, `system_server` | 29.9 fps, 1.02–1.05 s/s, 21 ms/s | 29.8 fps, 1.11 s/s, 21–27 ms/s | 29.8–29.9 fps, 1.10–1.11 s/s, 22 ms/s |
 | memory of the app's processes (RSS) | 3.57–3.62 GB | 3.42–3.50 GB | 3.49–3.66 GB |
 
-Running costs nothing measurable; starting things does. A handed-off program costs a worker: a
-zygote fork, its runtime (40–50 ms of CPU) and the bind, and the worker waited 100 ms before its
-exec so as not to cut off its reply. Now the app closes a pipe once it has the reply and the worker
-execs then, and two workers are kept bound ahead of need while a session runs (12 MB of PSS each);
-four did no better. Starting a session takes about 10 more CPU-seconds (51 s against 41 s for the
-app's uid), and the last 4 s come from the session script's own steps running beside the
-handed-off daemons. With only the hook's handoffs off (`DD_SPAWN_DAEMONS=0`), READY came at
+Running costs nothing measurable; starting things did. A worker is a zygote fork, an Android runtime
+(40–50 ms of CPU) and a bind, and turning that process into the program took 8 ms more, spent ending
+its 12 threads and its memory. Both now happen ahead of need: a worker becomes `libddworker.so`
+(`app/src/main/cpp/worker/ddworker.c`) at once, a static program of 0.4 MB that waits on a socket for
+its launch, and 16 of them are kept while a session runs, for less memory than the two Android
+runtimes (15 MB each) kept before. The hook sends the exec it would have made itself, so no `bash`
+runs in between, and a program's exit wakes the parent waiting for it through a futex in the table.
+
+One `/usr/bin/true` on a Pocket FIT Elite, `fork` to the end of `waitpid`; 80 of 80 handed off:
+
+| | not handed off | handed off, before | now |
+|---|---|---|---|
+| one every half second, median | 3.1–3.8 ms | 27.5–28.3 ms | 6.8–8.0 ms |
+| 20 back to back, median | | 19.2–19.5 ms | 6.0–6.1 ms |
+| 20 back to back, 90th percentile | | 47–50 ms | 9.5–10.6 ms |
+
+With only the hook's handoffs off (`DD_SPAWN_DAEMONS=0`), READY came at
 14.1 s: the app's own workers (the session root, PulseAudio, logcat) cost nothing there.
 
 **In the app:** `PhantomProcessStatus.UNCOUNTED` is reported when the limit is on but the session
@@ -552,7 +562,7 @@ the old behavior and the old requirement.
    - ~~`posix_spawn()` and daemons in workers~~ done;
    - `/proc/<pid>/stat` showing the virtual parent, so that Steam and its web helper can be handed
      off too;
-   - ~~pre-started workers, so that a handoff costs no zygote fork~~ done: two are kept bound;
+   - ~~pre-started workers, so that a handoff costs no zygote fork~~ done: 16 wait as `libddworker.so`;
    - ~~more games and configurations~~ done on the Thor with the stock limit on, no kills in any:
      Bully on GE-Proton, Proton Experimental ARM64 and DroidDeck-Proton 11 (11–14 counted), Bomb
      Rush Cyberfunk (14), MGSV Ground Zeroes (13), Sekiro (13), zero-copy off (11), the x86-64

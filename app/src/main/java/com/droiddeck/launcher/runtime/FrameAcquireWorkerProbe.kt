@@ -21,8 +21,6 @@ internal object FrameAcquireWorkerProbe {
     internal const val GAMESCOPE_ENABLE = "GAMESCOPE_DROIDDECK_PRODUCER_ACQUIRE=1"
     internal const val GAME_ENABLE = "DROIDDECK_GAME_DROIDDECK_GAME_FRAME_ACQUIRE=1"
     private const val MAX_BINARY_BYTES = 32L * 1024L * 1024L
-    internal const val RECEIPT_TAG = 0x44445046
-    internal const val RECEIPT_BYTES = Int.SIZE_BYTES + Long.SIZE_BYTES
     private const val TTL_MS = 90_000L
 
     internal data class Ticket(
@@ -204,9 +202,6 @@ internal object FrameAcquireWorkerProbe {
         a.st_dev == b.st_dev && a.st_ino == b.st_ino && a.st_size == b.st_size &&
             a.st_mtime == b.st_mtime && a.st_ctime == b.st_ctime &&
             OsConstants.S_ISREG(b.st_mode)
-
-    internal fun validReceipt(pid: Int, workerPid: Int, ticks: Long, bytes: Int): Long =
-        if (pid > 1 && pid == workerPid && ticks > 0 && bytes == RECEIPT_BYTES) ticks else 0L
 
     internal fun parseSelfStat(stat: String, pid: Int): Long {
         if (pid <= 1 || !stat.startsWith("$pid (")) return 0L

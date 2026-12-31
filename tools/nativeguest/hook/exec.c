@@ -282,10 +282,24 @@ static char **loader_argv(const char *path, char *const argv[], int *err) {
     return out;
 }
 
+// The exec a program asked for, until run_execve() has what it became and can offer both to the app.
+struct asked_exec {
+    const char *filename;
+    char *const *argv, *const *envp;
+    int hooked;  // it became a program with this hook in it
+};
+static __thread struct asked_exec *t_asked_exec;
+
 static int run_execve(orig_execve_f_type f, const char *path, char *const argv[], char *const envp[]) {
     if (in_exec_rehearsal()) {
         errno = 0;
         return 0;
+    }
+    struct asked_exec *asked = t_asked_exec;
+    if (asked) {
+        t_asked_exec = NULL;
+        const struct ddh_host_exec host = {path, argv, envp};
+        ddh_try(asked->filename, asked->argv, asked->envp, asked->hooked ? &host : NULL);
     }
     int err;
     char **via = loader_argv(path, argv, &err);
@@ -393,9 +407,10 @@ static int ddnatv_execve(const char *filename, char *const argv[], char *const e
         return -1;
     }
     if (is_proc_self_exe(filename) && g_real_exe[0] != '\0') filename = g_real_exe;
+    struct asked_exec asked = {filename, argv, envp, 0};
     if (depth == 0 && !in_exec_rehearsal()) {
         ddnatv_repatch_loader();
-        if (!g_exec_stays_here) ddh_try(filename, argv, envp);
+        t_asked_exec = g_exec_stays_here ? NULL : &asked;
     }
 
     // Scripts get the path exactly as the caller wrote it ("./x.sh" stays "./x.sh" in $0),
@@ -515,6 +530,7 @@ static int ddnatv_execve(const char *filename, char *const argv[], char *const e
                     errno = ENOMEM;
                     return -1;
                 }
+                if (t_asked_exec && !in_exec_rehearsal()) t_asked_exec->hooked = hook_so != NULL;
                 int ret = run_execve(orig_execve, ld_so, new_argv, new_env);
                 if (errno == EACCES && chmod(ld_so, 0755) == 0) {
                     // ld.so without its exec bit (an unusual restore): fix it once and retry
