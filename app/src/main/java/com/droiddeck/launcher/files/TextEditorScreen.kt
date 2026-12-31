@@ -1,10 +1,12 @@
 package com.droiddeck.launcher.files
 
+import android.icu.text.BreakIterator
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -100,7 +102,6 @@ import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
 import java.nio.file.Files
-import java.text.BreakIterator
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -511,14 +512,15 @@ internal fun TextEditorScreen(
     val gutterWidth = maxOf(40.dp, with(density) { (digitWidthPx * digits).toDp() } + 18.dp)
 
     val fontSizePx = with(density) { EDITOR_FONT_SIZE_SP.sp.toPx() }
+    fun needsReadingMode(width: Int): Boolean = editorEstimatedHeightPx(
+        text = text,
+        textWidthPx = width - with(density) { gutterWidth.toPx() },
+        lineHeightPx = lineHeightPx,
+        charWidthPx = fontSizePx * EDITOR_ESTIMATE_CHAR_WIDTH_EM,
+        wideCharWidthPx = fontSizePx * EDITOR_ESTIMATE_WIDE_CHAR_WIDTH_EM,
+    ) > EDITOR_READING_MODE_MAX_HEIGHT_PX
     val readingMode = remember(text, viewportWidth, gutterWidth, lineHeightPx, fontSizePx) {
-        viewportWidth > 0 && editorEstimatedHeightPx(
-            text = text,
-            textWidthPx = viewportWidth - with(density) { gutterWidth.toPx() },
-            lineHeightPx = lineHeightPx,
-            charWidthPx = fontSizePx * EDITOR_ESTIMATE_CHAR_WIDTH_EM,
-            wideCharWidthPx = fontSizePx * EDITOR_ESTIMATE_WIDE_CHAR_WIDTH_EM,
-        ) > EDITOR_READING_MODE_MAX_HEIGHT_PX
+        viewportWidth > 0 && needsReadingMode(viewportWidth)
     }
     val readingSegments = remember(text, readingMode) {
         if (readingMode) editorReadingSegments(text) else emptyList()
@@ -908,7 +910,7 @@ internal fun TextEditorScreen(
                         backgroundColor = EDITOR_HIGHLIGHT.copy(alpha = 0.45f),
                     ),
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                         if (readingMode) {
                             EditorReadingBody(
                                 text = text,
@@ -929,7 +931,7 @@ internal fun TextEditorScreen(
                                     .width(gutterWidth)
                                     .align(Alignment.TopStart),
                             )
-                        } else {
+                        } else if (constraints.maxWidth == viewportWidth || !needsReadingMode(constraints.maxWidth)) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
