@@ -165,6 +165,20 @@ class TextEditorReadingModeTest {
     }
 
     @Test
+    fun segmentsLeaveOutBothCharactersOfACrlfBreak() {
+        val line = "a".repeat(8_000)
+        assertEquals(
+            listOf(
+                EditorReadingSegment(0, 0, 8_000),
+                EditorReadingSegment(1, 8_002, 8_003),
+                EditorReadingSegment(2, 8_005, 8_005),
+                EditorReadingSegment(3, 8_007, 8_007),
+            ),
+            editorReadingSegments(line + "\r\nb\r\n\r\n"),
+        )
+    }
+
+    @Test
     fun segmentsDoNotSplitSurrogatePairs() {
         val text = "a".repeat(7_999) + "😀" + "b".repeat(10)
         val segments = editorReadingSegments(text)

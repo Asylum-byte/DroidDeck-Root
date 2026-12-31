@@ -364,7 +364,7 @@ internal fun editorReadingSegments(
     var lineStart = 0
     for (i in text.indices) {
         if (!editorIsHardBreak(text, i)) continue
-        emitLine(lineIndex, lineStart, i)
+        emitLine(lineIndex, lineStart, if (text[i] == '\n' && i > lineStart && text[i - 1] == '\r') i - 1 else i)
         lineStart = i + 1
         lineIndex++
     }
@@ -473,7 +473,8 @@ internal fun TextEditorScreen(
     val readingSegments = remember(text, readingMode) {
         if (readingMode) editorReadingSegments(text) else emptyList()
     }
-    val readOnly = lock != EditorLock.NONE || readingMode
+    val locked = lock != EditorLock.NONE
+    val readOnly = locked || readingMode
 
     LaunchedEffect(file) {
         loadState = EditorLoadState.LOADING
@@ -560,7 +561,7 @@ internal fun TextEditorScreen(
     }
 
     fun replaceCurrent() {
-        if (readOnly) return
+        if (locked) return
         val m = matches.getOrNull(matchIndex) ?: return
         val next = text.replaceRange(m.first, m.last + 1, replacement)
         val changed = next != text
@@ -575,7 +576,7 @@ internal fun TextEditorScreen(
     }
 
     fun replaceAll() {
-        if (readOnly || matches.isEmpty()) return
+        if (locked || matches.isEmpty()) return
         val all = findEditorMatches(text, query, matchCase, limit = Int.MAX_VALUE)
         val next = replaceEditorMatches(text, all, replacement)
         val changed = next != text
@@ -804,14 +805,14 @@ internal fun TextEditorScreen(
                     )
                     TextButton(
                         onClick = { replaceCurrent() },
-                        enabled = !readOnly && matches.isNotEmpty(),
+                        enabled = !locked && matches.isNotEmpty(),
                         modifier = Modifier.focusGlide(CircleShape),
                     ) {
                         Text(stringResource(R.string.fm_edit_replace), fontSize = 13.sp)
                     }
                     TextButton(
                         onClick = { replaceAll() },
-                        enabled = !readOnly && matches.isNotEmpty(),
+                        enabled = !locked && matches.isNotEmpty(),
                         modifier = Modifier.focusGlide(CircleShape),
                     ) {
                         Text(stringResource(R.string.fm_edit_replace_all), fontSize = 13.sp)
