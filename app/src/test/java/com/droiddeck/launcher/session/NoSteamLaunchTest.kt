@@ -17,6 +17,14 @@ import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class NoSteamLaunchTest {
+    @Test fun aSteamGameIsKnownWhileItsWindowOrSteamsIsInFront() {
+        assertEquals(367520L, NoSteamLaunch.appInFront(null, emptyList(), 367520))
+        assertEquals(367520L, NoSteamLaunch.appInFront("367520", emptyList(), 769))
+        assertEquals(620L, NoSteamLaunch.appInFront("367520", emptyList(), 620))
+        assertEquals(367520L, NoSteamLaunch.appInFront(null, listOf("--app", "367520"), 0))
+        assertEquals(null, NoSteamLaunch.appInFront("17179869184000000", emptyList(), 769))
+    }
+
     private val context get() = RuntimeEnvironment.getApplication()
 
     @After fun clean() {

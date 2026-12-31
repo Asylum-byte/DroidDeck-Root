@@ -156,6 +156,8 @@ object NoSteamLaunch {
             ?: games.firstOrNull { java.lang.Long.toUnsignedString(it.gameId) == gameId }
     }
 
+    private const val STEAM_UI = 769L
+
     class Attach(val appId: Long, val dir: String?)
 
     fun attach(program: String?, args: List<String>): Attach? {
@@ -163,6 +165,12 @@ object NoSteamLaunch {
         val id = option(args, "--app")?.toLongOrNull()?.takeIf { it > 0 } ?: return null
         return Attach(id, option(args, "--dir")?.takeIf { it.isNotEmpty() })
     }
+
+    /** The app id of the game in front, or of the one the app asked for while Steam's own windows are in front. */
+    fun appInFront(gameId: String?, args: List<String>, focused: Long): Long? =
+        focused.takeIf { it > 0 && it != STEAM_UI }
+            ?: option(args, "--app")?.toLongOrNull()?.takeIf { it > 0 }
+            ?: gameId?.toULongOrNull()?.takeIf { it in 1uL..UInt.MAX_VALUE.toULong() }?.toLong()
 
     fun nameFor(program: String?, args: List<String>): String? = when (program) {
         EPIC -> Library.EPIC_LAUNCHER_NAME
