@@ -7,12 +7,14 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.dp
 import com.droiddeck.launcher.glasses.Glasses
 import com.droiddeck.launcher.glasses.GlassesState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +31,7 @@ import org.robolectric.annotation.Config
 class SteamHomeHeadsetTest {
     @get:Rule val compose = createRobolectricComposeRule()
     private var vrStarts = 0
+    private lateinit var view: android.view.View
     private val connected = GlassesState(present = true, model = "VITURE Pro XR", controllable = true, connected = true,
         displayId = 2, width = 1920, height = 1080, hz = 60f)
 
@@ -70,6 +73,25 @@ class SteamHomeHeadsetTest {
         settle()
         compose.onNodeWithTag("drop-close").assertExists()
         compose.onAllNodesWithText("VITURE PRO XR").assertCountEquals(1)
+        compose.onNodeWithTag("drop-close").performClick()
+        settle()
+        compose.onAllNodesWithTag("drop-close").assertCountEquals(0)
+    }
+
+    @Test fun rightNavigationBarKeepsDropSheetCloseButtonClearAndTappable() {
+        headset(connected)
+        show()
+        compose.onNodeWithTag("drop-open").performClick()
+        settle()
+        val before = compose.onNodeWithTag("drop-close").getUnclippedBoundsInRoot()
+        compose.runOnIdle {
+            view.dispatchApplyWindowInsets(android.view.WindowInsets.Builder()
+                .setInsets(android.view.WindowInsets.Type.navigationBars(), android.graphics.Insets.of(0, 0, 48, 0))
+                .build())
+        }
+        settle()
+        val after = compose.onNodeWithTag("drop-close").getUnclippedBoundsInRoot()
+        assertEquals((before.right - 48.dp).value, after.right.value, 1f)
         compose.onNodeWithTag("drop-close").performClick()
         settle()
         compose.onAllNodesWithTag("drop-close").assertCountEquals(0)
@@ -142,6 +164,7 @@ class SteamHomeHeadsetTest {
     private fun show(offlineAccount: String? = null, frozenSessions: List<FrozenEntry> = emptyList()) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
+            view = androidx.compose.ui.platform.LocalView.current
             DroidDeckTheme {
                 CompositionLocalProvider(LocalFrontFocus provides FrontFocus()) {
                     FocusGlideHost {

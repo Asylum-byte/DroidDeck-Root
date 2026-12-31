@@ -106,6 +106,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -113,8 +114,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
@@ -154,6 +157,13 @@ internal class SheetBeat(private val pieces: List<Animatable<Float, AnimationVec
 }
 
 internal val LocalSheetBeat = staticCompositionLocalOf<SheetBeat?> { null }
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun sheetBarSpace(): WindowInsets = WindowInsets.navigationBarsIgnoringVisibility.union(WindowInsets.navigationBars)
+
+internal fun WindowInsets.endInset(density: Density, direction: LayoutDirection): Int =
+    if (direction == LayoutDirection.Ltr) getRight(density, direction) else getLeft(density, direction)
 
 internal val LocalSheetChipWidth = compositionLocalOf { Dp.Unspecified }
 
@@ -453,8 +463,8 @@ internal fun LiftHero(
                 }
             },
     ) {
-        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-        val barSpace = WindowInsets.navigationBarsIgnoringVisibility.union(WindowInsets.navigationBars)
+        val barSpace = sheetBarSpace()
+        val barEnd = barSpace.endInset(density, LocalLayoutDirection.current)
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
         val inset = with(density) { SheetInset.toPx() }
@@ -467,7 +477,7 @@ internal fun LiftHero(
         val chipsX = with(density) {
             if (narrow || pill == null) 16.dp.toPx() else pill.right + 20.dp.toPx() - inset
         }
-        val chipWidth = with(density) { sheetChipWidth((w - 2 * inset - chipsX - 64.dp.toPx()).coerceAtLeast(0f).toDp(), tabs.size) }
+        val chipWidth = with(density) { sheetChipWidth((w - 2 * inset - chipsX - 64.dp.toPx() - barEnd).coerceAtLeast(0f).toDp(), tabs.size) }
 
         val foot = h
         val wallSink = { maxOf(sink.value, drop?.sink?.value ?: 0f) }
@@ -604,7 +614,6 @@ internal fun LiftHero(
             }
         }
 
-        // The Options handle hangs below the button, in the path of the raised tabs.
         Column(
             Modifier.align(Alignment.BottomStart).windowInsetsPadding(barSpace)
                 .padding(start = start, bottom = bottom, end = 20.dp)

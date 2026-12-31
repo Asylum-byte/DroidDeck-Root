@@ -32,7 +32,6 @@ internal fun LauncherLayout(
     Layout(modifier = modifier, content = {
         Box { content() }
         Box(Modifier.background(divider))
-        // Gaps between raised tabs must not pass taps through to the page.
         Box(Modifier.pointerInput(Unit) { detectTapGestures { } }) { navigation() }
     }) { children, constraints ->
         val width = constraints.maxWidth
@@ -48,7 +47,6 @@ internal fun LauncherLayout(
             minWidth = if (bottomNavigation) safeWidth else 0, maxWidth = safeWidth,
             minHeight = if (bottomNavigation) 0 else safeHeight, maxHeight = safeHeight,
         ))
-        // Swiped-in bars move the tabs clear of Android's buttons without reflowing the page.
         val line = if ((if (bottomNavigation) nav.height else nav.width) == 0) 0 else 1.dp.roundToPx()
         val contentWidth = if (bottomNavigation) width else (width - nav.width - line).coerceAtLeast(0)
         val contentHeight = if (bottomNavigation) (height - nav.height - line).coerceAtLeast(0) else height

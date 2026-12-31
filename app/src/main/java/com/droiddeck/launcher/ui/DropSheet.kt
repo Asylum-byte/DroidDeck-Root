@@ -25,9 +25,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -72,6 +75,7 @@ import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -346,6 +350,8 @@ internal fun BoxWithConstraintsScope.DropSheet(
         }
         val pill = rest?.translate(0f, lower)
         val sheetW = sheetRight - sheetLeft
+        val barSpace = sheetBarSpace()
+        val barEnd = barSpace.endInset(density, LocalLayoutDirection.current)
         val chipsH = with(density) { 44.dp.toPx() }
         val closeW = with(density) { 64.dp.toPx() }
         val chipsBottom = with(density) {
@@ -355,7 +361,7 @@ internal fun BoxWithConstraintsScope.DropSheet(
         val chipsLeft = with(density) {
             if (narrow || pill == null) 16.dp.toPx() else pill.right - sheetLeft + 20.dp.toPx()
         }
-        val chipsRight = sheetW - closeW
+        val chipsRight = sheetW - closeW - barEnd
         val rowsBottom = chipsTop - with(density) { 8.dp.toPx() }
         Box(
             Modifier
@@ -400,6 +406,7 @@ internal fun BoxWithConstraintsScope.DropSheet(
                                 .focusProperties { enter = { if (leavingNow.value) FocusRequester.Cancel else FocusRequester.Default } }
                                 .focusGroup()
                                 .verticalScroll(rememberScrollState())
+                                .windowInsetsPadding(barSpace.only(WindowInsetsSides.Horizontal))
                                 .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                         ) { tabs.getOrNull(t)?.let { rows(it.first) } }
                     }
@@ -423,7 +430,7 @@ internal fun BoxWithConstraintsScope.DropSheet(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .offset { IntOffset((sheetW - 52.dp.toPx()).roundToInt(), chipsTop.roundToInt()) }
+                    .offset { IntOffset((sheetW - 52.dp.toPx() - barEnd).roundToInt(), chipsTop.roundToInt()) }
                     .zIndex(1f).size(44.dp).testTag("drop-close")
                     .clip(CircleShape).glideBorder(closeHot, CircleShape, pal.signal)
                     .hoverable(closeSource)
