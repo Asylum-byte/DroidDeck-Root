@@ -1295,7 +1295,14 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             val added = if (com.droiddeck.launcher.session.NoSteamLaunch.needsAddedGame(game)) runCatching { com.droiddeck.launcher.session.NoSteamLaunch.addedGame(app, game) }.getOrNull() else null
             val shortcut = if (game.library == Library.STEAM_SHORTCUT) runCatching { com.droiddeck.launcher.frontend.SteamShortcuts.entry(app, game) }.getOrNull() else null
             val command = com.droiddeck.launcher.session.NoSteamLaunch.command(game, added, shortcut)
-                .let { if (windowsDesktop) it?.let(com.droiddeck.launcher.session.NoSteamLaunch::windowsDesktop) else it }
+                .let { played ->
+                    if (!windowsDesktop || played == null) played
+                    else com.droiddeck.launcher.session.NoSteamLaunch.windowsDesktop(
+                        played,
+                        wallpaper = runCatching { com.droiddeck.launcher.session.WindowsDesktopWallpaper.write(app, game.hero) }.getOrNull(),
+                        battleNetDir = game.gameFiles?.let { com.droiddeck.launcher.frontend.AddedGames.guestPath(app, it) },
+                    )
+                }
             val trainers = if (windowsDesktop) "" else runCatching {
                 added?.let { com.droiddeck.launcher.frontend.Trainers.entriesJson(app, it) }.orEmpty()
             }.getOrDefault("")

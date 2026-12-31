@@ -1,5 +1,6 @@
 import os
 import runpy
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -124,20 +125,98 @@ class AttachTest(unittest.TestCase):
 
 
 class WindowsDesktopTest(unittest.TestCase):
-    def test_the_desktop_is_scaled_to_a_readable_height_and_has_the_games_folder(self):
+    def test_the_desktop_fills_the_games_screen(self):
+        self.assertEqual(R["desktop_size"]({}), (1280, 720))
+        self.assertEqual(R["desktop_size"]({"DD_WIDTH": "1920", "DD_HEIGHT": "1080", "DD_GAME_WIDTH": "0"}), (1920, 1080))
+        self.assertEqual(R["desktop_size"]({"DD_WIDTH": "1920", "DD_HEIGHT": "1080", "DD_GAME_WIDTH": "854",
+                                            "DD_GAME_HEIGHT": "480"}), (854, 480))
+
+    def bitmap(self, width, height):
+        row = b"".join(bytes((x, x, x)) for x in range(width)) + b"\0" * (-width * 3 % 4)
+        return struct.pack("<2sIII", b"BM", 54 + len(row) * height, 0, 54) \
+            + struct.pack("<IiiHHIIiiII", 40, width, height, 1, 24, 0, len(row) * height, 0, 0, 0, 0) + row * height
+
+    def test_the_wallpaper_is_cut_to_the_desktops_shape_around_its_middle(self):
+        for size, desktop, want in (((30, 10), (160, 90), (17, 10)), ((10, 30), (100, 100), (10, 10)), ((16, 9), (1600, 900), (16, 9))):
+            cut = R["cropped"](self.bitmap(*size), *desktop)
+            width, height = struct.unpack_from("<ii", cut, 18)
+            self.assertEqual((width, height), want)
+            self.assertEqual(len(cut), 54 + (width * 3 + 3) // 4 * 4 * height)
+            self.assertEqual(cut[54], (size[0] - want[0]) // 2)
+        for data in (b"BM" + b"\0" * 80, self.bitmap(8, 8)[:-4]):
+            with self.assertRaises(ValueError):
+                R["cropped"](data, 100, 100)
+
+    def test_the_wallpaper_never_replaces_one_the_player_chose(self):
+        with tempfile.TemporaryDirectory() as root:
+            picture, reg = Path(root) / "art.bmp", Path(root) / "pfx/user.reg"
+            picture.write_bytes(self.bitmap(16, 9))
+            reg.parent.mkdir()
+            key = "[Control Panel\\\\Desktop] 1798477593\n"
+
+            def wallpaper(before):
+                reg.write_text("WINE REGISTRY Version 2\n\n" + key + before)
+                done = R["set_wallpaper"](root, (1066, 600), str(picture))
+                return done, [line for line in reg.read_text().splitlines() if line.startswith('"Wallpaper"=')][-1]
+            ours = '"Wallpaper"="C:\\\\ProgramData\\\\DroidDeck\\\\wallpaper.bmp"'
+            bnet = '"Wallpaper"="C:\\\\users\\\\steamuser\\\\AppData\\\\Local\\\\DroidDeck\\\\wallpaper-1920x1080.bmp"\n'
+            for before in ('"Wallpaper"=""\n', '"Wheel"="3"\n', bnet):
+                self.assertEqual(wallpaper(before), (True, ours))
+            self.assertTrue((Path(root) / "pfx/drive_c/ProgramData/DroidDeck/wallpaper.bmp").is_file())
+            own = '"Wallpaper"="C:\\\\mine.bmp"'
+            self.assertEqual(wallpaper(own + "\n"), (False, own))
+            reg.unlink()
+            self.assertFalse(R["set_wallpaper"](root, (1066, 600), str(picture)))
+
+    def test_the_desktop_has_the_games_folder(self):
         with tempfile.TemporaryDirectory() as prefix:
-            args = R["windows_desktop"](prefix, "/games/A Game", {"DD_WIDTH": "1920", "DD_HEIGHT": "1080", "DD_GAME_WIDTH": "0"})
-            self.assertEqual(args[:2], ["explorer.exe", "/desktop=shell,1280x720"])
-            self.assertIn("notepad", (Path(prefix) / "pfx/drive_c" / args[3][3:].replace("\\", "/")).read_text())
-            args = R["windows_desktop"](prefix, "/games/A Game", {"DD_WIDTH": "1920", "DD_HEIGHT": "1080",
-                                                                  "DD_GAME_WIDTH": "854", "DD_GAME_HEIGHT": "480"})
-            self.assertEqual(args[1], "/desktop=shell,854x480")
-            icons = Path(prefix) / "pfx/drive_c/users/Public/Desktop"
-            self.assertIn("Wine settings.lnk", os.listdir(icons))
+            args = R["windows_desktop"](prefix, "/games/A Game", (1066, 600))
+            self.assertEqual(args[:2], ["explorer.exe", "/desktop=shell,1066x600"])
+            drive = Path(prefix) / "pfx/drive_c"
+            self.assertIn("notepad", (drive / args[3][3:].replace("\\", "/")).read_text())
+            icons = drive / "users/Public/Desktop"
+            self.assertEqual(len(os.listdir(icons)), 7)
             link = (icons / "Game files.lnk").read_bytes()
             self.assertIn(b"C:\\windows\\explorer.exe\0", link)
             self.assertIn("G:\\".encode("utf-16-le"), link)
             self.assertEqual(os.readlink(Path(prefix) / "pfx/dosdevices/g:"), "/games/A Game")
+
+    def test_a_shared_prefix_gets_no_new_drive(self):
+        with tempfile.TemporaryDirectory() as root:
+            games, prefix = Path(root) / "games", Path(root) / "prefix"
+            (games / "Some Game").mkdir(parents=True)
+            (prefix / "pfx/dosdevices").mkdir(parents=True)
+            (prefix / "pfx/dosdevices/e:").symlink_to(games)
+            R["windows_desktop"](str(prefix), str(games / "Some Game"), (800, 600), shared=True)
+            link = prefix / "pfx/drive_c/users/Public/Desktop/Game files.lnk"
+            self.assertIn("E:\\Some Game".encode("utf-16-le"), link.read_bytes())
+            self.assertEqual(os.listdir(prefix / "pfx/dosdevices"), ["e:"])
+            R["windows_desktop"](str(prefix), None, (800, 600), shared=True)
+            self.assertFalse(link.exists())
+
+    def test_a_shared_prefix_opens_by_its_id(self):
+        with tempfile.TemporaryDirectory() as root:
+            tool, compatdata = Path(root) / "tool", Path(root) / "steamapps/compatdata/2596113170"
+            tool.mkdir()
+            (tool / "proton").write_text("")
+            started = []
+            here = os.getcwd()
+            command = ["--windows-desktop", "--prefix", "2596113170", "--compatdata", str(compatdata)]
+            with mock.patch.dict(os.environ, {"STEAM_COMPAT_CLIENT_INSTALL_PATH": root}), \
+                 mock.patch.dict(R["main"].__globals__, {
+                     "tools": lambda root: {}, "startable": lambda root, found: {"t": (str(tool), "proton")},
+                     "mapping": lambda root: {}, "choose_tool": lambda *a: ("t", "test")}), \
+                 mock.patch("os.execve", side_effect=lambda entry, argv, env: started.append((argv, env))):
+                self.assertEqual(R["main"](list(command)), 2)
+                (compatdata / "pfx/drive_c").mkdir(parents=True)
+                try:
+                    R["main"](list(command))
+                finally:
+                    os.chdir(here)
+            argv, env = started[0]
+            self.assertEqual(argv[1:3], ["waitforexitandrun", "explorer.exe"])
+            self.assertEqual(env["STEAM_COMPAT_DATA_PATH"], str(compatdata))
+            self.assertNotIn("DROIDDECK_DESKTOP_PROGRAM", env)
 
     def test_games_sharing_a_prefix_have_their_own_drives_and_a_moved_game_keeps_its_letter(self):
         with tempfile.TemporaryDirectory() as root:
