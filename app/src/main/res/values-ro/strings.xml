@@ -3491,7 +3491,7 @@
     <string name="storage_shared_mount">Stocarea telefonului în Linux</string>
     <string name="storage_shared_mount_hint">Montează stocarea internă a telefonului în /root/Storage. Când este dezactivat, se montează doar folderele de jocuri pe care le-ați adăugat de acolo. Cardurile SD nu sunt afectate. Se aplică din următoarea sesiune.</string>
     <string name="storage_proton_card">Păstrează Proton pe cardul SD</string>
-    <string name="storage_proton_card_hint">Mută fișierele Windows ale DroidDeck-Proton pe card, circa 1,5 GB per versiune. Jocurile pornesc cu câteva secunde mai lent și au nevoie de cardul introdus.</string>
+    <string name="storage_proton_card_hint">Mută fișierele Windows ale Proton pe card, circa 1,5 GB per versiune. Jocurile pornesc cu câteva secunde mai lent și au nevoie de cardul introdus.</string>
     <string name="storage_proton_card_moving">Se mută Proton… %1$d%%</string>
     <string name="storage_proton_card_no_space">Spațiu liber insuficient: mutarea Proton necesită aproximativ %1$s</string>
     <string name="storage_proton_card_missing">DroidDeck-Proton păstrează fișiere pe un card SD care nu este introdus. Introduceți cardul sau dezactivați Păstrează Proton pe cardul SD din Stocare.</string>

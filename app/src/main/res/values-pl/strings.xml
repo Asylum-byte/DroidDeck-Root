@@ -3519,7 +3519,7 @@
     <string name="storage_shared_mount">Pamięć telefonu w Linuksie</string>
     <string name="storage_shared_mount_hint">Montuje pamięć wewnętrzną telefonu w /root/Storage. Po wyłączeniu montowane są tylko dodane z niej foldery gier. Nie dotyczy kart SD. Działa od następnej sesji.</string>
     <string name="storage_proton_card">Zachowaj Proton na karcie SD</string>
-    <string name="storage_proton_card_hint">Przenosi pliki Windows DroidDeck-Proton na kartę, około 1,5 GB na wersję. Gry uruchamiają się kilka sekund wolniej i wymagają włożonej karty.</string>
+    <string name="storage_proton_card_hint">Przenosi pliki Windows Proton na kartę, około 1,5 GB na wersję. Gry uruchamiają się kilka sekund wolniej i wymagają włożonej karty.</string>
     <string name="storage_proton_card_moving">Przenoszenie Protonu… %1$d%%</string>
     <string name="storage_proton_card_no_space">Za mało wolnego miejsca: przeniesienie Protonu wymaga około %1$s</string>
     <string name="storage_proton_card_missing">DroidDeck-Proton przechowuje pliki na karcie SD, która nie jest włożona. Włóż kartę albo wyłącz opcję Zachowaj Proton na karcie SD w ustawieniach Pamięci.</string>

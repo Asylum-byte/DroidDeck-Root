@@ -3463,7 +3463,7 @@
     <string name="storage_shared_mount">Puhelimen tallennustila Linuxissa</string>
     <string name="storage_shared_mount_hint">Liittää puhelimen sisäisen tallennustilan polkuun /root/Storage. Kun pois päältä, liitetään vain sieltä lisäämäsi pelikansiot. SD-kortit eivät muutu. Tulee voimaan seuraavassa istunnossa.</string>
     <string name="storage_proton_card">Pidä Proton SD-kortilla</string>
-    <string name="storage_proton_card_hint">Siirtää DroidDeck-Protonin Windows-tiedostot kortille, noin 1,5 Gt per versio. Pelit käynnistyvät muutaman sekunnin hitaammin ja vaativat kortin paikallaan.</string>
+    <string name="storage_proton_card_hint">Siirtää Protonin Windows-tiedostot kortille, noin 1,5 Gt per versio. Pelit käynnistyvät muutaman sekunnin hitaammin ja vaativat kortin paikallaan.</string>
     <string name="storage_proton_card_moving">Siirretään Protonia… %1$d%%</string>
     <string name="storage_proton_card_no_space">Vapaata tilaa ei ole tarpeeksi: Protonin siirto vaatii noin %1$s</string>
     <string name="storage_proton_card_missing">DroidDeck-Proton tallentaa tiedostoja SD-kortille, joka ei ole paikallaan. Aseta kortti paikalleen tai poista käytöstä «Pidä Proton SD-kortilla» Tallennustilassa.</string>

@@ -3463,7 +3463,7 @@
     <string name="storage_shared_mount">Хранилище на телефона в Linux</string>
     <string name="storage_shared_mount_hint">Монтира вътрешната памет на телефона ви в /root/Storage. Когато е изключено, се монтират само папките с игри, които сте добавили от нея. SD картите не се засягат. Прилага се от следващата сесия.</string>
     <string name="storage_proton_card">Запазване на Proton на SD картата</string>
-    <string name="storage_proton_card_hint">Премества файловете на Proton за Windows от DroidDeck-Proton на картата, около 1,5 GB за всяка версия. Игрите стартират с няколко секунди по-бавно и изискват поставена карта.</string>
+    <string name="storage_proton_card_hint">Премества файловете на Proton за Windows от Proton на картата, около 1,5 GB за всяка версия. Игрите стартират с няколко секунди по-бавно и изискват поставена карта.</string>
     <string name="storage_proton_card_moving">Преместване на Proton… %1$d%%</string>
     <string name="storage_proton_card_no_space">Няма достатъчно свободно място: преместването на Proton изисква около %1$s</string>
     <string name="storage_proton_card_missing">DroidDeck-Proton съхранява файлове на SD карта, която не е поставена. Поставете я или изключете „Запазване на Proton на SD картата“ в Хранилище.</string>

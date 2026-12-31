@@ -12,7 +12,7 @@ import java.nio.file.LinkOption
 import java.util.Locale
 
 /**
- * Keeps the big Windows files of DroidDeck-Proton that games rarely load on the SD card, each behind a symlink. The ones
+ * Keeps the big Windows files of Proton that games rarely load on the SD card, each behind a symlink. The ones
  * nearly every game loads stay inside: Android asks its storage service about every level of a card's path at each use,
  * and Wine has to copy a program it cannot map from a noexec mount into each process.
  */
@@ -69,12 +69,12 @@ object ProtonOnCard {
 
     /** Whether a build has files on a card that is not there now. Another card may be. */
     fun missing(context: Context): Boolean = SessionPrefs.protonOnCard(context) &&
-        ProtonExtras.ownBuildDirs(context).any { build ->
+        ProtonExtras.glibcBuildDirs(context).any { build ->
             val sample = runCatching { File(build, SPLIT).readText() }.getOrDefault("")
             if (sample.isEmpty()) card(context)?.isDirectory != true else !File(sample).exists()
         }
 
-    fun anyMoved(context: Context): Boolean = ProtonExtras.ownBuildDirs(context).any { moved(it).isNotEmpty() }
+    fun anyMoved(context: Context): Boolean = ProtonExtras.glibcBuildDirs(context).any { moved(it).isNotEmpty() }
 
     /** Finishes or undoes a move that was cut short inside [build], so each file is either inside or a link again. */
     internal fun recover(build: File) = CardFolders.recover(build, ROOTS)
@@ -107,12 +107,12 @@ object ProtonOnCard {
     }
 
     /**
-     * Moves every DroidDeck-Proton build to the card ([on]) or back. Returns the bytes moved; throws [NoSpace] or an
+     * Moves every Proton build to the card ([on]) or back. Returns the bytes moved; throws [NoSpace] or an
      * [IOException] that says what stopped it.
      */
     fun apply(context: Context, on: Boolean, cancelled: () -> Boolean = { false }, onProgress: (Int) -> Unit = {}): Long = synchronized(CardFolders.lock) {
         if (ProtonExtras.heldBySave(context)) throw IOException("a saved session holds Proton's files")
-        val builds = ProtonExtras.ownBuildDirs(context)
+        val builds = ProtonExtras.glibcBuildDirs(context)
         builds.forEach(::recover)
         val total = builds.sumOf { b ->
             if (on) movable(b).sumOf { File(b, it).length() } else moved(b).values.sumOf(CardFolders::size)
@@ -149,7 +149,7 @@ object ProtonOnCard {
     fun follow(context: Context) {
         if (!SessionPrefs.protonOnCard(context) || SessionState.running) return
         runCatching {
-            val builds = ProtonExtras.ownBuildDirs(context)
+            val builds = ProtonExtras.glibcBuildDirs(context)
             val cancelled = { SessionState.running }
             // Without this, every session would end with a question to the card about each file on it.
             if (builds.any { movable(it).isNotEmpty() || !File(it, SPLIT).exists() }) apply(context, on = true, cancelled)
