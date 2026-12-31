@@ -31,7 +31,8 @@ def newer_than(min_api, dynamic, symbols, headers):
             found.append(fields[7].split('@')[0])
     if min_api < 28 and re.search(r'\((?:ANDROID_)?RELR\)|^\s*0x0*6fffe000\s', dynamic, re.M):
         found.append('packed relocations')
-    if min_api < 29 and re.search(r'^\s*TLS\s', headers, re.M):
+    loaded = re.search(r'^\s*(?:DYNAMIC|INTERP)\s', headers, re.M)
+    if min_api < 29 and loaded and re.search(r'^\s*TLS\s', headers, re.M):
         found.append('ELF thread-local storage')
     return found
 

@@ -39,8 +39,17 @@ class CheckAndroidLibrariesTest(unittest.TestCase):
 
     def test_elf_thread_local_storage_needs_android_10(self):
         header = '  TLS            0x001000 0x0000000000001000 0x0000000000001000 0x000000 0x000008 RW  0x8'
-        self.assertEqual(['ELF thread-local storage'], self.newer(headers=header))
-        self.assertEqual([], self.newer(29, headers=header))
+        for loaded in ('  DYNAMIC        0x001100 0x0000000000001100 0x0000000000001100 0x000100 0x000100 RW  0x8',
+                       '  INTERP         0x000238 0x0000000000000238 0x0000000000000238 0x000015 0x000015 R   0x1'):
+            with self.subTest(loaded=loaded):
+                headers = header + '\n' + loaded
+                self.assertEqual(['ELF thread-local storage'], self.newer(headers=headers))
+                self.assertEqual([], self.newer(29, headers=headers))
+
+    def test_a_static_program_brings_its_own_thread_local_storage(self):
+        headers = ('  LOAD           0x000000 0x0000000000200000 0x0000000000200000 0x03b5f8 0x03b5f8 R E 0x4000\n'
+                   '  TLS            0x03b600 0x000000000023f600 0x000000000023f600 0x000000 0x000000 R   0x40')
+        self.assertEqual([], self.newer(headers=headers))
 
     def test_the_venus_server_is_built_for_the_oldest_android_the_app_supports(self):
         gradle = (ROOT / 'app/build.gradle').read_text()
