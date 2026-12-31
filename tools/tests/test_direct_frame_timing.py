@@ -141,6 +141,11 @@ int main(void) {
     /* The rhythm of a game at 24 frames a second with one long wait in four. */
     show((const int[]){9, 1, 5, 5}, 4, 400, &longest, &shortest, &wait);
     assert(longest <= 4 && shortest >= 1 && wait <= 3);
+    /* An early group behind one that waited, and a pace close to a picture for every refresh: no picture is lost. */
+    show((const int[]){1, 3, 6, 2}, 4, 2000, &longest, &shortest, &wait);
+    assert(shortest >= 1 && wait <= 3);
+    show((const int[]){2, 2, 2, 4}, 4, 2000, &longest, &shortest, &wait);
+    assert(shortest >= 1 && wait <= 3);
     /* As many pictures as refreshes: one on each, without falling behind. */
     show((const int[]){2}, 1, 400, &longest, &shortest, &wait);
     assert(longest == 1 && shortest == 1 && wait == 0);
