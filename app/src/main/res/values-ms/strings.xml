@@ -3444,6 +3444,8 @@
     <string name="storage_card_shaders_hint">Permainan mungkin bermula beberapa saat lebih perlahan. Tanpa kad, permainan membina semula shadernya.</string>
     <string name="storage_card_game_code">Kekalkan kod permainan yang ditukar pada kad SD</string>
     <string name="storage_card_game_code_hint">Permainan mungkin bermula beberapa saat lebih perlahan. Tanpa kad, permainan menukar kodnya semula.</string>
+    <string name="storage_card_windows">Simpan fail Windows setiap permainan pada kad SD</string>
+    <string name="storage_card_windows_hint">Kira-kira 200 MB bagi setiap permainan. Permainan bermula hampir sama pantas. Tanpa kad, Proton menyalinnya semula.</string>
     <string name="storage_card_steam_updates">Kekalkan fail kemas kini Steam pada kad SD</string>
     <string name="storage_card_steam_updates_hint">Steam bermula sama pantas. Tanpa kad, Steam memuat turunnya semula apabila mengemas kini.</string>
     <string name="storage_card_steam_art">Kekalkan gambar permainan Steam pada kad SD</string>

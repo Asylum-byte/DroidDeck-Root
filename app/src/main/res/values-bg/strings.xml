@@ -3471,6 +3471,8 @@
     <string name="storage_card_shaders_hint">Игрите може да стартират с няколко секунди по-бавно. Без картата игрите изграждат шейдърите си отново.</string>
     <string name="storage_card_game_code">Запазване на преобразувания код на игрите на SD картата</string>
     <string name="storage_card_game_code_hint">Игрите може да стартират с няколко секунди по-бавно. Без картата игрите преобразуват кода си отново.</string>
+    <string name="storage_card_windows">Файловете на Windows за всяка игра да са на SD картата</string>
+    <string name="storage_card_windows_hint">Около 200 MB на игра. Игрите стартират почти толкова бързо. Без картата Proton ги копира отново.</string>
     <string name="storage_card_steam_updates">Запазване на файловете за актуализации на Steam на SD картата</string>
     <string name="storage_card_steam_updates_hint">Steam стартира също толкова бързо. Без картата Steam ги изтегля отново при актуализиране.</string>
     <string name="storage_card_steam_art">Запазване на графиките на игрите в Steam на SD картата</string>

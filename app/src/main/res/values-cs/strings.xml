@@ -3527,6 +3527,8 @@
     <string name="storage_card_shaders_hint">Hry se mohou spouštět o několik sekund pomaleji. Bez karty si hry sestaví shadery znovu.</string>
     <string name="storage_card_game_code">Ponechat převedený kód her na kartě SD</string>
     <string name="storage_card_game_code_hint">Hry se mohou spouštět o několik sekund pomaleji. Bez karty hry svůj kód převedou znovu.</string>
+    <string name="storage_card_windows">Uchovávat soubory Windows jednotlivých her na SD kartě</string>
+    <string name="storage_card_windows_hint">Asi 200 MB na hru. Hry se spouští zhruba stejně rychle. Bez karty je Proton zkopíruje znovu.</string>
     <string name="storage_card_steam_updates">Ponechat aktualizační soubory Steam na kartě SD</string>
     <string name="storage_card_steam_updates_hint">Steam se spouští stejně rychle. Bez karty je Steam při aktualizaci stáhne znovu.</string>
     <string name="storage_card_steam_art">Ponechat obrázky her ze Steam na kartě SD</string>

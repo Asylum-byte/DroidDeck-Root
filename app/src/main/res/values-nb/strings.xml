@@ -3471,6 +3471,8 @@
     <string name="storage_card_shaders_hint">Spill kan starte noen sekunder tregere. Uten kortet bygger spillene shaderne sine på nytt.</string>
     <string name="storage_card_game_code">Behold konvertert spillkode på SD-kortet</string>
     <string name="storage_card_game_code_hint">Spill kan starte noen sekunder tregere. Uten kortet konverterer spillene koden sin på nytt.</string>
+    <string name="storage_card_windows">Behold Windows-filene til hvert spill på SD-kortet</string>
+    <string name="storage_card_windows_hint">Omtrent 200 MB per spill. Spill starter omtrent like raskt. Uten kortet kopierer Proton dem igjen.</string>
     <string name="storage_card_steam_updates">Behold Steams oppdateringsfiler på SD-kortet</string>
     <string name="storage_card_steam_updates_hint">Steam starter like raskt. Uten kortet laster Steam dem ned igjen ved oppdatering.</string>
     <string name="storage_card_steam_art">Behold Steams spillbilder på SD-kortet</string>

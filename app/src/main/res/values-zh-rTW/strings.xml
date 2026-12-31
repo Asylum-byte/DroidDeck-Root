@@ -3437,6 +3437,8 @@
     <string name="storage_card_shaders_hint">遊戲啟動可能會慢幾秒。沒有 SD 卡時，遊戲會重新編譯著色器。</string>
     <string name="storage_card_game_code">將轉換後的遊戲程式碼保留在 SD 卡上</string>
     <string name="storage_card_game_code_hint">遊戲啟動可能會慢幾秒。沒有 SD 卡時，遊戲會重新轉換程式碼。</string>
+    <string name="storage_card_windows">將每個遊戲的 Windows 檔案保留在 SD 卡</string>
+    <string name="storage_card_windows_hint">每個遊戲約 200 MB。遊戲啟動速度幾乎不變。沒有 SD 卡時，Proton 會重新複製這些檔案。</string>
     <string name="storage_card_steam_updates">將 Steam 的更新檔案保留在 SD 卡上</string>
     <string name="storage_card_steam_updates_hint">Steam 啟動速度不變。沒有 SD 卡時，Steam 會在更新時重新下載這些檔案。</string>
     <string name="storage_card_steam_art">將 Steam 的遊戲圖片保留在 SD 卡上</string>

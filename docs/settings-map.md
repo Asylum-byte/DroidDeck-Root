@@ -93,6 +93,7 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | Keep Proton on the SD card | Tabs › Storage | sdcard, wine, space |
 | Keep shader caches on the SD card | Tabs › Storage | sdcard, cache, space |
 | Keep translated game code on the SD card | Tabs › Storage | sdcard, fex, cache, space |
+| Keep each game's Windows files on the SD card | Tabs › Storage | sdcard, prefix, wine, space |
 | Keep Steam's update files on the SD card | Tabs › Storage | sdcard, package, space |
 | Keep Steam's game art on the SD card | Tabs › Storage | sdcard, library, covers, space |
 | Phone storage in Linux | Tabs › Storage | sdcard, mount, privacy, files |

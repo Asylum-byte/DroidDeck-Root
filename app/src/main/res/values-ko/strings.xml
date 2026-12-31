@@ -3444,6 +3444,8 @@
     <string name="storage_card_shaders_hint">게임 시작이 몇 초 느려질 수 있습니다. 카드가 없으면 게임이 셰이더를 다시 빌드합니다.</string>
     <string name="storage_card_game_code">변환된 게임 코드를 SD 카드에 유지</string>
     <string name="storage_card_game_code_hint">게임 시작이 몇 초 느려질 수 있습니다. 카드가 없으면 게임이 코드를 다시 변환합니다.</string>
+    <string name="storage_card_windows">각 게임의 Windows 파일을 SD 카드에 보관</string>
+    <string name="storage_card_windows_hint">게임당 약 200MB입니다. 게임 시작 속도는 거의 같습니다. 카드가 없으면 Proton이 다시 복사합니다.</string>
     <string name="storage_card_steam_updates">Steam 업데이트 파일을 SD 카드에 유지</string>
     <string name="storage_card_steam_updates_hint">Steam 시작 속도는 그대로입니다. 카드가 없으면 Steam이 업데이트할 때 다시 다운로드합니다.</string>
     <string name="storage_card_steam_art">Steam 게임 아트워크를 SD 카드에 유지</string>

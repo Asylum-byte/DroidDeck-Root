@@ -3471,6 +3471,8 @@
     <string name="storage_card_shaders_hint">Τα παιχνίδια ίσως ξεκινούν λίγα δευτερόλεπτα πιο αργά. Χωρίς την κάρτα, τα παιχνίδια δημιουργούν ξανά τα shaders τους.</string>
     <string name="storage_card_game_code">Διατήρηση του μετατρεμμένου κώδικα παιχνιδιών στην κάρτα SD</string>
     <string name="storage_card_game_code_hint">Τα παιχνίδια ίσως ξεκινούν λίγα δευτερόλεπτα πιο αργά. Χωρίς την κάρτα, τα παιχνίδια μετατρέπουν ξανά τον κώδικά τους.</string>
+    <string name="storage_card_windows">Διατήρηση των αρχείων Windows κάθε παιχνιδιού στην κάρτα SD</string>
+    <string name="storage_card_windows_hint">Περίπου 200 MB ανά παιχνίδι. Τα παιχνίδια ξεκινούν σχεδόν το ίδιο γρήγορα. Χωρίς την κάρτα, το Proton τα αντιγράφει ξανά.</string>
     <string name="storage_card_steam_updates">Διατήρηση των αρχείων ενημέρωσης του Steam στην κάρτα SD</string>
     <string name="storage_card_steam_updates_hint">Το Steam ξεκινά το ίδιο γρήγορα. Χωρίς την κάρτα, το Steam τα κατεβάζει ξανά όταν ενημερώνεται.</string>
     <string name="storage_card_steam_art">Διατήρηση των γραφικών παιχνιδιών του Steam στην κάρτα SD</string>

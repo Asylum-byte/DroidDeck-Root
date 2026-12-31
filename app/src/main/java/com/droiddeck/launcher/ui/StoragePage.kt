@@ -895,6 +895,7 @@ private fun CardGroup(sessionRunning: Boolean) {
             val (label, hint) = when (kind) {
                 CardCaches.Kind.SHADERS -> R.string.storage_card_shaders to R.string.storage_card_shaders_hint
                 CardCaches.Kind.GAME_CODE -> R.string.storage_card_game_code to R.string.storage_card_game_code_hint
+                CardCaches.Kind.WINDOWS -> R.string.storage_card_windows to R.string.storage_card_windows_hint
                 CardCaches.Kind.STEAM_UPDATES -> R.string.storage_card_steam_updates to R.string.storage_card_steam_updates_hint
                 CardCaches.Kind.STEAM_ART -> R.string.storage_card_steam_art to R.string.storage_card_steam_art_hint
             }

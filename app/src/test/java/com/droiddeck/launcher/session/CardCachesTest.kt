@@ -43,10 +43,31 @@ class CardCachesTest {
         assertEquals(listOf("Steam/appcache/librarycache/10/abc/library_hero.jpg"), names(CardCaches.Kind.STEAM_ART))
     }
 
+    @Test fun onlyProtonsOwnCopiesLeaveAPrefix() {
+        assumeTrue(symlinks())
+        val files = tmp.newFolder("pfx-files")
+        val card = File(tmp.newFolder("pfx-card"), CardCaches.FOLDER).apply { mkdirs() }
+        for (d in listOf(files, card)) ShadowStatFs.registerStats(d, 1 shl 20, 1 shl 20, 1 shl 20)
+        val steam = File(files, "Steam")
+        val windows = File(steam, "steamapps/compatdata/10/pfx/drive_c/windows")
+        val builtin = ByteArray(200_000).also { "Wine builtin DLL".toByteArray().copyInto(it, 0x40) }
+        for (n in listOf("system32/d3dx9_43.dll", "syswow64/d3dx9_43.dll", "system32/ntdll.dll")) file(File(windows, n)).writeBytes(builtin)
+        file(File(windows, "system32/d3dx9_42.dll"), 200_000)
+        fun found() = CardCaches.folders(CardCaches.Kind.WINDOWS, listOf(steam), emptyList())
+        val own = setOf("system32/d3dx9_43.dll", "syswow64/d3dx9_43.dll")
+        assertEquals(own, found().map { it.relativeTo(windows).invariantSeparatorsPath }.toSet())
+        CardFolders.moveOut(files, found().map { it.relativeTo(files).path }, card, { CardCaches.place(card, it) })
+        file(File(card, "windows-20/gone"))
+        CardCaches.prune(card, found(), files)
+        assertEquals(own, found().map { it.relativeTo(windows).invariantSeparatorsPath }.toSet())
+        assertEquals(listOf("windows-10"), card.list()!!.toList())
+        assertEquals(2, File(card, "windows-10").list()!!.size)
+    }
+
     @Test fun steamsPicturesGoToOneFolderAndTheTidyUpKeepsThem() {
         assumeTrue(symlinks())
         val files = tmp.newFolder("art-files")
-        val card = tmp.newFolder("art-card")
+        val card = File(tmp.newFolder("art-card"), CardCaches.FOLDER).apply { mkdirs() }
         for (d in listOf(files, card)) ShadowStatFs.registerStats(d, 1 shl 20, 1 shl 20, 1 shl 20)
         val steam = File(files, "Steam")
         val pictures = listOf("10/header.jpg", "20/abc/header.jpg").map { file(File(steam, "appcache/librarycache/$it"), 200_000) }

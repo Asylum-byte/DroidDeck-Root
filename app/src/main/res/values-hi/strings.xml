@@ -3471,6 +3471,8 @@
     <string name="storage_card_shaders_hint">गेम कुछ सेकंड धीरे शुरू हो सकते हैं। कार्ड न होने पर गेम अपने शेडर दोबारा बनाते हैं।</string>
     <string name="storage_card_game_code">गेम के कन्वर्ट किए गए कोड को SD कार्ड पर रखें</string>
     <string name="storage_card_game_code_hint">गेम कुछ सेकंड धीरे शुरू हो सकते हैं। कार्ड न होने पर गेम अपना कोड दोबारा कन्वर्ट करते हैं।</string>
+    <string name="storage_card_windows">हर गेम की Windows फ़ाइलें SD कार्ड पर रखें</string>
+    <string name="storage_card_windows_hint">हर गेम के लिए लगभग 200 MB। गेम लगभग उतनी ही तेज़ी से शुरू होते हैं। कार्ड न होने पर Proton उन्हें दोबारा कॉपी करता है।</string>
     <string name="storage_card_steam_updates">Steam की अपडेट फ़ाइलें SD कार्ड पर रखें</string>
     <string name="storage_card_steam_updates_hint">Steam उतनी ही तेज़ी से शुरू होता है। कार्ड न होने पर Steam अपडेट होते समय उन्हें दोबारा डाउनलोड करता है।</string>
     <string name="storage_card_steam_art">Steam का गेम आर्टवर्क SD कार्ड पर रखें</string>

@@ -3444,6 +3444,8 @@
     <string name="storage_card_shaders_hint">Trò chơi có thể khởi động chậm hơn vài giây. Không có thẻ, trò chơi sẽ tạo lại shader.</string>
     <string name="storage_card_game_code">Giữ mã trò chơi đã chuyển đổi trên thẻ SD</string>
     <string name="storage_card_game_code_hint">Trò chơi có thể khởi động chậm hơn vài giây. Không có thẻ, trò chơi sẽ chuyển đổi mã lại.</string>
+    <string name="storage_card_windows">Giữ các tệp Windows của mỗi trò chơi trên thẻ SD</string>
+    <string name="storage_card_windows_hint">Khoảng 200 MB mỗi trò chơi. Trò chơi khởi động gần như nhanh như cũ. Không có thẻ, Proton sẽ sao chép lại.</string>
     <string name="storage_card_steam_updates">Giữ tệp cập nhật của Steam trên thẻ SD</string>
     <string name="storage_card_steam_updates_hint">Steam vẫn khởi động nhanh như cũ. Không có thẻ, Steam sẽ tải lại các tệp này khi cập nhật.</string>
     <string name="storage_card_steam_art">Giữ hình ảnh trò chơi của Steam trên thẻ SD</string>

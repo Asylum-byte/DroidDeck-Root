@@ -135,6 +135,7 @@ internal object SettingsIndex {
         SettingsEntry(SettingsPlace.TAB, R.string.storage_proton_card, tab = "storage", words = listOf("sdcard", "wine", "space")),
         SettingsEntry(SettingsPlace.TAB, R.string.storage_card_shaders, tab = "storage", words = listOf("sdcard", "cache", "space")),
         SettingsEntry(SettingsPlace.TAB, R.string.storage_card_game_code, tab = "storage", words = listOf("sdcard", "fex", "cache", "space")),
+        SettingsEntry(SettingsPlace.TAB, R.string.storage_card_windows, tab = "storage", words = listOf("sdcard", "prefix", "wine", "space")),
         SettingsEntry(SettingsPlace.TAB, R.string.storage_card_steam_updates, tab = "storage", words = listOf("sdcard", "package", "space")),
         SettingsEntry(SettingsPlace.TAB, R.string.storage_card_steam_art, tab = "storage", words = listOf("sdcard", "library", "covers", "space")),
         SettingsEntry(SettingsPlace.TAB, R.string.storage_shared_mount, tab = "storage", words = listOf("sdcard", "mount", "privacy", "files")),
