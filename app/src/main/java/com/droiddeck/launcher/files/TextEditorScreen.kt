@@ -111,8 +111,6 @@ internal const val EDITOR_MAX_EDIT_BYTES = 512L * 1024
 private const val EDITOR_READING_ROW = "row"
 internal val EDITOR_HIGHLIGHT = Color(0xFFFFEB3B)
 
-// Compose packs one layout dimension into 18 bits (262143px). The estimate over-counts so a
-// document the gate admits cannot exceed that limit.
 internal const val EDITOR_READING_MODE_MAX_HEIGHT_PX = 240_000f
 internal const val EDITOR_READING_MAX_SEGMENT_CHARS = 8_000
 private const val EDITOR_ESTIMATE_CHAR_WIDTH_EM = 0.65f
@@ -290,7 +288,6 @@ private fun editorWrappedRows(
                 }
                 used == 0.0 -> used = runWidth
                 used + runWidth <= textWidthPx -> used += runWidth
-                // A straddling run breaks the row; dropping it under-counts when a word follows.
                 else -> {
                     rows++
                     used = 0.0
