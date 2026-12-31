@@ -1744,6 +1744,19 @@ static void release_external_client_image(VkCommandBuffer cmd, struct vkp_image 
                             VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, NULL, 0, NULL, 1, &pair.release);
 }
 
+static void release_direct_input(VkCommandBuffer cmd, struct vkp_image *img) {
+    struct vkp_external_client_barrier_pair pair;
+    if (!img || !vkp_external_client_barrier_pair(
+                    img->image, g_qfam, foreign_image(img), img->blit_dst, &pair))
+        return;
+    pair.release.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+    pair.release.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+    pair.release.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    g_vk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                            VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+                            0, 0, NULL, 0, NULL, 1, &pair.release);
+}
+
 static void release_external_client_draws(VkCommandBuffer cmd, const struct vkp_draw *draws, int count) {
     for (int i = 0; i < count; i++) {
         int seen = 0;
@@ -4190,6 +4203,7 @@ static struct {
     VkImage gens[VKP_FG_MAX_GENERATIONS];
     int direct_gens;
     VkImage direct_dst[VKP_FG_MAX_GENERATIONS];
+    struct vkp_image *direct_input;
     int queueable, queued;
     int from_queue, finished_fd;
 } g_pass = {.finished_fd = -1};
@@ -4663,6 +4677,7 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
                            const struct vkp_hdr_frame *hf, int generate,
                            struct vkp_image *const *direct_dsts, int direct_count, int *rw, int *rh) {
     if (g_pass.active) vkp_pass_abort();
+    g_pass.direct_input = NULL;
     g_pass.ngen = 0;
     g_pass.direct_gens = 0;
     if (vkp_update_map(scene_w, scene_h) != 0 || refresh_linear_dmabufs(draws, n) != 0) return -1;
@@ -4706,6 +4721,7 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
             full.dstOffsets[1].x == input_w && full.dstOffsets[1].y == input_h)
             direct_input = draws[0].img;
     }
+    g_pass.direct_input = direct_input;
     if (hf && !deep && !narrow) {
         if (ensure_img(&g_hdrscene, scene_w, scene_h, HDR_FMT,
                        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
@@ -4913,18 +4929,6 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
         if (g_dev_state != 1) { zfg_discard_history_update(); return -1; }
         g_pass.ngen = ngen > VKP_FG_MAX_GENERATIONS ? VKP_FG_MAX_GENERATIONS : ngen;
     }
-    if (direct_input) {
-        struct vkp_external_client_barrier_pair pair;
-        if (vkp_external_client_barrier_pair(direct_input->image, g_qfam,
-                                               foreign_image(direct_input), direct_input->blit_dst, &pair)) {
-            pair.release.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
-            pair.release.newLayout = VK_IMAGE_LAYOUT_GENERAL;
-            pair.release.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
-            g_vk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
-                                    VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
-                                    0, 0, NULL, 0, NULL, 1, &pair.release);
-        }
-    }
     g_pass.active = 1;
     if (rw) *rw = g_pass.ow;
     if (rh) *rh = g_pass.oh;
@@ -4933,6 +4937,10 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
 
 /* A queued pass that is not shown is still sent: the next frame's generated images need the picture it copies. */
 static int pass_fail(VkCommandBuffer cmd, int from_queue) {
+    if (g_pass.direct_input) {
+        release_direct_input(cmd, g_pass.direct_input);
+        g_pass.direct_input = NULL;
+    }
     zfg_discard_history_update();
     const int direct_gens = g_pass.direct_gens;
     g_pass.direct_gens = 0;
@@ -4954,6 +4962,8 @@ static int pass_finish(const VkImage *srcs, VkImageLayout src_layout, struct vkp
     const int from_queue = g_pass.from_queue;
     g_pass.from_queue = 0;
     const int direct_gens = g_pass.direct_gens;
+    struct vkp_image *direct_input = g_pass.direct_input;
+    g_pass.direct_input = NULL;
     if (g_dev_state != 1) { g_pass.direct_gens = 0; vkp_framegen_timing_aborted(); zfg_discard_history_update(); if (wait_fd >= 0) close(wait_fd); return -1; }
     VkCommandBuffer cmd = g_cmds[0];
     for (int i = 0; i < n; i++) {
@@ -4983,6 +4993,7 @@ static int pass_finish(const VkImage *srcs, VkImageLayout src_layout, struct vkp
         blit_to_layer(cmd, src, src_layout, dst, &blit,
                       (sw == dst->w && sh == dst->h) ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
     }
+    release_direct_input(cmd, direct_input);
     if (from_queue) {
         const int r = send_queued_pass(cmd, gpu_wait);
         g_pass.direct_gens = 0;
