@@ -189,6 +189,31 @@ class TextEditorReadingModeTest {
         assertEquals(EditorReadingSegment(0, 7_999, 8_011), segments[1])
     }
 
+    @Test
+    fun segmentsKeepWholeCharactersTogether() {
+        for (character in listOf("e\u0301", "\uD83C\uDDFA\uD83C\uDDF8", "\uD83D\uDC69\u200D\uD83D\uDCBB")) {
+            val text = "a".repeat(8_000 - character.length + 1) + character + "b".repeat(10)
+            val segments = editorReadingSegments(text)
+            assertEquals(character, 8_001 - character.length, segments[0].end)
+            assertEquals(text, segments.joinToString("") { text.substring(it.start, it.end) })
+        }
+    }
+
+    @Test
+    fun segmentsAdvanceThroughACharacterLongerThanTheCap() {
+        val text = "e" + "\u0301".repeat(200)
+        val segments = editorReadingSegments(text, maxSegmentChars = 10)
+        assertEquals(text, segments.joinToString("") { text.substring(it.start, it.end) })
+        assertTrue(segments.all { it.end > it.start })
+    }
+
+    @Test
+    fun estimateCoversRowsThatBreakAfterAHyphen() {
+        val height = editorEstimatedHeightPx(("a".repeat(18) + "-").repeat(16_000), 200f, 18f, 8.45f, 14.95f)
+        assertTrue(height >= 16_000 * 18f)
+        assertEquals(20f, editorEstimatedHeightPx("a".repeat(40), 100f, 10f, 5f, 10f), 0.001f)
+    }
+
     private fun copied(text: String, segments: List<EditorReadingSegment>, rows: IntRange, from: Int, to: Int): AnnotatedString =
         buildAnnotatedString {
             for (index in rows) {

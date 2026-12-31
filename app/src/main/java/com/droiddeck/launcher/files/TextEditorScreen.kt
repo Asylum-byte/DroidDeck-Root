@@ -100,6 +100,7 @@ import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
 import java.nio.file.Files
+import java.text.BreakIterator
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -113,6 +114,7 @@ internal val EDITOR_HIGHLIGHT = Color(0xFFFFEB3B)
 
 internal const val EDITOR_READING_MODE_MAX_HEIGHT_PX = 240_000f
 internal const val EDITOR_READING_MAX_SEGMENT_CHARS = 8_000
+private const val EDITOR_CHARACTER_LOOKAHEAD = 64
 private const val EDITOR_ESTIMATE_CHAR_WIDTH_EM = 0.65f
 private const val EDITOR_ESTIMATE_WIDE_CHAR_WIDTH_EM = 1.15f
 
@@ -256,6 +258,20 @@ internal data class EditorReadingSegment(val lineIndex: Int, val start: Int, val
 private fun editorIsWideCodePoint(code: Int): Boolean =
     code >= 0x2E80 || code in 0x1100..0x11FF
 
+private fun editorFillsEveryRow(text: String, from: Int, to: Int): Boolean {
+    var ascii = 0
+    var wide = 0
+    var i = from
+    while (i < to) {
+        val code = text.codePointAt(i)
+        if (editorIsWideCodePoint(code)) wide++
+        else if (code < 128 && (Character.isLetterOrDigit(code) || code == '_'.code)) ascii++
+        else return false
+        i += Character.charCount(code)
+    }
+    return ascii == 0 || wide == 0
+}
+
 private fun editorWrappedRows(
     text: String,
     from: Int,
@@ -298,9 +314,14 @@ private fun editorWrappedRows(
                 used + runWidth <= textWidthPx -> used += runWidth
                 runWidth > textWidthPx -> {
                     if (used > 0.0) rows++
-                    val extra = ceil(runWidth / textWidthPx).toInt() - 1
-                    rows += extra
-                    used = runWidth - extra * textWidthPx
+                    val full = ceil(runWidth / textWidthPx).toInt()
+                    if (editorFillsEveryRow(text, i, j)) {
+                        rows += full - 1
+                        used = runWidth - (full - 1) * textWidthPx
+                    } else {
+                        rows += 2 * full - 1
+                        used = textWidthPx
+                    }
                 }
                 else -> {
                     rows++
@@ -341,6 +362,15 @@ internal fun editorEstimatedHeightPx(
     return rows * lineHeightPx
 }
 
+private fun editorCharacterBoundary(text: String, start: Int, cut: Int, end: Int): Int {
+    val characters = BreakIterator.getCharacterInstance()
+    characters.setText(text.substring(start, minOf(cut + EDITOR_CHARACTER_LOOKAHEAD, end)))
+    if (characters.isBoundary(cut - start)) return cut
+    val before = characters.preceding(cut - start)
+    if (before > 0) return start + before
+    return if (cut - 1 > start && text[cut].isLowSurrogate() && text[cut - 1].isHighSurrogate()) cut - 1 else cut
+}
+
 internal fun editorReadingSegments(
     text: String,
     maxSegmentChars: Int = EDITOR_READING_MAX_SEGMENT_CHARS,
@@ -353,12 +383,8 @@ internal fun editorReadingSegments(
         }
         var chunkStart = start
         while (chunkStart < end) {
-            var chunkEnd = minOf(chunkStart + maxSegmentChars, end)
-            if (chunkEnd > chunkStart && chunkEnd < end &&
-                text[chunkEnd].isLowSurrogate() && text[chunkEnd - 1].isHighSurrogate()
-            ) {
-                chunkEnd--
-            }
+            val cut = minOf(chunkStart + maxSegmentChars, end)
+            val chunkEnd = if (cut < end) editorCharacterBoundary(text, chunkStart, cut, end) else end
             out.add(EditorReadingSegment(lineIndex, chunkStart, chunkEnd))
             chunkStart = chunkEnd
         }
