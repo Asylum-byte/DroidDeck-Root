@@ -62,6 +62,7 @@ struct vkp_image {
     struct vkp_image *next_moved;    /* in g_moved */
     VkFormat fmt;
     int sampled;
+    VkImageView sampled_view;
     AHardwareBuffer *android_buffer;
     int staged;
     VkBuffer linear_buf;
@@ -1751,7 +1752,7 @@ static void release_direct_input(VkCommandBuffer cmd, struct vkp_image *img) {
         return;
     pair.release.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
     pair.release.newLayout = VK_IMAGE_LAYOUT_GENERAL;
-    pair.release.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    pair.release.srcAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_READ_BIT;
     g_vk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
                             VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
                             0, 0, NULL, 0, NULL, 1, &pair.release);
@@ -1964,6 +1965,9 @@ static void destroy_image_objects(struct vkp_image *img) {
     if (img->map && g_dev && g_vk.UnmapMemory && img->mem && g_dev_state != -2 && g_dev_state != -3)
         g_vk.UnmapMemory(g_dev, img->mem);
     img->map = NULL;
+    if (img->sampled_view && g_dev && g_vk.DestroyImageView)
+        g_vk.DestroyImageView(g_dev, img->sampled_view, NULL);
+    img->sampled_view = VK_NULL_HANDLE;
     if (img->image) g_vk.DestroyImage(g_dev, img->image, NULL);
     if (img->mem) g_vk.FreeMemory(g_dev, img->mem, NULL);
     if (img->linear_buf) g_vk.DestroyBuffer(g_dev, img->linear_buf, NULL);
@@ -2605,6 +2609,22 @@ VkImageView vkp_image_storage_view(struct vkp_image *img) {
     g_storage_views[empty].image = img->image;
     g_storage_views[empty].view = view;
     return view;
+}
+
+VkImageView vkp_image_sampled_view(struct vkp_image *img) {
+    if (!img || !img->sampled || !img->image || img->staged ||
+        g_dev_state != 1 || !g_dev || !g_vk.CreateImageView)
+        return VK_NULL_HANDLE;
+    if (img->sampled_view) return img->sampled_view;
+    VkImageViewCreateInfo ci = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+        .image = img->image,
+        .viewType = VK_IMAGE_VIEW_TYPE_2D,
+        .format = img->fmt != VK_FORMAT_UNDEFINED ? img->fmt : SCENE_FMT,
+        .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
+    if (g_vk.CreateImageView(g_dev, &ci, NULL, &img->sampled_view) != VK_SUCCESS)
+        img->sampled_view = VK_NULL_HANDLE;
+    return img->sampled_view;
 }
 
 VkImage vkp_image_vk_handle(const struct vkp_image *img) {
@@ -4721,6 +4741,8 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
             full.dstOffsets[1].x == input_w && full.dstOffsets[1].y == input_h)
             direct_input = draws[0].img;
     }
+    if (direct_input && vkp_image_sampled_view(direct_input) == VK_NULL_HANDLE)
+        direct_input = NULL;
     g_pass.direct_input = direct_input;
     if (hf && !deep && !narrow) {
         if (ensure_img(&g_hdrscene, scene_w, scene_h, HDR_FMT,
@@ -4785,7 +4807,7 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
                 im->image, g_qfam, foreign_image(im), im->blit_dst, &pair)) {
             if (direct_input == im) {
                 pair.acquire.newLayout = VK_IMAGE_LAYOUT_GENERAL;
-                pair.acquire.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+                pair.acquire.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_READ_BIT;
             }
             bars[nb++] = pair.acquire;
         } else if (!im->blit_dst && !im->in_general) {
@@ -4801,7 +4823,8 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
     }
     g_vk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_HOST_BIT | VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT |
                                  VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
-                            direct_input ? VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT : VK_PIPELINE_STAGE_TRANSFER_BIT,
+                            direct_input ? (VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT)
+                                         : VK_PIPELINE_STAGE_TRANSFER_BIT,
                             0, 0, NULL, 0, NULL, (uint32_t)nb, bars);
     free(bars);
 
@@ -4902,7 +4925,9 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
             g_vk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
                                     VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, NULL, 0, NULL,
                                     (uint32_t)direct_count, acq);
-            ngen = vkp_framegen_run_direct(cmd, g_pass.result, g_pass.rw, g_pass.rh, scene_fmt,
+            ngen = vkp_framegen_run_direct(cmd, g_pass.result,
+                                           direct_input ? vkp_image_sampled_view(direct_input) : VK_NULL_HANDLE,
+                                           g_pass.rw, g_pass.rh, scene_fmt,
                                            dst_images, dst_views, direct_count, g_pass.gens);
             if (ngen < 0) ngen = 0;
             if (ngen > direct_count) ngen = direct_count;

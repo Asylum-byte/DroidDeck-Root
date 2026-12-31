@@ -1042,12 +1042,13 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
 
 int vkp_framegen_engine_kind(void) { return atomic_load(&g_kind); }
 
-int vkp_framegen_run_direct(VkCommandBuffer cmd, VkImage scene, int w, int h, VkFormat fmt,
+int vkp_framegen_run_direct(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
+                            int w, int h, VkFormat fmt,
                             const VkImage *dst_images, const VkImageView *dst_views, int dst_count,
                             VkImage gens[VKP_FG_MAX_GENERATIONS]) {
     if (atomic_load(&g_kind) != VKP_FG_ENGINE_ZEROFG || !dst_images || !dst_views ||
         dst_count <= 0 || dst_count > VKP_FG_MAX_GENERATIONS) return -1;
-    return framegen_run_internal(cmd, scene, VK_NULL_HANDLE, w, h, fmt, gens,
+    return framegen_run_internal(cmd, scene, scene_view, w, h, fmt, gens,
                                  dst_images, dst_views, dst_count);
 }
 
