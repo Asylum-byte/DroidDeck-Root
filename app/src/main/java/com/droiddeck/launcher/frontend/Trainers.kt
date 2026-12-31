@@ -73,15 +73,17 @@ object Trainers {
         array.toString()
     }.getOrDefault(json)
 
-    fun entries(context: Context, game: AddedGames.Game): List<Entry> {
-        val appId = game.steamAppId?.toLong()?.takeIf { it > 0 } ?: game.appId
-        return load(context, game.folder.path).asSequence()
+    fun entries(context: Context, game: AddedGames.Game): List<Entry> =
+        entries(context, game.folder, game.steamAppId?.toLong()?.takeIf { it > 0 } ?: game.appId, game.guestDir)
+
+    private fun entries(context: Context, folder: File, appId: Long, guestDir: String): List<Entry> {
+        return load(context, folder.path).asSequence()
             .filter { it.enabled }
             .mapNotNull { trainer ->
                 val host = File(trainer.exe)
                 if (!host.isFile) return@mapNotNull null
                 val guest = AddedGames.guestPath(context, host) ?: return@mapNotNull null
-                Entry(guest, trainer.args, trainer.delay, appId, game.guestDir)
+                Entry(guest, trainer.args, trainer.delay, appId, guestDir)
             }
             .toList()
     }
@@ -98,6 +100,14 @@ object Trainers {
     fun entriesJson(context: Context, game: AddedGames.Game): String {
         val list = entries(context, game)
         return if (list.isEmpty()) "" else json(list)
+    }
+
+    /** A Steam game's trainers and the folder that stands for the game: only Steam knows which program it starts. */
+    fun forSteamGame(context: Context, game: Library.SteamGame): Pair<String, String>? {
+        val folder = game.gameFiles?.takeIf { game.library != Library.ADDED } ?: return null
+        val guest = AddedGames.guestPath(context, folder) ?: return null
+        val list = entries(context, folder, game.appId.toLong() and 0xFFFFFFFFL, guest)
+        return if (list.isEmpty()) null else json(list) to "$guest/"
     }
 
     fun write(file: File, entries: List<Entry>): Boolean {

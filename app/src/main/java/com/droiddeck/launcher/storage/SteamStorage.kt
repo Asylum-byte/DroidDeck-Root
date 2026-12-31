@@ -166,9 +166,12 @@ object SteamStorage {
     private val COMPAT_PATH = Regex("""STEAM_COMPAT_DATA_PATH=(?:"([^"]*)"|'([^']*)'|(\S+))""")
     private val COMPAT_ID = Regex("""/compatdata/(-?\d+)/*$""")
 
-    fun sharedPrefixId(launchOptions: String): Long? {
+    fun sharedPrefixId(launchOptions: String): Long? = sharedPrefix(launchOptions)?.let(::shortcutId)
+
+    /** The name of the prefix folder that [launchOptions] point to: a shortcut's, or a Steam game's. */
+    fun sharedPrefix(launchOptions: String): String? {
         val path = COMPAT_PATH.find(launchOptions)?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() } ?: return null
-        return COMPAT_ID.find(path.trim())?.groupValues?.get(1)?.let(::shortcutId)
+        return COMPAT_ID.find(path.trim())?.groupValues?.get(1)
     }
 
     private val GAME_FOLDER = Regex("""Z:\\\\(?:[^"\\]+\\\\)*?(?:steamapps\\\\common|Games\\\\Stores\\\\[^"\\]+)\\\\([^"\\]+)""")

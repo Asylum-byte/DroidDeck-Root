@@ -21,15 +21,23 @@ object NoSteamLaunch {
             game.protonPrefix?.isDirectory == true
 
     /** [battleNetDir] is the guest folder of a Battle.net game: those share Battle.net's prefix, and [command] names none. */
-    fun windowsDesktop(command: Command, wallpaper: String? = null, battleNetDir: String? = null): Command? {
+    fun windowsDesktop(
+        command: Command, wallpaper: String? = null, battleNetDir: String? = null,
+        places: List<WindowsPlaces.Place> = emptyList(), run: String? = null,
+    ): Command? {
         val where = when (command.program) {
             PROTON_RUN -> command.args
             BATTLENET -> listOf("--prefix", com.droiddeck.launcher.runtime.BattleNet.APP_ID.toString()) +
                 (battleNetDir?.let { listOf("--dir", it) } ?: emptyList())
             else -> return null
         }
-        return Command(PROTON_RUN, listOf("--windows-desktop") + (wallpaper?.let { listOf("--wallpaper", it) } ?: emptyList()) + where, command.name)
+        return Command(PROTON_RUN, listOf("--windows-desktop") + (wallpaper?.let { listOf("--wallpaper", it) } ?: emptyList()) +
+            WindowsPlaces.arguments(places) + (run?.let { listOf("--run", it) } ?: emptyList()) + where, command.name)
     }
+
+    /** A Windows desktop in a prefix of its own, for an installer that belongs to no game. */
+    fun installerDesktop(prefix: Long, name: String, places: List<WindowsPlaces.Place>, run: String): Command =
+        Command(PROTON_RUN, listOf("--windows-desktop") + WindowsPlaces.arguments(places) + listOf("--run", run, "--prefix", prefix.toString()), name)
 
     fun isWindowsDesktop(program: String?, args: List<String>): Boolean = program == PROTON_RUN && "--windows-desktop" in args
 

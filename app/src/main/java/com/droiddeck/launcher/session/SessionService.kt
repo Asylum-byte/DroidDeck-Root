@@ -1947,6 +1947,11 @@ class SessionService : Service() {
                 Log.i(TAG, "store games: $host -> $guest")
             }
         }
+        if (SessionState.mode == MODE_RUN) for (place in WindowsPlaces.removable(this)) {
+            File(LinuxRuntime.rootDir(this), place.guest.removePrefix("/")).mkdirs()
+            binds.add(place.host.path + ":" + place.guest)
+            Log.i(TAG, "windows drives: ${place.host}")
+        }
         binds.addAll(com.droiddeck.launcher.runtime.UserApps.binds(this))
         val roms = SessionPrefs.romsDir(this).takeIf { it.isNotEmpty() }?.let { File(it) }
         if (roms != null && roms.isDirectory && roms.canRead()) {

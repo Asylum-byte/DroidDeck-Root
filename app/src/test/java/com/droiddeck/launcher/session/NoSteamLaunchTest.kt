@@ -145,6 +145,24 @@ class NoSteamLaunchTest {
         )
     }
 
+    @Test fun aProgramStartsOnTheDesktopWithThePhonesFolders() {
+        val places = listOf(
+            WindowsPlaces.Place("Internal storage", File("/storage/emulated/0"), "/root/Storage"),
+            WindowsPlaces.Place("Downloads", File("/storage/emulated/0/Download"), "/root/Storage/Download"),
+            WindowsPlaces.Place("SD card", File("/storage/AB-12"), "/storage/AB-12"),
+        )
+        assertEquals("/root/Storage/Download/setup.exe", WindowsPlaces.inside(File("/storage/emulated/0/Download/setup.exe"), places))
+        assertEquals("/storage/AB-12/a/setup.exe", WindowsPlaces.inside(File("/storage/AB-12/a/setup.exe"), places))
+        assertNull(WindowsPlaces.inside(File("/storage/AB-123/setup.exe"), places))
+        assertEquals(
+            listOf("--windows-desktop", "--storage", "SD card=/storage/AB-12", "--run", "/storage/AB-12/setup.exe", "--app", "413150"),
+            NoSteamLaunch.windowsDesktop(NoSteamLaunch.command(steamGame, null)!!, places = places.takeLast(1), run = "/storage/AB-12/setup.exe")!!.args,
+        )
+        val installer = NoSteamLaunch.installerDesktop(3000000001L, "Setup", emptyList(), "/x/setup.exe")
+        assertEquals("3000000001", NoSteamLaunch.scopeOf(installer.program, installer.args))
+        assertTrue(NoSteamLaunch.isWindowsDesktop(installer.program, installer.args))
+    }
+
     @Test fun theDesktopIsSmallEnoughToReadAndWideEnoughForInstallers() {
         for ((screen, desktop) in listOf(
             (1920 to 1080) to (1066 to 600), (1280 to 720) to (1066 to 600), (1240 to 1080) to (800 to 696),

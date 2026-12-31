@@ -85,23 +85,31 @@ def programs():
                 yield entry, path
 
 
+# Runtimes Steam installs from the game's folder before the game starts.
+SETUP_FOLDERS = ("/_commonredist/", "/redist/", "/__installer/")
+
+
 class Game:
     """The game: its own program, or another one of its folder once it was seen (a launcher that starts the
-    game and quits). The trainers themselves often sit in that folder and do not count."""
+    game and quits). The trainers themselves often sit in that folder and do not count. With a folder for a path,
+    any program in it is the game: which one Steam starts is not known here."""
 
     def __init__(self, path, trainers=()):
-        self.name = leaf(path)
-        self.folder = "/%s/" % leaf(os.path.dirname(path)) if os.path.dirname(path).strip("/") else None
+        whole = path.endswith("/")
+        self.name = "" if whole else leaf(path)
+        parent = path.rstrip("/") if whole else os.path.dirname(path)
+        self.folder = "/%s/" % leaf(parent) if parent.strip("/") else None
         self.trainers = {leaf(trainer) for trainer in trainers} - {self.name}
-        self.seen = False
+        self.seen = whole
 
     def pid(self):
         other = None
         for pid, path in programs():
-            if leaf(path) == self.name:
+            if self.name and leaf(path) == self.name:
                 self.seen = True
                 return pid
-            if self.seen and self.folder and self.folder in path.replace("\\", "/").lower() \
+            where = path.replace("\\", "/").lower()
+            if self.seen and self.folder and self.folder in where and not any(name in where for name in SETUP_FOLDERS) \
                     and leaf(path) not in self.trainers and MARK not in environment(pid):
                 other = pid
         return other
@@ -229,7 +237,7 @@ def main(argv):
         return 0
     entries = [entry for entry in entries if isinstance(entry, dict)]
     game = Game(argv[1] if len(argv) > 1 else "", [str(entry.get("exe", "")) for entry in entries])
-    if not game.name or not game.wait(WAIT_SECONDS):
+    if not (game.name or game.folder) or not game.wait(WAIT_SECONDS):
         say("the game did not start; trainers not started")
         return 0
     try:

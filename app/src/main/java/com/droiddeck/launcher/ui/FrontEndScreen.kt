@@ -226,9 +226,13 @@ class FrontEndActions(
     val onStoreGame: (com.droiddeck.launcher.stores.Store, String) -> Unit = { _, _ -> },
     val onGameShortcut: (Library.SteamGame) -> Unit = {},
     val onWindowsDesktop: (Library.SteamGame) -> Unit = {},
+    /** Starts a program on a game's Windows desktop, or on one of its own. */
+    val onRunProgram: (game: Library.SteamGame?, program: java.io.File) -> Unit = { _, _ -> },
+    val onAddInstalled: (InstalledOffer, List<com.droiddeck.launcher.frontend.InstalledPrograms.Program>) -> Unit = { _, _ -> },
     val onExportGameFile: (Library.SteamGame) -> Unit = {},
     val onSyncGameFiles: () -> Unit = {},
     val onAddGameExe: (path: String) -> Unit = {},
+    val onAddInstallerAsGame: (path: String) -> Unit = {},
     val onAddedGamesChanged: (folders: List<String>) -> Unit = {},
     val onSteamGameArtChanged: (appId: Int) -> Unit = {},
     val onAddedGameRemoved: (folder: String, appId: Long?, name: String) -> Unit = { _, _, _ -> },
