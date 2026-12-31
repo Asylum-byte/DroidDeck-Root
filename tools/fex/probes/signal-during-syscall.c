@@ -23,10 +23,9 @@ static void on(int s) {
     int kept = errno;
     struct stat st;
     volatile char room[2000];
-    (void)s;
     memset((char *)room, 1, sizeof room);
     if (stat("/etc/passwd", &st) != 0) wrong++;
-    hits++;
+    if (s == SIGUSR1) hits++;
     errno = kept;
 }
 static void *work(void *a) {
@@ -38,7 +37,7 @@ static void *work(void *a) {
         sigaltstack(&ss, 0);
     }
     while (!stop) {
-        int fd = open("/etc/hostname", O_RDONLY);
+        int fd = open("/etc/passwd", O_RDONLY);
         if (fd < 0) wrong++;
         else close(fd);
         if (stat("/usr/lib", &st) != 0) wrong++;
@@ -59,6 +58,11 @@ int main(int argc, char **argv) {
     if (alt) sa.sa_flags |= SA_ONSTACK;
     sigaction(SIGUSR1, &sa, 0);
     sigaction(SIGCHLD, &sa, 0);
+    sigset_t used;
+    sigemptyset(&used);
+    sigaddset(&used, SIGUSR1);
+    sigaddset(&used, SIGCHLD);
+    pthread_sigmask(SIG_UNBLOCK, &used, 0);
     for (long i = 0; i < N; i++) pthread_create(&threads[i], 0, work, (void *)i);
     time_t end = time(0) + secs;
     for (long i = 0; time(0) < end; i++) {
@@ -75,5 +79,5 @@ int main(int argc, char **argv) {
     stop = 1;
     for (int i = 0; i < N; i++) pthread_join(threads[i], 0);
     printf("calls %ld hits %ld wrong %ld\n", (long)calls, (long)hits, (long)wrong);
-    return wrong != 0;
+    return wrong != 0 || hits == 0;
 }
