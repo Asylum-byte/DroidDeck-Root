@@ -2855,7 +2855,7 @@
     <string name="mods_search">Search %1$s</string>
     <string name="mods_finding_games">Looking for your games on %1$s…</string>
     <string name="mods_no_games">None of your installed games are on %1$s.</string>
-    <string name="mods_games_failed">%1$s could not be reached to look up your games. DroidDeck tries again, waiting longer each time, while this section is open.</string>
+    <string name="mods_games_failed">%1$s could not be reached to look up your games. DroidDeck asks again when you come back to it, or tap Try again.</string>
     <string name="mods_no_mods">No mods found.</string>
     <string name="mods_no_files">This mod has no files to download.</string>
     <string name="mods_offline">%1$s could not be reached: %2$s</string>

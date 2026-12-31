@@ -21,7 +21,10 @@ The built-in sections always come first, as they are; the sites you add come aft
 Each site section lists your installed games, from Steam or a store, that the site has, the most recently played first.
 Games are matched by name: the same name, or one name inside the other when both are at least 8 letters long, preferring a
 site name that ends the installed name, so "The Elder Scrolls V: Skyrim Special Edition" finds GameBanana's "Skyrim
-Special Edition" and not "The Elder Scrolls V: Skyrim". Modrinth covers only
+Special Edition" and not "The Elder Scrolls V: Skyrim". A numbered sequel is another game in either direction, also
+with a subtitle: "Dark Souls" does not match "Dark Souls III" or "Dark Souls II: Scholar of the First Sin", and "Borderlands
+3" does not match "Borderlands". When the site cannot be reached, the section says so, has **Try again**, and asks again
+when DroidDeck comes back to the screen; it does not ask on a timer. Modrinth covers only
 Minecraft: Java Edition, so its chips are kinds of content instead: **Mods**, **Modpacks**, **Resource packs** and
 **Shaders**.
 
@@ -116,8 +119,9 @@ files need an account. A file page says to sign in to download, and its download
 [terms](https://www.loverslab.com/terms/) say members must be 18 or older. It has no public API, so a section like
 GameBanana's is not possible, and nothing is added until you add it.
 
-An NSFW site's chip shows only while the switch is on. LoversLab's address counts as NSFW whichever page it is typed on;
-with the switch off, the main page says so and does not add it.
+An NSFW site's chip shows only while the switch is on. LoversLab's address counts as NSFW whichever page it is typed on,
+and so does any site already saved from the NSFW page; with the switch off, the main page says so and does not add it.
+A site you saved from the main page becomes NSFW if you add it again from the NSFW page.
 
 ## Sites not included
 

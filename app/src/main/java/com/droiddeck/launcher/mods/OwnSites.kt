@@ -48,11 +48,26 @@ object OwnSites {
         list.addAll(sites)
     }
 
-    /** Adds the site at [typed], or returns the one already added for the same host. Null when [typed] is not a web address. */
+    /** The site already added for the host of [typed], if any. */
+    fun saved(typed: String): OwnSite? {
+        val host = host(address(typed) ?: return null)
+        return list.firstOrNull { host(it.home) == host }
+    }
+
+    /**
+     * Adds the site at [typed], or returns the one already added for the same host. That one becomes NSFW when it is
+     * added again from the NSFW page, and an NSFW one stays NSFW. Null when [typed] is not a web address.
+     */
     fun add(context: Context, name: String, typed: String, nsfw: Boolean = false): OwnSite? {
         val home = address(typed) ?: return null
         val host = host(home)
-        list.firstOrNull { host(it.home) == host }?.let { return it }
+        saved(home)?.let { old ->
+            if (!nsfw || old.nsfw) return old
+            val marked = old.copy(nsfw = true)
+            list[list.indexOf(old)] = marked
+            save(context)
+            return marked
+        }
         val label = name.trim().take(NAME_MAX).ifEmpty { host.removePrefix("www.") }
         val site = OwnSite(newId(label), label, home, nsfw || knownNsfw(home))
         list.add(site)

@@ -62,6 +62,17 @@ class OwnSitesTest {
         assertFalse(OwnSites.knownNsfw("https://example.com/"))
     }
 
+    @Test fun aSavedSiteAddedAgainFromTheNsfwPageBecomesNsfw() {
+        val first = OwnSites.add(context, "Example", "example.com")!!
+        val marked = OwnSites.add(context, "Other", "https://example.com/files", nsfw = true)!!
+        assertEquals(first.copy(nsfw = true), marked)
+        assertEquals(emptyList<OwnSite>(), OwnSites.shown(false))
+        assertEquals(listOf(marked), saved())
+        assertSame(marked, OwnSites.add(context, "", "example.com"))
+        assertTrue(OwnSites.saved("http://example.com/")!!.nsfw)
+        assertNull(OwnSites.saved("example.org"))
+    }
+
     @Test fun addedSitesAreSavedAndReadBack() {
         val a = OwnSites.add(context, "", "www.example.com")!!
         val b = OwnSites.add(context, "Example", "https://example.org/files")!!

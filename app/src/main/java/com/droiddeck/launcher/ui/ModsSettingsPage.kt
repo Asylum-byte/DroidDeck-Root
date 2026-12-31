@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,7 +52,7 @@ internal fun ModsSettingsSection(modifier: Modifier) {
         SettingsGroup(stringResource(R.string.mods_settings_sites)) {
             val shown = OwnSites.shown(nsfw)
             if (shown.isEmpty()) SettingsRow(stringResource(R.string.mods_settings_no_sites), null) {}
-            for (site in shown) {
+            for (site in shown) key(site.id) {
                 SettingsRow(site.name, site.home.removePrefix("https://").removeSuffix("/")) {
                     ConfirmButton(stringResource(R.string.mods_site_remove), stringResource(R.string.mods_site_remove_confirm), compact = true) {
                         ModsView.pages.remove(site.id)

@@ -76,7 +76,7 @@ internal fun AddModSite(modifier: Modifier, nsfw: Boolean = false) {
     val address = OwnSites.address(typed)
     val host = address?.let { runCatching { java.net.URI(it).host.lowercase().removePrefix("www.") }.getOrNull() }
     val label = name.trim().ifEmpty { host ?: stringResource(R.string.mods_site_name) }
-    val blocked = address != null && !ModsSettings.nsfw && OwnSites.knownNsfw(address)
+    val blocked = address != null && !ModsSettings.nsfw && (OwnSites.knownNsfw(address) || OwnSites.saved(address)?.nsfw == true)
     if (nsfw) BackHandler { ModsView.show(ADD_SITE) }
     Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp).testTag(if (nsfw) "mods-add-nsfw-site" else "mods-add-site")) {
         if (nsfw) Box(Modifier.testTag("mods-add-back")) { BackLink(stringResource(R.string.mods_add_site)) { ModsView.show(ADD_SITE) } }
@@ -149,10 +149,12 @@ internal fun OwnSiteSection(site: OwnSite, modifier: Modifier) {
             SecondaryButton(stringResource(R.string.mods_site_browser), compact = true, modifier = Modifier.testTag("mods-site-browser")) {
                 openUrl(context, web?.url ?: ModsView.pages[site.id] ?: site.home)
             }
-            ConfirmButton(stringResource(R.string.mods_site_remove), stringResource(R.string.mods_site_remove_confirm), compact = true) {
-                ModsView.pages.remove(site.id)
-                OwnSites.remove(context, site)
-                ModsView.show(ModsSection.listed().first())
+            key(site.id) {
+                ConfirmButton(stringResource(R.string.mods_site_remove), stringResource(R.string.mods_site_remove_confirm), compact = true) {
+                    ModsView.pages.remove(site.id)
+                    OwnSites.remove(context, site)
+                    ModsView.show(ModsSection.listed().first())
+                }
             }
         }
         DownloadStatus(stringResource(R.string.mods_site_where, OwnSites.folder(ModDownloads.shownRoot(), site).path))

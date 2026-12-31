@@ -36,6 +36,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -184,7 +185,7 @@ private fun gameLabel(site: ModSite, game: SiteGame): String = if (site.fixed ==
 }
 
 /** The user's installed games that [site] has, looked up in the background; [done] once each has been looked up once. */
-private data class SiteGames(val list: List<SiteGame>, val done: Boolean, val failed: Boolean)
+private data class SiteGames(val list: List<SiteGame>, val done: Boolean, val failed: Boolean, val busy: Boolean = false, val retry: () -> Unit = {})
 
 @Composable
 private fun rememberSiteGames(site: ModSite, games: List<Library.SteamGame>): SiteGames {
@@ -192,10 +193,18 @@ private fun rememberSiteGames(site: ModSite, games: List<Library.SteamGame>): Si
     val local = remember(games) { games.filter { it.gameFiles?.isDirectory == true }.distinctBy { it.gameId } }
     var asked by remember(site.key, local) { mutableStateOf(false) }
     var failed by remember(site.key, local) { mutableStateOf(false) }
-    LaunchedEffect(site.key, local) {
-        // A lookup the site could not answer is asked again, less often each time, while the section is open.
-        var wait = 30_000L
-        while (true) {
+    var busy by remember(site.key, local) { mutableStateOf(false) }
+    var attempt by remember(site.key, local) { mutableIntStateOf(0) }
+    // A lookup the site could not answer is asked again when DroidDeck comes back to the screen, or on Try again.
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner, site.key, local) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME && failed && !busy) attempt++ }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(site.key, local, attempt) {
+        busy = true
+        try {
             val missed = withContext(Dispatchers.IO) {
                 local.filter { "${site.key}:${it.gameId}" !in ModsView.games }.count { g ->
                     val found = runCatching { site.findGame(g.name) }
@@ -205,14 +214,13 @@ private fun rememberSiteGames(site: ModSite, games: List<Library.SteamGame>): Si
             }
             failed = missed > 0
             asked = true
-            if (!failed) break
-            delay(wait)
-            wait = (wait * 2).coerceAtMost(8 * 60_000L)
+        } finally {
+            busy = false
         }
     }
     val found = local.sortedWith(compareByDescending<Library.SteamGame> { it.lastPlayed }.thenBy { it.name.lowercase() })
         .mapNotNull { ModsView.games["${site.key}:${it.gameId}"] }.distinctBy { it.id }
-    return SiteGames(found, asked || local.all { "${site.key}:${it.gameId}" in ModsView.games }, failed)
+    return SiteGames(found, asked || local.all { "${site.key}:${it.gameId}" in ModsView.games }, failed, busy) { if (!busy) attempt++ }
 }
 
 @Composable
@@ -241,6 +249,9 @@ private fun ModSiteBrowser(s: FrontEndState, site: ModSite, modifier: Modifier) 
             }
             current == null -> Column(Modifier.verticalScroll(rememberScrollState())) {
                 Note(stringResource(if (games.failed) R.string.mods_games_failed else R.string.mods_no_games, site.name))
+                if (games.failed && !games.busy) Box(Modifier.padding(top = 8.dp)) {
+                    SecondaryButton(stringResource(R.string.store_try_again), compact = true, modifier = Modifier.testTag("mods-games-retry")) { games.retry() }
+                }
             }
             else -> ModSiteList(site, games.list, current)
         }

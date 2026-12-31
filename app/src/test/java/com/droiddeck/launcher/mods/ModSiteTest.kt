@@ -30,6 +30,15 @@ class ModSiteTest {
         assertEquals("Dark Souls Remastered", ModSites.match("Dark Souls", listOf("Dark Souls III", "Dark Souls Remastered")) { it })
     }
 
+    @Test fun noGameIsTakenForItsSequelOrTheGameBeforeIt() {
+        assertNull(ModSites.match("Dark Souls III", listOf("Dark Souls")) { it })
+        assertNull(ModSites.match("Borderlands 3", listOf("Borderlands")) { it })
+        assertNull(ModSites.match("Dark Souls", listOf("Dark Souls II: Scholar of the First Sin")) { it })
+        assertNull(ModSites.match("Dark Souls II: Scholar of the First Sin", listOf("Dark Souls")) { it })
+        assertEquals("Dark Souls Remastered", ModSites.match("Dark Souls", listOf("Dark Souls II: Scholar of the First Sin", "Dark Souls Remastered")) { it })
+        assertEquals("Skyrim Special Edition", ModSites.match("The Elder Scrolls V: Skyrim Special Edition", listOf("Skyrim Special Edition")) { it })
+    }
+
     @Test fun shortNamesDoNotMatchByContainment() {
         assertNull(ModSites.match("PAYDAY", names) { it })
         assertNull(ModSites.match("Hades", names) { it })

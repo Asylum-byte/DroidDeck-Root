@@ -65,15 +65,30 @@ object ModSites {
         // Steam's beats one that starts it ("The Elder Scrolls V: Skyrim" is another game). Short names would match too much.
         val near = candidates.filter {
             val have = plain(name(it))
-            minOf(have.length, want.length) >= 8 && (have.contains(want) || want.contains(have)) && !sequel(have, want)
+            minOf(have.length, want.length) >= 8 && (have.contains(want) || want.contains(have)) && !sequel(name(it), installed)
         }
         return near.filter { want.endsWith(plain(name(it))) }.ifEmpty { near }.minByOrNull { kotlin.math.abs(plain(name(it)).length - want.length) }
     }
 
     private val SEQUEL = Regex("\\d+|i{2,3}|iv|vi{0,3}|ix|x")
 
-    /** "Dark Souls II" is another game than an installed "Dark Souls", not a longer name for it. */
-    private fun sequel(have: String, want: String): Boolean = have.startsWith(want) && SEQUEL.matches(have.removePrefix(want))
+    private fun words(name: String): List<String> = name.lowercase().replace("&", "and").split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+
+    /**
+     * Whether one name is the other's numbered sequel, in either order and also with a subtitle after the number:
+     * "Dark Souls III" and "Dark Souls II: Scholar of the First Sin" are other games than "Dark Souls".
+     */
+    private fun sequel(a: String, b: String): Boolean {
+        val x = words(a)
+        val y = words(b)
+        val (long, short) = if (x.size >= y.size) x to y else y to x
+        if (long.size > short.size && long.subList(0, short.size) == short && SEQUEL.matches(long[short.size])) return true
+        val p = plain(a)
+        val q = plain(b)
+        return numbered(p, q) || numbered(q, p)
+    }
+
+    private fun numbered(longer: String, shorter: String): Boolean = longer.startsWith(shorter) && SEQUEL.matches(longer.removePrefix(shorter))
 }
 
 class SiteError(message: String) : IOException(message)
