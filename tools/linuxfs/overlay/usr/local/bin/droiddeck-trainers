@@ -146,11 +146,10 @@ class Game:
 
 
 def joined(pid):
-    """What a program needs from the running game's environment to join it: its prefix, the Proton settings its
-    launch options made (another esync or fsync setting cannot join a running wineserver), and its display. Steam
-    starts games on a display of their own, and Wine programs that share a prefix end each other across two."""
+    """What a program needs from the running game's environment to join it: its prefix, and the Proton settings its
+    launch options made (another esync or fsync setting cannot join a running wineserver)."""
     found = environment(pid)
-    return found.get("STEAM_COMPAT_DATA_PATH", ""), {k: v for k, v in found.items() if k.startswith("PROTON_") or k == "DISPLAY"}
+    return found.get("STEAM_COMPAT_DATA_PATH", ""), {k: v for k, v in found.items() if k.startswith("PROTON_")}
 
 
 def start(entry, prefix="", settings=None):

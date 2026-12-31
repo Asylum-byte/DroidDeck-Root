@@ -528,15 +528,32 @@ def launch_command(folder, command, verb, args):
     return entry, argv
 
 
+def wine_processes(compatdata):
+    tool = runpy.run_path(os.path.join(BIN_DIR, "droiddeck-battlenet"))
+    return tool["wine_processes"](os.path.join(compatdata, "pfx"))
+
+
+def display_of(processes, proc="/proc"):
+    """Steam starts games on a display of their own. Wine programs in one prefix end each other when they use two."""
+    for pid, _ in processes:
+        try:
+            with open(os.path.join(proc, str(pid), "environ"), "rb") as stream:
+                values = [item[8:] for item in stream.read().split(b"\0") if item.startswith(b"DISPLAY=")]
+        except OSError:
+            continue
+        if values and values[0]:
+            return os.fsdecode(values[0])
+    return None
+
+
 def set_up_prefix(folder, command, env):
     """The desktop's drives, icons and script need the folders that Proton makes at its first start."""
     compatdata = env["STEAM_COMPAT_DATA_PATH"]
     entry, argv = launch_command(folder, command, VERB, ["cmd.exe", "/c", "exit"])
     subprocess.run(argv, executable=entry, env={**env, "STEAM_COMPAT_INSTALL_PATH": compatdata}, cwd=compatdata)
     # Wine's server writes the registry when it ends, a few seconds after the last program.
-    left = runpy.run_path(os.path.join(BIN_DIR, "droiddeck-battlenet"))["wine_processes"]
     deadline = time.monotonic() + 15
-    while time.monotonic() < deadline and left(os.path.join(compatdata, "pfx")):
+    while time.monotonic() < deadline and wine_processes(compatdata):
         time.sleep(0.1)
 
 
@@ -935,6 +952,10 @@ def main(argv):
     os.makedirs(target.compatdata, exist_ok=True)
     env = environment({**os.environ, **extra}, target, folder, root, window, game_id)
     env.update(extra)
+    if attach is not None:
+        display = display_of(wine_processes(env["STEAM_COMPAT_DATA_PATH"]))
+        if display:
+            env["DISPLAY"] = display
     if windows:
         # Gamescope's WSI layer would show a program's picture over the whole desktop, and keep it after the program ends.
         env.update(SteamGameId=WINDOW_FRAMES_ID, DISABLE_GAMESCOPE_WSI="1", vk_xwayland_wait_ready="true")

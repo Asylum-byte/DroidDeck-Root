@@ -104,10 +104,10 @@ class StartTest(unittest.TestCase):
         self.assertIs(child, runs)
         self.assertEqual(len(calls), 2)
 
-    def test_the_games_prefix_proton_settings_and_display_are_taken_from_its_process(self):
-        found = {"STEAM_COMPAT_DATA_PATH": "/data/1", "PROTON_NO_FSYNC": "1", "PATH": "/bin", "DISPLAY": ":1"}
+    def test_the_games_prefix_and_proton_settings_are_taken_from_its_process(self):
+        found = {"STEAM_COMPAT_DATA_PATH": "/data/1", "PROTON_NO_FSYNC": "1", "PATH": "/bin"}
         with mock.patch.dict(G, {"environment": lambda pid: found}):
-            self.assertEqual(G["joined"]("7"), ("/data/1", {"PROTON_NO_FSYNC": "1", "DISPLAY": ":1"}))
+            self.assertEqual(G["joined"]("7"), ("/data/1", {"PROTON_NO_FSYNC": "1"}))
 
     def test_a_trainer_does_not_outlive_its_game(self):
         mark = {**os.environ, G["MARK"]: str(os.getpid())}
