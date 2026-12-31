@@ -155,8 +155,8 @@ invisible. Needed:
 - **File broker:** the native hook already funnels path calls through `rewrite_path`; in the
   isolated tier those calls become requests to a broker in the app, which opens the file and returns
   the fd. Directories cannot be passed, so `opendir`/`getdents` are served from listings.
-  Raw syscalls (Wine's preloader, FEX internals) need a seccomp `SIGSYS` trap, which the hook
-  already uses for Android's own filter.
+  Raw syscalls (Wine's preloader, FEX internals) are answered by the
+  [system call layer](../tools/nativeguest/layer/README.md).
 - **Sockets:** `socket(AF_INET*)` → broker-created socket; then the process connects itself.
   Unix sockets between isolated processes become abstract sockets; connections to servers in the
   app (compositor, PipeWire, VkBridge) are connected by the broker.
@@ -288,9 +288,10 @@ vfork-safe (Python's subprocess execs under `vfork`). Details that mattered:
   Proton's script and `wineserver`.
 
 **x86-64 programs are not handed off.** A program FEX runs is started as FEX itself
-(`/proc/self/exe` with the program in its arguments), which the list does not name, and FEX's forks,
-waits and kills go past the hook. So an x86-64 Proton or Steam client keeps all its processes
-counted. On an AYANEO Pocket Nova (Android 13, limit 32), Dead Space 2 on DroidDeck-Proton 11-19.1
+(`/proc/self/exe` with the program in its arguments), which the list does not name. FEX's own forks,
+waits and kills reach the hook since the system call layer (`tools/nativeguest/layer`), so naming
+the program behind FEX is what is left. Until then an x86-64 Proton or Steam client keeps all its
+processes counted. On an AYANEO Pocket Nova (Android 13, limit 32), Dead Space 2 on DroidDeck-Proton 11-19.1
 x86-64 passed the limit while starting: Android trimmed Steam and two web helper processes and the
 session ended with 137. The same game on the arm64 DroidDeck-Proton 11-19.9 kept 23 counted. When a
 session ends that way with the limit on, the app stops reporting the limit as handled until it is

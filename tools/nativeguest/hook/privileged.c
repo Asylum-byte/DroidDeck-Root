@@ -636,6 +636,15 @@ long syscall(long number, ...) {
     }
 #endif
 
+#ifdef __NR_rt_sigaction
+    if (number == __NR_rt_sigaction && g_layer && arg2 && arg4 == sizeof(uint64_t)) {
+        struct { void *handler; unsigned long flags; void *restorer; uint64_t mask; } open;
+        memcpy(&open, (const void *)arg2, sizeof(open));
+        open.mask &= ~(1ULL << (SIGSYS - 1));
+        return call_orig_syscall(number, arg1, (unsigned long)&open, arg3, arg4, 0, 0);
+    }
+#endif
+
 #ifdef __NR_seccomp
     if (number == __NR_seccomp) {
         return (long)seccomp((unsigned int)arg1, (unsigned int)arg2, (void *)arg3);

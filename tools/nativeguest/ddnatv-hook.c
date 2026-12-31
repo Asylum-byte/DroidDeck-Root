@@ -67,6 +67,8 @@
 #endif
 #endif
 
+#include "layer/layer_abi.h"
+
 // The hook is one translation unit split into parts by topic, in this order (later parts use
 // the static functions of earlier ones).
 #include "hook/syscalls.c"
@@ -94,4 +96,5 @@
 #include "hook/net.c"
 #include "hook/sockets.c"
 #include "hook/sysv_shm.c"
+#include "hook/layer.c"
 #include "hook/posix_shm.c"

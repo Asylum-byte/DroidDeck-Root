@@ -18,6 +18,18 @@
 
 static int (*get_real_sigaction(void))(int, const struct sigaction *, struct sigaction *);
 
+// The system call layer this program runs under (../layer/layer.c), which has the SIGSYS handler then;
+// NULL without it. A trapped call with SIGSYS blocked is the end of the program, so no handler may block it.
+static struct ddl_shared *g_layer;
+static int (*g_libc_sigaction)(int, const struct sigaction *, struct sigaction *);
+
+static int sigaction_under_layer(int sig, const struct sigaction *act, struct sigaction *old) {
+    if (!act) return g_libc_sigaction(sig, act, old);
+    struct sigaction open = *act;
+    sigdelset(&open.sa_mask, SIGSYS);
+    return g_libc_sigaction(sig, &open, old);
+}
+
 // A program's own SIGSYS handler, for the traps of a seccomp filter it installed itself (Firefox's
 // and Chromium's sandboxes emulate the calls they trap there). Android's app filter traps with data
 // 0; such a sandbox's traps carry their own nonzero data, which the kernel gives as si_errno.
@@ -276,11 +288,23 @@ static int (*get_real_sigaction(void))(int, const struct sigaction *, struct sig
         if (!real_sigaction) {
             real_sigaction = (int (*)(int, const struct sigaction *, struct sigaction *))dlsym(RTLD_DEFAULT, "sigaction");
         }
+        if (g_layer && real_sigaction) {
+            g_libc_sigaction = real_sigaction;
+            real_sigaction = sigaction_under_layer;
+        }
     }
     return real_sigaction;
 }
 
 __attribute__((constructor(101))) static void install_sigsys_handler(void) {
+    int kept = errno;
+    struct ddl_shared *layer = (struct ddl_shared *)getauxval(DDL_AUXV);
+    errno = kept;
+    if (layer && layer->version == DDL_VERSION) {
+        g_layer = layer;
+        layer->sigsys = (void (*)(int, void *, void *))ddnatv_sigsys_handler;
+        return;
+    }
     int (*real_sig)(int, const struct sigaction *, struct sigaction *) = get_real_sigaction();
     if (!real_sig) return;
 

@@ -15,6 +15,9 @@
 #include "gosys_abi.h"
 #include "../root_alias.h"
 
+// DDL_LAYER: the same code as a part of the system call layer (../layer/layer.c), which has the header, the
+// scratch memory of a call and execve() of its own.
+
 typedef int64_t i64;
 typedef uint64_t u64;
 typedef uint32_t u32;
@@ -51,6 +54,7 @@ enum {
     NR_GETEGID = 177,
 };
 
+#ifndef DDL_LAYER
 __attribute__((section(".hdr"), used))
 static const volatile struct gosys_hdr g_hdr = { .magic = "CXGOSYS1", .version = GOSYS_VERSION };
 
@@ -66,6 +70,8 @@ static inline const struct gosys_hdr *hdr(void) {
     __asm__("" : "+r"(h)); // the compiler must not assume it knows the contents
     return h;
 }
+
+#endif
 
 static inline i64 sc(i64 nr, i64 a0, i64 a1, i64 a2, i64 a3, i64 a4, i64 a5) {
     register i64 x8 __asm__("x8") = nr;
@@ -126,6 +132,37 @@ static int is_host_path(const char *path) {
     }
 }
 
+#ifdef DDL_LAYER
+// A path below one of the session's mounts ("source:target|..."), the longest target first; 0 when there is
+// none. With `back`, a path of the kernel's as the program knows it.
+static const char *layer_mount_map(const char *path, u64 len, char *buf, u64 cap, int back) {
+    u64 best = 0, from = 0, from_len = 0;
+    for (u64 at = 0; layer_binds[at];) {
+        u64 src = at, dst, end = at;
+        while (layer_binds[end] && layer_binds[end] != '|') end++;
+        for (dst = src; dst < end && layer_binds[dst] != ':';) dst++;
+        u64 src_len = dst - src;
+        dst = dst < end ? dst + 1 : src;
+        u64 dst_len = end - dst, k = back ? src : dst, klen = back ? src_len : dst_len;
+        while (klen > 1 && layer_binds[k + klen - 1] == '/') klen--;
+        u64 i = 0;
+        while (i < klen && i < len && path[i] == layer_binds[k + i]) i++;
+        if (klen > 1 && i == klen && klen > best && (i == len || path[i] == '/')) {
+            best = klen;
+            from = back ? dst : src;
+            from_len = back ? dst_len : src_len;
+        }
+        at = layer_binds[end] ? end + 1 : end;
+    }
+    while (from_len > 1 && layer_binds[from + from_len - 1] == '/') from_len--;
+    if (!best || from_len + (len - best) + 1 > cap) return 0;
+    mcopy(buf, layer_binds + from, from_len);
+    mcopy(buf + from_len, path + best, len - best);
+    buf[from_len + len - best] = '\0';
+    return buf;
+}
+#endif
+
 // An absolute Ubuntu path mapped into the rootfs: `path` itself when it needs no change, else buf
 // (hook/paths.c rewrite_path_in_root). A result that would not fit is the path unchanged: the
 // kernel then answers as it would for a path that long.
@@ -146,6 +183,10 @@ static const char *rw_path(const struct gosys_hdr *h, const char *path, char *bu
         buf[rl] = '\0';
         return buf;
     }
+#ifdef DDL_LAYER
+    const char *mounted = layer_mount_map(path, slen(path), buf, cap, 0);
+    if (mounted) return mounted;
+#endif
     if (in_root(h, path)) return path;
     const char *alias = ddnatv_root_alias_suffix(path, h->root);
     if (alias) {
@@ -171,6 +212,7 @@ static const char *rw_path(const struct gosys_hdr *h, const char *path, char *bu
     return buf;
 }
 
+#ifndef DDL_LAYER
 // Whether the rootfs is where the code was told it is. In root mode the program runs in a chroot of
 // that very rootfs, where the real paths are the Ubuntu ones and the rootfs's own path does not
 // exist: then nothing is mapped and the program works as any other. Looked at once for each process
@@ -184,6 +226,8 @@ static int rewriting(const struct gosys_hdr *h) {
     }
     return m == 1;
 }
+
+#endif
 
 #define NO_SLOT 0xffffffffu
 #define NR_SCHED_YIELD 124
@@ -201,6 +245,7 @@ static int rewriting(const struct gosys_hdr *h) {
 #define ERR_AGAIN (-11)
 #define ERR_RANGE (-34)
 
+#ifndef DDL_LAYER
 // Who is making the call: the goroutine (x28 holds it, and the code is built not to touch x28). A
 // goroutine makes one call at a time, and the vfork child that a goroutine makes runs with the same
 // x28 as the goroutine does. (TPIDR_EL0 does not tell the threads of a Go program apart: its runtime
@@ -334,10 +379,47 @@ static void put_slot(const struct gosys_hdr *h, u64 held) {
         __atomic_store_n((u64 *)((char *)h + h->scratch_rel + 64) + held, 0, __ATOMIC_RELEASE);
 }
 
+#else
+struct layer_slot {
+    u64 held;
+    char room[GOSYS_SLOT_SIZE] __attribute__((aligned(16)));
+};
+
+static int rewriting(const struct gosys_hdr *h) { return h->root_len != 0; }
+static char *take_slot(const struct gosys_hdr *h, u64 *held) {
+    (void)h;
+    return ((struct layer_slot *)held)->room;
+}
+static int own_for_exec(const struct gosys_hdr *h, u64 *held) {
+    (void)h, (void)held;
+    return 1;
+}
+static u32 *execs_on_their_way(const struct gosys_hdr *h) {
+    (void)h;
+    return &layer_dummy_count;
+}
+static void count_down(u32 *count) { (void)count; }
+#endif
+
+#ifdef DDL_LAYER
+#define START(path, argv, envp) layer_exec((const char *)(path), (char *const *)(argv), (char *const *)(envp))
+#else
+#define START(path, argv, envp) sc(NR_EXECVE, (path), (argv), (envp), 0, 0, 0)
+#endif
+
 // A path as the program expects to see it, from one of the kernel's: the rootfs prefix removed.
 // Returns the new length of the n bytes at buf (a path, not NUL-terminated unless `nul`).
 static i64 unmap_prefix(const struct gosys_hdr *h, char *buf, i64 n, int nul) {
     u64 rl = h->root_len;
+#ifdef DDL_LAYER
+    char seen[4096];
+    i64 len = n - (nul ? 1 : 0);
+    if (rl && len > 0 && layer_mount_map(buf, (u64)len, seen, sizeof(seen), 1) && slen(seen) <= (u64)len) {
+        n = (i64)slen(seen) + (nul ? 1 : 0);
+        mcopy(buf, seen, (u64)n);
+        return n;
+    }
+#endif
     if (rl == 0 || n <= 0 || (u64)n < rl + (nul ? 1 : 0)) return n;
     for (u64 i = 0; i < rl; i++)
         if (buf[i] != h->root[i]) return n;
@@ -698,7 +780,7 @@ static i64 exec_host(const struct gosys_hdr *h, char *slot, const char *p, i64 a
     static const char android_path[] = "PATH=/system/bin:/system/xbin:/sbin:/vendor/bin";
     u32 envc = 0;
     while (envp && envp[envc]) envc++;
-    if (envc + 2 > ENV_CAP) return sc(NR_EXECVE, (i64)p, a1, (i64)envp, 0, 0, 0);
+    if (envc + 2 > ENV_CAP) return START((i64)p, a1, (i64)envp);
     char **ne = (char **)(slot + SLOT_ENV);
     char *path_str = slot + SLOT_PATH_B;
     u32 n = 0;
@@ -722,7 +804,7 @@ static i64 exec_host(const struct gosys_hdr *h, char *slot, const char *p, i64 a
     }
     if (!has_path) ne[n++] = (char *)android_path;
     ne[n] = 0;
-    return sc(NR_EXECVE, (i64)p, a1, (i64)ne, 0, 0, 0);
+    return START((i64)p, a1, (i64)ne);
 }
 
 static i64 proc_program(const struct gosys_hdr *h, char *slot, const char *path) {
@@ -753,7 +835,7 @@ static i64 with_execve(const struct gosys_hdr *h, u64 *held, i64 a0, i64 a1, i64
     const char *path = (const char *)a0;
     char *const *argv = (char *const *)a1;
     char *const *envp = (char *const *)a2;
-    if (!path || path[0] == '\0') return sc(NR_EXECVE, a0, a1, a2, 0, 0, 0);
+    if (!path || path[0] == '\0') return START(a0, a1, a2);
 
     char *slot = take_slot(h, held);
     if (!slot) return ERR_AGAIN;
@@ -761,7 +843,7 @@ static i64 with_execve(const struct gosys_hdr *h, u64 *held, i64 a0, i64 a1, i64
     const char *p = path;
     if (pre(path, "/proc", 5)) {
         i64 found = proc_program(h, slot, path);
-        if (found == 0) return sc(NR_EXECVE, a0, a1, a2, 0, 0, 0);
+        if (found == 0) return START(a0, a1, a2);
         if (found > 0) p = path = slot + SLOT_PATH_A;
     } else if (path[0] == '/') {
         p = rw_path(h, path, slot + SLOT_PATH_A, SLOT_PATH_CAP);
@@ -778,7 +860,7 @@ static i64 with_execve(const struct gosys_hdr *h, u64 *held, i64 a0, i64 a1, i64
     int wrap = h->ldso_len != 0 && h->runner_len != 0 && (path[0] != '/' || in_root(h, p));
     if (!wrap) {
         if (path[0] == '/' && !in_root(h, p)) return exec_host(h, slot, p, a1, envp);
-        return sc(NR_EXECVE, (i64)p, a1, a2, 0, 0, 0);
+        return START((i64)p, a1, a2);
     }
 
     // A program that is not there is reported to the caller, as execve() does
@@ -793,7 +875,7 @@ static i64 with_execve(const struct gosys_hdr *h, u64 *held, i64 a0, i64 a1, i64
     char *loader_kv = slot + SLOT_LOADER;
     char *loader = loader_kv + 12;
     int has_loader = argc + 14 <= ARGV_CAP && find_exec_loader(loader, LOADER_CAP);
-    if (argc + 12 > ARGV_CAP) return sc(NR_EXECVE, (i64)p, a1, a2, 0, 0, 0);
+    if (argc + 12 > ARGV_CAP) return START((i64)p, a1, a2);
     if (has_loader) {
         r = check_linker(h->ldso, slot + SLOT_ENV);
         if (r < 0) return r;
@@ -811,7 +893,7 @@ static i64 with_execve(const struct gosys_hdr *h, u64 *held, i64 a0, i64 a1, i64
     }
     if (add_loader && envc + (u32)add_root + 2 > ENV_CAP) has_loader = add_loader = 0;
     if (add_root || add_loader) {
-        if (envc + (u32)(add_root + add_loader) + 1 > ENV_CAP) return sc(NR_EXECVE, (i64)p, a1, (i64)envp, 0, 0, 0);
+        if (envc + (u32)(add_root + add_loader) + 1 > ENV_CAP) return START((i64)p, a1, (i64)envp);
         char **ne = (char **)(slot + SLOT_ENV);
         u32 at = 0;
         for (u32 i = 0; i < envc; i++)
@@ -855,7 +937,7 @@ static i64 with_execve(const struct gosys_hdr *h, u64 *held, i64 a0, i64 a1, i64
     v[n++] = (char *)(path[0] != '/' || ddnatv_root_alias_suffix(path, h->root) ? p : path);
     for (u32 i = 1; i < argc; i++) v[n++] = argv[i];
     v[n] = 0;
-    return sc(NR_EXECVE, (i64)(has_loader ? loader : h->ldso), (i64)v, (i64)env, 0, 0, 0);
+    return START((i64)(has_loader ? loader : h->ldso), (i64)v, (i64)env);
 }
 
 // ---- The entry ---------------------------------------------------------------------------
@@ -982,6 +1064,7 @@ static i64 handle(const struct gosys_hdr *h, u64 *held, i64 nr, i64 a0, i64 a1, 
     }
 }
 
+#ifndef DDL_LAYER
 __attribute__((section(".text.cxgo_entry"), used, noinline))
 i64 cxgo_entry(i64 a0, i64 a1, i64 a2, i64 a3, i64 a4, i64 a5, i64 unused, i64 nr) {
     (void)unused;
@@ -1038,6 +1121,8 @@ __asm__(
     ".size cxgo_libc, . - cxgo_libc\n"
     ".popsection\n");
 
+#endif
+
 static int blocked_call(i64 nr, i64 *result) {
     switch (nr) {
     case 99: case 100: case NR_SETREGID: case NR_SETGID: case NR_SETREUID: case NR_SETUID: case NR_SETRESUID:
@@ -1054,6 +1139,7 @@ static int blocked_call(i64 nr, i64 *result) {
     }
 }
 
+#ifndef DDL_LAYER
 __attribute__((used, noinline))
 u64 cxgo_libc_call(struct libc_regs *r) {
     const struct gosys_hdr *h = hdr();
@@ -1078,3 +1164,4 @@ u64 cxgo_libc_call(struct libc_regs *r) {
     put_slot(h, held);
     return 1;
 }
+#endif
