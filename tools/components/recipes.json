@@ -181,6 +181,8 @@
     "script": "tools/components/recipes/arm64-preloads.sh",
     "inputs": [
       "tools/components/build-arm64-preloads.sh",
+      "tools/linuxfs/kms",
+      "app/src/main/cpp/waylandcomp/protocols",
       "tools/linuxfs/log-writer",
       "tools/linuxfs/preload",
       "app/src/main/cpp/fakeinput_steam.cpp",
@@ -193,6 +195,7 @@
       "app/src/main/assets/linuxfs/libddfastpath.so",
       "app/src/main/assets/linuxfs/libddaudit.so",
       "app/src/main/assets/linuxfs/libssbs.so",
+      "app/src/main/assets/linuxfs/libddkms.so",
       "app/src/main/assets/linuxfs/usr/local/bin/droiddeck-clipboard",
       "app/src/main/assets/linuxfs/usr/local/bin/droiddeck-log-writer",
       "app/src/main/assets/linuxfs/libddnatv-hook.so"
@@ -200,7 +203,12 @@
     "packages": [
       "gcc-aarch64-linux-gnu",
       "libc6-dev-arm64-cross",
-      "g++-aarch64-linux-gnu"
+      "g++-aarch64-linux-gnu",
+      "libdrm-dev",
+      "libinput-dev",
+      "libseat-dev",
+      "libwayland-bin",
+      "libwayland-dev"
     ],
     "source_inputs": [
       "app/src/main/cpp/fakeinput_steam.cpp",
@@ -212,6 +220,8 @@
       "tools/proot/fastpath",
       "tools/linuxfs/ssbs",
       "tools/linuxfs/clipboard",
+      "tools/linuxfs/kms",
+      "app/src/main/cpp/waylandcomp/protocols",
       "tools/linuxfs/log-writer",
       "tools/nativeguest"
     ],
@@ -221,6 +231,7 @@
       "libddfastpath.so",
       "libddaudit.so",
       "libssbs.so",
+      "libddkms.so",
       "usr/local/bin/droiddeck-clipboard",
       "usr/local/bin/droiddeck-log-writer",
       "libddnatv-hook.so"

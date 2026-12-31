@@ -13,17 +13,24 @@ DESKTOP_GPU = Path(__file__).resolve().parents[1] / "linuxfs/desktop/droiddeck-g
 
 
 class GamescopeBackendTest(unittest.TestCase):
-    def select(self, backend=None):
+    def select(self, backend=None, preload=None):
         source = SESSION.read_text()
         start = source.index('  backend=${DD_GAMESCOPE_BACKEND:-wayland}')
         end = source.index('\n', source.index('  args=(--backend ', start))
         script = 'width=1280; height=720; nested=1280\n' + source[start:end]
         script += '\nprintf "%s\\n" "${args[0]}" "${args[1]}" "${SDL_VIDEODRIVER:-unset}"\n'
+        script += 'gamescope() { printf "%s\\n" "$LD_PRELOAD" "$WLR_DRM_DEVICES" "$DD_KMS_DISPLAY" "$DD_KMS_SIZE"; }\n'
+        script += 'env() { local LD_PRELOAD=${1#LD_PRELOAD=}; "${@:2}"; }\n'
+        script += '[ "$backend" != drm ] || "${gamescope_command[@]}"\n'
         env = dict(os.environ)
         env.pop("DD_GAMESCOPE_BACKEND", None)
         env.pop("SDL_VIDEODRIVER", None)
+        env.pop("LD_PRELOAD", None)
+        env["WAYLAND_DISPLAY"] = "wayland-7"
         if backend is not None:
             env["DD_GAMESCOPE_BACKEND"] = backend
+        if preload is not None:
+            script = f"LD_PRELOAD={preload}\n" + script
         return subprocess.run(["bash", "-c", script], env=env, text=True,
                               capture_output=True, timeout=5)
 
@@ -37,10 +44,18 @@ class GamescopeBackendTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual(["--backend", "sdl", "wayland"], result.stdout.splitlines())
 
+    def test_drm_runs_gamescope_on_the_stand_in_display(self):
+        for preload, expected in ((None, ""), ("/lib/session.so", ":/lib/session.so")):
+            with self.subTest(preload=preload):
+                result = self.select("drm", preload)
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertEqual(["--backend", "drm", "unset", "/usr/local/lib/libddkms.so" + expected,
+                                  "/dev/dri/card0", "wayland-7", "1280x720"], result.stdout.splitlines())
+
     def test_unknown_backend_fails_before_gamescope(self):
-        result = self.select("drm")
+        result = self.select("openvr")
         self.assertEqual(64, result.returncode)
-        self.assertIn("unsupported gamescope backend: drm", result.stdout)
+        self.assertIn("unsupported gamescope backend: openvr", result.stdout)
 
 
 class DesktopGamescopeBackendTest(unittest.TestCase):

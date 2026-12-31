@@ -192,6 +192,7 @@ object SessionFiles {
             "libddnatv-hook.so" to "usr/lib/libddnatv-hook.so",
             "libddaudit.so" to "usr/local/lib/libddaudit.so",
             "libssbs.so" to "usr/local/lib/libssbs.so",
+            "libddkms.so" to "usr/local/lib/libddkms.so",
             "usr/local/bin/droiddeck-session" to "usr/local/bin/droiddeck-session",
             "usr/local/bin/droiddeck-tegra-xwayland" to "usr/local/bin/droiddeck-tegra-xwayland",
             "usr/local/bin/droiddeck-fonts" to "usr/local/bin/droiddeck-fonts",

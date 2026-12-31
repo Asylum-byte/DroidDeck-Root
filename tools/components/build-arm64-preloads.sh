@@ -19,6 +19,7 @@ aarch64-linux-gnu-strip --strip-unneeded "$D/libddaudit.so"
 aarch64-linux-gnu-gcc -shared -fPIC -O2 -Wall -pthread \
   -o "$D/libssbs.so" tools/linuxfs/ssbs/ssbs_adapter.c -ldl
 aarch64-linux-gnu-strip --strip-unneeded "$D/libssbs.so"
+bash tools/linuxfs/kms/build.sh "$D/libddkms.so"
 mkdir -p "$D/usr/local/bin"
 aarch64-linux-gnu-gcc -O2 -Wall -Wextra -o "$D/usr/local/bin/droiddeck-clipboard" tools/linuxfs/clipboard/clipboard.c -ldl
 aarch64-linux-gnu-strip --strip-unneeded "$D/usr/local/bin/droiddeck-clipboard"
