@@ -176,7 +176,7 @@ static const struct wl_pointer_listener pointer_listener = {
     .enter = on_pointer_enter, .leave = on_pointer_leave, .motion = on_motion, .button = on_button, .axis = on_axis,
     .frame = on_pointer_frame, .axis_source = on_axis_source, .axis_stop = on_axis_stop, .axis_discrete = on_axis_discrete};
 
-/* The compositor sends these for a mouse that is held by the window. The program keeps its own cursor either way. */
+/* A client that has asked for these gets a mouse as distances only. */
 static void on_relative(void *d, struct zwp_relative_pointer_v1 *r, uint32_t hi, uint32_t lo, wl_fixed_t x, wl_fixed_t y, wl_fixed_t ux, wl_fixed_t uy) {
     (void)d, (void)r;
     struct libinput_event *e = event_new(LIBINPUT_EVENT_POINTER_MOTION, POINTER);
@@ -396,9 +396,8 @@ EXPORT struct udev_device *libinput_device_get_udev_device(struct libinput_devic
 EXPORT void libinput_device_led_update(struct libinput_device *d, enum libinput_led leds) { (void)d, (void)leds; }
 EXPORT int libinput_device_config_scroll_get_natural_scroll_enabled(struct libinput_device *d) { return (void)d, 0; }
 EXPORT int libinput_device_get_size(struct libinput_device *d, double *w, double *h) {
-    if (d->kind != TOUCH) return -1;
-    *w = screen.mm_width, *h = screen.mm_height;
-    return 0;
+    (void)d, (void)w, (void)h;
+    return -1;
 }
 EXPORT int libinput_device_has_capability(struct libinput_device *d, enum libinput_device_capability c) {
     return (d->kind == KEYBOARD && c == LIBINPUT_DEVICE_CAP_KEYBOARD) || (d->kind == POINTER && c == LIBINPUT_DEVICE_CAP_POINTER) ||

@@ -184,7 +184,8 @@ static int make_formats(void) {
     return blob_set(BLOB_FORMATS, &b, b.head.modifiers_offset + n * sizeof(b.modifiers[0]));
 }
 
-/* An EDID 1.4 block, and with HDR a CTA-861 one that says so. */
+/* An EDID 1.4 block, and with HDR a CTA-861 one that says so. Neither it nor the connector gives a size: Steam would make
+ * it part of the display's name, under which it keeps the interface scale that the user chose. */
 static int make_edid(void) {
     static const uint8_t head[8] = {0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0};
     static const uint8_t srgb[10] = {0xee, 0x91, 0xa3, 0x54, 0x4c, 0x99, 0x26, 0x0f, 0x50, 0x54};
@@ -196,7 +197,6 @@ static int make_edid(void) {
     e[8] = (uint8_t)(maker >> 8), e[9] = (uint8_t)maker;
     e[10] = 1, e[16] = 1, e[17] = 36, e[18] = 1, e[19] = 4;
     e[20] = 0xa5;
-    e[21] = (uint8_t)((screen.mm_width + 5) / 10), e[22] = (uint8_t)((screen.mm_height + 5) / 10);
     e[23] = 120, e[24] = 0x06;
     memcpy(e + 25, srgb, sizeof(srgb));
     memset(e + 38, 1, 16);
@@ -206,8 +206,6 @@ static int make_edid(void) {
     d[2] = (uint8_t)m.hdisplay, d[3] = (uint8_t)hblank, d[4] = (uint8_t)((m.hdisplay >> 8) << 4);
     d[5] = (uint8_t)m.vdisplay, d[6] = (uint8_t)vblank, d[7] = (uint8_t)((m.vdisplay >> 8) << 4);
     d[8] = 8, d[9] = 8, d[10] = 0x44;
-    d[12] = (uint8_t)screen.mm_width, d[13] = (uint8_t)screen.mm_height;
-    d[14] = (uint8_t)(((screen.mm_width >> 8) & 15) << 4 | ((screen.mm_height >> 8) & 15));
     d[17] = 0x18;
     static const uint8_t name[18] = {0, 0, 0, 0xfc, 0, 'D', 'r', 'o', 'i', 'd', 'D', 'e', 'c', 'k', '\n', ' ', ' ', ' '};
     static const uint8_t nothing[5] = {0, 0, 0, 0x10, 0};
@@ -410,7 +408,7 @@ static int atomic(const struct drm_mode_atomic *a) {
                                      .src = {(uint32_t)v[P_SRC_X], (uint32_t)v[P_SRC_Y], (uint32_t)v[P_SRC_W], (uint32_t)v[P_SRC_H]},
                                      .alpha = (double)v[P_ALPHA] / 0xffff};
     }
-    if (a->flags & DRM_MODE_ATOMIC_TEST_ONLY) return 0;
+    if (a->flags & DRM_MODE_ATOMIC_TEST_ONLY) return screen_can(planes, n) ? 0 : -EINVAL;
     if (in_flight) return -EBUSY;
 
     read_hdr(next[CONNECTOR][P_HDR], &hdr);
@@ -443,7 +441,7 @@ static int connector_get(struct drm_mode_get_connector *c) {
     c->encoder_id = ENCODER;
     c->connector_type = DRM_MODE_CONNECTOR_eDP, c->connector_type_id = 1;
     c->connection = 1, c->subpixel = 1;
-    c->mm_width = screen.mm_width, c->mm_height = screen.mm_height;
+    c->mm_width = c->mm_height = 0;
     return 0;
 }
 

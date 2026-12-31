@@ -35,7 +35,6 @@ struct hdr {
 /* What the compositor said about itself. Fixed once screen_open() returns, but for the rates. */
 struct screen {
     uint32_t width, height, refresh;
-    uint32_t mm_width, mm_height;
     uint32_t rates[MAX_RATES];
     int nrates;
     struct {
@@ -53,6 +52,7 @@ HIDDEN int screen_open(void);
 HIDDEN struct picture *picture_add(uint32_t id, uint32_t w, uint32_t h, uint32_t format, uint64_t modifier, int n,
                                    const int *fds, const uint32_t *offsets, const uint32_t *pitches);
 HIDDEN void picture_remove(struct picture *p);
+HIDDEN int screen_can(const struct plane *planes, int n);
 HIDDEN int screen_show(const struct plane *planes, int n, const struct hdr *hdr, int event, uint64_t user);
 HIDDEN void screen_rate(uint32_t refresh);
 

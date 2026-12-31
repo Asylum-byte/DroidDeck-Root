@@ -28,6 +28,8 @@ struct picture {
     struct wl_buffer *buffer;
     int held;       /* the compositor has it */
     int removed;    /* the program no longer does */
+    int solid;      /* its format has no alpha */
+    int blank;      /* gamescope's transparent picture */
     uint64_t frame; /* the last one it was in */
     struct picture *next;
 };
@@ -40,6 +42,7 @@ struct layer {
     struct wl_buffer *shown;
     int32_t x, y, w, h;
     wl_fixed_t src[4];
+    int solid;   /* the opaque region covers it */
     int colored; /* the generation of the HDR description on it, 0 for none */
 };
 
@@ -75,6 +78,13 @@ static struct {
     uint64_t number, user, since;
 } flip;
 static uint64_t frames;
+
+/* Planes that Android has no layers for are drawn by the app, which copies the lowest one as well. Gamescope does that
+ * better, and does when a test of the arrangement fails. */
+#define COPIES_LIMIT 10
+static int uncopied; /* whether a plane on its own reaches the panel as it is */
+static uintptr_t copied, refused;
+static int copies;
 static uint64_t vblank, period = 16666667; /* when the panel last showed something, from the presentation times */
 
 static uint64_t clock_ns(void) {
@@ -121,6 +131,11 @@ struct picture *picture_add(uint32_t id, uint32_t w, uint32_t h, uint32_t format
     for (int i = 0; i < n; i++)
         zwp_linux_buffer_params_v1_add(params, fds[i], (uint32_t)i, offsets[i], pitches[i], (uint32_t)(modifier >> 32), (uint32_t)modifier);
     p->id = id, p->width = w, p->height = h;
+    p->solid = format == DRM_FORMAT_XRGB8888 || format == DRM_FORMAT_XBGR8888 || format == DRM_FORMAT_XRGB2101010 ||
+               format == DRM_FORMAT_XBGR2101010 || format == DRM_FORMAT_XBGR16161616F;
+    /* Gamescope keeps an empty picture where Steam's overlay goes, which costs a display controller nothing and Android a
+     * copy of every frame. It is the only one with an alpha channel from before the first frame. */
+    p->blank = !frames && !p->solid;
     p->buffer = zwp_linux_buffer_params_v1_create_immed(params, (int32_t)w, (int32_t)h, format, 0);
     zwp_linux_buffer_params_v1_destroy(params);
     wl_buffer_add_listener(p->buffer, &buffer_listener, p);
@@ -184,8 +199,13 @@ static const struct wl_callback_listener frame_listener = {on_frame};
 static void on_sync_output(void *d, struct wp_presentation_feedback *f, struct wl_output *o) { (void)d, (void)f, (void)o; }
 static void on_presented(void *data, struct wp_presentation_feedback *f, uint32_t hi, uint32_t lo, uint32_t ns, uint32_t next,
                          uint32_t seq_hi, uint32_t seq_lo, uint32_t flags) {
-    (void)data, (void)seq_hi, (void)seq_lo, (void)flags;
+    (void)seq_hi, (void)seq_lo;
+    const uintptr_t arrangement = (uintptr_t)data;
+    const int direct = !!(flags & WP_PRESENTATION_FEEDBACK_KIND_ZERO_COPY);
     pthread_mutex_lock(&lock);
+    if (!arrangement) uncopied = direct;
+    else if (direct || !uncopied || arrangement != copied) copied = arrangement, copies = 0;
+    else if (++copies == COPIES_LIMIT) refused = arrangement;
     vblank = ((uint64_t)hi << 32 | lo) * 1000000000 + ns;
     if (next) period = next;
     pthread_mutex_unlock(&lock);
@@ -213,6 +233,19 @@ static void layer_color(struct layer *l) {
     l->colored = wanted;
 }
 
+/* The compositor blends a surface with an alpha channel only when its client says of others that they are opaque. */
+static void layer_solid(struct layer *l, int solid) {
+    if (l->solid == solid) return;
+    struct wl_region *all_of_it = NULL;
+    if (solid) {
+        all_of_it = wl_compositor_create_region(compositor);
+        wl_region_add(all_of_it, 0, 0, INT32_MAX, INT32_MAX);
+    }
+    wl_surface_set_opaque_region(l->surface, all_of_it);
+    if (all_of_it) wl_region_destroy(all_of_it);
+    l->solid = solid;
+}
+
 static void layer_place(struct layer *l, int32_t x, int32_t y, uint32_t w, uint32_t h) {
     if (l->sub && (x != l->x || y != l->y)) wl_subsurface_set_position(l->sub, x, y);
     if ((int32_t)w != l->w || (int32_t)h != l->h) wp_viewport_set_destination(l->viewport, (int32_t)w, (int32_t)h);
@@ -230,6 +263,7 @@ static void layer_show(struct layer *l, const struct plane *p) {
     }
     layer_place(l, p->x, p->y, p->w, p->h);
     layer_color(l);
+    layer_solid(l, l == layers || pic->solid);
     if (l->shown != pic->buffer) {
         wl_surface_attach(l->surface, pic->buffer, 0, 0);
         wl_surface_damage_buffer(l->surface, 0, 0, INT32_MAX, INT32_MAX);
@@ -247,6 +281,7 @@ static void layer_black(struct layer *l) {
         wp_viewport_set_source(l->viewport, l->src[0], l->src[1], l->src[2], l->src[3]);
     }
     layer_color(l);
+    layer_solid(l, 1);
     if (l->shown == black) return;
     wl_surface_attach(l->surface, black, 0, 0);
     wl_surface_damage_buffer(l->surface, 0, 0, INT32_MAX, INT32_MAX);
@@ -294,12 +329,40 @@ static void fence_wait(int fd) {
     while (poll(&p, 1, 1000) < 0 && errno == EINTR) {}
 }
 
+/* A number for what lies where when that is more than one plane, 0 otherwise. The same on whichever planes it is put. */
+static uintptr_t arrangement_of(const struct plane *planes, int n) {
+    uint64_t sum = 0;
+    int seen = 0;
+    for (int i = 0; i < n; i++) {
+        const struct plane *p = &planes[i];
+        if (p->picture->blank) continue;
+        const uint32_t parts[] = {(uint32_t)p->x, (uint32_t)p->y, p->w, p->h, p->src[2], p->src[3]};
+        uint64_t h = 14695981039346656037u;
+        for (size_t k = 0; k < COUNT(parts); k++) h = (h ^ parts[k]) * 1099511628211u;
+        sum += h;
+        seen++;
+    }
+    return seen > 1 ? (uintptr_t)(sum | 1) : 0;
+}
+
+int screen_can(const struct plane *planes, int n) {
+    const uintptr_t arrangement = arrangement_of(planes, n);
+    pthread_mutex_lock(&lock);
+    const int can = !arrangement || arrangement != refused;
+    pthread_mutex_unlock(&lock);
+    return can;
+}
+
 static int above(const void *a, const void *b) { return ((const struct plane *)a)->zpos - ((const struct plane *)b)->zpos; }
 
 int screen_show(const struct plane *planes, int n, const struct hdr *hdr, int event, uint64_t user) {
     struct plane sorted[MAX_PLANES];
     if (wl_display_get_error(display)) return -EIO;
-    memcpy(sorted, planes, sizeof(*planes) * (size_t)n);
+    const uintptr_t arrangement = arrangement_of(planes, n);
+    int shown = 0;
+    for (int i = 0; i < n; i++)
+        if (!planes[i].picture->blank) sorted[shown++] = planes[i];
+    n = shown;
     qsort(sorted, (size_t)n, sizeof(*sorted), above);
     if (!acquire)
         for (int i = 0; i < n; i++)
@@ -322,7 +385,8 @@ int screen_show(const struct plane *planes, int n, const struct hdr *hdr, int ev
         flip.number = frames, flip.user = user, flip.since = clock_ns();
         wl_callback_add_listener(wl_surface_frame(layers[0].surface), &frame_listener, (void *)(uintptr_t)frames);
         if (presentation)
-            wp_presentation_feedback_add_listener(wp_presentation_feedback(presentation, layers[0].surface), &feedback_listener, NULL);
+            wp_presentation_feedback_add_listener(wp_presentation_feedback(presentation, layers[0].surface), &feedback_listener,
+                                                  (void *)arrangement);
     }
     wl_surface_commit(layers[0].surface);
     pthread_mutex_unlock(&lock);
@@ -394,8 +458,7 @@ static void on_window_can(void *d, struct xdg_toplevel *t, struct wl_array *a) {
 static const struct xdg_toplevel_listener window_listener = {on_window_configure, on_window_close, on_window_bounds, on_window_can};
 
 static void on_geometry(void *d, struct wl_output *o, int32_t x, int32_t y, int32_t w, int32_t h, int32_t s, const char *a, const char *b, int32_t t) {
-    (void)d, (void)o, (void)x, (void)y, (void)s, (void)a, (void)b, (void)t;
-    if (w > 0 && h > 0) screen.mm_width = (uint32_t)w, screen.mm_height = (uint32_t)h;
+    (void)d, (void)o, (void)x, (void)y, (void)w, (void)h, (void)s, (void)a, (void)b, (void)t;
 }
 static void on_mode(void *d, struct wl_output *o, uint32_t flags, int32_t w, int32_t h, int32_t mhz) {
     (void)d, (void)o;
@@ -467,7 +530,6 @@ int screen_open(void) {
         return -1;
     }
     if (!screen.nrates) screen.rates[screen.nrates++] = screen.refresh;
-    if (!screen.mm_width) screen.mm_width = 150, screen.mm_height = 150 * screen.height / screen.width;
 
     for (size_t i = 0; i < COUNT(layers); i++) {
         struct layer *l = &layers[i];
