@@ -4963,8 +4963,7 @@ static int pass_finish(const VkImage *srcs, VkImageLayout src_layout, struct vkp
     g_pass.from_queue = 0;
     const int direct_gens = g_pass.direct_gens;
     struct vkp_image *direct_input = g_pass.direct_input;
-    g_pass.direct_input = NULL;
-    if (g_dev_state != 1) { g_pass.direct_gens = 0; vkp_framegen_timing_aborted(); zfg_discard_history_update(); if (wait_fd >= 0) close(wait_fd); return -1; }
+    if (g_dev_state != 1) { g_pass.direct_input = NULL; g_pass.direct_gens = 0; vkp_framegen_timing_aborted(); zfg_discard_history_update(); if (wait_fd >= 0) close(wait_fd); return -1; }
     VkCommandBuffer cmd = g_cmds[0];
     for (int i = 0; i < n; i++) {
         if (dsts[i] && dsts[i]->blit_dst) continue;
@@ -4994,6 +4993,7 @@ static int pass_finish(const VkImage *srcs, VkImageLayout src_layout, struct vkp
                       (sw == dst->w && sh == dst->h) ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
     }
     release_direct_input(cmd, direct_input);
+    g_pass.direct_input = NULL;
     if (from_queue) {
         const int r = send_queued_pass(cmd, gpu_wait);
         g_pass.direct_gens = 0;
