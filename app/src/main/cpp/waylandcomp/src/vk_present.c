@@ -4692,13 +4692,27 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
     for (int i = 0; can_direct_qimg && i < n; i++)
         if (draws && draws[i].blend) can_direct_qimg = 0;
     VkImage direct_qimg = can_direct_qimg ? vkp_framegen_queued_image(input_w, input_h, SCENE_FMT) : VK_NULL_HANDLE;
+    struct vkp_image *direct_input = NULL;
+    if (direct_count > 0 && generate && !hf && !vkp_effects_active() &&
+        vkp_framegen_engine_kind() == VKP_FG_ENGINE_ZEROFG && n == 1 && draws &&
+        draws[0].img && !draws[0].blend && draws[0].img->dmabuf && !draws[0].img->blit_dst &&
+        !draws[0].img->staged && !draws[0].img->linear_buf && draws[0].img->sampled &&
+        draws[0].img->fmt == SCENE_FMT && draws[0].img->w == input_w && draws[0].img->h == input_h) {
+        VkImageBlit full;
+        if (draw_to_scene_blit(&draws[0], input_w, input_h, &full) &&
+            full.srcOffsets[0].x == 0 && full.srcOffsets[0].y == 0 &&
+            full.srcOffsets[1].x == input_w && full.srcOffsets[1].y == input_h &&
+            full.dstOffsets[0].x == 0 && full.dstOffsets[0].y == 0 &&
+            full.dstOffsets[1].x == input_w && full.dstOffsets[1].y == input_h)
+            direct_input = draws[0].img;
+    }
     if (hf && !deep && !narrow) {
         if (ensure_img(&g_hdrscene, scene_w, scene_h, HDR_FMT,
                        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
                        VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                        "HDR composition (picture)") != 0)
             return -1;
-    } else if (!deep && !direct_qimg && ensure_scene_image(input_w, input_h) != 0) return -1;
+    } else if (!deep && !direct_qimg && !direct_input && ensure_scene_image(input_w, input_h) != 0) return -1;
     const VkFormat scene_fmt = deep ? FG_HDR_FMT : narrow || !hf ? SCENE_FMT : HDR_FMT;
     if (direct_count > 0) {
         if (!generate || hf || vkp_effects_active() || scene_fmt != VK_FORMAT_R8G8B8A8_UNORM ||
@@ -4736,12 +4750,15 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
     if (!bars) { g_vk.EndCommandBuffer(cmd); return -1; }
     int nb = 0;
     g_moved = NULL;
-    VkImage scene_img = deep ? g_fgscene.img : direct_qimg ? direct_qimg : (narrow || !hf ? g_scene.img : g_hdrscene.img);
-    bars[nb++] = (VkImageMemoryBarrier){
-        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-        .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .image = scene_img, .subresourceRange = range, .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT};
+    VkImage scene_img = direct_input ? direct_input->image :
+                        deep ? g_fgscene.img : direct_qimg ? direct_qimg : (narrow || !hf ? g_scene.img : g_hdrscene.img);
+    if (!direct_input) {
+        bars[nb++] = (VkImageMemoryBarrier){
+            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+            .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .image = scene_img, .subresourceRange = range, .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT};
+    }
     for (int i = 0; i < n; i++) {
         struct vkp_image *im = draws[i].img;
         int seen = 0;
@@ -4750,6 +4767,10 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
         struct vkp_external_client_barrier_pair pair;
         if (vkp_external_client_barrier_pair(
                 im->image, g_qfam, foreign_image(im), im->blit_dst, &pair)) {
+            if (direct_input == im) {
+                pair.acquire.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+                pair.acquire.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+            }
             bars[nb++] = pair.acquire;
         } else if (!im->blit_dst && !im->in_general) {
             bars[nb++] = (VkImageMemoryBarrier){
@@ -4757,7 +4778,8 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
                 .newLayout = VK_IMAGE_LAYOUT_GENERAL,
                 .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
                 .image = im->image, .subresourceRange = range,
-                .srcAccessMask = VK_ACCESS_HOST_WRITE_BIT, .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT};
+                .srcAccessMask = VK_ACCESS_HOST_WRITE_BIT,
+                .dstAccessMask = direct_input == im ? VK_ACCESS_SHADER_READ_BIT : VK_ACCESS_TRANSFER_READ_BIT};
             moved_add(im);
         }
     }
@@ -4773,7 +4795,7 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
             return -1;
         }
         if (vkp_effects_active()) vkp_effects_set_formats(scene_fmt, scene_fmt, !hf->tonemap);
-    } else {
+    } else if (!direct_input) {
         VkImageBlit cover_blit;
         if (!find_opaque_cover(pass_draws, pass_n, input_w, input_h, 1, &cover_blit)) {
             VkClearColorValue black = {.float32 = {0.0f, 0.0f, 0.0f, 1.0f}};
@@ -4809,7 +4831,7 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
     }
     if (generate && !vkp_effects_sharpening()) { mapped_w = scene_w; mapped_h = scene_h; }
     g_pass.rw = input_w; g_pass.rh = input_h;
-    VkImageLayout result_layout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    VkImageLayout result_layout = direct_input ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
     if (direct_qimg) {
         g_pass.result = direct_qimg;
         g_pass.ow = g_pass.rw;
@@ -4832,7 +4854,7 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
         g_queued_upscale = (struct queued_upscale){0};
     effects_overlay_draws(cmd, g_pass.result, g_pass.rw, g_pass.rh, scene_w, scene_h,
                           draws ? draws + overlay_start : NULL, n - overlay_start);
-    release_external_client_draws(cmd, draws, n);
+    if (!direct_input) release_external_client_draws(cmd, draws, n);
     if (generate) {
         VkImageMemoryBarrier b = {
             .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .oldLayout = result_layout,
@@ -4889,6 +4911,18 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
         }
         if (g_dev_state != 1) { zfg_discard_history_update(); return -1; }
         g_pass.ngen = ngen > VKP_FG_MAX_GENERATIONS ? VKP_FG_MAX_GENERATIONS : ngen;
+    }
+    if (direct_input) {
+        struct vkp_external_client_barrier_pair pair;
+        if (vkp_external_client_barrier_pair(direct_input->image, g_qfam,
+                                               foreign_image(direct_input), direct_input->blit_dst, &pair)) {
+            pair.release.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+            pair.release.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+            pair.release.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+            g_vk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                                    VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+                                    0, 0, NULL, 0, NULL, 1, &pair.release);
+        }
     }
     g_pass.active = 1;
     if (rw) *rw = g_pass.ow;
