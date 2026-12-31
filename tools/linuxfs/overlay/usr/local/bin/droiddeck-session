@@ -2802,9 +2802,6 @@ case $mode in
       unset _stale _f
     fi
     steam_channel=steamdeck_publicbeta
-    if [ "$steam_x64" = 0 ]; then
-      steam_channel=$(droiddeck-steam-install --channel 2>/dev/null || echo steamdeck_publicbeta)
-    fi
     _dd_lang=()
     [ -n "${DD_STEAM_LANGUAGE:-}" ] && _dd_lang=(-language "$DD_STEAM_LANGUAGE")
     steam_beta=$steam_root/package/beta
@@ -2818,7 +2815,7 @@ case $mode in
       fi
       games_watcher=$!
     fi
-    echo "== steam args: ${_dd_ui[*]} ${_dd_cdp[*]} ${_dd_lang[*]} -clientbeta $steam_channel -no-cef-sandbox -cef-ozone-platform=x11 ${_dd_cef[*]} $*$([ "$steam_x64" = 1 ] && echo ' (x86-64 client under FEX)')"
+    echo "== steam args: ${_dd_ui[*]} ${_dd_cdp[*]} ${_dd_lang[*]} -no-cef-sandbox -cef-ozone-platform=x11 ${_dd_cef[*]} $*$([ "$steam_x64" = 1 ] && echo ' (x86-64 client under FEX)')"
     steam_updates=0
     steam_installs=0
     steam_update_stamp=$(stat -c '%n %Y %s' "$steam_root"/package/*.installed 2>/dev/null)
@@ -3195,14 +3192,13 @@ case $mode in
     fi
     while :; do
       rm -f "$HOME/.dd-restart-once" "$HOME/.dd-restart-lost"
-      _dd_beta=$(cat "$steam_beta" 2>/dev/null || true)
-      # Recover the deleted branch file only for the ARM client.
-      if [ "$_dd_beta" != "$steam_channel" ] && [ -d "${steam_beta%/*}" ] &&
-          { [ -f "$steam_beta" ] || [ "$steam_x64" = 0 ]; }; then
-        echo "== steam: client branch on disk was '${_dd_beta:-missing}', set to '$steam_channel' to match -clientbeta"
+      if [ "$steam_x64" = 0 ]; then
+        steam_channel=$(droiddeck-steam-install --channel 2>/dev/null || echo linux_arm64_stable)
+      elif [ -f "$steam_beta" ] && [ "$(cat "$steam_beta" 2>/dev/null)" != "$steam_channel" ]; then
+        echo "== steam: client branch on disk was '$(cat "$steam_beta" 2>/dev/null)', set to '$steam_channel' to match -clientbeta"
         echo "$steam_channel" > "$steam_beta"
       fi
-      unset _dd_beta
+      echo "== steam: client channel $steam_channel"
       if [ -z "${_dd_counted:-}" ] && [ -z "${DD_DESKTOP:-}" ]; then
         echo start >> "$steam_root/package/droiddeck-unconfirmed"
         _dd_counted=1

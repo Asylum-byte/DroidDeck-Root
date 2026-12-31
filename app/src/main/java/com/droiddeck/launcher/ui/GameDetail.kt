@@ -816,7 +816,10 @@ private fun FileButtons(game: Library.SteamGame, a: FrontEndActions) {
         SecondaryButton(stringResource(R.string.games_files), compact = true) { a.onBrowseFiles(dir) }
     }
     game.protonPrefix?.takeIf { it.isDirectory }?.let { dir -> SecondaryButton(stringResource(R.string.games_prefix), compact = true) { a.onBrowseFiles(dir) } }
-    if (NoSteamLaunch.hasWindowsDesktop(game)) SecondaryButton(stringResource(R.string.games_windows_desktop), compact = true) { a.onWindowsDesktop(game) }
+    if (NoSteamLaunch.hasWindowsDesktop(game)) {
+        SecondaryButton(stringResource(R.string.games_windows_desktop), compact = true) { a.onWindowsDesktop(game) }
+        SecondaryButton(stringResource(R.string.games_run_program), compact = true) { GamesDialogState.runningOn = game }
+    }
 }
 
 @Composable
@@ -1010,10 +1013,14 @@ private fun AboutTab(info: GameInfo.Info?, rows: List<Pair<String, String>>, des
 private val AboutHeight = 260.dp
 
 @Composable
-internal fun Modifier.tabPanel(): Modifier {
-    if (LocalGlass.current != null) return glass(RoundedCornerShape(22.dp), 0.22f).padding(horizontal = 18.dp, vertical = 14.dp)
+internal fun Modifier.tabPanel(): Modifier =
+    tabCard().padding(horizontal = if (LocalGlass.current != null) 18.dp else 16.dp, vertical = 14.dp)
+
+@Composable
+internal fun Modifier.tabCard(): Modifier {
+    if (LocalGlass.current != null) return glass(RoundedCornerShape(22.dp), 0.22f)
     val shape = RoundedCornerShape(16.dp)
-    return clip(shape).background(MaterialTheme.colorScheme.surface).border(1.dp, LocalPalette.current.line, shape).padding(horizontal = 16.dp, vertical = 14.dp)
+    return clip(shape).background(MaterialTheme.colorScheme.surface).border(1.dp, LocalPalette.current.line, shape)
 }
 
 @Composable
@@ -1058,6 +1065,13 @@ private fun LaunchTab(game: Library.SteamGame, s: FrontEndState, a: FrontEndActi
             SteamInputOverridePanel(game.appId)
         }
         val folder = game.gameFiles
+        if (canEditSteamLaunchOptions(game, s.shortcutPicker) && !game.soundtrack && folder != null) {
+            if (game.library != Library.STEAM_SHORTCUT) GameProgramPanel(game, folder)
+            Column(Modifier.fillMaxWidth().tabPanel(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SectionLabel(stringResource(R.string.trainer_title))
+                TrainerRows(folder, panel = true)
+            }
+        }
         if (game.library == Library.ADDED && game.source == Library.ADDED && !s.shortcutPicker && folder != null) ShortcutFields(game, folder)
         if (game.library == Library.ADDED && Store.byId(game.source) == Store.EA && folder != null) StoreLaunchOptions(folder, a)
     }

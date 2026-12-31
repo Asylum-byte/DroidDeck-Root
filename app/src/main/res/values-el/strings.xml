@@ -358,7 +358,6 @@
     <string name="mode_startup_session_hint">Ξεκινά αυτή τη συνεδρία όταν ανοίγει το DroidDeck.</string>
     <string name="mode_decky_checking">Έλεγχος για εκδόσεις…</string>
     <string name="mode_decky_ready">Έτοιμο για εγκατάσταση %1$s.</string>
-    <string name="mode_decky_unsupported">Το %1$s δεν λειτουργεί με αυτήν την έκδοση του Steam. Εγκαταστήστε το %2$s.</string>
     <string name="mode_decky_none">Δεν βρέθηκε συμβατό build. Δοκιμάστε ξανά αργότερα.</string>
     <string name="mode_decky_installed">Εγκατεστημένο · %1$s</string>
     <string name="mode_decky_update">Διαθέσιμη ενημέρωση · %1$s</string>

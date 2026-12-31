@@ -307,9 +307,9 @@ def process_env(pid, proc=Path("/proc")):
         return {}
 
 
-def steam_app_id(env):
+def steam_app_id(env, key=b"SteamAppId"):
     try:
-        app = int(env.get(b"SteamAppId", b"0"))
+        app = int(env.get(key, b"0"))
     except ValueError:
         return None
     return app if 0 < app < 2**32 else None
@@ -442,7 +442,9 @@ def window_steam_app(win, flatpaks, proc=Path("/proc")):
     if pid:
         if under_reaper(pid, proc):
             return None
-        app = steam_app_id(process_env(pid, proc))
+        env = process_env(pid, proc)
+        # Steam starts a game's install scripts without SteamAppId, and their installers can wait for a click.
+        app = steam_app_id(env) or (steam_app_id(env, b"STEAM_COMPAT_APP_ID") if b"SteamAppId" not in env else None)
         if app:
             return str(app)
     app = flatpaks().get((win.get("class") or "").lower())

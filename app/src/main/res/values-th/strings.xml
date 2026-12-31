@@ -358,7 +358,6 @@
     <string name="mode_startup_session_hint">เริ่มเซสชันนี้เมื่อเปิด DroidDeck</string>
     <string name="mode_decky_checking">กำลังค้นหารุ่นที่เผยแพร่…</string>
     <string name="mode_decky_ready">พร้อมติดตั้ง %1$s</string>
-    <string name="mode_decky_unsupported">%1$s ใช้กับ Steam เวอร์ชันนี้ไม่ได้ ติดตั้ง %2$s</string>
     <string name="mode_decky_none">ไม่พบบิลด์ที่เข้ากันได้ ลองใหม่อีกครั้งในหลัง</string>
     <string name="mode_decky_installed">ติดตั้งแล้ว · %1$s</string>
     <string name="mode_decky_update">มีอัปเดต · %1$s</string>

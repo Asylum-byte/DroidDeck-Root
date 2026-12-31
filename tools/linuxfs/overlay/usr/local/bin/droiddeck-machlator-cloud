@@ -153,18 +153,11 @@ def text(fields, num):
 # protobuf envelope; both are stand-ins here that carry the raw bytes.
 CALL_JS = """(async () => {
   const method = %s, body = Uint8Array.from(atob(%s), c => c.charCodeAt(0)), account = %s;
-  let req;
-  window.webpackChunksteamui.push([[Symbol("dd-cloud")], {}, r => { req = r; }]);
   let wrap = null;
-  for (const id of Object.keys(req.m)) {
-    const src = String(req.m[id]);
-    if (!src.includes("InitFromObject") || !src.includes("SetBodyFields")) continue;
-    const mod = req(id);
-    for (const k of Object.keys(mod)) {
-      const f = mod[k], s = String(f);
-      if (typeof f === "function" && !s.startsWith("class") && s.includes("InitFromObject(")) wrap = f;
-    }
-    if (wrap) break;
+  for (const { name } of performance.getEntriesByType("resource")) {
+    if (wrap || !/\\/chunk~[^/]*\\.js/.test(name)) continue;
+    wrap = Object.values(await import(name)).find(f => typeof f === "function" && !String(f).startsWith("class") &&
+      String(f).includes(".InitFromObject("));
   }
   if (!wrap) throw new Error("no protobuf envelope in Steam's UI");
   const transport = window.g_FriendsUIApp?.m_CMInterface?.m_ServiceTransport;

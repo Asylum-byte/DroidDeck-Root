@@ -358,7 +358,6 @@
     <string name="mode_startup_session_hint">DroidDeck 啟動時開始此工作階段。</string>
     <string name="mode_decky_checking">正在檢查發行版本…</string>
     <string name="mode_decky_ready">已準備好安裝 %1$s。</string>
-    <string name="mode_decky_unsupported">%1$s 無法在此版本的 Steam 上使用。請安裝 %2$s。</string>
     <string name="mode_decky_none">未找到相容版本。請稍後再試。</string>
     <string name="mode_decky_installed">已安裝 · %1$s</string>
     <string name="mode_decky_update">有可用更新 · %1$s</string>

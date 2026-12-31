@@ -1,7 +1,9 @@
 import os
 import runpy
 import struct
+import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -122,6 +124,30 @@ class AttachTest(unittest.TestCase):
     def test_a_prefix_that_is_not_there_is_not_taken(self):
         self.assertEqual(self.launch("--attach", "4000000000", "--compatdata", "/nowhere")[1],
                          "Steam/steamapps/compatdata/4000000000")
+
+
+    def test_it_uses_the_display_of_the_running_game(self):
+        with tempfile.TemporaryDirectory() as root:
+            compatdata = Path(root) / "compatdata"
+            (compatdata / "pfx").mkdir(parents=True)
+            self.assertIsNone(R["display_of"](R["wine_processes"](str(compatdata))))
+            game = subprocess.Popen(["sleep", "60"], env={**os.environ, "WINEPREFIX": "%s/pfx/" % compatdata, "DISPLAY": ":7"})
+            self.addCleanup(game.wait)
+            self.addCleanup(game.kill)
+            deadline = time.monotonic() + 5
+            while not R["wine_processes"](str(compatdata)) and time.monotonic() < deadline:
+                time.sleep(0.01)
+            program, started = Path(root) / "Trainer.exe", []
+            program.write_text("")
+            self.addCleanup(os.chdir, os.getcwd())
+            with mock.patch.dict(os.environ, {"STEAM_COMPAT_CLIENT_INSTALL_PATH": root, "DISPLAY": ":0"}), \
+                 mock.patch.dict(R["main"].__globals__, {
+                     "tools": lambda root: {}, "startable": lambda root, found: {"t": (root, "proton")},
+                     "mapping": lambda root: {}, "choose_tool": lambda *a: ("t", "test")}), \
+                 mock.patch("os.execve", side_effect=lambda entry, argv, env: started.append(env["DISPLAY"])):
+                for join in ("--attach", "--prefix"):
+                    R["main"]([join, "2596113170", "--compatdata", str(compatdata), str(program)])
+            self.assertEqual(started, [":7", ":0"])
 
 
 class WindowsDesktopTest(unittest.TestCase):

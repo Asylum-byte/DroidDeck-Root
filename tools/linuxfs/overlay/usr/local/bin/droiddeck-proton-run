@@ -8,6 +8,7 @@ import shlex
 import struct
 import subprocess
 import sys
+import time
 import zlib
 
 HOME = os.environ.get("HOME") or "/root"
@@ -28,6 +29,9 @@ STEAM_APP_LIMIT = 2 ** 31
 # Proton's Wine gives no window a title bar under gamescope, except for a few games. The Windows desktop needs them to
 # move and close its windows, so it runs under the id of one of those.
 WINDOW_FRAMES_ID = "2563800"
+STORAGE_NAMES = ("Downloads", "Internal storage", "SD card", "USB storage")
+# g: to p: are for the games' folders, and s: is Steam's library.
+STORAGE_LETTERS = "defqrtuvwxy"
 
 _compat = None
 
@@ -524,6 +528,35 @@ def launch_command(folder, command, verb, args):
     return entry, argv
 
 
+def wine_processes(compatdata):
+    tool = runpy.run_path(os.path.join(BIN_DIR, "droiddeck-battlenet"))
+    return tool["wine_processes"](os.path.join(compatdata, "pfx"))
+
+
+def display_of(processes, proc="/proc"):
+    """Steam starts games on a display of their own. Wine programs in one prefix end each other when they use two."""
+    for pid, _ in processes:
+        try:
+            with open(os.path.join(proc, str(pid), "environ"), "rb") as stream:
+                values = [item[8:] for item in stream.read().split(b"\0") if item.startswith(b"DISPLAY=")]
+        except OSError:
+            continue
+        if values and values[0]:
+            return os.fsdecode(values[0])
+    return None
+
+
+def set_up_prefix(folder, command, env):
+    """The desktop's drives, icons and script need the folders that Proton makes at its first start."""
+    compatdata = env["STEAM_COMPAT_DATA_PATH"]
+    entry, argv = launch_command(folder, command, VERB, ["cmd.exe", "/c", "exit"])
+    subprocess.run(argv, executable=entry, env={**env, "STEAM_COMPAT_INSTALL_PATH": compatdata}, cwd=compatdata)
+    # Wine's server writes the registry when it ends, a few seconds after the last program.
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline and wine_processes(compatdata):
+        time.sleep(0.1)
+
+
 def x86_64_tool(folder):
     """The wrap hands an x86-64 Proton straight to FEX, before its store step could take a steam2ea:// link."""
     return os.path.isdir(os.path.join(folder, "files", "lib", "wine", "x86_64-unix")) and \
@@ -665,7 +698,7 @@ def desktop_size(env):
 
 
 def cropped(picture, width, height):
-    """The middle of a 24-bit BMP, in the desktop's shape. Wine would stretch it."""
+    """The middle of a 24-bit BMP, in the desktop's shape."""
     start, = struct.unpack_from("<I", picture, 10)
     across, down = struct.unpack_from("<ii", picture, 18)
     row = (across * 3 + 3) // 4 * 4
@@ -703,36 +736,99 @@ def set_wallpaper(compatdata, size, picture):
     return True
 
 
-def windows_desktop(compatdata, folder, size, shared=False):
-    """explorer's arguments for a Windows desktop in the prefix. folder is the game's, if there is one."""
+def storage_drives(compatdata, places):
+    """A drive for each of the phone's folders, kept from one start to the next: [(folder, "D:\\\\")]."""
+    drives = os.path.join(compatdata, "pfx", "dosdevices")
+    found = []
+    try:
+        os.makedirs(drives, exist_ok=True)
+        taken = {name[0] for name in os.listdir(drives) if re.fullmatch("[a-z]:", name)}
+        for folder in places:
+            letter = next((letter for letter in sorted(taken - {"c", "z"})
+                           if same_file(os.path.join(drives, letter + ":"), folder)), None)
+            if letter is None:
+                letter = next((letter for letter in STORAGE_LETTERS if letter not in taken), None)
+                if letter is None:
+                    break
+                os.symlink(folder, os.path.join(drives, letter + ":"))
+                taken.add(letter)
+            found.append((folder, letter.upper() + ":\\"))
+    except OSError as error:
+        say("no drives for the phone's storage: %s" % error)
+    return found
+
+
+def drive_path(path, drives, compatdata):
+    """path as Windows programs see it, on the drive nearest to it."""
+    near = [(folder.rstrip("/") + "/", drive) for folder, drive in drives]
+    near = [(folder, drive) for folder, drive in near if path.startswith(folder)]
+    if not near:
+        return windows_path(path, compatdata)
+    folder, drive = max(near, key=lambda item: len(item[0]))
+    return drive + path[len(folder):].replace("/", "\\")
+
+
+def desktop_script(program):
+    """Wine closes a desktop a second after its last program ends, and "Exit desktop" only ends programs with a
+    window. A hidden Notepad keeps it open until then."""
+    lines = ['var shell = new ActiveXObject("WScript.Shell");']
+    if program:
+        command = '"%s"' % program
+        if program.lower().endswith(".msi"):
+            command = "msiexec.exe /i " + command
+        elif program.lower().endswith((".bat", ".cmd")):
+            command = 'cmd.exe /c "%s"' % command
+        # json.dumps also keeps the script ASCII, whatever the file is called.
+        lines += ["try { shell.CurrentDirectory = %s; } catch (e) {}" % json.dumps(program.rpartition("\\")[0] + "\\"),
+                  "try { shell.Run(%s, 1, false); } catch (e) {}" % json.dumps(command)]
+    return "\n".join(lines + ['shell.Run("notepad.exe", 0, true);', ""])
+
+
+def windows_desktop(compatdata, folder, size, shared=False, places=(), run=None):
+    """explorer's arguments for a Windows desktop in the prefix. folder is the game's, if there is one. places are the
+    phone's folders as (name, folder), and run is a program to start on the desktop."""
     system = "C:\\windows\\system32\\"
+    explorer = "C:\\windows\\explorer.exe"
     icons = {
-        "Drive C": ("C:\\windows\\explorer.exe", "C:\\", 9),
+        "Drive C": (explorer, "C:\\", 9),
         "Wine settings": (system + "winecfg.exe", "", 0),
         "Registry": ("C:\\windows\\regedit.exe", "", 0),
         "Programs": (system + "uninstaller.exe", "", 3),
         "Task manager": (system + "taskmgr.exe", "", 0),
         "Command prompt": (system + "cmd.exe", "", 0),
     }
+    drives = storage_drives(compatdata, [path for _, path in places])
+    letters = dict(drives)
+    icons.update((name, (explorer, letters[path], 4)) for name, path in places if path in letters)
     if folder:
-        icons["Game files"] = ("C:\\windows\\explorer.exe", game_drive(compatdata, folder, shared), 4)
+        game = game_drive(compatdata, folder, shared)
+        icons["Game files"] = (explorer, game, 4)
+        drives.append((folder, game if game.endswith("\\") else game + "\\"))
+    menu = {
+        "Notepad": (system + "notepad.exe", "", 0),
+        "WordPad": (system + "write.exe", "", 0),
+        "Minesweeper": (system + "winemine.exe", "", 0),
+        "Control Panel": (system + "control.exe", "", 0),
+        "Game controllers": (system + "control.exe", "joy.cpl", 0),
+        **icons,
+    }
     drive = os.path.join(compatdata, "pfx", "drive_c")
     desktop = os.path.join(drive, "users", "Public", "Desktop")
-    # Wine closes a desktop a second after its last program ends, and "Exit desktop" only ends programs with a window.
-    # A hidden Notepad keeps it open until then.
+    start = os.path.join(drive, "ProgramData", "Microsoft", "Windows", "Start Menu", "Programs")
     keeper = os.path.join(drive, "windows", "temp", "droiddeck-desktop.js")
     try:
-        for parent in (desktop, os.path.dirname(keeper)):
+        for parent in (desktop, start, os.path.dirname(keeper)):
             os.makedirs(parent, exist_ok=True)
-        with open(keeper, "w") as f:
-            f.write('new ActiveXObject("WScript.Shell").Run("notepad.exe", 0, true);\n')
-        if not folder:
-            # Another game that shares the prefix may have left its own.
-            with contextlib.suppress(FileNotFoundError):
-                os.unlink(os.path.join(desktop, "Game files.lnk"))
-        for name, link in icons.items():
-            with open(os.path.join(desktop, name + ".lnk"), "wb") as f:
-                f.write(shell_link(*link))
+        with open(keeper, "w", encoding="ascii") as f:
+            f.write(desktop_script(run and drive_path(run, drives, compatdata)))
+        for parent, links in ((desktop, icons), (start, menu)):
+            # Another game that shares the prefix, or a card that is gone, may have left its own.
+            for name in {"Game files", *STORAGE_NAMES} - set(links):
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(os.path.join(parent, name + ".lnk"))
+            for name, link in links.items():
+                with open(os.path.join(parent, name + ".lnk"), "wb") as f:
+                    f.write(shell_link(*link))
     except OSError as error:
         say("no desktop icons: %s" % error)
     return ["explorer.exe", "/desktop=shell,%dx%d" % size,
@@ -747,7 +843,8 @@ def main(argv):
     verb = VERB
     game_id = None
     desktop = None
-    app, attach, start, options, wallpaper = None, None, None, None, None
+    app, attach, start, options, wallpaper, run = None, None, None, None, None, None
+    places = []
     while argv and argv[0].startswith("--"):
         option = argv.pop(0)
         if option == "--window":
@@ -756,6 +853,12 @@ def main(argv):
             windows = True
         elif option == "--wallpaper" and argv:
             wallpaper = argv.pop(0)
+        elif option == "--run" and argv and os.path.isabs(argv[0]):
+            run = argv.pop(0)
+        elif option == "--storage" and argv and argv[0].partition("=")[0] in STORAGE_NAMES:
+            name, _, folder = argv.pop(0).partition("=")
+            if os.path.isdir(folder):
+                places.append((name, folder))
         elif option == "--prefix" and argv and prefix_id(argv[0]):
             prefix = argv.pop(0)
         elif option == "--compatdata" and argv and os.path.isabs(argv[0]):
@@ -792,7 +895,13 @@ def main(argv):
         say("--windows-desktop needs --app, or --prefix without a program")
         return 2
     if not shared and not argv and (app is None or attach is not None):
-        say("usage: droiddeck-proton-run [--window] [--windows-desktop [--wallpaper BMP]] [--prefix ID [--compatdata DIR]] [--verb run] [--game-id ID] [--desktop WxH] [--attach ID [--compatdata DIR]] PROGRAM [ARGS...]")
+        say("usage: droiddeck-proton-run [--window] [--windows-desktop [--wallpaper BMP] [--storage NAME=DIR] [--run PROGRAM]] [--prefix ID [--compatdata DIR]] [--verb run] [--game-id ID] [--desktop WxH] [--attach ID [--compatdata DIR]] PROGRAM [ARGS...]")
+        return 2
+    if run and not windows:
+        say("--run needs --windows-desktop")
+        return 2
+    if run and not os.path.isfile(run):
+        say("%s does not exist" % run)
         return 2
     root = os.environ.get("STEAM_COMPAT_CLIENT_INSTALL_PATH") or STEAM_ROOT
     if options is None:
@@ -801,7 +910,7 @@ def main(argv):
     if shared:
         program = "the Windows desktop"
         target = fixed(program, root, prefix, compatdata)
-        if not os.path.isdir(os.path.join(target.compatdata, "pfx")):
+        if not run and not os.path.isdir(os.path.join(target.compatdata, "pfx")):
             say("prefix %s has not been set up yet" % prefix)
             return 2
         target.install = start if start and os.path.isdir(start) else os.path.join(target.compatdata, "pfx", "drive_c")
@@ -843,9 +952,15 @@ def main(argv):
     os.makedirs(target.compatdata, exist_ok=True)
     env = environment({**os.environ, **extra}, target, folder, root, window, game_id)
     env.update(extra)
+    if attach is not None:
+        display = display_of(wine_processes(env["STEAM_COMPAT_DATA_PATH"]))
+        if display:
+            env["DISPLAY"] = display
     if windows:
         # Gamescope's WSI layer would show a program's picture over the whole desktop, and keep it after the program ends.
         env.update(SteamGameId=WINDOW_FRAMES_ID, DISABLE_GAMESCOPE_WSI="1", vk_xwayland_wait_ready="true")
+        if run:
+            env["DROIDDECK_DESKTOP_RUN"] = run
     elif not argv:
         install = env["STEAM_COMPAT_INSTALL_PATH"]
         handoff = verb == VERB and desktop is None and os.path.isabs(install) and not x86_64_tool(folder) \
@@ -861,6 +976,8 @@ def main(argv):
         env["DROIDDECK_DESKTOP_PROGRAM"] = program
     say("%s with %s (%s), %s prefix %s%s" % (program, name, why, target.kind, target.compatdata,
                                               ", without the Steam client" if app is not None else ""))
+    if run and not os.path.isdir(os.path.join(env["STEAM_COMPAT_DATA_PATH"], "pfx", "drive_c")):
+        set_up_prefix(folder, command, env)
     try:
         os.chdir(target.start)
     except OSError:
@@ -872,7 +989,8 @@ def main(argv):
                 set_wallpaper(env["STEAM_COMPAT_DATA_PATH"], size, wallpaper)
             except (OSError, ValueError, struct.error) as error:
                 say("no wallpaper: %s" % error)
-        args = windows_desktop(env["STEAM_COMPAT_DATA_PATH"], start if shared else target.install, size, shared)
+        args = windows_desktop(env["STEAM_COMPAT_DATA_PATH"], start if shared else target.install, size, shared,
+                               places, run)
     else:
         args = arguments(program, args, desktop, target.compatdata)
     entry, argv = launch_command(folder, command, verb, args)

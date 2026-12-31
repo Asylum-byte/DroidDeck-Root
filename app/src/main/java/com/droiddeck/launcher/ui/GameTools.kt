@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -80,6 +81,7 @@ internal fun rememberGameTools(game: Library.SteamGame, a: FrontEndActions): Lis
         if (inAndroid != null) add(GameTool("android-files", ToolGroup.FILES, Icons.Outlined.FolderOpen, R.string.games_files_android, onClick = inAndroid))
         if (prefix != null) add(GameTool("prefix", ToolGroup.FILES, Icons.Outlined.Settings, R.string.games_prefix) { a.onBrowseFiles(prefix) })
         if (NoSteamLaunch.hasWindowsDesktop(game)) add(GameTool("windows-desktop", ToolGroup.WINDOWS, Icons.Outlined.DesktopWindows, R.string.games_windows_desktop, quick = true) { a.onWindowsDesktop(game) })
+        if (NoSteamLaunch.hasWindowsDesktop(game)) add(GameTool("run-program", ToolGroup.WINDOWS, Icons.Outlined.PlayCircle, R.string.games_run_program) { GamesDialogState.runningOn = game })
         add(GameTool("home-screen", ToolGroup.SHORTCUT, Icons.Outlined.AddToHomeScreen, R.string.game_shortcut_add, quick = true) { a.onGameShortcut(game) })
         add(GameTool("export", ToolGroup.SHORTCUT, Icons.Outlined.IosShare, R.string.game_file_export) { a.onExportGameFile(game) })
         add(GameTool("copy-link", ToolGroup.SHORTCUT, Icons.Outlined.Link, R.string.game_link_copy) { a.onCopyGameLink(game) })
