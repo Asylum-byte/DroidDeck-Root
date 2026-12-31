@@ -77,12 +77,20 @@ class NewPrefixTest(unittest.TestCase):
             program.write_text("")
             proton = tool / "proton"
             proton.write_text('#!/bin/sh\necho "$@" >> "$STEAM_COMPAT_DATA_PATH/runs"\n'
-                              'mkdir -p "$STEAM_COMPAT_DATA_PATH/pfx/drive_c/windows"\n')
+                              'mkdir -p "$STEAM_COMPAT_DATA_PATH/pfx/drive_c/windows"\n'
+                              'export WINEPREFIX="$STEAM_COMPAT_DATA_PATH/pfx"\n'
+                              'sh -c \'sleep 0.5; : > "$WINEPREFIX/user.reg"\' > /dev/null 2>&1 &\n')
             proton.chmod(0o755)
-            started = []
+            started, registry = [], []
+
+            def desktop(*args):
+                registry.append((compatdata / "pfx/user.reg").is_file())
+                return RUN["windows_desktop"](*args)
+
             self.addCleanup(os.chdir, os.getcwd())
             with mock.patch.dict(os.environ, {"STEAM_COMPAT_CLIENT_INSTALL_PATH": root}), \
                     mock.patch.dict(RUN["main"].__globals__, {
+                        "windows_desktop": desktop,
                         "tools": lambda root: {}, "startable": lambda root, found: {"t": (str(tool), "proton")},
                         "mapping": lambda root: {}, "choose_tool": lambda *a: ("t", "test")}), \
                     mock.patch("os.execve", side_effect=lambda entry, argv, env: started.append(argv)):
@@ -91,6 +99,7 @@ class NewPrefixTest(unittest.TestCase):
                                  "--compatdata", str(compatdata)])
             self.assertEqual((compatdata / "runs").read_text(), "waitforexitandrun cmd.exe /c exit\n")
             self.assertEqual([argv[2] for argv in started], ["explorer.exe"] * 2)
+            self.assertEqual(registry, [True, True])
             self.assertIn("Setup.exe", (compatdata / "pfx/drive_c/windows/temp/droiddeck-desktop.js").read_text())
 
 
