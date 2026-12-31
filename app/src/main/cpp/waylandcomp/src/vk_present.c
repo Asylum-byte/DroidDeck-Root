@@ -4961,7 +4961,7 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
                                     VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, NULL, 0, NULL,
                                     (uint32_t)direct_count, rel);
         } else {
-            ngen = vkp_framegen_run(cmd, g_pass.result, VK_NULL_HANDLE, g_pass.rw, g_pass.rh, scene_fmt, g_pass.gens);
+            ngen = vkp_framegen_run(cmd, g_pass.result, direct_input_view, g_pass.rw, g_pass.rh, scene_fmt, g_pass.gens);
             if (ngen < 0) ngen = 0;
         }
         if (g_dev_state != 1) { zfg_discard_history_update(); return -1; }

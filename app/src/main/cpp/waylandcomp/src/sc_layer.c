@@ -1622,28 +1622,15 @@ static int place_generated_direct(struct layer *l, int n, int *idx, struct vkp_i
     if (n < 0) n = 0;
     if (n > reserved) n = reserved;
     if (composed) {
-        idx[VKP_FG_MAX_GENERATIONS] = take_free_slot(l, rw, rh, AHB_RGBA8, &real_fd);
-        if (idx[VKP_FG_MAX_GENERATIONS] < 0) {
+        /* The real-frame slot was reserved first, before generated outputs. */
+        real = l->slots[idx[VKP_FG_MAX_GENERATIONS]].img;
+        if (!real) {
             vkp_pass_abort();
             slots_idle(l, idx, 0, reserved);
+            slots_idle(l, idx, VKP_FG_MAX_GENERATIONS, VKP_FG_MAX_GENERATIONS + 1);
             vkp_framegen_pacer_abort();
             log_drop(l);
-            return g_alloc_failed ? -1 : 0;
-        }
-        pthread_mutex_lock(&g_lock);
-        l->slots[idx[VKP_FG_MAX_GENERATIONS]].busy = 1;
-        pthread_mutex_unlock(&g_lock);
-        real = l->slots[idx[VKP_FG_MAX_GENERATIONS]].img;
-        if (real_fd >= 0) {
-            if (fence_wait(real_fd, 100) <= 0) {
-                slot_keep_fence(&l->slots[idx[VKP_FG_MAX_GENERATIONS]], real_fd);
-                vkp_pass_abort();
-                slots_idle(l, idx, 0, reserved);
-                slots_idle(l, idx, VKP_FG_MAX_GENERATIONS, VKP_FG_MAX_GENERATIONS + 1);
-                log_drop(l);
-                return 0;
-            }
-            close(real_fd);
+            return 0;
         }
     }
     if (vkp_pass_copy_generated(dst, n, real, -1) != 0) {
@@ -2410,8 +2397,25 @@ int sc_layer_present_generated(const struct vkp_draw *draws, int n_draws, const 
             dw == scene_w && dh == scene_h) {
             int idx[VKP_FG_MAX_GENERATIONS + 1];
             struct vkp_image *dst[VKP_FG_MAX_GENERATIONS];
-            int got = 0, direct_ok = 1;
-            for (; got < reserved; got++) {
+            int got = 0, direct_ok = 1, real_fd = -1;
+            /* Keep one free slot for the real frame before reserving generated outputs. */
+            if (composed) {
+                idx[VKP_FG_MAX_GENERATIONS] = take_free_slot(l, dw, dh, AHB_RGBA8, &real_fd);
+                if (idx[VKP_FG_MAX_GENERATIONS] < 0) direct_ok = 0;
+                else {
+                    pthread_mutex_lock(&g_lock);
+                    l->slots[idx[VKP_FG_MAX_GENERATIONS]].busy = 1;
+                    pthread_mutex_unlock(&g_lock);
+                    if (real_fd >= 0) {
+                        if (fence_wait(real_fd, 100) <= 0) {
+                            slot_keep_fence(&l->slots[idx[VKP_FG_MAX_GENERATIONS]], real_fd);
+                            direct_ok = 0;
+                        } else close(real_fd);
+                        real_fd = -1;
+                    }
+                }
+            }
+            for (; direct_ok && got < reserved; got++) {
                 int fd = -1;
                 idx[got] = take_free_slot(l, dw, dh, AHB_RGBA8, &fd);
                 if (idx[got] < 0) { direct_ok = 0; break; }
@@ -2450,6 +2454,8 @@ int sc_layer_present_generated(const struct vkp_draw *draws, int n_draws, const 
                 }
             }
             if (got > 0) slots_idle(l, idx, 0, got);
+            if (composed && idx[VKP_FG_MAX_GENERATIONS] >= 0)
+                slots_idle(l, idx, VKP_FG_MAX_GENERATIONS, VKP_FG_MAX_GENERATIONS + 1);
         }
     }
 
