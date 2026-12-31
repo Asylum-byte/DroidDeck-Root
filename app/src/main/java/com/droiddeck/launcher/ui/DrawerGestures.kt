@@ -19,6 +19,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -43,11 +44,17 @@ private val EXCLUSION_LIMIT = 200.dp
 @Composable
 internal fun SteamMenuEdgeSwipes(barsHidden: Boolean, onSteamMenu: () -> Unit, onQuickAccess: () -> Unit, onDrawer: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val steam = (maxHeight * STEAM_MENU_EDGE).coerceAtMost(if (barsHidden) maxHeight else EXCLUSION_LIMIT)
+        val granted = if (barsHidden) maxHeight else maxHeight.coerceAtMost(EXCLUSION_LIMIT)
+        val steam = granted * STEAM_MENU_EDGE
+        val drawer = with(LocalDensity.current) { // the drawer's share, in the middle of its part of the side
+            val middle = maxHeight.toPx() * (1 - STEAM_MENU_EDGE) / 2
+            val half = (granted - steam).toPx() / 2
+            Rect(0f, middle - half, 12.dp.toPx(), middle + half)
+        }
         for (left in listOf(true, false)) {
             Box(Modifier.align(if (left) AbsoluteAlignment.TopLeft else AbsoluteAlignment.TopRight)
                 .height(maxHeight - steam).width(12.dp).testTag(if (left) "drawer-edge-left" else "drawer-edge-right")
-                .systemGestureExclusion().inwardSwipe(fromLeft = left, onSwipe = onDrawer))
+                .systemGestureExclusion { drawer }.inwardSwipe(fromLeft = left, onSwipe = onDrawer))
             Box(Modifier.align(if (left) AbsoluteAlignment.BottomLeft else AbsoluteAlignment.BottomRight)
                 .height(steam).width(12.dp).testTag(if (left) "steam-menu-edge" else "quick-access-edge")
                 .systemGestureExclusion().inwardSwipe(fromLeft = left, onSwipe = if (left) onSteamMenu else onQuickAccess))

@@ -109,16 +109,27 @@ class InputSettingsTest {
         compose.runOnIdle { assertEquals(listOf("drawer", "drawer"), opened) }
     }
 
-    @Test fun withTheSystemBarsShownSteamGetsOnlyWhatAndroidGrants() {
-        compose.setContent { SteamMenuEdgeSwipes(false, {}, {}, {}) }
+    @Config(sdk = [34])
+    @Test fun withTheSystemBarsShownBothMenusFitInWhatAndroidGrants() {
+        lateinit var view: android.view.View
+        compose.setContent {
+            view = androidx.compose.ui.platform.LocalView.current
+            SteamMenuEdgeSwipes(false, {}, {}, {})
+        }
         val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
         for ((drawer, steam) in listOf("drawer-edge-left" to "steam-menu-edge", "drawer-edge-right" to "quick-access-edge")) {
             val top = compose.onNodeWithTag(drawer).fetchSemanticsNode().boundsInRoot
             val rest = compose.onNodeWithTag(steam).fetchSemanticsNode().boundsInRoot
-            assertEquals(with(compose.density) { 200.dp.toPx() }, rest.height, 1f)
+            assertEquals(with(compose.density) { 200.dp.toPx() } * STEAM_MENU_EDGE, rest.height, 1f)
             assertEquals(screen.top, top.top, 1f)
             assertEquals(top.bottom, rest.top, 1f)
             assertEquals(screen.bottom, rest.bottom, 1f)
+        }
+        compose.waitForIdle()
+        for (side in view.systemGestureExclusionRects.groupBy { it.left }.values) {
+            assertEquals(2, side.size)
+            assertEquals(with(compose.density) { 200.dp.toPx() }, side.sumOf { it.height() }.toFloat(), 3f)
+            assertEquals(screen.height / 6, side.minBy { it.top }.exactCenterY(), 2f)
         }
     }
 
