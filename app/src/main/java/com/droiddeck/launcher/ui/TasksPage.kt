@@ -22,12 +22,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.agent.AgentGuest
+import com.droiddeck.launcher.companion.CompanionGameFiles
 import com.droiddeck.launcher.frontend.AddedGames
 import com.droiddeck.launcher.frontend.Trainers
 import com.droiddeck.launcher.runtime.GuestWorkers
 import com.droiddeck.launcher.session.GuestProcesses
 import com.droiddeck.launcher.session.NoSteamLaunch
 import com.droiddeck.launcher.session.SessionState
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -35,7 +37,10 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /** A window the session can switch to: the game's, a trainer's, or anything else that stayed on screen. */
-private class ShownWindow(val id: Int, val display: String?, val title: String, val detail: String, val pid: Int)
+private class ShownWindow(val id: Int, val display: String?, val title: String, val detail: String, val pid: Int, val appId: Long)
+
+/** The game in the session, from the app's own list or Steam's. Only Steam knows which program it starts, so its games have no [exe]. */
+private class Playing(val name: String, val folder: File, val exe: File?, val attach: NoSteamLaunch.Attach)
 
 @Composable
 internal fun TasksPage(track: (String) -> Modifier) {
@@ -45,7 +50,7 @@ internal fun TasksPage(track: (String) -> Modifier) {
     val colors = MaterialTheme.colorScheme
     var windows by remember { mutableStateOf<List<ShownWindow>>(emptyList()) }
     var processes by remember { mutableStateOf<List<GuestProcesses.Proc>>(emptyList()) }
-    var game by remember { mutableStateOf<AddedGames.Game?>(null) }
+    var game by remember { mutableStateOf<Playing?>(null) }
     var trainers by remember { mutableStateOf<List<Trainers.Trainer>>(emptyList()) }
     var paths by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var focused by remember { mutableStateOf(0L) }
@@ -71,7 +76,7 @@ internal fun TasksPage(track: (String) -> Modifier) {
             val playing = listOf(SessionState.mode, SessionState.gameId, SessionState.programArgs, focused)
             val now = android.os.SystemClock.elapsedRealtime()
             if (playing != known || (game == null && now >= retryAt)) {
-                game = withContext(Dispatchers.IO) { runCatching { currentGame(app, focused) }.getOrNull() }
+                game = withContext(Dispatchers.IO) { runCatching { playing(app, focused) }.getOrNull() }
                 known = playing
                 retryAt = now + 5_000
             }
@@ -123,11 +128,18 @@ internal fun TasksPage(track: (String) -> Modifier) {
             ?: windows.firstOrNull { (stem.isNotEmpty() && it.title.lowercase().contains(stem)) || it.detail.lowercase().contains(leaf.lowercase()) }
     }
 
+    fun windowOf(playing: Playing): ShownWindow? {
+        if (playing.exe != null) return windowFor(playing.exe.path)
+        val others = trainers.mapNotNull { windowFor(it.exe)?.id }
+        val own = windows.filter { it.appId == playing.attach.appId && it.id !in others }
+        return own.firstOrNull { it.title.equals(playing.name, ignoreCase = true) } ?: own.firstOrNull()
+    }
+
     val added = game
     if (added != null) {
         SettingsGroup(stringResource(R.string.tasks_game)) {
-            val window = windowFor(added.exe.path)
-            SettingsRow(added.name, added.exe.name) {
+            val window = windowOf(added)
+            SettingsRow(added.name, added.exe?.name) {
                 if (window != null) SecondaryButton(stringResource(R.string.tasks_switch), compact = true,
                     modifier = track("game:switch")) { switchTo(window) }
             }
@@ -182,7 +194,7 @@ internal fun TasksPage(track: (String) -> Modifier) {
             runError = withContext(Dispatchers.IO) {
                 runCatching {
                     val attach = NoSteamLaunch.attach(SessionState.program, SessionState.programArgs)
-                        ?: currentGame(app, focused)?.let { NoSteamLaunch.Attach(NoSteamLaunch.settingsId(it), it.guestDir) }
+                        ?: playing(app, focused)?.attach
                     launchError(AgentGuest.launch(app, command, attach?.appId, attach?.dir))
                 }.getOrElse { it.message }
             }
@@ -190,8 +202,15 @@ internal fun TasksPage(track: (String) -> Modifier) {
     }
 }
 
-private fun currentGame(context: android.content.Context, focused: Long): AddedGames.Game? =
-    NoSteamLaunch.currentGame(context, SessionState.mode, SessionState.gameId, SessionState.programArgs, focused)
+private fun playing(context: android.content.Context, focused: Long): Playing? {
+    val added = NoSteamLaunch.currentGame(context, SessionState.mode, SessionState.gameId, SessionState.programArgs, focused)
+        ?.let { Playing(it.name, it.folder, it.exe, NoSteamLaunch.Attach(NoSteamLaunch.settingsId(it), it.guestDir)) }
+    val front = NoSteamLaunch.appInFront(SessionState.gameId, SessionState.programArgs, focused)
+    if (front == null || added?.attach?.appId == front) return added
+    val folder = CompanionGameFiles.gameDir(context, front) ?: return added
+    return Playing(CompanionGameFiles.gameName(context, front) ?: folder.name, folder, null,
+        NoSteamLaunch.Attach(front, AddedGames.guestPath(context, folder)))
+}
 
 /** What the guest said when it could not start the program. */
 internal fun launchError(answer: JSONObject): String? = if (answer.optBoolean("ok", true)) null else
@@ -209,7 +228,7 @@ private fun shownWindows(focus: JSONObject?): List<ShownWindow> {
             if (appId > 0) add("app $appId")
         }.joinToString(" · ")
         out.add(ShownWindow(window, display, title?.takeIf { it.isNotBlank() } ?: klass?.takeIf { it.isNotBlank() }
-            ?: "Window $window", detail, pid))
+            ?: "Window $window", detail, pid, appId))
     }
     focus.optJSONObject("displays")?.let { displays ->
         for (name in displays.keys()) displays.optJSONArray(name)?.let { arr ->

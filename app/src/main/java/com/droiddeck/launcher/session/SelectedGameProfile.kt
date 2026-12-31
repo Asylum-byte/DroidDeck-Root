@@ -62,7 +62,7 @@ data class SelectedGameProfile(
             }
             val otherEnvironment = environment.games[game.profileKey].orEmpty().keys - FexPreset.environmentKeys -
                 GameEnvironment.NO_STEAM - GameEnvironment.GAME_RESOLUTION -
-                GameEnvironment.LOCALE
+                GameEnvironment.LOCALE - GameEnvironment.GAME_PROGRAM
             return SelectedGameProfile(
                 appId = selectedAppId,
                 name = game.name,

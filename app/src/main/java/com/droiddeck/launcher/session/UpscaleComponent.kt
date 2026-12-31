@@ -249,6 +249,13 @@ object UpscaleComponent {
     internal fun fastRpcNow(nodes: List<String> = FASTRPC_NODES, libs: List<String> = CDSPRPC_LIBS): Boolean =
         nodes.any { File(it).exists() } && libs.any { File(it).isFile }
 
+    /**
+     * The firmware says at boot that the compute DSP is off (the AYN Thor at stock). It stays set when the owner starts
+     * the DSP later, so it only explains an NPU that did not answer and never rules one out.
+     */
+    internal fun npuMarkedOff(): Boolean =
+        runCatching { GpuInfo.systemProperty("vendor.fastrpc.disable.cdsprpcd.daemon") }.getOrDefault("") == "1"
+
     private fun platform(): String = runCatching { GpuInfo.systemProperty("ro.board.platform") }.getOrDefault("")
 
     /**

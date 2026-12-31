@@ -119,6 +119,17 @@ class LseEmuTest(unittest.TestCase):
             ),
             "min/max must remain on the stack-safe trap path",
         )
+        sites = re.findall(r"trap-only pc=0x([0-9a-f]+) insn=0x([0-9a-f]+)", log.read_text())
+        self.assertEqual(len(sites), len({pc for pc, _ in sites}), "a trap-only site was logged twice")
+        trap_only = [int(insn, 16) for _, insn in sites]
+        self.assertTrue(
+            any((insn & 0xBFA07C00) == 0x08207C00 for insn in trap_only),
+            "CASP kept on the trap path was not logged",
+        )
+        self.assertFalse(
+            any((insn & 0x3FFFFC00) == 0x38BFC000 for insn in trap_only),
+            "LDAPR was logged as trap-only",
+        )
         self.assertNotRegex(result.stderr, r"unhandled pc=.*insn=0x(?!0000000000000000(?:\n|$))[0-9a-f]{16}")
 
     def test_patching_runs_every_form_on_an_armv8_0_cpu(self):

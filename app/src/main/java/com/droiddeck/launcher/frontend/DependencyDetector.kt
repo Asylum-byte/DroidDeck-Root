@@ -44,7 +44,8 @@ object DependencyDetector {
         "dotnet48" to ".NET Framework 4.8", "dotnet35" to ".NET Framework 3.5",
         "dotnetcoredesktop3" to ".NET Desktop 3", "dotnet50" to ".NET 5",
         "dotnetcoredesktop6" to ".NET Desktop 6", "dotnetcoredesktop7" to ".NET Desktop 7",
-        "dotnetcoredesktop8" to ".NET Desktop 8",
+        "dotnetcoredesktop8" to ".NET Desktop 8", "dotnetcoredesktop9" to ".NET Desktop 9",
+        "dotnetcoredesktop10" to ".NET Desktop 10",
     )
 
     private val INSTALL_ORDER = listOf(
@@ -52,6 +53,7 @@ object DependencyDetector {
         "vcredist2015", "vcredist2019", "vcredist2022",
         "dotnet35", "dotnet40", "dotnet45", "dotnet452", "dotnet46", "dotnet472", "dotnet48",
         "dotnetcoredesktop3", "dotnet50", "dotnetcoredesktop6", "dotnetcoredesktop7", "dotnetcoredesktop8",
+        "dotnetcoredesktop9", "dotnetcoredesktop10",
         "d3dx9", "d3dx11", "xact", "xact_x64", "xna31", "xna40", "physx", "oalinst", "XLiveRedist",
     )
 
@@ -208,6 +210,7 @@ object DependencyDetector {
     private val CORE_RUNTIME = Regex("""(?:windowsdesktop|dotnet)-runtime-(\d+)\.""")
     private val CORE_RUNTIMES = mapOf(
         "3" to "dotnetcoredesktop3", "5" to "dotnet50", "6" to "dotnetcoredesktop6", "7" to "dotnetcoredesktop7", "8" to "dotnetcoredesktop8",
+        "9" to "dotnetcoredesktop9", "10" to "dotnetcoredesktop10",
     )
 
     private fun isInstaller(name: String): Boolean = name.endsWith(".exe") || name.endsWith(".msi")

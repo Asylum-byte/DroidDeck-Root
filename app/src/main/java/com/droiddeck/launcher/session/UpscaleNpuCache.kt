@@ -149,9 +149,12 @@ internal object UpscaleNpuCache {
     /**
      * What the Prepare NPU row shows. [known] false: no key (no usable NPU, or the data is not downloaded). [fraction]
      * 0..1 while it runs: exact at each finished graph, in between estimated from that graph's last build time on this
-     * device (never past 95 % of its step).
+     * device (never past 95 % of its step). [off]: the last run failed because the firmware keeps the NPU off.
      */
-    class PrepState(val known: Boolean, val ready: Set<String>, val running: String?, val failed: String?, val fraction: Float? = null) {
+    class PrepState(
+        val known: Boolean, val ready: Set<String>, val running: String?, val failed: String?, val fraction: Float? = null,
+        val off: Boolean = false,
+    ) {
         val allReady: Boolean get() = known && GRAPHS.all { it.id in ready }
     }
 
@@ -159,14 +162,17 @@ internal object UpscaleNpuCache {
         val key = runCatching { currentKey(context) }.getOrNull()
         val ready = if (key == null) emptySet() else GRAPHS.filter { cached(root(context), key, it) != null }.map { it.id }.toSet()
         val pid = runCatching { guardFile(context).readText().toInt() }.getOrNull()
-        return prepState(key != null, ready, readStatus(context), nowMs, died = pid != null && !File("/proc/$pid").exists())
+        return prepState(key != null, ready, readStatus(context), nowMs, died = pid != null && !File("/proc/$pid").exists(),
+            markedOff = UpscaleComponent.npuMarkedOff())
     }
 
-    internal fun prepState(known: Boolean, ready: Set<String>, st: Map<String, String>, nowMs: Long, died: Boolean = false): PrepState {
+    internal fun prepState(known: Boolean, ready: Set<String>, st: Map<String, String>, nowMs: Long, died: Boolean = false,
+                           markedOff: Boolean = false): PrepState {
         val fresh = !died && nowMs - (st["ts"]?.toLongOrNull() ?: 0L) < PREP_STALE_MS
         val running = if (st["state"] == "running" && fresh) st["graph"].orEmpty() else null
         val failed = if (st["state"] == "failed") st["error"].orEmpty() else if (died && st["state"] == "running") "" else null
-        return PrepState(known, ready, running, failed, if (running == null) null else fraction(st, nowMs))
+        return PrepState(known, ready, running, failed, if (running == null) null else fraction(st, nowMs),
+            off = markedOff && failed?.startsWith("qnn_dev_") == true)
     }
 
     internal fun fraction(st: Map<String, String>, nowMs: Long): Float {

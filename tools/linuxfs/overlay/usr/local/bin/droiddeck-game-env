@@ -755,6 +755,30 @@ def slay_the_spire_2_launch(command, app_id):
     return command[:3] + engine + ["--accessibility", "disabled"] + args[end:]
 
 
+GAME_PROGRAM = "DROIDDECK_GAME_PROGRAM"
+
+
+def chosen_program(command, config, app_id, env):
+    """The program the player picked for a Steam game, such as a mod loader, in place of the one Steam starts."""
+    game = config.get("games", {}).get(app_id) if isinstance(config, dict) else None
+    wanted = game.get(GAME_PROGRAM) if isinstance(game, dict) else None
+    install = (env.get("STEAM_COMPAT_INSTALL_PATH") or "").rstrip("/")
+    # Steam's own helpers and the Windows desktop start through here too, from outside the game's folder.
+    if not isinstance(wanted, str) or not wanted or "\0" in wanted or not install or len(command) < 3 \
+            or not command[2].startswith(install + "/"):
+        return command
+    target = os.path.normpath(os.path.join(install, wanted))
+    if not os.path.isfile(target):
+        print("droiddeck-game-env: the chosen program %s is missing; starting the game's own" % wanted, file=sys.stderr)
+        return command
+    if target != command[2]:
+        # Game-specific fixes still recognise the game by its own exe.
+        COMPANION_REPLACED[target] = command[2]
+        os.chdir(os.path.dirname(target))
+        print("droiddeck-game-env: starts the chosen program %s" % wanted, file=sys.stderr)
+    return command[:2] + [target] + command[3:]
+
+
 def skip_red_launcher(command):
     if len(command) > 2 and os.path.basename(command[2]).lower() == "redprelauncher.exe":
         game = os.path.join(os.path.dirname(command[2]), "bin", "x64", "Cyberpunk2077.exe")
@@ -4060,7 +4084,8 @@ def main():
             game_images(env)
         fixes = {}
         if waiting:
-            command = skip_red_launcher(command)
+            chosen = chosen_program(command, launch_config if launch_config_valid else {}, app_id, env)
+            command = skip_red_launcher(command) if chosen is command else chosen
             if len(command) > 2:
                 death_stranding_allocator(app_id, command[2])
                 dragon_quest_monsters_4_mesh_detail(command[2], effective_env)
@@ -4076,6 +4101,9 @@ def main():
                 print("droiddeck-game-env: " + note, file=sys.stderr)
             command += extra
             command = slay_the_spire_2_launch(command, app_id)
+            if is_inno_setup(env.get("DROIDDECK_DESKTOP_RUN") or ""):
+                fixes = {**fixes, **STABILITY_FEX}
+                print("droiddeck-game-env: Inno Setup installer: FEX Stability settings", file=sys.stderr)
             for key, value in companion_env.items():
                 own = fixes.get(key)
                 fixes[key] = own + ";" + value if key == "WINEDLLOVERRIDES" and own else value

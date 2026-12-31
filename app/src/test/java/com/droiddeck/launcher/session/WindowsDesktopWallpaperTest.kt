@@ -37,6 +37,11 @@ class WindowsDesktopWallpaperTest {
             assertTrue("$width", picture.width in 1067..1920)
             for (x in listOf(0, picture.width - 1)) for ((y, brightest) in listOf(0 to 120, 599 to 220)) assertTrue(Color.red(picture.getPixel(x, y)) in 20..brightest)
         }
+        for ((width, height) in listOf(1326 to 600, 800 to 696, 800 to 1422)) {
+            val picture = WindowsDesktopWallpaper.filled(Bitmap.createBitmap(1067, 600, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }, width, height)
+            assertEquals(width to height, picture.width to picture.height)
+            for (x in listOf(0, width - 1)) for (y in listOf(0, height - 1)) assertEquals(Color.WHITE, picture.getPixel(x, y))
+        }
         val plain = WindowsDesktopWallpaper.draw(null)
         assertTrue(Color.blue(plain.getPixel(plain.width / 2, 300)) > Color.blue(plain.getPixel(0, 0)))
     }
