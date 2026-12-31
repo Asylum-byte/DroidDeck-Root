@@ -1,5 +1,6 @@
 package com.droiddeck.launcher.session
 
+import com.droiddeck.launcher.agent.AgentGuest
 import com.droiddeck.launcher.core.ProcBytes
 import com.droiddeck.launcher.core.ReadBuffer
 import org.json.JSONObject
@@ -105,10 +106,12 @@ object SteamGameProcess {
     fun windowOpen(gameId: String, focus: JSONObject?, proc: File = File("/proc")): Boolean {
         val appId = steamAppIdForGameId(gameId)?.toLongOrNull() ?: return false
         val windows = focus?.optJSONArray("focusableWindows") ?: return false
+        val aliases = AgentGuest.appAliases(focus)
         return (0 until windows.length()).any { i ->
             val w = windows.optJSONObject(i) ?: return@any false
             val pid = w.optLong("pid")
-            w.optLong("appId") == appId && pid > 0 && File(proc, pid.toString()).isDirectory
+            val windowApp = w.optLong("appId")
+            (windowApp == appId || aliases[windowApp] == appId) && pid > 0 && File(proc, pid.toString()).isDirectory
         }
     }
 

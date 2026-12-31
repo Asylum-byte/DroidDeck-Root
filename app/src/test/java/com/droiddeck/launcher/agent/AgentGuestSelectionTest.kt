@@ -93,4 +93,56 @@ class AgentGuestSelectionTest {
         assertEquals(769L, AgentGuest.nextFocusedApp(413150L, hasFocused = true, focused = 769L))
         assertEquals(413150L, AgentGuest.nextFocusedApp(769L, hasFocused = true, focused = 413150L))
     }
+
+    @Test fun nonSteamShortcutAliasResolvesFocusedAndOverlayGame() {
+        val shortcutId = 2661780583L
+        val aliases = mapOf(409720L to shortcutId)
+        val installed = setOf(646570L, shortcutId)
+
+        assertEquals(shortcutId, AgentGuest.focusedInstalledSteamAppId(409720L, installed, aliases))
+        assertEquals(
+            shortcutId,
+            AgentGuest.activeInstalledSteamAppId(
+                focusedAppId = 409720L,
+                focusableAppIds = listOf(769L, 409720L),
+                installedAppIds = installed,
+                baselayerAppIds = listOf(413091L, 409720L, 769L),
+                aliases = aliases,
+            ),
+        )
+        assertEquals(
+            shortcutId,
+            AgentGuest.activeInstalledSteamAppId(
+                focusedAppId = 769L,
+                focusableAppIds = listOf(409720L),
+                installedAppIds = installed,
+                baselayerAppIds = listOf(413091L, 409720L, 769L),
+                aliases = aliases,
+            ),
+        )
+    }
+
+    @Test fun nonSteamShortcutAliasResolvesFromTheBaselayerAlone() {
+        val shortcutId = 2661780583L
+
+        assertEquals(
+            shortcutId,
+            AgentGuest.activeInstalledSteamAppId(
+                focusedAppId = 769L,
+                focusableAppIds = listOf(769L),
+                installedAppIds = setOf(646570L, shortcutId),
+                baselayerAppIds = listOf(409720L),
+                aliases = mapOf(409720L to shortcutId),
+            ),
+        )
+    }
+
+    @Test fun nonSteamShortcutAliasWinsOverInstalledSteamCopyWithSameAppId() {
+        val shortcutId = 2661780583L
+        val installed = setOf(409720L, shortcutId)
+        val aliases = mapOf(409720L to shortcutId)
+
+        assertEquals(shortcutId, AgentGuest.focusedInstalledSteamAppId(409720L, installed, aliases))
+        assertEquals(409720L, AgentGuest.focusedInstalledSteamAppId(409720L, installed))
+    }
 }
