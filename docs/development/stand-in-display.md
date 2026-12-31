@@ -34,12 +34,14 @@ The app's compositor then handles the window like any other. A picture that cove
 
 Pocket FIT Elite (Adreno 830), 1920x1080 at 120 Hz, 2026-12-31:
 
-| | Stand-in display |
-|---|---|
-| Steam ready, 5 starts | 8.4–9.1 s (Wayland backend: 8.7–9.1 s) |
-| Windward | 120 fps, 1200 of 1200 frames without a copy, each one refresh after the last |
-| Windward with Steam's performance overlay | 120 fps, 1141 of 1201 without a copy |
-| Processor at 120 fps, in 1/1000 of a core | gamescope 39–43, app 27–29 |
+| | Wayland backend | Stand-in display |
+|---|---|---|
+| Steam ready, 5 alternating starts | 8.7–9.5 s | 8.7–9.2 s |
+| Windward, frame limit 120 | 120.0 fps, 1200 of 1200 frames without a copy | 120.1 fps, 1201 of 1201 |
+| Windward with Steam's performance overlay | not measured | 120.1 fps, 1141 of 1201 |
+| Processor in Windward, in 1/1000 of a core | gamescope 28, app 26 | gamescope 41, app 26 |
+
+The 13/1000 of a core more are two threads that wait for the display's events, gamescope's and ours, about 6/1000 each.
 
 Refresh rates follow Steam's limit: 90 → 90 Hz, 45 → 90 Hz, 60 and 30 → 120 Hz.
 
