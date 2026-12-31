@@ -1,16 +1,21 @@
 # Native arm64 Steam client: channel and runtime
 
 The default client is Valve's arm64 Linux build (`steamrtarm64/steam`). Valve does not support it, but
-publishes it on the Steam Deck client channels. `droiddeck-steam-install` installs it and
+publishes it for its own arm64 SteamOS devices. `droiddeck-steam-install` installs it and
 `droiddeck-session` starts it with `STEAM_RUNTIME=1`.
 
 ## Channel
 
-- The default is `steamdeck_publicbeta` (manifest `steam_client_steamdeck_publicbeta_linuxarm64`).
-  Valve also publishes `steam_client_steamdeck_stable_linuxarm64`.
-- `droiddeck-steam-install --channel` prints the channel in use. The session passes that value as
-  `-clientbeta` and writes it to `package/beta` before every start, also when the file is missing.
-  The two must match, or the client loops on rc 42.
+- The default is `linux_arm64_stable` (manifest `steam_client_linux_arm64_stable_linuxarm64`), the channel
+  of Valve's own arm64 SteamOS. Steam's beta setting selects `linux_arm64_publicbeta`.
+- Valve stopped updating the arm64 clients of the `steamdeck_*` channels: on 2026-12-31 they still carried
+  1793740892 (beta) and 1792618285 (stable), against 1798075442 and 1797911173 on `linux_arm64_*`.
+- In Deck mode Steam writes only `steamdeck_*` names to `package/beta`. That file therefore holds the
+  choice made in Steam's settings (`steamdeck_stable` or `steamdeck_publicbeta`), and
+  `droiddeck-steam-install --channel` turns it into the `linux_arm64_*` channel that the session passes as
+  `-clientbeta` at every start, also when Steam restarts itself.
+- Steam's updater reads the installed version from the manifest named after `package/beta`.
+  `--channel` copies the newest installed manifest to that name.
 - Valve's client keeps a `steamdeck_*` beta only when it runs as a Steam Deck. Without `-steamdeck` it
   clears the beta a few seconds after sign-in ("Client beta changed from 'steamdeck_publicbeta' to ''"),
   deletes `package/beta`, downloads the desktop `steam_client_linuxarm64` client and exits with rc 42.
@@ -18,16 +23,18 @@ publishes it on the Steam Deck client channels. `droiddeck-steam-install` instal
   starts. The desktop UI therefore starts the arm64 client with `-steamdeck` too, without `-steamos3`
   or `-gamepadui`. Bazzite's Desktop Mode launcher does the same to keep the update branch between
   Desktop and Game Mode.
-- Setting: `DD_STEAM_CHANNEL`, otherwise `~/.config/droiddeck/steam-channel`, set to `beta` or
-  `stable`. A set channel never changes on its own.
-- With no setting, the client falls back to `steamdeck_stable` automatically. It stays on stable
-  (`package/droiddeck-channel`) until a setting says otherwise. The fallback happens:
-  - when the client was started two more times without being shown after the start-failure repair
-    (`package/droiddeck-unconfirmed`: two unconfirmed starts trigger a repair, which writes
-    `repaired`; two more unconfirmed starts trigger the fallback);
-  - when the beta manifest has no `*_linuxarm64_linuxarm64` component. The install log then lists the
-    manifest's block names, so a renamed or removed arm64 build can be seen.
+- `DD_STEAM_CHANNEL`, otherwise `~/.config/droiddeck/steam-channel`, set to `beta` or `stable`, overrides
+  Steam's setting.
+- Two starts without the client being shown (`package/droiddeck-unconfirmed`) trigger one repair, which
+  installs the channel's client again.
 - The x86-64 client keeps `steamdeck_publicbeta` (see [x86-64-steam-client.md](x86-64-steam-client.md)).
+
+## Steam's UI modules
+
+Since the 2026-11-19 builds Steam's UI is made of ES modules, without `webpackChunksteamui`. Code that needs
+one of its parts takes a global object (`settingsStore`, `appStore`), imports the chunk that exports it
+(`droiddeck-machlator-cloud`), or, for a part no chunk exports, reads the module's variables through DevTools
+(`Page.call_on_scopes` in `droiddeck-steam-compat`).
 
 ## Steam Runtime container
 
@@ -62,6 +69,5 @@ same treatment if Valve containerizes it too:
   - `bins_androidarm64_linuxarm64`: `androidarm64/libsteamclient.so`, `steamservice.so` and friends.
 - `steam_client_steamdeck_publicbeta_ubuntu12` has stopped at 1792108788, while stable `ubuntu12` follows
   stable (1792618285). On beta the 32-bit `ubuntu12` client no longer gets updates.
-- If a future manifest drops `*_linuxarm64_linuxarm64`, the installer logs the block list and moves to
-  stable. If stable drops it too, the remaining option is the x86-64 client under FEX
-  ([x86-64-steam-client.md](x86-64-steam-client.md)).
+- If a future manifest drops `*_linuxarm64_linuxarm64`, the installer logs the block list and stops.
+  The remaining option is then the x86-64 client under FEX ([x86-64-steam-client.md](x86-64-steam-client.md)).
