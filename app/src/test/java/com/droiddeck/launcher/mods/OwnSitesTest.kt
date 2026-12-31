@@ -137,4 +137,16 @@ class OwnSitesTest {
         assertNull(OwnSites.problem(site, "example.com/mods", nsfwShown = false))
         assertTrue(OwnSites.edit(context, site, "", "loverslab.com", nsfwShown = true)!!.nsfw)
     }
+
+    @Test
+    fun removeWithoutProfilesExpiresTheHomePagesCookiesAtEachPathUpToIt() {
+        val lines = SiteProfiles.expiredShared("sid=1; theme=dark", "https://www.mods.example.com/forum/")
+        for (name in listOf("sid", "theme")) for (path in listOf("/", "/forum", "/forum/")) {
+            assertTrue(lines.contains("$name=; Max-Age=0; Path=$path; Secure"))
+            assertTrue(lines.contains("$name=; Max-Age=0; Path=$path; Secure; Domain=mods.example.com"))
+            assertTrue(lines.contains("$name=; Max-Age=0; Path=$path; Secure; Domain=www.mods.example.com"))
+        }
+        assertEquals(18, lines.size)
+        assertEquals(emptyList<String>(), SiteProfiles.expiredShared(null, "https://mods.example.com/"))
+    }
 }

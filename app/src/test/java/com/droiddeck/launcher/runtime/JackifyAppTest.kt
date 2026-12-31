@@ -1,5 +1,6 @@
 package com.droiddeck.launcher.runtime
 
+import com.droiddeck.launcher.session.SessionPhase
 import com.droiddeck.launcher.session.SessionService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -48,5 +49,25 @@ class JackifyAppTest {
         java.io.File(tools, "DroidDeck-Proton 11 x86-64/files/bin").mkdirs()
         java.nio.file.Files.createSymbolicLink(java.io.File(tools, "DroidDeck-Proton 11 x86-64/files/bin/wine").toPath(), java.nio.file.Paths.get("/usr/lib/droiddeck-sample/wine"))
         assertTrue(JackifyApp.protonIn(listOf(tools)))
+    }
+
+    @Test fun jackifyStartsOnlyInTheDesktopOpenOpened() {
+        val brought = JackifyApp.Shown.Opened("2026-12-31-01-desktop", "2026-12-31-01-desktop")
+        assertEquals("2026-12-31-01-desktop", JackifyApp.target(brought, "2026-12-31-01-desktop", up = true))
+
+        val started = JackifyApp.Shown.Opened(null, "2026-12-31-01-desktop")
+        assertNull(JackifyApp.target(started, "2026-12-31-01-desktop", up = false))
+        assertNull(JackifyApp.target(started, "2026-12-31-01-desktop", up = true))
+        val target = JackifyApp.target(started, "2026-12-31-02-desktop", up = true)
+        assertEquals("2026-12-31-02-desktop", target)
+        assertFalse(JackifyApp.closed(target!!, "2026-12-31-02-desktop", up = true))
+        assertTrue(JackifyApp.closed(target, "2026-12-31-02-desktop", up = false))
+        assertTrue(JackifyApp.closed(target, "2026-12-31-03-desktop", up = true))
+
+        assertTrue(JackifyApp.up(false, SessionPhase.PREPARING))
+        assertTrue(JackifyApp.up(true, SessionPhase.READY))
+        assertFalse(JackifyApp.up(false, SessionPhase.STOPPING))
+        assertFalse(JackifyApp.up(false, SessionPhase.IDLE))
+        assertFalse(JackifyApp.up(false, SessionPhase.FAILED))
     }
 }

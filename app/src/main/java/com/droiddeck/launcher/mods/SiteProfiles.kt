@@ -7,6 +7,7 @@ import android.webkit.WebView
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.droiddeck.launcher.stores.WebCookies
 import java.net.URI
 
 /**
@@ -75,17 +76,24 @@ object SiteProfiles {
     /** The shared cookie store has no per-site delete: each cookie the home page is sent is set again as expired. */
     private fun clearShared(home: String) {
         val uri = URI(home)
-        val host = uri.host ?: return
+        if (uri.host == null) return
         val origin = "${uri.scheme}://${uri.authority}"
         val cookies = CookieManager.getInstance()
         for (url in setOf("$origin/", home)) {
-            val names = cookies.getCookie(url)?.split(';')?.map { it.substringBefore('=').trim() }?.filter { it.isNotEmpty() }.orEmpty()
-            for (n in names.toSet()) {
-                cookies.setCookie(url, "$n=; Max-Age=0; Path=/")
-                cookies.setCookie(url, "$n=; Max-Age=0; Path=/; Domain=${host.removePrefix("www.")}")
-            }
+            for (line in expiredShared(cookies.getCookie(url), url)) cookies.setCookie(url, line)
         }
         cookies.flush()
         WebStorage.getInstance().deleteOrigin(origin)
+    }
+
+    /**
+     * Expired copies of the cookies [header] lists for [url]. A cookie is replaced only by one with the same name, domain
+     * and path, so each is set at every path from `/` to [url]'s, with and without the closing slash, for the host and
+     * for its domain without `www.`.
+     */
+    internal fun expiredShared(header: String?, url: String): List<String> {
+        val host = URI(url).host ?: return emptyList()
+        val paths = WebCookies.scopes(url, listOf("/")).flatMap { if (it == "/") listOf(it) else listOf(it, "$it/") }
+        return WebCookies.expired(header, host.removePrefix("www."), paths, host).distinct()
     }
 }

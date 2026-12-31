@@ -88,13 +88,15 @@ object ThunderstoreSite : ModSite {
     /**
      * Each package [file] depends on, and theirs in turn, as far as [MAX_NEEDED] packages, one version of each: the
      * highest that the packages kept name, with only what that version needs. [file]'s own package stays at its version.
-     * The walk is repeated with the versions taken until it names no other.
+     * The walk is repeated with the versions taken until it names no other. Versions that come back to a set already
+     * tried never settle, and at most [MAX_LOOKUPS] package versions are looked up.
      */
     internal fun resolve(file: SiteFile, fetch: (Dependency) -> SiteFile): List<SiteFile> {
         val own = Dependency.parse(file.name.removeSuffix(".zip"))?.key
         val fetched = mutableMapOf<Dependency, SiteFile>()
         var taken = emptyMap<String, Dependency>()
-        repeat(ROUNDS) {
+        val tried = mutableSetOf(taken)
+        while (true) {
             val named = mutableMapOf<String, Dependency>()
             val walked = mutableSetOf<String>()
             val out = mutableListOf<SiteFile>()
@@ -104,14 +106,19 @@ object ThunderstoreSite : ModSite {
                 if (dep.key == own) continue
                 named.merge(dep.key, dep) { held, other -> if (newer(other.version, held.version)) other else held }
                 if (out.size >= MAX_NEEDED || !walked.add(dep.key)) continue
-                val found = (taken[dep.key] ?: dep).let { v -> fetched.getOrPut(v) { fetch(v) } }
+                val found = (taken[dep.key] ?: dep).let { v ->
+                    fetched.getOrPut(v) {
+                        if (fetched.size >= MAX_LOOKUPS) throw SiteError("Thunderstore's packages name more versions of each other than DroidDeck looks up for one download")
+                        fetch(v)
+                    }
+                }
                 out += found
                 queue.addAll(found.deps)
             }
             if (named == taken) return out
+            if (!tried.add(named)) throw SiteError("Thunderstore's packages name versions of each other that do not settle on one of each")
             taken = named
         }
-        throw SiteError("Thunderstore's packages name versions of each other that do not settle on one of each")
     }
 
     /** Whether version [a] is above [b], both three numbers as [Dependency] reads them. */
@@ -122,7 +129,7 @@ object ThunderstoreSite : ModSite {
     }
 
     private const val MAX_NEEDED = 50
-    private const val ROUNDS = 8
+    private const val MAX_LOOKUPS = 4 * MAX_NEEDED
 
     /**
      * A dependency as Thunderstore writes it, `Namespace-Name-1.2.3`, read as Thunderstore's `PackageReference.parse`

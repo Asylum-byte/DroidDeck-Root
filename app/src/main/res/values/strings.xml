@@ -2953,6 +2953,7 @@
     <string name="jackify_broken">Jackify is not installed correctly. Remove it and install it again.</string>
     <string name="jackify_close_session">Jackify opens on the Linux desktop. Close the running session first.</string>
     <string name="jackify_desktop_not_ready">The Linux desktop did not start. Open it from Desktop and try again.</string>
+    <string name="jackify_desktop_closed">The Linux desktop closed before Jackify started, so Jackify was not opened.</string>
     <string name="jackify_start_failed">Jackify did not start. Its log is ~/.cache/droiddeck/jackify.log on the Linux desktop.</string>
     <string name="jackify_remove_note">This removes Jackify only. Modlists it installed, and their downloads, stay where you put them.</string>
     <string name="jackify_proton_missing">Jackify needs an x86-64 Proton, and none is installed. It looks for files/bin/wine, which DroidDeck\'s ARM64 Proton builds keep in files/bin-arm64.</string>

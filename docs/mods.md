@@ -61,8 +61,10 @@ None of them needs an API key or a sign-in to browse or download. Every request 
   listed under **Needs**. **With dependencies** downloads the file and then each package it needs, and what those need
   in turn, as many as 50, from `experimental/package/<namespace>/<name>/<version>`. Each package comes once: when
   packages name different versions of one, the highest is downloaded, with what that version needs, and the mod you
-  picked stays at its own version. A package already in the folder is not downloaded again. All of them go under the
-  download folder set when you tapped, and none are added when you cancel the mod before the list of packages arrives. The order is `ordering`: `most-downloaded`, `newest` or
+  picked stays at its own version. When the versions keep changing back and forth, or more than 200 package versions
+  would have to be looked up, only the mod is downloaded and the row says why. A package already in the folder is not
+  downloaded again. All of them go under the download folder set when you tapped, and none are added when you cancel
+  the mod before the list of packages arrives. The order is `ordering`: `most-downloaded`, `newest` or
   `last-updated`. The documented v1 listing returns a game's whole catalogue in one answer (about 340 MB for
   Lethal Company in December 2026), so the section uses the paged listing thunderstore.io's own pages load. That listing
   is not in Thunderstore's API documentation and could change.
@@ -135,8 +137,9 @@ and Android's back action, go back a page while the site has one to go back to.
   `mods-site-<id>`, apart from DroidDeck's store sign-ins and your other sites, and **Remove** deletes that profile, which
   signs you out. Android keeps a profile DroidDeck opened since it started until DroidDeck restarts, so for a site whose
   page you opened, **Remove** deletes the profile's cookies and stored data at once, and the profile itself the first
-  time the Mods tab loads after DroidDeck restarts. Without profiles, the sites share the web view's cookies: **Remove** expires each cookie the site's
-  home page is sent and deletes the data the site stored, and a sign-in kept for another path of the site can stay.
+  time the Mods tab loads after DroidDeck restarts. Without profiles, the sites share the web view's cookies: **Remove**
+  expires each cookie the site's home page is sent, at every path from `/` to the home page's, and deletes the data the
+  site stored, and a sign-in kept for another path of the site can stay.
 - **Edit** changes the name and the address. The site keeps its sign-in; an NSFW site stays NSFW and a known NSFW
   address makes it one; an address another of your sites has is refused, and so is an NSFW address while the switch is
   off. Downloads after a new name go to the new name's folder, and files already saved stay where they are.

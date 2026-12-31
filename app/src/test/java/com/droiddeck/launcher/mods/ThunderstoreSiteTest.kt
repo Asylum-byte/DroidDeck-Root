@@ -85,4 +85,25 @@ class ThunderstoreSiteTest {
         assertTrue(ThunderstoreSite.newer("1.10.0", "1.9.9"))
         assertFalse(ThunderstoreSite.newer("1.0.0", "1.0.0"))
     }
+
+    @Test fun aLongChainOfUpgradesStillSettles() {
+        fun pack(name: String, vararg deps: String) = SiteFile("$name.zip", "https://thunderstore.io/$name/", 0, deps = deps.toList())
+        val libs = (1..10).map { "Team-Lib$it" }
+        val files = (libs.mapIndexed { i, lib -> pack("$lib-2.0.0", *listOfNotNull(libs.getOrNull(i + 1)?.let { "$it-2.0.0" }).toTypedArray()) } +
+            libs.map { pack("$it-1.0.0") } + pack("Team-Trigger-1.0.0", "Team-Lib1-2.0.0")).associateBy { it.name.removeSuffix(".zip") }
+        val picked = pack("Team-Picked-1.0.0", *(libs.map { "$it-1.0.0" } + "Team-Trigger-1.0.0").toTypedArray())
+        val out = ThunderstoreSite.resolve(picked) { d -> files.getValue("${d.namespace}-${d.name}-${d.version}") }
+        assertEquals(libs.map { "$it-2.0.0.zip" } + "Team-Trigger-1.0.0.zip", out.map { it.name })
+    }
+
+    @Test fun versionsThatKeepChangingBackAndForthAreAnError() {
+        fun pack(name: String, vararg deps: String) = SiteFile("$name.zip", "https://thunderstore.io/$name/", 0, deps = deps.toList())
+        val files = listOf(pack("Team-A-1.0.0", "Team-B-2.0.0"), pack("Team-A-2.0.0"), pack("Team-B-1.0.0"), pack("Team-B-2.0.0", "Team-A-2.0.0"))
+            .associateBy { it.name.removeSuffix(".zip") }
+        val asked = mutableListOf<String>()
+        val picked = pack("Team-Picked-1.0.0", "Team-A-1.0.0", "Team-B-1.0.0")
+        val error = runCatching { ThunderstoreSite.resolve(picked) { d -> "${d.namespace}-${d.name}-${d.version}".let { asked += it; files.getValue(it) } } }
+        assertTrue(error.exceptionOrNull() is SiteError)
+        assertEquals(asked.distinct(), asked)
+    }
 }

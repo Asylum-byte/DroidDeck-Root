@@ -89,13 +89,16 @@ internal fun JackifyPage(modifier: Modifier) {
                     stringResource(R.string.user_apps_open, name), checked = false, enabled = idle && !opening,
                     detail = if (opening) stringResource(R.string.jackify_opening) else app.version, modifier = Modifier.weight(1f),
                 ) {
-                    problem = JackifyApp.show(ctx, app)
-                    if (problem == null) {
-                        opening = true
-                        Thread({
-                            val result = JackifyApp.start(ctx, app)
-                            android.os.Handler(android.os.Looper.getMainLooper()).post { opening = false; problem = result }
-                        }, "jackify-open").start()
+                    when (val shown = JackifyApp.show(ctx, app)) {
+                        is JackifyApp.Shown.Problem -> problem = shown.text
+                        is JackifyApp.Shown.Opened -> {
+                            problem = null
+                            opening = true
+                            Thread({
+                                val result = JackifyApp.start(ctx, app, shown)
+                                android.os.Handler(android.os.Looper.getMainLooper()).post { opening = false; problem = result }
+                            }, "jackify-open").start()
+                        }
                     }
                 }
                 DeleteButton(name, enabled = idle && !SessionState.running) { asking = true }
