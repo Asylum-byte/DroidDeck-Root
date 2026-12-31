@@ -15,6 +15,8 @@ import com.droiddeck.launcher.gpu.LosslessInstall
 import com.droiddeck.launcher.runtime.FlatpakManager
 import com.droiddeck.launcher.session.ComponentsManager
 import com.droiddeck.launcher.session.ProtonExtras
+import com.droiddeck.launcher.session.CardCaches
+import com.droiddeck.launcher.session.CardFolders
 import com.droiddeck.launcher.session.ProtonOnCard
 import com.droiddeck.launcher.session.SessionArtifacts
 import com.droiddeck.launcher.session.SessionPrefs
@@ -415,14 +417,36 @@ object StorageState {
 
     fun protonOnCard(context: Context, on: Boolean, onDone: (Long?) -> Unit) = act(context, "proton-card", { app, _ ->
         try {
-            ProtonOnCard.apply(app, on, { SessionState.running }) { pct ->
-                main.post { progress = app.getString(R.string.storage_proton_card_moving, pct) }
+            // Set first: a move that is cut short goes on after the next session.
+            if (on) SessionPrefs.setProtonOnCard(app, true)
+            synchronized(CardFolders.lock) {
+                ProtonOnCard.apply(app, on, { SessionState.running }) { pct ->
+                    main.post { progress = app.getString(R.string.storage_proton_card_moving, pct) }
+                }
+                SessionPrefs.setProtonOnCard(app, on)
             }
-            SessionPrefs.setProtonOnCard(app, on)
             // Bringing the files back frees nothing worth reporting.
             on
-        } catch (e: ProtonOnCard.NoSpace) {
+        } catch (e: CardFolders.NoSpace) {
+            if (on) SessionPrefs.setProtonOnCard(app, ProtonOnCard.anyMoved(app))
             main.post { lastError = app.getString(R.string.storage_proton_card_no_space, format(e.needed)) }
+            false
+        }
+    }, onDone)
+
+    fun cacheOnCard(context: Context, kind: CardCaches.Kind, on: Boolean, onDone: (Long?) -> Unit) = act(context, "card-${kind.key}", { app, _ ->
+        try {
+            if (on) SessionPrefs.setCacheOnCard(app, kind, true)
+            synchronized(CardFolders.lock) {
+                CardCaches.apply(app, kind, on, { SessionState.running }) { pct ->
+                    main.post { progress = app.getString(R.string.storage_card_moving, pct) }
+                }
+                SessionPrefs.setCacheOnCard(app, kind, on)
+            }
+            on
+        } catch (e: CardFolders.NoSpace) {
+            if (on) SessionPrefs.setCacheOnCard(app, kind, false)
+            main.post { lastError = app.getString(R.string.storage_card_no_space, format(e.needed)) }
             false
         }
     }, onDone)
