@@ -57,11 +57,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.ClipboardManager
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalTextToolbar
+import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -103,6 +108,7 @@ internal const val EDITOR_LINE_HEIGHT_SP = 18
 internal const val EDITOR_TAB_WIDTH = 4
 internal const val EDITOR_MAX_OPEN_BYTES = 4L * 1024 * 1024
 internal const val EDITOR_MAX_EDIT_BYTES = 512L * 1024
+private const val EDITOR_READING_ROW = "row"
 internal val EDITOR_HIGHLIGHT = Color(0xFFFFEB3B)
 
 // Compose packs one layout dimension into 18 bits (262143px). The estimate over-counts so a
@@ -391,12 +397,14 @@ internal fun editorSegmentIndexForOffset(segments: List<EditorReadingSegment>, o
 
 internal fun editorReadingAnnotated(
     text: String,
-    segment: EditorReadingSegment,
+    segments: List<EditorReadingSegment>,
+    index: Int,
     matches: List<IntRange>,
 ): AnnotatedString {
+    val segment = segments[index]
     val body = text.substring(segment.start, segment.end)
-    if (matches.isEmpty()) return AnnotatedString(body)
     val builder = AnnotatedString.Builder(body)
+    builder.addStringAnnotation(EDITOR_READING_ROW, index.toString(), 0, body.length)
     for (m in matches) {
         if (m.last < segment.start) continue
         if (m.first >= segment.end) break
@@ -405,6 +413,25 @@ internal fun editorReadingAnnotated(
         if (to > from) builder.addStyle(SpanStyle(background = EDITOR_HIGHLIGHT), from, to)
     }
     return builder.toAnnotatedString()
+}
+
+internal fun editorReadingCopied(
+    copied: AnnotatedString,
+    text: String,
+    segments: List<EditorReadingSegment>,
+): String {
+    val rows = copied.getStringAnnotations(EDITOR_READING_ROW, 0, copied.length)
+        .sortedBy { it.item.toInt() }
+    if (rows.isEmpty()) return copied.text
+    return buildString {
+        var previous: EditorReadingSegment? = null
+        for (row in rows) {
+            val segment = segments[row.item.toInt()]
+            previous?.let { append(text, it.end, segment.start) }
+            append(copied.text, row.start, row.end)
+            previous = segment
+        }
+    }
 }
 
 @Composable
@@ -1033,17 +1060,38 @@ private fun EditorReadingBody(
     style: TextStyle,
     modifier: Modifier = Modifier,
 ) {
-    SelectionContainer {
-        LazyColumn(
-            state = state,
-            modifier = modifier.fillMaxSize().padding(start = gutterWidth),
-        ) {
-            items(count = segments.size, key = { it }) { index ->
-                Text(
-                    text = editorReadingAnnotated(text, segments[index], matches),
-                    style = style,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = lineHeightDp),
-                )
+    val clipboard = LocalClipboardManager.current
+    val toolbar = LocalTextToolbar.current
+    val rowClipboard = remember(clipboard, text, segments) {
+        object : ClipboardManager by clipboard {
+            override fun setText(annotatedString: AnnotatedString) =
+                clipboard.setText(AnnotatedString(editorReadingCopied(annotatedString, text, segments)))
+        }
+    }
+    val rowToolbar = remember(toolbar) {
+        object : TextToolbar by toolbar {
+            override fun showMenu(
+                rect: Rect,
+                onCopyRequested: (() -> Unit)?,
+                onPasteRequested: (() -> Unit)?,
+                onCutRequested: (() -> Unit)?,
+                onSelectAllRequested: (() -> Unit)?,
+            ) = toolbar.showMenu(rect, onCopyRequested, onPasteRequested, onCutRequested, null)
+        }
+    }
+    CompositionLocalProvider(LocalClipboardManager provides rowClipboard, LocalTextToolbar provides rowToolbar) {
+        SelectionContainer {
+            LazyColumn(
+                state = state,
+                modifier = modifier.fillMaxSize().padding(start = gutterWidth),
+            ) {
+                items(count = segments.size, key = { it }) { index ->
+                    Text(
+                        text = editorReadingAnnotated(text, segments, index, matches),
+                        style = style,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = lineHeightDp),
+                    )
+                }
             }
         }
     }

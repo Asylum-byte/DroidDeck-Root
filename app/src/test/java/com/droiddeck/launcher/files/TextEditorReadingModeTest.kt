@@ -1,5 +1,7 @@
 package com.droiddeck.launcher.files
 
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.buildAnnotatedString
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -102,21 +104,21 @@ class TextEditorReadingModeTest {
         val segments = editorReadingSegments(text, maxSegmentChars = 4)
         assertEquals(3, segments.size)
         val match = listOf(2 until 6)
-        val first = editorReadingAnnotated(text, segments[0], match)
+        val first = editorReadingAnnotated(text, segments, 0, match)
         assertEquals("abcd", first.text)
         assertEquals(1, first.spanStyles.size)
         assertEquals(2, first.spanStyles[0].start)
         assertEquals(4, first.spanStyles[0].end)
         assertEquals(EDITOR_HIGHLIGHT, first.spanStyles[0].item.background)
-        val second = editorReadingAnnotated(text, segments[1], match)
+        val second = editorReadingAnnotated(text, segments, 1, match)
         assertEquals("efgh", second.text)
         assertEquals(1, second.spanStyles.size)
         assertEquals(0, second.spanStyles[0].start)
         assertEquals(2, second.spanStyles[0].end)
-        val third = editorReadingAnnotated(text, segments[2], match)
+        val third = editorReadingAnnotated(text, segments, 2, match)
         assertEquals("ij", third.text)
         assertTrue(third.spanStyles.isEmpty())
-        val plain = editorReadingAnnotated(text, segments[0], emptyList())
+        val plain = editorReadingAnnotated(text, segments, 0, emptyList())
         assertTrue(plain.spanStyles.isEmpty())
     }
 
@@ -185,5 +187,30 @@ class TextEditorReadingModeTest {
         assertEquals(2, segments.size)
         assertEquals(EditorReadingSegment(0, 0, 7_999), segments[0])
         assertEquals(EditorReadingSegment(0, 7_999, 8_011), segments[1])
+    }
+
+    private fun copied(text: String, segments: List<EditorReadingSegment>, rows: IntRange, from: Int, to: Int): AnnotatedString =
+        buildAnnotatedString {
+            for (index in rows) {
+                val row = editorReadingAnnotated(text, segments, index, emptyList())
+                val start = if (index == rows.first) from else 0
+                val end = if (index == rows.last) to else row.length
+                if (end > start) append(row.subSequence(start, end))
+            }
+        }
+
+    @Test
+    fun copiedRowsKeepTheBreaksOfTheFile() {
+        val text = "one\ntwo\r\n\r\nfour\n"
+        val segments = editorReadingSegments(text)
+        assertEquals("ne\ntwo\r\n\r\nfo", editorReadingCopied(copied(text, segments, 0..3, 1, 2), text, segments))
+        assertEquals("wo", editorReadingCopied(copied(text, segments, 1..1, 1, 3), text, segments))
+    }
+
+    @Test
+    fun copiedPiecesOfOneLongLineStayOneLine() {
+        val text = "a".repeat(8_000) + "b".repeat(10) + "\nc"
+        val segments = editorReadingSegments(text)
+        assertEquals(text, editorReadingCopied(copied(text, segments, 0..2, 0, 1), text, segments))
     }
 }
