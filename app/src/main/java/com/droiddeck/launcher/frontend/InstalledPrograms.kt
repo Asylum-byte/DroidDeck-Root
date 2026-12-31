@@ -19,7 +19,7 @@ object InstalledPrograms {
     private const val PUBLIC_DESKTOP = "users/Public/Desktop"
     private const val COMMON_MENU = "ProgramData/Microsoft/Windows/Start Menu"
     private const val USER = "users/steamuser"
-    private val LINK_FOLDERS = listOf(PUBLIC_DESKTOP, COMMON_MENU, "$USER/Desktop", "$USER/AppData/Roaming/Microsoft/Windows/Start Menu")
+    private val LINK_FOLDERS = listOf(PUBLIC_DESKTOP, "$USER/Desktop", COMMON_MENU, "$USER/AppData/Roaming/Microsoft/Windows/Start Menu")
     private val PROGRAM_FOLDERS = listOf("Program Files", "Program Files (x86)", "$USER/AppData/Local/Programs", "")
     private const val MENU_DEPTH = 5
     private val ENVIRONMENT = mapOf(
@@ -69,13 +69,24 @@ object InstalledPrograms {
     /** What came since [Pending.before]: from its shortcuts, or from its folders when the installer made none. */
     fun found(pending: Pending, host: (guest: String) -> File?): List<Program> {
         val linked = links(pending.prefix).filter { it.path !in pending.before }.mapNotNull { program(pending.prefix, it, host) }
-            .distinctBy { it.exe.path }
-        if (linked.isNotEmpty()) return linked
+        if (linked.isNotEmpty()) return onePerFolder(linked)
         return folders(pending.prefix).filter { it.path !in pending.before && it.name.lowercase() !in SYSTEM_FOLDERS }
             .mapNotNull { folder ->
                 GameExePicker.rank(folder) { !AddedGames.skipExe(it.name) }.exes.firstOrNull()?.let { Program(folder.name, it, "") }
             }
     }
+
+    /** The Library holds one entry for a folder. The program with a desktop shortcut comes first in [programs]. */
+    private fun onePerFolder(programs: List<Program>): List<Program> {
+        val kept = ArrayList<Program>()
+        for (program in programs) {
+            val folder = program.exe.parentFile?.path ?: continue
+            if (kept.none { inside(folder, it.exe.parentFile!!.path) || inside(it.exe.parentFile!!.path, folder) }) kept += program
+        }
+        return kept
+    }
+
+    internal fun inside(path: String, folder: String) = path == folder || path.startsWith(folder.trimEnd('/') + "/")
 
     private val SYSTEM_FOLDERS = setOf(
         "windows", "users", "programdata", "program files", "program files (x86)", "common files", "internet explorer",

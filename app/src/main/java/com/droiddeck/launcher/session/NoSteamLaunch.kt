@@ -31,13 +31,16 @@ object NoSteamLaunch {
                 (battleNetDir?.let { listOf("--dir", it) } ?: emptyList())
             else -> return null
         }
-        return Command(PROTON_RUN, listOf("--windows-desktop") + (wallpaper?.let { listOf("--wallpaper", it) } ?: emptyList()) +
-            WindowsPlaces.arguments(places) + (run?.let { listOf("--run", it) } ?: emptyList()) + where, command.name)
+        return Command(PROTON_RUN, desktop(wallpaper, places, run) + where, command.name)
     }
 
     /** A Windows desktop in a prefix of its own, for an installer that belongs to no game. */
-    fun installerDesktop(prefix: Long, name: String, places: List<WindowsPlaces.Place>, run: String): Command =
-        Command(PROTON_RUN, listOf("--windows-desktop") + WindowsPlaces.arguments(places) + listOf("--run", run, "--prefix", prefix.toString()), name)
+    fun installerDesktop(prefix: Long, name: String, wallpaper: String?, places: List<WindowsPlaces.Place>, run: String): Command =
+        Command(PROTON_RUN, desktop(wallpaper, places, run) + listOf("--prefix", prefix.toString()), name)
+
+    private fun desktop(wallpaper: String?, places: List<WindowsPlaces.Place>, run: String?): List<String> =
+        listOf("--windows-desktop") + (wallpaper?.let { listOf("--wallpaper", it) } ?: emptyList()) +
+            WindowsPlaces.arguments(places) + (run?.let { listOf("--run", it) } ?: emptyList())
 
     fun isWindowsDesktop(program: String?, args: List<String>): Boolean = program == PROTON_RUN && "--windows-desktop" in args
 

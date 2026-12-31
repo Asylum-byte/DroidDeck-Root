@@ -527,6 +527,13 @@ def launch_command(folder, command, verb, args):
     return entry, argv
 
 
+def set_up_prefix(folder, command, env):
+    """The desktop's drives, icons and script need the folders that Proton makes at its first start."""
+    compatdata = env["STEAM_COMPAT_DATA_PATH"]
+    entry, argv = launch_command(folder, command, VERB, ["cmd.exe", "/c", "exit"])
+    subprocess.run(argv, executable=entry, env={**env, "STEAM_COMPAT_INSTALL_PATH": compatdata}, cwd=compatdata)
+
+
 def x86_64_tool(folder):
     """The wrap hands an x86-64 Proton straight to FEX, before its store step could take a steam2ea:// link."""
     return os.path.isdir(os.path.join(folder, "files", "lib", "wine", "x86_64-unix")) and \
@@ -668,7 +675,7 @@ def desktop_size(env):
 
 
 def cropped(picture, width, height):
-    """The middle of a 24-bit BMP, in the desktop's shape. Wine would stretch it."""
+    """The middle of a 24-bit BMP, in the desktop's shape."""
     start, = struct.unpack_from("<I", picture, 10)
     across, down = struct.unpack_from("<ii", picture, 18)
     row = (across * 3 + 3) // 4 * 4
@@ -942,6 +949,8 @@ def main(argv):
         env["DROIDDECK_DESKTOP_PROGRAM"] = program
     say("%s with %s (%s), %s prefix %s%s" % (program, name, why, target.kind, target.compatdata,
                                               ", without the Steam client" if app is not None else ""))
+    if run and not os.path.isdir(os.path.join(env["STEAM_COMPAT_DATA_PATH"], "pfx", "drive_c")):
+        set_up_prefix(folder, command, env)
     try:
         os.chdir(target.start)
     except OSError:

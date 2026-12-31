@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Circle
@@ -126,25 +127,23 @@ internal fun GameProgramPanel(game: Library.SteamGame, folder: File) {
         open = false
         outside = false
         scope.launch {
-            withContext(Dispatchers.IO) { GameEnvironmentStore.setGameProgram(app, scopeId, program) }
+            withContext(Dispatchers.IO) { runCatching { GameEnvironmentStore.setGameProgram(app, scopeId, program) } }
             version++
         }
     }
     val own = stringResource(R.string.program_own)
-    Column(Modifier.fillMaxWidth().tabPanel().testTag("game-program"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Box {
-            MenuItem(stringResource(R.string.trainer_program), checked = false, detail = chosen ?: own) { open = true }
-            AnchoredMenu(open, onDismiss = { open = false }, title = stringResource(R.string.trainer_program)) { first ->
-                MenuItem(own, checked = chosen == null, focusRequester = first) { choose(null) }
-                for (program in (listOfNotNull(chosen) + programs).distinct()) MenuItem(program, checked = program == chosen) { choose(program) }
-                MenuItem(stringResource(R.string.edit_other_exe), checked = false) { open = false; picking = true }
+    val title = stringResource(R.string.trainer_program)
+    Column(Modifier.fillMaxWidth().testTag("game-program").tabCard()) {
+        SettingsRow(title, stringResource(if (outside) R.string.program_outside else R.string.program_hint)) {
+            Box {
+                ValueChip(chosen?.substringAfterLast('/') ?: own, open, modifier = Modifier.widthIn(max = 260.dp)) { open = !open }
+                AnchoredMenu(open, onDismiss = { open = false }, title = title) { first ->
+                    MenuItem(own, checked = chosen == null, focusRequester = first) { choose(null) }
+                    for (program in (listOfNotNull(chosen) + programs).distinct()) MenuItem(program, checked = program == chosen) { choose(program) }
+                    MenuItem(stringResource(R.string.edit_other_exe), checked = false) { open = false; picking = true }
+                }
             }
         }
-        Text(
-            stringResource(if (outside) R.string.program_outside else R.string.program_hint), fontSize = 12.sp,
-            color = if (outside) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp),
-        )
     }
     if (picking) ExePickerDialog(stringResource(R.string.games_pick_exe_title), start = folder, onDismiss = { picking = false }, onPick = { exe ->
         picking = false

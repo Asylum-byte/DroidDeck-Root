@@ -6,6 +6,7 @@ import runpy
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 BIN = Path(__file__).resolve().parents[1] / "linuxfs/overlay/usr/local/bin"
 RUN = runpy.run_path(str(BIN / "droiddeck-proton-run"))
@@ -68,6 +69,31 @@ class StorageTest(unittest.TestCase):
         self.assertIn(json.dumps('cmd.exe /c ""D:\\a b.bat""'), RUN["desktop_script"]("D:\\a b.bat"))
 
 
+class NewPrefixTest(unittest.TestCase):
+    def test_proton_makes_the_prefix_before_the_desktop_goes_into_it(self):
+        with tempfile.TemporaryDirectory() as root:
+            tool, compatdata, program = Path(root) / "tool", Path(root) / "compatdata/2596113170", Path(root) / "Setup.exe"
+            tool.mkdir()
+            program.write_text("")
+            proton = tool / "proton"
+            proton.write_text('#!/bin/sh\necho "$@" >> "$STEAM_COMPAT_DATA_PATH/runs"\n'
+                              'mkdir -p "$STEAM_COMPAT_DATA_PATH/pfx/drive_c/windows"\n')
+            proton.chmod(0o755)
+            started = []
+            self.addCleanup(os.chdir, os.getcwd())
+            with mock.patch.dict(os.environ, {"STEAM_COMPAT_CLIENT_INSTALL_PATH": root}), \
+                    mock.patch.dict(RUN["main"].__globals__, {
+                        "tools": lambda root: {}, "startable": lambda root, found: {"t": (str(tool), "proton")},
+                        "mapping": lambda root: {}, "choose_tool": lambda *a: ("t", "test")}), \
+                    mock.patch("os.execve", side_effect=lambda entry, argv, env: started.append(argv)):
+                for _ in range(2):
+                    RUN["main"](["--windows-desktop", "--run", str(program), "--prefix", "2596113170",
+                                 "--compatdata", str(compatdata)])
+            self.assertEqual((compatdata / "runs").read_text(), "waitforexitandrun cmd.exe /c exit\n")
+            self.assertEqual([argv[2] for argv in started], ["explorer.exe"] * 2)
+            self.assertIn("Setup.exe", (compatdata / "pfx/drive_c/windows/temp/droiddeck-desktop.js").read_text())
+
+
 class ChosenProgramTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -105,6 +131,16 @@ class TrainerFolderTest(unittest.TestCase):
         self.assertEqual((game.name, game.folder, game.seen), ("", "/some game/", True))
         one = TRAINERS["Game"]("/games/Some Game/Game.exe", [])
         self.assertEqual((one.name, one.folder, one.seen), ("game.exe", "/some game/", False))
+
+    def test_a_drive_of_its_own_still_leads_to_the_games_folder(self):
+        with tempfile.TemporaryDirectory() as prefix:
+            os.mkdir(os.path.join(prefix, "dosdevices"))
+            os.symlink("/games/Some Game", os.path.join(prefix, "dosdevices", "g:"))
+            table = {"1": "C:\\windows\\system32\\services.exe", "2": "G:\\Mods\\Loader.exe"}
+            with mock.patch.dict(TRAINERS["where"].__globals__, {
+                    "programs": lambda: table.items(), "environment": lambda pid: {"WINEPREFIX": prefix + "/"}}):
+                self.assertEqual("2", TRAINERS["Game"]("/games/Some Game/", []).pid())
+                self.assertIsNone(TRAINERS["Game"]("/games/Other/", []).pid())
 
 
 if __name__ == "__main__":

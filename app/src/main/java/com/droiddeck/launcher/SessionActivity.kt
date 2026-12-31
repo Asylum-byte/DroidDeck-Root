@@ -7513,7 +7513,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             SessionPrefs.OSC_STEAM_TOUCH -> SessionState.mode == SessionService.MODE_STEAM ||
                 (!PadBridge.anyControllerConnected() && SessionState.mode != SessionService.MODE_DESKTOP && !desktopHostAutoHide)
             else -> !PadBridge.anyControllerConnected() && !SteamControllerBle.connected &&
-                SessionState.mode != SessionService.MODE_DESKTOP && !desktopHostAutoHide
+                SessionState.mode != SessionService.MODE_DESKTOP && !desktopHostAutoHide &&
+                !com.droiddeck.launcher.session.NoSteamLaunch.isWindowsDesktop(SessionState.program, SessionState.programArgs)
         }
         onScreenButtonsVisible = show
         val drawn = show && !keyboardCoversPad()

@@ -1898,10 +1898,10 @@
     <string name="installer_text">Run it on a Windows desktop. When it is done, you can add what it installed to your Library.</string>
     <string name="installer_run">Run the installer</string>
     <string name="installed_title">Add to your Library?</string>
-    <string name="installed_text">These programs were installed on the Windows desktop.</string>
+    <string name="installed_text">Installed on the Windows desktop just now.</string>
     <string name="installed_add_none">Add to Library</string>
     <plurals name="installed_add">
-        <item quantity="one">Add %1$d to Library</item>
+        <item quantity="one">Add to Library</item>
         <item quantity="other">Add %1$d to Library</item>
     </plurals>
     <string name="program_own">The game’s own</string>

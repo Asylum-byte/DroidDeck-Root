@@ -624,8 +624,10 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                         android.widget.Toast.makeText(this, R.string.games_add_unreachable, android.widget.Toast.LENGTH_LONG).show()
                     return@post
                 }
-                updateAddedGames(listOf(game.folder.path), then = { fetchAddedGameArt() })
-                navRequest = "app:${game.steamAppId ?: game.appId.toInt()}"
+                updateAddedGames(listOf(game.folder.path), then = {
+                    fetchAddedGameArt()
+                    navRequest = "app:${game.steamAppId ?: game.appId.toInt()}"
+                })
             }
         }, "add-game-exe").start()
     }
@@ -637,12 +639,15 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             return
         }
         val app = applicationContext
+        val owned = steamGames.mapNotNull { it.gameFiles?.path }
+        fun canonicalPath(path: String) = runCatching { java.io.File(path).canonicalPath }.getOrDefault(path)
         Thread({
             val pending = com.droiddeck.launcher.frontend.InstalledPrograms.take(app) ?: return@Thread
-            val known = com.droiddeck.launcher.frontend.AddedExes.list(app).mapTo(HashSet()) { it.exe }
+            val games = (com.droiddeck.launcher.frontend.AddedExes.list(app).map { it.folder } + owned).map(::canonicalPath)
             val programs = runCatching {
                 com.droiddeck.launcher.frontend.InstalledPrograms.found(pending) { com.droiddeck.launcher.session.WindowsPlaces.hostPath(app, it) }
-            }.onFailure { Log.w(TAG, "installed programs", it) }.getOrDefault(emptyList()).filter { it.exe.path !in known }
+            }.onFailure { Log.w(TAG, "installed programs", it) }.getOrDefault(emptyList())
+                .filter { program -> games.none { com.droiddeck.launcher.frontend.InstalledPrograms.inside(canonicalPath(program.exe.path), it) } }
             Log.i(TAG, "installed programs in ${pending.prefix.parentFile?.name}: ${programs.size}")
             if (programs.isNotEmpty()) ui.post {
                 if (!isDestroyed) com.droiddeck.launcher.ui.GamesDialogState.installed = com.droiddeck.launcher.ui.InstalledOffer(pending.prefix, programs)
@@ -669,8 +674,10 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             ui.post {
                 if (isDestroyed) return@post
                 if (games.size < programs.size) android.widget.Toast.makeText(this, R.string.games_add_unreachable, android.widget.Toast.LENGTH_LONG).show()
-                updateAddedGames(games.map { it.folder.path }, then = { fetchAddedGameArt() })
-                games.singleOrNull()?.let { navRequest = "app:${it.steamAppId ?: it.appId.toInt()}" }
+                updateAddedGames(games.map { it.folder.path }, then = {
+                    fetchAddedGameArt()
+                    games.singleOrNull()?.let { navRequest = "app:${it.steamAppId ?: it.appId.toInt()}" }
+                })
             }
         }, "add-installed").start()
     }
@@ -1435,13 +1442,14 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             val compatdata = Library.compatdata(app, id)
             if (program != null && compatdata != null)
                 runCatching { com.droiddeck.launcher.frontend.InstalledPrograms.start(app, java.io.File(compatdata, "pfx")) }.onFailure { Log.w(TAG, "installed programs", it) }
+            val wallpaper = runCatching { com.droiddeck.launcher.session.WindowsDesktopWallpaper.write(app, null) }.getOrNull()
             ui.post {
                 if (program == null || compatdata == null || isFinishing || isDestroyed) {
                     launchCoordinator.releaseHandling(request)
                     if (program == null) android.widget.Toast.makeText(this, R.string.games_add_unreachable, android.widget.Toast.LENGTH_LONG).show()
                     return@post
                 }
-                val command = com.droiddeck.launcher.session.NoSteamLaunch.installerDesktop(id, file.nameWithoutExtension, places, program)
+                val command = com.droiddeck.launcher.session.NoSteamLaunch.installerDesktop(id, file.nameWithoutExtension, wallpaper, places, program)
                 com.droiddeck.launcher.session.NoSteamLaunch.remember(command)
                 val next = Intent(this, SessionActivity::class.java)
                     .returnTo(false)

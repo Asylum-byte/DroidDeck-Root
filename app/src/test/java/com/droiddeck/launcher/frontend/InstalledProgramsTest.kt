@@ -63,6 +63,18 @@ class InstalledProgramsTest {
         assertEquals("-windowed", programs.single().arguments)
     }
 
+    @Test fun aFolderIsOfferedOnceWithTheProgramOnTheDesktop() {
+        val programs = found {
+            for (name in listOf("Suite/Main.exe", "Suite/Config.exe", "Suite/bin/Tool.exe", "Other/Other.exe")) file("Program Files/$name")
+            val menu = "ProgramData/Microsoft/Windows/Start Menu/Programs"
+            file("$menu/Config.lnk", link("C:\\Program Files\\Suite\\Config.exe"))
+            file("$menu/Tool.lnk", link("C:\\Program Files\\Suite\\bin\\Tool.exe"))
+            file("$menu/Other.lnk", link("C:\\Program Files\\Other\\Other.exe"))
+            file("$desktop/Suite.lnk", link("C:\\Program Files\\Suite\\Main.exe"))
+        }
+        assertEquals(setOf("Suite", "Other"), programs.mapTo(HashSet()) { it.name })
+    }
+
     @Test fun anInstallerWithoutShortcutsIsFoundByItsFolder() {
         file("Program Files/Old/old.exe")
         val programs = found { file("Program Files (x86)/Tool/Tool.exe") }

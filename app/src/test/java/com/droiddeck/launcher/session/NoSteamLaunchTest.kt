@@ -158,7 +158,7 @@ class NoSteamLaunchTest {
             listOf("--windows-desktop", "--storage", "SD card=/storage/AB-12", "--run", "/storage/AB-12/setup.exe", "--app", "413150"),
             NoSteamLaunch.windowsDesktop(NoSteamLaunch.command(steamGame, null)!!, places = places.takeLast(1), run = "/storage/AB-12/setup.exe")!!.args,
         )
-        val installer = NoSteamLaunch.installerDesktop(3000000001L, "Setup", emptyList(), "/x/setup.exe")
+        val installer = NoSteamLaunch.installerDesktop(3000000001L, "Setup", null, emptyList(), "/x/setup.exe")
         assertEquals("3000000001", NoSteamLaunch.scopeOf(installer.program, installer.args))
         assertTrue(NoSteamLaunch.isWindowsDesktop(installer.program, installer.args))
     }

@@ -1045,10 +1045,14 @@ private fun AboutTab(developer: String, publisher: String, releaseDate: String, 
 private val AboutHeight = 260.dp
 
 @Composable
-internal fun Modifier.tabPanel(): Modifier {
-    if (LocalGlass.current != null) return glass(RoundedCornerShape(22.dp), 0.22f).padding(horizontal = 18.dp, vertical = 14.dp)
+internal fun Modifier.tabPanel(): Modifier =
+    tabCard().padding(horizontal = if (LocalGlass.current != null) 18.dp else 16.dp, vertical = 14.dp)
+
+@Composable
+internal fun Modifier.tabCard(): Modifier {
+    if (LocalGlass.current != null) return glass(RoundedCornerShape(22.dp), 0.22f)
     val shape = RoundedCornerShape(16.dp)
-    return clip(shape).background(MaterialTheme.colorScheme.surface).border(1.dp, LocalPalette.current.line, shape).padding(horizontal = 16.dp, vertical = 14.dp)
+    return clip(shape).background(MaterialTheme.colorScheme.surface).border(1.dp, LocalPalette.current.line, shape)
 }
 
 @Composable
