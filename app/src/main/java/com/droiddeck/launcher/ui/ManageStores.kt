@@ -296,7 +296,7 @@ private fun AndroidGamesSortRow() {
         }
         ToggleSwitch(
             shown, true, label,
-            Modifier.testTag("store-shown-android-games").focusProperties { canFocus = false },
+            Modifier.testTag("store-shown-android-games"),
         ) { AndroidGamesVisibilityState.setShown(ctx, it) }
     }
 }
