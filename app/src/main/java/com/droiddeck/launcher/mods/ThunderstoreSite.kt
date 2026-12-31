@@ -81,6 +81,9 @@ object ThunderstoreSite : ModSite {
 
     override val downloadsNeeds = true
 
+    // Packages are laid out for r2modman, which puts plugins/ under BepInEx/plugins/<package>; the Nexus rules do not.
+    override val installs = false
+
     override fun needed(file: SiteFile): List<SiteFile> = resolve(file) { dep ->
         fileOf(JSONObject(ModHttp.get("$home/api/experimental/package/${dep.namespace}/${dep.name}/${dep.version}/")))
     }

@@ -72,12 +72,18 @@ interface ModSite {
 
     /** The files [file] needs beside it that the site gives, each once, without [file] itself. */
     fun needed(file: SiteFile): List<SiteFile> = emptyList()
+
+    /** Whether a downloaded file can go into a game folder by the Nexus Mods section's rules. */
+    val installs: Boolean get() = true
 }
 
 object ModSites {
     val ALL: List<ModSite> = listOf(GameBananaSite, ThunderstoreSite, ModWorkshopSite, ModrinthSite)
 
     fun of(key: String): ModSite? = ALL.firstOrNull { it.key == key }
+
+    /** The name of the site with [key], one of [ALL] or one the user added, for a record that outlives the site. */
+    fun label(key: String): String = of(key)?.name ?: OwnSites.of(key)?.name ?: key.removePrefix(OwnSite.KEY_PREFIX)
 
     /** A game name reduced to letters and digits, so "Lethal Company™" and "lethal company" match. */
     fun plain(name: String): String = name.lowercase().replace("&", "and").filter { it.isLetterOrDigit() }

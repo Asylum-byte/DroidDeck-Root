@@ -79,6 +79,7 @@ internal fun ModsSettingsSection(modifier: Modifier) {
             if (hidden > 0) Note(pluralStringResource(R.plurals.mods_settings_sites_hidden, hidden, hidden))
             if (shown.isNotEmpty()) Note(stringResource(if (separate) R.string.mods_site_remove_hint else R.string.mods_site_remove_hint_shared))
         }
+        InstalledFromSites()
     }
     if (picking) SyncFolderPicker(stringResource(R.string.mods_settings_folder_pick), "Mods", sharedStorage = true, onDismiss = { picking = false }) { dir ->
         picking = false

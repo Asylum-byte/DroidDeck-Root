@@ -33,6 +33,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -125,6 +126,8 @@ internal object ModsView {
     val found = mutableStateMapOf<String, List<SiteGame>>()
     /** The site whose Find a game page is open. */
     var finding by mutableStateOf<String?>(null)
+    /** The game the last Install or Remove in the Mods tab was for, whose installer status shows beside it. */
+    var installInto by mutableStateOf<Long?>(null)
 
     data class OpenMod(val mod: SiteMod, val game: SiteGame)
 
@@ -155,27 +158,30 @@ internal fun ModsPage(s: FrontEndState, modifier: Modifier) {
     val adding = ModsView.section == ADD_SITE || addingNsfw
     val settings = ModsView.section == MODS_SETTINGS
     val current = ModsSection.of(ModsView.section)?.takeIf { it in sections } ?: sections.first().takeIf { own == null && !adding && !settings }
-    Column(modifier) {
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp).testTag("mods-sections"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            for (section in sections) SectionChip(sectionLabel(section), section == current, "mods-${section.key}") { ModsView.show(section) }
-            for (site in sites) SectionChip(site.name, site == own, "mods-${site.key}") { ModsView.show(site.key) }
-            SectionChip("+ " + stringResource(R.string.mods_add_site), adding, "mods-$ADD_SITE") { ModsView.show(ADD_SITE) }
-            SectionChip(stringResource(R.string.mods_settings), settings, "mods-$MODS_SETTINGS") { ModsView.show(MODS_SETTINGS) }
-        }
-        val inner = Modifier.fillMaxWidth().weight(1f)
-        when (current) {
-            null -> when {
-                own != null -> OwnSiteSection(own, inner)
-                settings -> ModsSettingsSection(inner)
-                else -> AddModSite(inner, nsfw = addingNsfw)
+    val targets = remember(s.steamGames) { installable(s.steamGames) }
+    CompositionLocalProvider(LocalModGames provides targets) {
+        Column(modifier) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp).testTag("mods-sections"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (section in sections) SectionChip(sectionLabel(section), section == current, "mods-${section.key}") { ModsView.show(section) }
+                for (site in sites) SectionChip(site.name, site == own, "mods-${site.key}") { ModsView.show(site.key) }
+                SectionChip("+ " + stringResource(R.string.mods_add_site), adding, "mods-$ADD_SITE") { ModsView.show(ADD_SITE) }
+                SectionChip(stringResource(R.string.mods_settings), settings, "mods-$MODS_SETTINGS") { ModsView.show(MODS_SETTINGS) }
             }
-            ModsSection.NEXUS -> NexusPage(s, inner)
-            ModsSection.JACKIFY -> JackifyPage(inner)
-            ModsSection.CURSEFORGE -> CurseForgeSection(inner)
-            else -> ModSiteBrowser(s, ModsView.sites(current.key) ?: return@Column, inner)
+            val inner = Modifier.fillMaxWidth().weight(1f)
+            when (current) {
+                null -> when {
+                    own != null -> OwnSiteSection(own, inner)
+                    settings -> ModsSettingsSection(inner)
+                    else -> AddModSite(inner, nsfw = addingNsfw)
+                }
+                ModsSection.NEXUS -> NexusPage(s, inner)
+                ModsSection.JACKIFY -> JackifyPage(inner)
+                ModsSection.CURSEFORGE -> CurseForgeSection(inner)
+                else -> ModSiteBrowser(s, ModsView.sites(current.key) ?: return@Column, inner)
+            }
         }
     }
 }
@@ -350,7 +356,7 @@ private fun ModSiteList(site: ModSite, games: List<SiteGame>, current: SiteGame,
         if (sorting) for (o in ModSort.entries) TabChip(sortLabel(o), o == sort, Modifier.testTag("mods-sort-${o.name.lowercase()}")) { ModsView.sort = o }
         else Small(stringResource(R.string.mods_sort_search, site.name))
     }
-    ModDownloadStatus(site, current)
+    ModDownloadStatus(site, current, bounded = true)
     val level = LibraryDisplay.level
     LazyVerticalGrid(
         columns = remember(level) { LevelCells(ModTileWidth, level) }, state = grid,
@@ -476,17 +482,17 @@ private fun ModSiteTile(site: ModSite, mod: SiteMod, first: Boolean, onOpen: () 
 }
 
 @Composable
-private fun ModDownloadStatus(site: ModSite, game: SiteGame) {
+private fun ModDownloadStatus(site: ModSite, game: SiteGame, bounded: Boolean) {
     val folder = ModDownloads.folder(ModDownloads.shownRoot(), site, game).path
-    DownloadStatus(stringResource(R.string.mods_where, folder))
+    DownloadStatus(stringResource(if (site.installs) R.string.mods_where_install else R.string.mods_where, folder), bounded)
 }
 
 /**
  * What the last download did, the one running and those waiting, a way to grant the storage access saving takes, and
- * [where] files go.
+ * [where] files go. [bounded] is for [InstallArea].
  */
 @Composable
-internal fun DownloadStatus(where: String) {
+internal fun DownloadStatus(where: String, bounded: Boolean) {
     val context = LocalContext.current
     val busy = ModDownloads.busy
     Column(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("mods-status"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -498,6 +504,7 @@ internal fun DownloadStatus(where: String) {
                 }
             }
         }
+        InstallArea(bounded)
         if (busy != null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.weight(1f)) { Note(stringResource(R.string.mods_downloading, busy)) }
@@ -579,7 +586,7 @@ private fun ModSiteDetail(site: ModSite, game: SiteGame, mod: SiteMod, modifier:
                     }
                 }
             }
-            ModDownloadStatus(site, game)
+            ModDownloadStatus(site, game, bounded = false)
             failed?.let {
                 Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Note(stringResource(R.string.mods_offline, site.name, it))
@@ -600,7 +607,7 @@ private fun ModSiteDetail(site: ModSite, game: SiteGame, mod: SiteMod, modifier:
                         (if (f.needs.isNotEmpty()) "\n" + stringResource(R.string.mods_needs, f.needs.joinToString(", ")) else "") +
                         (if (f.url == null) "\n" + stringResource(R.string.mods_not_checked, site.name) else "")
                     SettingsRow(f.name, hint.ifBlank { null }, hintLines = 4) {
-                        if (f.url != null) FileButtons(site, game, f)
+                        if (f.url != null) FileButtons(site, game, mod, f)
                         else SecondaryButton(stringResource(R.string.nexus_open), compact = true) { openUrl(context, mod.page) }
                     }
                 }
@@ -624,7 +631,7 @@ private fun ModSiteDetail(site: ModSite, game: SiteGame, mod: SiteMod, modifier:
 
 /** Download, or Cancel while the file waits or downloads; Thunderstore files also offer the packages they need. */
 @Composable
-private fun FileButtons(site: ModSite, game: SiteGame, file: SiteFile) {
+private fun FileButtons(site: ModSite, game: SiteGame, mod: SiteMod, file: SiteFile) {
     val context = LocalContext.current
     val url = file.url ?: return
     // This game's download of the file: the same file asked for in another game's folder is a download of its own.
@@ -638,11 +645,11 @@ private fun FileButtons(site: ModSite, game: SiteGame, file: SiteFile) {
             }
         } else {
             PrimaryButton(stringResource(R.string.mods_download), compact = true, modifier = Modifier.testTag("mods-download-${file.name}")) {
-                ModDownloads.start(context, site, game, file)
+                ModDownloads.start(context, site, game, file, mod = mod)
             }
             if (site.downloadsNeeds && file.deps.isNotEmpty()) {
                 SecondaryButton(stringResource(R.string.mods_download_with_needs), compact = true, modifier = Modifier.testTag("mods-download-needs-${file.name}")) {
-                    ModDownloads.startWithNeeds(context, site, game, file)
+                    ModDownloads.startWithNeeds(context, site, game, file, mod)
                 }
             }
         }

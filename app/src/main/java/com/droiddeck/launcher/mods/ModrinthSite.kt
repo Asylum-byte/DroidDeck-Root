@@ -16,6 +16,9 @@ object ModrinthSite : ModSite {
 
     override fun findGame(name: String): SiteGame? = null
 
+    // Minecraft: Java Edition keeps mods in its own launcher's folders, not in a Steam or store game folder.
+    override val installs = false
+
     override fun mods(game: SiteGame, query: String, page: Int, nsfw: Boolean, sort: ModSort): ModList {
         val facets = ModHttp.q("[[\"project_type:${game.id}\"]]")
         return parseMods(game, ModHttp.get("$API/search?limit=$PER_PAGE&offset=${page * PER_PAGE}&index=${index(sort)}&facets=$facets&query=${ModHttp.q(query)}"))

@@ -56,14 +56,15 @@ object ModDownloads {
      * Puts [file] in line for [game]'s folder. With [skipIfThere], a file of that name already in the folder is left as it
      * is, as for the packages a mod needs. False when the file has no address or is already waiting or downloading.
      */
-    fun start(context: Context, site: ModSite, game: SiteGame, file: SiteFile, skipIfThere: Boolean = false, base: File = root()): Boolean =
-        put(context, site, game, file, skipIfThere, base) != null
+    fun start(context: Context, site: ModSite, game: SiteGame, file: SiteFile, skipIfThere: Boolean = false, mod: SiteMod? = null, base: File = root()): Boolean =
+        put(context, site, game, file, skipIfThere, mod, base) != null
 
-    private fun put(context: Context, site: ModSite, game: SiteGame, file: SiteFile, skipIfThere: Boolean, base: File): Job? {
+    private fun put(context: Context, site: ModSite, game: SiteGame, file: SiteFile, skipIfThere: Boolean, mod: SiteMod?, base: File): Job? {
         val url = file.url ?: return null
         val dir = folder(base, site, game)
         val there = if (skipIfThere) File(dir, safe(file.name)) else null
-        return enqueue(context, url, file.name, dir, there) { app, job, progress -> save(app, url, dir, file, progress, job = job) }
+        val from = From(site.key, site.installs, game, mod?.id ?: file.name, mod?.name ?: file.name)
+        return enqueue(context, url, file.name, dir, there, from) { app, job, progress -> save(app, url, dir, file, progress, job = job) }
     }
 
     /**
@@ -72,9 +73,9 @@ object ModDownloads {
      * file's own result. When [file] is taken out of line or stopped before the lookup answers, the packages are not put
      * in line.
      */
-    fun startWithNeeds(context: Context, site: ModSite, game: SiteGame, file: SiteFile) {
+    fun startWithNeeds(context: Context, site: ModSite, game: SiteGame, file: SiteFile, mod: SiteMod? = null) {
         val base = root()
-        val parent = put(context, site, game, file, false, base)
+        val parent = put(context, site, game, file, false, mod, base)
         val app = context.applicationContext
         Thread({
             val needed = runCatching { site.needed(file) }
@@ -91,6 +92,7 @@ object ModDownloads {
         note = text
         savedIn = null
         shownFor = null
+        saved = null
     }
 
     /** The download whose result [note] shows. */
@@ -106,11 +108,29 @@ object ModDownloads {
         }
     }
 
-    /** Puts a file that a page of the user's own [site] offered in line, to be sent signed in as the page is. */
+    /** Where a download came from: [site]'s key, its mod [mod] named [modName], for [game] when the site lists games. */
+    data class From(val site: String, val installs: Boolean, val game: SiteGame?, val mod: String, val modName: String)
+
+    /**
+     * The file the last download saved, or found already there, with where it came from. [name] is the file's name on
+     * its site; [file]'s can differ, as `mod (2).zip` when an earlier `mod.zip` is in the folder.
+     */
+    data class Saved(val file: File, val from: From, val name: String)
+
+    var saved by mutableStateOf<Saved?>(null)
+        internal set
+
+    /**
+     * Puts a file that a page of the user's own [site] offered in line, to be sent signed in as the page is. The page
+     * the file was offered on is the mod it belongs to, so two pages that both offer `mod.zip` stay two mods; without
+     * one, the file's own address is.
+     */
     fun startFromPage(context: Context, site: OwnSite, url: String, name: String, page: PageSession): Boolean {
         val dir = OwnSites.folder(root(), site)
-        return enqueue(context, url, name, dir, null) { app, job, progress -> save(app, url, dir, SiteFile(name, url, 0), progress, page, job) } != null
+        return enqueue(context, url, name, dir, null, From(site.key, true, null, pageMod(page.referer, url), name)) { app, job, progress -> save(app, url, dir, SiteFile(name, url, 0), progress, page, job) } != null
     }
+
+    internal fun pageMod(page: String?, url: String): String = page?.substringBefore('#')?.takeIf { it.isNotBlank() } ?: url
 
     /** Stops the download running now, or only when it is [url]'s into [dir]; the next one in line starts. */
     fun cancel(url: String? = null, dir: File? = null) {
@@ -131,7 +151,7 @@ object ModDownloads {
         waiting.clear()
     }
 
-    internal class Job(val url: String, val name: String, val dir: File, val there: File?, val work: (Context, Job, (Float) -> Unit) -> File) {
+    internal class Job(val url: String, val name: String, val dir: File, val there: File?, val from: From?, val work: (Context, Job, (Float) -> Unit) -> File) {
         @Volatile var stopped = false
         @Volatile var dropped = false
         @Volatile var connection: HttpURLConnection? = null
@@ -148,9 +168,9 @@ object ModDownloads {
     private var current: Job? = null
     private val main = Handler(Looper.getMainLooper())
 
-    private fun enqueue(context: Context, url: String, name: String, dir: File, there: File?, work: (Context, Job, (Float) -> Unit) -> File): Job? {
+    private fun enqueue(context: Context, url: String, name: String, dir: File, there: File?, from: From?, work: (Context, Job, (Float) -> Unit) -> File): Job? {
         val app = context.applicationContext
-        val job = Job(url, name, dir, there, work)
+        val job = Job(url, name, dir, there, from, work)
         val first = synchronized(lock) {
             if (current?.isFor(url, dir) == true || queue.any { it.isFor(url, dir) }) return null
             if (current == null) current = job else queue.addLast(job)
@@ -173,6 +193,7 @@ object ModDownloads {
         note = null
         savedIn = null
         shownFor = null
+        saved = null
     }
 
     private fun launch(app: Context, job: Job) {
@@ -222,9 +243,11 @@ object ModDownloads {
             { file ->
                 note = if (file == null) app.getString(R.string.mods_already_there, job.name) else app.getString(R.string.mods_saved, job.name, file.parent.orEmpty())
                 savedIn = file?.parentFile ?: job.there?.parentFile
+                saved = (file ?: job.there)?.let { f -> job.from?.let { Saved(f, it, safe(job.name)) } }
             },
             { e ->
                 savedIn = null
+                saved = null
                 note = when (e) {
                     is Damaged -> app.getString(R.string.mods_damaged, job.name)
                     is Stopped -> app.getString(R.string.mods_stopped, job.name)

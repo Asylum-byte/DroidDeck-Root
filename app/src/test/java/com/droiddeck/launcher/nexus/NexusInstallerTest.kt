@@ -317,4 +317,37 @@ class NexusInstallerTest {
         assertFalse(File(game, "Data/SkyUI_SE.esp").exists())
         assertTrue(NexusInstaller.installed(context).none { it.modId == 12604 })
     }
+
+    @Test
+    fun filesFromAnotherSiteAreRecordsOfTheirOwn() {
+        val until = System.currentTimeMillis() + 30_000
+        fun installFrom(siteMod: String, esp: String) {
+            assertTrue(NexusInstaller.installFile(context, target, "skyrimspecialedition", 0, "Mod $siteMod",
+                zip("mod.zip", mapOf(esp to plugin("Skyrim.esm"))), "gamebanana", siteMod))
+            while ((NexusInstaller.busy != null || NexusInstaller.note == null) && System.currentTimeMillis() < until) Thread.sleep(50)
+        }
+        installFrom("1", "One.esp")
+        installFrom("2", "Two.esp")
+        installFrom("1", "OneAgain.esp")
+
+        assertEquals(listOf("1", "2"), NexusInstaller.installed(context).filter { it.site == "gamebanana" }.map { it.siteMod }.sorted())
+        assertTrue(File(game, "Data/OneAgain.esp").isFile && File(game, "Data/Two.esp").isFile)
+        assertFalse(File(game, "Data/One.esp").exists())
+    }
+
+    @Test
+    fun aDownloadSavedUnderANumberedNameReplacesTheFileOfItsNameOnTheSite() {
+        val until = System.currentTimeMillis() + 30_000
+        fun install(saved: String, esp: String) {
+            assertTrue(NexusInstaller.installFile(context, target, "skyrimspecialedition", 0, "Mod",
+                zip(saved, mapOf(esp to plugin("Skyrim.esm"))), "sample", "https://example.com/files/1-mod/", fileName = "mod.zip"))
+            while ((NexusInstaller.busy != null || NexusInstaller.note == null) && System.currentTimeMillis() < until) Thread.sleep(50)
+        }
+        install("mod.zip", "Old.esp")
+        install("mod (2).zip", "New.esp")
+
+        assertEquals(listOf("mod.zip"), NexusInstaller.installed(context).filter { it.site == "sample" }.map { it.fileName })
+        assertTrue(File(game, "Data/New.esp").isFile)
+        assertFalse(File(game, "Data/Old.esp").exists())
+    }
 }

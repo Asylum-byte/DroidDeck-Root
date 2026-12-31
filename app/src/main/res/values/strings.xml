@@ -2866,6 +2866,7 @@
     <string name="mods_damaged">The download of %1$s was damaged. Try again.</string>
     <string name="mods_failed">%1$s could not be downloaded: %2$s</string>
     <string name="mods_no_folder">%1$s could not be created.</string>
+    <string name="mods_where_install">Downloads go to %1$s. After a download, Install puts an archive into the game the way the Nexus Mods section installs mods. Some games also need a mod loader of their own.</string>
     <string name="mods_where">Downloads go to %1$s. DroidDeck does not install these mods into the game yet: each game installs mods its own way, such as BepInEx for most Thunderstore games.</string>
     <string name="mods_storage_needed">Saving mods takes All files access</string>
     <string name="mods_storage_allow">Allow</string>
@@ -2882,6 +2883,15 @@
     <string name="mods_no_space_unsized">%1$s was stopped: the site did not give its size, and it grew past what fits in the %2$s that was free. DroidDeck leaves 64 MB free beside a download.</string>
     <string name="mods_waiting">Waiting (%1$d): %2$s</string>
     <string name="mods_cancel_waiting">Cancel waiting</string>
+    <string name="mods_install">Install</string>
+    <string name="mods_install_into">Install puts %1$s into %2$s the way the Nexus Mods section installs mods.</string>
+    <string name="mods_install_pick">Install puts %1$s into a game you pick, the way the Nexus Mods section installs mods.</string>
+    <string name="mods_install_choose">Install into</string>
+    <string name="mods_install_here">Install here</string>
+    <string name="mods_install_no_games">None of your installed games has a game folder DroidDeck can reach.</string>
+    <string name="mods_install_lookup_failed">Nexus Mods could not be reached to look up how %1$s lays out its mods, so nothing was installed. Try again when you are online.</string>
+    <string name="mods_installed_group">Installed from mod sites</string>
+    <string name="mods_installed_from">From %1$s</string>
     <string name="mods_show_in_files">Show in Files</string>
     <string name="mods_sort_downloads">Most downloaded</string>
     <string name="mods_sort_newest">Newest</string>

@@ -98,8 +98,34 @@ Downloads wait their turn and run one at a time. The row above the list shows th
 how many wait, with **Cancel waiting**. A file's own button turns into **Cancel** while it waits or downloads, and a file
 already in line for a folder is not added twice. A download is its address and its folder, so the same file for another
 game's folder, such as a package two mods in different games need, is a download of its own. A stopped download leaves no file behind, also when it is stopped while its hash is
-checked. Once a file is saved, **Show in Files**
-opens its folder in DroidDeck's file manager.
+checked. Once a file is saved, **Show in Files** opens its folder in DroidDeck's file manager, and **Install** puts an
+archive into the game (see below).
+
+## Installing a download
+
+After a download from GameBanana, ModWorkshop or one of your own sites, the row above the list offers **Install** for a
+zip, 7z or rar archive. It uses the Nexus Mods section's installer:
+
+- The game is the installed game the file was downloaded for. A file from one of your own sites, for a game you
+  browse with **Find a game**, or for a game you have installed more than once (from two stores), goes into a game you
+  pick from your installed games that have a game folder. **Install** waits while the game's Nexus Mods entry is looked
+  up, so a second tap starts no second install. Going to another section meanwhile does not stop it: the install goes
+  on, and its result is there when you come back.
+- DroidDeck asks Nexus Mods which of its games that is, without signing in, and lays the files out by that game's rules
+  where the installer has them: the Data folder and plugin list of Bethesda games, the Mods folder of SMAPI for Stardew
+  Valley, and the choices of a FOMOD installer. A game Nexus Mods does not list, or one without rules, gets the
+  archive's files at the top of the game folder, after folders that only wrap the mod are taken off. When Nexus Mods
+  cannot be reached, nothing is installed and the row says so.
+- Each install is a layer of the game's record, as a Nexus Mods install is, so removing it puts back what it replaced.
+  **Settings** lists what was installed from the mod sites under **Installed from mod sites**, each with **Remove**. The
+  Nexus Mods section lists them under the game too, marked with the site and without **Open**.
+- Installing a file of the same name from the same mod again replaces the earlier install. The name is the file's name
+  on its site, so a download saved as `mod (2).zip` beside an earlier `mod.zip` still replaces the install of `mod.zip`.
+  On your own sites, the mod is the page the file was offered on, so two pages that both offer `mod.zip` are two mods;
+  a file offered without a page belongs to its own address.
+- Above the list of mods and above a site's page, **Install**, the game list and the installer's progress and FOMOD
+  choices scroll in at most 40% of the screen's height. The choices and **Cancel** of an install that waits for them
+  stay there, and in **Settings**, while other files download.
 
 ## Settings
 
@@ -114,10 +140,11 @@ The **Settings** chip, last in the row, holds the tab's settings. Settings searc
 - **Sites you added**, each with **Edit** and **Remove** (tap twice). While the switch is off, NSFW sites are left out
   and counted.
 
-DroidDeck does not install these mods into the game yet. Each game installs mods its own way: most Thunderstore games
-need the BepInEx loader in the game folder and, for a Windows game, `winhttp` set to native in its Proton prefix;
-GameBanana's mods for HoYoverse games need XXMI; Minecraft content needs a launcher with the right loader. Per-game
-install rules are the bigger part of the work and are left for later.
+**Install** follows the Nexus Mods section's rules and adds none of its own. Thunderstore and Modrinth have no
+**Install**: Thunderstore packages are laid out for r2modman, which puts `plugins/` under `BepInEx/plugins/<package>`,
+and most of those games need the BepInEx loader in the game folder and, for a Windows game, `winhttp` set to native in
+its Proton prefix; Minecraft content needs a launcher with the right loader. GameBanana's mods for HoYoverse games need
+XXMI, which **Install** does not set up.
 
 ## CurseForge
 
@@ -214,6 +241,8 @@ None of this has run on a device. Open points:
   on-screen and bottom-screen keyboards, and moving around the page with a controller.
 - Which Android System WebView versions on the handheld have profiles, and that **Remove** signs out on them.
 - **Show in Files** in DroidDeck's file manager, on internal storage and on an SD card.
+- **Install** with real archives from GameBanana and ModWorkshop, a FOMOD archive's choices shown in the Mods tab, and
+  **Remove** from **Installed from mod sites**.
 - **With dependencies** on a Thunderstore mod with a long chain of packages, and the free-space check on a full card.
 - Thunderstore's community list and ModWorkshop's game list are fetched in full the first time each section opens or
   **Find a game** searches it.

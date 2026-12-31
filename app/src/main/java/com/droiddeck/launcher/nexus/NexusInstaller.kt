@@ -49,6 +49,10 @@ object NexusInstaller {
         /** Masters its plugins name that are not in the game's Data folder. */
         val missing: List<String> = emptyList(),
         internal val layer: String = "",
+        /** The Mods tab site a file came from ([com.droiddeck.launcher.mods.ModSite.key] or an added site's key); empty for Nexus Mods. */
+        val site: String = "",
+        /** The mod's id on [site], which [modId] (0) cannot hold. */
+        val siteMod: String = "",
     )
 
     /** The `key` and `expires` of a link from the site's mod manager download button, which lets a free account download. */
@@ -99,7 +103,8 @@ object NexusInstaller {
         val m = layer.mod
         fun list(name: String) = m.optJSONArray(name)?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
         return Installed(key, m.getString("domain"), m.getInt("gameId"), m.getInt("modId"), m.getInt("fileId"), m.getString("modName"),
-            m.optString("fileName"), m.optString("version"), list("plugins"), layer.files.size, m.optLong("at"), layer.complete, list("missing"), layer.id)
+            m.optString("fileName"), m.optString("version"), list("plugins"), layer.files.size, m.optLong("at"), layer.complete, list("missing"), layer.id,
+            m.optString("site"), m.optString("siteMod"))
     }
 
     /** The paths, lowercased, that Nexus mods wrote into game [key]'s folder, each with the mod's name. */
@@ -163,9 +168,15 @@ object NexusInstaller {
     /**
      * Installs [source], an archive the user downloaded from the site themselves, as [modName], mod [modId] of [domain].
      * Asks Nexus Mods nothing, so it works without the app's own access to its API. [source] is copied, as unpacking
-     * deletes its archive and the user's download stays theirs.
+     * deletes its archive and the user's download stays theirs. A file from another mod site has [modId] 0 and names
+     * the site and its mod in [site] and [siteMod]; [domain] still picks how the game lays out mods. [fileName] is the
+     * file's name on its site, which says which earlier install of the mod it replaces, when [source] was saved under
+     * another, as `mod (2).zip` beside an earlier `mod.zip`.
      */
-    fun installFile(context: Context, target: Target, domain: String, modId: Int, modName: String, source: File): Boolean {
+    fun installFile(
+        context: Context, target: Target, domain: String, modId: Int, modName: String, source: File, site: String = "", siteMod: String = "",
+        fileName: String = source.name,
+    ): Boolean {
         val app = context.applicationContext
         return job(app, target.key) {
             if (!source.isFile) throw java.io.FileNotFoundException(source.path)
@@ -181,7 +192,7 @@ object NexusInstaller {
                 cancellable = true
                 copyIn(source, archive, size)
                 progress = -1f
-                val mod = Installed(target.key, domain, 0, modId, 0, modName, name, "", emptyList(), 0, 0)
+                val mod = Installed(target.key, domain, 0, modId, 0, modName, fileName, "", emptyList(), 0, 0, site = site, siteMod = siteMod)
                 installArchive(app, target, mod, archive, File(work, "files"))
                 app.getString(R.string.nexus_installed, modName, target.name)
             } catch (e: Choosing) {
@@ -447,13 +458,14 @@ object NexusInstaller {
             }
             // A newer file of the same name replaces the one installed before it, and a retry replaces an install cut short.
             // A file the user picked has no Nexus file id (0), so only its name says which earlier install it replaces.
-            ledger.layers.filter { it.mod.optInt("modId") == mod.modId &&
+            ledger.layers.filter { it.mod.optInt("modId") == mod.modId && it.mod.optString("site") == mod.site && it.mod.optString("siteMod") == mod.siteMod &&
                 ((mod.fileId != 0 && it.mod.optInt("fileId") == mod.fileId) || it.mod.optString("fileName") == mod.fileName) }
                 .forEach { takeOut(ledger, it) }
             val at = System.currentTimeMillis()
             val json = JSONObject().put("domain", mod.domain).put("gameId", mod.gameId).put("modId", mod.modId).put("fileId", mod.fileId)
                 .put("modName", mod.modName).put("fileName", mod.fileName).put("version", mod.version).put("at", at)
                 .put("plugins", JSONArray(plugins)).put("list", list?.path ?: "")
+            if (mod.site.isNotEmpty()) json.put("site", mod.site).put("siteMod", mod.siteMod)
             val layer = ledger.begin("${mod.modId}-${mod.fileId}-$at", json)
             // An installer can put one archive file in several places; only its last use may move it.
             val lastUse = placed.withIndex().associate { it.value.first to it.index }

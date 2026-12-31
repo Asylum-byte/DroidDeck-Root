@@ -215,7 +215,7 @@ internal fun OwnSiteSection(site: OwnSite, modifier: Modifier) {
                 if (!stopped) web?.loadUrl(edited.home)
             }
         }
-        DownloadStatus(stringResource(R.string.mods_site_where, OwnSites.folder(ModDownloads.shownRoot(), site).path))
+        DownloadStatus(stringResource(R.string.mods_site_where, OwnSites.folder(ModDownloads.shownRoot(), site).path), bounded = true)
         if (loaded < 1f && !stopped) LinearProgressIndicator(progress = { loaded }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(3.dp))
         Box(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp)) {
             val background = colors.background.toArgb()

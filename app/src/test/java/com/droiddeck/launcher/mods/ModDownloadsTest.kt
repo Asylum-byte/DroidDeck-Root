@@ -140,7 +140,7 @@ class ModDownloadsTest {
             val dir = java.nio.file.Files.createTempDirectory("mods").toFile().apply { deleteOnExit() }
             val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
             val url = "http://127.0.0.1:${served.localPort}/pack.zip"
-            val job = ModDownloads.Job(url, "pack.zip", dir, null) { _, _, _ -> dir }.apply { stopped = true }
+            val job = ModDownloads.Job(url, "pack.zip", dir, null, null) { _, _, _ -> dir }.apply { stopped = true }
             val result = runCatching { ModDownloads.save(context, url, dir, SiteFile("pack.zip", url, 3), {}, job = job) }
             assertTrue(result.exceptionOrNull() is Stopped)
             assertEquals(emptyList<String>(), dir.list()!!.toList())
@@ -197,10 +197,36 @@ class ModDownloadsTest {
             assertEquals("one", File(folder, "one.zip").readText())
             assertFalse(File(folder, "two.zip").exists())
             assertEquals(folder, ModDownloads.savedIn)
+            assertEquals(ModDownloads.Saved(File(folder, "one.zip"), ModDownloads.From(site.key, true, null, "https://example.com/", "one.zip"), "one.zip"), ModDownloads.saved)
         } finally {
             ModsSettings.folder.value = null
             first.close()
             second.close()
+        }
+    }
+
+    @Test fun aFileFromAPageBelongsToThatPageAndKeepsItsNameOnTheSite() {
+        assertEquals("https://example.com/files/1-mod/", ModDownloads.pageMod("https://example.com/files/1-mod/#comments", "https://cdn.example.com/mod.zip"))
+        assertEquals("https://cdn.example.com/mod.zip", ModDownloads.pageMod(null, "https://cdn.example.com/mod.zip"))
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val root = java.nio.file.Files.createTempDirectory("mods").toFile().apply { deleteOnExit() }
+        val site = OwnSite("sample", "Sample", "https://example.com/")
+        val folder = OwnSites.folder(root, site).apply { mkdirs() }
+        File(folder, "mod.zip").writeText("older")
+        val server = held(java.util.concurrent.CountDownLatch(0), "newer")
+        ModsSettings.folder.value = root.path
+        try {
+            val page = PageSession("SampleAgent/1.0", "https://example.com/files/2-other/") { null }
+            assertTrue(ModDownloads.startFromPage(context, site, "http://127.0.0.1:${server.localPort}/mod.zip", "mod.zip", page))
+            idleUntil { ModDownloads.busy == null }
+            val saved = ModDownloads.saved!!
+            assertEquals(File(folder, "mod (2).zip"), saved.file)
+            assertEquals("mod.zip", saved.name)
+            assertEquals("https://example.com/files/2-other/", saved.from.mod)
+            assertEquals("newer", saved.file.readText())
+        } finally {
+            ModsSettings.folder.value = null
+            server.close()
         }
     }
 
