@@ -578,6 +578,17 @@ static void check_direct_input(void) {
     assert(copy_count == 0 && g_pass.direct_input == &image);
     assert(effects_count == 0 && g_pass.result == image.image && g_pass.rw == 1920 && g_pass.rh == 1080);
     assert(g_pass.direct_gens == 1 && g_pass.direct_dst[0] == dst.image);
+
+    /* Input zero-copy must remain available when output slots cannot be reserved. */
+    reset();
+    effects_active = 0; framegen = 1; extra_images = 1; generations = 1;
+    image = (struct vkp_image){.image = 10, .w = 1920, .h = 1080, .dmabuf = 1,
+                               .fmt = SCENE_FMT, .sampled = 1};
+    draw = fullscreen();
+    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, NULL, 0, &rw, &rh) == 0);
+    assert(direct_calls == 0 && g_pass.direct_input == &image);
+    assert(effects_count == 0 && g_pass.result == image.image && g_pass.rw == 1920 && g_pass.rh == 1080);
+    assert(copy_count == 0 && g_pass.ngen == 1);
 }
 static void check_path(int offscreen) {
     struct vkp_draw draw = fullscreen();

@@ -4983,6 +4983,7 @@ static int pass_fail(VkCommandBuffer cmd, int from_queue) {
     const int direct_gens = g_pass.direct_gens;
     g_pass.direct_gens = 0;
     if (!from_queue) {
+        g_pass.outputs_safe_to_release = 1;
         g_vk.EndCommandBuffer(cmd);
         return -1;
     }
