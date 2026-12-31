@@ -1616,6 +1616,7 @@ static int place_generated_direct(struct layer *l, int n, int *idx, struct vkp_i
     if (!mapped) {
         vkp_pass_abort();
         slots_idle(l, idx, 0, reserved);
+        if (composed) slots_idle(l, idx, VKP_FG_MAX_GENERATIONS, VKP_FG_MAX_GENERATIONS + 1);
         hide_clipped_game();
         return 0;
     }
@@ -2450,6 +2451,7 @@ int sc_layer_present_generated(const struct vkp_draw *draws, int n_draws, const 
                 }
                 if (n != -2) {
                     slots_idle(l, idx, 0, reserved);
+                    if (composed) slots_idle(l, idx, VKP_FG_MAX_GENERATIONS, VKP_FG_MAX_GENERATIONS + 1);
                     return -1;
                 }
             }
