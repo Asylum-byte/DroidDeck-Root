@@ -707,6 +707,7 @@ class SessionService : Service() {
                 Toast.makeText(this, R.string.session_directaudio_missing, Toast.LENGTH_LONG).show()
             }
         }
+        CardCaches.prepare(this)
         if (runCatching { ProtonOnCard.missing(this) }.getOrDefault(false)) {
             Log.w(TAG, "DroidDeck-Proton has files on an SD card that is not mounted")
             mainHandler.post { Toast.makeText(this, R.string.storage_proton_card_missing, Toast.LENGTH_LONG).show() }
@@ -3434,6 +3435,7 @@ class SessionService : Service() {
                     pruneSystemVulkanRuntime()
                     finishSessionStop(status, stoppedGen, collectEnded)
                     if (launcherEnded) importLauncherGames()
+                    CardCaches.follow(app)
                 }, "session-teardown").start()
             } else {
                 Thread({

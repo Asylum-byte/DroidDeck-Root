@@ -25,8 +25,10 @@ class ProtonOnCardTest {
     private fun build(): File {
         val b = tmp.newFolder("DroidDeck-Proton 11-19.5")
         file(File(b, "files/lib/wine/aarch64-windows/kernel32.dll"), 1_200_000)
-        file(File(b, "files/lib/wine/aarch64-windows/ntdll.dll"), 300_000)
-        file(File(b, "files/lib/wine/dxvk/x86_64-windows/d3d11.dll"), 1_100_000)
+        file(File(b, "files/lib/wine/aarch64-windows/msxml3.dll"), 1_400_000)
+        file(File(b, "files/lib/wine/aarch64-windows/wmp.dll"), 300_000)
+        file(File(b, "files/lib/wine/aarch64-windows/small.dll"), 1_000)
+        file(File(b, "files/lib/wine/dxvk/x86_64-windows/d3d8.dll"), 1_100_000)
         File(b, "files/lib/wine/aarch64-unix/ntdll.so").apply { parentFile?.mkdirs(); writeBytes(elf + ByteArray(2_000_000)) }
         file(File(b, "files/lib/wine/nvapi/nvapi64.dll"), 1000)
         file(File(b, "files/share/wine/gecko/wine-gecko/xul.dll"), 1_500_000)
@@ -46,47 +48,49 @@ class ProtonOnCardTest {
     private fun snapshot(dir: File): Map<String, List<Byte>> =
         dir.walkTopDown().filter { it.isFile }.associate { it.relativeTo(dir).invariantSeparatorsPath to it.readBytes().toList() }
 
+    private val big = listOf(
+        "files/lib/wine/aarch64-windows/msxml3.dll", "files/lib/wine/aarch64-windows/wmp.dll",
+        "files/lib/wine/dxvk/x86_64-windows/d3d8.dll", "files/share/wine/gecko/wine-gecko/xul.dll",
+    )
+
     @Test
-    fun onlyLargeFoldersWithoutElfFilesOrLinksMove() {
-        val b = build()
-        assertEquals(
-            listOf("files/lib/wine/aarch64-windows", "files/lib/wine/dxvk", "files/share/wine/gecko"),
-            ProtonOnCard.movable(b),
-        )
+    fun bigFilesMoveButNotLinuxOnesNorWhatEveryGameLoads() {
+        assertEquals(big, ProtonOnCard.movable(build()))
     }
 
     @Test
-    fun aFolderWithALinkStaysAndItsCleanChildrenMove() {
-        assumeTrue(symlinks())
-        val b = build()
-        Files.createSymbolicLink(File(b, "files/lib/wine/dxvk/x86_64-windows/dxgi.dll").toPath(), File("d3d11.dll").toPath())
-        file(File(b, "files/lib/wine/dxvk/i386-windows/d3d11.dll"), 1_100_000, seed = 7)
-        assertEquals(
-            listOf("files/lib/wine/aarch64-windows", "files/lib/wine/dxvk/i386-windows", "files/share/wine/gecko"),
-            ProtonOnCard.movable(b),
-        )
-    }
-
-    @Test
-    fun foldersGoToTheCardBehindLinksAndComeBackWhole() {
+    fun filesGoToTheCardBehindLinksAndComeBackWhole() {
         assumeTrue(symlinks())
         val b = build()
         val card = tmp.newFolder("card", "proton")
         space(card, b)
         val before = snapshot(b)
         val moved = ProtonOnCard.moveOut(b, card)
-        assertTrue(moved > 3_000_000)
-        assertEquals(setOf("files/lib/wine/aarch64-windows", "files/lib/wine/dxvk", "files/share/wine/gecko"), ProtonOnCard.moved(b).keys)
-        assertTrue(Files.isSymbolicLink(File(b, "files/lib/wine/aarch64-windows").toPath()))
-        assertTrue(File(card, "DroidDeck-Proton 11-19.5/files/lib/wine/aarch64-windows/kernel32.dll").isFile)
-        assertTrue(File(b, "files/lib/wine/aarch64-unix/ntdll.so").isFile)
+        assertEquals(4_300_000L, moved)
+        assertEquals(big.toSet(), ProtonOnCard.moved(b).keys)
+        assertTrue(File(card, "DroidDeck-Proton 11-19.5/files/lib/wine/aarch64-windows/msxml3.dll").isFile)
+        assertFalse(Files.isSymbolicLink(File(b, "files/lib/wine/aarch64-windows/kernel32.dll").toPath()))
         assertEquals(before, snapshot(b))
         assertEquals(emptyList<String>(), ProtonOnCard.movable(b))
 
         assertEquals(moved, ProtonOnCard.bringBack(b))
         assertTrue(ProtonOnCard.moved(b).isEmpty())
-        assertFalse(Files.isSymbolicLink(File(b, "files/lib/wine/aarch64-windows").toPath()))
-        assertFalse(File(card, "DroidDeck-Proton 11-19.5/files/lib/wine/aarch64-windows").exists())
+        assertFalse(Files.isSymbolicLink(File(b, big[0]).toPath()))
+        assertFalse(File(card, "DroidDeck-Proton 11-19.5/${big[0]}").exists())
+        assertEquals(before, snapshot(b))
+    }
+
+    @Test
+    fun aFolderAnOlderVersionMovedWholeIsSplit() {
+        assumeTrue(symlinks())
+        val b = build()
+        val card = tmp.newFolder("card", "proton")
+        space(card, b)
+        val before = snapshot(b)
+        CardFolders.moveOut(b, listOf("files/lib/wine/aarch64-windows"), card, { File(card, "${b.name}/$it") })
+        assertEquals(setOf("files/lib/wine/aarch64-windows"), ProtonOnCard.moved(b).keys)
+        ProtonOnCard.splitFolders(b, card) { false }
+        assertEquals(big.toSet(), ProtonOnCard.moved(b).keys)
         assertEquals(before, snapshot(b))
     }
 
@@ -99,7 +103,7 @@ class ProtonOnCardTest {
         try {
             ProtonOnCard.moveOut(b, card)
             throw AssertionError("moveOut should stop")
-        } catch (e: ProtonOnCard.NoSpace) {
+        } catch (e: CardFolders.NoSpace) {
             assertTrue(e.needed > 3_000_000)
         }
         assertEquals(before, snapshot(b))
@@ -111,12 +115,14 @@ class ProtonOnCardTest {
         val b = build()
         val wine = File(b, "files/lib/wine")
         File(wine, "aarch64-windows").renameTo(File(wine, "aarch64-windows.dd-leaving"))
-        file(File(wine, "dxvk.dd-copying/x86_64-windows/d3d11.dll"), 10)
+        File(wine, "nvapi/nvapi64.dll").renameTo(File(wine, "nvapi/nvapi64.dll.dd-leaving"))
+        file(File(wine, "dxvk.dd-copying/x86_64-windows/d3d8.dll"), 10)
         ProtonOnCard.recover(b)
         assertTrue(File(wine, "aarch64-windows/kernel32.dll").isFile)
         assertFalse(File(wine, "aarch64-windows.dd-leaving").exists())
         assertFalse(File(wine, "dxvk.dd-copying").exists())
-        assertEquals(1_100_000L, File(wine, "dxvk/x86_64-windows/d3d11.dll").length())
+        assertEquals(1_100_000L, File(wine, "dxvk/x86_64-windows/d3d8.dll").length())
+        assertEquals(1000L, File(wine, "nvapi/nvapi64.dll").length())
     }
 
     @Test
@@ -126,9 +132,11 @@ class ProtonOnCardTest {
         file(File(card, "DroidDeck-Proton 11-19.4/files/lib/wine/x.dll"), 10)
         file(File(card, "DroidDeck-Proton 11-19.5/files/lib/wine/x.dll"), 10)
         file(File(card, "DroidDeck-Proton 11-19.5/files/lib/wine/dxvk.dd-copying/y.dll"), 10)
+        file(File(card, "DroidDeck-Proton 11-19.5/files/lib/wine/z.dll.dd-copying"), 10)
         ProtonOnCard.prune(card, listOf(kept))
         assertEquals(listOf("DroidDeck-Proton 11-19.5"), card.list()!!.toList())
         assertFalse(File(card, "DroidDeck-Proton 11-19.5/files/lib/wine/dxvk.dd-copying").exists())
+        assertFalse(File(card, "DroidDeck-Proton 11-19.5/files/lib/wine/z.dll.dd-copying").exists())
         assertTrue(File(card, "DroidDeck-Proton 11-19.5/files/lib/wine/x.dll").isFile)
     }
 }

@@ -1395,6 +1395,12 @@ object SessionPrefs {
         prefs(context).edit().putBoolean("protonOnCard", on).apply()
     }
 
+    fun cacheOnCard(context: Context, kind: CardCaches.Kind): Boolean = prefs(context).getBoolean("cacheOnCard.${kind.key}", false)
+
+    fun setCacheOnCard(context: Context, kind: CardCaches.Kind, on: Boolean) {
+        prefs(context).edit().putBoolean("cacheOnCard.${kind.key}", on).apply()
+    }
+
     fun setMountSharedStorage(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean("mountSharedStorage", on).apply()
     }
