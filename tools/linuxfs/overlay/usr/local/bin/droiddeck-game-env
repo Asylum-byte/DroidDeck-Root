@@ -2717,9 +2717,9 @@ def prefix_system_dlls(prefix, proton, env=None, *, backups_only=False):
             copies.sort()
         for name in names:
             builtin_name = builtin_names.get(name.lower())
-            source = builtins / builtin_name if builtin_name else builtins / name
-            if name.lower().endswith(".dll") and source.is_file():
-                yield folder, name, windows / folder / name, source, machines, builtins, backups.get(name, ())
+            # The listing says it exists: asking for each of 1,600 files again takes seconds when they are on a memory card.
+            if builtin_name and name.lower().endswith(".dll"):
+                yield folder, name, windows / folder / name, builtins / builtin_name, machines, builtins, backups.get(name, ())
 
 
 def newest_foreign_backup(backups):
