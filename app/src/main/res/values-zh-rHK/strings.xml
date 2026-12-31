@@ -3440,7 +3440,7 @@
     <string name="storage_card_steam_updates">將 Steam 的更新檔案保留在 SD 卡上</string>
     <string name="storage_card_steam_updates_hint">Steam 啟動速度不變。沒有 SD 卡時，Steam 會在更新時重新下載這些檔案。</string>
     <string name="storage_card_steam_art">將 Steam 的遊戲圖片保留在 SD 卡上</string>
-    <string name="storage_card_steam_art_hint">Steam 啟動會慢約 5 秒，移動需時幾分鐘。沒有 SD 卡時，Steam 會重新下載圖片。</string>
+    <string name="storage_card_steam_art_hint">Steam 啟動速度不變。沒有 SD 卡時，Steam 會重新下載圖片。</string>
     <string name="storage_card_frees">可釋放 %1$s。</string>
     <string name="storage_card_moving">正在移動檔案… %1$d%%</string>
     <string name="storage_card_no_space">可用空間不足：移動這些檔案約需 %1$s</string>

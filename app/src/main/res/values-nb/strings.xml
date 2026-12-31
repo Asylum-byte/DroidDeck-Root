@@ -3474,7 +3474,7 @@
     <string name="storage_card_steam_updates">Behold Steams oppdateringsfiler på SD-kortet</string>
     <string name="storage_card_steam_updates_hint">Steam starter like raskt. Uten kortet laster Steam dem ned igjen ved oppdatering.</string>
     <string name="storage_card_steam_art">Behold Steams spillbilder på SD-kortet</string>
-    <string name="storage_card_steam_art_hint">Steam starter omtrent 5 sekunder tregere, og flyttingen tar noen minutter. Uten kortet laster Steam ned bildene igjen.</string>
+    <string name="storage_card_steam_art_hint">Steam starter like raskt. Uten kortet laster Steam ned bildene igjen.</string>
     <string name="storage_card_frees">Frigjør %1$s.</string>
     <string name="storage_card_moving">Flytter filer… %1$d%%</string>
     <string name="storage_card_no_space">Ikke nok ledig plass: flytting av disse filene krever omtrent %1$s</string>

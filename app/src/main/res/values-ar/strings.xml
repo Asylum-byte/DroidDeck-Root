@@ -3586,7 +3586,7 @@
     <string name="storage_card_steam_updates">إبقاء ملفات تحديث Steam على بطاقة SD</string>
     <string name="storage_card_steam_updates_hint">يبدأ Steam بالسرعة نفسها. من دون البطاقة، ينزّلها Steam من جديد عند التحديث.</string>
     <string name="storage_card_steam_art">إبقاء الصور الفنية للألعاب في Steam على بطاقة SD</string>
-    <string name="storage_card_steam_art_hint">يتأخر بدء Steam نحو 5 ثوانٍ، ويستغرق النقل بضع دقائق. من دون البطاقة، ينزّل Steam الصور الفنية من جديد.</string>
+    <string name="storage_card_steam_art_hint">يبدأ Steam بالسرعة نفسها. من دون البطاقة، ينزّل Steam الصور الفنية من جديد.</string>
     <string name="storage_card_frees">يحرّر %1$s.</string>
     <string name="storage_card_moving">جارٍ نقل الملفات… %1$d%%</string>
     <string name="storage_card_no_space">المساحة الحرة غير كافية: نقل هذه الملفات يحتاج نحو %1$s</string>

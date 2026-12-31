@@ -38,6 +38,26 @@ class CardCachesTest {
         assertEquals(listOf("Steam/steamapps/compatdata/10/pfx/drive_c/users/steamuser/AppData/Local/fex-emu"), names(CardCaches.Kind.GAME_CODE))
         assertEquals(listOf("Steam/package/bins.zip.vz.abc_1"), names(CardCaches.Kind.STEAM_UPDATES))
         assertEquals(emptyList<String>(), names(CardCaches.Kind.STEAM_ART))
+        file(File(steam, "appcache/librarycache/10/abc/library_hero.jpg"), 200_000)
+        file(File(steam, "appcache/librarycache/10/icon.jpg"), 900)
+        assertEquals(listOf("Steam/appcache/librarycache/10/abc/library_hero.jpg"), names(CardCaches.Kind.STEAM_ART))
+    }
+
+    @Test fun steamsPicturesGoToOneFolderAndTheTidyUpKeepsThem() {
+        assumeTrue(symlinks())
+        val files = tmp.newFolder("art-files")
+        val card = tmp.newFolder("art-card")
+        for (d in listOf(files, card)) ShadowStatFs.registerStats(d, 1 shl 20, 1 shl 20, 1 shl 20)
+        val steam = File(files, "Steam")
+        val pictures = listOf("10/header.jpg", "20/abc/header.jpg").map { file(File(steam, "appcache/librarycache/$it"), 200_000) }
+        fun art() = CardCaches.folders(CardCaches.Kind.STEAM_ART, listOf(steam), emptyList())
+        CardFolders.moveOut(files, art().map { it.relativeTo(files).path }, card, { CardCaches.place(card, it) })
+        file(File(card, "art/gone"))
+        assertEquals(pictures.toSet(), art().toSet())
+        CardCaches.prune(card, art(), files)
+        assertEquals(2, File(card, "art").listFiles()!!.count { it.length() == 200_000L })
+        assertEquals(2, File(card, "art").list()!!.size)
+        assertTrue(pictures.all { CardFolders.link(it) != null && it.length() == 200_000L })
     }
 
     @Test fun anEmptyFolderStandsInUntilTheCardReturns() {

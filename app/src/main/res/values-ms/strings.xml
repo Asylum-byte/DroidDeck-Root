@@ -3447,7 +3447,7 @@
     <string name="storage_card_steam_updates">Kekalkan fail kemas kini Steam pada kad SD</string>
     <string name="storage_card_steam_updates_hint">Steam bermula sama pantas. Tanpa kad, Steam memuat turunnya semula apabila mengemas kini.</string>
     <string name="storage_card_steam_art">Kekalkan gambar permainan Steam pada kad SD</string>
-    <string name="storage_card_steam_art_hint">Steam bermula kira-kira 5 saat lebih perlahan, dan pengalihan mengambil masa beberapa minit. Tanpa kad, Steam memuat turun gambar itu semula.</string>
+    <string name="storage_card_steam_art_hint">Steam bermula sama pantas. Tanpa kad, Steam memuat turun gambar itu semula.</string>
     <string name="storage_card_frees">Mengosongkan %1$s.</string>
     <string name="storage_card_moving">Mengalih fail… %1$d%%</string>
     <string name="storage_card_no_space">Ruang kosong tidak mencukupi: mengalih fail ini memerlukan kira-kira %1$s</string>

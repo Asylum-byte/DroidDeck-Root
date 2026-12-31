@@ -3474,7 +3474,7 @@
     <string name="storage_card_steam_updates">Запазване на файловете за актуализации на Steam на SD картата</string>
     <string name="storage_card_steam_updates_hint">Steam стартира също толкова бързо. Без картата Steam ги изтегля отново при актуализиране.</string>
     <string name="storage_card_steam_art">Запазване на графиките на игрите в Steam на SD картата</string>
-    <string name="storage_card_steam_art_hint">Steam стартира с около 5 секунди по-бавно, а преместването отнема няколко минути. Без картата Steam изтегля графиките отново.</string>
+    <string name="storage_card_steam_art_hint">Steam стартира също толкова бързо. Без картата Steam изтегля графиките отново.</string>
     <string name="storage_card_frees">Освобождава %1$s.</string>
     <string name="storage_card_moving">Преместване на файлове… %1$d%%</string>
     <string name="storage_card_no_space">Няма достатъчно свободно място: преместването на тези файлове изисква около %1$s</string>

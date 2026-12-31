@@ -3447,7 +3447,7 @@
     <string name="storage_card_steam_updates">Giữ tệp cập nhật của Steam trên thẻ SD</string>
     <string name="storage_card_steam_updates_hint">Steam vẫn khởi động nhanh như cũ. Không có thẻ, Steam sẽ tải lại các tệp này khi cập nhật.</string>
     <string name="storage_card_steam_art">Giữ hình ảnh trò chơi của Steam trên thẻ SD</string>
-    <string name="storage_card_steam_art_hint">Steam khởi động chậm hơn khoảng 5 giây và việc chuyển mất vài phút. Không có thẻ, Steam sẽ tải lại hình ảnh.</string>
+    <string name="storage_card_steam_art_hint">Steam vẫn khởi động nhanh như cũ. Không có thẻ, Steam sẽ tải lại hình ảnh.</string>
     <string name="storage_card_frees">Giải phóng %1$s.</string>
     <string name="storage_card_moving">Đang chuyển tệp… %1$d%%</string>
     <string name="storage_card_no_space">Không đủ dung lượng trống: chuyển các tệp này cần khoảng %1$s</string>

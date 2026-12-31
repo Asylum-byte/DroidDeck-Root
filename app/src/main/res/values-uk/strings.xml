@@ -3530,7 +3530,7 @@
     <string name="storage_card_steam_updates">Зберігати файли оновлень Steam на SD-картці</string>
     <string name="storage_card_steam_updates_hint">Steam запускається так само швидко. Без картки Steam завантажить їх знову під час оновлення.</string>
     <string name="storage_card_steam_art">Зберігати графіку ігор Steam на SD-картці</string>
-    <string name="storage_card_steam_art_hint">Steam запускається приблизно на 5 секунд повільніше, а перенесення триває кілька хвилин. Без картки Steam завантажить графіку знову.</string>
+    <string name="storage_card_steam_art_hint">Steam запускається так само швидко. Без картки Steam завантажить графіку знову.</string>
     <string name="storage_card_frees">Звільнить %1$s.</string>
     <string name="storage_card_moving">Перенесення файлів… %1$d%%</string>
     <string name="storage_card_no_space">Недостатньо вільного місця: для перенесення цих файлів потрібно близько %1$s</string>

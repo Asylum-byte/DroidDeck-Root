@@ -3474,7 +3474,7 @@
     <string name="storage_card_steam_updates">A Steam frissítési fájljainak megtartása az SD-kártyán</string>
     <string name="storage_card_steam_updates_hint">A Steam ugyanolyan gyorsan indul. Kártya nélkül a Steam frissítéskor újra letölti őket.</string>
     <string name="storage_card_steam_art">A Steam játékképeinek megtartása az SD-kártyán</string>
-    <string name="storage_card_steam_art_hint">A Steam körülbelül 5 másodperccel lassabban indul, az áthelyezés pedig néhány percig tart. Kártya nélkül a Steam újra letölti a képeket.</string>
+    <string name="storage_card_steam_art_hint">A Steam ugyanolyan gyorsan indul. Kártya nélkül a Steam újra letölti a képeket.</string>
     <string name="storage_card_frees">%1$s hely szabadul fel.</string>
     <string name="storage_card_moving">Fájlok áthelyezése… %1$d%%</string>
     <string name="storage_card_no_space">Nincs elég szabad hely: a fájlok áthelyezéséhez körülbelül %1$s kell</string>

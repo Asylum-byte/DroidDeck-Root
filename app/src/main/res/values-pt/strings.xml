@@ -3526,7 +3526,7 @@
     <string name="storage_card_steam_updates">Manter os arquivos de atualização do Steam no cartão SD</string>
     <string name="storage_card_steam_updates_hint">O Steam inicia com a mesma rapidez. Sem o cartão, o Steam os baixa de novo ao se atualizar.</string>
     <string name="storage_card_steam_art">Manter as imagens de jogos do Steam no cartão SD</string>
-    <string name="storage_card_steam_art_hint">O Steam inicia cerca de 5 segundos mais devagar, e a movimentação leva alguns minutos. Sem o cartão, o Steam baixa as imagens de novo.</string>
+    <string name="storage_card_steam_art_hint">O Steam inicia com a mesma rapidez. Sem o cartão, o Steam baixa as imagens de novo.</string>
     <string name="storage_card_frees">Libera %1$s.</string>
     <string name="storage_card_moving">Movendo arquivos… %1$d%%</string>
     <string name="storage_card_no_space">Espaço livre insuficiente: mover esses arquivos precisa de cerca de %1$s</string>
