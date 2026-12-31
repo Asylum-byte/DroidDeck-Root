@@ -253,6 +253,13 @@ class AgentTest(unittest.TestCase):
         win = {"window": 8, "map": "viewable", "class": "electron", "pid": 31}
         self.assertEqual(self.tag([win]), (True, ["3000000002"]))
 
+    def test_an_install_script_window_outside_the_reaper_takes_the_games_app_id(self):
+        self.fake_proc(31, 1, "EAappInstaller.", {"STEAM_COMPAT_APP_ID": "1237970"})
+        self.fake_proc(32, 1, "tool", {"SteamAppId": "0", "STEAM_COMPAT_APP_ID": "1237970"})
+        wins = [{"window": 8, "map": "viewable", "class": "eaappinstaller.exe", "pid": 31},
+                {"window": 9, "map": "viewable", "class": "tool", "pid": 32}]
+        self.assertEqual(self.tag(wins), (True, ["1237970"]))
+
     def test_windows_gamescope_already_resolves_are_left_alone(self):
         self.fake_proc(20, 1, "reaper", {})
         self.fake_proc(21, 20, "game", {"SteamAppId": "413150"})
