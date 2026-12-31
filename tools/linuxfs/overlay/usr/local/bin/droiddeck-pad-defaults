@@ -488,19 +488,58 @@ def has_ps2_romdir(path):
     return False
 
 
-def is_ps2_bios_dump(path):
+# ARMSX2 runs a dump that lost its last bytes when the settings name it, but its own search skips it.
+# An arcade board's BIOS is exactly 2 MiB and cannot run a console game.
+FULL_BIOS = 4 << 20
+SHORT_BIOS = (2 << 20) + 1
+
+
+def ps2_bios_refusal(path, smallest=SHORT_BIOS):
+    """Why the file is not used as a PS2 BIOS, or None when it is one."""
     try:
-        return os.path.isfile(path) and (4 << 20) <= os.path.getsize(path) <= (8 << 20) and has_ps2_romdir(path)
-    except OSError:
-        return False
+        size = os.path.getsize(path)
+        if not smallest <= size <= 8 << 20:
+            return f"{size} bytes"
+        with open(path, "rb"):
+            pass
+    except OSError as e:
+        return f"cannot be read ({e.strerror})"
+    return None if has_ps2_romdir(path) else f"{size} bytes, no PS2 ROM directory"
 
 
-def ps2_bios_dumps(folder):
+def is_ps2_bios_dump(path):
+    return os.path.isfile(path) and ps2_bios_refusal(path) is None
+
+
+def ps2_bios_dumps(folder, smallest=SHORT_BIOS):
     try:
         entries = sorted(os.listdir(folder))
     except OSError:
         return []
-    return [f for f in entries if is_ps2_bios_dump(os.path.join(folder, f))]
+    paths = [(f, os.path.join(folder, f)) for f in entries]
+    return [f for f, path in paths if os.path.isfile(path) and ps2_bios_refusal(path, smallest) is None]
+
+
+bios_reported = None
+
+
+def report_no_ps2_bios(folders):
+    global bios_reported
+    refused = []
+    for folder in folders:
+        try:
+            entries = sorted(os.listdir(folder))
+        except OSError as e:
+            refused.append(f"{folder}: {e.strerror}")
+            continue
+        for f in entries:
+            path = os.path.join(folder, f)
+            if f.lower().endswith((".bin", ".rom", ".rom0", ".zip", ".7z")) and os.path.isfile(path):
+                refused.append(f"{path}: {ps2_bios_refusal(path)}")
+    text = f"no PS2 BIOS in {', '.join(folders)}" + "".join(f"; {r}" for r in refused[:8])
+    if text != bios_reported:
+        bios_reported = text
+        print(f"droiddeck-pad-defaults: ARMSX2: {text}")
 
 
 def _matching_subdirs(base, names):
@@ -568,9 +607,11 @@ def ps2_bios_candidates(root=None):
 
 
 def ps2_bios_folder():
-    for d in ps2_bios_candidates():
-        if ps2_bios_dumps(d):
-            return d
+    folders = ps2_bios_candidates()
+    for smallest in (FULL_BIOS, SHORT_BIOS):
+        for d in folders:
+            if ps2_bios_dumps(d, smallest):
+                return d
     base = ps2_folder()
     for name in ("bios", "BIOS", "firmware"):
         d = os.path.join(base, name)
@@ -656,8 +697,8 @@ def armsx2_bios(ini):
             continue
         seen.add(key)
         candidates.append(norm)
-    for folder in candidates:
-        dumps = ps2_bios_dumps(folder)
+    for smallest, folder in [(s, f) for s in (FULL_BIOS, SHORT_BIOS) for f in candidates]:
+        dumps = ps2_bios_dumps(folder, smallest)
         if not dumps:
             continue
         us = [f for f in dumps if any(t in f.lower() for t in ("usa", "(us)", "(us,", "ntsc-u"))]
@@ -668,6 +709,8 @@ def armsx2_bios(ini):
             ini_set(ini, "Filenames", "BIOS", pick, case_insensitive=True)
         print(f"droiddeck-pad-defaults: ARMSX2: BIOS {pick} ({folder})")
         return
+    if os.path.isdir(ROMS):
+        report_no_ps2_bios(candidates)
 
 
 DOLPHIN_GUIDE = "`SDL/0/Xbox 360 Controller:Guide`"
