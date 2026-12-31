@@ -31,8 +31,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -424,8 +426,9 @@ internal fun LiftHero(
             }
         }
     }
+    var usedInsets by remember { mutableStateOf(WindowInsets(0)) }
     BoxWithConstraints(
-        modifier.fillMaxSize().onGloballyPositioned { heroAt = it.boundsInRoot().topLeft }
+        modifier.fillMaxSize().onConsumedWindowInsetsChanged { usedInsets = it }.onGloballyPositioned { heroAt = it.boundsInRoot().topLeft }
             .pointerInput(drop) {
                 val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
                 var decided = false
@@ -464,7 +467,7 @@ internal fun LiftHero(
             },
     ) {
         val barSpace = sheetBarSpace()
-        val barEnd = barSpace.endInset(density, LocalLayoutDirection.current)
+        val barEnd = barSpace.exclude(usedInsets).endInset(density, LocalLayoutDirection.current)
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
         val inset = with(density) { SheetInset.toPx() }

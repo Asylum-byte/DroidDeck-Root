@@ -25,7 +25,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -351,7 +354,8 @@ internal fun BoxWithConstraintsScope.DropSheet(
         val pill = rest?.translate(0f, lower)
         val sheetW = sheetRight - sheetLeft
         val barSpace = sheetBarSpace()
-        val barEnd = barSpace.endInset(density, LocalLayoutDirection.current)
+        var usedInsets by remember { mutableStateOf(WindowInsets(0)) }
+        val barEnd = barSpace.exclude(usedInsets).endInset(density, LocalLayoutDirection.current)
         val chipsH = with(density) { 44.dp.toPx() }
         val closeW = with(density) { 64.dp.toPx() }
         val chipsBottom = with(density) {
@@ -365,6 +369,7 @@ internal fun BoxWithConstraintsScope.DropSheet(
         val rowsBottom = chipsTop - with(density) { 8.dp.toPx() }
         Box(
             Modifier
+                .onConsumedWindowInsetsChanged { usedInsets = it }
                 .offset { IntOffset(sheetLeft.roundToInt(), (bottom - openBottom).roundToInt()) }
                 .size(with(density) { sheetW.toDp() }, with(density) { openBottom.toDp() })
                 .pointerInput(Unit) { detectTapGestures { } }

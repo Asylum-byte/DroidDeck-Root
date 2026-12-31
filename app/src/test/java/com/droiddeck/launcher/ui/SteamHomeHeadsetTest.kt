@@ -3,6 +3,7 @@ package com.droiddeck.launcher.ui
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
@@ -78,9 +79,13 @@ class SteamHomeHeadsetTest {
         compose.onAllNodesWithTag("drop-close").assertCountEquals(0)
     }
 
-    @Test fun rightNavigationBarKeepsDropSheetCloseButtonClearAndTappable() {
+    @Test fun rightNavigationBarKeepsDropSheetCloseButtonClearAndTappable() = closeButtonMovesOnceForTheBar(paddedParent = false)
+
+    @Test fun rightNavigationBarIsNotAddedTwiceInsideAPagePaddedForIt() = closeButtonMovesOnceForTheBar(paddedParent = true)
+
+    private fun closeButtonMovesOnceForTheBar(paddedParent: Boolean) {
         headset(connected)
-        show()
+        show(paddedParent = paddedParent)
         compose.onNodeWithTag("drop-open").performClick()
         settle()
         val before = compose.onNodeWithTag("drop-close").getUnclippedBoundsInRoot()
@@ -161,7 +166,7 @@ class SteamHomeHeadsetTest {
 
     private fun settle() = compose.mainClock.advanceTimeBy(2_000)
 
-    private fun show(offlineAccount: String? = null, frozenSessions: List<FrozenEntry> = emptyList()) {
+    private fun show(offlineAccount: String? = null, frozenSessions: List<FrozenEntry> = emptyList(), paddedParent: Boolean = false) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             view = androidx.compose.ui.platform.LocalView.current
@@ -181,7 +186,7 @@ class SteamHomeHeadsetTest {
                             onRoms = {}, onFiles = {}, onLogs = {},
                             
                             onSetPhantomProcessLimit = { _, _ -> },
-                        ), Modifier.fillMaxSize())
+                        ), (if (paddedParent) Modifier.systemBarsPadding() else Modifier).fillMaxSize())
                     }
                 }
             }
