@@ -285,7 +285,15 @@ private fun ModSiteBrowser(s: FrontEndState, site: ModSite, modifier: Modifier) 
                     }
                 }
             }
-            else -> ModSiteList(site, list, current, canFind)
+            else -> {
+                if (games.failed) {
+                    Note(stringResource(R.string.mods_games_some_failed, site.name))
+                    if (!games.busy) {
+                        SecondaryButton(stringResource(R.string.store_try_again), compact = true, modifier = Modifier.padding(top = 8.dp).testTag("mods-games-retry")) { games.retry() }
+                    }
+                }
+                ModSiteList(site, list, current, canFind)
+            }
         }
     }
 }

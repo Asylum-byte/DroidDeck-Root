@@ -96,25 +96,45 @@ object ModSites {
         return near.filter { want.endsWith(plain(name(it))) }.ifEmpty { near }.minByOrNull { kotlin.math.abs(plain(name(it)).length - want.length) }
     }
 
-    private val SEQUEL = Regex("\\d+|i{2,3}|iv|vi{0,3}|ix|x")
+    private val ROMAN = Regex("x{0,3}(ix|iv|v?i{0,3})")
 
-    private fun words(name: String): List<String> = name.lowercase().replace("&", "and").split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+    /** A number, or a Roman numeral from II up: a lone "i" is too often the word "I". */
+    private fun numeral(word: String): Boolean = word.isNotEmpty() && (word.all { it.isDigit() } || (word != "i" && ROMAN.matches(word)))
+
+    private fun words(name: String): List<String> =
+        name.lowercase().replace("&", "and").split(Regex("[^\\p{L}\\p{N}]+")).map(::plain).filter { it.isNotEmpty() }
 
     /**
-     * Whether one name is the other's numbered sequel, in either order and also with a subtitle after the number:
-     * "Dark Souls III" and "Dark Souls II: Scholar of the First Sin" are other games than "Dark Souls".
+     * Whether the shorter name, inside the longer one, is another numbered game: the longer goes on with a number where
+     * the shorter ends ("Dark Souls" in "Dark Souls II: Scholar of the First Sin", "Civilization" in "Sid Meier's
+     * Civilization VI"), or the numbers differ ("Dark Souls II" in "Dark Souls III", "Civilization V" in "Civilization VI").
+     * A number before it is a series name and fine ("Skyrim Special Edition" in "The Elder Scrolls V: Skyrim Special Edition").
      */
     private fun sequel(a: String, b: String): Boolean {
-        val x = words(a)
-        val y = words(b)
-        val (long, short) = if (x.size >= y.size) x to y else y to x
-        if (long.size > short.size && long.subList(0, short.size) == short && SEQUEL.matches(long[short.size])) return true
-        val p = plain(a)
-        val q = plain(b)
-        return numbered(p, q) || numbered(q, p)
+        val (long, short) = if (plain(a).length >= plain(b).length) a to b else b to a
+        val inner = plain(short)
+        val parts = words(long)
+        val text = parts.joinToString("")
+        var at = text.indexOf(inner)
+        if (at < 0) return false
+        while (at >= 0) {
+            if (!numberAfter(parts, at + inner.length)) return false
+            at = text.indexOf(inner, at + 1)
+        }
+        return true
     }
 
-    private fun numbered(longer: String, shorter: String): Boolean = longer.startsWith(shorter) && SEQUEL.matches(longer.removePrefix(shorter))
+    /** Whether the name made of [parts] has a number at [end], counted in letters and digits: the next word, or the rest of this one. */
+    private fun numberAfter(parts: List<String>, end: Int): Boolean {
+        var start = 0
+        for ((i, part) in parts.withIndex()) {
+            val stop = start + part.length
+            if (end == stop) return parts.getOrNull(i + 1)?.let(::numeral) == true
+            if (end < stop) return numeral(part) || numeral(part.substring(end - start))
+            start = stop
+        }
+        return false
+    }
 
     /** The games in [games] whose names hold [query], the closest names first. */
     fun named(query: String, games: List<SiteGame>, limit: Int = 30): List<SiteGame> {

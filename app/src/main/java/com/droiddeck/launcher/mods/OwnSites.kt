@@ -49,11 +49,13 @@ object OwnSites {
         list.addAll(sites)
     }
 
-    /** The site already added for the host of [typed], if any. */
+    /** The site already added for the host of [typed], with or without "www.", if any. */
     fun saved(typed: String): OwnSite? {
-        val host = host(address(typed) ?: return null)
-        return list.firstOrNull { host(it.home) == host }
+        val host = siteHost(address(typed) ?: return null)
+        return list.firstOrNull { siteHost(it.home) == host }
     }
+
+    private fun siteHost(address: String): String = host(address).removePrefix("www.")
 
     /**
      * Adds the site at [typed], or returns the one already added for the same host. That one becomes NSFW when it is
@@ -88,7 +90,7 @@ object OwnSites {
     /** Why [typed] cannot be [site]'s address, or null when it can; [nsfwShown] is whether NSFW sites may be added. */
     fun problem(site: OwnSite, typed: String, nsfwShown: Boolean): Problem? {
         val home = address(typed) ?: return Problem.BAD_ADDRESS
-        if (list.any { it.id != site.id && host(it.home) == host(home) }) return Problem.TAKEN
+        if (list.any { it.id != site.id && siteHost(it.home) == siteHost(home) }) return Problem.TAKEN
         if (!nsfwShown && !site.nsfw && knownNsfw(home)) return Problem.NSFW_OFF
         return null
     }

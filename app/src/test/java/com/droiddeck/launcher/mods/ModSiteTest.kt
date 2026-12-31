@@ -39,6 +39,19 @@ class ModSiteTest {
         assertEquals("Skyrim Special Edition", ModSites.match("The Elder Scrolls V: Skyrim Special Edition", listOf("Skyrim Special Edition")) { it })
     }
 
+    @Test fun gamesWithDifferentNumbersAreDifferentGames() {
+        assertNull(ModSites.match("Dark Souls III", listOf("Dark Souls II")) { it })
+        assertNull(ModSites.match("Dark Souls II", listOf("Dark Souls III")) { it })
+        assertNull(ModSites.match("Civilization VI", listOf("Civilization V")) { it })
+        assertNull(ModSites.match("Sid Meier's Civilization VI", listOf("Civilization V")) { it })
+        assertNull(ModSites.match("Civilization V", listOf("Sid Meier's Civilization VI")) { it })
+        assertNull(ModSites.match("Civilization", listOf("Sid Meier's Civilization VI")) { it })
+        assertNull(ModSites.match("Final Fantasy", listOf("Final Fantasy XIV")) { it })
+        assertNull(ModSites.match("Half-Life", listOf("Half-Life2")) { it })
+        assertEquals("Dark Souls III", ModSites.match("Dark Souls III", listOf("Dark Souls II", "Dark Souls III")) { it })
+        assertEquals("Civilization VI", ModSites.match("Sid Meier's Civilization VI", listOf("Civilization V", "Civilization VI")) { it })
+    }
+
     @Test fun shortNamesDoNotMatchByContainment() {
         assertNull(ModSites.match("PAYDAY", names) { it })
         assertNull(ModSites.match("Hades", names) { it })

@@ -23,8 +23,10 @@ Games are matched by name: the same name, or one name inside the other when both
 site name that ends the installed name, so "The Elder Scrolls V: Skyrim Special Edition" finds GameBanana's "Skyrim
 Special Edition" and not "The Elder Scrolls V: Skyrim". A numbered sequel is another game in either direction, also
 with a subtitle: "Dark Souls" does not match "Dark Souls III" or "Dark Souls II: Scholar of the First Sin", and "Borderlands
-3" does not match "Borderlands". When the site cannot be reached, the section says so, has **Try again**, and asks again
-when DroidDeck comes back to the screen; it does not ask on a timer. Modrinth covers only
+3" does not match "Borderlands". Games with different numbers are different games too: "Dark Souls III" does not match
+"Dark Souls II", and "Sid Meier's Civilization VI" does not match "Civilization V". When the site cannot be reached, the
+section says so, has **Try again**, and asks again when DroidDeck comes back to the screen; it does not ask on a timer.
+That also happens when some of your games were found and others could not be looked up. Modrinth covers only
 Minecraft: Java Edition, so its chips are kinds of content instead: **Mods**, **Modpacks**, **Resource packs** and
 **Shaders**.
 

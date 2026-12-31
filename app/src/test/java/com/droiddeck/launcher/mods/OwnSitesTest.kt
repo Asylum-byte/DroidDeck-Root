@@ -90,6 +90,15 @@ class OwnSitesTest {
         assertEquals(1, OwnSites.list.size)
     }
 
+    @Test fun aWwwAddressIsTheSameSite() {
+        val adult = OwnSites.add(context, "", "https://www.adult.example", nsfw = true)!!
+        assertSame(adult, OwnSites.saved("adult.example"))
+        assertSame(adult, OwnSites.add(context, "", "adult.example"))
+        assertEquals(listOf(adult), saved())
+        val other = OwnSites.add(context, "", "other.example")!!
+        assertEquals(OwnSites.Problem.TAKEN, OwnSites.problem(other, "adult.example", nsfwShown = false))
+    }
+
     @Test fun sitesWithTheSameNameGetTheirOwnKeys() {
         val a = OwnSites.add(context, "Mods", "https://one.example")!!
         val b = OwnSites.add(context, "Mods", "https://two.example")!!
