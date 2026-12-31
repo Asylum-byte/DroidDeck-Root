@@ -558,11 +558,10 @@ static int add_hex(char *b, int n, uint64_t v, int digits) {
 // One line per site, patched is logged as it happens, failures are de-duplicated.
 static void logsite(const char *why, uintptr_t pc, uint32_t insn) {
     if (!logon) return;
-    // Trap-only sites get their own table, so they cannot crowd out failures.
     static uintptr_t tables[2][256];
     if (why[0] != 'p') {
         uintptr_t *seen = tables[why[0] == 't'];
-        if (__atomic_load_n(&seen[255], __ATOMIC_ACQUIRE)) return;    // full
+        if (__atomic_load_n(&seen[255], __ATOMIC_ACQUIRE)) return;
         int claimed = 0;
         for (int k = 0; k < 256 && !claimed; k++) {
             uintptr_t site = __atomic_load_n(&seen[k], __ATOMIC_ACQUIRE);
