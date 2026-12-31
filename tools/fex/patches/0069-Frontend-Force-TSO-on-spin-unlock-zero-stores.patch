@@ -1,0 +1,282 @@
+From d3478b83b4725e98e5ad2f143a20c91ddda71802 Mon Sep 17 00:00:00 2001
+From: K11MCH1 <81425424+K11MCH1@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 15:55:49 +0900
+Subject: [PATCH] Frontend: Force TSO on spin-unlock zero stores when TSO is
+ disabled
+
+Games and middleware compiled for x86 TSO (such as FromSoftware's
+Dantelion2 DLSpinLock::Unlock in Sekiro) acquire spinlocks with LOCK BTS,
+LOCK CMPXCHG, or XCHG and release them with a plain zero store. Under
+FEX_TSOENABLED=0 (Performance preset), lowering that unlock store to an
+unordered STR lets critical-section accesses reorder past the lock
+release and corrupt shared job pools and allocators.
+
+When atomic TSO is disabled, mark non-stack GPR zero stores in
+RET-terminated unlock blocks and zero stores matching a locked indirect
+displacement in the same multiblock with FLAG_FORCE_TSO so they emit
+store-release ordering. Bump DiskCache::FormatVersion so pre-existing
+non-TSO disk caches prune stale unordered unlock blocks automatically.
+---
+ FEXCore/Source/Interface/Core/DiskCache.h  |   2 +-
+ FEXCore/Source/Interface/Core/Frontend.cpp | 212 +++++++++++++++++++++
+ FEXCore/Source/Interface/Core/Frontend.h   |   1 +
+ 3 files changed, 214 insertions(+), 1 deletion(-)
+
+diff --git a/FEXCore/Source/Interface/Core/DiskCache.h b/FEXCore/Source/Interface/Core/DiskCache.h
+index 5ead0bc..78e5d5b 100644
+--- a/FEXCore/Source/Interface/Core/DiskCache.h
++++ b/FEXCore/Source/Interface/Core/DiskCache.h
+@@ -291,7 +291,7 @@ namespace DiskCache {
+   // The current version of the diskcache.
+   // This must be changed any time codegen changes occur!
+   // Be aware of the impact of changing this frequently!
+-  static constexpr uint16_t FormatVersion = 0x8000 | (1 << 8) | 52;
++  static constexpr uint16_t FormatVersion = 0x8000 | (2 << 8) | 52;
+ 
+   static constexpr uint32_t LOOKUP_KEY_MAX_BUCKET_DEPTH = 500;
+ 
+diff --git a/FEXCore/Source/Interface/Core/Frontend.cpp b/FEXCore/Source/Interface/Core/Frontend.cpp
+index 6265b08..d3c1a7a 100644
+--- a/FEXCore/Source/Interface/Core/Frontend.cpp
++++ b/FEXCore/Source/Interface/Core/Frontend.cpp
+@@ -1594,6 +1594,214 @@ void Decoder::PruneInlinedBranchDataMasks() {
+   }
+ }
+ 
++void Decoder::MarkSpinUnlockStores() {
++  const auto Mov0 = &IR::OpDispatchBuilder::Bind<&IR::OpDispatchBuilder::MOVGPROp, 0>;
++  const auto Mov1 = &IR::OpDispatchBuilder::Bind<&IR::OpDispatchBuilder::MOVGPROp, 1>;
++  const auto MovOffset = &IR::OpDispatchBuilder::MOVOffsetOp;
++  const auto SecondaryAlu = &IR::OpDispatchBuilder::SecondaryALUOp;
++  const auto Add0 = &IR::OpDispatchBuilder::Bind<&IR::OpDispatchBuilder::ALUOp, IR::IROps::OP_ADD, IR::IROps::OP_ATOMICFETCHADD, 0, false>;
++  const auto Or0 = &IR::OpDispatchBuilder::Bind<&IR::OpDispatchBuilder::ALUOp, IR::IROps::OP_OR, IR::IROps::OP_ATOMICFETCHOR, 0, false>;
++  const auto And0 = &IR::OpDispatchBuilder::Bind<&IR::OpDispatchBuilder::ALUOp, IR::IROps::OP_ANDWITHFLAGS, IR::IROps::OP_ATOMICFETCHAND, 0, false>;
++  const auto Sub0 = &IR::OpDispatchBuilder::Bind<&IR::OpDispatchBuilder::ALUOp, IR::IROps::OP_SUB, IR::IROps::OP_ATOMICFETCHSUB, 0, false>;
++  const auto Xor0 = &IR::OpDispatchBuilder::Bind<&IR::OpDispatchBuilder::ALUOp, IR::IROps::OP_XOR, IR::IROps::OP_ATOMICFETCHXOR, 0, false>;
++  const auto Cmp0 = &IR::OpDispatchBuilder::Bind<&IR::OpDispatchBuilder::CMPOp, 0, false>;
++  const auto Cmp1 = &IR::OpDispatchBuilder::Bind<&IR::OpDispatchBuilder::CMPOp, 1, false>;
++  const auto Test0 = &IR::OpDispatchBuilder::Bind<&IR::OpDispatchBuilder::TESTOp, 0, false>;
++  const auto Test1 = &IR::OpDispatchBuilder::Bind<&IR::OpDispatchBuilder::TESTOp, 1, false>;
++  const auto Lea = &IR::OpDispatchBuilder::LEAOp;
++  const auto PushReg = &IR::OpDispatchBuilder::PUSHREGOp;
++  const auto Push = &IR::OpDispatchBuilder::PUSHOp;
++  const auto Pop = &IR::OpDispatchBuilder::POPOp;
++  const auto Xchg = &IR::OpDispatchBuilder::XCHGOp;
++  const auto Ret = &IR::OpDispatchBuilder::RETOp;
++  const auto Nop = &IR::OpDispatchBuilder::NOPOp;
++  const auto Movs = &IR::OpDispatchBuilder::MOVSOp;
++  const auto Stos = &IR::OpDispatchBuilder::STOSOp;
++  const auto Cmps = &IR::OpDispatchBuilder::CMPSOp;
++  const auto Scas = &IR::OpDispatchBuilder::SCASOp;
++  const auto Lods = &IR::OpDispatchBuilder::LODSOp;
++  const auto Xlat = &IR::OpDispatchBuilder::XLATOp;
++  const auto Int = &IR::OpDispatchBuilder::INTOp;
++  const auto Iret = &IR::OpDispatchBuilder::IRETOp;
++
++  auto IsStackReg = [](uint8_t GPR) {
++    return GPR == FEXCore::X86State::REG_RSP || GPR == FEXCore::X86State::REG_RBP;
++  };
++
++  auto IsNonStackMem = [&](const X86Tables::DecodedOperand& Op) {
++    switch (Op.Type) {
++    case X86Tables::DecodedOperand::OpType::GPRDirect:
++      return !IsStackReg(Op.Data.GPR.GPR);
++    case X86Tables::DecodedOperand::OpType::GPRIndirect:
++    case X86Tables::DecodedOperand::OpType::GPRIndirectRelocation:
++      return !IsStackReg(Op.Data.GPRIndirect.GPR);
++    case X86Tables::DecodedOperand::OpType::SIB:
++    case X86Tables::DecodedOperand::OpType::SIBRelocation:
++      return !IsStackReg(Op.Data.SIB.Base);
++    case X86Tables::DecodedOperand::OpType::RIPRelative:
++    case X86Tables::DecodedOperand::OpType::RIPRelativeRelocation:
++      return true;
++    default:
++      return false;
++    }
++  };
++
++  auto DstByteSize = [](const X86Tables::DecodedInst& Inst) -> uint8_t {
++    switch (X86Tables::DecodeFlags::GetSizeDstFlags(Inst.Flags)) {
++    case X86Tables::DecodeFlags::SIZE_8BIT: return 1;
++    case X86Tables::DecodeFlags::SIZE_16BIT: return 2;
++    case X86Tables::DecodeFlags::SIZE_32BIT: return 4;
++    case X86Tables::DecodeFlags::SIZE_64BIT: return 8;
++    default: return 0;
++    }
++  };
++
++  auto UnpatchedIndirectDisp = [&](const X86Tables::DecodedInst& Inst) -> std::optional<int64_t> {
++    if (Inst.Dest.IsGPRDirect() && !IsStackReg(Inst.Dest.Data.GPR.GPR)) {
++      return 0;
++    }
++    if (Inst.Dest.IsGPRIndirect() && !IsStackReg(Inst.Dest.Data.GPRIndirect.GPR) &&
++        (Inst.Flags & X86Tables::DecodeFlags::FLAG_DECODED_MODRM)) {
++      X86Tables::ModRMDecoded ModRM {.Hex = Inst.ModRM};
++      if (ModRM.mod == 0b01) {
++        return Inst.Dest.Data.GPRIndirect.Displacement;
++      }
++    }
++    return std::nullopt;
++  };
++
++  std::array<int64_t, 16> LockedDisps {};
++  size_t NumLockedDisps = 0;
++  for (const auto& Block : BlockInfo.Blocks) {
++    for (size_t i = 0; i < Block.NumInstructions; ++i) {
++      const auto& Inst = Block.DecodedInstructions[i];
++      if (!Inst.TableInfo) {
++        continue;
++      }
++      const auto Dispatch = Inst.TableInfo->OpcodeDispatcher.OpDispatch;
++      if ((Inst.Flags & X86Tables::DecodeFlags::FLAG_LOCK) || Dispatch == Xchg) {
++        if (auto Disp = UnpatchedIndirectDisp(Inst)) {
++          bool Seen = false;
++          for (size_t k = 0; k < NumLockedDisps; ++k) {
++            if (LockedDisps[k] == *Disp) {
++              Seen = true;
++              break;
++            }
++          }
++          if (!Seen && NumLockedDisps < LockedDisps.size()) {
++            LockedDisps[NumLockedDisps++] = *Disp;
++          }
++        }
++      }
++    }
++  }
++
++  for (auto& Block : BlockInfo.Blocks) {
++    if (Block.BlockStatus != DecodedBlockStatus::SUCCESS || Block.NumInstructions == 0) {
++      continue;
++    }
++
++    const auto& LastInst = Block.DecodedInstructions[Block.NumInstructions - 1];
++    const bool EndsInRet = LastInst.TableInfo && LastInst.TableInfo->OpcodeDispatcher.OpDispatch == Ret;
++
++    std::array<uint8_t, 16> ZeroBytes {};
++    X86Tables::DecodedInst* CandidateRetUnlock = nullptr;
++    bool ValidRetUnlock = EndsInRet;
++
++    for (size_t i = 0; i < Block.NumInstructions; ++i) {
++      auto& Inst = Block.DecodedInstructions[i];
++      if (!Inst.TableInfo) {
++        ValidRetUnlock = false;
++        ZeroBytes.fill(0);
++        continue;
++      }
++
++      const auto Dispatch = Inst.TableInfo->OpcodeDispatcher.OpDispatch;
++      const uint8_t Size = DstByteSize(Inst);
++      const bool IsMoffsStore = Dispatch == MovOffset && (Inst.OP == 0xA2 || Inst.OP == 0xA3);
++      const bool IsMoffsLoad = Dispatch == MovOffset && (Inst.OP == 0xA0 || Inst.OP == 0xA1);
++      const bool NonStackDst = IsNonStackMem(Inst.Dest) || IsMoffsStore;
++
++      const bool IsAndImmZero = Dispatch == SecondaryAlu && (Inst.Flags & X86Tables::DecodeFlags::FLAG_DECODED_MODRM) &&
++                                X86Tables::ModRMDecoded {.Hex = Inst.ModRM}.reg == 4 &&
++                                Inst.Src[1].IsLiteral() && Inst.Src[1].Literal() == 0;
++      const bool IsImmZeroStore = (Dispatch == Mov1 || IsAndImmZero) && Size != 0 && IsNonStackMem(Inst.Dest) &&
++                                  Inst.Src[1].IsLiteral() && Inst.Src[1].Literal() == 0;
++      const bool IsRegZeroStore = Dispatch == Mov0 && Size != 0 && IsNonStackMem(Inst.Dest) && Inst.Src[0].IsGPR() &&
++                                  !Inst.Src[0].Data.GPR.HighBits && Inst.Src[0].Data.GPR.GPR < ZeroBytes.size() &&
++                                  ZeroBytes[Inst.Src[0].Data.GPR.GPR] >= Size;
++      const bool IsMoffsZeroStore = IsMoffsStore && Size != 0 && ZeroBytes[FEXCore::X86State::REG_RAX] >= Size;
++      const bool IsZeroStore = !(Inst.Flags & X86Tables::DecodeFlags::FLAG_LOCK) &&
++                               (IsImmZeroStore || IsRegZeroStore || IsMoffsZeroStore);
++
++      if (IsZeroStore && NumLockedDisps != 0) {
++        if (auto Disp = UnpatchedIndirectDisp(Inst)) {
++          for (size_t k = 0; k < NumLockedDisps; ++k) {
++            if (LockedDisps[k] == *Disp) {
++              Inst.Flags |= X86Tables::DecodeFlags::FLAG_FORCE_TSO;
++              break;
++            }
++          }
++        }
++      }
++
++      if (ValidRetUnlock && i + 1 < Block.NumInstructions) {
++        const bool ImplicitMemOp = Dispatch == Movs || Dispatch == Stos || Dispatch == Cmps || Dispatch == Scas ||
++                                   Dispatch == Lods || Dispatch == Xlat || Dispatch == Int || Dispatch == Iret || IsMoffsLoad;
++        if (!CandidateRetUnlock) {
++          if (IsZeroStore) {
++            CandidateRetUnlock = &Inst;
++          } else if (NonStackDst || Dispatch == Movs || Dispatch == Stos || Dispatch == Int || Dispatch == Iret) {
++            ValidRetUnlock = false;
++          }
++        } else {
++          if (NonStackDst || ImplicitMemOp || IsNonStackMem(Inst.Src[0]) || IsNonStackMem(Inst.Src[1]) || IsNonStackMem(Inst.Src[2])) {
++            ValidRetUnlock = false;
++          }
++        }
++      }
++
++      const bool IsPrimary = (Inst.TableInfo >= X86Tables::BaseOps.data() &&
++                              Inst.TableInfo < X86Tables::BaseOps.data() + X86Tables::BaseOps.size()) ||
++                             (Inst.TableInfo >= X86Tables::PrimaryInstGroupOps.data() &&
++                              Inst.TableInfo < X86Tables::PrimaryInstGroupOps.data() + X86Tables::PrimaryInstGroupOps.size());
++
++      if (IsPrimary && (Dispatch == Xor0 || Dispatch == Sub0) && !(Inst.Flags & X86Tables::DecodeFlags::FLAG_LOCK) &&
++          Inst.Dest.IsGPR() && Inst.Src[0].IsGPR() && Inst.Dest.Data.GPR == Inst.Src[0].Data.GPR &&
++          !Inst.Dest.Data.GPR.HighBits && Inst.Dest.Data.GPR.GPR < ZeroBytes.size() && Size != 0) {
++        ZeroBytes[Inst.Dest.Data.GPR.GPR] = Size >= 4 ? 8 : Size;
++      } else if (IsPrimary && Dispatch == Mov0 && Inst.Dest.IsGPR() && !Inst.Dest.Data.GPR.HighBits &&
++                 Inst.Dest.Data.GPR.GPR < ZeroBytes.size() && Inst.Src[0].IsLiteral() && Inst.Src[0].Literal() == 0 && Size != 0) {
++        ZeroBytes[Inst.Dest.Data.GPR.GPR] = Size >= 4 ? 8 : Size;
++      } else if (IsPrimary && (Dispatch == Mov1 || IsAndImmZero) && Inst.Dest.IsGPR() && !Inst.Dest.Data.GPR.HighBits &&
++                 Inst.Dest.Data.GPR.GPR < ZeroBytes.size() && Inst.Src[1].IsLiteral() && Inst.Src[1].Literal() == 0 && Size != 0) {
++        ZeroBytes[Inst.Dest.Data.GPR.GPR] = Size >= 4 ? 8 : Size;
++      } else if (Dispatch == Nop || Dispatch == Cmp0 || Dispatch == Cmp1 || Dispatch == Test0 || Dispatch == Test1) {
++      } else if (IsPrimary && (Dispatch == PushReg || Dispatch == Push)) {
++        ZeroBytes[FEXCore::X86State::REG_RSP] = 0;
++      } else if (IsPrimary && Dispatch == Pop && Inst.OPRaw >= 0x58 && Inst.OPRaw <= 0x5F && Inst.Dest.IsGPR() &&
++                 Inst.Dest.Data.GPR.GPR < ZeroBytes.size()) {
++        ZeroBytes[Inst.Dest.Data.GPR.GPR] = 0;
++        ZeroBytes[FEXCore::X86State::REG_RSP] = 0;
++      } else if (IsPrimary && (Dispatch == Mov0 || Dispatch == Mov1 || Dispatch == SecondaryAlu || Dispatch == Add0 ||
++                               Dispatch == Or0 || Dispatch == And0 || Dispatch == Sub0 || Dispatch == Xor0 || Dispatch == Lea)) {
++        if (Inst.Dest.IsGPR() && Inst.Dest.Data.GPR.GPR < ZeroBytes.size()) {
++          ZeroBytes[Inst.Dest.Data.GPR.GPR] = 0;
++        }
++      } else if (IsMoffsLoad) {
++        ZeroBytes[FEXCore::X86State::REG_RAX] = 0;
++      } else if (IsMoffsStore) {
++      } else {
++        ZeroBytes.fill(0);
++      }
++    }
++
++    if (ValidRetUnlock && CandidateRetUnlock) {
++      CandidateRetUnlock->Flags |= X86Tables::DecodeFlags::FLAG_FORCE_TSO;
++    }
++  }
++}
++
+ void Decoder::DecodeLoop(const uint8_t* _InstStream, uint64_t GuestSizePause) {
+   // counter-intuitively, the masks are also needed for lookup on anon prefix decodes, not just stores
+   bool WantsDataMasks = CTX->DiskCache.IsReadingDiskCache() || CTX->DiskCache.IsWritingDiskCache();
+@@ -1808,6 +2016,10 @@ void Decoder::DecodeLoop(const uint8_t* _InstStream, uint64_t GuestSizePause) {
+   if (WantsDataMasks) {
+     PruneInlinedBranchDataMasks();
+   }
++
++  if (!CTX->IsAtomicTSOEnabled()) {
++    MarkSpinUnlockStores();
++  }
+ }
+ 
+ void Decoder::SetupDecodeInstructionsAtEntry(FEXCore::Core::InternalThreadState* Thread, uint64_t PC, uint64_t MaxInst) {
+diff --git a/FEXCore/Source/Interface/Core/Frontend.h b/FEXCore/Source/Interface/Core/Frontend.h
+index 6d279b2..b34367f 100644
+--- a/FEXCore/Source/Interface/Core/Frontend.h
++++ b/FEXCore/Source/Interface/Core/Frontend.h
+@@ -121,6 +121,7 @@ private:
+ 
+   void DetectDataMasks(uint64_t OpAddress, DecodedBlocks& Block);
+   void PruneInlinedBranchDataMasks();
++  void MarkSpinUnlockStores();
+ 
+   // Check for the number of bytes that are able to be decoded as executable
+   // Size: Returns Size if able to decode all bytes.
+-- 
+2.43.0
+
