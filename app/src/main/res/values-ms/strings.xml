@@ -358,6 +358,7 @@
     <string name="mode_startup_session_hint">Memulakan sesi ini apabila DroidDeck dilancarkan.</string>
     <string name="mode_decky_checking">Menyemak keluaran…</string>
     <string name="mode_decky_ready">Sedia untuk memasang %1$s.</string>
+    <string name="mode_decky_unsupported">%1$s tidak berfungsi dengan versi Steam ini. Pasang %2$s.</string>
     <string name="mode_decky_none">Tiada binaan serasi ditemui. Cuba lagi kemudian.</string>
     <string name="mode_decky_installed">Dipasang · %1$s</string>
     <string name="mode_decky_update">Kemas kini tersedia · %1$s</string>

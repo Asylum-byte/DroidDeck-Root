@@ -358,6 +358,7 @@
     <string name="mode_startup_session_hint">Spustí tuto relaci při spuštění DroidDeck.</string>
     <string name="mode_decky_checking">Hledání vydání…</string>
     <string name="mode_decky_ready">Připraveno k instalaci %1$s.</string>
+    <string name="mode_decky_unsupported">%1$s s touto verzí Steamu nefunguje. Nainstalujte %2$s.</string>
     <string name="mode_decky_none">Nenalezeno žádné kompatibilní sestavení. Zkuste to později.</string>
     <string name="mode_decky_installed">Nainstalováno · %1$s</string>
     <string name="mode_decky_update">Dostupná aktualizace · %1$s</string>

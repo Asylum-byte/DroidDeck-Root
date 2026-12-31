@@ -358,6 +358,7 @@
     <string name="mode_startup_session_hint">DroidDeck खुलने पर यह सेशन शुरू करता है।</string>
     <string name="mode_decky_checking">रिलीज़ देखी जा रही हैं…</string>
     <string name="mode_decky_ready">%1$s इंस्टॉल करने के लिए तैयार।</string>
+    <string name="mode_decky_unsupported">%1$s इस Steam संस्करण के साथ काम नहीं करता। %2$s इंस्टॉल करें।</string>
     <string name="mode_decky_none">कोई कम्पैटिबल बिल्ड नहीं मिला। बाद में फिर कोशिश करें।</string>
     <string name="mode_decky_installed">इंस्टॉल है · %1$s</string>
     <string name="mode_decky_update">अपडेट उपलब्ध · %1$s</string>

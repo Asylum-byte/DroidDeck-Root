@@ -358,6 +358,7 @@
     <string name="mode_startup_session_hint">Starter denne økten når DroidDeck starter.</string>
     <string name="mode_decky_checking">Ser etter utgivelser…</string>
     <string name="mode_decky_ready">Klar til å installere %1$s.</string>
+    <string name="mode_decky_unsupported">%1$s virker ikke med denne Steam-versjonen. Installer %2$s.</string>
     <string name="mode_decky_none">Ingen kompatibel build funnet. Prøv igjen senere.</string>
     <string name="mode_decky_installed">Installert · %1$s</string>
     <string name="mode_decky_update">Oppdatering tilgjengelig · %1$s</string>

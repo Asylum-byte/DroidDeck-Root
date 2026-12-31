@@ -67,7 +67,7 @@ internal fun DeckyGroups(s: ModeSettings, a: ModeSettingsActions, host: MenuHost
             s.deckyInstalled == null -> stringResource(R.string.mode_decky_none)
             s.deckyLatestRelease == null -> stringResource(R.string.mode_decky_installed, s.deckyInstalled)
             updateAvailable -> stringResource(R.string.mode_decky_update, s.deckyLatestRelease.tag)
-            compatibleInstall -> stringResource(R.string.mode_decky_ready, s.deckyLatestRelease.tag)
+            compatibleInstall -> stringResource(R.string.mode_decky_unsupported, s.deckyInstalled, s.deckyLatestRelease.tag)
             else -> stringResource(R.string.mode_decky_current, s.deckyInstalled)
         }
         SettingsRow(stringResource(R.string.decky_status), status) {

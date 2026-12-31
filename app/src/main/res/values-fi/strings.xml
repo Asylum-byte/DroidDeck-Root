@@ -358,6 +358,7 @@
     <string name="mode_startup_session_hint">Käynnistää tämän istunnon, kun DroidDeck avataan.</string>
     <string name="mode_decky_checking">Tarkistetaan julkaisuja…</string>
     <string name="mode_decky_ready">Valmiina asentamaan %1$s.</string>
+    <string name="mode_decky_unsupported">%1$s ei toimi tämän Steam-version kanssa. Asenna %2$s.</string>
     <string name="mode_decky_none">Yhteensopivaa versiota ei löytynyt. Yritä myöhemmin uudelleen.</string>
     <string name="mode_decky_installed">Asennettu · %1$s</string>
     <string name="mode_decky_update">Päivitys saatavilla · %1$s</string>
