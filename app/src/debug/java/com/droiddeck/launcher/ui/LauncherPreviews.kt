@@ -17,7 +17,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -245,13 +248,18 @@ private fun DockedMenu(page: SessionDrawerPage) = PreviewHost {
         a = sampleDrawerActions(secondScreen = SecondScreenMode.KEYBOARD_TRACKPAD), docked = true)
 }
 
-/** The bottom screen's bar on a panel: the panel's name is the screen picker. */
+/** The bottom screen's bar on a panel: the panel's icon is the screen picker. */
 @Composable
 private fun BottomPanelBar() = PreviewHost {
     val modes = secondScreenModes(false, deckPad = false, sessionPanels = true, desktop = false)
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         BottomScreenBar(BottomBarModel("Keyboard + trackpad", {}, {}, {}, {},
-            listOf(BarExtra("Keyboard", icon = R.drawable.ic_bottom_keyboard) {}),
+            listOf(
+                BarExtra("Keyboard", icon = R.drawable.ic_bottom_keyboard) {},
+                BarExtra("Swap screens", icon = R.drawable.ic_bottom_swap) {},
+                BarExtra("Brightness", vector = Icons.Outlined.LightMode) {},
+                BarExtra("Hide bar", vector = Icons.Outlined.ExpandLess) {},
+            ),
             picker = ScreenPicker(modes, SecondScreenMode.KEYBOARD_TRACKPAD, {}, onMenu = {})))
     }
 }

@@ -79,7 +79,7 @@ class BottomScreenBarTest {
         compose.onNodeWithContentDescription(context.getString(R.string.drawer_open_qam)).assertDoesNotExist()
     }
 
-    @Test fun thePanelNameOpensTheScreenPickerInsteadOfAMenuButton() {
+    @Test fun thePanelIconOpensTheScreenPickerInsteadOfAMenuButton() {
         var menus = 0
         val picked = mutableListOf<SecondScreenMode>()
         val modes = listOf(SecondScreenMode.KEYBOARD_TRACKPAD, SecondScreenMode.TERMINAL, SecondScreenMode.CUSTOM_CONTROLS)
@@ -90,8 +90,10 @@ class BottomScreenBarTest {
             }
         }
         compose.onNodeWithTag("bottom-bar-menu").assertDoesNotExist()
-        compose.onNodeWithText(context.getString(R.string.second_mode_keyboard_trackpad)).assertExists()
-        compose.onNodeWithTag("bottom-bar-screen").performClick()
+        val label = context.getString(R.string.second_mode_keyboard_trackpad)
+        compose.onNodeWithText(label).assertDoesNotExist()
+        compose.onNodeWithContentDescription(context.getString(R.string.screen_picker_description, label)).performClick()
+        compose.onNodeWithText(label).assertExists()
         compose.onNodeWithTag("screen-picker:${SecondScreenMode.TERMINAL.id}").performClick()
         compose.waitForIdle()
         assertEquals(listOf(SecondScreenMode.TERMINAL), picked)
