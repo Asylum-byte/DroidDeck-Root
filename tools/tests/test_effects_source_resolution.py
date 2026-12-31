@@ -26,7 +26,7 @@ class EffectsSourceResolutionTest(unittest.TestCase):
         header = (REPO / 'app/src/main/cpp/waylandcomp/src/vk_present.h').read_text()
         effects = (REPO / 'app/src/main/cpp/waylandcomp/src/effects_chain.c').read_text()
         functions = '\n'.join(function(source, signature) for signature in (
-            'static int foreign_image(', 'static void release_external_client_image(', 'static void release_external_client_draws(',
+            'static int foreign_image(', 'static void release_external_client_image(', 'static void release_direct_input(', 'static void release_external_client_draws(',
             'static int map_draw(', 'static int draw_to_blit(',
             'static int draw_to_scene_blit(', 'static int find_opaque_cover(',
             'static int scene_fully_replaced(', 'static int upscale_after_generation(', 'static int effects_source_draw(',
@@ -154,7 +154,7 @@ TYPES = r'''
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-typedef int VkImage, VkDeviceMemory, VkFormat, VkCommandBuffer, VkResult, VkFilter, VkBuffer;
+typedef int VkImage, VkImageView, VkDeviceMemory, VkFormat, VkCommandBuffer, VkResult, VkFilter, VkBuffer;
 typedef int VkImageLayout, VkPipelineStageFlags, VkImageUsageFlags;
 typedef uint64_t VkDeviceSize;
 typedef struct { unsigned width, height; } VkExtent2D;
@@ -264,7 +264,7 @@ static struct { float kx, ky, off_x, off_y; int rx, ry, rw, rh; } g_map;
 static struct { VkImage img; int w, h; } g_scene;
 struct vkp_img_slot { VkImage img; int w, h; };
 static struct vkp_img_slot g_hdrscene, g_fgscene;
-static struct { int active, rw, rh, ow, oh, post_upscale, ngen, from_queue, queueable, direct_gens; VkImage result; VkImage gens[VKP_FG_MAX_GENERATIONS]; VkImage direct_dst[VKP_FG_MAX_GENERATIONS]; } g_pass;
+static struct { int active, rw, rh, ow, oh, post_upscale, ngen, from_queue, queueable, direct_gens; VkImage result; VkImage gens[VKP_FG_MAX_GENERATIONS]; VkImage direct_dst[VKP_FG_MAX_GENERATIONS]; struct vkp_image *direct_input; } g_pass;
 #define VKP_FX_QUEUED_SLOT (VKP_FG_MAX_GENERATIONS + 1)
 static struct queued_upscale { int w, h, ow, oh; } g_queued_upscale;
 static struct { int64_t present_ns, present_max_ns; unsigned presents; } g_perf;
@@ -314,6 +314,8 @@ static int pass_fail(VkCommandBuffer cmd, int from_queue) { return -1; }
 static int vkp_cardboard_active(void) { return cardboard; }
 static void vkp_cardboard_begin_frame(void) {}
 static int vkp_framegen_format_ok(VkFormat format) { return 0; }
+static int vkp_framegen_engine_kind(void) { return 2; }
+static VkImageView vkp_image_sampled_view(struct vkp_image *img) { return img && img->sampled ? 99 : 0; }
 static int ensure_img(struct vkp_img_slot *slot, int w, int h, int format, int usage, const char *name) {
     slot->img = 3; slot->w = w; slot->h = h; return 0;
 }
@@ -364,6 +366,11 @@ static int vkp_framegen_run(int cmd, int result, int depth, int w, int h, int fo
     fg_w = w; fg_h = h;
     for (int i = 0; i < generations; i++) generated[i] = 20 + i;
     return generations;
+}
+static int vkp_framegen_run_direct(int cmd, int scene, int scene_view, int w, int h, int fmt,
+                                   const int *dst_images, const int *dst_views, int dst_count, int *generated) {
+    (void)dst_images; (void)dst_views; (void)dst_count;
+    return vkp_framegen_run(cmd, scene, 0, w, h, fmt, generated);
 }
 static void vkp_effects_release_generated_sources(void) {}
 static void vkp_framegen_set_layer_timing(int layer) {}

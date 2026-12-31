@@ -4887,7 +4887,11 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
         g_pass.ow = g_pass.rw;
         g_pass.oh = g_pass.rh;
     }
-    if (!g_pass.result) return -1;
+    if (!g_pass.result) {
+        g_vk.EndCommandBuffer(cmd);
+        g_pass.direct_input = NULL;
+        return -1;
+    }
     if (g_pass.post_upscale)
         g_queued_upscale = (struct queued_upscale){g_pass.rw, g_pass.rh, g_pass.ow, g_pass.oh};
     else if (generate && g_pass.rw == g_queued_upscale.w && g_pass.rh == g_queued_upscale.h)
