@@ -3,9 +3,10 @@ set -eu
 cdn_list="https://client-update.steamstatic.com https://client-update.akamai.steamstatic.com https://client-update.fastly.steamstatic.com"
 steam_root=${XDG_DATA_HOME:-$HOME/.local/share}/Steam
 branch_file=$steam_root/package/beta
+branch_chosen=$steam_root/package/droiddeck-linux-arm64
 wanted=${DD_STEAM_CHANNEL:-$(cat "$HOME/.config/droiddeck/steam-channel" 2>/dev/null || true)}
-# Before the first linux_arm64 client the branch file holds what DroidDeck wrote, not a choice made in Steam's settings.
-if [ -z "$wanted" ] && [ -n "$(ls "$steam_root"/package/steam_client_linux_arm64_* 2>/dev/null)" ]; then
+# Until the first start on a linux_arm64 channel the branch file holds what DroidDeck wrote, not a choice made in Steam's settings.
+if [ -z "$wanted" ] && [ -e "$branch_chosen" ]; then
   wanted=$(cat "$branch_file" 2>/dev/null || true)
 fi
 # Steam in Deck mode keeps only steamdeck_* names in its branch file, but Valve stopped updating the arm64 clients there.
@@ -31,6 +32,7 @@ if [ "${1:-}" = --channel ]; then
   # Steam's updater reads the installed version from the manifest named after the branch file.
   if [ -d "$steam_root/package" ]; then
     [ "$(cat "$branch_file" 2>/dev/null)" = "$branch" ] || echo "$branch" > "$branch_file"
+    : > "$branch_chosen"
     newest=$(ls -t "$steam_root"/package/steam_client_*_linuxarm64.manifest 2>/dev/null | head -n 1)
     mirror=$steam_root/package/steam_client_${branch}_linuxarm64.manifest
     [ -z "$newest" ] || [ "$newest" = "$mirror" ] || cp -p "$newest" "$mirror"

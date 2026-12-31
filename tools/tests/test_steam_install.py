@@ -240,9 +240,16 @@ done(28 if end < len(data) else 0)
         self.assertEqual('steamdeck_stable\n', branch.read_text())
         self.assertEqual(old.read_text(), (self.steam / 'package/steam_client_steamdeck_stable_linuxarm64.manifest').read_text())
 
-    def test_the_branch_picked_in_steams_settings_is_followed(self):
+    def test_a_client_prepared_ahead_does_not_make_the_old_branch_a_choice(self):
         self.record('linux_arm64_stable', 2)
+        (self.steam / 'package/beta').write_text('steamdeck_publicbeta\n')
+        self.assertEqual('linux_arm64_stable', self.channel())
+
+    def test_the_branch_picked_in_steams_settings_is_followed(self):
+        # A repair leaves no manifest behind.
         branch = self.steam / 'package/beta'
+        branch.parent.mkdir(parents=True)
+        self.channel()
         for picked, channel in (('steamdeck_publicbeta', 'linux_arm64_publicbeta'), ('steamdeck_stable', 'linux_arm64_stable'),
                                 ('steamdeck_main', 'linux_arm64_stable')):
             branch.write_text(picked)
