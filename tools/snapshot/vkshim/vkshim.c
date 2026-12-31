@@ -559,6 +559,8 @@ struct obj_state {
   uint64_t members;
   uint64_t layout;         // descriptor sets: the layout they were allocated with
   uint32_t updates;        // descriptor sets: how many updates have written it, or more
+  uint64_t life;           // descriptor pools: a new number after each reset, 0 until a set is written
+  int mixed;               // descriptor pools: in this life a set was freed on its own, or written again
   uint64_t written_round;  // descriptor sets: invalidates older entries in the prune table
   uint64_t origin_round;   // descriptor sets: invalidates older entries in the copy-origin table
   uint8_t copied_from;     // descriptor sets: referenced as srcSet by a retained copy
@@ -794,6 +796,7 @@ static struct obj_state *state_get(uint64_t h, int create) {
 
 static void state_erase_at(size_t hole) {
   size_t mask = scap - 1;
+  stab[hole].st->life = 0;
   *(void **)stab[hole].st = states_free;
   states_free = stab[hole].st;
   for (size_t cur = (hole + 1) & mask; stab[cur].handle; cur = (cur + 1) & mask) {
@@ -810,7 +813,15 @@ static void state_erase_at(size_t hole) {
 static struct obj_state *state_of(struct shim_rec *r, uint32_t index) { return state_get(r->made[index].handle, 1); }
 
 void *shim_rec_new(int cmd, size_t size, uint64_t owner) {
-  struct shim_rec *r = calloc(1, size);
+  // A game makes and writes sets by the hundred each frame: their records are one block with what they copy.
+  size_t room = cmd == SHIM_vkAllocateDescriptorSets ? 128 : cmd == SHIM_vkUpdateDescriptorSets ? 896 : 0;
+  if (room) size = (size + 15) & ~(size_t)15;
+  struct shim_rec *r = room ? malloc(size + room) : calloc(1, size);
+  if (r && room) {
+    memset(r, 0, size);
+    r->dc.at = (char *)r + size;
+    r->dc.left = room;
+  }
   if (!r) {
     // whatever the driver makes now has no record to be rebuilt from, even on an error result
     recs_incomplete = 1;
@@ -818,9 +829,6 @@ void *shim_rec_new(int cmd, size_t size, uint64_t owner) {
   }
   r->cmd = cmd;
   r->owner = owner;
-  // A game makes and writes sets by the hundred each frame: their records are no larger than they need to be.
-  if (cmd == SHIM_vkAllocateDescriptorSets) r->dc.chunk_min = 96;
-  else if (cmd == SHIM_vkUpdateDescriptorSets) r->dc.chunk_min = 256;
   return r;
 }
 
@@ -843,7 +851,7 @@ static void rec_free(struct shim_rec *r) {
     for (uint32_t i = 0; i < ci->setLayoutCount; i++) layout_unneeded((uint64_t)(uintptr_t)ci->pSetLayouts[i]);
   }
   dc_free(&r->dc);
-  free(r->made);
+  if (r->cmd != SHIM_vkAllocateDescriptorSets) free(r->made);
   free(r->steer);
   free(r);
 }
@@ -1160,7 +1168,8 @@ void shim_created(struct shim_rec *r, VkResult res, const uint64_t *handles, siz
     rec_free(r);
     return;
   }
-  r->made = calloc(n + calls, sizeof(*r->made));
+  if (r->cmd != SHIM_vkAllocateDescriptorSets) r->made = calloc(n + calls, sizeof(*r->made));
+  else if ((r->made = dc_alloc(&r->dc, (n + calls) * sizeof(*r->made)))) memset(r->made, 0, (n + calls) * sizeof(*r->made));
   if (!r->made) {
     shim_log("%s: no memory to record it; snapshots are off", shim_cmd_names[r->cmd]);
     recs_incomplete = 1;
@@ -1369,11 +1378,9 @@ static void pool_leave(uint64_t h) {
 
 static void pool_join(uint64_t pool, uint64_t h) {
   if (!pool || !h) return;
-  state_get(pool, 1);
-  state_get(h, 1);
-  struct obj_state *ps = state_get(pool, 0), *st = state_get(h, 0);
-  if (!ps || !st) return;
-  pool_leave(h);
+  struct obj_state *ps = state_get(pool, 1), *st = state_get(h, 1);
+  if (ps == &state_sink || st == &state_sink) return;
+  if (st->pool) pool_leave(h);
   struct obj_state *head = ps->members ? state_get(ps->members, 0) : NULL;
   if (head) head->pool_prev = h;
   st->pool = pool;
@@ -2264,11 +2271,14 @@ static int updates_prune_inner(void) {
   int lost = 0;
   for (struct shim_rec *r = newest, *n; r; r = n) {
     n = r->cb_next;
-    if (!update_needed(r)) {
+    int known = r->pool && !copies_seen;
+    int died = known && r->pool->life != r->pool_life;
+    int needed = known && !r->pool->mixed;
+    if (died || (!needed && !update_needed(r))) {
       rec_free(r);
       continue;
     }
-    update_note_writes(r, oom, &lost);
+    if (!needed) update_note_writes(r, oom, &lost);
     r->cb_next = updates_head;
     updates_head = r;
     if (!updates_tail) updates_tail = r;
@@ -2337,6 +2347,8 @@ static void handle_died_inner(uint64_t h, int may_prune) {
   if (e->index < r->nmade) r->made[e->index].live = 0;
   hdel(h);
   uint64_t set_layout = st ? st->layout : 0;
+  struct obj_state *ps = st && st->pool ? state_get(st->pool, 0) : NULL;
+  if (ps) ps->mixed = 1;
   if (st) state_drop(h, st);
   VkObjectType type = shim_cmd_objtype[r->cmd];
   if (type == VK_OBJECT_TYPE_DESCRIPTOR_SET) {
@@ -2379,14 +2391,16 @@ static void pool_died_inner(uint64_t pool, int may_prune) {
     pool_mark_dying(pool);
     if (updates_prune_inner()) recs_incomplete = 1;
   }
-  for (;;) {
-    struct obj_state *ps = state_get(pool, 0);
-    uint64_t h = ps ? ps->members : 0;
-    if (!h) break;
+  struct obj_state *ps = state_get(pool, 0);
+  if (!ps) return;
+  uint64_t h = ps->members;
+  ps->members = ps->life = ps->mixed = 0;
+  while (h) {
+    struct obj_state *ms = state_get(h, 0);
+    uint64_t next = ms ? ms->pool_next : 0;
+    if (ms) ms->pool = ms->pool_prev = ms->pool_next = 0;
     handle_died_inner(h, 0);
-    pool_leave(h);
-    ps = state_get(pool, 0);
-    if (ps && ps->members == h) ps->members = 0;
+    h = next;
   }
 }
 
@@ -2663,10 +2677,22 @@ void shim_recorded(struct shim_rec *r, VkResult res) {
     case SHIM_vkUpdateDescriptorSets: {
       struct rec_vkUpdateDescriptorSets *u = (struct rec_vkUpdateDescriptorSets *)r;
       if (u->descriptorCopyCount) copies_seen = 1;
+      uint64_t pool = 0;
+      int one_pool = 1;
       for (uint32_t i = 0; i < u->descriptorWriteCount; i++) {
         VkDescriptorSet set = u->pDescriptorWrites[i].dstSet;
-        struct obj_state *st = i && set == u->pDescriptorWrites[i - 1].dstSet ? NULL : state_get((uint64_t)(uintptr_t)set, 0);
-        if (st) st->updates++;
+        if (i && set == u->pDescriptorWrites[i - 1].dstSet) continue;
+        struct obj_state *st = state_get((uint64_t)(uintptr_t)set, 0);
+        if (!st || !st->pool || (i && st->pool != pool)) one_pool = 0;
+        if (!st) continue;
+        pool = st->pool;
+        struct obj_state *ps = ++st->updates > 1 ? state_get(pool, 0) : NULL;
+        if (ps) ps->mixed = 1;
+      }
+      if (one_pool && pool && (r->pool = state_get(pool, 0))) {
+        static uint64_t lives;
+        if (!r->pool->life) r->pool->life = ++lives;
+        r->pool_life = r->pool->life;
       }
       for (uint32_t i = 0; i < u->descriptorCopyCount; i++) {
         uint64_t src = (uint64_t)(uintptr_t)u->pDescriptorCopies[i].srcSet;
