@@ -147,6 +147,7 @@ class FramegenQueueTest(unittest.TestCase):
     def test_an_original_that_waits_for_android_is_woken_by_the_room_and_not_polled(self):
         self.check('backlog-room')
         self.check('backlog-room-early')
+        self.check('backlog-room-younger')
 
     def test_a_feedback_slot_keeps_its_wake_descriptor_for_the_next_pictures(self):
         self.check('feedback-wakes')

@@ -911,7 +911,7 @@ static struct wl_event_source {
     int fd;
     int (*callback)(int, uint32_t, void *);
     void *data;
-} watch, events[160], *g_answer_source, *g_room_source;
+} watch, events[160], *g_answer_source;
 static int fail_watch, watches, removals;
 #include <sys/timerfd.h>
 static struct wl_event_source retry_timer;
@@ -2169,6 +2169,37 @@ static void backlog_room(int first) {
     fail_feedback_watch = 0;
 }
 
+/* The same while a younger picture is still on the GPU: the watch on its fence says nothing about Android's room. */
+static void backlog_room_younger(void) {
+    struct surface s = {0};
+    generations = 0;
+    for (int watched = 1; watched >= 0; watched--) {
+        const int before = nshown;
+        for (int i = 0; i < 9; i++) {
+            tracked_frame(&s, 0);
+            finish(1);
+            sc_layer_queue_pump(0);
+        }
+        tracked_frame(&s, 0);
+        if (!watched) {
+            fail_feedback_watch = 1;
+            g_room_source->callback = NULL;
+            g_room_source = NULL;
+        }
+        watch_queued_frames();
+        assert(g_pictures_source && !g_room_source == !watched && retry_scheduled() == !watched);
+        if (!watched) retry_tick();
+        assert(nshown == before + 8 && sc_layer_original_waits());
+        refresh();
+        if (!watched) retry_tick();
+        assert(nshown == before + 9 && !sc_layer_original_waits() && g_pictures_source && !retry_scheduled());
+        drain();
+        watch_queued_frames();
+        assert(nshown == before + 10 && in_order() == nshown && !discarded && !g_pictures_source && !retry_scheduled());
+    }
+    fail_feedback_watch = 0;
+}
+
 /* The descriptor that Android's callback wakes the compositor with belongs to the slot, not to the picture. */
 static void feedback_wakes(void) {
     struct surface s = {0};
@@ -2475,6 +2506,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(name, "feedback-wakes")) feedback_wakes();
     else if (!strcmp(name, "backlog-room")) backlog_room(0);
     else if (!strcmp(name, "backlog-room-early")) backlog_room(1);
+    else if (!strcmp(name, "backlog-room-younger")) backlog_room_younger();
     else if (!strcmp(name, "backlog-handoff")) backlog_handoff(OTHER_WINDOW);
     else if (!strcmp(name, "backlog-reuse")) backlog_handoff(REUSED_ADDRESS);
     else if (!strcmp(name, "backlog-remap")) backlog_handoff(REMAP);

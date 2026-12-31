@@ -1592,7 +1592,7 @@ static int64_t display_presented_ns(int fd) {
 static int g_feedback_retry_fd = -1;
 static struct wl_event_source *g_feedback_retry;
 static int g_retry_running, g_retry_pictures;
-static struct wl_event_source *g_pictures_source;
+static struct wl_event_source *g_pictures_source, *g_room_source;
 static void watch_queued_frames(void);
 
 static void close_feedback_retry(void) {
@@ -1706,12 +1706,18 @@ static int feedback_ready(struct queued_feedback *f) {
     return completed && (fence < 0 || display_fence_ready(fence));
 }
 
+/* No watch covers these, whatever the younger pictures have: a fence that only Vulkan can tell about, and an original that
+ * waits for Android's room without a watch on it. */
+static int queue_needs_timer(void) {
+    return sc_layer_queue_needs_retry() || (sc_layer_original_waits() && !g_room_source);
+}
+
 static int retry_display_feedback(int fd, uint32_t mask, void *data) {
     (void)mask; (void)data;
     uint64_t ticks;
     while (read(fd, &ticks, sizeof(ticks)) < 0 && errno == EINTR) {}
     if (g_retry_pictures) {
-        if (!g_pictures_source || sc_layer_queue_needs_retry()) sc_layer_queue_pump(0);
+        if (!g_pictures_source || queue_needs_timer()) sc_layer_queue_pump(0);
         watch_queued_frames();
     }
     for (size_t i = 0; i < sizeof(g_queued_feedback) / sizeof(g_queued_feedback[0]); i++) {
@@ -3797,7 +3803,7 @@ static void scene_set_due(int64_t now) {
     g_scene_due_ns = limit_left_to_ticks() ? 0 : scene_next_due(now, g_scene_due_ns, g_fps_limit, period);
 }
 
-static struct wl_event_source *g_answer_source, *g_room_source;
+static struct wl_event_source *g_answer_source;
 static int on_engine_answer(int fd, uint32_t mask, void *data);
 static int on_pictures_finished(int fd, uint32_t mask, void *data);
 static int on_display_room(int fd, uint32_t mask, void *data);
@@ -3825,7 +3831,7 @@ static void watch_queued_frames(void) {
     const int room = sc_layer_room_fd();
     if (!g_room_source && room >= 0)
         g_room_source = wl_event_loop_add_fd(loop, room, WL_EVENT_READABLE, on_display_room, NULL);
-    if (sc_layer_queue_needs_retry() || (sc_layer_original_waits() && !g_room_source)) {
+    if (queue_needs_timer()) {
         if (start_feedback_retry()) {
             g_retry_pictures = 1;
             return;
