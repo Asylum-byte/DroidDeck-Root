@@ -4211,6 +4211,8 @@
     <string name="storage_card_shaders_hint">Games may start a few seconds slower. Without the card, games build their shaders again.</string>
     <string name="storage_card_game_code">Keep translated game code on the SD card</string>
     <string name="storage_card_game_code_hint">Games may start a few seconds slower. Without the card, games translate their code again.</string>
+    <string name="storage_card_windows">Keep each game\'s Windows files on the SD card</string>
+    <string name="storage_card_windows_hint">About 200 MB per game. Games start about as fast. Without the card, Proton copies them again.</string>
     <string name="storage_card_steam_updates">Keep Steam\'s update files on the SD card</string>
     <string name="storage_card_steam_updates_hint">Steam starts just as fast. Without the card, Steam downloads them again when it updates.</string>
     <string name="storage_card_steam_art">Keep Steam\'s game art on the SD card</string>

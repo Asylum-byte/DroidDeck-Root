@@ -3445,6 +3445,8 @@
     <string name="storage_card_shaders_hint">Game mungkin membutuhkan beberapa detik lebih lama untuk mulai. Tanpa kartu, game membuat ulang shadernya.</string>
     <string name="storage_card_game_code">Simpan kode game hasil konversi di kartu SD</string>
     <string name="storage_card_game_code_hint">Game mungkin membutuhkan beberapa detik lebih lama untuk mulai. Tanpa kartu, game mengonversi ulang kodenya.</string>
+    <string name="storage_card_windows">Simpan file Windows setiap game di kartu SD</string>
+    <string name="storage_card_windows_hint">Sekitar 200 MB per game. Game dimulai hampir sama cepatnya. Tanpa kartu, Proton menyalinnya lagi.</string>
     <string name="storage_card_steam_updates">Simpan file update Steam di kartu SD</string>
     <string name="storage_card_steam_updates_hint">Steam mulai sama cepatnya. Tanpa kartu, Steam mengunduhnya lagi saat memperbarui diri.</string>
     <string name="storage_card_steam_art">Simpan gambar game Steam di kartu SD</string>

@@ -3444,6 +3444,8 @@
     <string name="storage_card_shaders_hint">เกมอาจเริ่มช้าลงไม่กี่วินาที หากไม่มีการ์ด เกมจะสร้างเชเดอร์ใหม่</string>
     <string name="storage_card_game_code">เก็บโค้ดเกมที่แปลงแล้วไว้ในการ์ด SD</string>
     <string name="storage_card_game_code_hint">เกมอาจเริ่มช้าลงไม่กี่วินาที หากไม่มีการ์ด เกมจะแปลงโค้ดใหม่</string>
+    <string name="storage_card_windows">เก็บไฟล์ Windows ของแต่ละเกมไว้ในการ์ด SD</string>
+    <string name="storage_card_windows_hint">ประมาณ 200 MB ต่อเกม เกมเริ่มได้เร็วเกือบเท่าเดิม หากไม่มีการ์ด Proton จะคัดลอกไฟล์ใหม่</string>
     <string name="storage_card_steam_updates">เก็บไฟล์อัปเดตของ Steam ไว้ในการ์ด SD</string>
     <string name="storage_card_steam_updates_hint">Steam เริ่มได้เร็วเท่าเดิม หากไม่มีการ์ด Steam จะดาวน์โหลดใหม่เมื่ออัปเดต</string>
     <string name="storage_card_steam_art">เก็บภาพปกเกมของ Steam ไว้ในการ์ด SD</string>

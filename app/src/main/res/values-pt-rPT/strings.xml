@@ -3512,6 +3512,8 @@
     <string name="storage_card_shaders_hint">Os jogos podem arrancar uns segundos mais devagar. Sem o cartão, os jogos voltam a criar os shaders.</string>
     <string name="storage_card_game_code">Manter o código de jogo convertido no cartão SD</string>
     <string name="storage_card_game_code_hint">Os jogos podem arrancar uns segundos mais devagar. Sem o cartão, os jogos voltam a converter o código.</string>
+    <string name="storage_card_windows">Manter os ficheiros do Windows de cada jogo no cartão SD</string>
+    <string name="storage_card_windows_hint">Cerca de 200 MB por jogo. Os jogos arrancam quase com a mesma rapidez. Sem o cartão, o Proton volta a copiá-los.</string>
     <string name="storage_card_steam_updates">Manter os ficheiros de atualização do Steam no cartão SD</string>
     <string name="storage_card_steam_updates_hint">O Steam arranca com a mesma rapidez. Sem o cartão, o Steam volta a transferi-los quando se atualiza.</string>
     <string name="storage_card_steam_art">Manter as imagens de jogos do Steam no cartão SD</string>

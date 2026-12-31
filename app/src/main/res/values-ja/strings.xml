@@ -3444,6 +3444,8 @@
     <string name="storage_card_shaders_hint">ゲームの起動が数秒遅くなることがあります。カードがない場合、ゲームはシェーダーをもう一度ビルドします。</string>
     <string name="storage_card_game_code">変換済みのゲームコードを SD カードに置く</string>
     <string name="storage_card_game_code_hint">ゲームの起動が数秒遅くなることがあります。カードがない場合、ゲームはコードをもう一度変換します。</string>
+    <string name="storage_card_windows">各ゲームの Windows ファイルを SD カードに置く</string>
+    <string name="storage_card_windows_hint">ゲームごとに約 200 MB です。ゲームの起動速度はほぼ変わりません。カードがない場合、Proton がもう一度コピーします。</string>
     <string name="storage_card_steam_updates">Steam の更新ファイルを SD カードに置く</string>
     <string name="storage_card_steam_updates_hint">Steam の起動速度は変わりません。カードがない場合、Steam は更新時にもう一度ダウンロードします。</string>
     <string name="storage_card_steam_art">Steam のゲーム画像を SD カードに置く</string>

@@ -49,7 +49,8 @@ internal object CardFolders {
     private class Scan(var clean: Boolean = true)
 
     /** Bytes of a file or of a folder's files, links not followed. */
-    fun size(f: File, cancelled: () -> Boolean = { false }): Long =
+    /** Bytes of [f] that are inside. A link has none: a walk that starts at one would ask the card about it. */
+    fun size(f: File, cancelled: () -> Boolean = { false }): Long = if (link(f) != null) 0 else
         f.walkTopDown().onEnter { link(it) == null }.onEach { stopIf(cancelled) }.filter { link(it) == null && it.isFile }.sumOf { it.length() }
 
     fun elf(f: File): Boolean {

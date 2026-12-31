@@ -3499,6 +3499,8 @@
     <string name="storage_card_shaders_hint">Jocurile pot porni cu câteva secunde mai lent. Fără card, jocurile își creează din nou shaderele.</string>
     <string name="storage_card_game_code">Păstrează codul de joc convertit pe cardul SD</string>
     <string name="storage_card_game_code_hint">Jocurile pot porni cu câteva secunde mai lent. Fără card, jocurile își convertesc din nou codul.</string>
+    <string name="storage_card_windows">Păstrează fișierele Windows ale fiecărui joc pe cardul SD</string>
+    <string name="storage_card_windows_hint">Aproximativ 200 MB per joc. Jocurile pornesc aproape la fel de repede. Fără card, Proton le copiază din nou.</string>
     <string name="storage_card_steam_updates">Păstrează fișierele de actualizare Steam pe cardul SD</string>
     <string name="storage_card_steam_updates_hint">Steam pornește la fel de repede. Fără card, Steam le descarcă din nou când se actualizează.</string>
     <string name="storage_card_steam_art">Păstrează imaginile jocurilor din Steam pe cardul SD</string>

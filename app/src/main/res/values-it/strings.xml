@@ -3498,6 +3498,8 @@
     <string name="storage_card_shaders_hint">I giochi potrebbero avviarsi alcuni secondi più lentamente. Senza la scheda, i giochi ricreano i loro shader.</string>
     <string name="storage_card_game_code">Mantieni il codice di gioco convertito sulla scheda SD</string>
     <string name="storage_card_game_code_hint">I giochi potrebbero avviarsi alcuni secondi più lentamente. Senza la scheda, i giochi convertono di nuovo il loro codice.</string>
+    <string name="storage_card_windows">Mantieni i file di Windows di ogni gioco sulla scheda SD</string>
+    <string name="storage_card_windows_hint">Circa 200 MB per gioco. I giochi si avviano quasi alla stessa velocità. Senza la scheda, Proton li copia di nuovo.</string>
     <string name="storage_card_steam_updates">Mantieni i file di aggiornamento di Steam sulla scheda SD</string>
     <string name="storage_card_steam_updates_hint">Steam si avvia con la stessa velocità. Senza la scheda, Steam li scarica di nuovo quando si aggiorna.</string>
     <string name="storage_card_steam_art">Mantieni le immagini dei giochi di Steam sulla scheda SD</string>

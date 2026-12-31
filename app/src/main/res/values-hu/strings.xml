@@ -3471,6 +3471,8 @@
     <string name="storage_card_shaders_hint">A játékok néhány másodperccel lassabban indulhatnak. Kártya nélkül a játékok újra elkészítik a shadereiket.</string>
     <string name="storage_card_game_code">Átalakított játékkód megtartása az SD-kártyán</string>
     <string name="storage_card_game_code_hint">A játékok néhány másodperccel lassabban indulhatnak. Kártya nélkül a játékok újra átalakítják a kódjukat.</string>
+    <string name="storage_card_windows">A játékok Windows-fájljainak SD-kártyán tartása</string>
+    <string name="storage_card_windows_hint">Játékonként körülbelül 200 MB. A játékok nagyjából ugyanolyan gyorsan indulnak. Kártya nélkül a Proton újra átmásolja őket.</string>
     <string name="storage_card_steam_updates">A Steam frissítési fájljainak megtartása az SD-kártyán</string>
     <string name="storage_card_steam_updates_hint">A Steam ugyanolyan gyorsan indul. Kártya nélkül a Steam frissítéskor újra letölti őket.</string>
     <string name="storage_card_steam_art">A Steam játékképeinek megtartása az SD-kártyán</string>

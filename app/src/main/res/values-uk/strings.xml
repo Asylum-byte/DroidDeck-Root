@@ -3527,6 +3527,8 @@
     <string name="storage_card_shaders_hint">Ігри можуть запускатися на кілька секунд повільніше. Без картки ігри зберуть шейдери заново.</string>
     <string name="storage_card_game_code">Зберігати перетворений код ігор на SD-картці</string>
     <string name="storage_card_game_code_hint">Ігри можуть запускатися на кілька секунд повільніше. Без картки ігри перетворять свій код заново.</string>
+    <string name="storage_card_windows">Зберігати файли Windows кожної гри на SD-картці</string>
+    <string name="storage_card_windows_hint">Близько 200 МБ на гру. Ігри запускаються майже так само швидко. Без картки Proton скопіює їх знову.</string>
     <string name="storage_card_steam_updates">Зберігати файли оновлень Steam на SD-картці</string>
     <string name="storage_card_steam_updates_hint">Steam запускається так само швидко. Без картки Steam завантажить їх знову під час оновлення.</string>
     <string name="storage_card_steam_art">Зберігати графіку ігор Steam на SD-картці</string>

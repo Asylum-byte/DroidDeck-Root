@@ -3583,6 +3583,8 @@
     <string name="storage_card_shaders_hint">قد يتأخر بدء الألعاب بضع ثوانٍ. من دون البطاقة، تبني الألعاب المظلِّلات من جديد.</string>
     <string name="storage_card_game_code">إبقاء الشيفرة المحوَّلة للألعاب على بطاقة SD</string>
     <string name="storage_card_game_code_hint">قد يتأخر بدء الألعاب بضع ثوانٍ. من دون البطاقة، تحوّل الألعاب شيفرتها من جديد.</string>
+    <string name="storage_card_windows">إبقاء ملفات Windows لكل لعبة على بطاقة SD</string>
+    <string name="storage_card_windows_hint">نحو 200 ميغابايت لكل لعبة. تبدأ الألعاب بالسرعة نفسها تقريبًا. من دون البطاقة، ينسخها Proton من جديد.</string>
     <string name="storage_card_steam_updates">إبقاء ملفات تحديث Steam على بطاقة SD</string>
     <string name="storage_card_steam_updates_hint">يبدأ Steam بالسرعة نفسها. من دون البطاقة، ينزّلها Steam من جديد عند التحديث.</string>
     <string name="storage_card_steam_art">إبقاء الصور الفنية للألعاب في Steam على بطاقة SD</string>
