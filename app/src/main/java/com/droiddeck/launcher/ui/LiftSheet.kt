@@ -167,6 +167,9 @@ internal fun sheetBarSpace(): WindowInsets = WindowInsets.navigationBarsIgnoring
 internal fun WindowInsets.endInset(density: Density, direction: LayoutDirection): Int =
     if (direction == LayoutDirection.Ltr) getRight(density, direction) else getLeft(density, direction)
 
+internal fun WindowInsets.startInset(density: Density, direction: LayoutDirection): Int =
+    if (direction == LayoutDirection.Ltr) getLeft(density, direction) else getRight(density, direction)
+
 internal val LocalSheetChipWidth = compositionLocalOf { Dp.Unspecified }
 
 internal val LocalPlayRect = compositionLocalOf<Rect?> { null }

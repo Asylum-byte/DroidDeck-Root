@@ -355,7 +355,9 @@ internal fun BoxWithConstraintsScope.DropSheet(
         val sheetW = sheetRight - sheetLeft
         val barSpace = sheetBarSpace()
         var usedInsets by remember { mutableStateOf(WindowInsets(0)) }
-        val barEnd = barSpace.exclude(usedInsets).endInset(density, LocalLayoutDirection.current)
+        val freeBarSpace = barSpace.exclude(usedInsets)
+        val barStart = freeBarSpace.startInset(density, LocalLayoutDirection.current)
+        val barEnd = freeBarSpace.endInset(density, LocalLayoutDirection.current)
         val chipsH = with(density) { 44.dp.toPx() }
         val closeW = with(density) { 64.dp.toPx() }
         val chipsBottom = with(density) {
@@ -363,7 +365,7 @@ internal fun BoxWithConstraintsScope.DropSheet(
         }
         val chipsTop = chipsBottom - chipsH
         val chipsLeft = with(density) {
-            if (narrow || pill == null) 16.dp.toPx() else pill.right - sheetLeft + 20.dp.toPx()
+            if (narrow || pill == null) 16.dp.toPx() + barStart else pill.right - sheetLeft + 20.dp.toPx()
         }
         val chipsRight = sheetW - closeW - barEnd
         val rowsBottom = chipsTop - with(density) { 8.dp.toPx() }
@@ -422,6 +424,7 @@ internal fun BoxWithConstraintsScope.DropSheet(
                     .offset { IntOffset(chipsLeft.roundToInt(), chipsTop.roundToInt()) }
                     .zIndex(1f)
                     .width(with(density) { (chipsRight - chipsLeft).coerceAtLeast(0f).toDp() })
+                    .testTag("drop-tabs")
                     .graphicsLayer { val v = state.pieces[0].value; alpha = v; translationY = (1f - v) * -6.dp.toPx() }
                     .onPreviewKeyEvent { e ->
                         val k = e.nativeKeyEvent

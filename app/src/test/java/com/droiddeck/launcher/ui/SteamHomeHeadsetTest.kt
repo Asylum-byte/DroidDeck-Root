@@ -83,18 +83,36 @@ class SteamHomeHeadsetTest {
 
     @Test fun rightNavigationBarIsNotAddedTwiceInsideAPagePaddedForIt() = closeButtonMovesOnceForTheBar(paddedParent = true)
 
+    @Test fun leftNavigationBarMovesNarrowTabsOnce() = narrowTabsMoveOnceForTheBar(paddedParent = false)
+
+    @Test fun leftNavigationBarIsNotAddedTwiceToNarrowTabs() = narrowTabsMoveOnceForTheBar(paddedParent = true)
+
+    private fun narrowTabsMoveOnceForTheBar(paddedParent: Boolean) {
+        headset(connected)
+        show(paddedParent = paddedParent, narrow = true)
+        compose.onNodeWithTag("drop-open").performClick()
+        settle()
+        val before = compose.onNodeWithTag("drop-tabs").getUnclippedBoundsInRoot()
+        navigationBar(left = 48)
+        assertEquals((before.left + 48.dp).value, compose.onNodeWithTag("drop-tabs").getUnclippedBoundsInRoot().left.value, 1f)
+    }
+
+    private fun navigationBar(left: Int = 0, right: Int = 0) {
+        compose.runOnIdle {
+            view.dispatchApplyWindowInsets(android.view.WindowInsets.Builder()
+                .setInsets(android.view.WindowInsets.Type.navigationBars(), android.graphics.Insets.of(left, 0, right, 0))
+                .build())
+        }
+        settle()
+    }
+
     private fun closeButtonMovesOnceForTheBar(paddedParent: Boolean) {
         headset(connected)
         show(paddedParent = paddedParent)
         compose.onNodeWithTag("drop-open").performClick()
         settle()
         val before = compose.onNodeWithTag("drop-close").getUnclippedBoundsInRoot()
-        compose.runOnIdle {
-            view.dispatchApplyWindowInsets(android.view.WindowInsets.Builder()
-                .setInsets(android.view.WindowInsets.Type.navigationBars(), android.graphics.Insets.of(0, 0, 48, 0))
-                .build())
-        }
-        settle()
+        navigationBar(right = 48)
         val after = compose.onNodeWithTag("drop-close").getUnclippedBoundsInRoot()
         assertEquals((before.right - 48.dp).value, after.right.value, 1f)
         compose.onNodeWithTag("drop-close").performClick()
@@ -166,12 +184,12 @@ class SteamHomeHeadsetTest {
 
     private fun settle() = compose.mainClock.advanceTimeBy(2_000)
 
-    private fun show(offlineAccount: String? = null, frozenSessions: List<FrozenEntry> = emptyList(), paddedParent: Boolean = false) {
+    private fun show(offlineAccount: String? = null, frozenSessions: List<FrozenEntry> = emptyList(), paddedParent: Boolean = false, narrow: Boolean = false) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             view = androidx.compose.ui.platform.LocalView.current
             DroidDeckTheme {
-                CompositionLocalProvider(LocalFrontFocus provides FrontFocus()) {
+                CompositionLocalProvider(LocalFrontFocus provides FrontFocus(), LocalNarrowPane provides narrow) {
                     FocusGlideHost {
                         SteamHome(FrontEndState(
                             installed = "r9", ready = true, available = null, busy = false, stage = "", percent = -1,
