@@ -189,10 +189,12 @@ internal object ModHttp {
                  opened: (HttpURLConnection) -> Unit = {}) {
         var current = url
         var connection = open(current, page, read = 60_000).also(opened)
+        // Stopping closes the connection, which makes a read waiting for the answer throw.
+        fun status(c: HttpURLConnection): Int = runCatching { c.responseCode }.getOrElse { if (stop()) throw Stopped() else throw it }
         try {
             var hops = 0
-            while (page != null && connection.responseCode in REDIRECTS) {
-                val code = connection.responseCode
+            while (page != null && status(connection) in REDIRECTS) {
+                val code = status(connection)
                 val next = connection.getHeaderField("Location")
                 connection.disconnect()
                 if (next == null || ++hops > 8) throw SiteError("${URL(current).host} answered $code")
@@ -201,7 +203,7 @@ internal object ModHttp {
                 if (stop()) throw Stopped()
                 connection = open(current, page, read = 60_000).also(opened)
             }
-            val code = runCatching { connection.responseCode }.getOrElse { if (stop()) throw Stopped() else throw it }
+            val code = status(connection)
             if (code !in 200..299) throw SiteError("${URL(current).host} answered $code")
             val total = connection.contentLengthLong
             into.absoluteFile.parentFile?.let { room(it, total) }

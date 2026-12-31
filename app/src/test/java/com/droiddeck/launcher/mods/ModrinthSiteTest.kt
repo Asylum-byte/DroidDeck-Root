@@ -53,7 +53,8 @@ class ModrinthSiteTest {
         val files = ModrinthSite.parseFiles("""[{"version_number":"1.0","game_versions":["1.21"],"loaders":["fabric"],"dependencies":[
             {"project_id":"P1","dependency_type":"required"},{"project_id":"P2","dependency_type":"optional"},{"project_id":null,"version_id":"V","dependency_type":"required"}],
             "files":[{"filename":"sample.jar","url":"https://cdn.modrinth.com/sample.jar","size":2,"primary":true,"hashes":{"sha1":"11"}}]}]""")
-        assertEquals(listOf("P1"), files.single().deps)
+        assertEquals(listOf("P1", "version:V"), files.single().deps)
         assertEquals(mapOf("P1" to "Fabric API"), ModrinthSite.parseTitles("""[{"id":"P1","title":"Fabric API"}]"""))
+        assertEquals(mapOf("V" to "P3"), ModrinthSite.parseVersionProjects("""[{"id":"V","project_id":"P3"},{"id":"W","project_id":null}]"""))
     }
 }

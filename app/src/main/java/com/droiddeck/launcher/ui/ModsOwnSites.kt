@@ -38,6 +38,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -75,6 +77,7 @@ internal fun AddModSite(modifier: Modifier, nsfw: Boolean = false) {
     val view = LocalView.current
     var name by remember(nsfw) { mutableStateOf("") }
     var typed by remember(nsfw) { mutableStateOf("") }
+    val toAddress = remember { FocusRequester() }
     val address = OwnSites.address(typed)
     val host = address?.let { runCatching { java.net.URI(it).host.lowercase().removePrefix("www.") }.getOrNull() }
     val label = name.trim().ifEmpty { host ?: stringResource(R.string.mods_site_name) }
@@ -96,11 +99,11 @@ internal fun AddModSite(modifier: Modifier, nsfw: Boolean = false) {
             }
             AdbTextField(
                 name, { name = it.take(OwnSites.NAME_MAX) }, stringResource(R.string.mods_site_name), KeyboardType.Text, ImeAction.Next,
-                compact = true, modifier = Modifier.testTag("mods-site-name"),
+                compact = true, modifier = Modifier.testTag("mods-site-name"), onNext = { runCatching { toAddress.requestFocus() } },
             )
             AdbTextField(
                 typed, { typed = it.take(500) }, stringResource(R.string.mods_site_address), KeyboardType.Uri, ImeAction.Done,
-                placeholder = "https://", compact = true, modifier = Modifier.testTag("mods-site-address"), onDone = { hideKeyboard(view) },
+                placeholder = "https://", compact = true, modifier = Modifier.focusRequester(toAddress).testTag("mods-site-address"), onDone = { hideKeyboard(view) },
             )
             if (typed.isNotBlank() && address == null) Small(stringResource(R.string.mods_site_address_bad), error = true)
             if (blocked) Small(stringResource(R.string.mods_site_nsfw_off), error = true)
@@ -129,16 +132,17 @@ internal fun EditOwnSite(site: OwnSite, onDone: (OwnSite?) -> Unit) {
     val view = LocalView.current
     var name by remember(site.id) { mutableStateOf(site.name) }
     var typed by remember(site.id) { mutableStateOf(site.home) }
+    val toAddress = remember { FocusRequester() }
     val nsfw = ModsSettings.nsfw
     val problem = OwnSites.problem(site, typed, nsfw)
     Column(Modifier.widthIn(max = 560.dp).padding(top = 8.dp, bottom = 4.dp).testTag("mods-edit-${site.id}"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         AdbTextField(
             name, { name = it.take(OwnSites.NAME_MAX) }, stringResource(R.string.mods_site_name), KeyboardType.Text, ImeAction.Next,
-            compact = true, modifier = Modifier.testTag("mods-edit-name"),
+            compact = true, modifier = Modifier.testTag("mods-edit-name"), onNext = { runCatching { toAddress.requestFocus() } },
         )
         AdbTextField(
             typed, { typed = it.take(500) }, stringResource(R.string.mods_site_address), KeyboardType.Uri, ImeAction.Done,
-            placeholder = "https://", compact = true, modifier = Modifier.testTag("mods-edit-address"), onDone = { hideKeyboard(view) },
+            placeholder = "https://", compact = true, modifier = Modifier.focusRequester(toAddress).testTag("mods-edit-address"), onDone = { hideKeyboard(view) },
         )
         when (problem) {
             OwnSites.Problem.BAD_ADDRESS -> Small(stringResource(R.string.mods_site_address_bad), error = true)
@@ -269,9 +273,6 @@ internal fun OwnSiteSection(site: OwnSite, modifier: Modifier) {
                     runCatching { SiteProfiles.cookies(view).flush() }
                     if (web === view) web = null
                     view.destroy()
-                    // A site removed while its page was open keeps its profile until no web view holds it.
-                    val app = view.context.applicationContext
-                    android.os.Handler(android.os.Looper.getMainLooper()).post { runCatching { SiteProfiles.retry(app) } }
                 })
             }
         }

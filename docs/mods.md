@@ -45,7 +45,7 @@ fetched, the page says so and has **Try again**.
 | [GameBanana](https://gamebanana.com) | Many, with most mods for anime and arcade games | `apiv11`: game search, `Mod/Index`, `Util/Search/Results`, `Mod/<id>/ProfilePage` |
 | [Thunderstore](https://thunderstore.io) | Unity games such as Lethal Company, Valheim, Risk of Rain 2 and R.E.P.O. | the community list, the paged listing and `experimental/package` |
 | [ModWorkshop](https://modworkshop.net) | PAYDAY 2 and 3, Borderlands, Project Zomboid, Subnautica and more | `games`, `games/<id>/mods`, `mods/<id>/files` |
-| [Modrinth](https://modrinth.com) | Minecraft: Java Edition | `v2/search`, `v2/project/<id>`, `v2/project/<id>/version`, `v2/projects` |
+| [Modrinth](https://modrinth.com) | Minecraft: Java Edition | `v2/search`, `v2/project/<id>`, `v2/project/<id>/version`, `v2/projects`, `v2/versions` |
 
 None of them needs an API key or a sign-in to browse or download. Every request sends the user agent
 `DroidDeck/<version> (+https://github.com/Droid-Deck/DroidDeck)`; Modrinth requires one that names the app.
@@ -58,9 +58,11 @@ None of them needs an API key or a sign-in to browse or download. Every request 
 - Thunderstore: its listing leaves out packages marked NSFW unless asked for them (the `nsfw` parameter of
   `api/cyberstorm/listing` is false unless sent). The section asks only with **Show NSFW mods and sites** on, and marks
   them **Rated on Thunderstore**. Only the newest version is offered, and the packages it depends on are
-  listed under **Needs**. **With dependencies** downloads the file and then each package it needs, at the version
-  named, and what those need in turn, as many as 50, from `experimental/package/<namespace>/<name>/<version>`. A package
-  already in the folder is not downloaded again. The order is `ordering`: `most-downloaded`, `newest` or
+  listed under **Needs**. **With dependencies** downloads the file and then each package it needs, and what those need
+  in turn, as many as 50, from `experimental/package/<namespace>/<name>/<version>`. Each package comes once: when
+  packages name different versions of one, the highest is downloaded, with what that version needs, and the mod you
+  picked stays at its own version. A package already in the folder is not downloaded again. All of them go under the
+  download folder set when you tapped, and none are added when you cancel the mod before the list of packages arrives. The order is `ordering`: `most-downloaded`, `newest` or
   `last-updated`. The documented v1 listing returns a game's whole catalogue in one answer (about 340 MB for
   Lethal Company in December 2026), so the section uses the paged listing thunderstore.io's own pages load. That listing
   is not in Thunderstore's API documentation and could change.
@@ -72,7 +74,8 @@ None of them needs an API key or a sign-in to browse or download. Every request 
   `updated`. When a project has more than one loader, or more than one Minecraft release, **Loader** and **Minecraft
   version** chips ask for only the versions for that one (`loaders`, `game_versions`); the release chips are the
   project's newest 8, without snapshots. Each version names the projects it requires under **Needs**, looked up in
-  `v2/projects`.
+  `v2/projects`; a requirement Modrinth gives only as a version is looked up in `v2/versions` first. When those names
+  cannot be looked up, the files are still offered, and **Needs** shows Modrinth's ids.
 
 ## Where downloads go
 
@@ -89,7 +92,8 @@ how large the file is and how much is free.
 
 Downloads wait their turn and run one at a time. The row above the list shows the one running, with **Cancel**, and
 how many wait, with **Cancel waiting**. A file's own button turns into **Cancel** while it waits or downloads, and a file
-already in line is not added twice. A stopped download leaves no file behind. Once a file is saved, **Show in Files**
+already in line is not added twice. A stopped download leaves no file behind, also when it is stopped while its hash is
+checked. Once a file is saved, **Show in Files**
 opens its folder in DroidDeck's file manager.
 
 ## Settings
@@ -129,8 +133,9 @@ and Android's back action, go back a page while the site has one to go back to.
 - You sign in on the site itself, and the sign-in lasts as it would in a browser. Where Android System WebView has
   profiles (`WebViewFeature.MULTI_PROFILE`), each site keeps its cookies and stored data in a profile of its own,
   `mods-site-<id>`, apart from DroidDeck's store sign-ins and your other sites, and **Remove** deletes that profile, which
-  signs you out. A profile the site's open page still holds is deleted once the page closes, or else the next time the
-  Mods tab opens. Without profiles, the sites share the web view's cookies: **Remove** expires each cookie the site's
+  signs you out. Android keeps a profile DroidDeck opened since it started until DroidDeck restarts, so for a site whose
+  page you opened, **Remove** deletes the profile's cookies and stored data at once, and the profile itself the first
+  time the Mods tab loads after DroidDeck restarts. Without profiles, the sites share the web view's cookies: **Remove** expires each cookie the site's
   home page is sent and deletes the data the site stored, and a sign-in kept for another path of the site can stay.
 - **Edit** changes the name and the address. The site keeps its sign-in; an NSFW site stays NSFW and a known NSFW
   address makes it one; an address another of your sites has is refused, and so is an NSFW address while the switch is

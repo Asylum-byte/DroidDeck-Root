@@ -8,9 +8,11 @@ complete mod setups for Skyrim Special Edition, Fallout 4, Fallout New Vegas, Ob
 
 - **Install Jackify** adds the newest `Jackify.AppImage` from Jackify's GitHub releases as a user app, the same way
   **Add an app** does from a GitHub repository. It is an x86_64 AppImage, so it runs through FEX.
-- **Open Jackify** opens the Linux desktop if no session is running, then runs `droiddeck-jackify start <app folder>`
-  through the guest agent. A Steam or game session has to be closed first: Jackify needs the desktop's `steam` command,
-  browser and `jackify://` sign-in link handler.
+- **Open Jackify** opens the Linux desktop if no session is running, or brings back the desktop running behind
+  DroidDeck, then runs `droiddeck-jackify start <app folder>` through the guest agent. A Steam or game session has to be
+  closed first: Jackify needs the desktop's `steam` command, browser and `jackify://` sign-in link handler. While
+  DroidDeck is installing the runtime or a desktop app, it says to wait and opens no desktop; Open then says the desktop
+  did not start once its two minutes of waiting are up.
 - **Update** and **Remove** work as for other user apps. Removing Jackify leaves installed modlists and downloads alone.
 - When no Proton Jackify can use is installed, the section says so and offers **Install an x86-64 Proton**, which opens
   Components at Proton. Jackify takes only a Proton with `files/bin/wine` (`wine_utils_proton.py`), in

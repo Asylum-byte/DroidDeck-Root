@@ -52,24 +52,30 @@ object ModDownloads {
      * Puts [file] in line for [game]'s folder. With [skipIfThere], a file of that name already in the folder is left as it
      * is, as for the packages a mod needs. False when the file has no address or is already waiting or downloading.
      */
-    fun start(context: Context, site: ModSite, game: SiteGame, file: SiteFile, skipIfThere: Boolean = false): Boolean {
-        val url = file.url ?: return false
-        val dir = folder(root(), site, game)
+    fun start(context: Context, site: ModSite, game: SiteGame, file: SiteFile, skipIfThere: Boolean = false, base: File = root()): Boolean =
+        put(context, site, game, file, skipIfThere, base) != null
+
+    private fun put(context: Context, site: ModSite, game: SiteGame, file: SiteFile, skipIfThere: Boolean, base: File): Job? {
+        val url = file.url ?: return null
+        val dir = folder(base, site, game)
         val there = if (skipIfThere) File(dir, safe(file.name)) else null
         return enqueue(context, url, file.name, there) { app, job, progress -> save(app, url, dir, file, progress, job = job) }
     }
 
     /**
-     * Puts [file] in line, then each package it needs that its folder lacks. The lookup goes on when the user leaves
-     * the mod's page; when it fails, [note] says so.
+     * Puts [file] in line, then each package it needs that its folder lacks, all under the download folder set when
+     * this started. The lookup goes on when the user leaves the mod's page; when it fails, [note] says so. When [file]
+     * is taken out of line or stopped before the lookup answers, the packages are not put in line.
      */
     fun startWithNeeds(context: Context, site: ModSite, game: SiteGame, file: SiteFile) {
-        start(context, site, game, file)
+        val base = root()
+        val parent = put(context, site, game, file, false, base)
         val app = context.applicationContext
         Thread({
             val needed = runCatching { site.needed(file) }
             main.post {
-                needed.onSuccess { list -> list.forEach { start(app, site, game, it, skipIfThere = true) } }
+                if (parent != null && (parent.stopped || parent.dropped)) return@post
+                needed.onSuccess { list -> list.forEach { start(app, site, game, it, skipIfThere = true, base = base) } }
                     .onFailure { e -> tell(app.getString(R.string.mods_needs_failed, site.name, e.message ?: e.javaClass.simpleName)) }
             }
         }, "mod-download-needs").start()
@@ -84,7 +90,7 @@ object ModDownloads {
     /** Puts a file that a page of the user's own [site] offered in line, to be sent signed in as the page is. */
     fun startFromPage(context: Context, site: OwnSite, url: String, name: String, page: PageSession): Boolean {
         val dir = OwnSites.folder(root(), site)
-        return enqueue(context, url, name, null) { app, job, progress -> save(app, url, dir, SiteFile(name, url, 0), progress, page, job) }
+        return enqueue(context, url, name, null) { app, job, progress -> save(app, url, dir, SiteFile(name, url, 0), progress, page, job) } != null
     }
 
     /** Stops the download running now, or only when it is [url]'s; the next one in line starts. */
@@ -96,18 +102,19 @@ object ModDownloads {
 
     /** Takes the download of [url] out of the line before it starts. */
     fun drop(url: String) {
-        synchronized(lock) { queue.removeAll { it.url == url } }
+        synchronized(lock) { queue.filter { it.url == url }.forEach { it.dropped = true; queue.remove(it) } }
         waiting.removeAll { it.url == url }
     }
 
     /** Drops every download waiting; the one running goes on. */
     fun dropAll() {
-        synchronized(lock) { queue.clear() }
+        synchronized(lock) { queue.forEach { it.dropped = true }; queue.clear() }
         waiting.clear()
     }
 
     internal class Job(val url: String, val name: String, val there: File?, val work: (Context, Job, (Float) -> Unit) -> File) {
         @Volatile var stopped = false
+        @Volatile var dropped = false
         @Volatile var connection: HttpURLConnection? = null
     }
 
@@ -116,21 +123,21 @@ object ModDownloads {
     private var current: Job? = null
     private val main = Handler(Looper.getMainLooper())
 
-    private fun enqueue(context: Context, url: String, name: String, there: File?, work: (Context, Job, (Float) -> Unit) -> File): Boolean {
+    private fun enqueue(context: Context, url: String, name: String, there: File?, work: (Context, Job, (Float) -> Unit) -> File): Job? {
         val app = context.applicationContext
         val job = Job(url, name, there, work)
         val first = synchronized(lock) {
-            if (current?.url == url || queue.any { it.url == url }) return false
+            if (current?.url == url || queue.any { it.url == url }) return null
             if (current == null) current = job else queue.addLast(job)
             current === job
         }
         if (first) {
             begin(job)
-            Thread({ drain(app, job) }, "mod-download").start()
+            launch(app, job)
         } else {
             waiting.add(Waiting(url, name))
         }
-        return true
+        return job
     }
 
     private fun begin(job: Job) {
@@ -141,27 +148,28 @@ object ModDownloads {
         savedIn = null
     }
 
-    /** Runs [first], then each download that waits, on this thread until the line is empty. */
-    private fun drain(app: Context, first: Job) {
-        var job: Job? = first
-        while (job != null) {
-            val done: Job = job
-            val result = run(app, done)
-            val next = synchronized(lock) { queue.removeFirstOrNull().also { current = it } }
-            main.post {
-                show(app, done, result)
-                if (next != null) {
-                    waiting.removeAll { it.url == next.url }
-                    busy = next.name
-                    busyUrl = next.url
-                    progress = -1f
-                } else {
-                    busy = null
-                    busyUrl = null
-                }
-            }
-            job = next
+    private fun launch(app: Context, job: Job) {
+        Thread({
+            val result = run(app, job)
+            main.post { finish(app, job, result) }
+        }, "mod-download").start()
+    }
+
+    // The line moves on the main thread, where downloads are put in line and taken out, so neither can fall between
+    // one download ending and the next one starting.
+    private fun finish(app: Context, done: Job, result: Result<File?>) {
+        show(app, done, result)
+        val next = synchronized(lock) { queue.removeFirstOrNull().also { current = it } }
+        if (next == null) {
+            busy = null
+            busyUrl = null
+            return
         }
+        waiting.removeAll { it.url == next.url }
+        busy = next.name
+        busyUrl = next.url
+        progress = -1f
+        launch(app, next)
     }
 
     private fun run(app: Context, job: Job): Result<File?> {
@@ -212,6 +220,7 @@ object ModDownloads {
             val md5 = file.md5
             val sha1 = file.sha1
             if ((md5 != null && !ModHttp.digest(part, "MD5").equals(md5, true)) || (sha1 != null && !ModHttp.digest(part, "SHA-1").equals(sha1, true))) throw Damaged()
+            if (job?.stopped == true) throw Stopped()
             val out = free(dir, safe(file.name))
             if (!part.renameTo(out)) throw java.io.IOException(context.getString(R.string.mods_not_saved, out.path))
             return out

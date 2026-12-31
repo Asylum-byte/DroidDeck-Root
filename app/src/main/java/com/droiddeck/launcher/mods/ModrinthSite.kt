@@ -34,9 +34,33 @@ object ModrinthSite : ModSite {
         // The choices come from the project, so they are read once, with nothing picked yet.
         val filters = if (picked.isEmpty()) parseFilters(ModHttp.get("$API/project/${ModHttp.q(mod.id)}")) else emptyList()
         val files = parseFiles(ModHttp.get(versionsUrl(mod.id, picked)))
-        val ids = files.flatMap { it.deps }.distinct()
-        val names = if (ids.isEmpty()) emptyMap() else parseTitles(ModHttp.get("$API/projects?ids=${ModHttp.q(JSONArray(ids).toString())}"))
-        return ModDetail(files.map { f -> f.copy(needs = f.deps.map { names[it] ?: it }) }, filters = filters)
+        // The files are offered without the names when the names cannot be looked up.
+        val names = try {
+            titles(files.flatMap { it.deps }.distinct())
+        } catch (e: java.util.concurrent.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyMap()
+        }
+        return ModDetail(files.map { f -> f.copy(needs = f.deps.map { names[it] ?: it.removePrefix(BY_VERSION) }) }, filters = filters)
+    }
+
+    /** A requirement Modrinth names only by a version of the project, without the project. */
+    internal const val BY_VERSION = "version:"
+
+    /** The project title for each of [deps]; a version is looked up for its project first. */
+    private fun titles(deps: List<String>): Map<String, String> {
+        val versions = deps.filter { it.startsWith(BY_VERSION) }.map { it.removePrefix(BY_VERSION) }
+        val projectOf = if (versions.isEmpty()) emptyMap() else parseVersionProjects(ModHttp.get("$API/versions?ids=${ModHttp.q(JSONArray(versions).toString())}"))
+        val projects = (deps.filterNot { it.startsWith(BY_VERSION) } + projectOf.values).distinct()
+        val names = if (projects.isEmpty()) emptyMap() else parseTitles(ModHttp.get("$API/projects?ids=${ModHttp.q(JSONArray(projects).toString())}"))
+        return deps.mapNotNull { d -> names[if (d.startsWith(BY_VERSION)) projectOf[d.removePrefix(BY_VERSION)] else d]?.let { d to it } }.toMap()
+    }
+
+    internal fun parseVersionProjects(text: String): Map<String, String> {
+        val versions = JSONArray(text)
+        return (0 until versions.length()).mapNotNull { versions.optJSONObject(it) }.filter { !it.isNull("project_id") }
+            .associate { it.getString("id") to it.getString("project_id") }
     }
 
     const val LOADER = "loader"
@@ -98,12 +122,14 @@ object ModrinthSite : ModSite {
             val detail = listOf(v.optString("version_number"), list(v.optJSONArray("game_versions")).take(3).joinToString(", "),
                 list(v.optJSONArray("loaders")).joinToString(", ")).filter { it.isNotBlank() }.joinToString(" · ")
             val deps = v.optJSONArray("dependencies")?.let { d -> (0 until d.length()).mapNotNull { d.optJSONObject(it) } }.orEmpty()
-                .filter { it.optString("dependency_type") == "required" && !it.isNull("project_id") }
-                .mapNotNull { it.optString("project_id").ifEmpty { null } }.distinct()
+                .filter { it.optString("dependency_type") == "required" }
+                .mapNotNull { value(it, "project_id") ?: value(it, "version_id")?.let { id -> BY_VERSION + id } }.distinct()
             SiteFile(f.getString("filename"), f.optString("url").takeIf { it.startsWith("https://") }, f.optLong("size"), detail,
                 sha1 = f.optJSONObject("hashes")?.optString("sha1")?.ifEmpty { null }, deps = deps)
         }
     }
+
+    private fun value(o: JSONObject, key: String): String? = if (o.isNull(key)) null else o.optString(key).ifEmpty { null }
 
     private fun list(array: JSONArray?): List<String> = if (array == null) emptyList() else (0 until array.length()).map { array.getString(it) }
 }

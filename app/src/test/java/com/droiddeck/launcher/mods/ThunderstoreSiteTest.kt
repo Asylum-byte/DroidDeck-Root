@@ -70,4 +70,19 @@ class ThunderstoreSiteTest {
         assertEquals(listOf("Loader-LoaderPack_Sample-5.4.0"), file.deps)
         assertTrue(ThunderstoreSite.downloadsNeeds)
     }
+
+    @Test fun eachPackageComesOnceAtTheHighestVersionNamed() {
+        fun pack(name: String, vararg deps: String) = SiteFile("$name.zip", "https://thunderstore.io/$name/", 0, deps = deps.toList())
+        val files = listOf(
+            pack("Team-Lib-1.0.0", "Team-Old-1.0.0"), pack("Team-Lib-2.0.0"), pack("Team-Old-1.0.0"),
+            pack("Team-Mod-1.0.0", "Team-Lib-2.0.0", "Team-Picked-9.0.0"),
+        ).associateBy { it.name.removeSuffix(".zip") }
+        val asked = mutableListOf<String>()
+        val picked = pack("Team-Picked-1.0.0", "Team-Lib-1.0.0", "Team-Mod-1.0.0")
+        val out = ThunderstoreSite.resolve(picked) { d -> "${d.namespace}-${d.name}-${d.version}".let { asked += it; files.getValue(it) } }
+        assertEquals(listOf("Team-Lib-2.0.0.zip", "Team-Mod-1.0.0.zip"), out.map { it.name })
+        assertEquals(asked.distinct(), asked)
+        assertTrue(ThunderstoreSite.newer("1.10.0", "1.9.9"))
+        assertFalse(ThunderstoreSite.newer("1.0.0", "1.0.0"))
+    }
 }

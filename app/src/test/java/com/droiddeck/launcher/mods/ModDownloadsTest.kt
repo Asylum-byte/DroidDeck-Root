@@ -203,4 +203,113 @@ class ModDownloadsTest {
             second.close()
         }
     }
+
+    private fun idleUntil(done: () -> Boolean) {
+        val main = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        val until = System.currentTimeMillis() + 10_000
+        while (!done() && System.currentTimeMillis() < until) {
+            main.idle()
+            Thread.sleep(20)
+        }
+    }
+
+    @Test fun aDownloadPutInLineAsTheLastOneEndsKeepsItsRow() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val root = java.nio.file.Files.createTempDirectory("mods").toFile().apply { deleteOnExit() }
+        val first = held(java.util.concurrent.CountDownLatch(0), "one")
+        val release = java.util.concurrent.CountDownLatch(1)
+        val second = held(release, "two")
+        val site = OwnSite("sample", "Sample", "https://example.com/")
+        val page = PageSession("SampleAgent/1.0", "https://example.com/") { null }
+        ModsSettings.folder.value = root.path
+        try {
+            val folder = OwnSites.folder(root, site)
+            val a = "http://127.0.0.1:${first.localPort}/one.zip"
+            val b = "http://127.0.0.1:${second.localPort}/two.zip"
+            assertTrue(ModDownloads.startFromPage(context, site, a, "one.zip", page))
+            val until = System.currentTimeMillis() + 10_000
+            while (!File(folder, "one.zip").exists() && System.currentTimeMillis() < until) Thread.sleep(20)
+            Thread.sleep(200)
+            // The first download has ended, and the main thread has not yet heard.
+            assertTrue(ModDownloads.startFromPage(context, site, b, "two.zip", page))
+            assertEquals(listOf(ModDownloads.Waiting(b, "two.zip")), ModDownloads.waiting.toList())
+            idleUntil { ModDownloads.busyUrl == b }
+            assertEquals(b, ModDownloads.busyUrl)
+            assertTrue(ModDownloads.waiting.isEmpty())
+            release.countDown()
+            idleUntil { ModDownloads.busy == null }
+            assertEquals("two", File(folder, "two.zip").readText())
+        } finally {
+            ModsSettings.folder.value = null
+            first.close()
+            second.close()
+        }
+    }
+
+    @Test fun aModTakenOutOfLineBeforeItsPackagesAreKnownBringsNone() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val root = java.nio.file.Files.createTempDirectory("mods").toFile().apply { deleteOnExit() }
+        val release = java.util.concurrent.CountDownLatch(1)
+        val running = held(release, "one")
+        val known = java.util.concurrent.CountDownLatch(1)
+        val asked = java.util.concurrent.CountDownLatch(1)
+        val needs = object : ModSite {
+            override val key = "sample-needs"
+            override val name = "Sample"
+            override val home = "https://example.com"
+            override fun findGame(name: String): SiteGame? = null
+            override fun mods(game: SiteGame, query: String, page: Int, nsfw: Boolean, sort: ModSort) = ModList(emptyList(), false)
+            override fun files(game: SiteGame, mod: SiteMod) = emptyList<SiteFile>()
+            override fun needed(file: SiteFile): List<SiteFile> {
+                asked.countDown()
+                known.await(10, java.util.concurrent.TimeUnit.SECONDS)
+                return listOf(SiteFile("lib.zip", "http://127.0.0.1:1/lib.zip", 0))
+            }
+        }
+        val site = OwnSite("sample", "Sample", "https://example.com/")
+        val page = PageSession("SampleAgent/1.0", "https://example.com/") { null }
+        ModsSettings.folder.value = root.path
+        try {
+            val a = "http://127.0.0.1:${running.localPort}/one.zip"
+            assertTrue(ModDownloads.startFromPage(context, site, a, "one.zip", page))
+            ModDownloads.startWithNeeds(context, needs, SiteGame("g", "Game"), SiteFile("mod.zip", "http://127.0.0.1:1/mod.zip", 0))
+            assertEquals(listOf("mod.zip"), ModDownloads.waiting.map { it.name })
+            assertTrue(asked.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            ModDownloads.dropAll()
+            known.countDown()
+            Thread.sleep(200)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertTrue(ModDownloads.waiting.isEmpty())
+            release.countDown()
+            idleUntil { ModDownloads.busy == null }
+            assertNull(ModDownloads.busy)
+        } finally {
+            ModsSettings.folder.value = null
+            running.close()
+        }
+    }
+
+    @Test fun stoppingWhileAPageSessionWaitsForTheAnswerIsAStop() {
+        val server = held(java.util.concurrent.CountDownLatch(1), "abc")
+        try {
+            val into = File.createTempFile("mod", ".part").apply { deleteOnExit() }
+            val page = PageSession("SampleAgent/1.0", "https://example.com/") { null }
+            val stopped = java.util.concurrent.atomic.AtomicBoolean(false)
+            val connection = java.util.concurrent.atomic.AtomicReference<java.net.HttpURLConnection?>(null)
+            val result = java.util.concurrent.atomic.AtomicReference<Result<Unit>?>(null)
+            val worker = Thread {
+                result.set(runCatching { ModHttp.download("http://127.0.0.1:${server.localPort}/a.zip", into, {}, page, stop = { stopped.get() }, opened = { connection.set(it) }) })
+            }.apply { start() }
+            val until = System.currentTimeMillis() + 10_000
+            while (connection.get() == null && System.currentTimeMillis() < until) Thread.sleep(20)
+            Thread.sleep(300)
+            stopped.set(true)
+            connection.get()?.disconnect()
+            worker.join(10_000)
+            val failure = result.get()?.exceptionOrNull()
+            assertTrue(failure.toString(), failure is Stopped)
+        } finally {
+            server.close()
+        }
+    }
 }

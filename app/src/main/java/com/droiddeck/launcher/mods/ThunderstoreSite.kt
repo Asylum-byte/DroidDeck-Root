@@ -81,23 +81,48 @@ object ThunderstoreSite : ModSite {
 
     override val downloadsNeeds = true
 
-    /** Each package [file] depends on, and theirs in turn, at the versions named, as far as [MAX_NEEDED] packages. */
-    override fun needed(file: SiteFile): List<SiteFile> {
-        val seen = mutableSetOf<String>()
-        Dependency.parse(file.name.removeSuffix(".zip"))?.let { seen += it.key }
-        val queue = ArrayDeque(file.deps)
-        val out = mutableListOf<SiteFile>()
-        while (queue.isNotEmpty() && out.size < MAX_NEEDED) {
-            val dep = Dependency.parse(queue.removeFirst()) ?: continue
-            if (!seen.add(dep.key)) continue
-            val found = fileOf(JSONObject(ModHttp.get("$home/api/experimental/package/${dep.namespace}/${dep.name}/${dep.version}/")))
-            out += found
-            queue.addAll(found.deps)
+    override fun needed(file: SiteFile): List<SiteFile> = resolve(file) { dep ->
+        fileOf(JSONObject(ModHttp.get("$home/api/experimental/package/${dep.namespace}/${dep.name}/${dep.version}/")))
+    }
+
+    /**
+     * Each package [file] depends on, and theirs in turn, as far as [MAX_NEEDED] packages, one version of each: the
+     * highest that the packages kept name, with only what that version needs. [file]'s own package stays at its version.
+     * The walk is repeated with the versions taken until it names no other.
+     */
+    internal fun resolve(file: SiteFile, fetch: (Dependency) -> SiteFile): List<SiteFile> {
+        val own = Dependency.parse(file.name.removeSuffix(".zip"))?.key
+        val fetched = mutableMapOf<Dependency, SiteFile>()
+        var taken = emptyMap<String, Dependency>()
+        repeat(ROUNDS) {
+            val named = mutableMapOf<String, Dependency>()
+            val walked = mutableSetOf<String>()
+            val out = mutableListOf<SiteFile>()
+            val queue = ArrayDeque(file.deps)
+            while (queue.isNotEmpty()) {
+                val dep = Dependency.parse(queue.removeFirst()) ?: continue
+                if (dep.key == own) continue
+                named.merge(dep.key, dep) { held, other -> if (newer(other.version, held.version)) other else held }
+                if (out.size >= MAX_NEEDED || !walked.add(dep.key)) continue
+                val found = (taken[dep.key] ?: dep).let { v -> fetched.getOrPut(v) { fetch(v) } }
+                out += found
+                queue.addAll(found.deps)
+            }
+            if (named == taken) return out
+            taken = named
         }
-        return out
+        throw SiteError("Thunderstore's packages name versions of each other that do not settle on one of each")
+    }
+
+    /** Whether version [a] is above [b], both three numbers as [Dependency] reads them. */
+    internal fun newer(a: String, b: String): Boolean {
+        val x = a.split('.').map { it.toBigInteger() }
+        val y = b.split('.').map { it.toBigInteger() }
+        return x.zip(y).firstOrNull { (p, q) -> p != q }?.let { (p, q) -> p > q } ?: false
     }
 
     private const val MAX_NEEDED = 50
+    private const val ROUNDS = 8
 
     /**
      * A dependency as Thunderstore writes it, `Namespace-Name-1.2.3`, read as Thunderstore's `PackageReference.parse`

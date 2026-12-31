@@ -33,24 +33,32 @@ object SiteProfiles {
 
     /**
      * Deletes what [site] keeps: its profile, or without profiles the cookies its address is sent and the data it
-     * stored. A profile that a web view still holds is deleted by [retry] once the view is gone, at the latest when
-     * DroidDeck next opens the Mods tab.
+     * stored. A profile DroidDeck opened since it started cannot be deleted until it restarts, so its cookies and
+     * stored data are deleted now and [retry] deletes the profile the first time the Mods tab loads after a restart.
      */
     fun forget(context: Context, site: OwnSite) {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             pending(context, pending(context) + site.id)
             retry(context)
+            if (site.id in pending(context)) runCatching { clearProfile(name(site.id)) }
         } else {
             clearShared(site.home)
         }
     }
 
-    /** Deletes the profiles of removed sites that a web view held. */
+    /** Deletes the profiles of removed sites. */
     fun retry(context: Context) {
         val ids = pending(context)
         if (ids.isEmpty() || !WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return
-        // deleteProfile throws while a web view still uses the profile.
+        // ProfileStore.deleteProfile throws for a profile a web view uses or getOrCreateProfile loaded in this process.
         pending(context, ids.filterTo(mutableSetOf()) { runCatching { ProfileStore.getInstance().deleteProfile(name(it)) }.isFailure })
+    }
+
+    private fun clearProfile(name: String) {
+        val profile = ProfileStore.getInstance().getProfile(name) ?: return
+        profile.cookieManager.removeAllCookies(null)
+        profile.cookieManager.flush()
+        profile.webStorage.deleteAllData()
     }
 
     /** Ids of removed sites whose profile is not deleted yet, which a new site must not take. */
