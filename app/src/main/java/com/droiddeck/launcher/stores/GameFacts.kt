@@ -10,6 +10,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.concurrent.withLock
 
 object GameFacts {
     private const val TAG = "GameFacts"
@@ -31,6 +32,13 @@ object GameFacts {
 
     fun peekMetacritic(title: String): Lookup<Metacritic>? = peek("metacritic", title)
     fun peekHltb(title: String): Lookup<Hltb>? = peek("hltb", title)
+
+    @androidx.annotation.VisibleForTesting
+    internal fun seed(title: String, metacritic: Metacritic, hltb: Hltb) {
+        val now = System.currentTimeMillis()
+        memory[key("metacritic", title)] = Entry(metacritic, now)
+        memory[key("hltb", title)] = Entry(hltb, now)
+    }
 
     private fun readMetacritic(title: String): (JSONObject) -> Metacritic? =
         { o -> o.optInt("score").takeIf { it > 0 }?.let { Metacritic(it, o.optString("url").ifEmpty { metacriticSearch(title) }) } }
@@ -121,11 +129,12 @@ object GameFacts {
 
     // store.steampowered.com answers 429 past roughly 200 requests in five minutes.
     private const val STORE_SPACING_MS = 1_200L
-    private val storeLock = Any()
+    // Fair, so an open game page waits for one lookup of a Library scan instead of all of them.
+    private val storeLock = java.util.concurrent.locks.ReentrantLock(true)
     private var storeNext = 0L
     private var storeBackoff = 0L
 
-    private fun storeGet(url: String): String? = synchronized(storeLock) {
+    internal fun storeGet(url: String): String? = storeLock.withLock {
         val wait = storeNext - System.currentTimeMillis()
         if (wait > 0) Thread.sleep(wait)
         val body = StoreNet.get(url, timeoutMs = TIMEOUT_MS)

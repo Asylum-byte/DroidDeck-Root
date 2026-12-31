@@ -151,6 +151,7 @@ internal fun GameBackdrop(
     modifier: Modifier = Modifier,
     onArtPlaced: (androidx.compose.ui.geometry.Rect?) -> Unit = {},
     artBlur: androidx.compose.ui.unit.Dp = 0.dp,
+    tall: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -174,6 +175,7 @@ internal fun GameBackdrop(
         DisposableEffect(art == null) { onDispose { if (art == null) onArtPlaced(null) } }
         if (art == null) androidx.compose.runtime.SideEffect {
             StoresMotion.heroFadeTop = fadeTop
+            StoresMotion.heroTall = tall
             StoresMotion.heroDrift = { 0f }
         }
         Box(
@@ -186,13 +188,13 @@ internal fun GameBackdrop(
                     glass.fadeBottom(this, size)
                 },
         )
-        if (art != null) ArtLayer(art, ambient ?: art, fadeTop, artBlur, onArtPlaced)
+        if (art != null) ArtLayer(art, ambient ?: art, fadeTop, artBlur, tall, onArtPlaced)
         CompositionLocalProvider(LocalGlass provides glass) { content() }
     }
 }
 
 @Composable
-private fun ArtLayer(model: Any?, sample: Any?, fadeTop: Boolean, blur: androidx.compose.ui.unit.Dp, onPlaced: (androidx.compose.ui.geometry.Rect?) -> Unit) {
+private fun ArtLayer(model: Any?, sample: Any?, fadeTop: Boolean, blur: androidx.compose.ui.unit.Dp, tall: Boolean, onPlaced: (androidx.compose.ui.geometry.Rect?) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val light = colors.background.luminance() > 0.5f
     val look = HeroLook(rememberArtBrightness(sample), light, colors.background)
@@ -200,7 +202,7 @@ private fun ArtLayer(model: Any?, sample: Any?, fadeTop: Boolean, blur: androidx
     val pale = look.pale
     val artFilter = remember(dim) { ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(dim, 0f, 0f, 0f, 0f, 0f, dim, 0f, 0f, 0f, 0f, 0f, dim, 0f, 0f, 0f, 0f, 0f, 1f, 0f))) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val height = (maxWidth * 0.4f).coerceIn(ArtMin, ArtMax)
+        val height = (maxWidth * if (tall) 0.6f else 0.4f).coerceIn(ArtMin, ArtMax)
         DisposableEffect(Unit) { onDispose { onPlaced(null) } }
         Box(
             Modifier.fillMaxWidth().height(height)
@@ -208,7 +210,7 @@ private fun ArtLayer(model: Any?, sample: Any?, fadeTop: Boolean, blur: androidx
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
-                    drawRect(Brush.horizontalGradient(0.08f to Color.Transparent, 0.55f to Color.Black), blendMode = BlendMode.DstIn)
+                    drawRect(Brush.horizontalGradient(0.08f to Color.Black.copy(alpha = heroLeftEdge(tall)), 0.55f to Color.Black), blendMode = BlendMode.DstIn)
                     drawRect(Brush.verticalGradient(0.55f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
                     if (fadeTop) drawRect(Brush.verticalGradient(0f to Color.Transparent, (24.dp.toPx() / size.height) to Color.Black), blendMode = BlendMode.DstIn)
                 },
@@ -224,6 +226,7 @@ private fun ArtLayer(model: Any?, sample: Any?, fadeTop: Boolean, blur: androidx
             )
             androidx.compose.runtime.SideEffect {
                 StoresMotion.heroFadeTop = fadeTop
+                StoresMotion.heroTall = tall
                 StoresMotion.heroDrift = { drift?.value ?: 0f }
             }
             AsyncImage(
@@ -248,6 +251,9 @@ private fun ArtLayer(model: Any?, sample: Any?, fadeTop: Boolean, blur: androidx
         }
     }
 }
+
+/** How much of the art is left at its left edge: a tall hero has its title below the picture, not on it. */
+internal fun heroLeftEdge(tall: Boolean) = if (tall) 0.6f else 0f
 
 private val ArtMin = 220.dp
 private val ArtMax = 340.dp

@@ -1650,7 +1650,6 @@
     <string name="pip_not_ready">सेशन तैयार होने पर पिक्चर इन पिक्चर उपलब्ध होता है।</string>
     <string name="pip_permission">Android सेटिंग में DroidDeck के लिए पिक्चर इन पिक्चर की अनुमति दें।</string>
     <string name="pip_unavailable">Android पिक्चर इन पिक्चर नहीं खोल सका।</string>
-    <string name="game_more">और</string>
     <string name="game_edit_art">आर्ट एडिट करें</string>
     <string name="game_unhide">छिपे हुए से हटाएं</string>
     <string name="game_hide_failed">Steam के साथ सिंक नहीं हो सका। Steam बंद करके फिर कोशिश करें।</string>
@@ -4096,7 +4095,15 @@
     <string name="game_resource_steam_cloud_detail">उन गेम के लिए जिनके सेव आपके Steam अकाउंट पर हैं</string>
     <string name="game_resource_search">वेब सर्च</string>
     <string name="game_tab_addons">ऐडऑन</string>
-    <string name="game_tab_install">इंस्टॉल करें</string>
+    <string name="game_stat_playtime">खेलने का समय</string>
+    <string name="game_deck_playable">खेलने योग्य</string>
+    <string name="game_deck_unsupported">समर्थित नहीं</string>
+    <string name="game_fact_genres">शैलियाँ</string>
+    <string name="game_fact_modes">खिलाड़ी</string>
+    <string name="game_pad_full">पूरा समर्थन</string>
+    <string name="game_pad_partial">आंशिक समर्थन</string>
+    <string name="game_details_from_steam">पाठ और चित्र Steam से</string>
+    <string name="achievements_partial">Steam इनमें से कुछ ही डिवाइस पर रखता है। Steam चलते समय सभी दिखते हैं।</string>
     <string name="game_install_location">जगह</string>
     <string name="game_install_folder">फ़ोल्डर</string>
     <string name="game_install_size">डिस्क पर आकार</string>

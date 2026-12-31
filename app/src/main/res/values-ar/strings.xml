@@ -1686,7 +1686,6 @@
     <string name="pip_not_ready">تتوفّر ميزة نافذة ضمن النافذة عندما تصبح الجلسة جاهزة.</string>
     <string name="pip_permission">اسمح بميزة نافذة ضمن النافذة لتطبيق DroidDeck في إعدادات Android.</string>
     <string name="pip_unavailable">تعذّر على Android فتح نافذة ضمن النافذة.</string>
-    <string name="game_more">المزيد</string>
     <string name="game_edit_art">تعديل الصور</string>
     <string name="game_unhide">إزالة من المخفية</string>
     <string name="game_hide_failed">تعذّرت المزامنة مع Steam. أغلق Steam وحاول مرة أخرى.</string>
@@ -4244,7 +4243,15 @@
     <string name="game_resource_steam_cloud_detail">للألعاب التي تُحفظ بياناتها في حساب Steam الخاص بك</string>
     <string name="game_resource_search">البحث في الويب</string>
     <string name="game_tab_addons">الإضافات</string>
-    <string name="game_tab_install">تثبيت</string>
+    <string name="game_stat_playtime">وقت اللعب</string>
+    <string name="game_deck_playable">قابلة للعب</string>
+    <string name="game_deck_unsupported">غير مدعومة</string>
+    <string name="game_fact_genres">الأنواع</string>
+    <string name="game_fact_modes">اللاعبون</string>
+    <string name="game_pad_full">دعم كامل</string>
+    <string name="game_pad_partial">دعم جزئي</string>
+    <string name="game_details_from_steam">النصوص والصور من Steam</string>
+    <string name="achievements_partial">لا يحتفظ Steam إلا ببعضها على الجهاز. تظهر كلها أثناء تشغيل Steam.</string>
     <string name="game_install_location">الموقع</string>
     <string name="game_install_folder">مجلد</string>
     <string name="game_install_size">الحجم على القرص</string>

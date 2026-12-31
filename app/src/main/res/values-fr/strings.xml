@@ -1658,7 +1658,6 @@
     <string name="pip_not_ready">Le mode PiP sera disponible une fois la session prête.</string>
     <string name="pip_permission">Veuillez autoriser DroidDeck à utiliser le mode PiP dans les paramètres Android.</string>
     <string name="pip_unavailable">Android ne peut pas ouvrir le mode PiP.</string>
-    <string name="game_more">Plus</string>
     <string name="game_edit_art">Modifier les illustrations</string>
     <string name="game_unhide">Ne plus masquer</string>
     <string name="game_hide_failed">Synchronisation avec Steam impossible. Fermez Steam et réessayez.</string>
@@ -4131,7 +4130,15 @@
     <string name="game_resource_steam_cloud_detail">Pour les jeux dont les sauvegardes sont sur votre compte Steam</string>
     <string name="game_resource_search">Recherche web</string>
     <string name="game_tab_addons">Addons</string>
-    <string name="game_tab_install">Installer</string>
+    <string name="game_stat_playtime">Temps de jeu</string>
+    <string name="game_deck_playable">Jouable</string>
+    <string name="game_deck_unsupported">Non pris en charge</string>
+    <string name="game_fact_genres">Genres</string>
+    <string name="game_fact_modes">Joueurs</string>
+    <string name="game_pad_full">Prise en charge complète</string>
+    <string name="game_pad_partial">Prise en charge partielle</string>
+    <string name="game_details_from_steam">Texte et images de Steam</string>
+    <string name="achievements_partial">Steam n’en garde que certains sur l’appareil. Tous s’affichent quand Steam est ouvert.</string>
     <string name="game_install_location">Emplacement</string>
     <string name="game_install_folder">Dossier</string>
     <string name="game_install_size">Taille sur le disque</string>

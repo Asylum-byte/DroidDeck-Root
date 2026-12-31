@@ -1659,7 +1659,6 @@
     <string name="pip_not_ready">Imaginea în imagine este disponibilă odată ce sesiunea este pregătită.</string>
     <string name="pip_permission">Permite imaginea în imagine pentru DroidDeck în setările Android.</string>
     <string name="pip_unavailable">Android nu a putut deschide imaginea în imagine.</string>
-    <string name="game_more">Mai multe</string>
     <string name="game_edit_art">Editează grafica</string>
     <string name="game_unhide">Elimină din ascunse</string>
     <string name="game_hide_failed">Nu s-a putut sincroniza cu Steam. Închide Steam și încearcă din nou.</string>
@@ -4133,7 +4132,15 @@
     <string name="game_resource_steam_cloud_detail">Pentru jocurile cu salvări în contul tău Steam</string>
     <string name="game_resource_search">Căutare pe web</string>
     <string name="game_tab_addons">Suplimente</string>
-    <string name="game_tab_install">Instalează</string>
+    <string name="game_stat_playtime">Timp de joc</string>
+    <string name="game_deck_playable">Jucabil</string>
+    <string name="game_deck_unsupported">Neacceptat</string>
+    <string name="game_fact_genres">Genuri</string>
+    <string name="game_fact_modes">Jucători</string>
+    <string name="game_pad_full">Compatibilitate completă</string>
+    <string name="game_pad_partial">Compatibilitate parțială</string>
+    <string name="game_details_from_steam">Text și imagini de pe Steam</string>
+    <string name="achievements_partial">Steam păstrează doar unele pe dispozitiv. Toate apar cât timp rulează Steam.</string>
     <string name="game_install_location">Locație</string>
     <string name="game_install_folder">Folder</string>
     <string name="game_install_size">Dimensiune pe disc</string>

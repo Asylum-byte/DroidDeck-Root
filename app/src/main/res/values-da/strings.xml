@@ -1650,7 +1650,6 @@
     <string name="pip_not_ready">Billede i billede er tilgængeligt, når sessionen er klar.</string>
     <string name="pip_permission">Tillad billede i billede for DroidDeck i Android-indstillingerne.</string>
     <string name="pip_unavailable">Android kunne ikke åbne billede i billede.</string>
-    <string name="game_more">Mere</string>
     <string name="game_edit_art">Rediger grafik</string>
     <string name="game_unhide">Fjern fra skjulte</string>
     <string name="game_hide_failed">Kunne ikke synkronisere med Steam. Luk Steam og prøv igen.</string>
@@ -4096,7 +4095,15 @@
     <string name="game_resource_steam_cloud_detail">Til spil med gemte data på din Steam-konto</string>
     <string name="game_resource_search">Websøgning</string>
     <string name="game_tab_addons">Addons</string>
-    <string name="game_tab_install">Installer</string>
+    <string name="game_stat_playtime">Spilletid</string>
+    <string name="game_deck_playable">Spilbart</string>
+    <string name="game_deck_unsupported">Ikke understøttet</string>
+    <string name="game_fact_genres">Genrer</string>
+    <string name="game_fact_modes">Spillere</string>
+    <string name="game_pad_full">Fuld understøttelse</string>
+    <string name="game_pad_partial">Delvis understøttelse</string>
+    <string name="game_details_from_steam">Tekst og billeder fra Steam</string>
+    <string name="achievements_partial">Steam gemmer kun nogle af dem på enheden. Alle vises, mens Steam kører.</string>
     <string name="game_install_location">Placering</string>
     <string name="game_install_folder">Mappe</string>
     <string name="game_install_size">Størrelse på disk</string>

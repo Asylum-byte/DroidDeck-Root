@@ -96,6 +96,15 @@ object SteamLaunchOptions {
         }
     }
 
+    /** A game's values by lowercase key; a value one section down reads as "cloud/last_sync_state". */
+    internal fun appRecord(text: String, appId: Int): Map<String, String> {
+        val app = section(text, STEAM + "apps" + Integer.toUnsignedString(appId)) ?: return emptyMap()
+        fun values(of: Entry, prefix: String) = entries(text, of.valueStart, of.end).filter { !it.section }
+            .associate { prefix + it.key.lowercase() to unescape(text.substring(it.valueStart + 1, it.end)) }
+        return entries(text, app.valueStart, app.end).filter { it.section }
+            .fold(values(app, "")) { all, nested -> all + values(nested, nested.key.lowercase() + "/") }
+    }
+
     internal fun launchOptions(text: String, appId: Int): String? {
         return appValue(text, appId, "LaunchOptions")
     }

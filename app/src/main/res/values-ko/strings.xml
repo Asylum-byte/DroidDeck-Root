@@ -1642,7 +1642,6 @@
     <string name="pip_not_ready">세션이 준비되면 PIP를 사용할 수 있습니다.</string>
     <string name="pip_permission">Android 설정에서 DroidDeck의 PIP 사용을 허용하세요.</string>
     <string name="pip_unavailable">Android에서 PIP를 열 수 없습니다.</string>
-    <string name="game_more">더보기</string>
     <string name="game_edit_art">아트 편집</string>
     <string name="game_unhide">숨김 해제</string>
     <string name="game_hide_failed">Steam과 동기화하지 못했습니다. Steam을 종료한 후 다시 시도하세요.</string>
@@ -4069,7 +4068,15 @@
     <string name="game_resource_steam_cloud_detail">Steam 계정에 저장 파일이 있는 게임용</string>
     <string name="game_resource_search">웹 검색</string>
     <string name="game_tab_addons">애드온</string>
-    <string name="game_tab_install">설치</string>
+    <string name="game_stat_playtime">플레이 시간</string>
+    <string name="game_deck_playable">플레이 가능</string>
+    <string name="game_deck_unsupported">지원되지 않음</string>
+    <string name="game_fact_genres">장르</string>
+    <string name="game_fact_modes">플레이어</string>
+    <string name="game_pad_full">완전 지원</string>
+    <string name="game_pad_partial">부분 지원</string>
+    <string name="game_details_from_steam">Steam에서 가져온 설명과 이미지</string>
+    <string name="achievements_partial">Steam은 일부만 기기에 저장합니다. Steam이 실행 중이면 모두 표시됩니다.</string>
     <string name="game_install_location">위치</string>
     <string name="game_install_folder">폴더</string>
     <string name="game_install_size">디스크 사용량</string>

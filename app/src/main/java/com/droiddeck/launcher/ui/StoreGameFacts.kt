@@ -1,5 +1,8 @@
 package com.droiddeck.launcher.ui
 
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -177,56 +180,78 @@ internal fun StoreGameFacts(developer: String, publisher: String, releaseDate: S
     }
 }
 
+/** One cell of the game page's stat strip. It opens [link] or runs [onClick] when it has either. */
+internal class GameStat(val label: String, val link: String? = null, val onClick: (() -> Unit)? = null, val value: @Composable () -> Unit)
+
 @Composable
-internal fun CapsuleScores(scores: GameScores, modifier: Modifier = Modifier) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = modifier) {
-        Looked(scores.metacritic, exit = fadeOut()) { lookup ->
-            val found = (lookup as? Lookup.Found)?.value
-            CapsuleStat(stringResource(R.string.stores_fact_metacritic), found?.url, showLabel = false) {
-                if (found != null) MetacriticBadge(found.score, small = true) else Placeholder(28.dp)
-            }
-        }
-        Looked(scores.hltb, exit = fadeOut()) { lookup ->
-            val found = (lookup as? Lookup.Found)?.value
-            val lead = found?.let { hltbRuns(it).firstOrNull() }
-            CapsuleStat(lead?.second ?: stringResource(R.string.stores_hltb_main), found?.url) {
-                if (lead != null) Text(hltbTime(lead.first), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground, maxLines = 1)
-                else Placeholder(40.dp)
+internal fun GameStatStrip(stats: List<GameStat>, stacked: Boolean, modifier: Modifier = Modifier) {
+    if (stats.isEmpty()) return
+    val divider = Color.White.copy(alpha = 0.09f)
+    Column(modifier.fillMaxWidth().glass(StatStripShape).padding(6.dp).testTag("game-stats")) {
+        balancedRows(stats, if (stacked) 3 else 8).forEachIndexed { r, row ->
+            if (r > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 3.dp).height(1.dp).background(divider))
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+                row.forEachIndexed { i, stat ->
+                    if (i > 0) Box(Modifier.padding(horizontal = 2.dp, vertical = 8.dp).width(1.dp).fillMaxHeight().background(divider))
+                    StatCell(stat, Modifier.weight(1f).fillMaxHeight())
+                }
             }
         }
     }
 }
 
 @Composable
-private fun CapsuleStat(label: String, link: String?, showLabel: Boolean = true, value: @Composable () -> Unit) {
+private fun StatCell(stat: GameStat, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     val src = remember { MutableInteractionSource() }
-    val hot = link != null && rememberHot(src)
-    Row(
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
-        modifier = Modifier.then(linkSurface(label, link, src, hot, CapsuleStatShape)).padding(horizontal = 10.dp, vertical = 6.dp),
+    val opens = stat.link != null || stat.onClick != null
+    val hot = opens && rememberHot(src)
+    val ctx = LocalContext.current
+    val run = stat.onClick ?: { openUrl(ctx, stat.link.orEmpty()) }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier.then(if (opens) activeSurface(stat.label, src, hot, StatShape, null, run) else Modifier).padding(horizontal = 6.dp, vertical = 7.dp),
     ) {
-        value()
+        Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) { stat.value() }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             val tint = colors.onSurfaceVariant.copy(alpha = if (hot) 1f else 0.85f)
-            if (showLabel) Text(label.uppercase(), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = tint, maxLines = 1)
-            if (link != null) Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = if (showLabel) null else label, tint = tint, modifier = Modifier.size(10.dp))
+            Text(stat.label, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (stat.link != null) Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = tint, modifier = Modifier.size(9.dp))
         }
     }
 }
 
 @Composable
-internal fun StoreDetailRows(developer: String, publisher: String, releaseDate: String, scores: GameScores) {
-    val released = remember(releaseDate) { GameFacts.releaseLabel(releaseDate) }
-    val publishedBy = publisher.takeUnless { it.isBlank() || it.trim().equals(developer.trim(), ignoreCase = true) }
-    val credits = listOf(
-        stringResource(R.string.stores_fact_developer) to developer,
-        stringResource(R.string.stores_fact_publisher) to publishedBy.orEmpty(),
-        stringResource(R.string.stores_fact_released) to released.orEmpty(),
-    ).filter { it.second.isNotBlank() }
-    val runs = ((scores.hltb as? Lookup.Found)?.value)?.let { hltbRuns(it) }.orEmpty()
-    credits.forEach { (label, value) -> FactRow(label, value, labelWidth = 96.dp) }
-    runs.forEach { (secs, what) -> FactRow(what, hltbTime(secs), labelWidth = 96.dp) }
+internal fun StatText(text: String, color: Color = MaterialTheme.colorScheme.onBackground) =
+    Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+
+/** Metacritic and HowLongToBeat, with a placeholder while they are looked up. */
+@Composable
+internal fun scoreStats(scores: GameScores?): List<GameStat> = buildList {
+    val rating = scores?.metacritic ?: Lookup.None
+    if (rating != Lookup.None) {
+        val found = (rating as? Lookup.Found)?.value
+        add(GameStat(stringResource(R.string.stores_fact_metacritic), found?.url?.takeIf { it.isNotBlank() }) {
+            if (found != null) MetacriticBadge(found.score, small = true) else Placeholder(28.dp)
+        })
+    }
+    val length = scores?.hltb ?: Lookup.None
+    if (length != Lookup.None) {
+        val found = (length as? Lookup.Found)?.value
+        val lead = found?.let { hltbRuns(it).firstOrNull() }
+        if (found == null || lead != null) add(GameStat(stringResource(R.string.stores_fact_hltb), found?.url) {
+            if (lead != null) StatText(hltbTime(lead.first)) else Placeholder(40.dp)
+        })
+    }
+}
+
+@Composable
+internal fun playTime(minutes: Int): String = hltbTime(minutes * 60)
+
+@Composable
+internal fun GameDetailRows(rows: List<Pair<String, String>>, scores: GameScores?) {
+    rows.filter { it.second.isNotBlank() }.forEach { (label, value) -> FactRow(label, value, labelWidth = 112.dp) }
+    ((scores?.hltb as? Lookup.Found)?.value)?.let { hltbRuns(it) }.orEmpty().forEach { (secs, what) -> FactRow(what, hltbTime(secs), labelWidth = 112.dp) }
 }
 
 @Composable
@@ -254,16 +279,20 @@ private fun <T> Looked(lookup: Lookup<T>, exit: ExitTransition, content: @Compos
 }
 
 private val StatShape = RoundedCornerShape(12.dp)
-private val CapsuleStatShape = RoundedCornerShape(99.dp)
+private val StatStripShape = RoundedCornerShape(18.dp)
 private val LinkShape = RoundedCornerShape(10.dp)
 private val BadgeHeight = 32.dp
 
 @Composable
 private fun linkSurface(label: String, link: String?, src: MutableInteractionSource, hot: Boolean, shape: RoundedCornerShape, hotFill: Color? = null): Modifier {
     if (link == null) return Modifier
-    val pal = LocalPalette.current
     val ctx = LocalContext.current
-    val open = { openUrl(ctx, link) }
+    return activeSurface(label, src, hot, shape, hotFill) { openUrl(ctx, link) }
+}
+
+@Composable
+private fun activeSurface(label: String, src: MutableInteractionSource, hot: Boolean, shape: RoundedCornerShape, hotFill: Color?, open: () -> Unit): Modifier {
+    val pal = LocalPalette.current
     return Modifier.paneItem("fact:$label").clip(shape)
         .background(if (hot) hotFill ?: pal.signal.copy(alpha = 0.16f) else Color.Transparent)
         .glideBorder(hot, shape, pal.signal, restColor = Color.Transparent)

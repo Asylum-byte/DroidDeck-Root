@@ -1668,7 +1668,6 @@
     <string name="pip_not_ready">Режим «Картинка в картинці» стане доступним, щойно сеанс буде готовий.</string>
     <string name="pip_permission">Дозвольте DroidDeck режим «Картинка в картинці» в налаштуваннях Android.</string>
     <string name="pip_unavailable">Android не вдалося відкрити режим «Картинка в картинці».</string>
-    <string name="game_more">Більше</string>
     <string name="game_edit_art">Змінити обкладинку</string>
     <string name="game_unhide">Прибрати з прихованих</string>
     <string name="game_hide_failed">Не вдалося синхронізувати зі Steam. Закрийте Steam і спробуйте ще раз.</string>
@@ -4170,7 +4169,15 @@
     <string name="game_resource_steam_cloud_detail">Для ігор зі збереженнями в обліковому записі Steam</string>
     <string name="game_resource_search">Пошук в інтернеті</string>
     <string name="game_tab_addons">Аддони</string>
-    <string name="game_tab_install">Установити</string>
+    <string name="game_stat_playtime">Час у грі</string>
+    <string name="game_deck_playable">Можна грати</string>
+    <string name="game_deck_unsupported">Не підтримується</string>
+    <string name="game_fact_genres">Жанри</string>
+    <string name="game_fact_modes">Гравці</string>
+    <string name="game_pad_full">Повна підтримка</string>
+    <string name="game_pad_partial">Часткова підтримка</string>
+    <string name="game_details_from_steam">Текст і зображення зі Steam</string>
+    <string name="achievements_partial">Steam зберігає на пристрої лише частину. Усі видно, поки Steam запущено.</string>
     <string name="game_install_location">Розташування</string>
     <string name="game_install_folder">Папка</string>
     <string name="game_install_size">Розмір на диску</string>

@@ -129,7 +129,7 @@ private fun ViewerBar(file: File, detail: String, state: ExplorerState, onExit: 
 private fun Failed(modifier: Modifier = Modifier) = Text(stringResource(R.string.fx_cannot_show), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, modifier = modifier.padding(24.dp))
 
 /** Left and right, on a pad or keyboard, go through the files. */
-private fun Modifier.sideKeys(onSide: (Int) -> Unit): Modifier = onPreviewKeyEvent { event ->
+internal fun Modifier.sideKeys(onSide: (Int) -> Unit): Modifier = onPreviewKeyEvent { event ->
     val key = event.nativeKeyEvent
     val by = when (key.keyCode) {
         KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_PAGE_UP -> -1
@@ -156,17 +156,17 @@ private fun ImageViewer(viewer: Viewer.Images, state: ExplorerState, modifier: M
             if (by != 0 && event.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) turn(by)
             by != 0
         }.focusable().testTag("viewer-image"), userScrollEnabled = !zoomed) { page ->
-            ZoomImage(viewer.files[page]) { if (page == pager.currentPage) zoomed = it }
+            ZoomImage(viewer.files[page], viewer.files[page].name) { if (page == pager.currentPage) zoomed = it }
         }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ZoomImage(file: File, onZoomed: (Boolean) -> Unit) {
-    var scale by remember(file) { mutableFloatStateOf(1f) }
-    var offset by remember(file) { mutableStateOf(Offset.Zero) }
-    var failed by remember(file) { mutableStateOf(false) }
+internal fun ZoomImage(model: Any, description: String?, quiet: Boolean = false, onZoomed: (Boolean) -> Unit) {
+    var scale by remember(model) { mutableFloatStateOf(1f) }
+    var offset by remember(model) { mutableStateOf(Offset.Zero) }
+    var failed by remember(model) { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val width = constraints.maxWidth.toFloat()
         val height = constraints.maxHeight.toFloat()
@@ -178,8 +178,8 @@ private fun ZoomImage(file: File, onZoomed: (Boolean) -> Unit) {
             onZoomed(scale > 1f)
         }
         val pinch = rememberTransformableState { zoom, pan, _ -> set(scale * zoom, pan) }
-        if (failed) Failed() else AsyncImage(file, file.name, contentScale = ContentScale.Fit, onError = { failed = true },
-            modifier = Modifier.fillMaxSize().transformable(pinch, canPan = { scale > 1f }).pointerInput(file) { detectTapGestures(onDoubleTap = { if (scale > 1f) set(1f, Offset.Zero) else set(2.5f, Offset.Zero) }) }
+        if (failed) { if (!quiet) Failed() } else AsyncImage(model, description, contentScale = ContentScale.Fit, onError = { failed = true },
+            modifier = Modifier.fillMaxSize().transformable(pinch, canPan = { scale > 1f }).pointerInput(model) { detectTapGestures(onDoubleTap = { if (scale > 1f) set(1f, Offset.Zero) else set(2.5f, Offset.Zero) }) }
                 .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y })
     }
 }
