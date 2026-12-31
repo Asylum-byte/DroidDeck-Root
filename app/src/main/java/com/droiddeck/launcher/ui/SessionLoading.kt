@@ -131,7 +131,7 @@ fun LoadingOverlay(
     val games by produceState(emptyList<Library.SteamGame>()) {
         value = withContext(Dispatchers.IO) {
             runCatching {
-                LibraryHidden.load(context)
+                check(LibraryHidden.load(context))
                 Library.steamGames(context).filterNot { LibraryHidden.isHidden(hideKey(it), it) }.sortedByDescending { it.lastPlayed }
             }.getOrDefault(emptyList())
         }

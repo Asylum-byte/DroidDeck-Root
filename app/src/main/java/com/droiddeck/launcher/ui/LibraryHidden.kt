@@ -28,15 +28,17 @@ internal object LibraryHidden {
     var steam by mutableStateOf<Set<Long>>(emptySet())
         private set
 
-    fun load(context: Context) {
+    fun load(context: Context): Boolean {
         keys = SessionPrefs.libraryHidden(context)
-        refreshSteam(context)
+        return refreshSteam(context)
     }
 
-    fun refreshSteam(context: Context) {
+    fun refreshSteam(context: Context): Boolean {
         val root = SessionPrefs.activeSteamRoot(context)
         adopt(root)
-        SteamHidden.readOrNull(root)?.let { steam = it }
+        val read = SteamHidden.readOrNull(root)
+        if (read != null) steam = read
+        return read != null || steam.isNotEmpty() || !SteamHidden.stored(root)
     }
 
     private fun adopt(root: java.io.File) {

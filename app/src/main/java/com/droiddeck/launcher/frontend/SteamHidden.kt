@@ -26,6 +26,8 @@ internal object SteamHidden {
         }
     }
 
+    fun stored(root: File): Boolean = file(root)?.exists() == true
+
     fun read(root: File): Set<Long> = readOrNull(root).orEmpty()
 
     fun readOrNull(root: File): Set<Long>? = runCatching {
