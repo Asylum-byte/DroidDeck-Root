@@ -78,6 +78,8 @@ int sc_layer_present_overlay(struct vkp_image *src, const int geo[8], int transl
 void sc_layer_queue_pump(int make_room);
 int sc_layer_queue_fd(void);
 int sc_layer_queue_needs_retry(void);
+int sc_layer_original_waits(void);
+int sc_layer_room_fd(void);
 uint64_t sc_layer_queue_serial(void);
 void sc_layer_wait_pictures(void);
 /* At the start of a frame: frame generation takes the part of the NPU that the scaling filter leaves it. */

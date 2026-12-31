@@ -1559,9 +1559,11 @@ enum { QUEUE_FEEDBACK_SLOTS = 2 * (VKP_QUEUE_FRAMES + 16) };
 static struct queued_feedback {
     struct wl_list list;
     struct surface *owner;
-    struct wl_event_source *source;
+    struct wl_event_source *source;        /* The picture's display fence. */
+    struct wl_event_source *wake_source;   /* The slot's own descriptor (wake), kept for its next pictures. NULL: none. */
     uint64_t serial;
     int wake, fence;
+    int polled;   /* Neither has a watch: the retry timer looks after this picture. */
     unsigned refresh_generation;
     uint32_t refresh_ns;
     int64_t completed_ns;   /* Negative while unknown, zero for an unlatched picture. */
@@ -1586,7 +1588,7 @@ static int64_t display_presented_ns(int fd) {
     return when ? when : now_ns();
 }
 
-/* Polls what has no watch of its own: the queue's first picture (g_retry_pictures) or a displayed one. Stopped otherwise. */
+/* Polls what has no watch of its own: the queue (g_retry_pictures) or a displayed picture (polled). Stopped otherwise. */
 static int g_feedback_retry_fd = -1;
 static struct wl_event_source *g_feedback_retry;
 static int g_retry_running, g_retry_pictures;
@@ -1604,7 +1606,7 @@ static void close_feedback_retry(void) {
 static void stop_unused_retry(void) {
     if (!g_retry_running || g_retry_pictures) return;
     for (size_t i = 0; i < sizeof(g_queued_feedback) / sizeof(g_queued_feedback[0]); i++)
-        if (g_queued_feedback[i].serial && !g_queued_feedback[i].source) return;
+        if (g_queued_feedback[i].serial && g_queued_feedback[i].polled) return;
     g_retry_running = 0;
     if (timerfd_settime(g_feedback_retry_fd, 0, &(struct itimerspec){0}, NULL) != 0) close_feedback_retry();
 }
@@ -1613,13 +1615,13 @@ static void stop_unused_retry(void) {
  * invalidate its serial together, then check the fence without waiting or holding the lock. */
 static void resolve_feedback(struct queued_feedback *f, int shutdown) {
     if (f->source) wl_event_source_remove(f->source);
+    f->source = NULL;
     pthread_mutex_lock(&g_feedback_lock);
     f->serial = 0;
-    const int wake = f->wake, fence = f->fence;
+    const int fence = f->fence;
     int64_t when = f->completed_ns;
-    f->wake = f->fence = -1;
+    f->fence = -1;
     pthread_mutex_unlock(&g_feedback_lock);
-    if (wake >= 0) close(wake);
     if (fence >= 0) {
         const int64_t displayed = display_presented_ns(fence);
         /* During normal dispatch the fence is ready even if its timestamp cannot be read. */
@@ -1657,8 +1659,14 @@ static void finish_display_feedback(void) {
         feedback_discard_all(&s->feedback);
         if (s->waiting) feedback_discard_all(&s->waiting->feedback);
     }
-    for (size_t i = 0; i < sizeof(g_queued_feedback) / sizeof(g_queued_feedback[0]); i++)
-        if (g_queued_feedback[i].serial) resolve_feedback(&g_queued_feedback[i], 1);
+    for (size_t i = 0; i < sizeof(g_queued_feedback) / sizeof(g_queued_feedback[0]); i++) {
+        struct queued_feedback *f = &g_queued_feedback[i];
+        if (f->serial) resolve_feedback(f, 1);
+        if (!f->wake_source) continue;
+        wl_event_source_remove(f->wake_source);
+        f->wake_source = NULL;
+        close(f->wake);
+    }
     close_feedback_retry();
 }
 
@@ -1669,7 +1677,7 @@ static void picture_completed(void *data, uint64_t serial, int64_t completed_ns,
     if (f->serial == serial && f->completed_ns < 0) {
         f->completed_ns = completed_ns;
         f->fence = fence;
-        if (f->wake >= 0) {
+        if (!f->polled) {
             const uint64_t one = 1;
             while (write(f->wake, &one, sizeof(one)) < 0 && errno == EINTR) {}
         }
@@ -1690,7 +1698,7 @@ static int display_fence_ready(int fd) {
     return r > 0;
 }
 
-/* With no wake descriptor the retry timer also collects Android completions. */
+/* For the retry timer, which collects the Android completion too when the slot has no wake descriptor. */
 static int feedback_ready(struct queued_feedback *f) {
     pthread_mutex_lock(&g_feedback_lock);
     const int completed = f->completed_ns >= 0, fence = f->fence;
@@ -1708,7 +1716,7 @@ static int retry_display_feedback(int fd, uint32_t mask, void *data) {
     }
     for (size_t i = 0; i < sizeof(g_queued_feedback) / sizeof(g_queued_feedback[0]); i++) {
         struct queued_feedback *f = &g_queued_feedback[i];
-        if (f->serial && !f->source && feedback_ready(f))
+        if (f->serial && f->polled && feedback_ready(f))
             finish_feedback(f);
     }
     return 0;
@@ -1734,15 +1742,15 @@ static int start_feedback_retry(void) {
 }
 
 static int on_picture_completed(int fd, uint32_t mask, void *data) {
-    (void)fd; (void)mask;
+    (void)mask;
     struct queued_feedback *f = data;
-    wl_event_source_remove(f->source);
-    f->source = NULL;
+    uint64_t wakes;
+    while (read(fd, &wakes, sizeof(wakes)) < 0 && errno == EINTR) {}
     pthread_mutex_lock(&g_feedback_lock);
-    close(f->wake);
-    f->wake = -1;
-    const int fence = f->fence;
+    /* The wake can be from a picture that was resolved before this ran, with the slot already on its next one. */
+    const int completed = f->serial && f->completed_ns >= 0 && !f->source && !f->polled, fence = f->fence;
     pthread_mutex_unlock(&g_feedback_lock);
+    if (!completed) return 0;
     if (fence < 0) {
         /* Devices without present fences still give us the transaction's OnComplete. */
         finish_feedback(f);
@@ -1752,7 +1760,8 @@ static int on_picture_completed(int fd, uint32_t mask, void *data) {
                                      WL_EVENT_READABLE, on_display_presented, f);
     if (!f->source) {
         if (display_fence_ready(fence)) finish_feedback(f);
-        else if (!start_feedback_retry()) {
+        else if (start_feedback_retry()) f->polled = 1;
+        else {
             /* Neither watch is available. Use the latched OnComplete time as on a fenceless display. */
             close(fence);
             f->fence = -1;
@@ -1760,6 +1769,17 @@ static int on_picture_completed(int fd, uint32_t mask, void *data) {
         }
     }
     return 0;
+}
+
+/* Made for the slot's first picture and kept until shutdown, so a picture costs a write and a read of it. */
+static int feedback_wake(struct queued_feedback *f) {
+    if (f->wake_source) return 1;
+    f->wake = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+    if (f->wake < 0) return 0;
+    f->wake_source = wl_event_loop_add_fd(wl_display_get_event_loop(g_display), f->wake,
+                                          WL_EVENT_READABLE, on_picture_completed, f);
+    if (!f->wake_source) close(f->wake);
+    return f->wake_source != NULL;
 }
 
 /* One window can fill its usual queue and display backlog without taking the next
@@ -1808,19 +1828,13 @@ static struct queued_feedback *reserve_layer_feedback(struct surface *s, struct 
     struct queued_feedback *f = feedback_slot(s);
     if (!f) goto unavailable;
     const int retry = have_feedback_retry();
-    int wake = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
-    f->source = wake < 0 ? NULL : wl_event_loop_add_fd(wl_display_get_event_loop(g_display), wake,
-                                                       WL_EVENT_READABLE, on_picture_completed, f);
-    if (!f->source) {
-        if (wake >= 0) close(wake);
-        if (!start_feedback_retry()) goto unavailable;
-        wake = -1;
-    }
-    submission->wait_for_gpu = !retry || wake < 0 || f >= g_queued_feedback + QUEUE_FEEDBACK_SLOTS;
+    const int wake = feedback_wake(f);
+    if (!wake && !start_feedback_retry()) goto unavailable;
+    submission->wait_for_gpu = !retry || !wake || f >= g_queued_feedback + QUEUE_FEEDBACK_SLOTS;
     pthread_mutex_lock(&g_feedback_lock);
     if (++serial == 0) ++serial;
     f->serial = serial;
-    f->wake = wake;
+    f->polled = !wake;
     f->fence = -1;
     f->completed_ns = -1;
     pthread_mutex_unlock(&g_feedback_lock);
@@ -3783,9 +3797,10 @@ static void scene_set_due(int64_t now) {
     g_scene_due_ns = limit_left_to_ticks() ? 0 : scene_next_due(now, g_scene_due_ns, g_fps_limit, period);
 }
 
-static struct wl_event_source *g_answer_source;
+static struct wl_event_source *g_answer_source, *g_room_source;
 static int on_engine_answer(int fd, uint32_t mask, void *data);
 static int on_pictures_finished(int fd, uint32_t mask, void *data);
+static int on_display_room(int fd, uint32_t mask, void *data);
 
 static void watch_queued_frames(void) {
     struct wl_event_loop *loop = wl_display_get_event_loop(g_display);
@@ -3807,7 +3822,10 @@ static void watch_queued_frames(void) {
             return;
         } else sc_layer_wait_pictures();
     }
-    if (sc_layer_queue_needs_retry()) {
+    const int room = sc_layer_room_fd();
+    if (!g_room_source && room >= 0)
+        g_room_source = wl_event_loop_add_fd(loop, room, WL_EVENT_READABLE, on_display_room, NULL);
+    if (sc_layer_queue_needs_retry() || (sc_layer_original_waits() && !g_room_source)) {
         if (start_feedback_retry()) {
             g_retry_pictures = 1;
             return;
@@ -3832,6 +3850,15 @@ static int on_engine_answer(int fd, uint32_t mask, void *data) {
 static int on_pictures_finished(int fd, uint32_t mask, void *data) {
     wl_event_source_remove(g_pictures_source);
     g_pictures_source = NULL;
+    sc_layer_queue_pump(0);
+    watch_queued_frames();
+    wl_display_flush_clients(g_display);
+    return 0;
+}
+
+static int on_display_room(int fd, uint32_t mask, void *data) {
+    uint64_t times;
+    if (read(fd, &times, sizeof(times)) < 0 && errno != EAGAIN) return 0;
     sc_layer_queue_pump(0);
     watch_queued_frames();
     wl_display_flush_clients(g_display);
@@ -6142,7 +6169,7 @@ int droiddeck_wayland_run(void) {
     sc_layer_hide();
     finish_display_feedback();
     wl_display_flush_clients(display);
-    g_answer_source = g_pictures_source = NULL;
+    g_answer_source = g_pictures_source = g_room_source = NULL;
     wl_display_destroy(display);
     return 0;
 }

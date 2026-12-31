@@ -911,7 +911,7 @@ static struct wl_event_source {
     int fd;
     int (*callback)(int, uint32_t, void *);
     void *data;
-} watch, events[64], *g_answer_source;
+} watch, events[160], *g_answer_source, *g_room_source;
 static int fail_watch, watches, removals;
 #include <sys/timerfd.h>
 static struct wl_event_source retry_timer;
@@ -944,7 +944,8 @@ static struct wl_event_loop *wl_display_get_event_loop(struct wl_display *d) { r
 int vkp_framegen_answer_fd(void) { return -1; }
 static int on_engine_answer(int fd, uint32_t mask, void *data) { abort(); }
 static int on_pictures_finished(int fd, uint32_t mask, void *data);
-static int flushes;
+static int on_display_room(int fd, uint32_t mask, void *data);
+static int flushes, feedback_watches;
 static void wl_display_flush_clients(struct wl_display *d) { flushes++; }
 static struct wl_event_source *wl_event_loop_add_fd(struct wl_event_loop *loop, int fd, uint32_t mask,
                                                      int (*cb)(int, uint32_t, void *), void *data) {
@@ -956,7 +957,8 @@ static struct wl_event_source *wl_event_loop_add_fd(struct wl_event_loop *loop, 
     }
     if (cb != on_pictures_finished) {
         if (fail_feedback_watch) return NULL;
-        for (int i = 0; i < 64; i++) {
+        feedback_watches++;
+        for (int i = 0; i < 160; i++) {
             if (events[i].callback) continue;
             events[i] = (struct wl_event_source){fd, cb, data};
             return &events[i];
@@ -973,16 +975,17 @@ static void wl_event_source_remove(struct wl_event_source *source) {
     source->callback = NULL;
 }
 static void dispatch_feedback(void) {
-    for (int i = 0; i < 64; i++) {
+    for (int i = 0; i < 160; i++) {
         struct wl_event_source *e = &events[i];
         if (!e->callback) continue;
         struct pollfd p = {e->fd, POLLIN, 0};
         if (poll(&p, 1, 0) == 1) e->callback(e->fd, WL_EVENT_READABLE, e->data);
     }
 }
-static int fail_wake;
+static int fail_wake, wakes;
 static int test_eventfd(unsigned int value, int flags) {
     if (fail_wake) { errno = EMFILE; return -1; }
+    wakes++;
     return eventfd(value, flags);
 }
 #define eventfd test_eventfd
@@ -991,6 +994,13 @@ static int test_eventfd(unsigned int value, int flags) {
 #undef timerfd_create
 #undef timerfd_settime
 #undef ioctl
+
+/* A slot's own wake descriptor stays watched, with nothing on its way. */
+static unsigned fence_watches(void) {
+    unsigned n = 0;
+    for (int i = 0; i < 160; i++) n += events[i].callback && events[i].callback != on_picture_completed;
+    return n;
+}
 
 static unsigned feedback_pending(void) {
     unsigned n = 0;
@@ -1089,7 +1099,7 @@ static void redraw_geometry(int waited) {
     fail_timer_create = !!waited;
     const unsigned request = waited == 2 ? 0 : 1;
     tracked_frame(&s, request);
-    if (waited) assert(nshown == 1 && !sc_layer_queue_needs_retry());
+    if (waited) assert(nshown == 1 && !sc_layer_queue_needs_retry() && !sc_layer_original_waits());
     fail_timer_create = 0;
     finish(1);
     sc_layer_queue_pump(0);
@@ -1291,7 +1301,7 @@ static void display_handoff(int first_status) {
     dispatch_feedback();
     close(delayed);
     assert(presented == (4u << n) - 2 + (first_status >= 0) && discarded == dropped);
-    for (int i = 0; i < 64; i++) assert(!events[i].callback);
+    assert(!fence_watches());
 }
 
 static void display_full(void) {
@@ -1320,7 +1330,7 @@ static void display_full(void) {
     assert(presented == (1 | overflow) && !discarded);
     between(1);
     assert(presented == ((overflow << 2) - 1) && !discarded);
-    for (int i = 0; i < 64; i++) assert(!events[i].callback);
+    assert(!fence_watches());
 }
 
 static struct surface *closing;
@@ -1384,7 +1394,7 @@ static void display_shutdown(void) {
     const uint64_t dropped = 60 | 128 | 256;
     assert(presented == 3 && when == fence_timestamp && discarded == dropped && released == 64);
     assert(!feedback_pending() && !retry_scheduled());
-    for (int i = 0; i < 64; i++) assert(!events[i].callback);
+    assert(!fence_watches());
     dispatch_feedback();
     finish_display_feedback();
     assert(presented == 3 && discarded == dropped && released == 64);
@@ -1442,7 +1452,7 @@ static void display_teardown(void) {
     assert(presented == 55 && when == completed_at && discarded == 8);
     defer_dispatch = 0;
     dispatch_feedback();
-    for (int i = 0; i < 64; i++) assert(!events[i].callback);
+    assert(!fence_watches());
 }
 
 static void display_disconnect(void) {
@@ -1674,7 +1684,7 @@ static void display_watch_failure(void) {
     if (retry_scheduled()) retry_tick();
     assert(presented == 3 && discarded == 4 && !retry_scheduled());
     close(display_fence);
-    for (int i = 0; i < 64; i++) assert(!events[i].callback);
+    assert(!fence_watches());
 }
 
 static void display_fence_copy_failure(void) {
@@ -1799,6 +1809,7 @@ static void display_completion(void) {
     assert(discarded == 6 && released == 8 && presented == 1);
     drain();
     assert(presented == 17 && discarded == 6 && released == 8);
+    finish_display_feedback();   /* the slots have no wake descriptor again */
     fail_feedback_watch = 1;
     const int before = nshown;
     tracked_frame(&s, 32);
@@ -1806,7 +1817,7 @@ static void display_completion(void) {
     assert(discarded == 6 && released == 8 && presented == 17 && nshown == before + 3);
     retry_tick();
     assert(discarded == 6 && presented == 49 && !feedback_pending());
-    for (int i = 0; i < 64; i++) assert(!events[i].callback);
+    assert(!fence_watches());
 }
 
 static void feedback_drop(void) {
@@ -2087,7 +2098,7 @@ static void backlog_handoff(enum handoff_kind kind) {
         finish(1);
         sc_layer_queue_pump(0);
     }
-    assert(in_order() == 16 && !discarded && sc_layer_queue_needs_retry());
+    assert(in_order() == 16 && !discarded && sc_layer_original_waits());
     drain();
     assert(in_order() == 17 && presented == (kind == REUSED_ADDRESS ? 0x1feff : 0x1ffff));
 }
@@ -2100,13 +2111,93 @@ static void feedback_backlog(void) {
         finish(1);
         sc_layer_queue_pump(0);
     }
-    assert(!presented && nshown == 8 && !discarded && sc_layer_queue_needs_retry());
+    assert(!presented && nshown == 8 && !discarded && sc_layer_original_waits());
     watch_queued_frames();
     refresh();
-    retry_tick();
-    assert(nshown == 9 && !sc_layer_queue_needs_retry());
+    assert(nshown == 9 && !sc_layer_original_waits() && !retry_scheduled());
     drain();
     assert(presented == 511 && !discarded && !retry_scheduled());
+}
+
+/* Android is behind and a finished original waits. The callback that makes room brings it to the screen, not a clock. */
+static void backlog_room(int first) {
+    struct surface s = {0};
+    generations = 0;
+    for (int turn = first; turn < 4; turn++) {
+        const int before = nshown;
+        /* The client asks for no feedback in turns 0 and 1, so nothing but the room itself can wake the compositor. */
+        for (int i = 0; i < 9; i++) {
+            tracked_frame(&s, turn < 2 ? 0 : 1ull << (turn * 10 + i));
+            finish(1);
+            sc_layer_queue_pump(0);
+        }
+        assert(nshown == before + 8 && sc_layer_original_waits());
+        defer_dispatch = 1;
+        if (turn & 1) refresh();   /* the room comes before anything watches its descriptor, or before there is one */
+        watch_queued_frames();
+        assert(g_room_source && !retry_scheduled());
+        dispatch_feedback();
+        if (!(turn & 1)) {
+            for (int i = 0; i < 3; i++) dispatch_feedback();
+            assert(nshown == before + 8 && sc_layer_original_waits() && !retry_scheduled());
+            assert(poll(&(struct pollfd){g_room_source->fd, POLLIN, 0}, 1, 0) == 0);
+            refresh();
+            dispatch_feedback();
+        }
+        assert(nshown == before + 9 && !sc_layer_original_waits() && !retry_scheduled());
+        defer_dispatch = 0;
+        drain();
+        assert(in_order() == nshown && !discarded);
+    }
+    /* Only without a watch does the timer look, and it stops with the wait. */
+    fail_feedback_watch = 1;
+    g_room_source->callback = NULL;
+    g_room_source = NULL;
+    const int before = nshown;
+    for (int i = 0; i < 9; i++) {
+        tracked_frame(&s, 0);
+        finish(1);
+        sc_layer_queue_pump(0);
+    }
+    watch_queued_frames();
+    assert(!g_room_source && retry_scheduled());
+    retry_tick();
+    assert(nshown == before + 8);
+    refresh();
+    retry_tick();
+    assert(nshown == before + 9 && !sc_layer_original_waits() && !retry_scheduled());
+    fail_feedback_watch = 0;
+}
+
+/* The descriptor that Android's callback wakes the compositor with belongs to the slot, not to the picture. */
+static void feedback_wakes(void) {
+    struct surface s = {0};
+    generations = 0;
+    for (int i = 0; i < 60; i++) {
+        presented = discarded = 0;
+        tracked_frame(&s, 1);
+        between(1);
+        assert(presented == 1 && !discarded && !feedback_pending());
+    }
+    assert(wakes == 1 && feedback_watches == 1);
+    /* A wake that is still unread when its slot goes to the next picture says nothing about that one. */
+    presented = discarded = 0;
+    defer_dispatch = 1;
+    tracked_frame(&s, 1);
+    between(1);
+    assert(!presented && feedback_pending() == 1);
+    for (size_t i = 0; i < sizeof(g_queued_feedback) / sizeof(g_queued_feedback[0]); i++)
+        if (g_queued_feedback[i].serial) finish_feedback(&g_queued_feedback[i]);
+    assert(presented == 1);
+    tracked_frame(&s, 2);
+    dispatch_feedback();
+    assert(presented == 1 && !discarded && feedback_pending() == 1);
+    defer_dispatch = 0;
+    between(1);
+    assert(presented == 3 && !discarded && !feedback_pending() && wakes == 1);
+    finish_display_feedback();
+    assert(!g_queued_feedback[0].wake_source);
+    for (int i = 0; i < 160; i++) assert(!events[i].callback);
 }
 
 static void backlog_crop(int cancel) {
@@ -2123,16 +2214,14 @@ static void backlog_crop(int cancel) {
         queue_redraw(&s);
         watch_queued_frames();
         finish(1);
-        if (watch.callback) watch.callback(watch.fd, WL_EVENT_READABLE, watch.data);
-        else retry_tick();
-        assert(nshown == 8 && !g_pictures_source && sc_layer_queue_needs_retry());
+        watch.callback(watch.fd, WL_EVENT_READABLE, watch.data);
+        assert(nshown == 8 && !g_pictures_source && sc_layer_original_waits() && !retry_scheduled());
     }
-    retry_tick();
+    dispatch_feedback();   /* its descriptor starts readable, and there is no room yet */
     assert(nshown == 8 && !shown_view.srcOffsets[0].x);
     if (cancel) sc_layer_surface_gone(&s);
     refresh();
-    retry_tick();
-    assert(!sc_layer_queue_needs_retry() && !retry_scheduled());
+    assert(!sc_layer_original_waits() && !retry_scheduled());
     assert(nshown == (cancel ? 8 : 9));
     assert(shown_view.srcOffsets[0].x == (cancel ? 0 : 8));
     drain();
@@ -2152,7 +2241,7 @@ static void backlog_submission(int failure) {
     finish(1);
     sc_layer_queue_pump(0);
     watch_queued_frames();
-    assert(nshown == 8 && sc_layer_queue_needs_retry());
+    assert(nshown == 8 && sc_layer_original_waits());
     generations = 2;    /* backpressure leaves one intermediate before the original */
     draw.sx = 8;
     draw.sw = 56;
@@ -2163,12 +2252,11 @@ static void backlog_submission(int failure) {
     watch_queued_frames();
     assert(!presented);
     if (failure == 1) {
-        assert(nshown == 8 && discarded == 2 && sc_layer_queue_needs_retry());
+        assert(nshown == 8 && discarded == 2 && sc_layer_original_waits());
         refresh();
-        retry_tick();
         assert(nshown == 9 && shown[8] == 99 && shown_view.srcOffsets[0].x == 2);
     } else {
-        assert(!sc_layer_queue_needs_retry() && shown[8] == 101);
+        assert(!sc_layer_original_waits() && shown[8] == 101);
         assert(nshown == (failure ? 9 : 10) && discarded == (failure ? 3 : 1));
     }
     drain();
@@ -2187,13 +2275,13 @@ static void backlog_original(void) {
     tracked_frame(&s, 1);
     finish(1);
     sc_layer_queue_pump(0);
-    assert(nshown == 8 && sc_layer_queue_needs_retry());
+    assert(nshown == 8 && sc_layer_original_waits());
     tracked_frame(&s, 2);
     /* Room for both by the time the newer one is ready. */
     refresh(); refresh();
     finish(1);
     sc_layer_queue_pump(0);
-    assert(nshown == 9 && shown[8] == 109 && discarded == 1 && !sc_layer_queue_needs_retry());
+    assert(nshown == 9 && shown[8] == 109 && discarded == 1 && !sc_layer_original_waits());
     drain();
     assert(nshown == 9 && presented == 2 && discarded == 1);
 }
@@ -2212,13 +2300,13 @@ static void backlog_replacement(int cancel) {
     finish(1);
     sc_layer_queue_pump(0);
     watch_queued_frames();
-    assert(sc_layer_queue_needs_retry() && !g_pictures_source);
+    assert(sc_layer_original_waits() && !g_pictures_source);
     draw.sx = 8;
     draw.sw = 56;
     tracked_frame(&s, 2);
     watch_queued_frames();
-    retry_tick();   /* The newer GPU submission is not ready. */
-    assert(nshown == 8 && sc_layer_queue_needs_retry() && g_pictures_source && !discarded);
+    dispatch_feedback();   /* The newer GPU submission is not ready. */
+    assert(nshown == 8 && sc_layer_original_waits() && g_pictures_source && !discarded);
     if (cancel) sc_layer_surface_gone(&s);
     finish(1);
     gpu_status = -EIO;
@@ -2226,10 +2314,9 @@ static void backlog_replacement(int cancel) {
     gpu_status = 1;
     assert(discarded == (cancel ? 3 : 2) && !presented && !g_pictures_source);
     refresh();
-    if (retry_scheduled()) retry_tick();
     assert(nshown == (cancel ? 8 : 9) && shown_view.srcOffsets[0].x == (cancel ? 0 : 2));
     drain();
-    assert(!sc_layer_queue_needs_retry() && !retry_scheduled());
+    assert(!sc_layer_original_waits() && !retry_scheduled());
     assert(presented == (cancel ? 0 : 1) && discarded == (cancel ? 3 : 2));
 }
 
@@ -2385,6 +2472,9 @@ int main(int argc, char **argv) {
     else if (!strcmp(name, "watch-reuse")) watch_reuse();
     else if (!strcmp(name, "handoff")) handoff();
     else if (!strcmp(name, "feedback-backlog")) feedback_backlog();
+    else if (!strcmp(name, "feedback-wakes")) feedback_wakes();
+    else if (!strcmp(name, "backlog-room")) backlog_room(0);
+    else if (!strcmp(name, "backlog-room-early")) backlog_room(1);
     else if (!strcmp(name, "backlog-handoff")) backlog_handoff(OTHER_WINDOW);
     else if (!strcmp(name, "backlog-reuse")) backlog_handoff(REUSED_ADDRESS);
     else if (!strcmp(name, "backlog-remap")) backlog_handoff(REMAP);

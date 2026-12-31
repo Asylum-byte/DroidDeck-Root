@@ -19,6 +19,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/eventfd.h>
 #include <sys/ioctl.h>
 #include <time.h>
 #include <unistd.h>
@@ -251,6 +252,9 @@ static int g_pending_cb;
 static const void *g_original_owner;
 static uint64_t g_original_generation, g_original_revision;
 static int g_pending_originals;
+/* A finished original waits until Android has room for it (g_waiting_original): the callback that makes it says so here. */
+static int g_room_fd = -1, g_room_wanted;
+static void tell_room_locked(void);
 
 static void select_original_locked(const void *owner) {
     if (!owner || owner == g_original_owner) return;
@@ -516,8 +520,10 @@ static void on_complete(void *context, ASurfaceTransactionStats *stats) {
             ts->sf_busy = 0;
         }
     }
-    if (ctx->original_generation && ctx->original_generation == g_original_generation)
+    if (ctx->original_generation && ctx->original_generation == g_original_generation) {
         g_pending_originals--;
+        tell_room_locked();
+    }
     if (ctx->layer >= 0 && ctx->layer < SC_LAYER_COUNT && ctx->show_seq == g_layers[ctx->layer].show_seq)
         g_layers[ctx->layer].on_screen = 1;
     if (g_pending_cb > 0) g_pending_cb--;
@@ -1606,6 +1612,15 @@ static int g_queue_w, g_queue_h;
  * than the panel leaves a frame out. */
 #define QUEUE_RESERVE 5
 
+static int originals_full(void) { return g_pending_originals > QUEUE_RESERVE + 2; }
+
+static void tell_room_locked(void) {
+    if (!g_room_wanted || g_room_fd < 0 || originals_full()) return;
+    g_room_wanted = 0;
+    const uint64_t one = 1;
+    while (write(g_room_fd, &one, sizeof(one)) < 0 && errno == EINTR) {}
+}
+
 static void queued_discard(struct layer *l, const struct queued *q) {
     if (q->feedback.discard) q->feedback.discard(q->feedback.data);
     /* The GPU may still be writing them: the slots carry its fence on. A slot that cannot have a copy of it is parked with
@@ -1680,6 +1695,7 @@ static void present_ready(struct layer *l, struct queued q) {
     const int redundant = q.feedback.redraw && q.feedback.revision == g_original_revision;
     const int waiting = l->pending_callbacks;
     const int originals = q.feedback.owner ? g_pending_originals : waiting;
+    if (!q.m && q.feedback.owner && originals_full()) g_room_wanted = 1;
     pthread_mutex_unlock(&g_lock);
     int cut = 0;
     if (q.m > 0 && waiting > QUEUE_RESERVE) {
@@ -2196,7 +2212,19 @@ static void queue_drop(struct layer *l) {
 }
 
 int sc_layer_queue_fd(void) { return g_queued_n && !g_retry_gpu ? g_queued[0].fd : -1; }
-int sc_layer_queue_needs_retry(void) { return g_retry_gpu || g_waiting_original.feedback.owner != NULL; }
+int sc_layer_queue_needs_retry(void) { return g_retry_gpu; }
+int sc_layer_original_waits(void) { return g_waiting_original.feedback.owner != NULL; }
+
+/* Readable once Android has room for the original that waits. -1: none waits, or there is no descriptor for it. */
+int sc_layer_room_fd(void) {
+    if (!sc_layer_original_waits()) return -1;
+    pthread_mutex_lock(&g_lock);
+    /* It starts readable: the room may have come before there was a descriptor to say so. */
+    if (g_room_fd < 0) g_room_fd = eventfd(1, EFD_CLOEXEC | EFD_NONBLOCK);
+    pthread_mutex_unlock(&g_lock);
+    return g_room_fd;
+}
+
 uint64_t sc_layer_queue_serial(void) { return g_queue_serial; }
 
 /* A crop, destination or output mapping change needs a new display transaction even on the same buffer.
@@ -2389,7 +2417,8 @@ void sc_layer_queue_pump(int make_room) {
         if (!vkp_framegen_active() || vkp_framegen_lsfg_npu()) discard_waiting_original();
         else {
             pthread_mutex_lock(&g_lock);
-            const int room = g_pending_originals <= QUEUE_RESERVE + 2;
+            const int room = !originals_full();
+            if (!room) g_room_wanted = 1;
             pthread_mutex_unlock(&g_lock);
             if (room) {
                 const struct queued q = g_waiting_original;

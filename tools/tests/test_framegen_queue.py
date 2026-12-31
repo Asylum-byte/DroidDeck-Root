@@ -87,7 +87,8 @@ class FramegenQueueTest(unittest.TestCase):
                                                  function(compositor, 'cancel_layer_tree') + '\n' +
                                                  function(compositor, 'framegen_composed_pass') + '\n' +
                                                  function(compositor, 'watch_queued_frames') + '\n' +
-                                                 function(compositor, 'on_pictures_finished'))
+                                                 function(compositor, 'on_pictures_finished') + '\n' +
+                                                 function(compositor, 'on_display_room'))
         bridge = (SRC / 'framegen_bridge.c').read_text()
         (tmp / 'history.inc').write_text('\n'.join(function(bridge, name) for name in (
             'take_history_refill', 'restore_history_refill', 'vkp_framegen_timing_completed', 'vkp_framegen_timing_aborted')))
@@ -142,6 +143,13 @@ class FramegenQueueTest(unittest.TestCase):
 
     def test_the_retry_timer_does_not_run_while_every_fence_has_a_watch(self):
         self.check('retry-idle')
+
+    def test_an_original_that_waits_for_android_is_woken_by_the_room_and_not_polled(self):
+        self.check('backlog-room')
+        self.check('backlog-room-early')
+
+    def test_a_feedback_slot_keeps_its_wake_descriptor_for_the_next_pictures(self):
+        self.check('feedback-wakes')
 
     def test_a_previous_windows_backlog_cannot_suppress_the_new_windows_original(self):
         self.check('backlog-handoff')
