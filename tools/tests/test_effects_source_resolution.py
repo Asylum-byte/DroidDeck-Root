@@ -202,6 +202,7 @@ typedef struct {
 #define VKP_FX_FG_ORDER_BEFORE 1
 #define VKP_FX_FG_ORDER_AFTER 2
 #define VKP_FG_MAX_GENERATIONS 3
+#define VKP_FG_ENGINE_ZEROFG 2
 #define HDRC_OUT_PQ 1
 #define HDRC_OUT_SDR 2
 #define droiddeck_log(...) ((void)0)
