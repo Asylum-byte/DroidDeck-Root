@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="library_show_android_games">Mostrar juegos de Android</string>
-    <string name="library_hide_android_games">Ocultar juegos de Android</string>
+    <string name="library_android_games">Juegos de Android</string>
 </resources>
