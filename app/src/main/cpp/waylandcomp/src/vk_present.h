@@ -161,6 +161,7 @@ int vkp_pass_begin_generate(int scene_w, int scene_h, const struct vkp_draw *dra
 int vkp_pass_begin_generate_direct(int scene_w, int scene_h, const struct vkp_draw *draws, int n,
                                    struct vkp_image *const *dsts, int dst_count, int *rw, int *rh);
 int vkp_pass_copy_generated(struct vkp_image *const *dsts, int n, struct vkp_image *real, int wait_fd);
+int vkp_pass_outputs_safe_to_release(void);
 void vkp_pass_abort(void);
 
 /* vkp_pass_begin_generate returns VKP_PASS_QUEUED for a frame that was sent to the GPU on its own: nothing of it is shown

@@ -4224,6 +4224,7 @@ static struct {
     int direct_gens;
     VkImage direct_dst[VKP_FG_MAX_GENERATIONS];
     struct vkp_image *direct_input;
+    int outputs_safe_to_release;
     int queueable, queued;
     int from_queue, finished_fd;
 } g_pass = {.finished_fd = -1};
@@ -4698,6 +4699,7 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
                            struct vkp_image *const *direct_dsts, int direct_count, int *rw, int *rh) {
     if (g_pass.active) vkp_pass_abort();
     g_pass.direct_input = NULL;
+    g_pass.outputs_safe_to_release = 0;
     g_pass.ngen = 0;
     g_pass.direct_gens = 0;
     if (vkp_update_map(scene_w, scene_h) != 0 || refresh_linear_dmabufs(draws, n) != 0) return -1;
@@ -4729,7 +4731,7 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
     VkImage direct_qimg = can_direct_qimg ? vkp_framegen_queued_image(input_w, input_h, SCENE_FMT) : VK_NULL_HANDLE;
     struct vkp_image *direct_input = NULL;
     VkImageView direct_input_view = VK_NULL_HANDLE;
-    if (direct_count > 0 && generate && !hf && !vkp_effects_active() &&
+    if (generate && !hf && !vkp_effects_active() &&
         vkp_framegen_engine_kind() == VKP_FG_ENGINE_ZEROFG && n == 1 && draws &&
         draws[0].img && !draws[0].blend && draws[0].img->dmabuf && !draws[0].img->blit_dst &&
         !draws[0].img->staged && !draws[0].img->linear_buf && draws[0].img->sampled &&
@@ -4875,7 +4877,12 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
     if (generate && !vkp_effects_sharpening()) { mapped_w = scene_w; mapped_h = scene_h; }
     g_pass.rw = input_w; g_pass.rh = input_h;
     VkImageLayout result_layout = direct_input ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-    if (direct_qimg) {
+    if (direct_input) {
+        /* Keep the imported client image in GENERAL; run_effects records its own layout transitions. */
+        g_pass.result = scene_img;
+        g_pass.ow = g_pass.rw;
+        g_pass.oh = g_pass.rh;
+    } else if (direct_qimg) {
         g_pass.result = direct_qimg;
         g_pass.ow = g_pass.rw;
         g_pass.oh = g_pass.rh;
@@ -5040,6 +5047,7 @@ static int pass_finish(const VkImage *srcs, VkImageLayout src_layout, struct vkp
     g_vk.ResetFences(g_dev, 1, &g_fence);
     VkResult qr = g_vk.QueueSubmit(g_queue, 1, &si, g_fence);
     if (qr != VK_SUCCESS) {
+        g_pass.outputs_safe_to_release = qr != VK_ERROR_DEVICE_LOST;
         vkp_framegen_timing_aborted();
         zfg_discard_history_update();
         if (qr == VK_ERROR_DEVICE_LOST) device_lost("layer pass");
@@ -5053,6 +5061,7 @@ static int pass_finish(const VkImage *srcs, VkImageLayout src_layout, struct vkp
     if (fr == VK_ERROR_DEVICE_LOST) { vkp_framegen_timing_aborted(); device_lost("layer pass"); return -1; }
     if (fr != VK_SUCCESS) { vkp_framegen_timing_aborted(); LOGE("layer: effects pass fence wait -> %s", vk_result_name(fr)); return -1; }
     vkp_framegen_timing_completed();
+    g_pass.outputs_safe_to_release = 1;
     if (post_upscale) vkp_effects_release_generated_sources();
     vkp_framegen_completed();
     return 0;
@@ -5070,6 +5079,8 @@ int vkp_pass_copy_generated(struct vkp_image *const *dsts, int n, struct vkp_ima
     if (real) { srcs[n] = g_pass.result; all[n] = real; }
     return pass_finish(srcs, VK_IMAGE_LAYOUT_GENERAL, all, n + (real ? 1 : 0), wait_fd);
 }
+
+int vkp_pass_outputs_safe_to_release(void) { return g_pass.outputs_safe_to_release; }
 
 void vkp_pass_abort(void) {
     vkp_framegen_timing_aborted();

@@ -529,7 +529,7 @@ static void run_path(int offscreen, const struct vkp_draw *draw, int n, const st
     assert(n > 0 && n <= 4);
     memcpy(before, draw, n * sizeof(*draw));
     int rw = 0, rh = 0;
-    assert((offscreen ? pass_begin_impl(1920, 1080, draw, n, hdr, 0, &rw, &rh)
+    assert((offscreen ? pass_begin_impl(1920, 1080, draw, n, hdr, 0, NULL, 0, &rw, &rh)
                       : render_impl(1920, 1080, draw, n, hdr, NULL, 0)) == 0);
     assert(memcmp(draw, before, n * sizeof(*draw)) == 0);
     if (offscreen) assert(rw == (fail_effects ? effects_w : (int)g_extent.width) &&
@@ -547,7 +547,7 @@ static void check_lost_frame(void) {
     assert(render_impl(1920, 1080, &draw, 1, NULL, NULL, 1) == -1);
     assert(swapchains_destroyed == 1 && g_fifo_fault);
     int rw, rh;
-    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 0, &rw, &rh) == -1 && swapchains_destroyed == 1);
+    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 0, NULL, 0, &rw, &rh) == -1 && swapchains_destroyed == 1);
 }
 static void check_begin_frame_quarantine(void) {
     struct vkp_draw draw = fullscreen();
@@ -556,7 +556,7 @@ static void check_begin_frame_quarantine(void) {
     assert(render_impl(1920, 1080, &draw, 1, NULL, NULL, 0) == -1);
     assert(g_dev_state == -3 && !effects_count && !copy_count && !screen_count);
     g_dev_state = 1;
-    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 0, &rw, &rh) == -1);
+    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 0, NULL, 0, &rw, &rh) == -1);
     assert(g_dev_state == -3 && !effects_count && !copy_count);
 }
 static void check_input(int w, int h) {
@@ -576,6 +576,7 @@ static void check_direct_input(void) {
     assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, dsts, 1, &rw, &rh) == 0);
     assert(direct_calls == 1 && direct_scene == image.image && direct_scene_view == 99);
     assert(copy_count == 0 && g_pass.direct_input == &image);
+    assert(effects_count == 0 && g_pass.result == image.image && g_pass.rw == 1920 && g_pass.rh == 1080);
     assert(g_pass.direct_gens == 1 && g_pass.direct_dst[0] == dst.image);
 }
 static void check_path(int offscreen) {
@@ -593,7 +594,7 @@ static void check_path(int offscreen) {
     run_path(offscreen, &draw, 1, NULL); check_input(1280, 720);
     reset(); draw = fullscreen(); draw.dw = 1280; draw.dh = 720;
     int rw, rh;
-    assert((offscreen ? pass_begin_impl(1280, 720, &draw, 1, NULL, 0, &rw, &rh)
+    assert((offscreen ? pass_begin_impl(1280, 720, &draw, 1, NULL, 0, NULL, 0, &rw, &rh)
                       : render_impl(1280, 720, &draw, 1, NULL, NULL, 0)) == 0);
     check_input(1280, 720);
 }
@@ -828,7 +829,7 @@ static void check_framegen_layer_upscale(void) {
     reset(); framegen = 1; generations = 2;
     struct vkp_draw draw = fullscreen();
     int rw = 0, rh = 0;
-    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, &rw, &rh) == 0);
+    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, NULL, 0, &rw, &rh) == 0);
     assert(effects_count == 1 && output_w == 1280 && output_h == 720);
     assert(fg_w == 1280 && fg_h == 720);
     assert(g_pass.post_upscale && g_pass.rw == 1280 && g_pass.rh == 720);
@@ -851,19 +852,19 @@ static void check_framegen_layer_upscale(void) {
     }
     reset(); framegen = 1; postprocessing = 1;
     draw = fullscreen();
-    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, &rw, &rh) == 0);
+    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, NULL, 0, &rw, &rh) == 0);
     assert(!g_pass.post_upscale && rw == g_pass.rw && rh == g_pass.rh);
     reset(); framegen = 1;
     draw = fullscreen();
-    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 0, &rw, &rh) == 0);
+    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 0, NULL, 0, &rw, &rh) == 0);
     assert(!g_pass.post_upscale);
     reset(); framegen = 1; npu = 1;
     draw = fullscreen();
-    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, &rw, &rh) == 0);
+    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, NULL, 0, &rw, &rh) == 0);
     assert(!g_pass.post_upscale && rw == g_pass.rw && rh == g_pass.rh);
     run_path(0, &draw, 1, NULL); assert(post_count == 0);
     reset(); framegen = 1; npu = 1; g_cur.scaling = 3;
-    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, &rw, &rh) == 0);
+    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, NULL, 0, &rw, &rh) == 0);
     assert(g_pass.post_upscale && g_pass.rw == 1280 && g_pass.rh == 720 && rw == 1920 && rh == 1080);
     g_pass.active = 0;
     run_path(0, &draw, 1, NULL); assert(post_count == 1);
@@ -883,7 +884,7 @@ static void check_framegen_order(void) {
             assert(post_count == 0 && fg_w == 1920 && fg_h == 1080);
             reset(); framegen = 1; npu = use_npu;
             g_cur = (struct fx_settings){spatials[i], 0, 0, VKP_FX_FG_ORDER_BEFORE};
-            assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, &rw, &rh) == 0);
+            assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, NULL, 0, &rw, &rh) == 0);
             assert(!g_pass.post_upscale && fg_w == 1920 && fg_h == 1080 && rw == 1920 && rh == 1080);
         }
     }
@@ -897,7 +898,7 @@ static void check_framegen_order(void) {
             assert(post_count == 3 && fg_w == 1280 && fg_h == 720);
             reset(); framegen = 1; npu = use_npu; generations = 2;
             g_cur = (struct fx_settings){spatials[i], 0, 0, VKP_FX_FG_ORDER_AFTER};
-            assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, &rw, &rh) == 0);
+            assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, NULL, 0, &rw, &rh) == 0);
             assert(g_pass.post_upscale && fg_w == 1280 && fg_h == 720 && rw == 1920 && rh == 1080);
         }
     }
@@ -931,7 +932,7 @@ static void check_tier2_size(void) {
         struct vkp_draw draw = {.img = &image, .sw = image.w, .sh = image.h, .dw = sw, .dh = sh};
         int t2_w = 0, t2_h = 0, rw = 0, rh = 0;
         const int asked = vkp_pass_t2_size(sw, sh, &draw, 1, &t2_w, &t2_h);
-        assert(pass_begin_impl(sw, sh, &draw, 1, NULL, 1, &rw, &rh) == 0);
+        assert(pass_begin_impl(sw, sh, &draw, 1, NULL, 1, NULL, 0, &rw, &rh) == 0);
         assert(asked == !g_pass.post_upscale);
         g_pass.active = 0;
         if (!asked) { not_asked++; continue; }
