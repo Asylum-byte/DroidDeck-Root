@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">قد تكون السرعة محدودة</string>
+    <string name="slow_saver_label">وضع توفير شحن البطارية مفعّل</string>
+    <string name="slow_saver_hint">يمكن أن يخفض وضع توفير شحن البطارية في Android السرعة. أوقفه من إعدادات البطارية في Android.</string>
+    <string name="slow_game_mode_label">وضع اللعب: توفير البطارية</string>
+    <string name="slow_game_mode_hint">يمكن أن يخفض وضع اللعب «توفير البطارية» المخصص لـ DroidDeck السرعة. غيّره لتطبيق DroidDeck من إعدادات الألعاب في هاتفك.</string>
+    <string name="slow_toast_saver">توفير الشحن قد يبطئ الألعاب. القائمة: الأداء.</string>
+    <string name="slow_toast_game_mode">وضع اللعب قد يبطئ الألعاب. القائمة: الأداء.</string>
+    <string name="slow_toast_both">توفير الشحن ووضع اللعب قد يبطئان الألعاب. القائمة: الأداء.</string>
+</resources>

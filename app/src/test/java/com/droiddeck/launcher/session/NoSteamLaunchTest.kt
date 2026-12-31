@@ -110,8 +110,8 @@ class NoSteamLaunchTest {
         assertNull(NoSteamLaunch.nameFor(NoSteamLaunch.PROTON_RUN, listOf("/x/a.exe")))
     }
 
-    private fun windowsShortcut(direct: Boolean) = Library.SteamGame(
-        3000000002L.toInt(), "Tool", null, Library.STEAM_SHORTCUT, gameId = (3000000002L shl 32) or 0x02000000L, shortcutDirect = direct,
+    private fun windowsShortcut(direct: Boolean, prefix: java.io.File? = null) = Library.SteamGame(
+        3000000002L.toInt(), "Tool", null, Library.STEAM_SHORTCUT, gameId = (3000000002L shl 32) or 0x02000000L, shortcutDirect = direct, protonPrefix = prefix,
     )
 
     @Test fun aDirectWindowsShortcutKeepsItsSettingsUnderTheUnsignedId() {
@@ -132,6 +132,51 @@ class NoSteamLaunchTest {
         NoSteamLaunch.remember(command)
         assertEquals("3000000002", NoSteamLaunch.scopeOf(command.program, command.args))
         assertEquals("Tool", NoSteamLaunch.nameFor(command.program, command.args))
+    }
+
+    @Test fun theWindowsDesktopRunsInTheGamesPrefixUnderItsSettings() {
+        val desktop = NoSteamLaunch.windowsDesktop(NoSteamLaunch.command(steamGame, null)!!)!!
+        assertEquals(listOf("--windows-desktop", "--app", "413150"), desktop.args)
+        assertEquals("413150", NoSteamLaunch.scopeOf(desktop.program, desktop.args))
+        assertNull(NoSteamLaunch.windowsDesktop(NoSteamLaunch.command(launcher, null)!!))
+        assertEquals(
+            listOf("--windows-desktop", "--wallpaper", "/w.bmp", "--app", "413150"),
+            NoSteamLaunch.windowsDesktop(NoSteamLaunch.command(steamGame, null)!!, "/w.bmp")!!.args,
+        )
+    }
+
+    @Test fun theDesktopIsSmallEnoughToReadAndWideEnoughForInstallers() {
+        for ((screen, desktop) in listOf(
+            (1920 to 1080) to (1066 to 600), (1280 to 720) to (1066 to 600), (1240 to 1080) to (800 to 696),
+            (1080 to 1920) to (800 to 1422), (854 to 480) to (854 to 480), (640 to 480) to (640 to 480),
+        )) assertEquals(desktop, NoSteamLaunch.desktopSize(screen))
+        assertTrue(NoSteamLaunch.isWindowsDesktop(NoSteamLaunch.PROTON_RUN, listOf("--windows-desktop", "--app", "5")))
+        assertFalse(NoSteamLaunch.isWindowsDesktop(NoSteamLaunch.PROTON_RUN, listOf("--app", "5")))
+    }
+
+    @Test fun battleNetAndItsGamesOpenTheirSharedPrefix() {
+        val store = com.droiddeck.launcher.stores.Store.BATTLENET.id
+        val app = com.droiddeck.launcher.runtime.BattleNet.launcherEntry(true, prefix = context.filesDir)!!
+        assertTrue(NoSteamLaunch.hasWindowsDesktop(app))
+        val desktop = NoSteamLaunch.windowsDesktop(NoSteamLaunch.command(app, null)!!)!!
+        assertEquals(NoSteamLaunch.PROTON_RUN to listOf("--windows-desktop", "--prefix", "2596113170"), desktop.program to desktop.args)
+        assertEquals("2596113170", NoSteamLaunch.scopeOf(desktop.program, desktop.args))
+        NoSteamLaunch.remember(desktop)
+        assertEquals(app.name, NoSteamLaunch.nameFor(desktop.program, desktop.args))
+        val played = NoSteamLaunch.Command(NoSteamLaunch.BATTLENET, listOf("launch", "WTCG"), "Hearthstone")
+        assertEquals(
+            listOf("--windows-desktop", "--prefix", "2596113170", "--dir", "/g/Hearthstone"),
+            NoSteamLaunch.windowsDesktop(played, battleNetDir = "/g/Hearthstone")!!.args,
+        )
+        assertTrue(NoSteamLaunch.hasWindowsDesktop(Library.SteamGame(5, "Hearthstone", null, Library.ADDED, source = store, protonPrefix = context.filesDir)))
+    }
+
+    @Test fun onlyAGameWithAPrefixOffersTheWindowsDesktop() {
+        assertFalse(NoSteamLaunch.hasWindowsDesktop(steamGame))
+        assertTrue(NoSteamLaunch.hasWindowsDesktop(Library.SteamGame(413150, "Stardew Valley", null, "internal", protonPrefix = context.filesDir)))
+        assertFalse(NoSteamLaunch.hasWindowsDesktop(
+            Library.SteamGame(EpicClient.LAUNCHER_APP_ID, Library.EPIC_LAUNCHER_NAME, null, Library.EPIC_LAUNCHER, source = "epic", protonPrefix = context.filesDir)))
+        assertFalse(NoSteamLaunch.hasWindowsDesktop(windowsShortcut(false, context.filesDir)))
     }
 
     @Test fun aLinuxShortcutHasNoScopeAndNoCommand() {

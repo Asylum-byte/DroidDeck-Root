@@ -358,6 +358,7 @@
     <string name="mode_startup_session_hint">Spustí tuto relaci při spuštění DroidDeck.</string>
     <string name="mode_decky_checking">Hledání vydání…</string>
     <string name="mode_decky_ready">Připraveno k instalaci %1$s.</string>
+    <string name="mode_decky_unsupported">%1$s s touto verzí Steamu nefunguje. Nainstalujte %2$s.</string>
     <string name="mode_decky_none">Nenalezeno žádné kompatibilní sestavení. Zkuste to později.</string>
     <string name="mode_decky_installed">Nainstalováno · %1$s</string>
     <string name="mode_decky_update">Dostupná aktualizace · %1$s</string>
@@ -1504,6 +1505,7 @@
     <string name="games_play_steamvr">Hrát ve SteamVR</string>
     <string name="games_files">Soubory hry</string>
     <string name="games_prefix">Prefix Protonu</string>
+    <string name="games_windows_desktop">Plocha Windows</string>
     <string name="games_saves_looking">Hledání uložených pozic…</string>
     <string name="games_saves_none">Podle názvu nebyla nalezena žádná složka s uloženými pozicemi. Export zabere celou uživatelskou složku.</string>
     <string name="games_saves_folders">%1$d složek s uloženými pozicemi</string>
@@ -1819,6 +1821,8 @@
     <string name="drivers_updated_to_restart">Aktualizováno na %1$s %2$s. Ovladač zobrazení se použije po restartu DroidDecku.</string>
     <string name="drivers_auto_waits_for_session">Aktualizace ovladačů počkají, až se relace zastaví.</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s se stáhne, jakmile opustíš mobilní data a spořič baterie.</string>
+    <string name="drivers_metered_title">Stáhnout ovladač grafiky?</string>
+    <string name="drivers_metered_body">Vybraný ovladač nepodporuje tento grafický čip. Stažení %1$s přes měřené připojení má %2$s.</string>
     <string name="drivers_skipping_bad">%1$s %2$s tu nedokázal spustit žádnou hru, takže Automaticky zůstává u ovladačů, které to zvládly.</string>
     <string name="drivers_rolled_back">%1$s dvakrát nedokázal spustit hru, takže Automaticky se vrátil k ovladačům, které fungovaly.</string>
     <string name="drivers_switched_to">Přepnuto na %1$s %2$s.</string>
@@ -2220,7 +2224,7 @@
     <string name="companion_off">Vypnuto</string>
     <string name="companion_all">Všichni společníci</string>
     <string name="companion_on">Zapnuto</string>
-    <string name="companion_make_one">Vytvořte si vlastního z Droid-Deck/DroidDeck-Companion-Template na GitHubu</string>
+    <string name="companion_make_one">Vytvořte si vlastního z Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Spusťte hru a zapněte jejího společníka</string>
     <string name="companion_for_game">Pro tuto hru</string>
     <string name="companion_none_for_game">Pro tuto hru zatím nejsou žádné balíčky společníka</string>
@@ -3517,10 +3521,23 @@
     <string name="storage_shared_mount">Úložiště telefonu v Linuxu</string>
     <string name="storage_shared_mount_hint">Připojí vnitřní úložiště telefonu do /root/Storage. Když je vypnuto, připojí se jen složky her, které jste z něj přidali. Karet SD se to netýká. Projeví se v příští relaci.</string>
     <string name="storage_proton_card">Ponechat Proton na kartě SD</string>
-    <string name="storage_proton_card_hint">Přesune soubory Protonu pro Windows z DroidDeck-Proton na kartu, asi 1,7 GB na verzi. Hry se spustí o několik sekund pomaleji a vyžadují vloženou kartu.</string>
+    <string name="storage_proton_card_hint">Přesune soubory Protonu pro Windows z Proton na kartu, asi 1,5 GB na verzi. Hry se spustí o několik sekund pomaleji a vyžadují vloženou kartu.</string>
     <string name="storage_proton_card_moving">Přesouvání Protonu… %1$d%%</string>
     <string name="storage_proton_card_no_space">Není dost volného místa: přesun Protonu potřebuje asi %1$s</string>
     <string name="storage_proton_card_missing">DroidDeck-Proton ukládá soubory na kartu SD, která není vložena. Vložte ji, nebo vypněte „Ponechat Proton na kartě SD“ v Úložišti.</string>
+    <string name="storage_card_shaders">Ponechat mezipaměti shaderů na kartě SD</string>
+    <string name="storage_card_shaders_hint">Hry se mohou spouštět o několik sekund pomaleji. Bez karty si hry sestaví shadery znovu.</string>
+    <string name="storage_card_game_code">Ponechat převedený kód her na kartě SD</string>
+    <string name="storage_card_game_code_hint">Hry se mohou spouštět o několik sekund pomaleji. Bez karty hry svůj kód převedou znovu.</string>
+    <string name="storage_card_windows">Uchovávat soubory Windows jednotlivých her na SD kartě</string>
+    <string name="storage_card_windows_hint">Asi 200 MB na hru. Hry se spouští zhruba stejně rychle. Bez karty je Proton zkopíruje znovu.</string>
+    <string name="storage_card_steam_updates">Ponechat aktualizační soubory Steam na kartě SD</string>
+    <string name="storage_card_steam_updates_hint">Steam se spouští stejně rychle. Bez karty je Steam při aktualizaci stáhne znovu.</string>
+    <string name="storage_card_steam_art">Ponechat obrázky her ze Steam na kartě SD</string>
+    <string name="storage_card_steam_art_hint">Steam se spouští stejně rychle. Bez karty Steam obrázky stáhne znovu.</string>
+    <string name="storage_card_frees">Uvolní %1$s.</string>
+    <string name="storage_card_moving">Přesouvání souborů… %1$d%%</string>
+    <string name="storage_card_no_space">Není dost volného místa: přesun těchto souborů potřebuje asi %1$s</string>
     <string name="storage_default_ask">Vždy se zeptat</string>
     <string name="storage_default_ask_detail">Vybrat cíl u každé instalace</string>
     <string name="storage_default_internal">Interní úložiště</string>
@@ -4955,6 +4972,7 @@
     <string name="ports_copied_pick">Otevřete %1$s a vyberte to v jeho výběru souborů.</string>
     <string name="ports_cancelled">Zastaveno.</string>
     <string name="ports_download_failed">Stahování selhalo.</string>
+    <string name="ports_gone">Tento port už není ke stažení.</string>
     <string name="ports_copy_failed">Kopírování selhalo: %1$s</string>
     <string name="ports_library_button">Android port</string>
     <string name="ports_allow_installs">Povolte DroidDecku instalovat aplikace a pak znovu stiskněte Instalovat.</string>
@@ -5055,6 +5073,7 @@
     <string name="power_manage_title">Správa napájení</string>
     <string name="power_master">Spravovat napájení her</string>
     <string name="power_master_off">Vypnuto. DroidDeck nemění takty ani ventilátor.</string>
+    <string name="power_master_off_floor">Vypnuto. DroidDeck jen snižuje minimální takt GPU.</string>
     <string name="power_master_on">Platí pro %1$s. Po zavření hry se vše vrátí.</string>
     <string name="power_intro">Když je zapnuto, DroidDeck dokáže udržet snímkovou frekvenci s nejnižšími takty, které na to stačí, a řídit ventilátor podle teploty. Nejprve si zapamatuje, co mělo zařízení nastavené, a po zavření hry to vrátí. Nikdy nepřekročí limity zařízení.</string>
     <string name="power_scope">Použít na</string>
@@ -5333,6 +5352,8 @@
     <string name="fx_fault_no_trash">Toto úložiště nemá koš</string>
     <string name="fx_fault_password">Chybné nebo chybějící heslo</string>
     <string name="fx_fault_damaged">Soubor je poškozený</string>
+    <string name="fx_fault_rar_locked">Archivy RAR chráněné heslem nejsou podporovány</string>
+    <string name="fx_fault_part_missing">Chybí část tohoto archivu</string>
     <string name="fx_fault_linux">K otevření tohoto typu nainstalujte systém Linuxu</string>
     <string name="fx_fault_unsupported">Nepodporovaný typ</string>
     <string name="fx_fault_other">Nepodařilo se</string>
@@ -5442,4 +5463,6 @@
     <string name="fx_trash_empty_ask">Vysypat koš?</string>
     <string name="fx_undo">Zpět</string>
     <string name="fx_view">Řazení a zobrazení</string>
+    <string name="perf_cursor_size">Velikost kurzoru myši</string>
+    <string name="perf_cursor_size_hint">Mění velikost kurzoru Gamescope v relacích Steam. Režim plochy používá nastavení velikosti kurzoru v Plasma. Platí pro nové relace.</string>
 </resources>

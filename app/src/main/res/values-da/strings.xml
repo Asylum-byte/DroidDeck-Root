@@ -358,6 +358,7 @@
     <string name="mode_startup_session_hint">Starter denne session, når DroidDeck startes.</string>
     <string name="mode_decky_checking">Søger efter udgivelser…</string>
     <string name="mode_decky_ready">Klar til at installere %1$s.</string>
+    <string name="mode_decky_unsupported">%1$s virker ikke med denne Steam-version. Installer %2$s.</string>
     <string name="mode_decky_none">Ingen kompatibel build fundet. Prøv igen senere.</string>
     <string name="mode_decky_installed">Installeret · %1$s</string>
     <string name="mode_decky_update">Opdatering tilgængelig · %1$s</string>
@@ -1488,6 +1489,7 @@
     <string name="games_play_steamvr">Spil SteamVR</string>
     <string name="games_files">Spilfiler</string>
     <string name="games_prefix">Proton-prefix</string>
+    <string name="games_windows_desktop">Windows-skrivebord</string>
     <string name="games_saves_looking">Søger efter gemte spil…</string>
     <string name="games_saves_none">Ingen savemappe fundet ved navn. Eksport tager hele brugermappen.</string>
     <string name="games_saves_folders">%1$d savemapper</string>
@@ -1791,6 +1793,8 @@
     <string name="drivers_updated_to_restart">Opdateret til %1$s %2$s. Skærmdriveren træder i kraft, når DroidDeck genstarter.</string>
     <string name="drivers_auto_waits_for_session">Driveropdateringer venter, til sessionen stoppes.</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s hentes, når du forlader mobildata og batterisparetilstand.</string>
+    <string name="drivers_metered_title">Hent en grafikdriver?</string>
+    <string name="drivers_metered_body">Den valgte driver understøtter ikke denne GPU. %1$s fylder %2$s at hente via din forbrugsafregnede forbindelse.</string>
     <string name="drivers_skipping_bad">%1$s %2$s kunne ikke få et spil til at køre her, så Automatisk bliver ved de drivere, der kunne.</string>
     <string name="drivers_rolled_back">%1$s kunne ikke få et spil til at køre to gange, så Automatisk gik tilbage til de drivere, der virkede.</string>
     <string name="drivers_switched_to">Skiftet til %1$s %2$s.</string>
@@ -2174,7 +2178,7 @@
     <string name="companion_off">Fra</string>
     <string name="companion_all">Alle ledsagere</string>
     <string name="companion_on">Til</string>
-    <string name="companion_make_one">Lav din egen ud fra Droid-Deck/DroidDeck-Companion-Template på GitHub</string>
+    <string name="companion_make_one">Lav din egen ud fra Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Start et spil for at slå dets ledsager til</string>
     <string name="companion_for_game">Til dette spil</string>
     <string name="companion_none_for_game">Der er endnu ingen ledsagerpakker til dette spil</string>
@@ -3461,10 +3465,23 @@
     <string name="storage_shared_mount">Telefonens lager i Linux</string>
     <string name="storage_shared_mount_hint">Monterer telefonens interne lager på /root/Storage. Når det er slået fra, monteres kun de spilmapper, du har tilføjet derfra. SD-kort påvirkes ikke. Træder i kraft ved næste session.</string>
     <string name="storage_proton_card">Behold Proton på SD-kortet</string>
-    <string name="storage_proton_card_hint">Flytter DroidDeck-Protons Windows-filer til kortet, ca. 1,7 GB pr. version. Spil starter nogle sekunder langsommere og kræver, at kortet er isat.</string>
+    <string name="storage_proton_card_hint">Flytter Protons Windows-filer til kortet, ca. 1,5 GB pr. version. Spil starter nogle sekunder langsommere og kræver, at kortet er isat.</string>
     <string name="storage_proton_card_moving">Flytter Proton… %1$d%%</string>
     <string name="storage_proton_card_no_space">Ikke nok ledig plads: flytning af Proton kræver ca. %1$s</string>
     <string name="storage_proton_card_missing">DroidDeck-Proton gemmer filer på et SD-kort, der ikke er isat. Isæt det, eller slå Behold Proton på SD-kortet fra under Lager.</string>
+    <string name="storage_card_shaders">Behold shader-caches på SD-kortet</string>
+    <string name="storage_card_shaders_hint">Spil kan starte nogle sekunder langsommere. Uden kortet bygger spillene deres shadere igen.</string>
+    <string name="storage_card_game_code">Behold konverteret spilkode på SD-kortet</string>
+    <string name="storage_card_game_code_hint">Spil kan starte nogle sekunder langsommere. Uden kortet konverterer spillene deres kode igen.</string>
+    <string name="storage_card_windows">Behold hvert spils Windows-filer på SD-kortet</string>
+    <string name="storage_card_windows_hint">Cirka 200 MB pr. spil. Spil starter omtrent lige så hurtigt. Uden kortet kopierer Proton dem igen.</string>
+    <string name="storage_card_steam_updates">Behold Steams opdateringsfiler på SD-kortet</string>
+    <string name="storage_card_steam_updates_hint">Steam starter lige så hurtigt. Uden kortet henter Steam dem igen ved opdatering.</string>
+    <string name="storage_card_steam_art">Behold Steams spilbilleder på SD-kortet</string>
+    <string name="storage_card_steam_art_hint">Steam starter lige så hurtigt. Uden kortet henter Steam billederne igen.</string>
+    <string name="storage_card_frees">Frigør %1$s.</string>
+    <string name="storage_card_moving">Flytter filer… %1$d%%</string>
+    <string name="storage_card_no_space">Ikke nok ledig plads: flytning af disse filer kræver ca. %1$s</string>
     <string name="storage_default_ask">Spørg hver gang</string>
     <string name="storage_default_ask_detail">Vælg en placering for hver installation</string>
     <string name="storage_default_internal">Internt lager</string>
@@ -4879,6 +4896,7 @@
     <string name="ports_copied_pick">Åbn %1$s, og vælg den i dens filvælger.</string>
     <string name="ports_cancelled">Stoppet.</string>
     <string name="ports_download_failed">Hentningen mislykkedes.</string>
+    <string name="ports_gone">Denne port kan ikke længere hentes.</string>
     <string name="ports_copy_failed">Kopieringen mislykkedes: %1$s</string>
     <string name="ports_library_button">Android-port</string>
     <string name="ports_allow_installs">Tillad DroidDeck at installere apps, og tryk så på Installer igen.</string>
@@ -4979,6 +4997,7 @@
     <string name="power_manage_title">Administrer strøm</string>
     <string name="power_master">Administrer strøm for spil</string>
     <string name="power_master_off">Fra. DroidDeck ændrer ikke klokfrekvenser eller blæseren.</string>
+    <string name="power_master_off_floor">Fra. DroidDeck sænker kun GPU\'ens laveste klokfrekvens.</string>
     <string name="power_master_on">Gælder for %1$s. Alt sættes tilbage, når spillet lukkes.</string>
     <string name="power_intro">Når det er slået til, kan DroidDeck holde en billedfrekvens med de laveste klokfrekvenser, der kan klare det, og køre blæseren efter en temperatur. Den registrerer først, hvad enheden stod på, og sætter det tilbage, når spillet lukkes. Den går aldrig ud over enhedens egne grænser.</string>
     <string name="power_scope">Gælder for</string>
@@ -5253,6 +5272,8 @@
     <string name="fx_fault_no_trash">Dette lager har ingen papirkurv</string>
     <string name="fx_fault_password">Forkert eller manglende adgangskode</string>
     <string name="fx_fault_damaged">Filen er beskadiget</string>
+    <string name="fx_fault_rar_locked">RAR-arkiver med adgangskode understøttes ikke</string>
+    <string name="fx_fault_part_missing">En del af dette arkiv mangler</string>
     <string name="fx_fault_linux">Installer Linux-systemet for at åbne denne type</string>
     <string name="fx_fault_unsupported">Typen understøttes ikke</string>
     <string name="fx_fault_other">Det lykkedes ikke</string>
@@ -5358,4 +5379,6 @@
     <string name="fx_trash_empty_ask">Tøm papirkurven?</string>
     <string name="fx_undo">Fortryd</string>
     <string name="fx_view">Sortering og visning</string>
+    <string name="perf_cursor_size">Musemarkørens størrelse</string>
+    <string name="perf_cursor_size_hint">Ændrer størrelsen på Gamescope-markøren i Steam-sessioner. Skrivebordstilstand bruger Plasma-indstillingen for markørstørrelse. Gælder for nye sessioner.</string>
 </resources>

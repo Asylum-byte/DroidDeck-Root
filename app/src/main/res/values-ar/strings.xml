@@ -358,6 +358,7 @@
     <string name="mode_startup_session_hint">يبدأ هذه الجلسة عند تشغيل DroidDeck.</string>
     <string name="mode_decky_checking">جارٍ البحث عن إصدارات…</string>
     <string name="mode_decky_ready">جاهز لتثبيت %1$s.</string>
+    <string name="mode_decky_unsupported">لا يعمل %1$s مع إصدار Steam هذا. ثبّت %2$s.</string>
     <string name="mode_decky_none">لم يتم العثور على إصدار متوافق. حاول مرة أخرى لاحقًا.</string>
     <string name="mode_decky_installed">مثبّت · %1$s</string>
     <string name="mode_decky_update">يتوفر تحديث · %1$s</string>
@@ -1520,6 +1521,7 @@
     <string name="games_play_steamvr">تشغيل SteamVR</string>
     <string name="games_files">ملفات اللعبة</string>
     <string name="games_prefix">بادئة Proton</string>
+    <string name="games_windows_desktop">سطح مكتب Windows</string>
     <string name="games_saves_looking">جارٍ البحث عن الحفظ…</string>
     <string name="games_saves_none">لم يتم العثور على مجلد حفظ بالاسم. يأخذ التصدير مجلد المستخدم بالكامل.</string>
     <string name="games_saves_folders">%1$d مجلدات حفظ</string>
@@ -1847,6 +1849,8 @@
     <string name="drivers_updated_to_restart">تم التحديث إلى %1$s %2$s. يُطبَّق برنامج تشغيل العرض بعد إعادة تشغيل DroidDeck.</string>
     <string name="drivers_auto_waits_for_session">تنتظر تحديثات برامج التشغيل توقف الجلسة.</string>
     <string name="drivers_auto_waits_for_network">سيتم تنزيل %1$s %2$s بعد إيقاف بيانات الجوال وتوفير البطارية.</string>
+    <string name="drivers_metered_title">تنزيل برنامج تشغيل الرسومات؟</string>
+    <string name="drivers_metered_body">برنامج التشغيل المحدد لا يدعم معالج الرسومات هذا. حجم تنزيل %1$s هو %2$s عبر اتصالك المحدود.</string>
     <string name="drivers_skipping_bad">لم يتمكن %1$s %2$s من تشغيل أي لعبة على هذا الجهاز، لذا يبقى الوضع التلقائي على برامج التشغيل التي نجحت.</string>
     <string name="drivers_rolled_back">لم يتمكن %1$s من تشغيل لعبة مرتين، لذا عاد الوضع التلقائي إلى برامج التشغيل التي نجحت.</string>
     <string name="drivers_switched_to">تم التبديل إلى %1$s %2$s.</string>
@@ -2266,7 +2270,7 @@
     <string name="companion_off">إيقاف</string>
     <string name="companion_all">كل المرافقين</string>
     <string name="companion_on">يعمل</string>
-    <string name="companion_make_one">اصنع مرافقك من Droid-Deck/DroidDeck-Companion-Template على GitHub</string>
+    <string name="companion_make_one">اصنع مرافقك من Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">شغّل لعبة لتفعيل مرافقها</string>
     <string name="companion_for_game">لهذه اللعبة</string>
     <string name="companion_none_for_game">لا توجد حزم مرافقة لهذه اللعبة بعد</string>
@@ -3573,10 +3577,23 @@
     <string name="storage_shared_mount">مساحة تخزين الهاتف في Linux</string>
     <string name="storage_shared_mount_hint">يربط مساحة التخزين الداخلية لهاتفك في /root/Storage. عند إيقافه، تُربط فقط مجلدات الألعاب التي أضفتها منها. لا تتأثر بطاقات SD. يُطبَّق في الجلسة التالية.</string>
     <string name="storage_proton_card">إبقاء Proton على بطاقة SD</string>
-    <string name="storage_proton_card_hint">ينقل ملفات DroidDeck-Proton الخاصة بنظام Windows إلى البطاقة، بحجم نحو 1.7 غيغابايت لكل إصدار. تبدأ الألعاب بعد بضع ثوانٍ أبطأ، وتحتاج إلى إدخال البطاقة.</string>
+    <string name="storage_proton_card_hint">ينقل ملفات Proton الخاصة بنظام Windows إلى البطاقة، بحجم نحو 1.5 غيغابايت لكل إصدار. تبدأ الألعاب بعد بضع ثوانٍ أبطأ، وتحتاج إلى إدخال البطاقة.</string>
     <string name="storage_proton_card_moving">جارٍ نقل Proton… %1$d%%</string>
     <string name="storage_proton_card_no_space">المساحة الحرة غير كافية: نقل Proton يحتاج نحو %1$s</string>
     <string name="storage_proton_card_missing">يحفظ DroidDeck-Proton ملفاته على بطاقة SD غير مُدخلة. أدخلها، أو أوقف «إبقاء Proton على بطاقة SD» في التخزين.</string>
+    <string name="storage_card_shaders">إبقاء ذاكرة المظلِّلات المؤقتة على بطاقة SD</string>
+    <string name="storage_card_shaders_hint">قد يتأخر بدء الألعاب بضع ثوانٍ. من دون البطاقة، تبني الألعاب المظلِّلات من جديد.</string>
+    <string name="storage_card_game_code">إبقاء الشيفرة المحوَّلة للألعاب على بطاقة SD</string>
+    <string name="storage_card_game_code_hint">قد يتأخر بدء الألعاب بضع ثوانٍ. من دون البطاقة، تحوّل الألعاب شيفرتها من جديد.</string>
+    <string name="storage_card_windows">إبقاء ملفات Windows لكل لعبة على بطاقة SD</string>
+    <string name="storage_card_windows_hint">نحو 200 ميغابايت لكل لعبة. تبدأ الألعاب بالسرعة نفسها تقريبًا. من دون البطاقة، ينسخها Proton من جديد.</string>
+    <string name="storage_card_steam_updates">إبقاء ملفات تحديث Steam على بطاقة SD</string>
+    <string name="storage_card_steam_updates_hint">يبدأ Steam بالسرعة نفسها. من دون البطاقة، ينزّلها Steam من جديد عند التحديث.</string>
+    <string name="storage_card_steam_art">إبقاء الصور الفنية للألعاب في Steam على بطاقة SD</string>
+    <string name="storage_card_steam_art_hint">يبدأ Steam بالسرعة نفسها. من دون البطاقة، ينزّل Steam الصور الفنية من جديد.</string>
+    <string name="storage_card_frees">يحرّر %1$s.</string>
+    <string name="storage_card_moving">جارٍ نقل الملفات… %1$d%%</string>
+    <string name="storage_card_no_space">المساحة الحرة غير كافية: نقل هذه الملفات يحتاج نحو %1$s</string>
     <string name="storage_default_ask">السؤال في كل مرة</string>
     <string name="storage_default_ask_detail">اختر وجهة لكل تثبيت</string>
     <string name="storage_default_internal">مساحة التخزين الداخلية</string>
@@ -5031,6 +5048,7 @@
     <string name="ports_copied_pick">افتح %1$s واختر ذلك في منتقي الملفات فيه.</string>
     <string name="ports_cancelled">تم الإيقاف.</string>
     <string name="ports_download_failed">فشل التنزيل.</string>
+    <string name="ports_gone">لم تعد هذه النسخة متاحة للتنزيل.</string>
     <string name="ports_copy_failed">فشل النسخ: %1$s</string>
     <string name="ports_library_button">نسخة Android</string>
     <string name="ports_allow_installs">اسمح لـ DroidDeck بتثبيت التطبيقات، ثم اضغط «تثبيت» مجددًا.</string>
@@ -5131,6 +5149,7 @@
     <string name="power_manage_title">إدارة الطاقة</string>
     <string name="power_master">إدارة الطاقة للألعاب</string>
     <string name="power_master_off">إيقاف. لا يغيّر DroidDeck الترددات ولا المروحة.</string>
+    <string name="power_master_off_floor">إيقاف. يخفض DroidDeck الحد الأدنى لتردد معالج الرسومات فقط.</string>
     <string name="power_master_on">ينطبق على %1$s. يُعاد كل شيء عند إغلاق اللعبة.</string>
     <string name="power_intro">عند التفعيل، يمكن لـ DroidDeck تثبيت معدل إطارات بأدنى ترددات تحققه، وتشغيل المروحة حتى درجة حرارة معيّنة. يسجّل ما كان عليه الجهاز أولًا ويعيده عند إغلاق اللعبة. ولا يتجاوز حدود الجهاز نفسه أبدًا.</string>
     <string name="power_scope">ينطبق على</string>
@@ -5413,6 +5432,8 @@
     <string name="fx_fault_no_trash">لا توجد سلة مهملات في وحدة التخزين هذه</string>
     <string name="fx_fault_password">كلمة المرور خاطئة أو مفقودة</string>
     <string name="fx_fault_damaged">الملف تالف</string>
+    <string name="fx_fault_rar_locked">أرشيفات RAR المحمية بكلمة مرور غير مدعومة</string>
+    <string name="fx_fault_part_missing">أحد أجزاء هذا الأرشيف مفقود</string>
     <string name="fx_fault_linux">ثبِّت نظام Linux لفتح هذا النوع</string>
     <string name="fx_fault_unsupported">النوع غير مدعوم</string>
     <string name="fx_fault_other">لم تنجح العملية</string>
@@ -5526,4 +5547,6 @@
     <string name="fx_trash_empty_ask">هل تريد إفراغ سلة المهملات؟</string>
     <string name="fx_undo">تراجع</string>
     <string name="fx_view">الترتيب والعرض</string>
+    <string name="perf_cursor_size">حجم مؤشر الفأرة</string>
+    <string name="perf_cursor_size_hint">تغيير حجم مؤشر Gamescope في جلسات Steam. يستخدم وضع سطح المكتب إعداد حجم المؤشر في Plasma. يُطبّق على الجلسات الجديدة.</string>
 </resources>

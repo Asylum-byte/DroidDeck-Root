@@ -1,0 +1,705 @@
+From: Kurt Himebauch <136133082+xXJSONDeruloXx@users.noreply.github.com>
+Subject: [PATCH] vkd3d: Give descriptor heaps their memory on demand.
+
+Games ask for shader-visible heaps of up to a million descriptors and fill
+a small part of them. With 64 + 128 byte descriptors (Adreno 830) such a
+heap takes 192 MB, allocated and written with NULL descriptors when it is
+created, and KGSL memory cannot be swapped out. Street Fighter 6 holds
+300 MB less on its title screen with this, Horizon Zero Dawn 160 MB.
+
+Create heaps of 16 MB and more as sparse buffers. A group of 4096
+descriptors gets its memory right before the first CPU write to it. Until
+then the GPU reads zero, which is what a NULL descriptor looks like in
+Turnip, and the CPU copies from a shared block of zeros. Each group has
+its own allocation and an ordinary mapping, because the Vulkan wrapper of
+the Bionic runtime does not offer placed maps. Copies that cross a group
+border are split there.
+
+The full heap is still used when a driver is not Turnip, lacks sparse
+residency or has other NULL descriptors, with VK_EXT_descriptor_heap
+(Adreno 740), and while DroidDeck's session saving is on, which cannot
+restore sparse buffers.
+---
+--- a/libs/vkd3d/device.c
++++ b/libs/vkd3d/device.c
+@@ -6129,6 +6129,18 @@ static void STDMETHODCALLTYPE d3d12_device_CopyDescriptorsSimple_descriptor_buff
+     {
+         dst = d3d12_desc_decode_va(dst_descriptor_range_offset.ptr);
+         src = d3d12_desc_decode_va(src_descriptor_range_offset.ptr);
++
++        if (!descriptor_count)
++            return;
++
++        if (VKD3D_EXPECT_FALSE(d3d12_desc_get_contiguous_count(&dst, &src, descriptor_count) < descriptor_count))
++        {
++            d3d12_desc_copy(dst_descriptor_range_offset.ptr, src_descriptor_range_offset.ptr,
++                    descriptor_count, descriptor_heap_type, impl_from_ID3D12Device(iface));
++            return;
++        }
++
++        d3d12_desc_prepare_write(&dst);
+     }
+ 
+     if (VKD3D_EXPECT_TRUE(descriptor_heap_type == D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV))
+@@ -6138,11 +6150,11 @@ static void STDMETHODCALLTYPE d3d12_device_CopyDescriptorsSimple_descriptor_buff
+         uint8_t *dst_set0, *dst_set1;
+         VkDeviceAddress *dst_va;
+ 
+-        dst_set0 = dst.heap->fast_pointer_bank[0];
+-        dst_set1 = dst.heap->fast_pointer_bank[1];
++        dst_set0 = d3d12_descriptor_heap_get_mapped_set(dst.heap, 0, dst.offset);
++        dst_set1 = d3d12_descriptor_heap_get_mapped_set(dst.heap, 1, dst.offset);
+         dst_va = dst.heap->fast_pointer_bank[2];
+-        src_set0 = src.heap->fast_pointer_bank[0];
+-        src_set1 = src.heap->fast_pointer_bank[1];
++        src_set0 = d3d12_descriptor_heap_get_mapped_set(src.heap, 0, src.offset);
++        src_set1 = d3d12_descriptor_heap_get_mapped_set(src.heap, 1, src.offset);
+         src_va = src.heap->fast_pointer_bank[2];
+ 
+         dst_set0 += dst.offset * 16;
+@@ -6233,6 +6245,18 @@ static void STDMETHODCALLTYPE d3d12_device_CopyDescriptorsSimple_descriptor_buff
+     {
+         dst = d3d12_desc_decode_va(dst_descriptor_range_offset.ptr);
+         src = d3d12_desc_decode_va(src_descriptor_range_offset.ptr);
++
++        if (!descriptor_count)
++            return;
++
++        if (VKD3D_EXPECT_FALSE(d3d12_desc_get_contiguous_count(&dst, &src, descriptor_count) < descriptor_count))
++        {
++            d3d12_desc_copy(dst_descriptor_range_offset.ptr, src_descriptor_range_offset.ptr,
++                    descriptor_count, descriptor_heap_type, impl_from_ID3D12Device(iface));
++            return;
++        }
++
++        d3d12_desc_prepare_write(&dst);
+     }
+ 
+     if (VKD3D_EXPECT_TRUE(descriptor_heap_type == D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV))
+@@ -6242,11 +6266,11 @@ static void STDMETHODCALLTYPE d3d12_device_CopyDescriptorsSimple_descriptor_buff
+         uint8_t *dst_set0, *dst_set1;
+         VkDeviceAddress *dst_va;
+ 
+-        dst_set0 = dst.heap->fast_pointer_bank[0];
+-        dst_set1 = dst.heap->fast_pointer_bank[1];
++        dst_set0 = d3d12_descriptor_heap_get_mapped_set(dst.heap, 0, dst.offset);
++        dst_set1 = d3d12_descriptor_heap_get_mapped_set(dst.heap, 1, dst.offset);
+         dst_va = dst.heap->fast_pointer_bank[2];
+-        src_set0 = src.heap->fast_pointer_bank[0];
+-        src_set1 = src.heap->fast_pointer_bank[1];
++        src_set0 = d3d12_descriptor_heap_get_mapped_set(src.heap, 0, src.offset);
++        src_set1 = d3d12_descriptor_heap_get_mapped_set(src.heap, 1, src.offset);
+         src_va = src.heap->fast_pointer_bank[2];
+ 
+         dst_set0 += dst.offset * 64;
+--- a/libs/vkd3d/resource.c
++++ b/libs/vkd3d/resource.c
+@@ -4948,6 +4948,7 @@ void d3d12_desc_copy_single(vkd3d_cpu_descriptor_va_t dst_va, vkd3d_cpu_descript
+ 
+     src = d3d12_desc_decode_va(src_va);
+     dst = d3d12_desc_decode_va(dst_va);
++    d3d12_desc_prepare_write(&dst);
+ 
+     flags = src.view->info.flags;
+     set_mask = src.types->set_info_mask;
+@@ -4962,8 +4963,8 @@ void d3d12_desc_copy_single(vkd3d_cpu_descriptor_va_t dst_va, vkd3d_cpu_descript
+         if (src.heap->sets[binding.set].copy_template_single)
+         {
+             src.heap->sets[binding.set].copy_template_single(
+-                    dst.heap->sets[binding.set].mapped_set,
+-                    src.heap->sets[binding.set].mapped_set,
++                    d3d12_descriptor_heap_get_mapped_set(dst.heap, binding.set, dst.offset),
++                    d3d12_descriptor_heap_get_mapped_set(src.heap, binding.set, src.offset),
+                     dst.offset, src.offset);
+         }
+         else
+@@ -4991,8 +4992,8 @@ void d3d12_desc_copy_single(vkd3d_cpu_descriptor_va_t dst_va, vkd3d_cpu_descript
+             if (set_info->host_copy_template_single)
+             {
+                 set_info->host_copy_template_single(
+-                        dst.heap->sets[set_info->set_index].mapped_set,
+-                        src.heap->sets[set_info->set_index].mapped_set,
++                        d3d12_descriptor_heap_get_mapped_set(dst.heap, set_info->set_index, dst.offset),
++                        d3d12_descriptor_heap_get_mapped_set(src.heap, set_info->set_index, src.offset),
+                         dst.offset, src.offset);
+             }
+             else
+@@ -5051,6 +5052,21 @@ void d3d12_desc_copy_range(vkd3d_cpu_descriptor_va_t dst_va, vkd3d_cpu_descripto
+     src = d3d12_desc_decode_va(src_va);
+     dst = d3d12_desc_decode_va(dst_va);
+ 
++    if (!count)
++        return;
++
++    while ((i = d3d12_desc_get_contiguous_count(&dst, &src, count)) < count)
++    {
++        d3d12_desc_copy_range(dst_va, src_va, i, heap_type, device);
++        dst_va += i * VKD3D_RESOURCE_DESC_INCREMENT;
++        src_va += i * VKD3D_RESOURCE_DESC_INCREMENT;
++        dst = d3d12_desc_decode_va(dst_va);
++        src = d3d12_desc_decode_va(src_va);
++        count -= i;
++    }
++
++    d3d12_desc_prepare_write(&dst);
++
+     for (i = 0; i < count; i++)
+         set_info_mask |= src.types[i].set_info_mask;
+ 
+@@ -5065,8 +5081,8 @@ void d3d12_desc_copy_range(vkd3d_cpu_descriptor_va_t dst_va, vkd3d_cpu_descripto
+         if (set_info->host_copy_template)
+         {
+             set_info->host_copy_template(
+-                    dst.heap->sets[set_info->set_index].mapped_set,
+-                    src.heap->sets[set_info->set_index].mapped_set,
++                    d3d12_descriptor_heap_get_mapped_set(dst.heap, set_info->set_index, dst.offset),
++                    d3d12_descriptor_heap_get_mapped_set(src.heap, set_info->set_index, src.offset),
+                     dst.offset, src.offset, count);
+         }
+         else
+@@ -5885,6 +5901,8 @@ static void d3d12_descriptor_heap_write_null_descriptor_template(vkd3d_cpu_descr
+             && desc.types->current_null_type == vk_mutable_descriptor_type)
+         return;
+ 
++    d3d12_desc_prepare_write(&desc);
++
+     num_writes = null_descriptor_template->num_writes;
+     offset = desc.offset;
+ 
+@@ -5894,7 +5912,7 @@ static void d3d12_descriptor_heap_write_null_descriptor_template(vkd3d_cpu_descr
+ 
+         for (i = 0; i < num_writes; i++)
+         {
+-            dst = desc.heap->sets[i].mapped_set;
++            dst = d3d12_descriptor_heap_get_mapped_set(desc.heap, i, offset);
+             dst += offset * null_descriptor_template->writes.payloads[i].desc_size;
+             src = null_descriptor_template->writes.payloads[i].src_payload;
+             if (!src)
+@@ -6086,6 +6104,7 @@ void d3d12_desc_create_cbv(vkd3d_cpu_descriptor_va_t desc_va,
+     }
+ 
+     d = d3d12_desc_decode_va(desc_va);
++    d3d12_desc_prepare_write(&d);
+ 
+     info_index = vkd3d_bindless_state_find_set_info_index_fast(device,
+             VKD3D_BINDLESS_STATE_INFO_INDEX_MUTABLE_SPLIT_RAW,
+@@ -6613,6 +6632,7 @@ static void vkd3d_create_buffer_srv(vkd3d_cpu_descriptor_va_t desc_va,
+     }
+ 
+     d = d3d12_desc_decode_va(desc_va);
++    d3d12_desc_prepare_write(&d);
+ 
+     if (desc->ViewDimension == D3D12_SRV_DIMENSION_RAYTRACING_ACCELERATION_STRUCTURE)
+     {
+@@ -7194,6 +7214,7 @@ static void vkd3d_create_texture_srv(vkd3d_cpu_descriptor_va_t desc_va,
+     }
+ 
+     d = d3d12_desc_decode_va(desc_va);
++    d3d12_desc_prepare_write(&d);
+ 
+     view = vkd3d_create_texture_srv_view(device, resource, desc);
+ 
+@@ -7756,6 +7777,7 @@ static void vkd3d_create_buffer_uav(vkd3d_cpu_descriptor_va_t desc_va, struct d3
+     }
+ 
+     d = d3d12_desc_decode_va(desc_va);
++    d3d12_desc_prepare_write(&d);
+ 
+     /* Handle UAV itself */
+     d.types->set_info_mask = 0;
+@@ -8123,6 +8145,7 @@ static void vkd3d_create_texture_uav(vkd3d_cpu_descriptor_va_t desc_va,
+     }
+ 
+     d = d3d12_desc_decode_va(desc_va);
++    d3d12_desc_prepare_write(&d);
+ 
+     view = vkd3d_create_texture_uav_view(device, resource, desc);
+ 
+@@ -8712,6 +8735,7 @@ void d3d12_desc_create_sampler(vkd3d_cpu_descriptor_va_t desc_va,
+     }
+ 
+     d = d3d12_desc_decode_va(desc_va);
++    d3d12_desc_prepare_write(&d);
+ 
+     key.view_type = VKD3D_VIEW_TYPE_SAMPLER;
+     key.u.sampler = *desc;
+@@ -9323,6 +9347,307 @@ static HRESULT d3d12_descriptor_heap_create_descriptor_heap(struct d3d12_descrip
+     return S_OK;
+ }
+ 
++static bool d3d12_device_supports_lazy_descriptors(struct d3d12_device *device)
++{
++    char env[VKD3D_PATH_MAX];
++
++    /* DroidDeck's session saving cannot restore sparse buffers. */
++    if (vkd3d_get_env_var("DD_VKSHIM_DRIVER", env, sizeof(env)))
++        return false;
++
++    return device->device_info.vulkan_1_2_properties.driverID == VK_DRIVER_ID_MESA_TURNIP &&
++            device->internal_sparse_queue &&
++            device->device_info.features2.features.sparseBinding &&
++            device->device_info.features2.features.sparseResidencyBuffer &&
++            device->device_info.properties2.properties.sparseProperties.residencyNonResidentStrict;
++}
++
++static HRESULT d3d12_descriptor_heap_bind_lazy_memory(struct d3d12_descriptor_heap *heap,
++        const VkSparseMemoryBind *binds, unsigned int bind_count)
++{
++    struct d3d12_device *device = heap->device;
++    const struct vkd3d_vk_device_procs *vk_procs = &device->vk_procs;
++    VkSparseBufferMemoryBindInfo buffer_bind;
++    VkBindSparseInfo sparse_info;
++    VkFenceCreateInfo fence_info;
++    VkQueue vk_queue;
++    VkFence vk_fence;
++    VkResult vr;
++
++    memset(&fence_info, 0, sizeof(fence_info));
++    fence_info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
++    if ((vr = VK_CALL(vkCreateFence(device->vk_device, &fence_info, NULL, &vk_fence))))
++        return hresult_from_vk_result(vr);
++
++    buffer_bind.buffer = heap->descriptor_buffer.vk_buffer;
++    buffer_bind.bindCount = bind_count;
++    buffer_bind.pBinds = binds;
++
++    memset(&sparse_info, 0, sizeof(sparse_info));
++    sparse_info.sType = VK_STRUCTURE_TYPE_BIND_SPARSE_INFO;
++    sparse_info.bufferBindCount = 1;
++    sparse_info.pBufferBinds = &buffer_bind;
++
++    vr = VK_ERROR_DEVICE_LOST;
++    if ((vk_queue = vkd3d_queue_acquire(device->internal_sparse_queue)))
++    {
++        vr = VK_CALL(vkQueueBindSparse(vk_queue, 1, &sparse_info, vk_fence));
++        vkd3d_queue_release(device->internal_sparse_queue);
++    }
++
++    /* The game may submit work that reads the descriptor right after this. */
++    if (vr == VK_SUCCESS)
++        vr = VK_CALL(vkWaitForFences(device->vk_device, 1, &vk_fence, VK_TRUE, UINT64_MAX));
++    VK_CALL(vkDestroyFence(device->vk_device, vk_fence, NULL));
++    return hresult_from_vk_result(vr);
++}
++
++static HRESULT d3d12_descriptor_heap_allocate_lazy_memory(struct d3d12_descriptor_heap *heap, VkDeviceSize size,
++        struct vkd3d_device_memory_allocation *allocation, uint8_t **mapped)
++{
++    struct d3d12_device *device = heap->device;
++    const struct vkd3d_vk_device_procs *vk_procs = &device->vk_procs;
++    VkMemoryAllocateFlagsInfo flags_info;
++    VkResult vr;
++    HRESULT hr;
++
++    flags_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO;
++    flags_info.pNext = NULL;
++    flags_info.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
++
++    if (FAILED(hr = vkd3d_allocate_device_memory(device, size, device->memory_info.descriptor_heap_memory_properties,
++            heap->descriptor_buffer.lazy->type_mask, &flags_info, false, allocation)))
++        return hr;
++
++    if ((vr = VK_CALL(vkMapMemory(device->vk_device, allocation->vk_memory, 0, VK_WHOLE_SIZE, 0, (void **)mapped))))
++    {
++        vkd3d_free_device_memory(device, allocation);
++        memset(allocation, 0, sizeof(*allocation));
++        return hresult_from_vk_result(vr);
++    }
++
++    /* A NULL descriptor is all zero here. */
++    memset(*mapped, 0, size);
++    return S_OK;
++}
++
++static void d3d12_descriptor_heap_set_lazy_group_memory(struct vkd3d_lazy_descriptor_memory *lazy,
++        unsigned int group, uint8_t *memory, bool single_block)
++{
++    unsigned int i;
++
++    for (i = 0; i < lazy->set_count; i++)
++    {
++        lazy->groups[group].mapped_sets[i] = (uintptr_t)memory + (single_block ? 0 : lazy->sets[i].group_offset) -
++                ((uintptr_t)group << VKD3D_LAZY_DESCRIPTOR_GROUP_SIZE_LOG2) * lazy->sets[i].stride;
++    }
++}
++
++void d3d12_descriptor_heap_commit_lazy_group(struct d3d12_descriptor_heap *heap, unsigned int group_index)
++{
++    struct vkd3d_lazy_descriptor_memory *lazy = heap->descriptor_buffer.lazy;
++    struct vkd3d_lazy_descriptor_group *group = &lazy->groups[group_index];
++    VkSparseMemoryBind binds[VKD3D_MAX_BINDLESS_DESCRIPTOR_SETS];
++    uint8_t *mapped;
++    unsigned int i;
++    HRESULT hr;
++
++    pthread_mutex_lock(&lazy->mutex);
++    if (!group->committed)
++    {
++        if (SUCCEEDED(hr = d3d12_descriptor_heap_allocate_lazy_memory(heap, lazy->group_size, &group->allocation, &mapped)))
++        {
++            memset(binds, 0, sizeof(binds));
++            for (i = 0; i < lazy->set_count; i++)
++            {
++                binds[i].size = lazy->sets[i].stride << VKD3D_LAZY_DESCRIPTOR_GROUP_SIZE_LOG2;
++                binds[i].resourceOffset = lazy->sets[i].buffer_offset + binds[i].size * group_index;
++                binds[i].memory = group->allocation.vk_memory;
++                binds[i].memoryOffset = lazy->sets[i].group_offset;
++            }
++            hr = d3d12_descriptor_heap_bind_lazy_memory(heap, binds, lazy->set_count);
++        }
++        else
++            mapped = group->host_fallback = vkd3d_calloc(1, lazy->group_size);
++
++        if (FAILED(hr))
++            ERR("Failed to commit descriptor memory, hr #%x.\n", (int)hr);
++
++        if (mapped)
++            d3d12_descriptor_heap_set_lazy_group_memory(lazy, group_index, mapped, false);
++        vkd3d_atomic_uint32_store_explicit(&group->committed, 1, vkd3d_memory_order_release);
++    }
++    pthread_mutex_unlock(&lazy->mutex);
++}
++
++static void d3d12_descriptor_heap_free_lazy_memory(struct d3d12_descriptor_heap *heap)
++{
++    struct vkd3d_lazy_descriptor_memory *lazy = heap->descriptor_buffer.lazy;
++    struct d3d12_device *device = heap->device;
++    const struct vkd3d_vk_device_procs *vk_procs = &device->vk_procs;
++    unsigned int i;
++
++    VK_CALL(vkDestroyBuffer(device->vk_device, heap->descriptor_buffer.vk_buffer, NULL));
++    for (i = 0; i < VKD3D_LAZY_DESCRIPTOR_MAX_GROUPS; i++)
++    {
++        if (lazy->groups[i].allocation.vk_memory)
++            vkd3d_free_device_memory(device, &lazy->groups[i].allocation);
++        vkd3d_free(lazy->groups[i].host_fallback);
++    }
++    if (lazy->extra_allocation.vk_memory)
++        vkd3d_free_device_memory(device, &lazy->extra_allocation);
++    vkd3d_free(lazy->null_descriptors);
++    pthread_mutex_destroy(&lazy->mutex);
++    vkd3d_free(lazy);
++
++    heap->descriptor_buffer.vk_buffer = VK_NULL_HANDLE;
++    heap->descriptor_buffer.lazy = NULL;
++}
++
++static bool d3d12_descriptor_heap_init_lazy_memory(struct d3d12_descriptor_heap *heap, VkBufferUsageFlags2KHR usage)
++{
++    const VkDeviceSize group_count = align(heap->desc.NumDescriptors, VKD3D_LAZY_DESCRIPTOR_GROUP_SIZE) >>
++            VKD3D_LAZY_DESCRIPTOR_GROUP_SIZE_LOG2;
++    VkSparseMemoryBind binds[VKD3D_MAX_BINDLESS_DESCRIPTOR_SETS];
++    struct d3d12_device *device = heap->device;
++    const struct vkd3d_vk_device_procs *vk_procs = &device->vk_procs;
++    VkMemoryRequirements memory_requirements;
++    struct vkd3d_lazy_descriptor_memory *lazy;
++    VkBufferUsageFlags2CreateInfoKHR flags2;
++    VkDeviceSize set_size, max_set_size = 0;
++    VkBufferCreateInfo buffer_info;
++    VkDeviceSize size = 0;
++    unsigned int i;
++    HRESULT hr;
++
++    if (group_count > VKD3D_LAZY_DESCRIPTOR_MAX_GROUPS || !(lazy = vkd3d_calloc(1, sizeof(*lazy))))
++        return false;
++
++    for (i = 0; i < device->bindless_state.legacy.set_count; i++)
++    {
++        const struct vkd3d_bindless_set_info *set_info = &device->bindless_state.legacy.set_info[i];
++
++        if (set_info->heap_type != heap->desc.Type)
++            continue;
++
++        set_size = (VkDeviceSize)set_info->host_mapping_descriptor_size << VKD3D_LAZY_DESCRIPTOR_GROUP_SIZE_LOG2;
++        if (set_info->set_index != lazy->set_count || !set_info->host_copy_template || !set_info->host_copy_template_single ||
++                (set_size & (VKD3D_LAZY_DESCRIPTOR_BIND_SIZE - 1)) ||
++                set_info->host_mapping_offset > VKD3D_LAZY_DESCRIPTOR_BIND_SIZE ||
++                (set_info->host_mapping_offset &
++                        (device->device_info.descriptor_buffer_properties.descriptorBufferOffsetAlignment - 1)))
++        {
++            vkd3d_free(lazy);
++            return false;
++        }
++
++        /* The extra bindings end where the descriptors begin, so the descriptors start on a page of their own. */
++        size += VKD3D_LAZY_DESCRIPTOR_BIND_SIZE;
++        lazy->sets[lazy->set_count].buffer_offset = size;
++        lazy->sets[lazy->set_count].group_offset = lazy->group_size;
++        lazy->sets[lazy->set_count].stride = set_info->host_mapping_descriptor_size;
++        lazy->sets[lazy->set_count].extra_size = set_info->host_mapping_offset;
++        lazy->set_count++;
++        lazy->group_size += set_size;
++        max_set_size = max(max_set_size, set_size);
++        size += set_size * group_count;
++    }
++
++    if (size < VKD3D_LAZY_DESCRIPTOR_MIN_SIZE)
++    {
++        vkd3d_free(lazy);
++        return false;
++    }
++
++    memset(&flags2, 0, sizeof(flags2));
++    flags2.sType = VK_STRUCTURE_TYPE_BUFFER_USAGE_FLAGS_2_CREATE_INFO_KHR;
++    flags2.usage = usage;
++
++    memset(&buffer_info, 0, sizeof(buffer_info));
++    buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
++    buffer_info.pNext = &flags2;
++    buffer_info.flags = VK_BUFFER_CREATE_SPARSE_BINDING_BIT | VK_BUFFER_CREATE_SPARSE_RESIDENCY_BIT;
++    buffer_info.size = size;
++    buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
++    if (device->concurrent_queue_family_buffer_count > 1)
++    {
++        buffer_info.sharingMode = VK_SHARING_MODE_CONCURRENT;
++        buffer_info.queueFamilyIndexCount = device->concurrent_queue_family_buffer_count;
++        buffer_info.pQueueFamilyIndices = device->concurrent_queue_family_indices_buffer;
++    }
++
++    if (VK_CALL(vkCreateBuffer(device->vk_device, &buffer_info, NULL, &heap->descriptor_buffer.vk_buffer)))
++    {
++        heap->descriptor_buffer.vk_buffer = VK_NULL_HANDLE;
++        vkd3d_free(lazy);
++        return false;
++    }
++
++    VK_CALL(vkGetBufferMemoryRequirements(device->vk_device, heap->descriptor_buffer.vk_buffer, &memory_requirements));
++    pthread_mutex_init(&lazy->mutex, NULL);
++    lazy->type_mask = memory_requirements.memoryTypeBits;
++    /* Only read, so these pages take no memory. */
++    lazy->null_descriptors = vkd3d_calloc(1, max_set_size);
++    heap->descriptor_buffer.lazy = lazy;
++
++    memset(binds, 0, sizeof(binds));
++    hr = E_OUTOFMEMORY;
++    if (lazy->null_descriptors && memory_requirements.alignment <= VKD3D_LAZY_DESCRIPTOR_BIND_SIZE)
++        hr = d3d12_descriptor_heap_allocate_lazy_memory(heap, VKD3D_LAZY_DESCRIPTOR_BIND_SIZE * lazy->set_count,
++                &lazy->extra_allocation, &lazy->extra_mapped);
++
++    if (SUCCEEDED(hr))
++    {
++        for (i = 0; i < lazy->set_count; i++)
++        {
++            binds[i].resourceOffset = lazy->sets[i].buffer_offset - VKD3D_LAZY_DESCRIPTOR_BIND_SIZE;
++            binds[i].size = VKD3D_LAZY_DESCRIPTOR_BIND_SIZE;
++            binds[i].memory = lazy->extra_allocation.vk_memory;
++            binds[i].memoryOffset = VKD3D_LAZY_DESCRIPTOR_BIND_SIZE * i;
++        }
++        hr = d3d12_descriptor_heap_bind_lazy_memory(heap, binds, lazy->set_count);
++    }
++
++    if (FAILED(hr))
++    {
++        WARN("Descriptor heaps cannot get their memory on demand, hr #%x.\n", (int)hr);
++        d3d12_descriptor_heap_free_lazy_memory(heap);
++        return false;
++    }
++
++    for (i = 0; i < group_count; i++)
++        d3d12_descriptor_heap_set_lazy_group_memory(lazy, i, lazy->null_descriptors, true);
++    for (i = 0; i < lazy->set_count; i++)
++        heap->descriptor_buffer.offsets[i] = lazy->sets[i].buffer_offset - lazy->sets[i].extra_size;
++    heap->descriptor_buffer.va = vkd3d_get_buffer_device_address(device, heap->descriptor_buffer.vk_buffer);
++    return true;
++}
++
++static bool d3d12_descriptor_heap_can_be_lazy(struct d3d12_descriptor_heap *heap,
++        const uint8_t **null_payloads, const size_t *null_payload_sizes, unsigned int set_count)
++{
++    unsigned int i;
++    size_t j;
++
++    if (heap->desc.Type != D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV ||
++            d3d12_device_use_embedded_mutable_descriptors(heap->device) ||
++            d3d12_descriptor_heap_require_padding_descriptors(heap->device) ||
++            !d3d12_device_supports_lazy_descriptors(heap->device))
++        return false;
++
++    /* Memory that is not there reads as zero, so that has to be what a NULL descriptor looks like. */
++    for (i = 0; i < set_count; i++)
++    {
++        if (!null_payloads[i])
++            return false;
++        for (j = 0; j < null_payload_sizes[i]; j++)
++            if (null_payloads[i][j])
++                return false;
++    }
++
++    return true;
++}
++
+ static HRESULT d3d12_descriptor_heap_create_descriptor_buffer(struct d3d12_descriptor_heap *descriptor_heap)
+ {
+     const struct vkd3d_vk_device_procs *vk_procs = &descriptor_heap->device->vk_procs;
+@@ -9452,6 +9777,10 @@ static HRESULT d3d12_descriptor_heap_create_descriptor_buffer(struct d3d12_descr
+         else
+             usage |= VK_BUFFER_USAGE_SAMPLER_DESCRIPTOR_BUFFER_BIT_EXT;
+ 
++        if (d3d12_descriptor_heap_can_be_lazy(descriptor_heap, src_null_payloads, src_null_payload_sizes, set_count) &&
++                d3d12_descriptor_heap_init_lazy_memory(descriptor_heap, usage))
++            return S_OK;
++
+         if (FAILED(hr = vkd3d_create_buffer_explicit_usage(device, usage, total_alloc_size,
+                 "descriptor-buffer", &descriptor_heap->descriptor_buffer.vk_buffer)))
+             return hr;
+@@ -9658,6 +9987,14 @@ static void d3d12_descriptor_heap_get_host_mapping(struct d3d12_descriptor_heap
+     descriptor_heap->sets[set_index].copy_template = NULL;
+     descriptor_heap->sets[set_index].copy_template_single = NULL;
+ 
++    if (descriptor_heap->descriptor_buffer.lazy)
++    {
++        descriptor_heap->sets[set_index].stride = binding->host_mapping_descriptor_size;
++        descriptor_heap->sets[set_index].copy_template = binding->host_copy_template;
++        descriptor_heap->sets[set_index].copy_template_single = binding->host_copy_template_single;
++        return;
++    }
++
+     if (binding->host_copy_template && binding->host_copy_template_single)
+     {
+         if (d3d12_device_uses_descriptor_buffers(descriptor_heap->device))
+@@ -9876,10 +10213,19 @@ static void d3d12_descriptor_heap_update_extra_bindings(struct d3d12_descriptor_
+             VkWriteDescriptorSet *vk_write = &vk_writes[write_count];
+             uint8_t *host_ptr;
+ 
+-            if (descriptor_heap->descriptor_buffer.host_allocation)
++            if (descriptor_heap->descriptor_buffer.host_allocation || descriptor_heap->descriptor_buffer.lazy)
+             {
+-                host_ptr = descriptor_heap->descriptor_buffer.host_allocation +
+-                        descriptor_heap->descriptor_buffer.offsets[set_index];
++                if (descriptor_heap->descriptor_buffer.lazy)
++                {
++                    host_ptr = descriptor_heap->descriptor_buffer.lazy->extra_mapped +
++                            VKD3D_LAZY_DESCRIPTOR_BIND_SIZE * (set_index + 1) -
++                            descriptor_heap->descriptor_buffer.lazy->sets[set_index].extra_size;
++                }
++                else
++                {
++                    host_ptr = descriptor_heap->descriptor_buffer.host_allocation +
++                            descriptor_heap->descriptor_buffer.offsets[set_index];
++                }
+                 VK_CALL(vkGetDescriptorSetLayoutBindingOffsetEXT(device->vk_device,
+                         set_info->vk_set_layout, binding_index, &binding_offset));
+                 host_ptr += binding_offset;
+@@ -10445,7 +10791,9 @@ void d3d12_descriptor_heap_cleanup(struct d3d12_descriptor_heap *descriptor_heap
+ 
+     VK_CALL(vkDestroyDescriptorPool(device->vk_device, descriptor_heap->vk_descriptor_pool, NULL));
+ 
+-    if (!descriptor_heap->descriptor_buffer.device_allocation.vk_memory)
++    if (descriptor_heap->descriptor_buffer.lazy)
++        d3d12_descriptor_heap_free_lazy_memory(descriptor_heap);
++    else if (!descriptor_heap->descriptor_buffer.device_allocation.vk_memory)
+         vkd3d_free_aligned(descriptor_heap->descriptor_buffer.host_allocation);
+     vkd3d_free_device_memory(device, &descriptor_heap->descriptor_buffer.device_allocation);
+     VK_CALL(vkDestroyBuffer(device->vk_device, descriptor_heap->descriptor_buffer.vk_buffer, NULL));
+--- a/libs/vkd3d/vkd3d_private.h
++++ b/libs/vkd3d/vkd3d_private.h
+@@ -1649,6 +1649,43 @@ struct d3d12_descriptor_heap_set
+     pfn_vkd3d_host_mapping_copy_template_single copy_template_single;
+ };
+ 
++/* A game can ask for a heap of a million descriptors and fill a fraction of it.
++ * Such a heap is a sparse buffer, and a group of descriptors gets its memory right before the first CPU write to it. */
++#define VKD3D_LAZY_DESCRIPTOR_GROUP_SIZE_LOG2 12
++#define VKD3D_LAZY_DESCRIPTOR_GROUP_SIZE (1u << VKD3D_LAZY_DESCRIPTOR_GROUP_SIZE_LOG2)
++#define VKD3D_LAZY_DESCRIPTOR_MAX_GROUPS 256
++#define VKD3D_LAZY_DESCRIPTOR_BIND_SIZE (64u << 10)
++#define VKD3D_LAZY_DESCRIPTOR_MIN_SIZE (16u << 20)
++
++struct vkd3d_lazy_descriptor_group
++{
++    /* Where descriptor 0 of the set would be, so that the usual index works within the group. */
++    uintptr_t mapped_sets[VKD3D_MAX_BINDLESS_DESCRIPTOR_SETS];
++    struct vkd3d_device_memory_allocation allocation;
++    void *host_fallback;
++    uint32_t committed;
++};
++
++struct vkd3d_lazy_descriptor_memory
++{
++    pthread_mutex_t mutex;
++    uint32_t type_mask;
++    unsigned int set_count;
++    VkDeviceSize group_size;
++    struct
++    {
++        VkDeviceSize buffer_offset;
++        VkDeviceSize group_offset;
++        VkDeviceSize stride;
++        VkDeviceSize extra_size;
++    } sets[VKD3D_MAX_BINDLESS_DESCRIPTOR_SETS];
++    /* Bindings in front of the descriptors of each set. */
++    struct vkd3d_device_memory_allocation extra_allocation;
++    uint8_t *extra_mapped;
++    void *null_descriptors;
++    struct vkd3d_lazy_descriptor_group groups[VKD3D_LAZY_DESCRIPTOR_MAX_GROUPS];
++};
++
+ struct d3d12_descriptor_heap
+ {
+     /* Used by special optimizations where we can take advantage of knowledge of the binding model
+@@ -1672,6 +1709,7 @@ struct d3d12_descriptor_heap
+         struct vkd3d_device_memory_allocation device_allocation;
+         uint8_t *host_allocation;
+         VkDeviceSize offsets[VKD3D_MAX_BINDLESS_DESCRIPTOR_SETS];
++        struct vkd3d_lazy_descriptor_memory *lazy;
+     } descriptor_buffer;
+ 
+     VkDescriptorPool vk_descriptor_pool;
+@@ -1862,6 +1900,34 @@ static inline struct d3d12_desc_split d3d12_desc_decode_va(vkd3d_cpu_descriptor_
+     return split;
+ }
+ 
++void d3d12_descriptor_heap_commit_lazy_group(struct d3d12_descriptor_heap *heap, unsigned int group);
++
++static inline void d3d12_desc_prepare_write(const struct d3d12_desc_split *desc)
++{
++    struct vkd3d_lazy_descriptor_memory *lazy = desc->heap->descriptor_buffer.lazy;
++    unsigned int group;
++
++    if (VKD3D_EXPECT_TRUE(!lazy))
++        return;
++
++    group = desc->offset >> VKD3D_LAZY_DESCRIPTOR_GROUP_SIZE_LOG2;
++    if (VKD3D_EXPECT_FALSE(!vkd3d_atomic_uint32_load_explicit(&lazy->groups[group].committed, vkd3d_memory_order_acquire)))
++        d3d12_descriptor_heap_commit_lazy_group(desc->heap, group);
++}
++
++/* How many descriptors can be copied before either side enters another group. */
++static inline unsigned int d3d12_desc_get_contiguous_count(const struct d3d12_desc_split *dst,
++        const struct d3d12_desc_split *src, unsigned int count)
++{
++    const unsigned int mask = VKD3D_LAZY_DESCRIPTOR_GROUP_SIZE - 1;
++
++    if (dst->heap->descriptor_buffer.lazy)
++        count = min(count, VKD3D_LAZY_DESCRIPTOR_GROUP_SIZE - (dst->offset & mask));
++    if (src->heap->descriptor_buffer.lazy)
++        count = min(count, VKD3D_LAZY_DESCRIPTOR_GROUP_SIZE - (src->offset & mask));
++    return count;
++}
++
+ static inline uint32_t d3d12_desc_heap_offset_from_embedded_gpu_handle(D3D12_GPU_DESCRIPTOR_HANDLE handle,
+         unsigned int cbv_srv_uav_size_log2, unsigned int sampler_size_log2)
+ {
+@@ -1877,10 +1943,21 @@ static inline uint32_t d3d12_desc_heap_offset_from_gpu_handle(D3D12_GPU_DESCRIPT
+     return (uint32_t)handle.ptr / VKD3D_RESOURCE_DESC_INCREMENT;
+ }
+ 
++/* The pointer is only good for descriptors in the same group as desc_index. */
++static inline void *d3d12_descriptor_heap_get_mapped_set(const struct d3d12_descriptor_heap *heap,
++        unsigned int set_index, unsigned int desc_index)
++{
++    const struct vkd3d_lazy_descriptor_memory *lazy = heap->descriptor_buffer.lazy;
++
++    if (VKD3D_EXPECT_TRUE(!lazy))
++        return heap->sets[set_index].mapped_set;
++    return (void *)lazy->groups[desc_index >> VKD3D_LAZY_DESCRIPTOR_GROUP_SIZE_LOG2].mapped_sets[set_index];
++}
++
+ static inline void *d3d12_descriptor_heap_get_mapped_payload(struct d3d12_descriptor_heap *heap,
+         unsigned int set_index, unsigned int desc_index)
+ {
+-    uint8_t *payload = heap->sets[set_index].mapped_set;
++    uint8_t *payload = d3d12_descriptor_heap_get_mapped_set(heap, set_index, desc_index);
+     payload += desc_index * heap->sets[set_index].stride;
+     return payload;
+ }

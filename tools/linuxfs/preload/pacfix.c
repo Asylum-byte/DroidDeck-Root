@@ -2,6 +2,7 @@
 // addresses signed before the snapshot fail to authenticate. This owns the first-level SIGILL, SIGSEGV
 // and SIGBUS handlers, strips the signature where an old one failed, and passes every other fault on.
 #define _GNU_SOURCE
+#include <errno.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -355,6 +356,52 @@ int dd_pac_sigaction(int sig, const struct sigaction *act, struct sigaction *old
     }
   }
   return 0;
+}
+
+// The kernel's own form of an action, which FEX registers its handlers with.
+struct pf_kaction {
+  uint64_t handler, flags, restorer, mask;
+};
+
+static int pf_kernel_sigaction(int sig, const struct sigaction *act, struct sigaction *old) {
+  struct pf_kaction in = {0}, out = {0};
+  if (act) {
+    in.handler = (uint64_t)(uintptr_t)act->sa_sigaction;
+    in.flags = (unsigned)act->sa_flags;
+    memcpy(&in.mask, &act->sa_mask, sizeof(in.mask));
+  }
+  long r = pf_sys(134, sig, act ? (long)&in : 0, old ? (long)&out : 0, 8);
+  if (r < 0) {
+    errno = (int)-r;
+    return -1;
+  }
+  if (old) {
+    memset(old, 0, sizeof(*old));
+    old->sa_sigaction = (void (*)(int, siginfo_t *, void *))(uintptr_t)out.handler;
+    old->sa_flags = (int)out.flags;
+    memcpy(&old->sa_mask, &out.mask, sizeof(out.mask));
+  }
+  return 0;
+}
+
+int dd_pac_syscall(long number, const long *args, long *ret) __attribute__((visibility("hidden")));
+int dd_pac_syscall(long number, const long *args, long *ret) {
+  if (number != 134 || !dd_pac_signal((int)args[0]) || args[3] != 8) return 0;  // rt_sigaction
+  struct pf_kaction k;
+  struct sigaction act = {0}, old;
+  if (args[1]) {
+    memcpy(&k, (const void *)args[1], sizeof(k));
+    act.sa_sigaction = (void (*)(int, siginfo_t *, void *))(uintptr_t)k.handler;
+    act.sa_flags = (int)k.flags & ~0x04000000;  // SA_RESTORER: the trampoline returns through the vdso
+    memcpy(&act.sa_mask, &k.mask, sizeof(k.mask));
+  }
+  *ret = dd_pac_sigaction((int)args[0], args[1] ? &act : NULL, args[2] ? &old : NULL, pf_kernel_sigaction);
+  if (*ret == 0 && args[2]) {
+    k = (struct pf_kaction){(uint64_t)(uintptr_t)old.sa_sigaction, (unsigned)old.sa_flags, 0, 0};
+    memcpy(&k.mask, &old.sa_mask, sizeof(k.mask));
+    memcpy((void *)args[2], &k, sizeof(k));
+  }
+  return 1;
 }
 
 __attribute__((constructor)) static void pf_init(void) {

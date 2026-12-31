@@ -34,6 +34,7 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | droiddeck-fsync first | Settings › Performance (`droiddeck://settings/performance`) | fsync, sync, wine |
 | droiddeck-ntsync | Settings › Performance (`droiddeck://settings/performance`) | ntsync, sync, wine |
 | Draw the cursor inside gamescope | Settings › Performance (`droiddeck://settings/performance`) | mouse, cursor |
+| Mouse cursor size | Settings › Controller (`droiddeck://settings/controller`) | mouse, cursor, size |
 | Host name | Settings › Performance (`droiddeck://settings/performance`) | name |
 | Desktop runs as a user | Settings › Performance (`droiddeck://settings/performance`) | root, user, sudo, fakeroot |
 | Controller | Settings › Controller (`droiddeck://settings/controller`) | gamepad, buttons, mapping, profile, remap, default profile, desktop mode, game mode |
@@ -89,6 +90,12 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | --- | --- | --- |
 | Files | Tabs › Files | file manager, explorer, folder, zip, extract, copy, trash |
 | Storage | Tabs › Storage | sd card, space, uninstall, disk |
+| Keep Proton on the SD card | Tabs › Storage | sdcard, wine, space |
+| Keep shader caches on the SD card | Tabs › Storage | sdcard, cache, space |
+| Keep translated game code on the SD card | Tabs › Storage | sdcard, fex, cache, space |
+| Keep each game's Windows files on the SD card | Tabs › Storage | sdcard, prefix, wine, space |
+| Keep Steam's update files on the SD card | Tabs › Storage | sdcard, package, space |
+| Keep Steam's game art on the SD card | Tabs › Storage | sdcard, library, covers, space |
 | Phone storage in Linux | Tabs › Storage | sdcard, mount, privacy, files |
 | Automatic Proton updates | Tabs › Components | proton, update, updates, automatic, manual, download, stop |
 | Syncthing | Tabs › Syncthing | syncthing, saves |
@@ -106,6 +113,7 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | --- | --- | --- |
 | Frame limit | In-game menu › Display | fps, cap, limit, non-steam, desktop |
 | Frame generation | In-game menu › Display | lsfg, lossless, fps |
+| Picture position | In-game menu › Display | align, anchor, top, bottom, left, right, center, desktop, keyboard |
 | Scaling filter | In-game menu › Display | upscale, fsr, sharpness |
 | Performance HUD | In-game menu › Performance HUD | fps, counter, overlay, performance |
 | Hold the GPU at its top clock | In-game menu › Performance HUD | gpu, clock, max |
@@ -122,10 +130,12 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | Back to stock | In-game menu › Power | reset, restore, power |
 | Touchscreen | In-game menu › Controller | touch, mouse, direct, touchpad, click |
 | Touch controls | In-game menu › Controller | on-screen, controls, steam touch, visibility, opacity, size |
-| On-screen layout | In-game menu › Controller | touch layout, edit layout, on-screen, osc |
+| On-screen layout | In-game menu › Controller | touch layout, edit layout, on-screen, osc, custom, import, community, icp |
 | Controller mappings | In-game menu › Controller | remap, mapping, bindings, buttons, per game, profile |
 | PC keyboard | In-game menu › Controller | keyboard, typing |
 | Desktop text fields | In-game menu › Controller | desktop, keyboard, pc, android, default, ime |
+| Screen effects | In-game menu › Effects | shader, reshade, filter, sharpen, color, per game, profile |
+| CRT | In-game menu › Effects | scanlines, shader, reshade, filter, retro |
 | Report a problem | In-game menu › Session | logs, log, bug, crash, share, zip |
 | Background behavior | In-game menu › Session | sleep, background, native, resume |
 | Hibernate in background | In-game menu › Session | steam, adaptive suspend, save states, background |

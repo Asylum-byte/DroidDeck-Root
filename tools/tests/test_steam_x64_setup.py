@@ -30,11 +30,17 @@ class SteamX64SetupTest(unittest.TestCase):
         self.archive.write_bytes(self.image)
         self.log = self.home / "setup.log"
 
-    def prepare(self, unpack_status, download=False):
+    def prepare(self, unpack_status, download=False, sources=""):
         helpers = """
 step() { echo "$*"; }
+github_sources() { printf '%s\n' ${SOURCES:-$1}; }
 x64_fetch() {
     test "$DOWNLOAD" = 1 || return 1
+    case $1 in
+      gone) return 22 ;;
+      cut) printf part > "$2"; return 18 ;;
+      wrong) printf wrong > "$2"; return 0 ;;
+    esac
     printf '%s' "$IMAGE" > "$2"
 }
 unsquashfs() {
@@ -47,7 +53,7 @@ unsquashfs() {
 """
         env = dict(os.environ, X64_HOME=str(self.home), ROOTFS=str(self.rootfs), LOG=str(self.log),
                    ROOTFS_URL="unused", ROOTFS_SHA256=hashlib.sha256(self.image).hexdigest(),
-                   UNPACK_STATUS=str(unpack_status), DOWNLOAD=str(int(download)), IMAGE=self.image.decode())
+                   UNPACK_STATUS=str(unpack_status), DOWNLOAD=str(int(download)), SOURCES=sources, IMAGE=self.image.decode())
         script = helpers + ROOTFS_SETUP.replace("/usr/local/bin/unsquashfs", "unsquashfs")
         return subprocess.run(["bash", "-eu", "-c", script + "\nx64_prepare_rootfs"], env=env,
                               capture_output=True, text=True, timeout=10)
@@ -82,6 +88,28 @@ unsquashfs() {
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertTrue((self.rootfs / ".droiddeck-complete").is_file())
         self.assertFalse(self.archive.exists())
+
+    def test_the_next_source_is_used_when_one_has_no_good_copy(self):
+        for first in ("gone", "cut", "wrong"):
+            with self.subTest(first):
+                self.setUp()
+                self.archive.unlink()
+                result = self.prepare(0, download=True, sources=f"{first} good")
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertTrue((self.rootfs / ".droiddeck-complete").is_file())
+
+    def test_a_cut_download_is_kept_when_no_other_source_has_the_file(self):
+        self.archive.unlink()
+        result = self.prepare(0, download=True, sources="cut gone")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("curl 18", result.stdout)
+        self.assertEqual("part", self.archive.read_text())
+
+    def test_a_file_no_source_has_is_reported_as_a_failed_download(self):
+        self.archive.unlink()
+        result = self.prepare(0, download=True, sources="gone gone")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("curl 22", result.stdout)
 
     def test_client_install_uses_a_verified_cached_package_and_records_it_for_steam(self):
         name = "steam_client_steamdeck_publicbeta_steamrt64"

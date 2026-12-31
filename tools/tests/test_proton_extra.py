@@ -1,4 +1,5 @@
 import contextlib
+import fcntl
 import hashlib
 import io
 import os
@@ -7,6 +8,7 @@ import runpy
 import subprocess
 import tarfile
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -150,6 +152,42 @@ class ProtonExtraTest(unittest.TestCase):
                     EXTRA["verify"](str(tarball), "https://example/sums", required=True)
             self.assertFalse(tarball.exists())
 
+    def test_the_projects_downloads_and_checksums_come_from_the_backup_first(self):
+        url = "https://github.com/Droid-Deck/DroidDeck-Proton/releases/download/t/p.sha512sum"
+        copy = "https://gitlab.com/api/v4/projects/droiddeck%2FDroidDeck-Proton/packages/generic/release-files/t/p.sha512sum"
+        for first, wanted in ((True, [copy, url]), (False, [url, copy])):
+            with self.subTest(first=first), tempfile.TemporaryDirectory() as work:
+                path = os.path.join(work, "p.tar.gz")
+                Path(path).write_bytes(b"proton")
+                asked = []
+
+                def refuse(request, timeout):
+                    asked.append(request.full_url)
+                    if len(asked) == 1:
+                        raise OSError("404")
+                    return io.BytesIO(hashlib.sha512(b"proton").hexdigest().encode())
+
+                with mock.patch.dict(GLOBALS, {"BACKUPS_FIRST": first}), \
+                        mock.patch("urllib.request.urlopen", refuse), \
+                        contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(EXTRA["with_backups"](url), wanted)
+                    EXTRA["verify"](path, url, required=True)
+                self.assertEqual(asked, wanted)
+                self.assertIn("checksum ok", out.getvalue())
+        self.assertEqual(EXTRA["with_backups"]("https://github.com/o/r/releases/download/t/f"),
+                         ["https://github.com/o/r/releases/download/t/f"])
+
+    def test_a_backup_that_answers_goes_before_faster_mirrors(self):
+        url = "https://github.com/Droid-Deck/DroidDeck-Proton/releases/download/t/p.tar.gz"
+        copy = EXTRA["backups"](url)[0]
+        for speed, first in ((1.0, copy), (0.0, EXTRA["MIRRORS"][0] + url)):
+            with self.subTest(speed=speed), \
+                    mock.patch.dict(GLOBALS, {"BACKUPS_FIRST": True, "measure": lambda u: {
+                        copy: speed, EXTRA["MIRRORS"][0] + url: 9e6}.get(u, 5.0)}), \
+                    mock.patch.dict(os.environ), contextlib.redirect_stdout(io.StringIO()):
+                os.environ.pop("DD_DIRECT_DOWNLOADS", None)
+                self.assertEqual(EXTRA["ranked"](url, True)[0], first)
+
     def test_a_top_folder_with_a_space_is_installed_under_its_own_name(self):
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / "src" / "DroidDeck-Proton 11-7.5"
@@ -176,6 +214,130 @@ class ProtonExtraTest(unittest.TestCase):
             self.assertEqual(adopted, [["steam-compatibility", str(steam)]])
             self.assertIn("droiddeck-proton-extra: installed DroidDeck-Proton 11-7.5\n", said.getvalue())
             self.assertEqual(EXTRA["installed"](str(tools)), ["DroidDeck-Proton 11-7.5"])
+
+    def test_an_install_leaves_the_one_an_earlier_app_run_started_alone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "src" / "DroidDeck-Proton 11-7.5"
+            src.mkdir(parents=True)
+            (src / "toolmanifest.vdf").write_text("manifest")
+            tarball = Path(tmp) / "build.tar.gz"
+            with tarfile.open(tarball, "w:gz") as tar:
+                tar.add(src, arcname=src.name)
+            tools = Path(tmp) / "Steam/compatibilitytools.d"
+            kept = tools / ".droiddeck-download/unpacked/half"
+            kept.mkdir(parents=True)
+            (Path(tmp) / "bin").mkdir()
+            adopt = Path(tmp) / "bin/steam-compatibility"
+            adopt.write_text("#!/bin/sh\n")
+            adopt.chmod(0o755)
+            earlier = os.open(tools, os.O_RDONLY)
+            fcntl.flock(earlier, fcntl.LOCK_EX)
+            def install():
+                child = subprocess.Popen(["python3", str(BIN / "droiddeck-proton-extra"), str(tools.parent), str(tarball)],
+                                         env=dict(os.environ, PATH="%s:%s" % (adopt.parent, os.environ["PATH"])),
+                                         stdout=subprocess.PIPE, text=True)
+                self.addCleanup(child.kill)
+                return child
+            waiting = install()
+            self.assertTrue(any("another install is still running" in line for line in iter(waiting.stdout.readline, "")))
+            self.assertIsNone(EXTRA["hold"](str(tools), 0.6))
+            self.assertIsNone(waiting.poll())
+            self.assertTrue(kept.is_dir())
+            threading.Timer(0.6, os.close, [earlier]).start()
+            os.close(EXTRA["hold"](str(tools), 20))
+            for child in (waiting, install()):
+                said, _ = child.communicate(timeout=20)
+                self.assertEqual(child.returncode, 0)
+                self.assertIn("installed DroidDeck-Proton 11-7.5", said)
+            self.assertTrue((tools / "DroidDeck-Proton 11-7.5/toolmanifest.vdf").is_file())
+
+    def test_a_build_that_cannot_be_put_in_place_leaves_the_one_before(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "src" / "DroidDeck-Proton 11-7.5"
+            src.mkdir(parents=True)
+            (src / "toolmanifest.vdf").write_text("new")
+            tarball = Path(tmp) / "build.tar.gz"
+            with tarfile.open(tarball, "w:gz") as tar:
+                tar.add(src, arcname=src.name)
+            steam = Path(tmp) / "Steam"
+            kept = steam / "compatibilitytools.d" / src.name
+            kept.mkdir(parents=True)
+            (kept / "toolmanifest.vdf").write_text("old")
+            rename = os.rename
+
+            def refuse(old, new):
+                if os.path.basename(os.path.dirname(old)) == "unpacked" and os.path.basename(old) == src.name:
+                    raise OSError("refused")
+                rename(old, new)
+
+            with mock.patch("sys.argv", ["droiddeck-proton-extra", str(steam), str(tarball)]), \
+                    mock.patch("os.rename", refuse), contextlib.redirect_stdout(io.StringIO()), \
+                    self.assertRaises(OSError):
+                EXTRA["main"]()
+            self.assertEqual((kept / "toolmanifest.vdf").read_text(), "old")
+
+    def test_a_build_left_aside_by_a_cut_short_install_is_put_back(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tools = Path(tmp) / "Steam/compatibilitytools.d"
+            aside = tools / ".droiddeck-download/.replaced"
+            for name in ("DroidDeck-Proton 11-7.5", "DroidDeck-Proton 11-7.6"):
+                (aside / name).mkdir(parents=True)
+                (aside / name / "toolmanifest.vdf").write_text("old")
+            placed = tools / "DroidDeck-Proton 11-7.6"
+            placed.mkdir()
+            (placed / "toolmanifest.vdf").write_text("new")
+            with mock.patch("sys.argv", ["droiddeck-proton-extra", str(tools.parent), str(Path(tmp) / "missing.tar.gz")]), \
+                    contextlib.redirect_stdout(io.StringIO()), self.assertRaises((SystemExit, OSError)):
+                EXTRA["main"]()
+            EXTRA["put_back"](str(tools), str(tools / ".droiddeck-download"))
+            self.assertEqual((tools / "DroidDeck-Proton 11-7.5/toolmanifest.vdf").read_text(), "old")
+            self.assertEqual((placed / "toolmanifest.vdf").read_text(), "new")
+            self.assertFalse(aside.exists())
+
+    def test_a_build_left_aside_is_put_back_when_the_release_lookup_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tools = Path(tmp) / "Steam/compatibilitytools.d"
+            aside = tools / ".droiddeck-download/.replaced/DroidDeck-Proton 11-7.5"
+            aside.mkdir(parents=True)
+            (aside / "toolmanifest.vdf").write_text("old")
+            for argument in ([], ["--tag", "DroidDeck-Proton-11-7.6"]):
+                with mock.patch("sys.argv", ["droiddeck-proton-extra", str(tools.parent), "droiddeck"] + argument), \
+                        mock.patch.dict(EXTRA["main"].__globals__, hold=lambda _: 1, fetch_json=mock.Mock(side_effect=SystemExit("offline"))), \
+                        contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(SystemExit, "offline"):
+                    EXTRA["main"]()
+                self.assertEqual((tools / "DroidDeck-Proton 11-7.5/toolmanifest.vdf").read_text(), "old")
+                aside.parent.mkdir(parents=True)
+                (tools / "DroidDeck-Proton 11-7.5").rename(aside)
+
+    def test_free_space_is_measured_once_the_other_install_is_done(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tools = Path(tmp) / "Steam/compatibilitytools.d"
+            tools.mkdir(parents=True)
+            tarball = Path(tmp) / "build.tar.gz"
+            tarball.write_bytes(b"")
+            order = []
+            full = mock.Mock(free=0)
+            with mock.patch("sys.argv", ["droiddeck-proton-extra", str(tools.parent), str(tarball)]), \
+                    mock.patch.dict(EXTRA["main"].__globals__, hold=lambda _: order.append("lock") or 1), \
+                    mock.patch("shutil.disk_usage", lambda _: order.append("space") or full), \
+                    contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(SystemExit, "GB free"):
+                EXTRA["main"]()
+            self.assertEqual(order, ["lock", "space"])
+
+    def test_files_of_a_cut_short_unpack_are_gone_before_free_space_is_measured(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tools = Path(tmp) / "Steam/compatibilitytools.d"
+            unpacked = tools / ".droiddeck-download/unpacked"
+            (unpacked / "DroidDeck-Proton 11-7.6/files").mkdir(parents=True)
+            tarball = Path(tmp) / "build.tar.gz"
+            tarball.write_bytes(b"")
+            left = []
+            with mock.patch("sys.argv", ["droiddeck-proton-extra", str(tools.parent), str(tarball)]), \
+                    mock.patch.dict(EXTRA["main"].__globals__, hold=lambda _: 1), \
+                    mock.patch("shutil.disk_usage", lambda _: left.append(unpacked.exists()) or mock.Mock(free=0)), \
+                    contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(SystemExit, "GB free"):
+                EXTRA["main"]()
+            self.assertEqual(left, [False])
 
 
 if __name__ == "__main__":

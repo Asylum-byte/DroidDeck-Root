@@ -15,6 +15,7 @@ import java.nio.file.Files
 import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.attribute.FileTime
+import java.util.concurrent.atomic.AtomicInteger
 
 object SteamAppInfo {
     private const val TAG = "SteamAppInfo"
@@ -44,7 +45,19 @@ object SteamAppInfo {
 
     private val cacheLock = Any()
     private val picsLock = Any()
-    private var cached: CacheSnapshot? = null
+    private val cacheGeneration = AtomicInteger()
+    @Volatile private var cached: CacheSnapshot? = null
+
+    internal fun clearCache() {
+        cacheGeneration.incrementAndGet()
+        cached = null
+    }
+
+    private fun publishCache(generation: Int, snapshot: CacheSnapshot) {
+        if (cacheGeneration.get() != generation) return
+        cached = snapshot
+        if (cacheGeneration.get() != generation) cached = null
+    }
 
     fun appinfoFile(context: Context) = File(com.droiddeck.launcher.session.SessionPrefs.activeSteamRoot(context), "appcache/appinfo.vdf")
 
@@ -155,13 +168,14 @@ object SteamAppInfo {
     }
 
     private fun loadCache(context: Context): LoadedCache {
+        val generation = cacheGeneration.get()
         val file = File(context.filesDir, CACHE)
         val stamp = fileStamp(file)
         val current = cached
         if (stamp != null && current != null && current.stamp == stamp) return LoadedCache(current.json, writable = true)
         if (stamp != null && !stamp.exists) {
             val empty = JSONObject()
-            cached = CacheSnapshot(stamp, empty)
+            publishCache(generation, CacheSnapshot(stamp, empty))
             return LoadedCache(empty, writable = true)
         }
         val raw = try {
@@ -179,7 +193,7 @@ object SteamAppInfo {
             return LoadedCache(JSONObject(), writable = true)
         }
         val after = stamp ?: fileStamp(file)
-        cached = if (after != null) CacheSnapshot(after, parsed) else null
+        if (after != null) publishCache(generation, CacheSnapshot(after, parsed)) else cached = null
         return LoadedCache(parsed, writable = true)
     }
 

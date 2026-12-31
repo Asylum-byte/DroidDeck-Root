@@ -214,6 +214,7 @@ class FrontEndState(
     val storesView: String = SessionPrefs.DEFAULT_STORES_VIEW,
     val storeDownloadsActive: Int = 0,
     val updates: UpdatesState = UpdatesState(),
+    val protonUpdates: Boolean = false,
 )
 
 class FrontEndActions(
@@ -224,6 +225,7 @@ class FrontEndActions(
     val onSteamGame: (Library.SteamGame) -> Unit,
     val onStoreGame: (com.droiddeck.launcher.stores.Store, String) -> Unit = { _, _ -> },
     val onGameShortcut: (Library.SteamGame) -> Unit = {},
+    val onWindowsDesktop: (Library.SteamGame) -> Unit = {},
     val onExportGameFile: (Library.SteamGame) -> Unit = {},
     val onSyncGameFiles: () -> Unit = {},
     val onAddGameExe: (path: String) -> Unit = {},

@@ -293,6 +293,38 @@ class PageCacheTrimTest {
       assertEquals(4, walks)
     }
 
+    @Test fun theCardIsListedOnlyOnceTheSessionHasOpenedSomethingThere() {
+      val first = session()
+      assertTrue(first.listWanted(local, 0))
+      assertNull(first.forTrim(card, 0))
+      assertFalse(first.listWanted(card, 0))
+      first.use(card)
+      assertTrue(first.listWanted(card, 0))
+      first.publish(Scan(card, 1, paths("/game"))) { true }
+      assertEquals(listOf("/game"), first.takeLate().single().files.names())
+      assertTrue(session().listWanted(card, 2))
+      assertFalse(session().listWanted(card, 1 + PageCacheTrim.RESCAN_MS))
+    }
+
+    @Test fun openFilesAreThoseProcessesHoldUnderTheRoot() {
+        val base = Files.createTempDirectory("dd-open")
+        try {
+            val root = Files.createDirectories(base.resolve("card"))
+            val fds = Files.createDirectories(base.resolve("proc/12/fd"))
+            Files.createSymbolicLink(fds.resolve("3"), root.resolve("game.pak"))
+            Files.createSymbolicLink(fds.resolve("4"), root.resolve("game.pak"))
+            Files.createSymbolicLink(fds.resolve("5"), base.resolve("card-other/file"))
+            Files.createSymbolicLink(base.resolve("proc/12/cwd"), root.resolve("dir"))
+            Files.createSymbolicLink(Files.createDirectories(base.resolve("proc/self/fd")).resolve("3"), root.resolve("not-a-pid"))
+            Files.createDirectories(base.resolve("proc/13"))
+
+            val open = PageCacheTrim.openUnder(root.toFile(), base.resolve("proc").toFile()).names().sorted()
+            assertEquals(listOf("$root/dir", "$root/game.pak").map { it.replace('/', File.separatorChar) }, open)
+        } finally {
+            base.toFile().deleteRecursively()
+        }
+    }
+
     @Test fun bigFilesSkipLinksButEnterALinkedRoot() {
         fun big(dir: Path, name: String): Path = Files.createFile(dir.resolve(name)).also {
             java.io.RandomAccessFile(it.toFile(), "rw").use { it.setLength(PageCacheTrim.MIN_FILE_BYTES + 1) }

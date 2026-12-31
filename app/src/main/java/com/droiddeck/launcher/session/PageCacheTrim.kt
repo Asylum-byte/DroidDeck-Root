@@ -29,6 +29,8 @@ internal object PageCacheTrim {
     private val generation = AtomicLong()
     private val watchOwner = AtomicReference<CardWatch>()
     private val library = RecentScan()
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+    private val expireLibrary = Runnable { library.expire(SystemClock.elapsedRealtime()) }
 
     data class Mem(val freeKb: Long, val fileKb: Long)
     internal enum class Coverage { COMPLETE, PARTIAL }
@@ -109,6 +111,12 @@ internal object PageCacheTrim {
         private val missed = HashSet<File>()
         private val failed = HashMap<File, MutableSet<String>>()
         private val late = ArrayList<Advice>()
+        private val used = HashSet<File>()
+
+        @Synchronized fun use(root: File) { used += root }
+
+        // Walking a card library is slow and costly, and only cache of files the session has opened there can be dropped.
+        @Synchronized fun listWanted(root: File, now: Long) = root == localRoot || root in used || current(root, now) != null
 
         private fun current(root: File, now: Long): Scan? {
           if (root == localRoot) return scans[root]
@@ -207,7 +215,13 @@ internal object PageCacheTrim {
       } while (active.asBoolean && refresh.poll(1, TimeUnit.SECONDS) == null)
     }
 
-    fun start(localRoot: File, libraryRoot: () -> File?, gameCores: () -> CpuCores.GameCores, alive: () -> Boolean) {
+    fun start(
+        localRoot: File,
+        libraryRoot: () -> File?,
+        gameCores: () -> CpuCores.GameCores,
+        alive: () -> Boolean,
+        paused: () -> Boolean = { false },
+    ) {
         fun roots() = listOfNotNull(localRoot, libraryRoot()).filter(File::isDirectory)
         // A new service instance can start while the previous instance is still scanning.
         val id = synchronized(library) {
@@ -228,7 +242,7 @@ internal object PageCacheTrim {
                         for (root in roots()) {
                             if (!active.asBoolean) return@Thread
                             val began = SystemClock.elapsedRealtime()
-                            if (!lists.needsScan(root, began)) continue
+                            if (!lists.listWanted(root, began) || !lists.needsScan(root, began)) continue
                             val card = root != localRoot
                             if (card && watch.unchanged(root, began)) continue
                             val collecting = untilCancelled { active.asBoolean }
@@ -241,9 +255,8 @@ internal object PageCacheTrim {
                             if (!lists.publish(found, collecting)) return@Thread
                             if (card) watch.finish(found)
                             if (card && found.coverage == Coverage.COMPLETE) {
-                                Handler(Looper.getMainLooper()).postDelayed({
-                                    library.expire(SystemClock.elapsedRealtime())
-                                }, RESCAN_MS)
+                                mainHandler.removeCallbacks(expireLibrary)
+                                mainHandler.postDelayed(expireLibrary, RESCAN_MS)
                             }
                             Log.i(TAG, "scan: ${found.files.size} files, ${found.at - began} ms")
                         }
@@ -278,6 +291,10 @@ internal object PageCacheTrim {
             }
             try {
                 while (active.asBoolean) {
+                    if (paused()) {
+                        Thread.sleep(POLL_MS)
+                        continue
+                    }
                     runCatching {
                         val late = lists.takeLate()
                         if (late.isNotEmpty()) {
@@ -294,8 +311,15 @@ internal object PageCacheTrim {
                             for (root in roots()) {
                                 if (!active.asBoolean) return@Thread
                                 if (!shouldTrim(after ?: mem, baseline)) break
-                                val batch = lists.forTrim(root, SystemClock.elapsedRealtime()) ?: continue
-                                count += advise(batch) ?: return@Thread
+                                val batch = lists.forTrim(root, SystemClock.elapsedRealtime())
+                                if (batch != null) {
+                                    count += advise(batch) ?: return@Thread
+                                } else {
+                                    val open = if (root == localRoot || cacheStays(root)) emptyList() else openUnder(root)
+                                    if (open.isEmpty()) continue
+                                    lists.use(root)
+                                    count += open.count { PageCacheNative.fadviseDontNeed(it, MIN_FILE_BYTES) == 0 }
+                                }
                                 after = readMem()
                             }
                             baseline = after?.fileKb ?: mem.fileKb
@@ -313,6 +337,31 @@ internal object PageCacheTrim {
                 meminfo.close()
             }
         }, "page-cache-trim").apply { isDaemon = true }.start()
+    }
+
+    private val stays = java.util.concurrent.ConcurrentHashMap<File, Boolean>()
+
+    /**
+     * Whether Android passes reads below [root] through to the card's own file system. Its cache is then not the app's
+     * to drop: a list of the card would cost a walk of it and free nothing.
+     */
+    internal fun cacheStays(root: File): Boolean = stays[root]
+        ?: PageCacheNative.cacheStays(root.path.toByteArray()).let { if (it >= 0) stays[root] = it == 1; it == 1 }
+
+    internal fun openUnder(root: File, proc: File = File("/proc")): List<ByteArray> {
+        val prefix = root.absolutePath + File.separator
+        val found = LinkedHashSet<String>()
+        for (pid in proc.list().orEmpty()) {
+            if (!pid.all(Char::isDigit)) continue
+            val dir = File(proc, pid)
+            val links = File(dir, "fd").listFiles().orEmpty().asList() + File(dir, "cwd")
+            for (link in links) {
+                // Other users' processes and descriptors closed meanwhile cannot be read.
+                val target = runCatching { Files.readSymbolicLink(link.toPath()).toString() }.getOrNull() ?: continue
+                if (target.startsWith(prefix)) found.add(target)
+            }
+        }
+        return found.map(String::toByteArray)
     }
 
     // java.io's directory listing hands raw entry names to JNI NewStringUTF, which aborts the
@@ -393,5 +442,7 @@ internal object PageCacheNative {
     @JvmStatic external fun collect(root: ByteArray, minimum: Long, results: ArrayList<ByteArray>, active: BooleanSupplier, watch: IntArray?): Int
     @JvmStatic external fun unchanged(watch: IntArray, root: ByteArray, minimum: Long): Boolean
     @JvmStatic external fun closeWatch(fd: Int)
+    /** 1: a file's cache stays below [dir] when the app drops it, 0: it goes, -1: unknown. */
+    @JvmStatic external fun cacheStays(dir: ByteArray): Int
     @JvmStatic external fun fadviseDontNeed(path: ByteArray, minimum: Long): Int
 }

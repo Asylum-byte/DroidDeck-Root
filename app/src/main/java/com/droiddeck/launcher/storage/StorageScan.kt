@@ -113,6 +113,8 @@ object StorageScan {
     private class Walker(
         private val list: (File) -> Array<String>? = { it.list() },
         private val vanished: (File) -> Boolean = ::vanished,
+        /** Whether a folder's files are on the SD card, behind a link: they take no internal space, and are slow to walk. */
+        private val onCard: (File) -> Boolean = { false },
     ) {
         private val seen = HashSet<Long>()
         val known = HashMap<String, Long>()
@@ -140,7 +142,7 @@ object StorageScan {
             return total
         }
 
-        fun measure(file: File): Long = size(file).also { known[file.path] = it }
+        fun measure(file: File): Long = (if (onCard(file)) 0 else size(file)).also { known[file.path] = it }
     }
 
     fun steamRoot(context: Context) = SessionPrefs.steamRoot(context, "arm64")
@@ -211,19 +213,19 @@ object StorageScan {
             phases.add("$name ${now - mark}")
             mark = now
         }
-        val walker = Walker()
         val files = context.filesDir
         val rootfs = LinuxRuntime.rootDir(context)
         val steamRoot = steamRoot(context)
         val x64Root = SessionPrefs.steamRoot(context, "x86_64").takeIf { SteamStorage.x64ClientPresent(it) }
         val clients = listOfNotNull("arm64", "x86_64".takeIf { x64Root != null })
         fun canonical(f: File) = runCatching { f.canonicalPath }.getOrDefault(f.path)
+        val appData = canonical(files.parentFile ?: files) + File.separator
+        val walker = Walker(onCard = { it.startsWith(files) && !canonical(it).startsWith(appData) })
         phase("setup")
         val art = clients.associate { arch ->
             (arch == "x86_64") to runCatching { Library.steamGames(context, arch = arch) }.getOrDefault(emptyList()).associateBy { it.appId }
         }
 
-        val appData = canonical(files.parentFile ?: files) + File.separator
         class Lib(val root: File, val label: String, val internal: Boolean, val data: File, val listing: SteamStorage.Listing?, val x64: Boolean) {
             val manifests: List<SteamStorage.Manifest>? get() = listing?.manifests
             // Shared and removable storage go through FUSE, where walking a game's folder takes tens of seconds.

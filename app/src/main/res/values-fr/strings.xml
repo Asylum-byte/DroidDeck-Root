@@ -358,6 +358,7 @@
     <string name="mode_startup_session_hint">Lance cette session au démarrage de DroidDeck.</string>
     <string name="mode_decky_checking">Vérification des versions…</string>
     <string name="mode_decky_ready">Prêt à installer %1$s.</string>
+    <string name="mode_decky_unsupported">%1$s ne fonctionne pas avec cette version de Steam. Installez %2$s.</string>
     <string name="mode_decky_none">Aucune version compatible trouvée. Veuillez réessayer plus tard.</string>
     <string name="mode_decky_installed">Installé · %1$s</string>
     <string name="mode_decky_update">Mise à jour disponible · %1$s</string>
@@ -1495,6 +1496,7 @@
     <string name="games_play_steamvr">Lancer SteamVR</string>
     <string name="games_files">Fichiers du jeu</string>
     <string name="games_prefix">Préfixe Proton</string>
+    <string name="games_windows_desktop">Bureau Windows</string>
     <string name="games_saves_looking">Recherche des sauvegardes…</string>
     <string name="games_saves_none">Aucun dossier de sauvegarde trouvé par nom. L\'exportation inclura l\'intégralité du dossier utilisateur.</string>
     <string name="games_saves_folders">%1$d dossiers de sauvegarde</string>
@@ -1804,6 +1806,8 @@
     <string name="drivers_updated_to_restart">Mis à jour vers %1$s %2$s. Le pilote d\'affichage prendra effet après le redémarrage de DroidDeck.</string>
     <string name="drivers_auto_waits_for_session">Les mises à jour de pilotes attendent la fin de la session.</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s sera téléchargé dès que vous quitterez les données mobiles et l\'économiseur de batterie.</string>
+    <string name="drivers_metered_title">Télécharger un pilote graphique ?</string>
+    <string name="drivers_metered_body">Le pilote sélectionné ne prend pas en charge ce GPU. %1$s représente un téléchargement de %2$s sur votre connexion limitée.</string>
     <string name="drivers_skipping_bad">%1$s %2$s n\'a pu lancer aucun jeu ici, donc le mode Auto reste sur les pilotes qui fonctionnaient.</string>
     <string name="drivers_rolled_back">%1$s n\'a pas pu lancer de jeu deux fois, donc le mode Auto est revenu aux pilotes qui fonctionnaient.</string>
     <string name="drivers_switched_to">Basculé vers %1$s %2$s.</string>
@@ -2196,7 +2200,7 @@
     <string name="companion_off">Désactivé</string>
     <string name="companion_all">Tous les compagnons</string>
     <string name="companion_on">Activé</string>
-    <string name="companion_make_one">Créez le vôtre avec Droid-Deck/DroidDeck-Companion-Template sur GitHub</string>
+    <string name="companion_make_one">Créez le vôtre avec Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Lancez un jeu pour activer son compagnon</string>
     <string name="companion_for_game">Pour ce jeu</string>
     <string name="companion_none_for_game">Pas encore de paquet compagnon pour ce jeu</string>
@@ -3488,10 +3492,23 @@
     <string name="storage_shared_mount">Stockage du téléphone dans Linux</string>
     <string name="storage_shared_mount_hint">Monte le stockage interne de votre téléphone dans /root/Storage. Désactivé, seuls les dossiers de jeux que vous y avez ajoutés sont montés. Les cartes SD ne sont pas concernées. S\'applique à la prochaine session.</string>
     <string name="storage_proton_card">Garder Proton sur la carte SD</string>
-    <string name="storage_proton_card_hint">Déplace les fichiers Windows de DroidDeck-Proton sur la carte, environ 1,7 Go par version. Les jeux démarrent quelques secondes plus lentement et nécessitent que la carte soit insérée.</string>
+    <string name="storage_proton_card_hint">Déplace les fichiers Windows de Proton sur la carte, environ 1,5 Go par version. Les jeux démarrent quelques secondes plus lentement et nécessitent que la carte soit insérée.</string>
     <string name="storage_proton_card_moving">Déplacement de Proton… %1$d%%</string>
     <string name="storage_proton_card_no_space">Espace libre insuffisant : le déplacement de Proton nécessite environ %1$s</string>
     <string name="storage_proton_card_missing">DroidDeck-Proton conserve des fichiers sur une carte SD non insérée. Insérez-la ou désactivez « Garder Proton sur la carte SD » dans Stockage.</string>
+    <string name="storage_card_shaders">Garder les caches de shaders sur la carte SD</string>
+    <string name="storage_card_shaders_hint">Les jeux peuvent démarrer quelques secondes plus lentement. Sans la carte, les jeux recréent leurs shaders.</string>
+    <string name="storage_card_game_code">Garder le code de jeu converti sur la carte SD</string>
+    <string name="storage_card_game_code_hint">Les jeux peuvent démarrer quelques secondes plus lentement. Sans la carte, les jeux convertissent à nouveau leur code.</string>
+    <string name="storage_card_windows">Garder les fichiers Windows de chaque jeu sur la carte SD</string>
+    <string name="storage_card_windows_hint">Environ 200 Mo par jeu. Les jeux démarrent presque aussi vite. Sans la carte, Proton les copie à nouveau.</string>
+    <string name="storage_card_steam_updates">Garder les fichiers de mise à jour de Steam sur la carte SD</string>
+    <string name="storage_card_steam_updates_hint">Steam démarre aussi vite. Sans la carte, Steam les télécharge à nouveau lors de ses mises à jour.</string>
+    <string name="storage_card_steam_art">Garder les visuels de jeux de Steam sur la carte SD</string>
+    <string name="storage_card_steam_art_hint">Steam démarre aussi vite. Sans la carte, Steam télécharge à nouveau les visuels.</string>
+    <string name="storage_card_frees">Libère %1$s.</string>
+    <string name="storage_card_moving">Déplacement des fichiers… %1$d%%</string>
+    <string name="storage_card_no_space">Espace libre insuffisant : le déplacement de ces fichiers nécessite environ %1$s</string>
     <string name="storage_default_ask">Toujours demander</string>
     <string name="storage_default_ask_detail">Choisir une destination pour chaque installation</string>
     <string name="storage_default_internal">Stockage interne</string>
@@ -4915,6 +4932,7 @@
     <string name="ports_copied_pick">Ouvrez %1$s et choisissez ce dossier dans son sélecteur de fichiers.</string>
     <string name="ports_cancelled">Arrêté.</string>
     <string name="ports_download_failed">Le téléchargement a échoué.</string>
+    <string name="ports_gone">Ce portage n’est plus disponible au téléchargement.</string>
     <string name="ports_copy_failed">La copie a échoué : %1$s</string>
     <string name="ports_library_button">Portage Android</string>
     <string name="ports_allow_installs">Autorisez DroidDeck à installer des applications, puis touchez de nouveau Installer.</string>
@@ -5015,6 +5033,7 @@
     <string name="power_manage_title">Gérer l’alimentation</string>
     <string name="power_master">Gérer l’alimentation des jeux</string>
     <string name="power_master_off">Désactivé. DroidDeck ne modifie ni les fréquences ni le ventilateur.</string>
+    <string name="power_master_off_floor">Désactivé. DroidDeck abaisse seulement la fréquence minimale du GPU.</string>
     <string name="power_master_on">S’applique à %1$s. Tout est rétabli à la fermeture du jeu.</string>
     <string name="power_intro">Activé, DroidDeck peut tenir une fréquence d’images avec les fréquences les plus basses qui y parviennent, et piloter le ventilateur selon une température. Il relève d’abord l’état de l’appareil et le rétablit à la fermeture du jeu. Il ne dépasse jamais les limites propres à l’appareil.</string>
     <string name="power_scope">Appliquer à</string>
@@ -5290,6 +5309,8 @@
     <string name="fx_fault_no_trash">Ce stockage n\'a pas de corbeille</string>
     <string name="fx_fault_password">Mot de passe erroné ou manquant</string>
     <string name="fx_fault_damaged">Le fichier est endommagé</string>
+    <string name="fx_fault_rar_locked">Les archives RAR protégées par mot de passe ne sont pas prises en charge</string>
+    <string name="fx_fault_part_missing">Il manque une partie de cette archive</string>
     <string name="fx_fault_linux">Installez le système Linux pour ouvrir ce type</string>
     <string name="fx_fault_unsupported">Type non pris en charge</string>
     <string name="fx_fault_other">Échec de l\'opération</string>
@@ -5397,4 +5418,6 @@
     <string name="fx_trash_empty_ask">Vider la corbeille ?</string>
     <string name="fx_undo">Annuler</string>
     <string name="fx_view">Tri et affichage</string>
+    <string name="perf_cursor_size">Taille du curseur de la souris</string>
+    <string name="perf_cursor_size_hint">Modifie la taille du curseur Gamescope dans les sessions Steam. Le mode Bureau utilise le réglage de taille du curseur de Plasma. S’applique aux nouvelles sessions.</string>
 </resources>

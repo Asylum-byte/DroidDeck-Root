@@ -14,6 +14,7 @@ import kotlin.math.abs
 
 class BatteryComponent(val dir: File, private val vpowerDir: File) : SessionPart() {
     @Volatile private var running = false
+    @Volatile private var paused = false
     private var thread: Thread? = null
     private val runtimeEstimator = BatteryRuntimeEstimator()
     private var lastDischarging: Boolean? = null
@@ -33,10 +34,14 @@ class BatteryComponent(val dir: File, private val vpowerDir: File) : SessionPart
         thread = Thread({
             while (running) {
                 try { Thread.sleep(PERIOD_MS) } catch (e: InterruptedException) { break }
-                if (running) write()
+                if (running && !paused) write()
             }
         }, "battery-sysfs").apply { isDaemon = true; start() }
         Log.i(TAG, "battery: BAT1 written to ${dir.path} every ${PERIOD_MS / 1000} s")
+    }
+
+    fun setPaused(paused: Boolean) {
+        this.paused = paused
     }
 
     override fun stop() {

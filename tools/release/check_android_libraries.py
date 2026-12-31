@@ -16,6 +16,25 @@ EXPORTS = ['Java_com_droiddeck_launcher_stores_StoresNative_nativeVersion',
            'Java_com_droiddeck_launcher_stores_epic_EpicNative_nativeInstall',
            'Java_com_droiddeck_launcher_stores_amazon_AmazonNative_nativeCall',
            'Java_com_droiddeck_launcher_stores_amazon_AmazonNative_nativeInstall']
+MIN_API = 26
+SYMBOL_API = {'P': 28, 'Q': 29, 'R': 30, 'S': 31, 'T': 33, 'U': 34, 'V': 35}
+
+
+def newer_than(min_api, dynamic, symbols, headers):
+    found = []
+    for line in symbols.splitlines():
+        fields = line.split()
+        if len(fields) < 8 or fields[4] != 'GLOBAL' or fields[6] != 'UND':
+            continue
+        version = re.search(r'@LIBC_([P-Z])$', fields[7])
+        if version and SYMBOL_API.get(version[1], min_api + 1) > min_api:
+            found.append(fields[7].split('@')[0])
+    if min_api < 28 and re.search(r'\((?:ANDROID_)?RELR\)|^\s*0x0*6fffe000\s', dynamic, re.M):
+        found.append('packed relocations')
+    loaded = re.search(r'^\s*(?:DYNAMIC|INTERP)\s', headers, re.M)
+    if min_api < 29 and loaded and re.search(r'^\s*TLS\s', headers, re.M):
+        found.append('ELF thread-local storage')
+    return found
 
 
 def check(apk, readelf, stores=True):
@@ -32,6 +51,10 @@ def check(apk, readelf, stores=True):
             for dependency in re.findall(r'NEEDED.*\[(.*?)\]', dynamic):
                 if dependency not in libraries and dependency not in SYSTEM:
                     errors.append(name + ' needs missing ' + dependency)
+            symbols = subprocess.check_output([readelf, '--dyn-syms', '--wide', str(path)], text=True)
+            headers = subprocess.check_output([readelf, '-l', '--wide', str(path)], text=True)
+            errors += [f'{name} needs Android newer than API {MIN_API}: {feature}'
+                       for feature in newer_than(MIN_API, dynamic, symbols, headers)]
         library = libraries.get('libdroiddeckstores.so')
         if stores:
             if library is None:

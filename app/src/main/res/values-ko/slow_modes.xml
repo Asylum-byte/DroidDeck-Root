@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">속도가 제한될 수 있습니다</string>
+    <string name="slow_saver_label">절전 모드가 켜져 있습니다</string>
+    <string name="slow_saver_hint">Android 절전 모드는 속도를 낮출 수 있습니다. Android 배터리 설정에서 끄세요.</string>
+    <string name="slow_game_mode_label">게임 모드: 배터리 절약</string>
+    <string name="slow_game_mode_hint">DroidDeck의 ‘배터리 절약’ 게임 모드는 속도를 낮출 수 있습니다. 휴대전화의 게임 설정에서 DroidDeck 설정을 변경하세요.</string>
+    <string name="slow_toast_saver">절전 모드로 게임이 느려질 수 있습니다. 메뉴: 성능</string>
+    <string name="slow_toast_game_mode">게임 모드로 게임이 느려질 수 있습니다. 메뉴: 성능</string>
+    <string name="slow_toast_both">절전 모드와 게임 모드로 느려질 수 있습니다. 메뉴: 성능</string>
+</resources>

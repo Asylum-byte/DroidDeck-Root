@@ -108,6 +108,7 @@ import com.droiddeck.launcher.runtime.WowAddonCatalog
 import com.droiddeck.launcher.runtime.WowAddons
 import com.droiddeck.launcher.store.UserAppsState
 import com.droiddeck.launcher.session.GameSaves
+import com.droiddeck.launcher.session.NoSteamLaunch
 import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.session.SessionState
 import com.droiddeck.launcher.stores.CatalogItem
@@ -791,6 +792,7 @@ internal fun FileButtons(game: Library.SteamGame, a: FrontEndActions, includeAnd
         }
     }
     game.protonPrefix?.takeIf { it.isDirectory }?.let { dir -> SecondaryButton(stringResource(R.string.games_prefix), compact = true) { a.onBrowseFiles(dir) } }
+    if (NoSteamLaunch.hasWindowsDesktop(game)) SecondaryButton(stringResource(R.string.games_windows_desktop), compact = true) { a.onWindowsDesktop(game) }
 }
 
 @Composable
@@ -870,6 +872,7 @@ private fun GameMoreMenu(g: Library.SteamGame, a: FrontEndActions) {
                 }
             }
             g.protonPrefix?.takeIf { it.isDirectory }?.let { dir -> MenuItem(stringResource(R.string.games_prefix), checked = false, focusRequester = take()) { open = false; a.onBrowseFiles(dir) } }
+            if (NoSteamLaunch.hasWindowsDesktop(g)) MenuItem(stringResource(R.string.games_windows_desktop), checked = false) { open = false; a.onWindowsDesktop(g) }
             MenuItem(stringResource(R.string.game_shortcut_add), checked = false, focusRequester = take()) { open = false; a.onGameShortcut(g) }
             MenuItem(stringResource(R.string.game_file_export), checked = false) { open = false; a.onExportGameFile(g) }
             MenuItem(stringResource(R.string.game_link_copy), checked = false) { open = false; a.onCopyGameLink(g) }

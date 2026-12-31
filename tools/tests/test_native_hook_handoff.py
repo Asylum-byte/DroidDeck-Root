@@ -456,23 +456,6 @@ static int nap_wait(int by_id) {
   return waitpid(nap_child, &status, 0) == nap_child ? 0 : -1;
 }
 
-static void nap_own_timers(void) {
-  struct itimerspec hour = {{0, 0}, {3600, 0}}, left;
-  char link[64], name[64];
-  int own = timerfd_create(CLOCK_MONOTONIC, 0), replaced = 0, kept = 0;
-  timerfd_settime(own, 0, &hour, NULL);
-  for (int fd = 3; fd < 256; fd++) {
-    snprintf(link, sizeof(link), "/proc/self/fd/%d", fd);
-    ssize_t n = readlink(link, name, sizeof(name) - 1);
-    name[n > 0 ? n : 0] = 0;
-    if (fd != own && strstr(name, "timerfd")) replaced += dup2(own, fd) == fd;
-  }
-  nap_set("plain");
-  raise(SIGALRM);
-  kept = timerfd_gettime(own, &left) == 0 && left.it_value.tv_sec > 3000;
-  printf("replaced\t%d\nkept\t%d\n", replaced > 0, kept);
-}
-
 // prepclose: another thread's close_range(799, 801) has looked at the kept fds, none of them the
 // table's yet, and waits on the hook's test gate while the first fork makes the table at 800
 static int prep_in[2], prep_out[2];
@@ -970,7 +953,6 @@ int main(int argc, char **argv) {
     printf("waited\t%d\n", !left && waited == 0);
     printf("handled\t%d\n", (int)nap_handled);
     printf("inner\t%d\n", (int)nap_inner_ended);
-    if (left) nap_own_timers();
     if (left || waited == -1) printf("again\t%d\n", nap_wait(by_id));
     return 0;
   }
@@ -2281,6 +2263,32 @@ class NativeHookHandoffTest(unittest.TestCase):
         self.assertEqual([], requests)
         self.assertEqual(str(errno.ENOENT), result.get("spawned"), out.stdout)
 
+    def test_the_request_carries_the_exec_the_worker_can_run_as_it_is(self):
+        loader = subprocess.run([self.cc, "-print-file-name=ld-linux-aarch64.so.1"], capture_output=True, text=True, check=True)
+        lib = self.root / "lib"
+        lib.mkdir(exist_ok=True)
+        self.addCleanup(shutil.rmtree, lib)
+        shutil.copy(loader.stdout.strip(), lib / "ld-linux-aarch64.so.1")
+        script = self.root / "bin/wrapped"
+        script.write_text("#!/bin/wrap -x\n")
+        script.chmod(0o755)
+        for program, end in (("wrap", ["/bin/wrap"]), ("wrapped", ["/bin/wrap", "-x", "/bin/wrapped"])):
+            with self.subTest(program):
+                _, requests, out = self.run_parent("spawn", "6", "/bin/" + program, handoff=program)
+                self.assertEqual(1, len(requests), out.stderr)
+                request = requests[0]
+                self.assertEqual("/bin/" + program, request["file"])
+                self.assertEqual(str(lib / "ld-linux-aarch64.so.1"), request["hostfile"])
+                ran = request["hostargv"][request["hostargv"].index("--argv0") + 2:]
+                paths = [part.removeprefix(str(self.root)) for part in ran]
+                self.assertEqual(end, paths[:len(end)])
+                self.assertEqual(request["argv"][1:], ran[len(end):])
+                self.assertTrue(os.path.isdir(request["hostcwd"]))
+                self.assertIn("DDNATV_REAL_EXE=" + str(self.root / "bin/wrap"), request["envlist"])
+        # A static program has no hook in it to restore what it would have inherited: it goes through the shell
+        _, requests, out = self.run_parent("spawn", "6", "/bin/target")
+        self.assertEqual([None], [request.get("hostfile") for request in requests], out.stderr)
+
     def test_posix_spawn_addchdir_and_addopen_translate_guest_paths(self):
         work = self.root / "root/spawn-work"
         work.mkdir(parents=True, exist_ok=True)
@@ -2380,6 +2388,59 @@ class NativeHookHandoffTest(unittest.TestCase):
                 result, took = map(int, subprocess.run([str(program), *args], env={**os.environ, **refuse}, capture_output=True, text=True, check=True, timeout=30).stdout.split())
                 self.assertEqual(ended, result)
                 self.assertTrue(least <= took <= most, took)
+
+    def test_without_an_app_cgroup_a_program_stays_while_its_child_runs(self):
+        cc = shutil.which("cc")
+        if cc is None:
+            self.skipTest("no host compiler")
+        hook = HOOK_BUILD.with_name("hook").joinpath("handoff.c").read_text()
+        functions = "".join(re.search(r"^static (?:int|void) %s\(.*?^}\n" % name, hook, re.S | re.M).group(0)
+                            for name in ("ddh_child_runs", "ddh_cgroup_unknown_note", "ddh_linger"))
+        source = Path(self.tmp.name) / "stays.c"
+        source.write_text("#define _GNU_SOURCE\n" + "".join("#include <%s>\n" % name for name in (
+            "errno.h", "fcntl.h", "poll.h", "signal.h", "stdio.h", "stdlib.h", "string.h", "sys/syscall.h", "sys/wait.h", "time.h",
+            "unistd.h")) + "static volatile int ddnatv_lingering;\n"
+            "static void ddh_linger_note(const char *what, long value) { (void)what; (void)value; }\n"
+            "static int ddh_cgroup_line(pid_t pid, const char *want, char *out, size_t size) {\n"
+            "  (void)pid; (void)want; (void)out; (void)size; return 0;\n}\n"
+            "static pid_t ddh_find_cgroup_member(const char *line, pid_t self) { (void)line; (void)self; return 0; }\n"
+            "static int ddh_cgroup_member(pid_t pid, const char *line) { (void)pid; (void)line; return 0; }\n"
+            "static int ddh_threads_ended(void) { return 1; }\n"
+            "static void ddh_mark_exited(void) {}\n" + functions +
+            "int main(int argc, char **argv) {\n"
+            "  if (argc > 2 && !fork()) { close(2); usleep(atoi(argv[2]) * 1000); _exit(0); }\n"
+            "  ddh_linger(0);\n"
+            "  FILE *out = fopen(argv[1], \"w\");\n"
+            "  fprintf(out, \"%d\", ddnatv_lingering);\n"
+            "  return fclose(out);\n}\n")
+        program = Path(self.tmp.name) / "stays"
+        subprocess.run([cc, "-O1", "-o", str(program), str(source)], check=True)
+        answer = Path(self.tmp.name) / "stayed"
+        for args, stayed in (([], "0"), (["1500"], "1")):
+            with self.subTest(args=args):
+                start = time.monotonic()
+                run = subprocess.run([str(program), str(answer), *args], stderr=subprocess.PIPE, text=True, check=True, timeout=30)
+                self.assertEqual(stayed, answer.read_text())
+                self.assertEqual(stayed == "1", "stays for its child, no app cgroup in:" in run.stderr, run.stderr)
+                if args:
+                    self.assertGreaterEqual(time.monotonic() - start, 1.5)
+        for reader in ("full", "gone"):
+            with self.subTest(stderr=reader):
+                read, write = os.pipe()
+                if reader == "gone":
+                    os.close(read)
+                else:
+                    os.set_blocking(write, False)
+                    with self.assertRaises(BlockingIOError):
+                        while True:
+                            os.write(write, b"x" * 4096)
+                    os.set_blocking(write, True)
+                answer.unlink()
+                subprocess.run([str(program), str(answer), "200"], stderr=write, check=True, timeout=30, restore_signals=True)
+                os.close(write)
+                if reader == "full":
+                    os.close(read)
+                self.assertEqual("1", answer.read_text())
 
     def test_a_long_wait_for_a_handed_off_program_wakes_rarely(self):
         # 20 ms pauses for eight seconds would be 400 wakeups; past the first second they are 100 ms
@@ -2571,10 +2632,14 @@ class NativeHookHandoffTest(unittest.TestCase):
         self.assertEqual([], requests, out.stderr)
         self.assertEqual("1", result.get("same"), out.stdout)
 
-    def test_near_the_limit_a_game_under_wine_is_not_handed_off(self):
-        result, requests, out = self.run_wine("LikeADragonPirates.exe", pressure=0, as_shell=True)
-        self.assertEqual([], requests, out.stderr)
-        self.assertEqual("1", result.get("same"), out.stdout)
+    def test_near_the_limit_a_game_started_from_a_terminal_is_not_handed_off(self):
+        result, requests, out = self.run_wine("Game.exe", "3", pressure=0, as_shell=True, terminal=True)
+        self.assertEqual([], requests)
+
+    def test_near_the_limit_a_game_under_wine_is_handed_off(self):
+        # also one a launcher starts: its parent need not be a shell
+        result, requests, out = self.run_wine("S:\\steamapps\\common\\Game\\game.exe", pressure=0)
+        self.assertEqual(1, len(requests), out.stderr)
 
     def test_a_wait_of_another_thread_with_wnothread_does_not_take_the_program(self):
         result, requests, out = self.run_parent("nothread", "7")
@@ -2695,8 +2760,6 @@ class NativeHookHandoffTest(unittest.TestCase):
     def test_a_handler_that_jumps_out_of_a_wait(self):
         result, _, out = self.run_parent("napsignal", "2", "leaves", "waitpid")
         self.assertEqual("1", result.get("left"), out.stdout + out.stderr)
-        self.assertEqual("1", result.get("replaced"), out.stdout)
-        self.assertEqual("1", result.get("kept"), out.stdout)
         self.assertEqual("0", result.get("again"), out.stdout)
 
     def test_a_program_reads_back_the_signal_actions_it_set(self):

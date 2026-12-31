@@ -48,7 +48,7 @@ def read_release(root):
 
 
 def download(pin):
-    url = ('https://github.com/Droid-Deck/DroidDeck-Components/releases/download/'
+    url = ('https://gitlab.com/api/v4/projects/droiddeck%2FDroidDeck-Components/packages/generic/release-files/'
            + pin['tag'] + '/' + BUNDLE)
     with urlopen(url, timeout=60) as source:
         return source.read(pin['size'] + 1)

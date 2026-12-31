@@ -102,6 +102,9 @@ class NativeHookSpawnActionsHostTest(unittest.TestCase):
             shm.index("int posix_spawn_file_actions_adddup2(")
         ]
         exec_src = EXEC_C.read_text()
+        paths_src = (HOOK_DIR / "hook/paths.c").read_text()
+        follows_start = paths_src.index("static int opens_last_link(")
+        follows_helper = paths_src[follows_start:paths_src.index("\n}\n", follows_start) + 3]
         abs_start = exec_src.index("struct ddh_spawn_action {")
         abs_helpers = exec_src[
             abs_start:
@@ -125,6 +128,7 @@ extern char **environ;
 
 static char g_root[PATH_MAX];
 static int g_follow_calls, g_nofollow_calls, g_noted_fd = -1;
+static unsigned t_card_links_followed;
 
 static void ddnatv_copy_cstr(char *dst, size_t size, const char *src) {
   if (!size) return;
@@ -163,7 +167,7 @@ static void closefrom_note_target(posix_spawn_file_actions_t *actions, int fd) {
   (void)actions; g_noted_fd = fd;
 }
 
-""" + add_helpers + "\n" + abs_helpers + r"""
+""" + follows_helper + "\n" + add_helpers + "\n" + abs_helpers + r"""
 
 int main(int argc, char **argv) {
   if (argc != 3) return 1;
@@ -199,6 +203,7 @@ int main(int argc, char **argv) {
   if (posix_spawn_file_actions_addopen(&fa, 1, "/root/work/a.txt", O_WRONLY | O_CREAT | O_TRUNC, 0644) != 0) return 10;
   if (posix_spawn_file_actions_addopen(&fa, 2, "/root/work/b.txt", O_RDONLY | O_NOFOLLOW, 0) != 0) return 11;
   if (posix_spawn_file_actions_addopen(&fa, 3, "/root/work/c.txt", O_WRONLY | O_CREAT | O_EXCL, 0644) != 0) return 12;
+  if (posix_spawn_file_actions_addopen(&fa, 3, "/root/work/d.txt", O_PATH | O_CREAT | O_EXCL, 0644) != 0) return 13;
   printf("follow\t%d\n", g_follow_calls);
   printf("nofollow\t%d\n", g_nofollow_calls);
   posix_spawn_file_actions_destroy(&fa);
@@ -301,7 +306,7 @@ int main(int argc, char **argv) {
                                  capture_output=True, text=True, check=True, timeout=15)
             rows = dict(line.split("\t", 1) for line in out.stdout.splitlines() if "\t" in line)
             self.assertEqual(f"{target}/./helper", rows.get("resolved"))
-            self.assertEqual("1", rows.get("follow"))
+            self.assertEqual("2", rows.get("follow"))
             self.assertEqual("2", rows.get("nofollow"))
             self.assertEqual(f"{target}/./helper", rows.get("dup_fchdir"))
             self.assertEqual(f"{target}/./helper", rows.get("open_fchdir"))

@@ -127,6 +127,12 @@ internal object RockstarApps {
 
     fun branch(app: RockstarApp): RockstarBranch? = app.branches.firstOrNull { it.isDefault && it.hasBuild } ?: app.branches.firstOrNull { it.hasBuild }
 
+    fun accessToken(account: RockstarAccountApps, title: RockstarTitle, app: RockstarApp, branch: RockstarBranch): String? = account
+        .takeIf { title in RockstarLibrary.owned(it) }
+        ?.let { deliverer(it.apps, title) }?.takeIf { it.id == app.id }
+        ?.let { branch(it) }?.takeIf { it.id == branch.id && it.buildId == branch.buildId }
+        ?.accessToken?.takeIf { it.isNotEmpty() }
+
     fun deliverer(apps: List<RockstarApp>, title: RockstarTitle): RockstarApp? = apps
         .filter { RockstarTitles.byId(it.name) == title && !it.name.endsWith("_steam") && !it.name.endsWith("_epic") }
         .sortedBy { if (it.name == title.id) 0 else 1 }
