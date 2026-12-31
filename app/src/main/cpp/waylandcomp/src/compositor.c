@@ -1634,7 +1634,7 @@ static void resolve_feedback(struct queued_feedback *f, int shutdown) {
         /* A mode switch can precede delivery of an older fence, even if the mode switches back. */
         const int stable = f->refresh_ns == nominal_refresh_ns() &&
                            f->refresh_generation == atomic_load(&g_refresh_generation);
-        feedback_present_all(&f->list, when, stable ? f->refresh_ns : 0);
+        feedback_present_all(&f->list, when, stable ? feedback_refresh_ns() : 0);
     }
     /* At disconnect, an outstanding Android callback or fence does not prove the picture was discarded. */
     else if (shutdown && when < 0) feedback_release_all(&f->list);

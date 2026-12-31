@@ -1173,7 +1173,7 @@ static void feedback(void) {
     assert(!presented);
     refresh();
     assert(presented == 3 && when == now && !discarded);
-    assert(feedback_period == 16666666 && feedback_refresh_ns() == 33333333);
+    assert(feedback_period == 33333333 && feedback_refresh_ns() == 33333333);
     engine_on = 0;   /* fence callback before the next render */
     finish(1);
     sc_layer_queue_pump(0);
@@ -1751,6 +1751,7 @@ static void display_estimate(void) {
 
 static void display_mode_switch(void) {
     struct surface s = {0};
+    g_fps_limit = 0;
     display_fence = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
     assert(display_fence >= 0);
     tracked_frame(&s, 1);
@@ -1773,6 +1774,25 @@ static void display_mode_switch(void) {
     atomic_fetch_add(&g_refresh_generation, 1);
     between(1);
     assert(presented == 7 && !feedback_period && !discarded);
+}
+
+/* The period is the frame limit's when the picture is reported, as for a picture that never was in the queue. */
+static void feedback_frame_limit(void) {
+    static const struct { int queued, reported, unpaced; uint32_t period; } cases[] = {
+        {30, 30, 0, 33333333}, {0, 0, 0, 16666666}, {30, 0, 0, 16666666}, {0, 30, 0, 33333333},
+        {30, 20, 0, 50000000}, {60, 60, 0, 16666666}, {144, 144, 0, 16666666}, {30, 30, 1, 16666666},
+    };
+    struct surface s = {0};
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        g_fps_limit = cases[i].queued;
+        tracked_frame(&s, 1ull << i);
+        assert(!(presented >> i));
+        g_fps_limit = cases[i].reported;
+        g_release_unpaced = cases[i].unpaced;
+        between(1);
+        assert(presented == (2ull << i) - 1 && !discarded);
+        assert(feedback_period == cases[i].period && feedback_period == feedback_refresh_ns());
+    }
 }
 
 static void display_completion(void) {
@@ -2456,6 +2476,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(name, "backlog-original")) backlog_original();
     else if (!strcmp(name, "backlog-cancel-both")) backlog_replacement(1);
     else if (!strcmp(name, "display-mode-switch")) display_mode_switch();
+    else if (!strcmp(name, "feedback-frame-limit")) feedback_frame_limit();
     else if (!strcmp(name, "backlog-cancel")) backlog_crop(1);
     else if (!strcmp(name, "gpu-query")) gpu_query_failure();
     else if (!strcmp(name, "gpu-query-recovered")) gpu_query_recovered();

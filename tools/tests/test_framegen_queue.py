@@ -170,6 +170,9 @@ class FramegenQueueTest(unittest.TestCase):
     def test_mode_changes_invalidate_only_outstanding_refresh_predictions(self):
         self.check('display-mode-switch')
 
+    def test_queued_feedback_reports_the_frame_limit_as_the_scene_does(self):
+        self.check('feedback-frame-limit')
+
     def test_display_completion_waits_for_the_present_fence_and_ignores_late_callbacks(self):
         self.check('display-completion')
 
