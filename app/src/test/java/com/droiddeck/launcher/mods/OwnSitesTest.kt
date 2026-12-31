@@ -109,4 +109,23 @@ class OwnSitesTest {
         val site = OwnSite("x", "Lovers: Lab", "https://x.example")
         assertEquals("/sdcard/Download/DroidDeck/Mods/Lovers Lab", OwnSites.folder(File("/sdcard/Download/DroidDeck/Mods"), site).path)
     }
+
+    @Test fun anEditedSiteKeepsItsIdAndIsSaved() {
+        val site = OwnSites.add(context, "Example", "example.com")!!
+        val edited = OwnSites.edit(context, site, "Renamed", "mods.example.org", nsfwShown = false)!!
+        assertEquals(site.id, edited.id)
+        assertEquals("Renamed", edited.name)
+        assertEquals("https://mods.example.org", edited.home)
+        assertEquals(listOf(edited), saved())
+    }
+
+    @Test fun anEditCannotTakeAnotherSitesAddressOrAddAnNsfwSiteWithAdultContentOff() {
+        val site = OwnSites.add(context, "Example", "example.com")!!
+        OwnSites.add(context, "Other", "other.example.net")
+        assertEquals(OwnSites.Problem.TAKEN, OwnSites.problem(site, "https://other.example.net/files", nsfwShown = false))
+        assertEquals(OwnSites.Problem.NSFW_OFF, OwnSites.problem(site, "loverslab.com", nsfwShown = false))
+        assertEquals(OwnSites.Problem.BAD_ADDRESS, OwnSites.problem(site, "not an address", nsfwShown = true))
+        assertNull(OwnSites.problem(site, "example.com/mods", nsfwShown = false))
+        assertTrue(OwnSites.edit(context, site, "", "loverslab.com", nsfwShown = true)!!.nsfw)
+    }
 }

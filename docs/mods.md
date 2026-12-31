@@ -28,15 +28,22 @@ when DroidDeck comes back to the screen; it does not ask on a timer. Modrinth co
 Minecraft: Java Edition, so its chips are kinds of content instead: **Mods**, **Modpacks**, **Resource packs** and
 **Shaders**.
 
-Mods are listed most downloaded first; a search uses the site's own search. Opening a mod lists its files with
-**Download**, and **Open on** the site.
+**+ Find a game**, after the game chips (or under the note when none of your games is on the site), searches the site's
+games by name, so a game you have not installed can be browsed too. GameBanana is asked with its game search;
+Thunderstore's community list and ModWorkshop's game list are searched on the device. A game you pick joins the chips
+until DroidDeck restarts. Modrinth has no games to find.
+
+Mods are listed in the order picked under the game chips: **Most downloaded**, the default, **Newest** or **Recently
+updated**. A search uses the site's own search; GameBanana's lists its best matches first whatever is picked, and the
+section says so. Opening a mod lists its files with **Download**, and **Open on** the site. When the files cannot be
+fetched, the page says so and has **Try again**.
 
 | Site | Games | What the section uses |
 |---|---|---|
 | [GameBanana](https://gamebanana.com) | Many, with most mods for anime and arcade games | `apiv11`: game search, `Mod/Index`, `Util/Search/Results`, `Mod/<id>/ProfilePage` |
 | [Thunderstore](https://thunderstore.io) | Unity games such as Lethal Company, Valheim, Risk of Rain 2 and R.E.P.O. | the community list, the paged listing and `experimental/package` |
 | [ModWorkshop](https://modworkshop.net) | PAYDAY 2 and 3, Borderlands, Project Zomboid, Subnautica and more | `games`, `games/<id>/mods`, `mods/<id>/files` |
-| [Modrinth](https://modrinth.com) | Minecraft: Java Edition | `v2/search`, `v2/project/<id>/version` |
+| [Modrinth](https://modrinth.com) | Minecraft: Java Edition | `v2/search`, `v2/project/<id>`, `v2/project/<id>/version`, `v2/projects` |
 
 None of them needs an API key or a sign-in to browse or download. Every request sends the user agent
 `DroidDeck/<version> (+https://github.com/Droid-Deck/DroidDeck)`; Modrinth requires one that names the app.
@@ -44,17 +51,26 @@ None of them needs an API key or a sign-in to browse or download. Every request 
 - GameBanana: a mod GameBanana itself hides at first (its `_sInitialVisibility` is not `show`) is listed only with
   **Show NSFW mods and sites** on. Rated mods that are listed are marked **Rated on GameBanana**. Only files that passed GameBanana's
   file analysis and virus scan get **Download**; others open the site. A download is checked against GameBanana's MD5.
+  The order is `_sSort`: `Generic_MostDownloaded`, none for newest (GameBanana's own default), or
+  `Generic_LatestUpdated`. A mod's page shows its description (`_sText`) under **About**, without the HTML.
 - Thunderstore: its listing leaves out packages marked NSFW unless asked for them (the `nsfw` parameter of
   `api/cyberstorm/listing` is false unless sent). The section asks only with **Show NSFW mods and sites** on, and marks
   them **Rated on Thunderstore**. Only the newest version is offered, and the packages it depends on are
-  listed under **Needs**. The documented v1 listing returns a game's whole catalogue in one answer (about 340 MB for
+  listed under **Needs**. **With dependencies** downloads the file and then each package it needs, at the version
+  named, and what those need in turn, as many as 50, from `experimental/package/<namespace>/<name>/<version>`. A package
+  already in the folder is not downloaded again. The order is `ordering`: `most-downloaded`, `newest` or
+  `last-updated`. The documented v1 listing returns a game's whole catalogue in one answer (about 340 MB for
   Lethal Company in December 2026), so the section uses the paged listing thunderstore.io's own pages load. That listing
   is not in Thunderstore's API documentation and could change.
 - ModWorkshop: its game list, about 70 games, is fetched once. A mod's files come 50 to a page, and every page is read. Its [API rules](https://modworkshop.net/document/api-rules) allow open-source, community-led mod managers
   and downloaders, and ask apps not to spam the API. A mod whose author turned off mod managers, or that has no file on
-  the site, opens the site instead.
+  the site, opens the site instead. The order is `sort`: `downloads`, `published_at` or `bumped_at`.
 - Modrinth: the newest 10 versions are offered, each with its Minecraft versions and loaders. A download is checked
-  against Modrinth's SHA-1. The API allows 300 requests a minute.
+  against Modrinth's SHA-1. The API allows 300 requests a minute. The order is `index`: `downloads`, `newest` or
+  `updated`. When a project has more than one loader, or more than one Minecraft release, **Loader** and **Minecraft
+  version** chips ask for only the versions for that one (`loaders`, `game_versions`); the release chips are the
+  project's newest 8, without snapshots. Each version names the projects it requires under **Needs**, looked up in
+  `v2/projects`.
 
 ## Where downloads go
 
@@ -65,7 +81,14 @@ that folder and gets its name only once it is complete and, where the site gives
 SHA-1), that hash matches. Thunderstore and ModWorkshop files have none to check. A name already taken gets a number,
 such as `pack (2).zip`, rather than replacing the file.
 
-Downloads run one at a time. A site page that offers a file while another downloads says so and saves nothing.
+Before a file downloads, the folder's free space is checked against the file's size where the site gives one, and again
+against the size the server sends. A download that would leave less than 64 MB free is not started, and the row says
+how large the file is and how much is free.
+
+Downloads wait their turn and run one at a time. The row above the list shows the one running, with **Cancel**, and
+how many wait, with **Cancel waiting**. A file's own button turns into **Cancel** while it waits or downloads, and a file
+already in line is not added twice. A stopped download leaves no file behind. Once a file is saved, **Show in Files**
+opens its folder in DroidDeck's file manager.
 
 ## Settings
 
@@ -77,7 +100,8 @@ The **Settings** chip, last in the row, holds the tab's settings. Settings searc
   GameBanana mods it hides at first are not listed, Thunderstore is not asked for NSFW packages, and NSFW sites you added
   have no chip. On, they are listed and marked with the site's rating, and **+ Add a mod site** offers
   **Add an NSFW site**. It is the same switch as the Nexus Mods section's **Show adult mods**.
-- **Sites you added**, each with **Remove** (tap twice). While the switch is off, NSFW sites are left out and counted.
+- **Sites you added**, each with **Edit** and **Remove** (tap twice). While the switch is off, NSFW sites are left out
+  and counted.
 
 DroidDeck does not install these mods into the game yet. Each game installs mods its own way: most Thunderstore games
 need the BepInEx loader in the game folder and, for a Windows game, `winhttp` set to native in its Proton prefix;
@@ -97,11 +121,18 @@ CurseForge from the tab would need DroidDeck's maintainers to apply for their ow
 **+ Add a mod site** adds a site the tab has no section for. Enter a name and an address (`https://` is added when the
 address has none, and `http://` becomes `https://`, because DroidDeck allows plain http only to the device itself), then
 **Add**. The site gets its own chip, and its section shows
-the site in a web view with **Reload**, **Open in browser** and **Remove** (tap twice). **Back**, and Android's back
-action, go back a page while the site has one to go back to.
+the site in a web view with **Home**, **Reload**, **Open in browser**, **Edit** and **Remove** (tap twice). **Back**,
+and Android's back action, go back a page while the site has one to go back to.
 
-- You sign in on the site itself. DroidDeck keeps the web view's cookies, so the sign-in lasts as it would in a browser,
-  and removing a site does not sign you out of it.
+- You sign in on the site itself, and the sign-in lasts as it would in a browser. Where Android System WebView has
+  profiles (`WebViewFeature.MULTI_PROFILE`), each site keeps its cookies and stored data in a profile of its own,
+  `mods-site-<id>`, apart from DroidDeck's store sign-ins and your other sites, and **Remove** deletes that profile, which
+  signs you out. A profile the site's open page still holds is deleted once the page closes, or else the next time the
+  Mods tab opens. Without profiles, the sites share the web view's cookies: **Remove** expires each cookie the site's
+  home page is sent and deletes the data the site stored, and a sign-in kept for another path of the site can stay.
+- **Edit** changes the name and the address. The site keeps its sign-in; an NSFW site stays NSFW and a known NSFW
+  address makes it one; an address another of your sites has is refused, and so is an NSFW address while the switch is
+  off. Downloads after a new name go to the new name's folder, and files already saved stay where they are.
 - A file the site offers for download is saved to `<name>/` in the download folder, through the same download row as
   the other sections. It is sent with the web view's user agent and, for each address on the way, only the cookies the
   web view holds for that address. A file server on another domain gets none of the site's cookies; one under the
@@ -109,7 +140,8 @@ action, go back a page while the site has one to go back to.
 - A download the page builds itself (a `blob:` or `data:` address) cannot be saved this way; the section says so and
   **Open in browser** is the way to get it.
 - Only `http` and `https` pages open in the section. Links to other schemes, such as `intent:` or `market:`, do nothing.
-- Sites are kept in the app's preferences (`mod_sites`) as a name, an address and whether the site is NSFW.
+- Sites are kept in the app's preferences (`mod_sites`) as a name, an address and whether the site is NSFW, with the
+  ids of removed sites whose profile is still to be deleted.
 
 ### NSFW sites
 
@@ -139,7 +171,8 @@ A site you saved from the main page becomes NSFW if you add it again from the NS
 - [Thunderstore](https://thunderstore.io/api/docs/), [ModWorkshop](https://api.modworkshop.net) and
   [Modrinth](https://docs.modrinth.com/api/) document their APIs; ModWorkshop's use here follows its
   [API rules](https://modworkshop.net/document/api-rules).
-- Thunderstore's NSFW default and ModWorkshop's file page size were read from their own source,
+- Thunderstore's NSFW default and how it reads a dependency (`PackageReference.parse` and its name and version rules),
+  and ModWorkshop's file page size, were read from their own source,
   [Thunderstore](https://github.com/thunderstore-io/Thunderstore) and [ModWorkshop](https://github.com/ModWorkShop/site),
   both AGPL-3.0.
 - The CurseForge facts come from CurseForge's [3rd Party API terms](https://support.curseforge.com/support/solutions/articles/9000207405-curseforge-3rd-party-api-terms-and-conditions)
@@ -162,6 +195,10 @@ None of this has run on a device. Open points:
 - A download folder on an SD card: saving there and renaming the finished file.
 - Your own sites: signing in, downloads that need a sign-in (LoversLab's included), typing into the page with the
   on-screen and bottom-screen keyboards, and moving around the page with a controller.
-- Thunderstore's community list and ModWorkshop's game list are fetched in full the first time each section opens.
+- Which Android System WebView versions on the handheld have profiles, and that **Remove** signs out on them.
+- **Show in Files** in DroidDeck's file manager, on internal storage and on an SD card.
+- **With dependencies** on a Thunderstore mod with a long chain of packages, and the free-space check on a full card.
+- Thunderstore's community list and ModWorkshop's game list are fetched in full the first time each section opens or
+  **Find a game** searches it.
   GameBanana has thousands of games, so it is searched once for each installed game, and the answers are kept only until
   DroidDeck closes.

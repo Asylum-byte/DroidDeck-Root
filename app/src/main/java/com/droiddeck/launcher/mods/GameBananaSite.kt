@@ -1,5 +1,6 @@
 package com.droiddeck.launcher.mods
 
+import com.droiddeck.launcher.nexus.NexusMods
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -11,15 +12,35 @@ object GameBananaSite : ModSite {
     private const val API = "https://gamebanana.com/apiv11"
     private const val PER_PAGE = 20
 
-    override fun findGame(name: String): SiteGame? =
-        ModSites.match(name, parseGames(ModHttp.get("$API/Util/Search/Results?_sModelName=Game&_sOrder=best_match&_nPage=1&_sSearchString=${ModHttp.q(name)}"))) { it.name }
+    override val searchSorts = false
 
-    override fun mods(game: SiteGame, query: String, page: Int, nsfw: Boolean): ModList = parseMods(ModHttp.get(
-        if (query.isBlank()) "$API/Mod/Index?_nPage=${page + 1}&_nPerpage=$PER_PAGE&_sSort=Generic_MostDownloaded&_aFilters%5BGeneric_Game%5D=${game.id}"
+    override fun findGame(name: String): SiteGame? = ModSites.match(name, games(name)) { it.name }
+
+    override fun searchGames(query: String): List<SiteGame> = if (query.isBlank()) emptyList() else games(query)
+
+    private fun games(name: String): List<SiteGame> =
+        parseGames(ModHttp.get("$API/Util/Search/Results?_sModelName=Game&_sOrder=best_match&_nPage=1&_sSearchString=${ModHttp.q(name)}"))
+
+    override fun mods(game: SiteGame, query: String, page: Int, nsfw: Boolean, sort: ModSort): ModList = parseMods(ModHttp.get(
+        if (query.isBlank()) "$API/Mod/Index?_nPage=${page + 1}&_nPerpage=$PER_PAGE${sortParam(sort)}&_aFilters%5BGeneric_Game%5D=${game.id}"
         else "$API/Util/Search/Results?_sModelName=Mod&_sOrder=best_match&_idGameRow=${game.id}&_nPage=${page + 1}&_sSearchString=${ModHttp.q(query)}",
     ))
 
-    override fun files(game: SiteGame, mod: SiteMod): List<SiteFile> = parseFiles(ModHttp.get("$API/Mod/${mod.id}/ProfilePage"))
+    /** GameBanana lists the newest mods first unless it is sent another order. */
+    internal fun sortParam(sort: ModSort): String = when (sort) {
+        ModSort.DOWNLOADS -> "&_sSort=Generic_MostDownloaded"
+        ModSort.NEWEST -> ""
+        ModSort.UPDATED -> "&_sSort=Generic_LatestUpdated"
+    }
+
+    override fun files(game: SiteGame, mod: SiteMod): List<SiteFile> = detail(game, mod).files
+
+    override fun detail(game: SiteGame, mod: SiteMod, picked: Map<String, String>): ModDetail = parseDetail(ModHttp.get("$API/Mod/${mod.id}/ProfilePage"))
+
+    /** The mod's files and its description, which GameBanana sends as HTML in `_sText`. */
+    internal fun parseDetail(text: String): ModDetail = ModDetail(parseFiles(text), about(JSONObject(text).optString("_sText")))
+
+    internal fun about(html: String): String = NexusMods.plainText(html.replace(Regex("(?i)</(p|div|li|h[1-6])>|<li>"), "\n"))
 
     internal fun parseGames(text: String): List<SiteGame> = records(JSONObject(text))
         .filter { it.optString("_sModelName") == "Game" }

@@ -9,22 +9,30 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.runtime.JackifyApp
 import com.droiddeck.launcher.runtime.UserApps
 import com.droiddeck.launcher.session.SessionState
 import com.droiddeck.launcher.store.UserAppsState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal const val JACKIFY_TAB = "jackify"
 
@@ -38,10 +46,30 @@ internal fun JackifyPage(modifier: Modifier) {
     var opening by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     var asking by remember { mutableStateOf(false) }
+    // A Proton installed on the Components page is seen when the tab comes back, without a timer.
+    var proton by remember { mutableStateOf(true) }
+    var looks by remember { mutableIntStateOf(0) }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) looks++ }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(looks) { proton = withContext(Dispatchers.IO) { JackifyApp.protonFound(ctx) } }
     Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         PageHeader(stringResource(R.string.rail_jackify))
         JackifyNote(stringResource(R.string.jackify_about))
         JackifyNote(stringResource(R.string.jackify_third_party), Modifier.padding(bottom = 12.dp))
+        if (!proton) {
+            JackifyNote(stringResource(R.string.jackify_proton_missing), error = true)
+            MenuItem(
+                stringResource(R.string.jackify_proton_open), checked = false, detail = stringResource(R.string.jackify_proton_open_detail),
+                modifier = Modifier.testTag("jackify-proton"),
+            ) {
+                RailRequest.subtab = PROTON_TAB
+                RailRequest.key = "components"
+            }
+        }
         if (app == null) {
             MenuItem(
                 stringResource(R.string.content_install_named, name), checked = false, enabled = idle && !SessionState.running,

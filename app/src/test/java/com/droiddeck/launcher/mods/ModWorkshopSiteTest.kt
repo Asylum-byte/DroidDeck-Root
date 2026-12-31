@@ -28,4 +28,10 @@ class ModWorkshopSiteTest {
         assertEquals("Sample Mod.zip", files.single().name)
         assertEquals("2 · Main File", files.single().detail)
     }
+
+    @Test fun theListIsSortedAsPicked() {
+        assertEquals("downloads", ModWorkshopSite.sortName(ModSort.DOWNLOADS))
+        assertEquals("published_at", ModWorkshopSite.sortName(ModSort.NEWEST))
+        assertEquals("bumped_at", ModWorkshopSite.sortName(ModSort.UPDATED))
+    }
 }

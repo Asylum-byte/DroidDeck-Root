@@ -49,4 +49,10 @@ class ModSiteTest {
         assertEquals(listOf("gamebanana", "thunderstore", "modworkshop", "modrinth"), ModSites.ALL.map { it.key })
         assertTrue(ModHttp.agent.startsWith("DroidDeck/"))
     }
+
+    @Test fun aGameFoundByNameListsTheClosestNamesFirst() {
+        val games = listOf(SiteGame("1", "Hades II"), SiteGame("2", "Hades"), SiteGame("3", "Terraria"))
+        assertEquals(listOf("2", "1"), ModSites.named("hades", games).map { it.id })
+        assertEquals(emptyList<SiteGame>(), ModSites.named("  ", games))
+    }
 }

@@ -39,4 +39,14 @@ class JackifyAppTest {
     @Test fun pickAssetChoosesJackifysAppImage() {
         assertEquals("Jackify.AppImage", UserApps.pickAsset(listOf("SHA256SUMS", "Jackify.AppImage")))
     }
+
+    @Test fun onlyAProtonWithFilesBinWineIsOneJackifyCanUse() {
+        val tools = java.nio.file.Files.createTempDirectory("tools").toFile().apply { deleteOnExit() }
+        java.io.File(tools, "DroidDeck-Proton 11 ARM64/files/bin-arm64").mkdirs()
+        java.io.File(tools, "DroidDeck-Proton 11 ARM64/files/bin-arm64/wine").writeText("")
+        assertFalse(JackifyApp.protonIn(listOf(tools, java.io.File(tools, "missing"))))
+        java.io.File(tools, "DroidDeck-Proton 11 x86-64/files/bin").mkdirs()
+        java.nio.file.Files.createSymbolicLink(java.io.File(tools, "DroidDeck-Proton 11 x86-64/files/bin/wine").toPath(), java.nio.file.Paths.get("/usr/lib/droiddeck-sample/wine"))
+        assertTrue(JackifyApp.protonIn(listOf(tools)))
+    }
 }

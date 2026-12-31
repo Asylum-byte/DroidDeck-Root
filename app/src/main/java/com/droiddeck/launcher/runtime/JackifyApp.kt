@@ -7,12 +7,32 @@ import com.droiddeck.launcher.SessionActivity
 import com.droiddeck.launcher.agent.AgentGuest
 import com.droiddeck.launcher.session.SessionService
 import com.droiddeck.launcher.session.SessionState
+import com.droiddeck.launcher.stores.steam.SteamClient
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
 
 /** Jackify installs Wabbajack modlists on Linux: https://github.com/Omni-guides/Jackify */
 object JackifyApp {
     const val NAME = "Jackify"
+
+    /**
+     * Whether a Proton that Jackify can use is installed. Jackify takes only a Proton with `files/bin/wine`
+     * (`wine_utils_proton.py`), in compatibilitytools.d or a Steam library; DroidDeck's ARM64 builds keep theirs in
+     * `files/bin-arm64`, and its x86-64 build has `files/bin/wine`.
+     */
+    fun protonFound(context: Context): Boolean {
+        val tools = File(LinuxRuntime.rootDir(context), "root/.local/share/Steam/compatibilitytools.d")
+        val libraries = runCatching { SteamClient.libraries(context, SteamClient.X86_64).map { File(it.host, "steamapps/common") } }.getOrDefault(emptyList())
+        return protonIn(listOf(tools) + libraries)
+    }
+
+    /** A link is checked as a link: one into the Linux userland points at a path that only exists there. */
+    internal fun protonIn(dirs: List<File>): Boolean = dirs.any { dir ->
+        dir.listFiles()?.any { Files.exists(File(it, "files/bin/wine").toPath(), LinkOption.NOFOLLOW_LINKS) } == true
+    }
     const val REPO = "Omni-guides/Jackify"
     const val HELPER = "/usr/local/bin/droiddeck-jackify"
     private const val READY_MS = 120_000L

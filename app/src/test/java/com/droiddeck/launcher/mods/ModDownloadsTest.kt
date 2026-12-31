@@ -1,6 +1,9 @@
 package com.droiddeck.launcher.mods
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -109,6 +112,95 @@ class ModDownloadsTest {
         } finally {
             site.close()
             files.close()
+        }
+    }
+
+    @Test fun aDownloadThatWouldLeaveTooLittleFreeSpaceIsRefused() {
+        val dir = java.nio.file.Files.createTempDirectory("mods").toFile().apply { deleteOnExit() }
+        ModHttp.room(dir, 0)
+        val size = dir.usableSpace
+        val refused = runCatching { ModHttp.room(dir, size) }.exceptionOrNull()
+        assertTrue(refused is NoSpace)
+        assertEquals(size, (refused as NoSpace).need)
+    }
+
+    @Test fun aStoppedDownloadLeavesNoPartFileBehind() {
+        val served = ServerSocket(0)
+        Thread {
+            runCatching {
+                served.accept().use { socket ->
+                    val input = socket.getInputStream()
+                    val head = StringBuilder()
+                    while (!head.endsWith("\r\n\r\n")) head.append(input.read().takeIf { it >= 0 }?.toChar() ?: break)
+                    socket.getOutputStream().apply { write("HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc".toByteArray()); flush() }
+                }
+            }
+        }.apply { isDaemon = true; start() }
+        try {
+            val dir = java.nio.file.Files.createTempDirectory("mods").toFile().apply { deleteOnExit() }
+            val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            val url = "http://127.0.0.1:${served.localPort}/pack.zip"
+            val job = ModDownloads.Job(url, "pack.zip", null) { _, _, _ -> dir }.apply { stopped = true }
+            val result = runCatching { ModDownloads.save(context, url, dir, SiteFile("pack.zip", url, 3), {}, job = job) }
+            assertTrue(result.exceptionOrNull() is Stopped)
+            assertEquals(emptyList<String>(), dir.list()!!.toList())
+        } finally {
+            served.close()
+        }
+    }
+
+    /** Answers one request with [body] once [release] opens. */
+    private fun held(release: java.util.concurrent.CountDownLatch, body: String): ServerSocket {
+        val server = ServerSocket(0)
+        Thread {
+            runCatching {
+                server.accept().use { socket ->
+                    val input = socket.getInputStream()
+                    val head = StringBuilder()
+                    while (!head.endsWith("\r\n\r\n")) head.append(input.read().takeIf { it >= 0 }?.toChar() ?: break)
+                    release.await(10, java.util.concurrent.TimeUnit.SECONDS)
+                    socket.getOutputStream().apply { write("HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body".toByteArray()); flush() }
+                }
+            }
+        }.apply { isDaemon = true; start() }
+        return server
+    }
+
+    @Test fun downloadsWaitTheirTurnAndOneTakenOutOfLineIsNotFetched() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val root = java.nio.file.Files.createTempDirectory("mods").toFile().apply { deleteOnExit() }
+        val release = java.util.concurrent.CountDownLatch(1)
+        val first = held(release, "one")
+        val second = held(java.util.concurrent.CountDownLatch(0), "two")
+        val site = OwnSite("sample", "Sample", "https://example.com/")
+        val page = PageSession("SampleAgent/1.0", "https://example.com/") { null }
+        val main = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        ModsSettings.folder.value = root.path
+        try {
+            val a = "http://127.0.0.1:${first.localPort}/one.zip"
+            val b = "http://127.0.0.1:${second.localPort}/two.zip"
+            assertTrue(ModDownloads.startFromPage(context, site, a, "one.zip", page))
+            assertTrue(ModDownloads.startFromPage(context, site, b, "two.zip", page))
+            assertFalse(ModDownloads.startFromPage(context, site, b, "two.zip", page))
+            assertEquals(a, ModDownloads.busyUrl)
+            assertEquals(listOf(ModDownloads.Waiting(b, "two.zip")), ModDownloads.waiting.toList())
+            ModDownloads.drop(b)
+            assertTrue(ModDownloads.waiting.isEmpty())
+            release.countDown()
+            val until = System.currentTimeMillis() + 10_000
+            while (ModDownloads.busy != null && System.currentTimeMillis() < until) {
+                main.idle()
+                Thread.sleep(20)
+            }
+            assertNull(ModDownloads.busy)
+            val folder = OwnSites.folder(root, site)
+            assertEquals("one", File(folder, "one.zip").readText())
+            assertFalse(File(folder, "two.zip").exists())
+            assertEquals(folder, ModDownloads.savedIn)
+        } finally {
+            ModsSettings.folder.value = null
+            first.close()
+            second.close()
         }
     }
 }

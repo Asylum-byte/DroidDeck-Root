@@ -16,12 +16,64 @@ object ModrinthSite : ModSite {
 
     override fun findGame(name: String): SiteGame? = null
 
-    override fun mods(game: SiteGame, query: String, page: Int, nsfw: Boolean): ModList {
+    override fun mods(game: SiteGame, query: String, page: Int, nsfw: Boolean, sort: ModSort): ModList {
         val facets = ModHttp.q("[[\"project_type:${game.id}\"]]")
-        return parseMods(game, ModHttp.get("$API/search?limit=$PER_PAGE&offset=${page * PER_PAGE}&index=downloads&facets=$facets&query=${ModHttp.q(query)}"))
+        return parseMods(game, ModHttp.get("$API/search?limit=$PER_PAGE&offset=${page * PER_PAGE}&index=${index(sort)}&facets=$facets&query=${ModHttp.q(query)}"))
     }
 
-    override fun files(game: SiteGame, mod: SiteMod): List<SiteFile> = parseFiles(ModHttp.get("$API/project/${mod.id}/version"))
+    internal fun index(sort: ModSort): String = when (sort) {
+        ModSort.DOWNLOADS -> "downloads"
+        ModSort.NEWEST -> "newest"
+        ModSort.UPDATED -> "updated"
+    }
+
+    override fun files(game: SiteGame, mod: SiteMod): List<SiteFile> = detail(game, mod).files
+
+    /** The newest versions for the loader and Minecraft version picked, each with the projects it needs by name; the choices only with nothing picked. */
+    override fun detail(game: SiteGame, mod: SiteMod, picked: Map<String, String>): ModDetail {
+        // The choices come from the project, so they are read once, with nothing picked yet.
+        val filters = if (picked.isEmpty()) parseFilters(ModHttp.get("$API/project/${ModHttp.q(mod.id)}")) else emptyList()
+        val files = parseFiles(ModHttp.get(versionsUrl(mod.id, picked)))
+        val ids = files.flatMap { it.deps }.distinct()
+        val names = if (ids.isEmpty()) emptyMap() else parseTitles(ModHttp.get("$API/projects?ids=${ModHttp.q(JSONArray(ids).toString())}"))
+        return ModDetail(files.map { f -> f.copy(needs = f.deps.map { names[it] ?: it }) }, filters = filters)
+    }
+
+    const val LOADER = "loader"
+    const val GAME_VERSION = "version"
+    private val RELEASE = Regex("\\d+\\.\\d+(\\.\\d+)?")
+
+    internal fun versionsUrl(id: String, picked: Map<String, String>): String {
+        val params = listOfNotNull(
+            picked[LOADER]?.let { "loaders=" + ModHttp.q(JSONArray(listOf(it)).toString()) },
+            picked[GAME_VERSION]?.let { "game_versions=" + ModHttp.q(JSONArray(listOf(it)).toString()) },
+        )
+        return "$API/project/${ModHttp.q(id)}/version" + if (params.isEmpty()) "" else "?" + params.joinToString("&")
+    }
+
+    /** The project's loaders, and its newest Minecraft releases (not snapshots), when there is more than one to pick from. */
+    internal fun parseFilters(text: String): List<FileFilter> {
+        val project = JSONObject(text)
+        val loaders = list(project.optJSONArray("loaders"))
+        val versions = list(project.optJSONArray("game_versions")).filter { RELEASE.matches(it) }
+            .sortedWith { a, b -> compareVersions(b, a) }.take(8)
+        return listOfNotNull(FileFilter(LOADER, loaders).takeIf { loaders.size > 1 }, FileFilter(GAME_VERSION, versions).takeIf { versions.size > 1 })
+    }
+
+    private fun compareVersions(a: String, b: String): Int {
+        val x = a.split('.').map { it.toInt() }
+        val y = b.split('.').map { it.toInt() }
+        for (i in 0 until maxOf(x.size, y.size)) {
+            val c = (x.getOrElse(i) { 0 }).compareTo(y.getOrElse(i) { 0 })
+            if (c != 0) return c
+        }
+        return 0
+    }
+
+    internal fun parseTitles(text: String): Map<String, String> {
+        val projects = JSONArray(text)
+        return (0 until projects.length()).mapNotNull { projects.optJSONObject(it) }.associate { it.getString("id") to it.optString("title", it.getString("id")) }
+    }
 
     internal fun parseMods(game: SiteGame, text: String): ModList {
         val json = JSONObject(text)
@@ -45,8 +97,11 @@ object ModrinthSite : ModSite {
             val f = all.firstOrNull { it.optBoolean("primary") } ?: all.firstOrNull() ?: return@mapNotNull null
             val detail = listOf(v.optString("version_number"), list(v.optJSONArray("game_versions")).take(3).joinToString(", "),
                 list(v.optJSONArray("loaders")).joinToString(", ")).filter { it.isNotBlank() }.joinToString(" · ")
+            val deps = v.optJSONArray("dependencies")?.let { d -> (0 until d.length()).mapNotNull { d.optJSONObject(it) } }.orEmpty()
+                .filter { it.optString("dependency_type") == "required" && !it.isNull("project_id") }
+                .mapNotNull { it.optString("project_id").ifEmpty { null } }.distinct()
             SiteFile(f.getString("filename"), f.optString("url").takeIf { it.startsWith("https://") }, f.optLong("size"), detail,
-                sha1 = f.optJSONObject("hashes")?.optString("sha1")?.ifEmpty { null })
+                sha1 = f.optJSONObject("hashes")?.optString("sha1")?.ifEmpty { null }, deps = deps)
         }
     }
 

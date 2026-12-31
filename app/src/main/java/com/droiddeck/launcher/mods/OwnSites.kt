@@ -39,6 +39,7 @@ object OwnSites {
         loaded = true
         list.clear()
         list.addAll(decode(prefs(context).getString("sites", null)))
+        runCatching { SiteProfiles.retry(context) }
     }
 
     /** Puts [sites] in place of the saved list without reading or writing preferences, for previews and tests. */
@@ -69,16 +70,46 @@ object OwnSites {
             return marked
         }
         val label = name.trim().take(NAME_MAX).ifEmpty { host.removePrefix("www.") }
-        val site = OwnSite(newId(label), label, home, nsfw || knownNsfw(home))
+        val site = OwnSite(newId(label, SiteProfiles.pending(context)), label, home, nsfw || knownNsfw(home))
         list.add(site)
         save(context)
         return site
     }
 
+    /** Removes [site] and signs out of it, deleting what its pages stored. */
     fun remove(context: Context, site: OwnSite) {
         list.removeAll { it.id == site.id }
         save(context)
+        runCatching { SiteProfiles.forget(context, site) }
     }
+
+    enum class Problem { BAD_ADDRESS, TAKEN, NSFW_OFF }
+
+    /** Why [typed] cannot be [site]'s address, or null when it can; [nsfwShown] is whether NSFW sites may be added. */
+    fun problem(site: OwnSite, typed: String, nsfwShown: Boolean): Problem? {
+        val home = address(typed) ?: return Problem.BAD_ADDRESS
+        if (list.any { it.id != site.id && host(it.home) == host(home) }) return Problem.TAKEN
+        if (!nsfwShown && !site.nsfw && knownNsfw(home)) return Problem.NSFW_OFF
+        return null
+    }
+
+    /**
+     * Gives [site] the name [name] and the address [typed]. It keeps its id, and with it its sign-in; an NSFW site stays
+     * NSFW, and a known NSFW address makes it NSFW. Null when [problem] objects.
+     */
+    fun edit(context: Context, site: OwnSite, name: String, typed: String, nsfwShown: Boolean): OwnSite? {
+        if (problem(site, typed, nsfwShown) != null) return null
+        val home = address(typed) ?: return null
+        val index = list.indexOfFirst { it.id == site.id }.takeIf { it >= 0 } ?: return null
+        val label = name.trim().take(NAME_MAX).ifEmpty { host(home).removePrefix("www.") }
+        val edited = site.copy(name = label, home = home, nsfw = site.nsfw || knownNsfw(home))
+        list[index] = edited
+        save(context)
+        return edited
+    }
+
+    /** Whether [a] and [b] are on the same host, so a page of one can stay open for the other. */
+    fun sameHost(a: String, b: String): Boolean = host(a) == host(b)
 
     fun of(key: String?): OwnSite? = list.firstOrNull { it.key == key }
 
@@ -108,10 +139,12 @@ object OwnSites {
 
     private fun host(address: String): String = runCatching { URI(address).host.lowercase() }.getOrDefault(address)
 
-    private fun newId(name: String): String {
+    /** An id no saved site has, nor a removed one whose sign-in is still being deleted ([taken]). */
+    private fun newId(name: String, taken: Set<String>): String {
         val base = ModSites.plain(name).take(24).ifEmpty { "site" }
-        if (list.none { it.id == base }) return base
-        return generateSequence(2) { it + 1 }.map { "$base$it" }.first { id -> list.none { it.id == id } }
+        val free = { id: String -> id !in taken && list.none { it.id == id } }
+        if (free(base)) return base
+        return generateSequence(2) { it + 1 }.map { "$base$it" }.first(free)
     }
 
     private fun save(context: Context) {

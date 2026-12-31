@@ -12,6 +12,12 @@ complete mod setups for Skyrim Special Edition, Fallout 4, Fallout New Vegas, Ob
   through the guest agent. A Steam or game session has to be closed first: Jackify needs the desktop's `steam` command,
   browser and `jackify://` sign-in link handler.
 - **Update** and **Remove** work as for other user apps. Removing Jackify leaves installed modlists and downloads alone.
+- When no Proton Jackify can use is installed, the section says so and offers **Install an x86-64 Proton**, which opens
+  Components at Proton. Jackify takes only a Proton with `files/bin/wine` (`wine_utils_proton.py`), in
+  `compatibilitytools.d` or a Steam library, and skips one whose `compatibilitytool.vdf` says `"from_oslist" "linux"`.
+  DroidDeck's ARM64 builds keep Wine in `files/bin-arm64`, so Jackify does not find them. DroidDeck-Proton x86-64,
+  listed there as Anti-Cheat, has `files/bin/wine` and says `"from_oslist" "windows"`, as read from release 11-19.12.
+  The section looks again each time it opens and when DroidDeck comes back to the screen.
 
 ## Steam restarts
 
@@ -33,8 +39,8 @@ Jackify's output is in `~/.cache/droiddeck/jackify.log`.
 
 None of this has run on a device. Open points:
 
-- Whether Jackify finds DroidDeck's ARM64 Proton builds. It looks for `files/bin/wine`, and DroidDeck's builds use
-  `files/bin-arm64/wine`.
+- Whether Jackify installs a modlist with DroidDeck-Proton x86-64 under FEX. It does not find DroidDeck's ARM64 builds,
+  which keep Wine in `files/bin-arm64` (see above).
 - Whether the Nexus Mods sign-in link returns to Jackify on the desktop. Jackify can also take the code by hand.
 - Jackify finds SD cards under `/run/media`. DroidDeck's card is at `/mnt/droiddeck-sd`, which Jackify will treat as an
   ordinary folder.
@@ -50,7 +56,7 @@ fault.
 ## Credits and licences
 
 [Jackify](https://github.com/Omni-guides/Jackify) is by Omni-guides and licensed GPL-3.0-or-later; the Steam restart
-described above is read from its `steam_restart_service.py`. [Wabbajack](https://github.com/wabbajack-tools/wabbajack)
+described above is read from its `steam_restart_service.py`, and its Proton checks from `wine_utils_proton.py`. [Wabbajack](https://github.com/wabbajack-tools/wabbajack)
 (GPL-3.0) is by the Wabbajack team, and each modlist is its author's. The Community Shaders fix is
 [pull request 3002](https://github.com/community-shaders/skyrim-community-shaders/pull/3002) to
 [Community Shaders](https://github.com/community-shaders/skyrim-community-shaders).

@@ -4,21 +4,38 @@ import android.content.Context
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.text.format.Formatter
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.droiddeck.launcher.R
 import java.io.File
+import java.net.HttpURLConnection
 
-/** Saves files from the mod sites, and from the user's own sites, to Download/DroidDeck/Mods, one at a time. Installing them into a game is left to the user. */
+/**
+ * Saves files from the mod sites, and from the user's own sites, to Download/DroidDeck/Mods. Downloads wait their turn
+ * and run one at a time. Installing them into a game is left to the user.
+ */
 object ModDownloads {
     var busy by mutableStateOf<String?>(null)
+        private set
+    /** The address of [busy]. */
+    var busyUrl by mutableStateOf<String?>(null)
         private set
     /** The share of [busy] done, or -1 while its size is unknown. */
     var progress by mutableFloatStateOf(-1f)
         private set
     var note by mutableStateOf<String?>(null)
+        private set
+    /** The folder the last download went to, while [note] says so. */
+    var savedIn by mutableStateOf<File?>(null)
+        private set
+    /** The downloads waiting their turn, next first. */
+    val waiting = mutableStateListOf<Waiting>()
+
+    data class Waiting(val url: String, val name: String)
 
     fun root(): File = ModsSettings.folder.value?.let(::File) ?: File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), DEFAULT)
 
@@ -31,43 +48,153 @@ object ModDownloads {
 
     internal fun safe(name: String): String = name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), " ").replace(Regex("\\s+"), " ").trim().trim('.').ifEmpty { "Mod" }
 
-    fun start(context: Context, site: ModSite, game: SiteGame, file: SiteFile): Boolean {
+    /**
+     * Puts [file] in line for [game]'s folder. With [skipIfThere], a file of that name already in the folder is left as it
+     * is, as for the packages a mod needs. False when the file has no address or is already waiting or downloading.
+     */
+    fun start(context: Context, site: ModSite, game: SiteGame, file: SiteFile, skipIfThere: Boolean = false): Boolean {
         val url = file.url ?: return false
-        return run(context, file.name) { app, progress -> save(app, url, folder(root(), site, game), file, progress) }
+        val dir = folder(root(), site, game)
+        val there = if (skipIfThere) File(dir, safe(file.name)) else null
+        return enqueue(context, url, file.name, there) { app, job, progress -> save(app, url, dir, file, progress, job = job) }
     }
 
-    /** Saves a file that a page of the user's own [site] offered, signed in as the page is. */
-    fun startFromPage(context: Context, site: OwnSite, url: String, name: String, page: PageSession): Boolean =
-        run(context, name) { app, progress -> save(app, url, OwnSites.folder(root(), site), SiteFile(name, url, 0), progress, page) }
-
-    private fun run(context: Context, name: String, work: (Context, (Float) -> Unit) -> File): Boolean {
-        if (busy != null) return false
+    /**
+     * Puts [file] in line, then each package it needs that its folder lacks. The lookup goes on when the user leaves
+     * the mod's page; when it fails, [note] says so.
+     */
+    fun startWithNeeds(context: Context, site: ModSite, game: SiteGame, file: SiteFile) {
+        start(context, site, game, file)
         val app = context.applicationContext
-        val main = Handler(Looper.getMainLooper())
-        busy = name
+        Thread({
+            val needed = runCatching { site.needed(file) }
+            main.post {
+                needed.onSuccess { list -> list.forEach { start(app, site, game, it, skipIfThere = true) } }
+                    .onFailure { e -> tell(app.getString(R.string.mods_needs_failed, site.name, e.message ?: e.javaClass.simpleName)) }
+            }
+        }, "mod-download-needs").start()
+    }
+
+    /** Shows [text] where the last download's result goes. */
+    fun tell(text: String) {
+        note = text
+        savedIn = null
+    }
+
+    /** Puts a file that a page of the user's own [site] offered in line, to be sent signed in as the page is. */
+    fun startFromPage(context: Context, site: OwnSite, url: String, name: String, page: PageSession): Boolean {
+        val dir = OwnSites.folder(root(), site)
+        return enqueue(context, url, name, null) { app, job, progress -> save(app, url, dir, SiteFile(name, url, 0), progress, page, job) }
+    }
+
+    /** Stops the download running now, or only when it is [url]'s; the next one in line starts. */
+    fun cancel(url: String? = null) {
+        val job = synchronized(lock) { current?.takeIf { url == null || it.url == url } } ?: return
+        job.stopped = true
+        job.connection?.let { c -> Thread({ c.disconnect() }, "mod-download-stop").start() }
+    }
+
+    /** Takes the download of [url] out of the line before it starts. */
+    fun drop(url: String) {
+        synchronized(lock) { queue.removeAll { it.url == url } }
+        waiting.removeAll { it.url == url }
+    }
+
+    /** Drops every download waiting; the one running goes on. */
+    fun dropAll() {
+        synchronized(lock) { queue.clear() }
+        waiting.clear()
+    }
+
+    internal class Job(val url: String, val name: String, val there: File?, val work: (Context, Job, (Float) -> Unit) -> File) {
+        @Volatile var stopped = false
+        @Volatile var connection: HttpURLConnection? = null
+    }
+
+    private val lock = Any()
+    private val queue = ArrayDeque<Job>()
+    private var current: Job? = null
+    private val main = Handler(Looper.getMainLooper())
+
+    private fun enqueue(context: Context, url: String, name: String, there: File?, work: (Context, Job, (Float) -> Unit) -> File): Boolean {
+        val app = context.applicationContext
+        val job = Job(url, name, there, work)
+        val first = synchronized(lock) {
+            if (current?.url == url || queue.any { it.url == url }) return false
+            if (current == null) current = job else queue.addLast(job)
+            current === job
+        }
+        if (first) {
+            begin(job)
+            Thread({ drain(app, job) }, "mod-download").start()
+        } else {
+            waiting.add(Waiting(url, name))
+        }
+        return true
+    }
+
+    private fun begin(job: Job) {
+        busy = job.name
+        busyUrl = job.url
         progress = -1f
         note = null
-        Thread({
-            var shown = Int.MIN_VALUE
-            val result = runCatching {
-                work(app) { p ->
-                    // The download reports every 64 KiB; the bar only moves by whole percents.
-                    val percent = if (p < 0f) -1 else (p * 100).toInt()
-                    if (percent != shown) {
-                        shown = percent
-                        main.post { progress = p }
-                    }
+        savedIn = null
+    }
+
+    /** Runs [first], then each download that waits, on this thread until the line is empty. */
+    private fun drain(app: Context, first: Job) {
+        var job: Job? = first
+        while (job != null) {
+            val done: Job = job
+            val result = run(app, done)
+            val next = synchronized(lock) { queue.removeFirstOrNull().also { current = it } }
+            main.post {
+                show(app, done, result)
+                if (next != null) {
+                    waiting.removeAll { it.url == next.url }
+                    busy = next.name
+                    busyUrl = next.url
+                    progress = -1f
+                } else {
+                    busy = null
+                    busyUrl = null
                 }
             }
-            main.post {
-                busy = null
-                note = result.fold(
-                    { app.getString(R.string.mods_saved, name, it.parent.orEmpty()) },
-                    { e -> if (e is Damaged) app.getString(R.string.mods_damaged, name) else app.getString(R.string.mods_failed, name, e.message ?: e.javaClass.simpleName) },
-                )
+            job = next
+        }
+    }
+
+    private fun run(app: Context, job: Job): Result<File?> {
+        if (job.there?.exists() == true) return Result.success(null)
+        var shown = Int.MIN_VALUE
+        return runCatching {
+            job.work(app, job) { p ->
+                // The download reports every 64 KiB; the bar only moves by whole percents.
+                val percent = if (p < 0f) -1 else (p * 100).toInt()
+                if (percent != shown) {
+                    shown = percent
+                    main.post { if (busy == job.name) progress = p }
+                }
             }
-        }, "mod-download").start()
-        return true
+        }
+    }
+
+    private fun show(app: Context, job: Job, result: Result<File?>) {
+        result.fold(
+            { file ->
+                note = if (file == null) app.getString(R.string.mods_already_there, job.name) else app.getString(R.string.mods_saved, job.name, file.parent.orEmpty())
+                savedIn = file?.parentFile ?: job.there?.parentFile
+            },
+            { e ->
+                savedIn = null
+                note = when (e) {
+                    is Damaged -> app.getString(R.string.mods_damaged, job.name)
+                    is Stopped -> app.getString(R.string.mods_stopped, job.name)
+                    is NoSpace -> app.getString(R.string.mods_no_space, job.name, Formatter.formatShortFileSize(app, e.need), Formatter.formatShortFileSize(app, e.free))
+                    else -> app.getString(R.string.mods_failed, job.name, e.message ?: e.javaClass.simpleName)
+                }
+            },
+        )
     }
 
     class Damaged : Exception()
@@ -76,11 +203,12 @@ object ModDownloads {
      * Downloads into a hidden file in [dir] and renames it once complete and checked, so a broken download never
      * takes a finished file's name. A name already taken gets a number, as a browser does, rather than replacing it.
      */
-    internal fun save(context: Context, url: String, dir: File, file: SiteFile, progress: (Float) -> Unit, page: PageSession? = null): File {
+    internal fun save(context: Context, url: String, dir: File, file: SiteFile, progress: (Float) -> Unit, page: PageSession? = null, job: Job? = null): File {
         if (!dir.isDirectory && !dir.mkdirs()) throw java.io.IOException(context.getString(R.string.mods_no_folder, dir.path))
+        ModHttp.room(dir, file.size)
         val part = File(dir, PART)
         try {
-            ModHttp.download(url, part, progress, page)
+            ModHttp.download(url, part, progress, page, stop = { job?.stopped == true }, opened = { job?.connection = it })
             val md5 = file.md5
             val sha1 = file.sha1
             if ((md5 != null && !ModHttp.digest(part, "MD5").equals(md5, true)) || (sha1 != null && !ModHttp.digest(part, "SHA-1").equals(sha1, true))) throw Damaged()

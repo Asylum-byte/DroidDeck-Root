@@ -50,4 +50,24 @@ class ThunderstoreSiteTest {
         assertEquals(listOf("LoaderPack Sample"), files.single().needs)
         assertTrue(files.single().url!!.startsWith("https://thunderstore.io/"))
     }
+
+    @Test fun theListingIsSortedAsPicked() {
+        val game = SiteGame("lethal-company", "Lethal Company")
+        assertTrue("ordering=most-downloaded" in ThunderstoreSite.listing(game, "", 0, nsfw = false))
+        assertTrue("ordering=newest" in ThunderstoreSite.listing(game, "", 0, nsfw = false, sort = ModSort.NEWEST))
+        assertTrue("ordering=last-updated" in ThunderstoreSite.listing(game, "", 0, nsfw = false, sort = ModSort.UPDATED))
+    }
+
+    @Test fun aDependencyIsReadOnlyInThunderstoresOwnForm() {
+        assertEquals(ThunderstoreSite.Dependency("BepInEx", "BepInExPack", "5.4.2100"), ThunderstoreSite.Dependency.parse("BepInEx-BepInExPack-5.4.2100"))
+        assertEquals(ThunderstoreSite.Dependency("Old-Team", "Pack", "1.0.0"), ThunderstoreSite.Dependency.parse("Old-Team-Pack-1.0.0"))
+        for (bad in listOf("BepInEx-BepInExPack", "a/b-c-1.0.0", "a-b-1.0.0/../x", "a-b-1.0", "a-b-latest", "")) assertNull(bad, ThunderstoreSite.Dependency.parse(bad))
+    }
+
+    @Test fun aFileKeepsTheDependenciesAsThunderstoreNamesThem() {
+        val file = ThunderstoreSite.fileOf(org.json.JSONObject("""{"full_name":"Maker-Better_Lights-1.2.0","version_number":"1.2.0",
+            "download_url":"https://thunderstore.io/package/download/Maker/Better_Lights/1.2.0/","dependencies":["Loader-LoaderPack_Sample-5.4.0"]}"""))
+        assertEquals(listOf("Loader-LoaderPack_Sample-5.4.0"), file.deps)
+        assertTrue(ThunderstoreSite.downloadsNeeds)
+    }
 }

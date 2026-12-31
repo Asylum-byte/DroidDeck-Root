@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +52,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.mods.ModDownloads
 import com.droiddeck.launcher.mods.ModsSettings
+import com.droiddeck.launcher.mods.SiteProfiles
 import com.droiddeck.launcher.mods.OwnSite
 import com.droiddeck.launcher.mods.OwnSites
 import com.droiddeck.launcher.mods.PageSession
@@ -120,12 +122,49 @@ private fun hideKeyboard(view: android.view.View) {
     (view.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.hideSoftInputFromWindow(view.windowToken, 0)
 }
 
+/** Name and address fields for [site]; [onDone] gets the site as saved, or null when the edit is cancelled. */
+@Composable
+internal fun EditOwnSite(site: OwnSite, onDone: (OwnSite?) -> Unit) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    var name by remember(site.id) { mutableStateOf(site.name) }
+    var typed by remember(site.id) { mutableStateOf(site.home) }
+    val nsfw = ModsSettings.nsfw
+    val problem = OwnSites.problem(site, typed, nsfw)
+    Column(Modifier.widthIn(max = 560.dp).padding(top = 8.dp, bottom = 4.dp).testTag("mods-edit-${site.id}"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        AdbTextField(
+            name, { name = it.take(OwnSites.NAME_MAX) }, stringResource(R.string.mods_site_name), KeyboardType.Text, ImeAction.Next,
+            compact = true, modifier = Modifier.testTag("mods-edit-name"),
+        )
+        AdbTextField(
+            typed, { typed = it.take(500) }, stringResource(R.string.mods_site_address), KeyboardType.Uri, ImeAction.Done,
+            placeholder = "https://", compact = true, modifier = Modifier.testTag("mods-edit-address"), onDone = { hideKeyboard(view) },
+        )
+        when (problem) {
+            OwnSites.Problem.BAD_ADDRESS -> Small(stringResource(R.string.mods_site_address_bad), error = true)
+            OwnSites.Problem.TAKEN -> Small(stringResource(R.string.mods_site_taken, OwnSites.saved(typed)?.name.orEmpty()), error = true)
+            OwnSites.Problem.NSFW_OFF -> Small(stringResource(R.string.mods_site_nsfw_off), error = true)
+            null -> {}
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton(stringResource(R.string.mods_site_save), enabled = problem == null, modifier = Modifier.testTag("mods-edit-save")) {
+                hideKeyboard(view)
+                onDone(OwnSites.edit(context, site, name, typed, nsfw) ?: return@PrimaryButton)
+            }
+            SecondaryButton(stringResource(R.string.common_cancel), modifier = Modifier.testTag("mods-edit-cancel")) { onDone(null) }
+        }
+    }
+}
+
 /** One of the user's own sites in a web view. Its downloads go through [ModDownloads], signed in as the page is. */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 internal fun OwnSiteSection(site: OwnSite, modifier: Modifier) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
+    // The web view outlives a rename, so its downloads go to the folder of the site as it is now.
+    val now by rememberUpdatedState(site)
+    var editing by remember(site.id) { mutableStateOf(false) }
     var web by remember(site.id) { mutableStateOf<WebView?>(null) }
     var canGoBack by remember(site.id) { mutableStateOf(false) }
     var stopped by remember(site.id) { mutableStateOf(false) }
@@ -140,6 +179,13 @@ internal fun OwnSiteSection(site: OwnSite, modifier: Modifier) {
             Text(site.name, fontSize = if (LocalNarrowPane.current) 20.sp else 24.sp, fontWeight = FontWeight.Bold, color = colors.onBackground,
                 maxLines = 1, modifier = Modifier.padding(end = 4.dp))
             if (canGoBack && !stopped) SecondaryButton(stringResource(R.string.mods_site_back), compact = true, modifier = Modifier.testTag("mods-site-back")) { web?.goBack() }
+            SecondaryButton(stringResource(R.string.mods_site_home), compact = true, modifier = Modifier.testTag("mods-site-home")) {
+                if (stopped) {
+                    ModsView.pages[site.id] = site.home
+                    stopped = false
+                    generation++
+                } else web?.loadUrl(site.home)
+            }
             SecondaryButton(stringResource(R.string.mods_site_reload), compact = true, modifier = Modifier.testTag("mods-site-reload")) {
                 if (stopped) {
                     stopped = false
@@ -149,12 +195,20 @@ internal fun OwnSiteSection(site: OwnSite, modifier: Modifier) {
             SecondaryButton(stringResource(R.string.mods_site_browser), compact = true, modifier = Modifier.testTag("mods-site-browser")) {
                 openUrl(context, web?.url ?: ModsView.pages[site.id] ?: site.home)
             }
+            SecondaryButton(stringResource(R.string.mods_site_edit), compact = true, modifier = Modifier.testTag("mods-site-edit")) { editing = !editing }
             key(site.id) {
                 ConfirmButton(stringResource(R.string.mods_site_remove), stringResource(R.string.mods_site_remove_confirm), compact = true) {
                     ModsView.pages.remove(site.id)
                     OwnSites.remove(context, site)
                     ModsView.show(ModsSection.listed().first())
                 }
+            }
+        }
+        if (editing) EditOwnSite(site) { edited ->
+            editing = false
+            if (edited != null && !OwnSites.sameHost(edited.home, site.home)) {
+                ModsView.pages[site.id] = edited.home
+                if (!stopped) web?.loadUrl(edited.home)
             }
         }
         DownloadStatus(stringResource(R.string.mods_site_where, OwnSites.folder(ModDownloads.shownRoot(), site).path))
@@ -165,6 +219,8 @@ internal fun OwnSiteSection(site: OwnSite, modifier: Modifier) {
             else key(site.id, generation) {
                 AndroidView(factory = { ctx ->
                     WebView(ctx).apply {
+                        // A profile has to be set before the web view does anything else.
+                        val cookies = runCatching { SiteProfiles.attach(this, site) }.getOrElse { CookieManager.getInstance() }
                         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                         setBackgroundColor(background)
                         settings.javaScriptEnabled = true
@@ -174,8 +230,8 @@ internal fun OwnSiteSection(site: OwnSite, modifier: Modifier) {
                         settings.setSupportMultipleWindows(false)
                         // Some sign-in pages turn away Android's web view by its user agent; DroidDeck's store sign-ins send Chrome's.
                         settings.userAgentString = StoreLoginActivity.chromeUserAgent(settings.userAgentString)
-                        CookieManager.getInstance().setAcceptCookie(true)
-                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                        cookies.setAcceptCookie(true)
+                        cookies.setAcceptThirdPartyCookies(this, true)
                         webViewClient = object : WebViewClient() {
                             // Only web pages open here; other schemes, such as intent: and market:, would reach other apps.
                             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
@@ -199,21 +255,23 @@ internal fun OwnSiteSection(site: OwnSite, modifier: Modifier) {
                         }
                         setDownloadListener { url, agent, disposition, mime, _ ->
                             if (!URLUtil.isNetworkUrl(url)) {
-                                ModDownloads.note = ctx.getString(R.string.mods_site_cannot_save)
+                                ModDownloads.tell(ctx.getString(R.string.mods_site_cannot_save))
                                 return@setDownloadListener
                             }
                             val file = URLUtil.guessFileName(url, disposition, mime)
-                            val cookies = CookieManager.getInstance()
-                            val started = ModDownloads.startFromPage(ctx, site, url, file, PageSession(agent ?: settings.userAgentString, this.url) { cookies.getCookie(it) })
-                            if (!started) Toast.makeText(ctx, ctx.getString(R.string.mods_site_busy, file), Toast.LENGTH_LONG).show()
+                            val started = ModDownloads.startFromPage(ctx, now, url, file, PageSession(agent ?: settings.userAgentString, this.url) { cookies.getCookie(it) })
+                            if (!started) Toast.makeText(ctx, ctx.getString(R.string.mods_already_queued, file), Toast.LENGTH_LONG).show()
                         }
                         web = this
                         loadUrl(ModsView.pages[site.id] ?: site.home)
                     }
                 }, modifier = Modifier.fillMaxSize(), onRelease = { view ->
-                    CookieManager.getInstance().flush()
+                    runCatching { SiteProfiles.cookies(view).flush() }
                     if (web === view) web = null
                     view.destroy()
+                    // A site removed while its page was open keeps its profile until no web view holds it.
+                    val app = view.context.applicationContext
+                    android.os.Handler(android.os.Looper.getMainLooper()).post { runCatching { SiteProfiles.retry(app) } }
                 })
             }
         }

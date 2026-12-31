@@ -26,7 +26,18 @@ data class SiteFile(
     val md5: String? = null, val sha1: String? = null,
     /** Packages the file needs installed beside it, by name. */
     val needs: List<String> = emptyList(),
+    /** The same packages as the site names them, for [ModSite.needed] to look up. */
+    val deps: List<String> = emptyList(),
 )
+
+/** The orders a site's mod list can be read in. */
+enum class ModSort { DOWNLOADS, NEWEST, UPDATED }
+
+/** A choice that narrows a mod's files, such as Modrinth's mod loader; [values] as the site names them. */
+data class FileFilter(val key: String, val values: List<String>)
+
+/** What a mod's page shows: its files, the site's own description, and the choices that narrow the files. */
+data class ModDetail(val files: List<SiteFile>, val about: String = "", val filters: List<FileFilter> = emptyList())
 
 data class ModList(val mods: List<SiteMod>, val more: Boolean)
 
@@ -39,13 +50,28 @@ interface ModSite {
     /** Fixed choices for a site that covers one game, shown in place of the user's installed games. */
     val fixed: List<SiteGame>? get() = null
 
+    /** Whether a search keeps the order picked; GameBanana's search lists its best matches first whatever was picked. */
+    val searchSorts: Boolean get() = true
+
     /** The site's page for the installed game called [name], or null when the site has none. */
     fun findGame(name: String): SiteGame?
 
-    /** One page of mods, from 0, most downloaded first, or matching [query]; [nsfw] asks the site for the adult mods it leaves out by default. */
-    fun mods(game: SiteGame, query: String, page: Int, nsfw: Boolean = false): ModList
+    /** Games on the site whose names hold [query], so a game that isn't installed can be browsed too. */
+    fun searchGames(query: String): List<SiteGame> = emptyList()
+
+    /** One page of mods, from 0, in [sort] order or matching [query]; [nsfw] asks the site for the adult mods it leaves out by default. */
+    fun mods(game: SiteGame, query: String, page: Int, nsfw: Boolean = false, sort: ModSort = ModSort.DOWNLOADS): ModList
 
     fun files(game: SiteGame, mod: SiteMod): List<SiteFile>
+
+    /** The mod's files narrowed by [picked] (a [FileFilter.key] to one of its values), with the site's description where it gives one. */
+    fun detail(game: SiteGame, mod: SiteMod, picked: Map<String, String> = emptyMap()): ModDetail = ModDetail(files(game, mod))
+
+    /** Whether [needed] can fetch what a file needs. */
+    val downloadsNeeds: Boolean get() = false
+
+    /** The files [file] needs beside it that the site gives, each once, without [file] itself. */
+    fun needed(file: SiteFile): List<SiteFile> = emptyList()
 }
 
 object ModSites {
@@ -89,9 +115,22 @@ object ModSites {
     }
 
     private fun numbered(longer: String, shorter: String): Boolean = longer.startsWith(shorter) && SEQUEL.matches(longer.removePrefix(shorter))
+
+    /** The games in [games] whose names hold [query], the closest names first. */
+    fun named(query: String, games: List<SiteGame>, limit: Int = 30): List<SiteGame> {
+        val want = plain(query)
+        if (want.isEmpty()) return emptyList()
+        return games.filter { plain(it.name).contains(want) }.sortedBy { plain(it.name).length - want.length }.take(limit)
+    }
 }
 
 class SiteError(message: String) : IOException(message)
+
+/** A download the user stopped. */
+class Stopped : IOException("stopped")
+
+/** A download larger than the free space where it goes, with room to spare. */
+class NoSpace(val need: Long, val free: Long) : IOException("not enough free space")
 
 internal object ModHttp {
     // Modrinth blocks clients that name only their HTTP library, and the others ask apps to identify themselves.
@@ -111,14 +150,25 @@ internal object ModHttp {
         }
     }
 
+    /** Free space kept beyond a download's own size, so a download never fills the card. */
+    const val SPARE = 64L * 1024 * 1024
+
+    /** Throws [NoSpace] unless [dir] has room for [size] bytes and [SPARE] more. */
+    fun room(dir: File, size: Long) {
+        val free = dir.usableSpace
+        if (size > 0 && free < size + SPARE) throw NoSpace(size, free)
+    }
+
     /**
      * Saves [url] to [into], calling [progress] with the share done, or -1 while the size is unknown. With [page], the
      * download is sent as the page's web view would send it: its user agent, and the cookies the web view holds for each
-     * address on the way, so a redirect to another site never carries the first site's sign-in.
+     * address on the way, so a redirect to another site never carries the first site's sign-in. [stop] ends it with
+     * [Stopped]; [opened] gets each connection, so stopping can close it rather than wait for the next read.
      */
-    fun download(url: String, into: File, progress: (Float) -> Unit, page: PageSession? = null) {
+    fun download(url: String, into: File, progress: (Float) -> Unit, page: PageSession? = null, stop: () -> Boolean = { false },
+                 opened: (HttpURLConnection) -> Unit = {}) {
         var current = url
-        var connection = open(current, page, read = 60_000)
+        var connection = open(current, page, read = 60_000).also(opened)
         try {
             var hops = 0
             while (page != null && connection.responseCode in REDIRECTS) {
@@ -128,17 +178,20 @@ internal object ModHttp {
                 if (next == null || ++hops > 8) throw SiteError("${URL(current).host} answered $code")
                 current = URL(URL(current), next).toString()
                 if (URL(current).protocol !in setOf("http", "https")) throw SiteError("${URL(url).host} sent the download somewhere DroidDeck cannot follow")
-                connection = open(current, page, read = 60_000)
+                if (stop()) throw Stopped()
+                connection = open(current, page, read = 60_000).also(opened)
             }
-            val code = connection.responseCode
+            val code = runCatching { connection.responseCode }.getOrElse { if (stop()) throw Stopped() else throw it }
             if (code !in 200..299) throw SiteError("${URL(current).host} answered $code")
             val total = connection.contentLengthLong
+            into.absoluteFile.parentFile?.let { room(it, total) }
             var done = 0L
             connection.inputStream.use { input ->
                 into.outputStream().use { out ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
-                        val n = input.read(buffer)
+                        if (stop()) throw Stopped()
+                        val n = runCatching { input.read(buffer) }.getOrElse { if (stop()) throw Stopped() else throw it }
                         if (n < 0) break
                         out.write(buffer, 0, n)
                         done += n

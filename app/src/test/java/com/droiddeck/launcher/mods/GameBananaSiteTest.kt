@@ -49,4 +49,18 @@ class GameBananaSiteTest {
         assertEquals("abc", files[0].md5)
         assertNull(files[1].url)
     }
+
+    @Test fun theIndexIsSortedAsPickedAndNewestIsGameBananasOwnOrder() {
+        assertEquals("&_sSort=Generic_MostDownloaded", GameBananaSite.sortParam(ModSort.DOWNLOADS))
+        assertEquals("", GameBananaSite.sortParam(ModSort.NEWEST))
+        assertEquals("&_sSort=Generic_LatestUpdated", GameBananaSite.sortParam(ModSort.UPDATED))
+        assertFalse(GameBananaSite.searchSorts)
+    }
+
+    @Test fun theDescriptionKeepsItsParagraphsWithoutTheHtml() {
+        assertEquals("Brighter rooms.\nWorks with v2 & up.\n\nKnown issue", GameBananaSite.about("<p>Brighter rooms.<br>Works with v2 &amp; up.</p><p></p><b>Known</b> issue"))
+        val detail = GameBananaSite.parseDetail("""{"_sText":"<p>Sample</p>","_aFiles":[]}""")
+        assertEquals("Sample", detail.about)
+        assertTrue(detail.files.isEmpty())
+    }
 }

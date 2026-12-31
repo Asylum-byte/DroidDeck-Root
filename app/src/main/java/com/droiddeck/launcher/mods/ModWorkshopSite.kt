@@ -22,6 +22,8 @@ object ModWorkshopSite : ModSite {
     // The site lists about 70 games, so the whole list is fetched once rather than searched for each installed game.
     override fun findGame(name: String): SiteGame? = ModSites.match(name, games()) { it.name }
 
+    override fun searchGames(query: String): List<SiteGame> = ModSites.named(query, games())
+
     private fun games(): List<SiteGame> {
         games?.let { return it }
         val all = mutableListOf<SiteGame>()
@@ -37,9 +39,15 @@ object ModWorkshopSite : ModSite {
 
     internal fun hasMore(json: JSONObject): Boolean = json.optJSONObject("meta")?.let { it.optInt("current_page") < it.optInt("last_page") } ?: false
 
-    override fun mods(game: SiteGame, query: String, page: Int, nsfw: Boolean): ModList =
-        parseMods(ModHttp.get("$API/games/${game.id}/mods?limit=$PER_PAGE&page=${page + 1}&sort=downloads" +
+    override fun mods(game: SiteGame, query: String, page: Int, nsfw: Boolean, sort: ModSort): ModList =
+        parseMods(ModHttp.get("$API/games/${game.id}/mods?limit=$PER_PAGE&page=${page + 1}&sort=${sortName(sort)}" +
             if (query.isBlank()) "" else "&query=${ModHttp.q(query.take(150))}"))
+
+    internal fun sortName(sort: ModSort): String = when (sort) {
+        ModSort.DOWNLOADS -> "downloads"
+        ModSort.NEWEST -> "published_at"
+        ModSort.UPDATED -> "bumped_at"
+    }
 
     // A mod's files come 20 to a page unless a limit is sent, and the site caps it at 100.
     override fun files(game: SiteGame, mod: SiteMod): List<SiteFile> {
