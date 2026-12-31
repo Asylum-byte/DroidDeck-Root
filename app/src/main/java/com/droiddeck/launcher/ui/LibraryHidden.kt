@@ -28,7 +28,14 @@ internal object LibraryHidden {
     var steam by mutableStateOf<Set<Long>>(emptySet())
         private set
 
+    private var loaded = false
+
+    fun loadOnce(context: Context) {
+        if (!loaded) load(context)
+    }
+
     fun load(context: Context): Boolean {
+        loaded = true
         keys = SessionPrefs.libraryHidden(context)
         return refreshSteam(context)
     }

@@ -114,8 +114,12 @@ internal fun Pane(
         val backdropArt: File? = when {
             s.pageKey != null && page != null -> null
             selected.startsWith("app:") -> s.steamGames.firstOrNull { "app:${it.appId}" == selected }?.art
-            selected == "games" -> remember(s.steamGames, LibraryHidden.keys, LibraryHidden.steam) {
-                s.steamGames.filterNot { LibraryHidden.isHidden(hideKey(it), it) }.maxByOrNull { it.lastPlayed }?.art
+            selected == "games" -> {
+                val context = LocalContext.current
+                remember { LibraryHidden.loadOnce(context) }
+                remember(s.steamGames, LibraryHidden.keys, LibraryHidden.steam) {
+                    s.steamGames.filterNot { LibraryHidden.isHidden(hideKey(it), it) }.maxByOrNull { it.lastPlayed }?.art
+                }
             }
             selected.startsWith("sound:") -> s.soundtracks.firstOrNull { "sound:${it.appId}" == selected }?.let { it.hero ?: it.art }
             selected.startsWith("rom:") -> romFor(s, selected)?.second?.art

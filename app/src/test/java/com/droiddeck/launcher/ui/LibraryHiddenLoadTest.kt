@@ -27,6 +27,14 @@ class LibraryHiddenLoadTest {
         assertEquals(emptySet<Long>(), LibraryHidden.steam)
     }
 
+    @Test fun listsOfAnAccountThatCannotBeToldAreAFailure() {
+        val lists = listOf(list("703"), list("704"))
+        File(SessionPrefs.activeSteamRoot(context), "config/loginusers.vdf").delete()
+        assertTrue(LibraryHidden.load(context))
+        lists.last().writeText("[]")
+        assertFalse(LibraryHidden.load(context))
+    }
+
     @Test fun anUnreadableHiddenListIsAFailureUntilItWasReadOnce() {
         val file = list("702")
         file.writeText("[[")

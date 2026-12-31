@@ -6,8 +6,9 @@ import java.io.File
 
 internal object SteamHidden {
     private const val KEY = "user-collections.hidden"
+    private const val LIST = "cloudstorage/cloud-storage-namespace-1.json"
 
-    private fun file(root: File): File? = AddedGames.accountConfig(root)?.let { File(it, "cloudstorage/cloud-storage-namespace-1.json") }
+    private fun file(root: File): File? = AddedGames.accountConfig(root)?.let { File(it, LIST) }
 
     class Saved(val hidden: Set<Long>, val queued: Boolean)
 
@@ -26,7 +27,8 @@ internal object SteamHidden {
         }
     }
 
-    fun stored(root: File): Boolean = file(root)?.exists() == true
+    fun stored(root: File): Boolean = file(root)?.exists()
+        ?: File(root, "userdata").listFiles().orEmpty().any { File(it, "config/$LIST").exists() }
 
     fun read(root: File): Set<Long> = readOrNull(root).orEmpty()
 
