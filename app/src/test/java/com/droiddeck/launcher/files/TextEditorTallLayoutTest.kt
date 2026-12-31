@@ -16,7 +16,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import com.droiddeck.launcher.R
 import com.droiddeck.launcher.ui.createRobolectricComposeRule
 import java.io.File
 import org.junit.Assert.assertTrue
@@ -107,5 +113,20 @@ class TextEditorTallLayoutTest {
         compose.waitUntil(10_000) {
             compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    @Test
+    fun nextReturnsToTheOnlyMatchInReadingMode() {
+        val context = RuntimeEnvironment.getApplication()
+        val file = File(context.cacheDir, "single-match.txt").apply { writeText(tallDocument) }
+        compose.setContent { MaterialTheme { TextEditorScreen(file = file, onExit = {}) } }
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("line 5")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription(context.getString(R.string.fm_edit_find)).performClick()
+        compose.onNode(hasSetTextAction() and hasText(context.getString(R.string.fm_edit_find))).performTextInput("line 19999")
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("line 19998")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("line 19998")).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithContentDescription(context.getString(R.string.fm_edit_find_next)).performClick()
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("line 19998")).fetchSemanticsNodes().isNotEmpty() }
     }
 }

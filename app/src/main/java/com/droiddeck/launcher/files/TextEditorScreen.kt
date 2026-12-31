@@ -350,8 +350,9 @@ internal fun editorEstimatedHeightPx(
     var lineStart = 0
     for (i in text.indices) {
         if (!editorIsHardBreak(text, i)) continue
+        val lineEnd = if (text[i] == '\n' && i > lineStart && text[i - 1] == '\r') i - 1 else i
         rows += editorWrappedRows(
-            text, lineStart, i,
+            text, lineStart, lineEnd,
             textWidthPx.toDouble(), charWidthPx.toDouble(), wideCharWidthPx.toDouble(),
         )
         lineStart = i + 1
@@ -482,6 +483,7 @@ internal fun TextEditorScreen(
     var replacement by remember { mutableStateOf("") }
     var matchCase by remember { mutableStateOf(false) }
     var matchIndex by remember { mutableIntStateOf(0) }
+    var matchJumps by remember { mutableIntStateOf(0) }
 
     val scrollState = rememberScrollState()
     val readingListState = rememberLazyListState()
@@ -584,7 +586,7 @@ internal fun TextEditorScreen(
 
     LaunchedEffect(text) { matchIndex = 0 }
 
-    LaunchedEffect(readingMode, matchIndex, matches, readingSegments, viewportWidth, bodyStyle) {
+    LaunchedEffect(readingMode, matchIndex, matchJumps, matches, readingSegments, viewportWidth, bodyStyle) {
         if (!readingMode || matches.isEmpty()) return@LaunchedEffect
         val match = matches[matchIndex.coerceIn(matches.indices)]
         val segmentIndex = editorSegmentIndexForOffset(readingSegments, match.first)
@@ -607,6 +609,7 @@ internal fun TextEditorScreen(
     fun gotoMatch(delta: Int) {
         if (matches.isEmpty()) return
         matchIndex = Math.floorMod(matchIndex + delta, matches.size)
+        matchJumps++
         val m = matches[matchIndex]
         selection = TextRange(m.first, m.last + 1)
         composing = TextRange.Zero

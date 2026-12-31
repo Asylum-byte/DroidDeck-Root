@@ -243,4 +243,14 @@ class TextEditorReadingModeTest {
         val segments = editorReadingSegments(text)
         assertEquals(text, editorReadingCopied(copied(text, segments, 0..2, 0, 1), text, segments))
     }
+
+    @Test
+    fun estimateIgnoresTheCarriageReturnOfAWindowsLineEnding() {
+        val line = "a".repeat(20)
+        assertEquals(
+            editorEstimatedHeightPx("$line\n$line", 100f, 10f, 5f, 10f),
+            editorEstimatedHeightPx("$line\r\n$line", 100f, 10f, 5f, 10f),
+            0.001f,
+        )
+    }
 }
