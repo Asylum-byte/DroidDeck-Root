@@ -338,6 +338,7 @@ struct surface {
     int sub_desync;
     int fullscreen;
     int toplevel_committed;
+    int buffer_committed;
 
     char *title;
     int announced_vulkan;
@@ -1901,7 +1902,12 @@ static int surface_wait_start(struct surface *s, int fd, int timeout_ms) {
 static void surface_commit(struct wl_client *c, struct wl_resource *r) {
     struct surface *s = wl_resource_get_user_data(r);
 
-    if (s->xdg_toplevel && !s->toplevel_committed) {
+    if (s->pending_attach) {
+        // xdg-shell: a toplevel unmapped by an empty buffer waits for a configure before its next buffer
+        if (!s->pending_buffer && s->buffer_committed) s->toplevel_committed = 0;
+        s->buffer_committed = s->pending_buffer != NULL;
+    }
+    if (s->xdg_toplevel && s->xdg_surface && !s->toplevel_committed) {
         s->toplevel_committed = 1;
         send_toplevel_configure(s);
     }
