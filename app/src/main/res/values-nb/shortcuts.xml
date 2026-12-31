@@ -4,7 +4,7 @@
     <string name="shortcuts_dd_menu">DroidDeck-meny</string>
     <string name="input_corner_tap">Dobbelttrykk i øvre høyre hjørne for å åpne menyen i spillet</string>
     <string name="input_steam_menu_swipes">Sveip inn fra sidene for å åpne Steams menyer</string>
-    <string name="input_steam_menu_swipes_hint">Venstre side åpner Steam-menyen, høyre side hurtigtilgang. Erstatter Androids tilbakebevegelse mens Steam er åpent.</string>
+    <string name="input_steam_menu_swipes_hint">Venstre side åpner Steam-menyen, høyre side hurtigtilgang. I den øverste tredjedelen av hver side er bevegelsen fortsatt Androids Tilbake, som åpner DroidDecks meny.</string>
     <string name="input_trackpad_momentum">Treghet på styreflaten</string>
     <string name="input_trackpad_momentum_hint">Et raskt sveip lar pekeren fortsette etter at du løfter fingeren</string>
     <string name="shortcuts_capture">Tilordne: %1$s</string>

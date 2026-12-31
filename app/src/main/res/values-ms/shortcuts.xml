@@ -4,7 +4,7 @@
     <string name="shortcuts_dd_menu">Menu DroidDeck</string>
     <string name="input_corner_tap">Ketik dua kali sudut kanan atas untuk membuka menu dalam permainan</string>
     <string name="input_steam_menu_swipes">Leret dari sisi skrin untuk membuka menu Steam</string>
-    <string name="input_steam_menu_swipes_hint">Sisi kiri untuk menu Steam, sisi kanan untuk akses pantas. Menggantikan gerak isyarat Kembali Android semasa Steam terbuka.</string>
+    <string name="input_steam_menu_swipes_hint">Sisi kiri untuk menu Steam, sisi kanan untuk akses pantas. Di sepertiga atas setiap sisi, gerak isyarat itu kekal sebagai Kembali Android, yang membuka menu DroidDeck.</string>
     <string name="input_trackpad_momentum">Momentum pad jejak</string>
     <string name="input_trackpad_momentum_hint">Jentikan pantas membuatkan penuding terus bergerak selepas jari diangkat</string>
     <string name="shortcuts_capture">Tetapkan: %1$s</string>

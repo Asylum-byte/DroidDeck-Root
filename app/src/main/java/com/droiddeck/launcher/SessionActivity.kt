@@ -1627,10 +1627,12 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                     openDrawer(com.droiddeck.launcher.ui.SessionDrawerPage.VR)
                 }
                 if (!drawerOpen && !pcKeyboardOpen && !loading.visible) {
-                    if (SessionState.mode == SessionService.MODE_STEAM && !SessionState.suspended && !pipUi && rememberSteamMenuSwipes())
-                        com.droiddeck.launcher.ui.SteamMenuEdgeSwipes(::tapSteamButton, ::tapQam)
+                    val steamSwipes = SessionState.mode == SessionService.MODE_STEAM && !SessionState.suspended && !pipUi && rememberSteamMenuSwipes()
+                    if (steamSwipes) com.droiddeck.launcher.ui.SteamMenuEdgeSwipes(::tapSteamButton, ::tapQam) {
+                        onBackPressedDispatcher.onBackPressed()
+                    }
                     if (rememberDrawerCornerTap()) com.droiddeck.launcher.ui.DrawerCornerTap { drawerOpen = true }
-                    if (com.droiddeck.launcher.session.QuestExperimental.isSupported())
+                    if (!steamSwipes && com.droiddeck.launcher.session.QuestExperimental.isSupported())
                         com.droiddeck.launcher.ui.DrawerEdgeSwipe { onBackPressedDispatcher.onBackPressed() }
                 }
                 if (freezing || (SessionState.savingSnapshot && !SessionState.automaticSnapshot) || SessionState.snapshotSealed || leavingFrozen) com.droiddeck.launcher.ui.SessionFreezeOverlay(

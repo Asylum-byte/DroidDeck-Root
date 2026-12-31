@@ -4,7 +4,7 @@
     <string name="shortcuts_dd_menu">Meniul DroidDeck</string>
     <string name="input_corner_tap">Atinge de două ori colțul din dreapta sus pentru a deschide meniul din joc</string>
     <string name="input_steam_menu_swipes">Glisează dinspre margini pentru a deschide meniurile Steam</string>
-    <string name="input_steam_menu_swipes_hint">Marginea stângă pentru meniul Steam, cea dreaptă pentru acces rapid. Înlocuiește gestul Înapoi din Android cât timp Steam este deschis.</string>
+    <string name="input_steam_menu_swipes_hint">Marginea stângă pentru meniul Steam, cea dreaptă pentru acces rapid. În treimea de sus a fiecărei margini, gestul rămâne Înapoi din Android, care deschide meniul DroidDeck.</string>
     <string name="input_trackpad_momentum">Inerția trackpadului</string>
     <string name="input_trackpad_momentum_hint">O mișcare rapidă păstrează indicatorul în mișcare după ce ridicați degetul</string>
     <string name="shortcuts_capture">Atribuie: %1$s</string>

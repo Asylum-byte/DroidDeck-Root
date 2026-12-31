@@ -31,14 +31,24 @@ internal fun DrawerEdgeSwipe(onBack: () -> Unit) {
     }
 }
 
-/** Android gives the sides to its Back gesture unless the window excludes them, over the full height only in immersive mode. */
+/** The part of each side that opens Steam's menus. Back keeps the rest: with nothing else set up, it is the only way to DroidDeck's menu. */
+internal const val STEAM_MENU_EDGE = 2f / 3f
+
+/**
+ * Android gives the sides to its Back gesture unless the window excludes them, over this much height only in immersive mode.
+ * Where Android has no such gesture, a swipe in the part that Back keeps goes back too.
+ */
 @Composable
-internal fun SteamMenuEdgeSwipes(onSteamMenu: () -> Unit, onQuickAccess: () -> Unit) {
+internal fun SteamMenuEdgeSwipes(onSteamMenu: () -> Unit, onQuickAccess: () -> Unit, onBack: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.align(AbsoluteAlignment.CenterLeft).fillMaxHeight().width(12.dp).testTag("steam-menu-edge")
-            .systemGestureExclusion().inwardSwipe(fromLeft = true, onSwipe = onSteamMenu))
-        Box(Modifier.align(AbsoluteAlignment.CenterRight).fillMaxHeight().width(12.dp).testTag("quick-access-edge")
-            .systemGestureExclusion().inwardSwipe(fromLeft = false, onSwipe = onQuickAccess))
+        for (left in listOf(true, false)) {
+            Box(Modifier.align(if (left) AbsoluteAlignment.TopLeft else AbsoluteAlignment.TopRight)
+                .fillMaxHeight(1f - STEAM_MENU_EDGE).width(12.dp).testTag(if (left) "back-edge-left" else "back-edge-right")
+                .inwardSwipe(fromLeft = left, onLift = true, onSwipe = onBack))
+            Box(Modifier.align(if (left) AbsoluteAlignment.BottomLeft else AbsoluteAlignment.BottomRight)
+                .fillMaxHeight(STEAM_MENU_EDGE).width(12.dp).testTag(if (left) "steam-menu-edge" else "quick-access-edge")
+                .systemGestureExclusion().inwardSwipe(fromLeft = left, onSwipe = if (left) onSteamMenu else onQuickAccess))
+        }
     }
 }
 

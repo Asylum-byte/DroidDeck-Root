@@ -79,7 +79,7 @@ class InputSettingsTest {
     @Test fun aSwipeInFromEachSideOpensItsSteamMenuOnce() {
         var steam = 0
         var quick = 0
-        compose.setContent { SteamMenuEdgeSwipes({ steam++ }, { quick++ }) }
+        compose.setContent { SteamMenuEdgeSwipes({ steam++ }, { quick++ }, {}) }
         val left = compose.onNodeWithTag("steam-menu-edge")
         val right = compose.onNodeWithTag("quick-access-edge")
         left.performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(30.dp.toPx(), 0f)); up() }
@@ -90,6 +90,25 @@ class InputSettingsTest {
         left.performTouchInput { up() }
         right.performTouchInput { down(center); repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(-20.dp.toPx(), 0f)) }; up() }
         compose.runOnIdle { assertEquals(1 to 1, steam to quick) }
+    }
+
+    @Test fun theTopOfEachSideStaysBackSoTheDroidDeckMenuCanBeReached() {
+        val opened = mutableListOf<String>()
+        compose.setContent { SteamMenuEdgeSwipes({ opened += "steam" }, { opened += "quick" }, { opened += "back" }) }
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        for ((back, steam) in listOf("back-edge-left" to "steam-menu-edge", "back-edge-right" to "quick-access-edge")) {
+            val top = compose.onNodeWithTag(back).fetchSemanticsNode().boundsInRoot
+            val rest = compose.onNodeWithTag(steam).fetchSemanticsNode().boundsInRoot
+            assertEquals(screen.top, top.top, 1f)
+            assertEquals(screen.height / 3, top.height, 1f)
+            assertEquals(top.bottom, rest.top, 1f)
+            assertEquals(screen.bottom, rest.bottom, 1f)
+        }
+        compose.onNodeWithTag("back-edge-left").performTouchInput { down(center); repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(20.dp.toPx(), 0f)) }; up() }
+        compose.onNodeWithTag("back-edge-right").performTouchInput { down(center); repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(-20.dp.toPx(), 0f)) }; up() }
+        // Android's own gesture takes the finger over and cancels it here, and goes back by itself
+        compose.onNodeWithTag("back-edge-left").performTouchInput { down(center); repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(20.dp.toPx(), 0f)) }; cancel() }
+        compose.runOnIdle { assertEquals(listOf("back", "back"), opened) }
     }
 
     @Test fun cornerTapSearchOpensTheControllerRow() {

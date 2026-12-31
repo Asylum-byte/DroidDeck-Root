@@ -4,7 +4,7 @@
     <string name="shortcuts_dd_menu">เมนู DroidDeck</string>
     <string name="input_corner_tap">แตะสองครั้งที่มุมขวาบนเพื่อเปิดเมนูในเกม</string>
     <string name="input_steam_menu_swipes">ปัดเข้าจากด้านข้างเพื่อเปิดเมนูของ Steam</string>
-    <string name="input_steam_menu_swipes_hint">ด้านซ้ายเปิดเมนู Steam ด้านขวาเปิดการเข้าถึงด่วน ใช้แทนท่าทางย้อนกลับของ Android ขณะเปิด Steam อยู่</string>
+    <string name="input_steam_menu_swipes_hint">ด้านซ้ายเปิดเมนู Steam ด้านขวาเปิดการเข้าถึงด่วน หนึ่งในสามส่วนบนของแต่ละด้านยังคงเป็นท่าทางย้อนกลับของ Android ซึ่งเปิดเมนูของ DroidDeck</string>
     <string name="input_trackpad_momentum">แรงเฉื่อยของแทร็กแพด</string>
     <string name="input_trackpad_momentum_hint">การปัดนิ้วเร็ว ๆ จะทำให้ตัวชี้เคลื่อนต่อหลังยกนิ้ว</string>
     <string name="shortcuts_capture">กำหนด: %1$s</string>

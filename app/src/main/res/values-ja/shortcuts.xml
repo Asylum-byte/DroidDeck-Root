@@ -4,7 +4,7 @@
     <string name="shortcuts_dd_menu">DroidDeck メニュー</string>
     <string name="input_corner_tap">右上隅をダブルタップしてゲーム内メニューを開く</string>
     <string name="input_steam_menu_swipes">画面の左右端からスワイプしてSteamのメニューを開く</string>
-    <string name="input_steam_menu_swipes_hint">左端でSteamメニュー、右端でクイックアクセスを開きます。Steamの使用中はAndroidの「戻る」ジェスチャーの代わりになります。</string>
+    <string name="input_steam_menu_swipes_hint">左端でSteamメニュー、右端でクイックアクセスを開きます。両端の上から3分の1では、これまでどおりAndroidの「戻る」ジェスチャーになり、DroidDeckのメニューが開きます。</string>
     <string name="input_trackpad_momentum">トラックパッドの慣性</string>
     <string name="input_trackpad_momentum_hint">すばやくはじくと、指を離したあともポインタが動き続けます</string>
     <string name="shortcuts_capture">割り当て：%1$s</string>

@@ -4,7 +4,7 @@
     <string name="shortcuts_dd_menu">DroidDeck menüsü</string>
     <string name="input_corner_tap">Oyun içi menüyü açmak için sağ üst köşeye iki kez dokunun</string>
     <string name="input_steam_menu_swipes">Steam menülerini açmak için kenarlardan içeri kaydırın</string>
-    <string name="input_steam_menu_swipes_hint">Sol kenar Steam menüsünü, sağ kenar hızlı erişimi açar. Steam açıkken Android’in Geri hareketinin yerini alır.</string>
+    <string name="input_steam_menu_swipes_hint">Sol kenar Steam menüsünü, sağ kenar hızlı erişimi açar. Her kenarın üst üçte birinde kaydırma yine Android’in Geri hareketidir ve DroidDeck menüsünü açar.</string>
     <string name="input_trackpad_momentum">İzleme dörtgeni momentumu</string>
     <string name="input_trackpad_momentum_hint">Hızlı bir fiske, parmağınızı kaldırdıktan sonra da imleci hareket ettirir</string>
     <string name="shortcuts_capture">Ata: %1$s</string>

@@ -4,7 +4,7 @@
     <string name="shortcuts_dd_menu">DroidDeck 菜单</string>
     <string name="input_corner_tap">双击右上角打开游戏内菜单</string>
     <string name="input_steam_menu_swipes">从屏幕两侧向内滑动打开 Steam 菜单</string>
-    <string name="input_steam_menu_swipes_hint">左侧打开 Steam 菜单，右侧打开快速访问。Steam 打开时会取代 Android 的返回手势。</string>
+    <string name="input_steam_menu_swipes_hint">左侧打开 Steam 菜单，右侧打开快速访问。两侧上方三分之一处仍是 Android 的返回手势，可打开 DroidDeck 菜单。</string>
     <string name="input_trackpad_momentum">触控板惯性</string>
     <string name="input_trackpad_momentum_hint">快速轻扫后，抬起手指时指针会继续移动</string>
     <string name="shortcuts_capture">分配：%1$s</string>

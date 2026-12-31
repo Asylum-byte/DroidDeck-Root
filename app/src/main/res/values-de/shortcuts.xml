@@ -4,7 +4,7 @@
     <string name="shortcuts_dd_menu">DroidDeck-Menü</string>
     <string name="input_corner_tap">Doppelt oben rechts in die Ecke tippen, um das Menü im Spiel zu öffnen</string>
     <string name="input_steam_menu_swipes">Von den Seiten hereinwischen, um die Steam-Menüs zu öffnen</string>
-    <string name="input_steam_menu_swipes_hint">Links für das Steam-Menü, rechts für den Schnellzugriff. Ersetzt die Zurück-Geste von Android, solange Steam geöffnet ist.</string>
+    <string name="input_steam_menu_swipes_hint">Links für das Steam-Menü, rechts für den Schnellzugriff. Im oberen Drittel beider Seiten bleibt es die Zurück-Geste von Android, die das DroidDeck-Menü öffnet.</string>
     <string name="input_trackpad_momentum">Trackpad-Nachlauf</string>
     <string name="input_trackpad_momentum_hint">Nach schnellem Wischen bewegt sich der Zeiger weiter, wenn du den Finger hebst</string>
     <string name="shortcuts_capture">Zuweisen: %1$s</string>
