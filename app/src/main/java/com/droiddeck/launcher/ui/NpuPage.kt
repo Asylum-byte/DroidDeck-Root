@@ -415,7 +415,8 @@ private fun NpuOverview(
                     }
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(pal.line))
-                SettingsRow(stringResource(R.string.npu_status), null) { NpuStatePill(state) }
+                val prep = rememberNpuPrep()
+                SettingsRow(stringResource(R.string.npu_status), null) { NpuStatePill(if (prep?.off == true) NpuState.OFF else state) }
                 FilesRows(defaultEngine, state)
             }
         },

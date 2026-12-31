@@ -55,13 +55,14 @@ internal fun npuPrepFill(p: UpscaleNpuCache.PrepState?): Float? = when {
     else -> null
 }
 
-/** The row's label: "Prepare NPU", "Preparing NPU: FSR 4…", "NPU ready" or "NPU preparation failed". */
+/** The row's label: "Prepare NPU", "Preparing NPU: FSR 4…", "NPU ready", "NPU off" or "NPU preparation failed". */
 @Composable
 internal fun npuPrepLabel(p: UpscaleNpuCache.PrepState?): String {
     val graph = stringResource(if (p?.running == UpscaleNpuCache.FULL.id) R.string.game_upscaler_engine_fsr4_full else R.string.game_upscaler_engine_fsr4_lite)
     return when {
         p?.running != null -> stringResource(R.string.game_upscaler_npu_prep_running, graph)
         p?.allReady == true -> stringResource(R.string.game_upscaler_npu_prep_ready)
+        p?.off == true -> stringResource(R.string.game_upscaler_npu_off)
         p?.failed != null -> stringResource(R.string.game_upscaler_npu_prep_failed)
         else -> stringResource(R.string.game_upscaler_npu_prep)
     }
