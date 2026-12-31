@@ -140,7 +140,7 @@ class ModDownloadsTest {
             val dir = java.nio.file.Files.createTempDirectory("mods").toFile().apply { deleteOnExit() }
             val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
             val url = "http://127.0.0.1:${served.localPort}/pack.zip"
-            val job = ModDownloads.Job(url, "pack.zip", null) { _, _, _ -> dir }.apply { stopped = true }
+            val job = ModDownloads.Job(url, "pack.zip", dir, null) { _, _, _ -> dir }.apply { stopped = true }
             val result = runCatching { ModDownloads.save(context, url, dir, SiteFile("pack.zip", url, 3), {}, job = job) }
             assertTrue(result.exceptionOrNull() is Stopped)
             assertEquals(emptyList<String>(), dir.list()!!.toList())
@@ -183,8 +183,9 @@ class ModDownloadsTest {
             assertTrue(ModDownloads.startFromPage(context, site, b, "two.zip", page))
             assertFalse(ModDownloads.startFromPage(context, site, b, "two.zip", page))
             assertEquals(a, ModDownloads.busyUrl)
-            assertEquals(listOf(ModDownloads.Waiting(b, "two.zip")), ModDownloads.waiting.toList())
-            ModDownloads.drop(b)
+            val folder = OwnSites.folder(root, site)
+            assertEquals(listOf(ModDownloads.Waiting(b, "two.zip", folder)), ModDownloads.waiting.toList())
+            ModDownloads.drop(b, folder)
             assertTrue(ModDownloads.waiting.isEmpty())
             release.countDown()
             val until = System.currentTimeMillis() + 10_000
@@ -193,7 +194,6 @@ class ModDownloadsTest {
                 Thread.sleep(20)
             }
             assertNull(ModDownloads.busy)
-            val folder = OwnSites.folder(root, site)
             assertEquals("one", File(folder, "one.zip").readText())
             assertFalse(File(folder, "two.zip").exists())
             assertEquals(folder, ModDownloads.savedIn)
@@ -232,7 +232,7 @@ class ModDownloadsTest {
             Thread.sleep(200)
             // The first download has ended, and the main thread has not yet heard.
             assertTrue(ModDownloads.startFromPage(context, site, b, "two.zip", page))
-            assertEquals(listOf(ModDownloads.Waiting(b, "two.zip")), ModDownloads.waiting.toList())
+            assertEquals(listOf(ModDownloads.Waiting(b, "two.zip", folder)), ModDownloads.waiting.toList())
             idleUntil { ModDownloads.busyUrl == b }
             assertEquals(b, ModDownloads.busyUrl)
             assertTrue(ModDownloads.waiting.isEmpty())
@@ -243,6 +243,95 @@ class ModDownloadsTest {
             ModsSettings.folder.value = null
             first.close()
             second.close()
+        }
+    }
+
+    @Test fun theSameFileForTwoFoldersIsTwoDownloads() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val root = java.nio.file.Files.createTempDirectory("mods").toFile().apply { deleteOnExit() }
+        val release = java.util.concurrent.CountDownLatch(1)
+        val running = held(release, "one")
+        val one = OwnSite("one", "One", "https://one.example.com/")
+        val two = OwnSite("two", "Two", "https://two.example.com/")
+        val page = PageSession("SampleAgent/1.0", "https://example.com/") { null }
+        ModsSettings.folder.value = root.path
+        try {
+            val a = "http://127.0.0.1:${running.localPort}/one.zip"
+            val b = "http://127.0.0.1:1/lib.zip"
+            assertTrue(ModDownloads.startFromPage(context, one, a, "one.zip", page))
+            assertTrue(ModDownloads.startFromPage(context, one, b, "lib.zip", page))
+            assertTrue(ModDownloads.startFromPage(context, two, b, "lib.zip", page))
+            assertFalse(ModDownloads.startFromPage(context, two, b, "lib.zip", page))
+            assertEquals(listOf(OwnSites.folder(root, one), OwnSites.folder(root, two)), ModDownloads.waiting.map { it.dir })
+            ModDownloads.drop(b, OwnSites.folder(root, one))
+            assertEquals(listOf(OwnSites.folder(root, two)), ModDownloads.waiting.map { it.dir })
+            ModDownloads.cancel(a, OwnSites.folder(root, two))
+            assertEquals(a, ModDownloads.busyUrl)
+            assertEquals(OwnSites.folder(root, one), ModDownloads.busyDir)
+            ModDownloads.dropAll()
+        } finally {
+            release.countDown()
+            idleUntil { ModDownloads.busy == null }
+            ModsSettings.folder.value = null
+            running.close()
+        }
+    }
+
+    /** A site whose files need what [needed] says. */
+    private fun needing(needed: (SiteFile) -> List<SiteFile>) = object : ModSite {
+        override val key = "sample-needs"
+        override val name = "Sample"
+        override val home = "https://example.com"
+        override fun findGame(name: String): SiteGame? = null
+        override fun mods(game: SiteGame, query: String, page: Int, nsfw: Boolean, sort: ModSort) = ModList(emptyList(), false)
+        override fun files(game: SiteGame, mod: SiteMod) = emptyList<SiteFile>()
+        override fun needed(file: SiteFile) = needed(file)
+    }
+
+    @Test fun aLookupThatFailsWhileTheModDownloadsIsShownWithItsResult() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val root = java.nio.file.Files.createTempDirectory("mods").toFile().apply { deleteOnExit() }
+        val release = java.util.concurrent.CountDownLatch(1)
+        val running = held(release, "one")
+        val asked = java.util.concurrent.CountDownLatch(1)
+        val site = needing { asked.countDown(); error("offline") }
+        ModsSettings.folder.value = root.path
+        try {
+            ModDownloads.startWithNeeds(context, site, SiteGame("g", "Game"), SiteFile("mod.zip", "http://127.0.0.1:${running.localPort}/mod.zip", 0))
+            assertTrue(asked.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            Thread.sleep(100)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertNull(ModDownloads.note)
+            release.countDown()
+            idleUntil { ModDownloads.busy == null }
+            val note = ModDownloads.note!!
+            assertTrue(note, note.startsWith("Saved mod.zip"))
+            assertTrue(note, note.endsWith("Sample could not be asked what this file needs: offline"))
+            assertEquals(ModDownloads.folder(root, site, SiteGame("g", "Game")), ModDownloads.savedIn)
+        } finally {
+            ModsSettings.folder.value = null
+            running.close()
+        }
+    }
+
+    @Test fun aLookupThatFailsAfterTheModIsSavedKeepsTheSavedNote() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val root = java.nio.file.Files.createTempDirectory("mods").toFile().apply { deleteOnExit() }
+        val served = held(java.util.concurrent.CountDownLatch(0), "one")
+        val known = java.util.concurrent.CountDownLatch(1)
+        val site = needing { known.await(10, java.util.concurrent.TimeUnit.SECONDS); error("offline") }
+        ModsSettings.folder.value = root.path
+        try {
+            ModDownloads.startWithNeeds(context, site, SiteGame("g", "Game"), SiteFile("mod.zip", "http://127.0.0.1:${served.localPort}/mod.zip", 0))
+            idleUntil { ModDownloads.busy == null }
+            assertTrue(ModDownloads.note!!.startsWith("Saved mod.zip"))
+            known.countDown()
+            idleUntil { ModDownloads.note!!.contains("offline") }
+            assertTrue(ModDownloads.note!!.startsWith("Saved mod.zip"))
+            assertEquals(ModDownloads.folder(root, site, SiteGame("g", "Game")), ModDownloads.savedIn)
+        } finally {
+            ModsSettings.folder.value = null
+            served.close()
         }
     }
 

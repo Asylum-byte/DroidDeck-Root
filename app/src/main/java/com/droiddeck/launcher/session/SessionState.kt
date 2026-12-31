@@ -69,6 +69,14 @@ object SessionState {
     @Volatile
     var installing: String? = null
 
+    /** The [SessionService.EXTRA_OPEN_REQUEST] of the intent that started the current session, if it had one. */
+    @Volatile
+    var openRequest: String? = null
+
+    /** The [SessionService.EXTRA_OPEN_REQUEST] of the last intent turned down before a session could start. */
+    @Volatile
+    var refusedRequest: String? = null
+
     @Volatile
     var installCancellation: com.droiddeck.launcher.core.Downloader.Cancellation? = null
 

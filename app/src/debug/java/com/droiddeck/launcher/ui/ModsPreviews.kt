@@ -76,7 +76,7 @@ private fun ModsOn(key: String, site: ModSite? = null, own: List<OwnSite> = empt
         NexusPrefs.load(context)
         NexusPrefs.showAdult.value = nsfw
         ModsView.section = key
-        ModsView.open = open
+        ModsView.open = open?.let { ModsView.OpenMod(it, SampleBanana.fixed.first()) }
         ModsView.finding = if (finding) key else null
     }
     DisposableEffect(key) { onDispose { NexusPrefs.showAdult.value = false } }

@@ -24,6 +24,9 @@ object ModDownloads {
     /** The address of [busy]. */
     var busyUrl by mutableStateOf<String?>(null)
         private set
+    /** The folder [busy] goes to. */
+    var busyDir by mutableStateOf<File?>(null)
+        private set
     /** The share of [busy] done, or -1 while its size is unknown. */
     var progress by mutableFloatStateOf(-1f)
         private set
@@ -35,7 +38,8 @@ object ModDownloads {
     /** The downloads waiting their turn, next first. */
     val waiting = mutableStateListOf<Waiting>()
 
-    data class Waiting(val url: String, val name: String)
+    /** A download is its address and the folder it goes to, so a file asked for in two folders is two downloads. */
+    data class Waiting(val url: String, val name: String, val dir: File)
 
     fun root(): File = ModsSettings.folder.value?.let(::File) ?: File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), DEFAULT)
 
@@ -59,13 +63,14 @@ object ModDownloads {
         val url = file.url ?: return null
         val dir = folder(base, site, game)
         val there = if (skipIfThere) File(dir, safe(file.name)) else null
-        return enqueue(context, url, file.name, there) { app, job, progress -> save(app, url, dir, file, progress, job = job) }
+        return enqueue(context, url, file.name, dir, there) { app, job, progress -> save(app, url, dir, file, progress, job = job) }
     }
 
     /**
      * Puts [file] in line, then each package it needs that its folder lacks, all under the download folder set when
-     * this started. The lookup goes on when the user leaves the mod's page; when it fails, [note] says so. When [file]
-     * is taken out of line or stopped before the lookup answers, the packages are not put in line.
+     * this started. The lookup goes on when the user leaves the mod's page; when it fails, [note] says so beside the
+     * file's own result. When [file] is taken out of line or stopped before the lookup answers, the packages are not put
+     * in line.
      */
     fun startWithNeeds(context: Context, site: ModSite, game: SiteGame, file: SiteFile) {
         val base = root()
@@ -76,7 +81,7 @@ object ModDownloads {
             main.post {
                 if (parent != null && (parent.stopped || parent.dropped)) return@post
                 needed.onSuccess { list -> list.forEach { start(app, site, game, it, skipIfThere = true, base = base) } }
-                    .onFailure { e -> tell(app.getString(R.string.mods_needs_failed, site.name, e.message ?: e.javaClass.simpleName)) }
+                    .onFailure { e -> needsFailed(parent, app.getString(R.string.mods_needs_failed, site.name, e.message ?: e.javaClass.simpleName)) }
             }
         }, "mod-download-needs").start()
     }
@@ -85,25 +90,38 @@ object ModDownloads {
     fun tell(text: String) {
         note = text
         savedIn = null
+        shownFor = null
+    }
+
+    /** The download whose result [note] shows. */
+    private var shownFor: Job? = null
+
+    // Shown with the file's own result, which comes later while the file still downloads, so that result cannot hide it.
+    private fun needsFailed(parent: Job?, text: String) {
+        when {
+            parent != null && !parent.done -> parent.needsFailed = text
+            parent != null && shownFor === parent -> note = "$note $text"
+            else -> tell(text)
+        }
     }
 
     /** Puts a file that a page of the user's own [site] offered in line, to be sent signed in as the page is. */
     fun startFromPage(context: Context, site: OwnSite, url: String, name: String, page: PageSession): Boolean {
         val dir = OwnSites.folder(root(), site)
-        return enqueue(context, url, name, null) { app, job, progress -> save(app, url, dir, SiteFile(name, url, 0), progress, page, job) } != null
+        return enqueue(context, url, name, dir, null) { app, job, progress -> save(app, url, dir, SiteFile(name, url, 0), progress, page, job) } != null
     }
 
-    /** Stops the download running now, or only when it is [url]'s; the next one in line starts. */
-    fun cancel(url: String? = null) {
-        val job = synchronized(lock) { current?.takeIf { url == null || it.url == url } } ?: return
+    /** Stops the download running now, or only when it is [url]'s into [dir]; the next one in line starts. */
+    fun cancel(url: String? = null, dir: File? = null) {
+        val job = synchronized(lock) { current?.takeIf { url == null || it.isFor(url, dir) } } ?: return
         job.stopped = true
         job.connection?.let { c -> Thread({ c.disconnect() }, "mod-download-stop").start() }
     }
 
-    /** Takes the download of [url] out of the line before it starts. */
-    fun drop(url: String) {
-        synchronized(lock) { queue.filter { it.url == url }.forEach { it.dropped = true; queue.remove(it) } }
-        waiting.removeAll { it.url == url }
+    /** Takes the download of [url] into [dir] out of the line before it starts. */
+    fun drop(url: String, dir: File) {
+        synchronized(lock) { queue.filter { it.isFor(url, dir) }.forEach { it.dropped = true; queue.remove(it) } }
+        waiting.removeAll { it.url == url && it.dir == dir }
     }
 
     /** Drops every download waiting; the one running goes on. */
@@ -112,10 +130,16 @@ object ModDownloads {
         waiting.clear()
     }
 
-    internal class Job(val url: String, val name: String, val there: File?, val work: (Context, Job, (Float) -> Unit) -> File) {
+    internal class Job(val url: String, val name: String, val dir: File, val there: File?, val work: (Context, Job, (Float) -> Unit) -> File) {
         @Volatile var stopped = false
         @Volatile var dropped = false
         @Volatile var connection: HttpURLConnection? = null
+        /** Set on the main thread once its result is shown. */
+        var done = false
+        /** Why the packages it needs could not be looked up, shown with its result. */
+        var needsFailed: String? = null
+
+        fun isFor(url: String, dir: File?) = this.url == url && this.dir == dir
     }
 
     private val lock = Any()
@@ -123,11 +147,11 @@ object ModDownloads {
     private var current: Job? = null
     private val main = Handler(Looper.getMainLooper())
 
-    private fun enqueue(context: Context, url: String, name: String, there: File?, work: (Context, Job, (Float) -> Unit) -> File): Job? {
+    private fun enqueue(context: Context, url: String, name: String, dir: File, there: File?, work: (Context, Job, (Float) -> Unit) -> File): Job? {
         val app = context.applicationContext
-        val job = Job(url, name, there, work)
+        val job = Job(url, name, dir, there, work)
         val first = synchronized(lock) {
-            if (current?.url == url || queue.any { it.url == url }) return null
+            if (current?.isFor(url, dir) == true || queue.any { it.isFor(url, dir) }) return null
             if (current == null) current = job else queue.addLast(job)
             current === job
         }
@@ -135,7 +159,7 @@ object ModDownloads {
             begin(job)
             launch(app, job)
         } else {
-            waiting.add(Waiting(url, name))
+            waiting.add(Waiting(url, name, dir))
         }
         return job
     }
@@ -143,9 +167,11 @@ object ModDownloads {
     private fun begin(job: Job) {
         busy = job.name
         busyUrl = job.url
+        busyDir = job.dir
         progress = -1f
         note = null
         savedIn = null
+        shownFor = null
     }
 
     private fun launch(app: Context, job: Job) {
@@ -159,15 +185,18 @@ object ModDownloads {
     // one download ending and the next one starting.
     private fun finish(app: Context, done: Job, result: Result<File?>) {
         show(app, done, result)
+        done.done = true
         val next = synchronized(lock) { queue.removeFirstOrNull().also { current = it } }
         if (next == null) {
             busy = null
             busyUrl = null
+            busyDir = null
             return
         }
-        waiting.removeAll { it.url == next.url }
+        waiting.removeAll { it.url == next.url && it.dir == next.dir }
         busy = next.name
         busyUrl = next.url
+        busyDir = next.dir
         progress = -1f
         launch(app, next)
     }
@@ -204,6 +233,8 @@ object ModDownloads {
                 }
             },
         )
+        job.needsFailed?.let { note = "$note $it" }
+        shownFor = job
     }
 
     class Damaged : Exception()

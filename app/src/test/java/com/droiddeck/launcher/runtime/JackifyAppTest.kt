@@ -52,14 +52,17 @@ class JackifyAppTest {
     }
 
     @Test fun jackifyStartsOnlyInTheDesktopOpenOpened() {
-        val brought = JackifyApp.Shown.Opened("2026-12-31-01-desktop", "2026-12-31-01-desktop")
-        assertEquals("2026-12-31-01-desktop", JackifyApp.target(brought, "2026-12-31-01-desktop", up = true))
+        val brought = JackifyApp.Shown.Opened("2026-12-31-01-desktop", "2026-12-31-01-desktop", "request-1")
+        assertEquals("2026-12-31-01-desktop", JackifyApp.target(brought, "2026-12-31-01-desktop", up = true, startedFor = null))
+        assertFalse(JackifyApp.lost(brought, "2026-12-31-01-desktop", up = true, startedFor = null, refused = "request-1"))
 
-        val started = JackifyApp.Shown.Opened(null, "2026-12-31-01-desktop")
-        assertNull(JackifyApp.target(started, "2026-12-31-01-desktop", up = false))
-        assertNull(JackifyApp.target(started, "2026-12-31-01-desktop", up = true))
-        val target = JackifyApp.target(started, "2026-12-31-02-desktop", up = true)
+        val started = JackifyApp.Shown.Opened(null, "2026-12-31-01-desktop", "request-2")
+        assertNull(JackifyApp.target(started, "2026-12-31-01-desktop", up = false, startedFor = null))
+        assertNull(JackifyApp.target(started, "2026-12-31-01-desktop", up = true, startedFor = null))
+        assertFalse(JackifyApp.lost(started, "2026-12-31-01-desktop", up = false, startedFor = null, refused = null))
+        val target = JackifyApp.target(started, "2026-12-31-02-desktop", up = true, startedFor = "request-2")
         assertEquals("2026-12-31-02-desktop", target)
+        assertFalse(JackifyApp.lost(started, "2026-12-31-02-desktop", up = true, startedFor = "request-2", refused = null))
         assertFalse(JackifyApp.closed(target!!, "2026-12-31-02-desktop", up = true))
         assertTrue(JackifyApp.closed(target, "2026-12-31-02-desktop", up = false))
         assertTrue(JackifyApp.closed(target, "2026-12-31-03-desktop", up = true))
@@ -69,5 +72,20 @@ class JackifyAppTest {
         assertFalse(JackifyApp.up(false, SessionPhase.STOPPING))
         assertFalse(JackifyApp.up(false, SessionPhase.IDLE))
         assertFalse(JackifyApp.up(false, SessionPhase.FAILED))
+    }
+
+    @Test fun jackifyIsNotStartedInASessionAnotherRequestStarted() {
+        val opened = JackifyApp.Shown.Opened(null, "2026-12-31-01-desktop", "request-3")
+        assertNull(JackifyApp.target(opened, "2026-12-31-02-steam", up = true, startedFor = null))
+        assertTrue(JackifyApp.lost(opened, "2026-12-31-02-steam", up = true, startedFor = null, refused = null))
+        assertNull(JackifyApp.target(opened, "2026-12-31-02-desktop", up = true, startedFor = "request-4"))
+        assertTrue(JackifyApp.lost(opened, "2026-12-31-02-desktop", up = true, startedFor = "request-4", refused = null))
+    }
+
+    @Test fun openEndsAtOnceWhenDroidDeckTurnsTheDesktopDown() {
+        val opened = JackifyApp.Shown.Opened(null, "2026-12-31-01-desktop", "request-5")
+        assertTrue(JackifyApp.lost(opened, "2026-12-31-01-desktop", up = false, startedFor = null, refused = "request-5"))
+        assertFalse(JackifyApp.lost(opened, "2026-12-31-01-desktop", up = false, startedFor = null, refused = "request-6"))
+        assertFalse(JackifyApp.lost(opened, null, up = false, startedFor = null, refused = null))
     }
 }

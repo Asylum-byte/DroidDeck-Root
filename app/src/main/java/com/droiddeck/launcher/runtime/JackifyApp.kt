@@ -14,6 +14,7 @@ import org.json.JSONObject
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
+import java.util.UUID
 
 /** Jackify installs Wabbajack modlists on Linux: https://github.com/Omni-guides/Jackify */
 object JackifyApp {
@@ -52,8 +53,13 @@ object JackifyApp {
     sealed interface Shown {
         class Problem(val text: String) : Shown
 
-        /** The desktop session [show] brought back or found starting, or else the last session before the one it opens. */
-        class Opened internal constructor(internal val session: String?, internal val before: String?) : Shown
+        /**
+         * The desktop session [show] brought back or found starting, or else the last session before the one it opens,
+         * and the [request] that names the one it opens.
+         */
+        class Opened internal constructor(
+            internal val session: String?, internal val before: String?, internal val request: String,
+        ) : Shown
     }
 
     /**
@@ -63,9 +69,11 @@ object JackifyApp {
     fun show(context: Context, app: UserApps.App): Shown {
         if (startArgv(app) == null) return Shown.Problem(context.getString(R.string.jackify_broken))
         if (blockedBySession(SessionState.running, SessionState.mode)) return Shown.Problem(context.getString(R.string.jackify_close_session))
-        val opened = Shown.Opened(SessionState.sessionId.takeIf { up(SessionState.running, SessionState.phase) }, SessionState.sessionId)
+        val now = SessionState.sessionId
+        val opened = Shown.Opened(now.takeIf { up(SessionState.running, SessionState.phase) }, now, UUID.randomUUID().toString())
         val intent = Intent(context, SessionActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(SessionService.EXTRA_OPEN_REQUEST, opened.request)
         context.startActivity(if (SessionState.running) intent.setAction(SessionService.ACTION_RESUME) else intent.putExtra(SessionService.EXTRA_MODE, SessionService.MODE_DESKTOP))
         return opened
     }
@@ -74,24 +82,35 @@ object JackifyApp {
 
     private val DOWN = setOf(SessionPhase.IDLE, SessionPhase.STOPPING, SessionPhase.FAILED)
 
-    /** The session Jackify waits for once it is known: [opened]'s own, or the first to start after [show] ran. */
-    internal fun target(opened: Shown.Opened, id: String?, up: Boolean): String? =
-        opened.session ?: id?.takeIf { up && it != opened.before }
+    /** The session Jackify waits for once it is known: [opened]'s own, or the one its request started ([startedFor]). */
+    internal fun target(opened: Shown.Opened, id: String?, up: Boolean, startedFor: String?): String? =
+        opened.session ?: id?.takeIf { up && it != opened.before && startedFor == opened.request }
+
+    /** Whether the desktop [show] asked for will not come: DroidDeck turned the request down, or another session started. */
+    internal fun lost(opened: Shown.Opened, id: String?, up: Boolean, startedFor: String?, refused: String?): Boolean =
+        opened.session == null &&
+            (refused == opened.request || (up && id != null && id != opened.before && startedFor != opened.request))
 
     internal fun closed(target: String, id: String?, up: Boolean): Boolean = !up || id != target
 
     /**
      * Off the main thread: waits for the desktop [show] opened and starts Jackify there. Returns a problem to show, or
-     * null. If that desktop stops or another session takes its place first, Jackify is not started anywhere.
+     * null. If DroidDeck turns the request down, or that desktop stops or another session takes its place first, Jackify
+     * is not started anywhere.
      */
     fun start(context: Context, app: UserApps.App, opened: Shown.Opened): String? {
         val argv = startArgv(app) ?: return context.getString(R.string.jackify_broken)
         val deadline = System.currentTimeMillis() + READY_MS
         var target: String? = null
         while (System.currentTimeMillis() < deadline) {
+            // The id first: the request that started a session is set before its id.
             val id = SessionState.sessionId
             val up = up(SessionState.running, SessionState.phase)
-            target = target ?: target(opened, id, up)
+            val startedFor = SessionState.openRequest
+            if (target == null && lost(opened, id, up, startedFor, SessionState.refusedRequest)) {
+                return context.getString(R.string.jackify_desktop_refused)
+            }
+            target = target ?: target(opened, id, up, startedFor)
             if (target != null && closed(target, id, up)) return context.getString(R.string.jackify_desktop_closed)
             if (target != null && AgentGuest.hello(context) != null) break
             Thread.sleep(250)

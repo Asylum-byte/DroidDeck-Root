@@ -158,7 +158,47 @@ class OwnSitesTest {
             assertTrue(lines.contains("$name=; Max-Age=0; Path=$path; Secure; Domain=mods.example.com"))
             assertTrue(lines.contains("$name=; Max-Age=0; Path=$path; Secure; Domain=www.mods.example.com"))
         }
-        assertEquals(18, lines.size)
+        assertEquals(24, lines.size)
         assertEquals(emptyList<String>(), SiteProfiles.expiredShared(null, "https://mods.example.com/"))
+    }
+
+    @Test fun removeWithoutProfilesExpiresASignInKeptForTheWholeDomain() {
+        val lines = SiteProfiles.expiredShared("sid=1", "https://forum.mods.example.co.uk/")
+        for (domain in listOf("forum.mods.example.co.uk", "mods.example.co.uk", "example.co.uk", "co.uk")) {
+            assertTrue(lines.contains("sid=; Max-Age=0; Path=/; Secure; Domain=$domain"))
+        }
+        assertEquals(listOf("example.com"), SiteProfiles.parents("mods.example.com"))
+        assertEquals(emptyList<String>(), SiteProfiles.parents("example.com"))
+        assertEquals(emptyList<String>(), SiteProfiles.parents("192.168.1.20"))
+        assertEquals(emptyList<String>(), SiteProfiles.parents("[fe80::1]"))
+    }
+
+    @Test fun removeWithoutProfilesLeavesTheDomainAnotherSiteIsUnder() {
+        val lines = SiteProfiles.expiredShared("sid=1", "https://forum.mods.example.com/", listOf("files.mods.example.com"))
+        assertTrue(lines.contains("sid=; Max-Age=0; Path=/; Secure; Domain=forum.mods.example.com"))
+        assertFalse(lines.any { it.endsWith("Domain=mods.example.com") })
+        assertFalse(lines.any { it.endsWith("Domain=example.com") })
+        val beside = SiteProfiles.expiredShared("sid=1", "https://forum.mods.example.com/", listOf("example.com"))
+        assertFalse(beside.any { it.endsWith("Domain=example.com") })
+        assertTrue(beside.contains("sid=; Max-Age=0; Path=/; Secure; Domain=mods.example.com"))
+    }
+
+    @Test fun anEditKeepsTheEarlierAddressesForRemove() {
+        val site = OwnSites.add(context, "Example", "example.com")!!
+        val once = OwnSites.edit(context, site, "Example", "mods.example.org", nsfwShown = false)!!
+        val twice = OwnSites.edit(context, once, "Example", "files.example.net", nsfwShown = false)!!
+        assertEquals(listOf("https://example.com", "https://mods.example.org"), twice.before)
+        val back = OwnSites.edit(context, twice, "Example", "example.com", nsfwShown = false)!!
+        assertEquals(listOf("https://mods.example.org", "https://files.example.net"), back.before)
+        assertEquals(listOf(back), saved())
+        assertEquals(back.before, OwnSites.decode(OwnSites.encode(listOf(back))).single().before)
+        assertEquals(back.before, OwnSites.edit(context, back, "Renamed", "example.com", nsfwShown = false)!!.before)
+    }
+
+    @Test fun aHostEndingInTheRootDotIsTheSameHost() {
+        assertTrue(OwnSites.knownNsfw("https://www.loverslab.com./"))
+        OwnSites.add(context, "Example", "example.com")
+        assertEquals("Example", OwnSites.saved("example.com.")?.name)
+        assertTrue(OwnSites.sameHost("https://example.com./a", "https://example.com/b"))
     }
 }

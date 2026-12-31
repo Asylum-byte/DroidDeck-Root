@@ -33,7 +33,7 @@ object UserApps {
     private const val ICON_FILE_LIMIT = 2L shl 20
     private val ICON_TYPES = setOf("png", "jpg", "jpeg", "webp")
     private val IGNORED_DIRS = Regex("(^|/)(node_modules|vendor|third[_-]?party|external|tests?|docs?/screenshots)/", RegexOption.IGNORE_CASE)
-    private const val GITHUB_REPO = "github-repo"
+    internal const val GITHUB_REPO = "github-repo"
     private const val GITHUB_TAG = "github-tag"
     private const val GITHUB_PUBLISHED = "github-published"
     private const val GITHUB_ASSET = "github-asset"

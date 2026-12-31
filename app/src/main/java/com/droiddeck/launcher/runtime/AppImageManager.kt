@@ -208,13 +208,19 @@ object AppImageManager {
         File(LinuxRuntime.rootDir(context), "usr/local/share/applications/droiddeck-appimage-$id.desktop")
 
     internal fun writeMenuEntry(context: Context, dir: File) {
+        FileUtils.writeString(menuEntry(context, dir.name), menuText(dir))
+    }
+
+    internal fun menuText(dir: File): String {
         val id = dir.name
         val name = FileUtils.readString(File(dir, "name"))?.trim() ?: id
         val categories = FileUtils.readString(File(dir, "categories"))?.trim()?.takeIf { it.isNotEmpty() } ?: "Utility;"
         val icon = if (File(dir, "icon.png").isFile) "$GUEST_DIR/$id/icon.png" else "application-x-executable"
-        FileUtils.writeString(menuEntry(context, id),
-            "[Desktop Entry]\nType=Application\nName=$name\nExec=$LAUNCHER $GUEST_DIR/$id %U\nIcon=$icon\n" +
-            "Terminal=false\nCategories=$categories\nX-DroidDeck-AppImage=$id\n")
+        // Jackify restarts Steam with `pkill steam`; droiddeck-jackify guards that, so the menu starts Jackify through it.
+        val jackify = FileUtils.readString(File(dir, UserApps.GITHUB_REPO))?.trim().equals(JackifyApp.REPO, ignoreCase = true)
+        val exec = if (jackify) "${JackifyApp.HELPER} start $GUEST_DIR/$id" else "$LAUNCHER $GUEST_DIR/$id %U"
+        return "[Desktop Entry]\nType=Application\nName=$name\nExec=$exec\nIcon=$icon\n" +
+            "Terminal=false\nCategories=$categories\nX-DroidDeck-AppImage=$id\n"
     }
 
     fun desktopImport(context: Context, key: String, path: String): String? {

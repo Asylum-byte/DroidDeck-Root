@@ -11,9 +11,11 @@ complete mod setups for Skyrim Special Edition, Fallout 4, Fallout New Vegas, Ob
 - **Open Jackify** opens the Linux desktop if no session is running, or brings back the desktop running behind
   DroidDeck, then runs `droiddeck-jackify start <app folder>` through the guest agent. A Steam or game session has to be
   closed first: Jackify needs the desktop's `steam` command, browser and `jackify://` sign-in link handler. While
-  DroidDeck is installing the runtime or a desktop app, it says to wait and opens no desktop; Open then says the desktop
-  did not start once its two minutes of waiting are up. Jackify starts only in the desktop Open brought back or started:
-  if that desktop is closed or cancelled first, Open says so, and a desktop started later gets no Jackify.
+  DroidDeck is installing or removing the runtime or a desktop app, or a Steam download keeps a session from starting,
+  it says why and opens no desktop, and Open ends at once. Jackify starts only in the desktop Open brought back, or the
+  one its own request started (the request is named in the intent and kept with the session it starts): if that desktop
+  is closed or cancelled first, or another session starts instead, Open says so, and a desktop started another way gets
+  no Jackify.
 - **Update** and **Remove** work as for other user apps. Removing Jackify leaves installed modlists and downloads alone.
 - When no Proton Jackify can use is installed, the section says so and offers **Install an x86-64 Proton**, which opens
   Components at Proton. Jackify takes only a Proton with `files/bin/wine` (`wine_utils_proton.py`), in
@@ -34,7 +36,9 @@ again and, if the client is still running after that, sends SIGKILL to the clien
 `steamrt64/steam` for the x86-64 client) and its `steamwebhelper` processes, found by their command line as
 `droiddeck-session` finds them. The signal is read as procps `pkill` takes it, `-<sig>` or `--signal <sig>` by number or
 name, as `pkill --help` in procps-ng 4.0.4 lists; the procps source was not read. Every other `pkill` call goes to
-`/usr/bin/pkill`. `steam -foreground` reaches the same shim, which starts the desktop client again.
+`/usr/bin/pkill`. `steam -foreground` reaches the same shim, which starts the desktop client again. Jackify's entry in
+the desktop's application menu runs `droiddeck-jackify start` too, so the guard is there however Jackify is opened on
+the desktop.
 
 Opening Jackify while it is already open starts no second copy. If the runner ends within 5 s (for example when FEX is
 missing), the section reports that Jackify couldn't start.

@@ -111,7 +111,8 @@ internal object ModsView {
     var query by mutableStateOf("")
     /** Site key to the id of the game picked on it. */
     val game = mutableStateMapOf<String, String>()
-    var open by mutableStateOf<SiteMod?>(null)
+    /** The mod whose page is open, with the game it was opened for, which its downloads keep. */
+    var open by mutableStateOf<OpenMod?>(null)
     /** "site:Steam app id" to the site's game; a game the site lacks maps to null, a failed lookup stays out. */
     val games = mutableStateMapOf<String, SiteGame?>()
     /** The site behind a browser section; previews put sample data in its place. */
@@ -124,6 +125,8 @@ internal object ModsView {
     val found = mutableStateMapOf<String, List<SiteGame>>()
     /** The site whose Find a game page is open. */
     var finding by mutableStateOf<String?>(null)
+
+    data class OpenMod(val mod: SiteMod, val game: SiteGame)
 
     fun show(section: ModsSection) = show(section.key)
 
@@ -250,9 +253,9 @@ private fun ModSiteBrowser(s: FrontEndState, site: ModSite, modifier: Modifier) 
     val current = list.firstOrNull { it.id == ModsView.game[site.key] } ?: list.firstOrNull()
     val canFind = site.fixed == null
     val opened = ModsView.open
-    if (opened != null && current != null) {
+    if (opened != null) {
         BackHandler { ModsView.open = null }
-        ModSiteDetail(site, current, opened, modifier)
+        ModSiteDetail(site, opened.game, opened.mod, modifier)
         return
     }
     if (canFind && ModsView.finding == site.key) {
@@ -365,9 +368,9 @@ private fun ModSiteList(site: ModSite, games: List<SiteGame>, current: SiteGame,
         if (!loading && failed == null && mods.isEmpty()) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) { Note(stringResource(R.string.mods_no_mods)) }
         items(mods, key = { it.id }) { mod ->
             ModSiteTile(site, mod, first = mod === mods.first()) {
-                // The game the list shows stays picked, so a game found later cannot take the mod's downloads.
+                // The page keeps the game the list showed, also when that game leaves the library while it is open.
                 ModsView.game[site.key] = current.id
-                ModsView.open = mod
+                ModsView.open = ModsView.OpenMod(mod, current)
             }
         }
         if (loading) item(key = "loading", span = { GridItemSpan(maxLineSpan) }) { LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp)) }
@@ -498,7 +501,7 @@ internal fun DownloadStatus(where: String) {
         if (busy != null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.weight(1f)) { Note(stringResource(R.string.mods_downloading, busy)) }
-                SecondaryButton(stringResource(R.string.common_cancel), compact = true, modifier = Modifier.testTag("mods-cancel")) { ModDownloads.cancel(ModDownloads.busyUrl) }
+                SecondaryButton(stringResource(R.string.common_cancel), compact = true, modifier = Modifier.testTag("mods-cancel")) { ModDownloads.cancel(ModDownloads.busyUrl, ModDownloads.busyDir) }
             }
             val p = ModDownloads.progress
             if (p < 0f) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp))
@@ -624,12 +627,14 @@ private fun ModSiteDetail(site: ModSite, game: SiteGame, mod: SiteMod, modifier:
 private fun FileButtons(site: ModSite, game: SiteGame, file: SiteFile) {
     val context = LocalContext.current
     val url = file.url ?: return
-    val running = ModDownloads.busyUrl == url
-    val queued = ModDownloads.waiting.any { it.url == url }
+    // This game's download of the file: the same file asked for in another game's folder is a download of its own.
+    val dir = ModDownloads.folder(ModDownloads.root(), site, game)
+    val running = ModDownloads.busyUrl == url && ModDownloads.busyDir == dir
+    val queued = ModDownloads.waiting.any { it.url == url && it.dir == dir }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (running || queued) {
             SecondaryButton(stringResource(R.string.common_cancel), compact = true, modifier = Modifier.testTag("mods-cancel-${file.name}")) {
-                if (running) ModDownloads.cancel(url) else ModDownloads.drop(url)
+                if (running) ModDownloads.cancel(url, dir) else ModDownloads.drop(url, dir)
             }
         } else {
             PrimaryButton(stringResource(R.string.mods_download), compact = true, modifier = Modifier.testTag("mods-download-${file.name}")) {

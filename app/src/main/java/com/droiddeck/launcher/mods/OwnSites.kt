@@ -7,8 +7,12 @@ import org.json.JSONObject
 import java.io.File
 import java.net.URI
 
-/** A mod site the user added. It opens in a web view, where the user signs in and downloads files themselves. [nsfw] sites show only with adult content on. */
-data class OwnSite(val id: String, val name: String, val home: String, val nsfw: Boolean = false) {
+/**
+ * A mod site the user added. It opens in a web view, where the user signs in and downloads files themselves. [nsfw] sites
+ * show only with adult content on. [before] holds the addresses it had before an edit, whose cookies Remove also expires
+ * where the web view has no profiles.
+ */
+data class OwnSite(val id: String, val name: String, val home: String, val nsfw: Boolean = false, val before: List<String> = emptyList()) {
     val key: String get() = KEY_PREFIX + id
 
     companion object {
@@ -84,7 +88,7 @@ object OwnSites {
         list.removeAll { it.id == site.id }
         prefs(context).edit().putStringSet(GIVEN, given(context) + site.id).apply()
         save(context)
-        runCatching { SiteProfiles.forget(context, site) }
+        runCatching { SiteProfiles.forget(context, site, list.map { it.home }) }
     }
 
     enum class Problem { BAD_ADDRESS, TAKEN, NSFW_OFF }
@@ -106,7 +110,8 @@ object OwnSites {
         val home = address(typed) ?: return null
         val index = list.indexOfFirst { it.id == site.id }.takeIf { it >= 0 } ?: return null
         val label = name.trim().take(NAME_MAX).ifEmpty { host(home).removePrefix("www.") }
-        val edited = site.copy(name = label, home = home, nsfw = site.nsfw || knownNsfw(home))
+        val before = if (home == site.home) site.before else (site.before + site.home).distinct() - home
+        val edited = site.copy(name = label, home = home, nsfw = site.nsfw || knownNsfw(home), before = before)
         list[index] = edited
         save(context)
         return edited
@@ -141,7 +146,8 @@ object OwnSites {
     /** Where files downloaded from [site] go, under [root]. */
     fun folder(root: File, site: OwnSite): File = File(root, ModDownloads.safe(site.name))
 
-    private fun host(address: String): String = runCatching { URI(address).host.lowercase() }.getOrDefault(address)
+    // A name may end in the DNS root's dot ("loverslab.com."), which names the same host.
+    private fun host(address: String): String = runCatching { URI(address).host.lowercase().removeSuffix(".") }.getOrDefault(address)
 
     /** An id no saved site has, nor any site had before or a removed one whose sign-in is still being deleted ([taken]). */
     private fun newId(name: String, taken: Set<String>): String {
@@ -161,7 +167,8 @@ object OwnSites {
     }
 
     internal fun encode(sites: List<OwnSite>): String = JSONArray().apply {
-        for (s in sites) put(JSONObject().put("id", s.id).put("name", s.name).put("home", s.home).put("nsfw", s.nsfw))
+        for (s in sites) put(JSONObject().put("id", s.id).put("name", s.name).put("home", s.home).put("nsfw", s.nsfw)
+            .apply { if (s.before.isNotEmpty()) put("before", JSONArray(s.before)) })
     }.toString()
 
     /** The saved list, leaving out any entry that is damaged or no longer a web address. */
@@ -171,7 +178,8 @@ object OwnSites {
             val o = array.optJSONObject(i) ?: return@mapNotNull null
             val id = o.optString("id").ifEmpty { null } ?: return@mapNotNull null
             val home = address(o.optString("home")) ?: return@mapNotNull null
-            OwnSite(id, o.optString("name").ifEmpty { id }, home, o.optBoolean("nsfw") || knownNsfw(home))
+            val before = o.optJSONArray("before")?.let { a -> (0 until a.length()).mapNotNull { address(a.optString(it)) } }.orEmpty()
+            OwnSite(id, o.optString("name").ifEmpty { id }, home, o.optBoolean("nsfw") || knownNsfw(home), before)
         }.distinctBy { it.id }
     }
 }

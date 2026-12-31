@@ -38,7 +38,8 @@ until DroidDeck restarts. Modrinth has no games to find.
 Mods are listed in the order picked under the game chips: **Most downloaded**, the default, **Newest** or **Recently
 updated**. A search uses the site's own search; GameBanana's lists its best matches first whatever is picked, and the
 section says so. Opening a mod lists its files with **Download**, and **Open on** the site. When the files cannot be
-fetched, the page says so and has **Try again**.
+fetched, the page says so and has **Try again**. A mod's page keeps the game it was opened for, also when that game
+leaves your library while the page is open, so its downloads still go to that game's folder.
 
 | Site | Games | What the section uses |
 |---|---|---|
@@ -64,7 +65,8 @@ None of them needs an API key or a sign-in to browse or download. Every request 
   picked stays at its own version. When the versions keep changing back and forth, or more than 200 package versions
   would have to be looked up, only the mod is downloaded and the row says why. A package already in the folder is not
   downloaded again. All of them go under the download folder set when you tapped, and none are added when you cancel
-  the mod before the list of packages arrives. The order is `ordering`: `most-downloaded`, `newest` or
+  the mod before the list of packages arrives. When the list cannot be read, the row says so beside the mod's own
+  result. The order is `ordering`: `most-downloaded`, `newest` or
   `last-updated`. The documented v1 listing returns a game's whole catalogue in one answer (about 340 MB for
   Lethal Company in December 2026), so the section uses the paged listing thunderstore.io's own pages load. That listing
   is not in Thunderstore's API documentation and could change.
@@ -94,7 +96,8 @@ how large the file is and how much is free.
 
 Downloads wait their turn and run one at a time. The row above the list shows the one running, with **Cancel**, and
 how many wait, with **Cancel waiting**. A file's own button turns into **Cancel** while it waits or downloads, and a file
-already in line is not added twice. A stopped download leaves no file behind, also when it is stopped while its hash is
+already in line for a folder is not added twice. A download is its address and its folder, so the same file for another
+game's folder, such as a package two mods in different games need, is a download of its own. A stopped download leaves no file behind, also when it is stopped while its hash is
 checked. Once a file is saved, **Show in Files**
 opens its folder in DroidDeck's file manager.
 
@@ -138,8 +141,11 @@ and Android's back action, go back a page while the site has one to go back to.
   signs you out. Android keeps a profile DroidDeck opened since it started until DroidDeck restarts, so for a site whose
   page you opened, **Remove** deletes the profile's cookies and stored data at once, and the profile itself the first
   time the Mods tab loads after DroidDeck restarts. Without profiles, the sites share the web view's cookies: **Remove**
-  expires each cookie the site's home page is sent, at every path from `/` to the home page's, and deletes the data the
-  site stored, and a sign-in kept for another path of the site can stay.
+  expires each cookie the site's home page is sent, at every path from `/` to the home page's, for the host and for
+  each domain above it, where a site can keep a sign-in for all its subdomains, and deletes the data the site stored.
+  It does the same for each address the site had before an **Edit**. Of the domains above the host, one that another of
+  your sites is under is left alone, so removing a site does not sign you out of a site beside it; a sign-in kept there,
+  or for another path of the site, can stay.
 - **Edit** changes the name and the address. The site keeps its sign-in; an NSFW site stays NSFW and a known NSFW
   address makes it one; an address another of your sites has is refused, and so is an NSFW address while the switch is
   off. Downloads after a new name go to the new name's folder, and files already saved stay where they are.

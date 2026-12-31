@@ -24,6 +24,18 @@ class AppImageManagerTest {
         return File(dir, "x.AppImage").apply { writeBytes(b) }
     }
 
+    @Test fun jackifysMenuEntryStartsItThroughItsGuard() {
+        val app = File(dir, "jackify").apply { mkdirs() }
+        File(app, "name").writeText("Jackify\n")
+        File(app, UserApps.GITHUB_REPO).writeText("omni-guides/jackify\n")
+        val entry = AppImageManager.menuText(app)
+        assertTrue(entry, entry.contains("\nExec=${JackifyApp.HELPER} start ${AppImageManager.GUEST_DIR}/jackify\n"))
+        File(app, UserApps.GITHUB_REPO).writeText("someone/else\n")
+        assertTrue(AppImageManager.menuText(app).contains("\nExec=${AppImageManager.LAUNCHER} ${AppImageManager.GUEST_DIR}/jackify %U\n"))
+        File(app, UserApps.GITHUB_REPO).delete()
+        assertTrue(AppImageManager.menuText(app).contains("\nExec=${AppImageManager.LAUNCHER} ${AppImageManager.GUEST_DIR}/jackify %U\n"))
+    }
+
     @Test fun acceptsAnArm64TypeTwoImage() = assertNull(AppImageManager.problem(image(183)))
 
     @Test fun acceptsAnX86_64ImageForFex() = assertNull(AppImageManager.problem(image(62)))
