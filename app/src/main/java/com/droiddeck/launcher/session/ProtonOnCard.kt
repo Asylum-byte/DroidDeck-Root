@@ -10,6 +10,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.util.Locale
+import java.util.zip.CRC32
 
 /**
  * Keeps the big Windows files of Proton that games rarely load on the SD card, each behind a symlink. The ones
@@ -79,9 +80,18 @@ object ProtonOnCard {
     /** Finishes or undoes a move that was cut short inside [build], so each file is either inside or a link again. */
     internal fun recover(build: File) = CardFolders.recover(build, ROOTS)
 
+    /**
+     * Where the file [rel] of [build] goes: all of a build's in one folder. exFAT reads a whole folder, about 160 ms,
+     * the first time anything looks in it, and a game's start looks in 40 of Proton's.
+     */
+    internal fun place(card: File, build: File, rel: String): File {
+        val parent = CRC32().apply { update(rel.substringBeforeLast('/').toByteArray()) }.value
+        return File(File(card, build.name), "${parent.toString(16)}-${rel.substringAfterLast('/')}")
+    }
+
     /** Moves every movable file of [build] into [card]; returns the bytes moved. */
     fun moveOut(build: File, card: File, cancelled: () -> Boolean = { false }, counted: (Long) -> Unit = {}): Long =
-        CardFolders.moveOut(build, movable(build), card, { File(card, "${build.name}/$it") }, cancelled, counted)
+        CardFolders.moveOut(build, movable(build), card, { place(card, build, it) }, cancelled, counted)
 
     /** Brings everything of [build] that is on a card back inside it; returns the bytes brought back. */
     fun bringBack(build: File, cancelled: () -> Boolean = { false }, counted: (Long) -> Unit = {}): Long =

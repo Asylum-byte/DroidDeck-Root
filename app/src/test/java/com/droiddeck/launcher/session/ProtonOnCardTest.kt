@@ -69,7 +69,7 @@ class ProtonOnCardTest {
         val moved = ProtonOnCard.moveOut(b, card)
         assertEquals(4_300_000L, moved)
         assertEquals(big.toSet(), ProtonOnCard.moved(b).keys)
-        assertTrue(File(card, "DroidDeck-Proton 11-19.5/files/lib/wine/aarch64-windows/msxml3.dll").isFile)
+        assertEquals(big.size, File(card, b.name).listFiles()!!.count { it.isFile })
         assertFalse(Files.isSymbolicLink(File(b, "files/lib/wine/aarch64-windows/kernel32.dll").toPath()))
         assertEquals(before, snapshot(b))
         assertEquals(emptyList<String>(), ProtonOnCard.movable(b))
@@ -77,7 +77,7 @@ class ProtonOnCardTest {
         assertEquals(moved, ProtonOnCard.bringBack(b))
         assertTrue(ProtonOnCard.moved(b).isEmpty())
         assertFalse(Files.isSymbolicLink(File(b, big[0]).toPath()))
-        assertFalse(File(card, "DroidDeck-Proton 11-19.5/${big[0]}").exists())
+        assertEquals(0, card.walkTopDown().count { it.isFile })
         assertEquals(before, snapshot(b))
     }
 
