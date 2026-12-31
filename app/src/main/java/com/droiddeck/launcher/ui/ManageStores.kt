@@ -283,7 +283,8 @@ private fun AndroidGamesSortRow() {
     val shown = AndroidGamesVisibilityState.shown
     val label = stringResource(R.string.library_android_games)
     SortRowFrame(
-        held = false, offset = 0f, modifier = Modifier.testTag("store-row-android-games")\n            .controllerConfirm(onClick = { AndroidGamesVisibilityState.setShown(ctx, !shown) }),
+        held = false, offset = 0f, modifier = Modifier.testTag("store-row-android-games")
+            .controllerConfirm(onClick = { AndroidGamesVisibilityState.setShown(ctx, !shown) }),
         hot = hot, src = src, onFocus = {},
     ) {
         Spacer(Modifier.size(width = STORE_HANDLE, height = STORE_ROW))
