@@ -12,6 +12,7 @@ import java.io.InterruptedIOException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 
 /**
  * Moves folders and files of the app's own storage to the SD card, behind symlinks where they were, and back. Android
@@ -77,6 +78,9 @@ internal object CardFolders {
         if (cancelled()) throw InterruptedIOException("cancelled")
     }
 
+    /** Deletes [f], or what of it there is time for: what stays is deleted by the next move or tidy-up. */
+    fun clear(f: File, cancelled: () -> Boolean) = f.walkBottomUp().forEach { stopIf(cancelled); it.delete() }
+
     private fun copy(from: File, to: File, cancelled: () -> Boolean) = FileInputStream(from).use { source ->
         FileOutputStream(to).use { sink ->
             val buffer = ByteArray(1 shl 20)
@@ -104,8 +108,8 @@ internal object CardFolders {
         }
     }
 
-    private fun sameTree(a: File, b: File): Boolean {
-        fun listing(root: File) = root.walkTopDown().filter { it.isFile }.associate { it.relativeTo(root).invariantSeparatorsPath to it.length() }
+    private fun sameTree(a: File, b: File, cancelled: () -> Boolean): Boolean {
+        fun listing(root: File) = root.walkTopDown().onEach { stopIf(cancelled) }.filter { it.isFile }.associate { it.relativeTo(root).invariantSeparatorsPath to it.length() }
         return listing(a) == listing(b)
     }
 
@@ -150,17 +154,19 @@ internal object CardFolders {
             val inside = File(build, rel)
             val dest = place(rel)
             val part = File(dest.path + COPYING)
-            part.deleteRecursively()
-            dest.deleteRecursively()
+            clear(part, cancelled)
+            clear(dest, cancelled)
             part.parentFile?.mkdirs()
-            try {
-                copyTree(inside, part, cancelled, counted)
-                if (!sameTree(inside, part)) throw IOException("the copy of $rel on the card does not match")
-            } catch (e: IOException) {
-                part.deleteRecursively()
-                throw e
-            }
+            copyTree(inside, part, cancelled, counted)
+            if (!sameTree(inside, part, cancelled)) throw IOException("the copy of $rel on the card does not match")
             if (!part.renameTo(dest)) throw IOException("cannot name the copy of $rel on the card")
+            if (inside.isFile) {
+                val link = File(inside.path + COPYING)
+                link.delete()
+                Files.createSymbolicLink(link.toPath(), dest.toPath())
+                swap { Files.move(link.toPath(), inside.toPath(), StandardCopyOption.ATOMIC_MOVE) }
+                continue
+            }
             val leaving = File(inside.path + LEAVING)
             swap {
                 if (!inside.renameTo(leaving)) throw IOException("cannot move $rel aside")
@@ -188,8 +194,9 @@ internal object CardFolders {
             val part = File(inside.path + COPYING)
             part.deleteRecursively()
             copyTree(target, part, cancelled, counted)
-            if (!sameTree(target, part)) throw IOException("the copy of $rel does not match the card")
-            swap {
+            if (!sameTree(target, part, cancelled)) throw IOException("the copy of $rel does not match the card")
+            if (part.isFile) swap { Files.move(part.toPath(), inside.toPath(), StandardCopyOption.ATOMIC_MOVE) }
+            else swap {
                 Files.delete(inside.toPath())
                 if (!part.renameTo(inside)) {
                     Files.createSymbolicLink(inside.toPath(), target.toPath())

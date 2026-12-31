@@ -64,8 +64,9 @@ object ProtonOnCard {
         link(f)?.takeIf { onCard(build, it) }?.let { rel to it.toFile() }
     }.toMap()
 
-    /** Whether a build has files on a card that is not there now. */
-    fun missing(context: Context): Boolean = card(context)?.isDirectory != true && anyMoved(context)
+    /** Whether a build has files on a card that is not there now. Another card may be. */
+    fun missing(context: Context): Boolean = SessionPrefs.protonOnCard(context) &&
+        ProtonExtras.ownBuildDirs(context).any { moved(it).values.firstOrNull()?.exists() == false }
 
     fun anyMoved(context: Context): Boolean = ProtonExtras.ownBuildDirs(context).any { moved(it).isNotEmpty() }
 
@@ -94,9 +95,9 @@ object ProtonOnCard {
     }
 
     /** Removes what the card holds of builds that are gone. */
-    fun prune(card: File, builds: Collection<File>) {
+    fun prune(card: File, builds: Collection<File>, cancelled: () -> Boolean = { false }) {
         val kept = builds.map { it.name }.toSet()
-        card.listFiles()?.forEach { if (it.name !in kept) it.deleteRecursively() }
+        card.listFiles()?.forEach { if (it.name !in kept) CardFolders.clear(it, cancelled) }
     }
 
     /**
@@ -125,7 +126,7 @@ object ProtonOnCard {
                 if (!split.exists() && splitFolders(b, card, cancelled)) split.createNewFile()
                 bytes += moveOut(b, card, cancelled, counted)
             }
-            prune(card, builds)
+            prune(card, builds, cancelled)
         } else {
             for (b in builds) bytes += bringBack(b, cancelled, counted)
             if (!anyMoved(context)) card(context)?.let { prune(it, emptyList()) }
@@ -139,9 +140,10 @@ object ProtonOnCard {
         if (!SessionPrefs.protonOnCard(context) || SessionState.running) return
         runCatching {
             val builds = ProtonExtras.ownBuildDirs(context)
+            val cancelled = { SessionState.running }
             // Without this, every session would end with a question to the card about each file on it.
-            if (builds.any { movable(it).isNotEmpty() || !File(it, SPLIT).exists() }) apply(context, on = true, cancelled = { SessionState.running })
-            else synchronized(CardFolders.lock) { card(context)?.let { prune(it, builds) } }
+            if (builds.any { movable(it).isNotEmpty() || !File(it, SPLIT).exists() }) apply(context, on = true, cancelled)
+            else synchronized(CardFolders.lock) { card(context)?.let { prune(it, builds, cancelled) } }
         }.onFailure { Log.w(TAG, "kept new Proton files inside: $it") }
     }
 }

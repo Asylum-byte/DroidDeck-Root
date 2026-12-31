@@ -113,13 +113,19 @@ class ProtonOnCardTest {
     }
 
     @Test
-    fun aMoveStoppedInTheMiddleOfAFileLeavesNoHalfOnTheCard() {
+    fun aMoveStoppedInTheMiddleOfAFileIsDoneAgain() {
+        assumeTrue(symlinks())
         val b = build()
+        val before = snapshot(b)
         val card = tmp.newFolder("card", "proton")
         space(card, b)
         var asked = 0
         assertTrue(runCatching { ProtonOnCard.moveOut(b, card, { ++asked > 3 }) }.exceptionOrNull() is InterruptedIOException)
-        assertEquals(emptyList<File>(), card.walkTopDown().filter { it.isFile }.toList())
+        assertEquals(before, snapshot(b))
+        ProtonOnCard.moveOut(b, card)
+        assertEquals(big.toSet(), ProtonOnCard.moved(b).keys)
+        assertEquals(before, snapshot(b))
+        assertEquals(big.size, card.walkTopDown().count { it.isFile })
     }
 
     @Test

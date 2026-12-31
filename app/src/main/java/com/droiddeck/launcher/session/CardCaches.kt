@@ -67,7 +67,7 @@ object CardCaches {
             card ?: throw IOException("no SD card")
             val inside = all.filter { CardFolders.size(it) > 0 && CardFolders.canMove(it) }.map { it.relativeTo(files).path }
             val moved = CardFolders.moveOut(files, inside, card, { place(card, it) }, cancelled, counted)
-            prune(card, Kind.entries.flatMap { folders(context, it) }, files)
+            prune(card, Kind.entries.flatMap { folders(context, it) }, files, cancelled)
             return@synchronized moved
         }
         val links = all.mapNotNull { folder -> onCard(folder)?.let { folder.relativeTo(files).path to it } }.toMap()
@@ -75,9 +75,9 @@ object CardCaches {
     }
 
     /** Removes what the card holds of games and prefixes that are gone. A folder that has a stand-in is still wanted. */
-    internal fun prune(card: File, folders: List<File>, files: File) {
+    internal fun prune(card: File, folders: List<File>, files: File, cancelled: () -> Boolean = { false }) {
         val used = folders.map { place(card, it.relativeTo(files).path) }.toSet()
-        card.listFiles().orEmpty().filter { it !in used }.forEach { it.deleteRecursively() }
+        card.listFiles().orEmpty().filter { it !in used }.forEach { CardFolders.clear(it, cancelled) }
     }
 
     /** Before a session's programs start: every folder of the card is there, or an empty one inside stands in for it. */
@@ -95,7 +95,7 @@ object CardCaches {
     /** After a session: moves out what games that had no folder yet have made. */
     fun follow(context: Context) {
         ProtonOnCard.follow(context)
-        for (kind in Kind.entries) if (SessionPrefs.cacheOnCard(context, kind) && card(context) != null) {
+        for (kind in Kind.entries) if (!SessionState.running && SessionPrefs.cacheOnCard(context, kind) && card(context) != null) {
             runCatching { apply(context, kind, on = true, cancelled = { SessionState.running }) }.onFailure { Log.w(TAG, "$kind stays inside: $it") }
         }
     }
