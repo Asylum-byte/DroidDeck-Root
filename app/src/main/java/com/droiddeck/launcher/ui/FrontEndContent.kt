@@ -266,7 +266,7 @@ private fun Content(
         return
     }
     if (selected == "files") {
-        com.droiddeck.launcher.files.FilesPage({ a.onAddGameExe(it.path) }, modifier)
+        com.droiddeck.launcher.files.FilesPage({ a.onAddGameExe(it.path) }, { a.onRunProgram(null, it) }, modifier)
         return
     }
     if (selected == "storage") {

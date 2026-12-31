@@ -17,6 +17,14 @@ import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class NoSteamLaunchTest {
+    @Test fun aSteamGameIsKnownWhileItsWindowOrSteamsIsInFront() {
+        assertEquals(367520L, NoSteamLaunch.appInFront(null, emptyList(), 367520))
+        assertEquals(367520L, NoSteamLaunch.appInFront("367520", emptyList(), 769))
+        assertEquals(620L, NoSteamLaunch.appInFront("367520", emptyList(), 620))
+        assertEquals(367520L, NoSteamLaunch.appInFront(null, listOf("--app", "367520"), 0))
+        assertEquals(null, NoSteamLaunch.appInFront("17179869184000000", emptyList(), 769))
+    }
+
     private val context get() = RuntimeEnvironment.getApplication()
 
     @After fun clean() {
@@ -143,6 +151,24 @@ class NoSteamLaunchTest {
             listOf("--windows-desktop", "--wallpaper", "/w.bmp", "--app", "413150"),
             NoSteamLaunch.windowsDesktop(NoSteamLaunch.command(steamGame, null)!!, "/w.bmp")!!.args,
         )
+    }
+
+    @Test fun aProgramStartsOnTheDesktopWithThePhonesFolders() {
+        val places = listOf(
+            WindowsPlaces.Place("Internal storage", File("/storage/emulated/0"), "/root/Storage"),
+            WindowsPlaces.Place("Downloads", File("/storage/emulated/0/Download"), "/root/Storage/Download"),
+            WindowsPlaces.Place("SD card", File("/storage/AB-12"), "/storage/AB-12"),
+        )
+        assertEquals("/root/Storage/Download/setup.exe", WindowsPlaces.inside(File("/storage/emulated/0/Download/setup.exe"), places))
+        assertEquals("/storage/AB-12/a/setup.exe", WindowsPlaces.inside(File("/storage/AB-12/a/setup.exe"), places))
+        assertNull(WindowsPlaces.inside(File("/storage/AB-123/setup.exe"), places))
+        assertEquals(
+            listOf("--windows-desktop", "--storage", "SD card=/storage/AB-12", "--run", "/storage/AB-12/setup.exe", "--app", "413150"),
+            NoSteamLaunch.windowsDesktop(NoSteamLaunch.command(steamGame, null)!!, places = places.takeLast(1), run = "/storage/AB-12/setup.exe")!!.args,
+        )
+        val installer = NoSteamLaunch.installerDesktop(3000000001L, "Setup", null, emptyList(), "/x/setup.exe")
+        assertEquals("3000000001", NoSteamLaunch.scopeOf(installer.program, installer.args))
+        assertTrue(NoSteamLaunch.isWindowsDesktop(installer.program, installer.args))
     }
 
     @Test fun theDesktopIsSmallEnoughToReadAndWideEnoughForInstallers() {

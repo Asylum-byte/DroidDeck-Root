@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SportsEsports
@@ -381,6 +382,8 @@ private fun OpenWithDialog(state: ExplorerState, file: File, close: () -> Unit) 
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 val addGame = state.onAddGame
                 if (addGame != null && kind == FileKind.WINDOWS_APP) Choice(R.string.fx_add_game, Icons.Filled.SportsEsports) { run { addGame(file) } }
+                val runWindows = state.onRunWindows
+                if (runWindows != null && com.droiddeck.launcher.frontend.WindowsInstaller.runs(file)) Choice(R.string.fx_run_windows, Icons.Filled.DesktopWindows) { run { runWindows(file) } }
                 Choice(R.string.fx_open_app, Icons.AutoMirrored.Filled.OpenInNew) { run { SharedFiles.view(context, file, choose = true) } }
                 Choice(R.string.fx_open_text, Icons.Filled.Description) { run { state.viewer = Viewer.Text(file) } }
                 if (kind == FileKind.IMAGE || kind == FileKind.OTHER) Choice(R.string.fx_open_image, Icons.Filled.Image) { run { state.viewer = Viewer.Images(listOf(file), 0) } }
