@@ -616,7 +616,8 @@ class VkLinearDmabufTest(unittest.TestCase):
         self.assertIsNotNone(image, "struct vkp_image not found in vk_present.c")
         harness = MAPPED_HARNESS % {
             "image": source.group(0) + "\n" + image.group(0),
-            "passed": function(vk, "vkp_queue_passed"),
+            "passed": re.search(r"^struct vkp_queue_use \{.*?\};", (SRC / "vk_present.h").read_text(), re.M).group(0) + "\n" +
+                      function(vk, "vkp_queue_passed") + "\n" + function(vk, "vkp_queue_wait"),
             "note": function(vk, "vkp_image_note_commit"),
             "memory_type": function(vk, "memory_type"),
             "copy": function(vk, "sync_mapped_dmabuf").replace("static int", "static int g_copy_retry;\nstatic int", 1) + "\n" +

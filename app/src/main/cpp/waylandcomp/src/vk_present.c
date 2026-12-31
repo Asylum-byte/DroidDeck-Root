@@ -1778,15 +1778,20 @@ static int sync_mapped_dmabuf(int fd, uint64_t flags) {
     return r != 0 ? -1 : 0;
 }
 
+struct vkp_queue_use vkp_queue_next(void) { return (struct vkp_queue_use){g_flights_in + 1, g_flights_out + 1}; }
+
+int vkp_queue_wait(struct vkp_queue_use use) {
+    const uint64_t in = use.in < g_flights_in ? use.in : g_flights_in;
+    if (!vkp_queue_passed(in) &&
+        timed_wait(g_flight[(in - 1) % FLIGHTS].in_done, 1000000000ULL) != VK_SUCCESS)
+        return 0;
+    const uint64_t out = use.out < g_flights_out ? use.out : g_flights_out;
+    return vkp_queue_passed(out | OUT_MARK) ||
+           timed_wait(g_flight[(out - 1) % FLIGHTS].out_done, 1000000000ULL) == VK_SUCCESS;
+}
+
 static int copy_mapped_dmabuf(struct vkp_image *img) {
-    const uint64_t mark = img->cpu_mark < g_flights_in ? img->cpu_mark : g_flights_in;
-    if (!vkp_queue_passed(mark) &&
-        timed_wait(g_flight[(mark - 1) % FLIGHTS].in_done, 1000000000ULL) != VK_SUCCESS)
-        return -1;
-    const uint64_t out = img->cpu_out_mark < g_flights_out ? img->cpu_out_mark : g_flights_out;
-    if (!vkp_queue_passed(out | OUT_MARK) &&
-        timed_wait(g_flight[(out - 1) % FLIGHTS].out_done, 1000000000ULL) != VK_SUCCESS)
-        return -1;
+    if (!vkp_queue_wait((struct vkp_queue_use){img->cpu_mark, img->cpu_out_mark})) return -1;
     if (sync_mapped_dmabuf(img->cpu_fd, DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ) != 0) return -1;
     img->cpu_ready = 0;
     memcpy(img->cpu_dst, img->cpu_src, img->cpu_size);

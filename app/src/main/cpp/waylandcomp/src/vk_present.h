@@ -186,6 +186,11 @@ void vkp_queue_settle(void);
 uint64_t vkp_queue_mark(void);
 int vkp_queue_passed(uint64_t mark);
 
+/* What is being recorded goes out in one of these two passes. wait waits for no pass after them; 0: the GPU failed. */
+struct vkp_queue_use { uint64_t in, out; };
+struct vkp_queue_use vkp_queue_next(void);
+int vkp_queue_wait(struct vkp_queue_use use);
+
 void droiddeck_log(const char *tag, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 
 #endif

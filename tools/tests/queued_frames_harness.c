@@ -505,10 +505,12 @@ static VkResult submit(VkQueue q, uint32_t n, const VkSubmitInfo *s, VkFence f) 
 extern int fail_sync_query;
 static int pending_output;
 static int late_waits;   /* this many waits run out before the GPU is done */
+static int fail_wait;
 static VkResult wait_fences(VkDevice d, uint32_t n, const VkFence *f, VkBool32 all, uint64_t t) {
     if (!t && pending_output) return VK_TIMEOUT;
     const uintptr_t i = (uintptr_t)*f;
     if (late_waits) { late_waits--; return VK_TIMEOUT; }
+    if (fail_wait) return VK_ERROR_OUT_OF_HOST_MEMORY;
     if (fences[i].signalled) return VK_SUCCESS;
     if (!t) return VK_TIMEOUT;
     assert(fences[i].pending);
@@ -1416,6 +1418,22 @@ static void marks(void) {
     drain();
 }
 
+/* What one frame used is waited for without the frames after it, and without the whole GPU. */
+static void frame_use(void) {
+    const struct vkp_queue_use first = vkp_queue_next();
+    frame();
+    const uint64_t of_first = vkp_queue_mark();
+    const struct vkp_queue_use second = vkp_queue_next();
+    frame();
+    const uint64_t of_second = vkp_queue_mark();
+    assert(!vkp_queue_passed(of_first) && vkp_queue_wait(first));
+    assert(blocked == 1 && vkp_queue_passed(of_first) && !vkp_queue_passed(of_second));
+    assert(vkp_queue_wait(first) && blocked == 1 && !vkp_queue_passed(of_second));
+    assert(idles == 0 && !vkp_completion_unknown());
+    fail_wait = 1;   /* then it is not known that the GPU is done with it, and nothing more is drawn */
+    assert(!vkp_queue_wait(second) && vkp_completion_unknown());
+}
+
 /* The GPU refuses a frame, the pass that shows one, or that pass's fence: frames are waited for from then on. */
 static void refused(const char *what) {
     for (int i = 0; i < 20; i++) { frame(); finish(3); sc_layer_queue_pump(0); refresh(); }
@@ -1805,6 +1823,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(name, "queued-then-hidden")) queued_then_hidden();
     else if (!strcmp(name, "off")) off();
     else if (!strcmp(name, "marks")) marks();
+    else if (!strcmp(name, "frame-use")) frame_use();
     else if (!strcmp(name, "ordinary-targets")) ordinary_targets();
     else if (!strcmp(name, "close-frames")) close_frames();
     else if (!strcmp(name, "uneven")) uneven();

@@ -325,6 +325,9 @@ class FramegenQueueTest(unittest.TestCase):
     def test_a_client_picture_is_marked_until_the_gpu_has_read_it(self):
         self.check('marks')
 
+    def test_what_one_frame_used_is_waited_for_without_the_later_frames(self):
+        self.check('frame-use')
+
     def test_export_and_idle_failure_quarantines_the_pending_pass(self):
         self.check('export-unknown')
 

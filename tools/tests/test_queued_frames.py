@@ -156,6 +156,9 @@ class QueuedFramesTest(unittest.TestCase):
     def test_a_client_picture_is_marked_until_the_gpu_has_read_it(self):
         self.check('marks')
 
+    def test_what_one_frame_used_is_waited_for_without_the_later_frames(self):
+        self.check('frame-use')
+
     def test_frames_are_waited_for_after_the_gpu_refuses_one(self):
         for what in ('frame', 'pass', 'fence'):
             self.check('refused-' + what)

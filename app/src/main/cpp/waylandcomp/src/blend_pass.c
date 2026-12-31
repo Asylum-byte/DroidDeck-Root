@@ -22,17 +22,20 @@ static unsigned g_frame = 1;
 static struct { VkFormat fmt; VkRenderPass rp; VkPipeline pipe; } g_out[NFMT];
 
 #define NSRC 32
-static struct { VkImage img; VkImageView view; VkDescriptorSet ds; unsigned frame; } g_src[NSRC];
+static struct { VkImage img; VkImageView view; VkDescriptorSet ds; unsigned frame;
+                struct vkp_queue_use use; } g_src[NSRC];
 #define NDST 12
-static struct { VkImage img; VkFormat fmt; int w, h; VkImageView view; VkFramebuffer fb; unsigned frame; } g_dst[NDST];
+static struct { VkImage img; VkFormat fmt; int w, h; VkImageView view; VkFramebuffer fb; unsigned frame;
+                struct vkp_queue_use use; } g_dst[NDST];
 
 void blendp_bind_device(VkDevice dev) { g_dev = dev; }
 
 void blendp_begin_frame(void) { g_frame++; }
 
-/* 0: the entry is kept, because it is not known whether queued work is done with it. */
+/* 0: the entry is kept, because it is not known whether queued work is done with it. Only the passes it was drawn in are
+ * waited for: the oldest entry's are nearly always done, and later frames stay on their way. */
 static int src_release(int i) {
-    if (g_src[i].view) vkp_queue_settle();
+    if (g_src[i].view) vkp_queue_wait(g_src[i].use);
     if (g_src[i].view && vkp_completion_unknown()) return 0;
     if (g_src[i].ds) g_vk.FreeDescriptorSets(g_dev, g_dpool, 1, &g_src[i].ds);
     if (g_src[i].view) g_vk.DestroyImageView(g_dev, g_src[i].view, NULL);
@@ -41,7 +44,7 @@ static int src_release(int i) {
 }
 
 static int dst_release(int i) {
-    if (g_dst[i].view) vkp_queue_settle();
+    if (g_dst[i].view) vkp_queue_wait(g_dst[i].use);
     if (g_dst[i].view && vkp_completion_unknown()) return 0;
     if (g_dst[i].fb) g_vk.DestroyFramebuffer(g_dev, g_dst[i].fb, NULL);
     if (g_dst[i].view) g_vk.DestroyImageView(g_dev, g_dst[i].view, NULL);
@@ -49,10 +52,11 @@ static int dst_release(int i) {
     return 1;
 }
 
+/* The image itself goes next, so every queued frame that may use it has to be done. */
 void blendp_forget_image(VkImage img) {
     if (!g_dev || !img) return;
-    for (int i = 0; i < NSRC; i++) if (g_src[i].img == img) src_release(i);
-    for (int i = 0; i < NDST; i++) if (g_dst[i].img == img) dst_release(i);
+    for (int i = 0; i < NSRC; i++) if (g_src[i].img == img) { vkp_queue_settle(); src_release(i); }
+    for (int i = 0; i < NDST; i++) if (g_dst[i].img == img) { vkp_queue_settle(); dst_release(i); }
 }
 
 static VkShaderModule shader(const uint32_t *code, size_t size) {
@@ -230,7 +234,7 @@ static VkImageView make_view(VkImage img, VkFormat fmt) {
 static VkDescriptorSet src_ensure(VkImage img, VkFormat fmt, VkImageLayout layout) {
     int i;
     for (i = 0; i < NSRC; i++)
-        if (g_src[i].img == img) { g_src[i].frame = g_frame; return g_src[i].ds; }
+        if (g_src[i].img == img) { g_src[i].frame = g_frame; g_src[i].use = vkp_queue_next(); return g_src[i].ds; }
     OLDEST(g_src, NSRC, i);
     if (i < 0 || !src_release(i)) return VK_NULL_HANDLE;
     if (!(g_src[i].view = make_view(img, fmt))) return VK_NULL_HANDLE;
@@ -246,7 +250,7 @@ static VkDescriptorSet src_ensure(VkImage img, VkFormat fmt, VkImageLayout layou
                                .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
                                .pImageInfo = &ii};
     g_vk.UpdateDescriptorSets(g_dev, 1, &wr, 0, NULL);
-    g_src[i].img = img; g_src[i].frame = g_frame;
+    g_src[i].img = img; g_src[i].frame = g_frame; g_src[i].use = vkp_queue_next();
     return g_src[i].ds;
 }
 
@@ -254,7 +258,10 @@ static VkFramebuffer dst_ensure(VkImage img, VkFormat fmt, int w, int h, VkRende
     int i;
     for (i = 0; i < NDST; i++) {
         if (g_dst[i].img != img) continue;
-        if (g_dst[i].fmt == fmt && g_dst[i].w == w && g_dst[i].h == h) { g_dst[i].frame = g_frame; return g_dst[i].fb; }
+        if (g_dst[i].fmt == fmt && g_dst[i].w == w && g_dst[i].h == h) {
+            g_dst[i].frame = g_frame; g_dst[i].use = vkp_queue_next();
+            return g_dst[i].fb;
+        }
         if (g_dst[i].frame == g_frame) return VK_NULL_HANDLE;
         break;
     }
@@ -270,6 +277,7 @@ static VkFramebuffer dst_ensure(VkImage img, VkFormat fmt, int w, int h, VkRende
         return VK_NULL_HANDLE;
     }
     g_dst[i].img = img; g_dst[i].fmt = fmt; g_dst[i].w = w; g_dst[i].h = h; g_dst[i].frame = g_frame;
+    g_dst[i].use = vkp_queue_next();
     return g_dst[i].fb;
 }
 
