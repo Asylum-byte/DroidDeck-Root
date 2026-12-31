@@ -53,6 +53,10 @@ static void *work(void *a) {
 int main(int argc, char **argv) {
     int secs = argc > 1 ? atoi(argv[1]) : 5;
     struct sigaction sa = {.sa_handler = on, .sa_flags = SA_RESTART};
+    if (chdir("/usr/lib") != 0) {
+        perror("/usr/lib");
+        return 2;
+    }
     if (argc < 3 || !strcmp(argv[2], "full")) sigfillset(&sa.sa_mask);
     alt = argc > 3 && !strcmp(argv[3], "alt");
     if (alt) sa.sa_flags |= SA_ONSTACK;
