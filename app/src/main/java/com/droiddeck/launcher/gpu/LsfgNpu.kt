@@ -18,6 +18,7 @@ object LsfgNpu {
     const val NO_DSP = 2
     const val NO_DSP_LIBRARY = 3
     const val DSP_UNSUITABLE = 4
+    private const val FAILED = 5
     const val UNCHECKED = -2
     const val DLL_REFUSED = -3
     const val FLOW_MEMORY = 0x7f02
@@ -25,6 +26,7 @@ object LsfgNpu {
     private const val IDLE = -4
     private const val CAPABILITY_ONLY = -1
     private const val MAX_PROBES = 15
+    private const val MAX_DSP_ASKS = 3
 
     fun lowerFlow(percent: Int) = FrameGen.LSFG_FLOW_PERCENTS.filter { it < percent }.maxOrNull()
 
@@ -48,7 +50,7 @@ object LsfgNpu {
 
     private val reportLock = Any()
     private var state = State.NONE
-    @Volatile private var dspAsked = false
+    @Volatile private var dspAsksLeft = MAX_DSP_ASKS
     @Volatile internal var reportGeneration = 0L
         private set
 
@@ -92,20 +94,28 @@ object LsfgNpu {
         return Check(State(prefs.getInt(KEY_STATUS, UNCHECKED), prefs.getString(KEY_DETAIL, null).orEmpty()), prefs.getLong(KEY_AT, 0L))
     }
 
-    /** Asks the DSP once how much it holds: a game can start before any menu has checked the NPU. */
+    /**
+     * Asks the DSP how much it holds, until it has answered: a game can start before any menu has checked the NPU.
+     * A check that fails is no answer, but it can take seconds, so there are at most [MAX_DSP_ASKS] of them.
+     */
     fun learnDsp(context: Context) {
-        if (dspAsked) return
+        val left = dspAsksLeft
+        if (left == 0) return
         val status = try {
             LsfgNative.nativeNpuStatus(dspDir(context).path, "", null, CAPABILITY_ONLY, false)
         } catch (t: Throwable) {
             NO_TRANSPORT
         }
-        dspAsked = status != BUSY
+        dspAsksLeft = when (status) {
+            BUSY -> left
+            FAILED -> left - 1
+            else -> 0
+        }
     }
 
     @VisibleForTesting
     internal fun forgetDsp() {
-        dspAsked = false
+        dspAsksLeft = MAX_DSP_ASKS
     }
 
     /** The largest flow scale, in percent, that the NPU has memory for at the running game's resolution; null while unknown. */

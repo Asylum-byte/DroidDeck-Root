@@ -269,12 +269,25 @@ class LsfgNpuTest {
     }
 
     @Config(shadows = [ShadowLsfg::class])
-    @Test fun theDspIsAskedForItsMemoryOnceAProcessAndAgainOnlyAfterBusy() {
-        LsfgNpu.forgetDsp()
-        ShadowLsfg.flows = emptyList()
-        ShadowLsfg.answers.addAll(listOf(-1, LsfgNpu.OK))
-        repeat(4) { LsfgNpu.learnDsp(context) }
-        assertEquals(listOf(-1, -1), ShadowLsfg.flows)
+    @Test fun theDspIsAskedForItsMemoryUntilItAnswersButNotAfterThreeFailures() {
+        val busy = -1
+        val failed = 5
+        fun asked(vararg answers: Int): Int {
+            LsfgNpu.forgetDsp()
+            ShadowLsfg.flows = emptyList()
+            ShadowLsfg.answers.clear()
+            ShadowLsfg.answers.addAll(answers.toList() + List(8) { failed })
+            repeat(8) { LsfgNpu.learnDsp(context) }
+            ShadowLsfg.answers.clear()
+            assertTrue(ShadowLsfg.flows.all { it == -1 })
+            return ShadowLsfg.flows.size
+        }
+        assertEquals(1, asked(LsfgNpu.OK))
+        assertEquals(1, asked(LsfgNpu.NO_DSP))
+        assertEquals(2, asked(busy, LsfgNpu.OK))
+        assertEquals(2, asked(failed, LsfgNpu.OK))
+        assertEquals(4, asked(failed, busy, failed, LsfgNpu.OK))
+        assertEquals(3, asked(failed, failed, failed, LsfgNpu.OK))
         assertEquals("not checked", LsfgNpu.report(context))
     }
 

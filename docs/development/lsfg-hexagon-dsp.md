@@ -54,7 +54,8 @@ game's resolution.
 The switch stays on and the engine keeps retrying with your settings.
 
 DroidDeck checks by opening a session on the NPU while the switch is on screen,
-and once before the first game that uses it.
+and once before the first game that uses it. If that second check fails, it is
+repeated when the settings are next applied, three times at most.
 There is no list of chips to keep up to date.
 
 Tier 2 (below) is on by default. To turn it off, run
