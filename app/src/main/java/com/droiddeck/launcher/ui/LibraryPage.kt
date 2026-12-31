@@ -738,6 +738,7 @@ private fun LibraryGrid(
     var columns by remember { mutableIntStateOf(1) }
     var gridH by remember { mutableIntStateOf(0) }
     var chipsH by remember { mutableIntStateOf(0) }
+    var headerH by remember { mutableIntStateOf(0) }
     // A search that matches nothing keeps the toolbar, so the search can still be cleared.
     val customEmpty = !soundMode && source == Library.ADDED && visible.isEmpty() && hiddenUninstalled == 0 && LibraryView.query.isBlank()
     val splash = !soundMode && (signInStore != null || customEmpty)
@@ -879,8 +880,11 @@ private fun LibraryGrid(
         item(key = if (soundMode) "header" else "filters", span = { GridItemSpan(maxLineSpan) }) {
             Box(Modifier.onSizeChanged { chipsH = it.height }) { Rise(0) { if (soundMode) header() else filters() } }
         }
-        val splashHeight = with(density) { (gridH - chipsH).toDp() - 28.dp }.coerceAtLeast(300.dp)
-        if (showHeader) item(key = if (soundMode) "filters" else "header", span = { GridItemSpan(maxLineSpan) }) { Rise(1) { if (soundMode) filters() else header() } }
+        val aboveSplash = chipsH + if (showHeader) headerH + with(density) { 10.dp.roundToPx() } else 0
+        val splashHeight = with(density) { (gridH - aboveSplash).toDp() - 34.dp }.coerceAtLeast(200.dp)
+        if (showHeader) item(key = if (soundMode) "filters" else "header", span = { GridItemSpan(maxLineSpan) }) {
+            Box(Modifier.onSizeChanged { headerH = it.height }) { Rise(1) { if (soundMode) filters() else header() } }
+        }
         for ((store, line) in syncing) item(key = "sync-${store.id}", span = { GridItemSpan(maxLineSpan) }) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
                 Text(store.shortLabel + " · " + line, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -897,10 +901,10 @@ private fun LibraryGrid(
         val empty = emptyText
         if (customEmpty) item(key = "custom-empty", span = { GridItemSpan(maxLineSpan) }) {
             val art = remember { wallArt() }
-            Box(Modifier.padding(top = 4.dp, bottom = 16.dp)) { CustomGamesCard(splashHeight, art) }
+            Box(Modifier.padding(top = 4.dp)) { CustomGamesCard(splashHeight, art) }
         }
         else if (signInStore != null) item(key = "sign-in:${signInStore.id}", span = { GridItemSpan(maxLineSpan) }) {
-            StoreTheme(signInStore) { Box(Modifier.padding(top = 4.dp, bottom = 16.dp)) { SignInCard(signInStore, splashHeight, inert = DevPreview.library != LibraryPreview.OFF) } }
+            StoreTheme(signInStore) { Box(Modifier.padding(top = 4.dp)) { SignInCard(signInStore, splashHeight, inert = DevPreview.library != LibraryPreview.OFF) } }
         }
         else if (bounds.isEmpty()) libraryGrid(visible, empty, tile)
         else {
