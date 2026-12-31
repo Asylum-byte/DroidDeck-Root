@@ -6,6 +6,7 @@ import com.droiddeck.launcher.frontend.AddedGames
 import com.droiddeck.launcher.frontend.Library
 import com.droiddeck.launcher.frontend.SteamShortcuts
 import com.droiddeck.launcher.stores.epic.EpicClient
+import kotlin.math.roundToInt
 
 object NoSteamLaunch {
     const val PROTON_RUN = "/usr/local/bin/droiddeck-proton-run"
@@ -15,12 +16,29 @@ object NoSteamLaunch {
     class Command(val program: String, val args: List<String>, val name: String)
 
     fun hasWindowsDesktop(game: Library.SteamGame): Boolean =
-        game.library != Library.EPIC_LAUNCHER && game.library != Library.BATTLENET_LAUNCHER && !viaBattleNet(game) &&
+        game.library != Library.EPIC_LAUNCHER &&
             (game.library != Library.STEAM_SHORTCUT || game.shortcutDirect) &&
             game.protonPrefix?.isDirectory == true
 
-    fun windowsDesktop(command: Command): Command? =
-        command.takeIf { it.program == PROTON_RUN }?.let { Command(PROTON_RUN, listOf("--windows-desktop") + it.args, it.name) }
+    /** [battleNetDir] is the guest folder of a Battle.net game: those share Battle.net's prefix, and [command] names none. */
+    fun windowsDesktop(command: Command, wallpaper: String? = null, battleNetDir: String? = null): Command? {
+        val where = when (command.program) {
+            PROTON_RUN -> command.args
+            BATTLENET -> listOf("--prefix", com.droiddeck.launcher.runtime.BattleNet.APP_ID.toString()) +
+                (battleNetDir?.let { listOf("--dir", it) } ?: emptyList())
+            else -> return null
+        }
+        return Command(PROTON_RUN, listOf("--windows-desktop") + (wallpaper?.let { listOf("--wallpaper", it) } ?: emptyList()) + where, command.name)
+    }
+
+    fun isWindowsDesktop(program: String?, args: List<String>): Boolean = program == PROTON_RUN && "--windows-desktop" in args
+
+    /** Windows draws small. On a handheld its text and buttons need this few lines; installers expect the width. */
+    fun desktopSize(screen: Pair<Int, Int>): Pair<Int, Int> {
+        val scale = maxOf(800.0 / screen.first, 600.0 / screen.second)
+        if (scale >= 1) return screen
+        return (screen.first * scale / 2).roundToInt() * 2 to (screen.second * scale / 2).roundToInt() * 2
+    }
 
     fun running(mode: String, program: String?): Boolean =
         mode == SessionService.MODE_RUN && program in setOf(PROTON_RUN, EPIC, BATTLENET)
@@ -51,9 +69,11 @@ object NoSteamLaunch {
         EPIC -> EpicClient.shortcutAppId.toString()
         BATTLENET -> args.getOrNull(args.indexOf("launch") + 1)?.takeIf { args.contains("launch") }?.let(battleNetTitle)
             ?: com.droiddeck.launcher.runtime.BattleNet.APP_ID.toString()
-        PROTON_RUN -> args.getOrNull(args.indexOf("--app") + 1)?.takeIf { args.contains("--app") }
+        PROTON_RUN -> protonId(args)
         else -> null
     }?.takeIf { it.isNotEmpty() && GameEnvironment.validScope(it) }
+
+    private fun protonId(args: List<String>): String? = option(args, "--app") ?: option(args, "--prefix")
 
     fun battleNetTitleScope(context: Context, code: String): String? =
         AddedGames.scan(context).firstOrNull { game ->
@@ -73,6 +93,7 @@ object NoSteamLaunch {
 
     fun command(game: Library.SteamGame, added: AddedGames.Game?, shortcut: SteamShortcuts.Resolved? = null): Command? = when {
         game.library == Library.EPIC_LAUNCHER -> Command(EPIC, listOf("run"), game.name)
+        game.library == Library.BATTLENET_LAUNCHER -> Command(BATTLENET, listOf("open"), game.name)
         viaBattleNet(game) ->
             game.storeId?.let(com.droiddeck.launcher.runtime.BattleNet::title)?.let { Command(BATTLENET, listOf("launch", it.code), game.name) }
         game.library == Library.STEAM_SHORTCUT -> shortcut?.takeIf { it.direct }?.let(::shortcutCommand)
@@ -135,14 +156,14 @@ object NoSteamLaunch {
     fun nameFor(program: String?, args: List<String>): String? = when (program) {
         EPIC -> Library.EPIC_LAUNCHER_NAME
         BATTLENET -> args.getOrNull(args.indexOf("launch") + 1)?.takeIf { args.contains("launch") }?.let { names[it] } ?: com.droiddeck.launcher.stores.Store.BATTLENET.label
-        PROTON_RUN -> args.getOrNull(args.indexOf("--app") + 1)?.takeIf { args.contains("--app") }?.let { names[it] }
+        PROTON_RUN -> protonId(args)?.let { names[it] }
         else -> null
     }
 
     val names = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     fun remember(command: Command) {
-        if (command.program == PROTON_RUN) command.args.getOrNull(command.args.indexOf("--app") + 1)?.let { names[it] = command.name }
+        if (command.program == PROTON_RUN) protonId(command.args)?.let { names[it] = command.name }
         if (command.program == BATTLENET) command.args.getOrNull(command.args.indexOf("launch") + 1)?.takeIf { command.args.contains("launch") }?.let { names[it] = command.name }
     }
 }
