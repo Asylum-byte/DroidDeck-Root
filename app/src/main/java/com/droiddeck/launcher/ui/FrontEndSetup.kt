@@ -58,6 +58,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -989,12 +990,12 @@ internal fun LaunchSettings(s: FrontEndState, a: FrontEndActions, host: MenuHost
             com.droiddeck.launcher.gpu.FrameGen.hasGameOverride(context, it)
         } ?: false)
     }
-    val scalingFilterChoices = SessionPrefs.upscalerChoices(context)
     var gameUpscaler by remember(frameGenProfileKey) {
         mutableStateOf(frameGenProfileKey?.let {
             SessionPrefs.screenEffectsUpscaler(context, "game:$it")
         } ?: SessionPrefs.upscaler(context))
     }
+    val scalingFilterChoices = SessionPrefs.upscalerChoices(context, saved = gameUpscaler)
     var gameUpscalerOverride by remember(frameGenProfileKey) {
         mutableStateOf(frameGenProfileKey?.let { SessionPrefs.hasGameUpscalerOverride(context, it) } ?: false)
     }
@@ -1055,6 +1056,7 @@ internal fun LaunchSettings(s: FrontEndState, a: FrontEndActions, host: MenuHost
             hasGameOverride = gameUpscalerOverride,
             onPick = { mode ->
                 SessionPrefs.setGameUpscaler(context, key, mode)
+                com.droiddeck.launcher.session.NpuScalingFilter.fetch(context, mode)
                 gameUpscaler = SessionPrefs.screenEffectsUpscaler(context, "game:$key")
                 gameUpscalerOverride = SessionPrefs.hasGameUpscalerOverride(context, key)
             },
@@ -1091,10 +1093,12 @@ internal fun LaunchSettings(s: FrontEndState, a: FrontEndActions, host: MenuHost
             }
         }
         if (frameGenProfileKey != null) add { m ->
+            val filter = scalingFilterChoices.firstOrNull { it.first == gameUpscaler }?.second ?: scalingFilterChoices.first().second
+            val hint = scalingFilterHint(gameUpscaler)
             Box(m) {
                 SettingCard(
                     stringResource(R.string.display_filter),
-                    scalingFilterChoices.firstOrNull { it.first == gameUpscaler }?.second ?: scalingFilterChoices.first().second,
+                    if (hint == null) filter else "$filter · $hint",
                     "card:scaling-filter", Modifier.fillMaxSize(),
                 ) {
                     host.open = if (host.open == "scaling-filter") null else "scaling-filter"
@@ -1348,6 +1352,14 @@ internal fun GameSettingsMenus(host: MenuHost, game: com.droiddeck.launcher.fron
     val npuDefault = remember(host.open == key) { npuDefaultHere(appContext, npuHere, npuOff) }
     val npuPrep = if (upscale != null && upscale.engine.npu && npuHere) rememberNpuPrep() else null
     val upFiles by com.droiddeck.launcher.session.UpscaleComponent.state.collectAsState()
+    val upFilterFiles by com.droiddeck.launcher.session.UpscaleComponent.filterState.collectAsState()
+    val upGroups = upscale?.takeIf { host.open == key }?.let { com.droiddeck.launcher.session.UpscaleComponent.groups(it.engine, npuHere) }
+    val upFilesThere by produceState<Boolean?>(null, upGroups, upFiles::class, upFilterFiles::class) {
+        value = null
+        value = upGroups?.let { groups ->
+            withContext(Dispatchers.IO) { runCatching { com.droiddeck.launcher.session.UpscaleComponent.ready(appContext, groups) }.getOrDefault(false) }
+        }
+    }
     val modeLabels = mapOf(
         com.droiddeck.launcher.core.GameUpscaler.Mode.AUTO to stringResource(R.string.game_upscaler_auto),
         com.droiddeck.launcher.core.GameUpscaler.Mode.FSR_XESS to stringResource(R.string.game_upscaler_mode_fsr),
@@ -1382,9 +1394,7 @@ internal fun GameSettingsMenus(host: MenuHost, game: com.droiddeck.launcher.fron
     val filesLabel = when (val f = upFiles) {
         is com.droiddeck.launcher.session.UpscaleComponent.State.Downloading -> stringResource(R.string.game_upscaler_files_downloading, (f.progress * 100).toInt())
         is com.droiddeck.launcher.session.UpscaleComponent.State.Failed -> stringResource(R.string.game_upscaler_files_failed, f.message)
-        else -> if (upscale != null && com.droiddeck.launcher.session.UpscaleComponent.ready(appContext,
-                com.droiddeck.launcher.session.UpscaleComponent.groups(upscale.engine, npuHere)))
-            stringResource(R.string.game_upscaler_files_ready) else stringResource(R.string.game_upscaler_files_missing)
+        else -> upFilesThere?.let { stringResource(if (it) R.string.game_upscaler_files_ready else R.string.game_upscaler_files_missing) }
     }
     fun pickUpscale(choice: com.droiddeck.launcher.core.GameUpscaler.Choice?) =
         saveUpscaleChoice(appContext, scope, upscale, choice, npuHere, npuOff) { state.save(it) }

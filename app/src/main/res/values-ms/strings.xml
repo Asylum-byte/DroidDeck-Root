@@ -358,6 +358,7 @@
     <string name="mode_startup_session_hint">Memulakan sesi ini apabila DroidDeck dilancarkan.</string>
     <string name="mode_decky_checking">Menyemak keluaran…</string>
     <string name="mode_decky_ready">Sedia untuk memasang %1$s.</string>
+    <string name="mode_decky_unsupported">%1$s tidak berfungsi dengan versi Steam ini. Pasang %2$s.</string>
     <string name="mode_decky_none">Tiada binaan serasi ditemui. Cuba lagi kemudian.</string>
     <string name="mode_decky_installed">Dipasang · %1$s</string>
     <string name="mode_decky_update">Kemas kini tersedia · %1$s</string>
@@ -1481,6 +1482,7 @@
     <string name="games_play_steamvr">Main SteamVR</string>
     <string name="games_files">Fail permainan</string>
     <string name="games_prefix">Prefix Proton</string>
+    <string name="games_windows_desktop">Desktop Windows</string>
     <string name="games_saves_looking">Mencari simpanan…</string>
     <string name="games_saves_none">Tiada folder simpanan dijumpai mengikut nama. Eksport mengambil seluruh folder pengguna.</string>
     <string name="games_saves_folders">%1$d folder simpanan</string>
@@ -1778,6 +1780,8 @@
     <string name="drivers_updated_to_restart">Dikemas kini ke %1$s %2$s. Pemacu paparan berkuat kuasa selepas DroidDeck dimulakan semula.</string>
     <string name="drivers_auto_waits_for_session">Kemas kini pemacu menunggu sesi berhenti.</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s akan dimuat turun selepas anda keluar daripada data mudah alih dan penjimat bateri.</string>
+    <string name="drivers_metered_title">Muat turun pemacu grafik?</string>
+    <string name="drivers_metered_body">Pemacu yang dipilih tidak menyokong GPU ini. %1$s ialah muat turun %2$s melalui sambungan bermeter anda.</string>
     <string name="drivers_skipping_bad">%1$s %2$s tidak dapat menjalankan permainan di sini, jadi Auto kekal pada pemacu yang berjaya.</string>
     <string name="drivers_rolled_back">%1$s tidak dapat menjalankan permainan dua kali, jadi Auto kembali kepada pemacu yang berfungsi.</string>
     <string name="drivers_switched_to">Ditukar ke %1$s %2$s.</string>
@@ -2152,7 +2156,7 @@
     <string name="companion_off">Mati</string>
     <string name="companion_all">Semua peneman</string>
     <string name="companion_on">Hidup</string>
-    <string name="companion_make_one">Buat sendiri daripada Droid-Deck/DroidDeck-Companion-Template di GitHub</string>
+    <string name="companion_make_one">Buat sendiri daripada Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Mulakan permainan untuk menghidupkan penemannya</string>
     <string name="companion_for_game">Untuk permainan ini</string>
     <string name="companion_none_for_game">Belum ada pakej peneman untuk permainan ini</string>
@@ -3434,10 +3438,23 @@
     <string name="storage_shared_mount">Storan telefon dalam Linux</string>
     <string name="storage_shared_mount_hint">Melekapkan storan dalaman telefon anda di /root/Storage. Apabila dimatikan, hanya folder permainan yang anda tambah dari situ dilekapkan. Kad SD tidak terjejas. Berkuat kuasa pada sesi seterusnya.</string>
     <string name="storage_proton_card">Kekalkan Proton pada kad SD</string>
-    <string name="storage_proton_card_hint">Mengalihkan fail Windows DroidDeck-Proton ke kad, kira-kira 1.7 GB setiap versi. Permainan bermula beberapa saat lebih perlahan dan memerlukan kad dimasukkan.</string>
+    <string name="storage_proton_card_hint">Mengalihkan fail Windows Proton ke kad, kira-kira 1.5 GB setiap versi. Permainan bermula beberapa saat lebih perlahan dan memerlukan kad dimasukkan.</string>
     <string name="storage_proton_card_moving">Mengalih Proton… %1$d%%</string>
     <string name="storage_proton_card_no_space">Ruang kosong tidak mencukupi: mengalih Proton memerlukan kira-kira %1$s</string>
     <string name="storage_proton_card_missing">DroidDeck-Proton menyimpan fail pada kad SD yang tidak dimasukkan. Masukkan kad itu, atau matikan Kekalkan Proton pada kad SD dalam Storan.</string>
+    <string name="storage_card_shaders">Kekalkan cache shader pada kad SD</string>
+    <string name="storage_card_shaders_hint">Permainan mungkin bermula beberapa saat lebih perlahan. Tanpa kad, permainan membina semula shadernya.</string>
+    <string name="storage_card_game_code">Kekalkan kod permainan yang ditukar pada kad SD</string>
+    <string name="storage_card_game_code_hint">Permainan mungkin bermula beberapa saat lebih perlahan. Tanpa kad, permainan menukar kodnya semula.</string>
+    <string name="storage_card_windows">Simpan fail Windows setiap permainan pada kad SD</string>
+    <string name="storage_card_windows_hint">Kira-kira 200 MB bagi setiap permainan. Permainan bermula hampir sama pantas. Tanpa kad, Proton menyalinnya semula.</string>
+    <string name="storage_card_steam_updates">Kekalkan fail kemas kini Steam pada kad SD</string>
+    <string name="storage_card_steam_updates_hint">Steam bermula sama pantas. Tanpa kad, Steam memuat turunnya semula apabila mengemas kini.</string>
+    <string name="storage_card_steam_art">Kekalkan gambar permainan Steam pada kad SD</string>
+    <string name="storage_card_steam_art_hint">Steam bermula sama pantas. Tanpa kad, Steam memuat turun gambar itu semula.</string>
+    <string name="storage_card_frees">Mengosongkan %1$s.</string>
+    <string name="storage_card_moving">Mengalih fail… %1$d%%</string>
+    <string name="storage_card_no_space">Ruang kosong tidak mencukupi: mengalih fail ini memerlukan kira-kira %1$s</string>
     <string name="storage_default_ask">Tanya setiap kali</string>
     <string name="storage_default_ask_detail">Pilih destinasi bagi setiap pemasangan</string>
     <string name="storage_default_internal">Storan dalaman</string>
@@ -4952,6 +4969,7 @@
     <string name="power_manage_title">Urus kuasa</string>
     <string name="power_master">Urus kuasa untuk permainan</string>
     <string name="power_master_off">Mati. DroidDeck tidak mengubah kelajuan atau kipas.</string>
+    <string name="power_master_off_floor">Mati. DroidDeck hanya menurunkan kelajuan minimum GPU.</string>
     <string name="power_master_on">Terpakai pada %1$s. Semuanya dipulihkan apabila permainan ditutup.</string>
     <string name="power_intro">Apabila dihidupkan, DroidDeck boleh mengekalkan kadar bingkai dengan kelajuan paling rendah yang mampu, dan menjalankan kipas pada suhu tertentu. Ia merekodkan tetapan asal peranti dahulu dan memulihkannya apabila permainan ditutup. Ia tidak pernah melebihi had peranti itu sendiri.</string>
     <string name="power_scope">Guna pada</string>
@@ -5226,6 +5244,8 @@
     <string name="fx_fault_no_trash">Storan ini tiada tong sampah</string>
     <string name="fx_fault_password">Kata laluan salah atau tiada</string>
     <string name="fx_fault_damaged">Fail rosak</string>
+    <string name="fx_fault_rar_locked">Arkib RAR yang dilindungi kata laluan tidak disokong</string>
+    <string name="fx_fault_part_missing">Sebahagian arkib ini tiada</string>
     <string name="fx_fault_linux">Pasang sistem Linux untuk membuka jenis ini</string>
     <string name="fx_fault_unsupported">Jenis tidak disokong</string>
     <string name="fx_fault_other">Tidak berjaya</string>
@@ -5329,4 +5349,6 @@
     <string name="fx_trash_empty_ask">Kosongkan tong sampah?</string>
     <string name="fx_undo">Buat asal</string>
     <string name="fx_view">Isih dan paparan</string>
+    <string name="perf_cursor_size">Saiz kursor tetikus</string>
+    <string name="perf_cursor_size_hint">Mengubah saiz kursor Gamescope dalam sesi Steam. Mod desktop menggunakan tetapan saiz kursor Plasma. Digunakan untuk sesi baharu.</string>
 </resources>

@@ -51,7 +51,7 @@ public class HudLockController {
     private final Callbacks cb;
     private final GestureDetector detector;
     private final ScaleGestureDetector scaleDetector;
-    private final android.view.VelocityTracker velocity = android.view.VelocityTracker.obtain();
+    private android.view.VelocityTracker velocity;
 
     private boolean locked = false;
     private boolean holdLocks = false;
@@ -94,6 +94,7 @@ public class HudLockController {
         // The HUD moves under the finger, so the throw is measured on the screen, not in the HUD.
         MotionEvent onScreen = MotionEvent.obtain(event);
         onScreen.setLocation(event.getRawX(), event.getRawY());
+        if (velocity == null) velocity = android.view.VelocityTracker.obtain();
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) velocity.clear();
         velocity.addMovement(onScreen);
         onScreen.recycle();
@@ -195,6 +196,15 @@ public class HudLockController {
             if (currentAlpha() > 0f) view.postDelayed(this, FRAME_MS);
         }
     };
+
+    void release() {
+        fadeStart = 0;
+        view.removeCallbacks(fadeTick);
+        if (velocity != null) {
+            velocity.recycle();
+            velocity = null;
+        }
+    }
 
     private float currentAlpha() {
         if (fadeStart == 0) return 0f;

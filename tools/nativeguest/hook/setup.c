@@ -40,10 +40,16 @@ static void init_ddnatv_hook(void) {
     }
     // The SIGSYS handler answers id calls with these and cannot look them up itself
     if (app_user_mode()) load_app_ids();
+#if defined(__aarch64__)
+    int starts_launch = getenv("DDNATV_BINDS_KERNEL") == NULL;
+#endif
     ddnatv_load_binds(getenv("DDNATV_BINDS"), getenv("DDNATV_BINDS_KERNEL"));
     const char *mount_table = getenv("DDNATV_MOUNTINFO");
     if (mount_table && mount_table[0] == '/' && strlen(mount_table) < sizeof(g_mount_table))
         ddnatv_copy_cstr(g_mount_table, sizeof(g_mount_table), mount_table);
+#if defined(__aarch64__)
+    if (starts_launch) meet_cards_of_this_launch();
+#endif
     const char *exec_loader = getenv("DDNATV_EXEC");
     if (exec_loader && exec_loader[0] == '/' && strlen(exec_loader) < sizeof(g_exec_loader))
         ddnatv_copy_cstr(g_exec_loader, sizeof(g_exec_loader), exec_loader);
@@ -784,17 +790,53 @@ static const char *rewrite_path(const char *path, char *buffer, size_t bufsize) 
     return pid_path_result(rewrite_real_path(real, buffer, bufsize), pid, sizeof(pid), buffer, bufsize);
 }
 
+static int slash_after_card_link(int dirfd, const char *path) {
+#if defined(__aarch64__)
+    size_t len = path ? strlen(path) : 0;
+    if (len < 2 || len >= PATH_MAX || path[len - 1] != '/') return 0;
+    char name[PATH_MAX], real[PATH_MAX], target[PATH_MAX];
+    while (len > 1 && path[len - 1] == '/') len--;
+    memcpy(name, path, len);
+    name[len] = '\0';
+    const char *host = name[0] == '/' ? rewrite_path(name, real, sizeof(real)) : map_at(dirfd, name, real, sizeof(real));
+    if (!card_links_exist()) return 0;
+    struct stat st;
+    int plain_link = raw_fstatat(host ? AT_FDCWD : dirfd, host ? host : name, &st, AT_SYMLINK_NOFOLLOW) == 0 && S_ISLNK(st.st_mode);
+    long card_link = plain_link ? 1 : card_link_size(host, target, sizeof(target));
+    if (card_link == 0) return 0;
+    errno = card_link < 0 ? (int)-card_link : ENOTDIR;
+    return 1;
+#else
+    (void)dirfd; (void)path;
+    return 0;
+#endif
+}
+
 // rewrite_path() for calls that follow a symbolic link in the last component. In a mount whose
 // source is elsewhere the kernel would follow the link's absolute guest target on Android's own
 // tree (a Flatpak app's /app/bin/PINBALL.DAT -> /app/extra/Pinball/PINBALL.DAT), so the link is
 // followed in the guest's view first. The rootfs's own links were made relative already.
 static const char *rewrite_real_path_follow(const char *path, char *buffer, size_t bufsize) {
     if (!path) return NULL;
-    if (path[0] != '/') return rewrite_real_path(path, buffer, bufsize);
+    if (path[0] != '/') {
+        const char *real = rewrite_real_path(path, buffer, bufsize);
+        char on_card[PATH_MAX];
+        if (card_link_size(real, on_card, sizeof(on_card)) <= 0) return real;
+        ddnatv_copy_cstr(on_card, sizeof(on_card), real);
+        return rewrite_real_path_follow(on_card, buffer, bufsize);
+    }
     init_ddnatv_hook();
     if (path[1] == 'p' && strncmp(path, "/proc/", 6) == 0 && (path[6] == '.' || (path[6] >= '1' && path[6] <= '9'))) {
         const char *other = proc_root_host(path, buffer, bufsize, 0, 1);
         if (other) return other;
+    }
+    char past[PATH_MAX];
+    if (past_descriptor_link(path, past, sizeof(past))) {
+        t_bind_link_depth++;
+        const char *end = rewrite_real_path_follow(past, buffer, bufsize);
+        t_bind_link_depth--;
+        if (end != buffer) ddnatv_copy_cstr(buffer, bufsize, end);
+        return buffer;
     }
     int moved = 0;
     for (int i = 0; i < g_nbinds; i++) {
@@ -822,15 +864,18 @@ static const char *rewrite_real_path_follow(const char *path, char *buffer, size
             // \\?\unix\ names, which an NW.js game could not load its DLLs from.
             if (is_android_host_path(path) || known_plain(host)) return host;
             char target[PATH_MAX];
-            long n = raw_readlinkat(AT_FDCWD, host, target, sizeof(target) - 1);
-            if (n <= 0 || target[0] != '/') return host;
+            unsigned card_links_before = t_card_links_followed;
+            long n = read_link_or_card_link(host, target, sizeof(target) - 1);
+            if (n <= 0) return host;
             target[n] = '\0';
-            if (is_android_host_path(target) ||
-                (g_ddnatv_root_len && strncmp(target, g_ddnatv_root, g_ddnatv_root_len) == 0)) return host;
+            int opened_by_kernel = target[0] != '/' || is_android_host_path(target) ||
+                (g_ddnatv_root_len && strncmp(target, g_ddnatv_root, g_ddnatv_root_len) == 0);
+            if (opened_by_kernel && !card_links_exist()) return host;
             char guest_path[PATH_MAX];
             ddnatv_copy_cstr(guest_path, sizeof(guest_path), path);
             char guest_target[PATH_MAX];
             const char *followed = follow_guest_link(guest_path, guest_target, sizeof(guest_target));
+            if (opened_by_kernel && card_links_before == t_card_links_followed) return host;
             char mapped[PATH_MAX];
             ddnatv_copy_cstr(buffer, bufsize, rewrite_path_in_root(followed, mapped, sizeof(mapped)));
             return buffer;
@@ -853,11 +898,89 @@ static const char *rewrite_real_path_follow(const char *path, char *buffer, size
     return buffer;
 }
 
+static const char *card_link_reached(int dirfd, const char *path, char *buf, size_t size);
+
+static void forget_card_error(void) {
+#if defined(__aarch64__)
+    t_card_link_error = 0;
+#endif
+}
+
+static int with_card_error(int ret) {
+#if defined(__aarch64__)
+    if (ret < 0 && t_card_link_error) errno = t_card_link_error;
+#endif
+    return ret;
+}
+
+static const char *path_after_failure(const char *path, char *buf, size_t size) {
+#if defined(__aarch64__)
+    if (path && errno != EACCES) {
+        t_card_link_error = errno;
+        return path_that_fails(buf, size);
+    }
+#else
+    (void)buf; (void)size;
+#endif
+    return path;
+}
+
 static const char *rewrite_path_follow(const char *path, char *buffer, size_t bufsize) {
     char pid[PATH_MAX];
+    forget_card_error();
     const char *real = proc_pid_path(path, pid, sizeof(pid));
-    if (!real) return rewrite_real_path_follow(path, buffer, bufsize);
-    return pid_path_result(rewrite_real_path_follow(real, buffer, bufsize), pid, sizeof(pid), buffer, bufsize);
+    const char *target = !real ? rewrite_real_path_follow(path, buffer, bufsize)
+                               : pid_path_result(rewrite_real_path_follow(real, buffer, bufsize), pid, sizeof(pid), buffer, bufsize);
+#if defined(__aarch64__)
+    if (t_card_link_error) return path_that_fails(buffer, bufsize);
+#endif
+    const char *reached = card_link_reached(AT_FDCWD, target, pid, sizeof(pid));
+    if (!reached) return path_after_failure(target, buffer, bufsize);
+    if (reached == target) return target;
+    ddnatv_copy_cstr(buffer, bufsize, reached);
+    return buffer;
+}
+
+static const char *card_link_reached(int dirfd, const char *path, char *buf, size_t size) {
+#if defined(__aarch64__)
+    if (!card_links_exist() || !path || !path[0] || (path[0] == '/' && strncmp(path, "/proc/", 6) != 0)) return path;
+    struct stat st;
+    if (raw_fstatat(dirfd, path, &st, 0) != 0 || !S_ISREG(st.st_mode) || st.st_size != CARD_LINK_SIZE) return path;
+    char given[PATH_MAX], real[PATH_MAX], target[PATH_MAX];
+    const char *asked = path;
+    if (path[0] != '/' && dirfd != AT_FDCWD) {
+        if ((size_t)snprintf(given, sizeof(given), "/proc/self/fd/%d/%s", dirfd, path) >= sizeof(given)) return path;
+        path = given;
+    }
+    long fd = raw_open_path(path, 0);
+    long n = fd;
+    if ((fd == -EMFILE || fd == -ENFILE) && leads_off_cards_from(dirfd, asked)) return asked;
+    if (fd >= 0) {
+        char link[32];
+        snprintf(link, sizeof(link), "/proc/self/fd/%ld", fd);
+        n = raw_readlinkat(AT_FDCWD, link, real, sizeof(real) - 1);
+        raw_close_fd(fd);
+        if (n > 0) {
+            real[n] = '\0';
+            n = card_link_size(real, target, sizeof(target));
+        }
+    }
+    if (n < 0) {
+        errno = (int)-n;
+        return NULL;
+    }
+    if (n == 0) return asked;
+    if (raw_fstatat(AT_FDCWD, path, &st, AT_SYMLINK_NOFOLLOW) == 0 && S_ISLNK(st.st_mode) &&
+        real_place(AT_FDCWD, path, target, sizeof(target)) && strncmp(target, "/proc/", 6) == 0) {
+        errno = ELOOP;
+        return NULL;
+    }
+    if (asked[0] == '/') t_magic_links_removed++;
+    return rewrite_real_path_follow(real, buf, size);
+#else
+    (void)dirfd; (void)buf; (void)size;
+    return path;
+#endif
 }
 
 // Whether the rootfs keeps bin (pair DDNATV_USRMERGE_BIN) or sbin as a symlink into /usr, as

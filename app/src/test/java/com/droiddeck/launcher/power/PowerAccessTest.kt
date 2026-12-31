@@ -4,6 +4,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
 
 class PowerAccessTest {
     private class Recorder(private val answer: (String) -> String?) : PowerWriter {
@@ -41,5 +45,67 @@ class PowerAccessTest {
     @Test fun aWriterThatCannotRunReadsNothing() {
         val out = Recorder { null }.readMany(listOf("/a", "/b"))
         assertEquals(mapOf("/a" to null, "/b" to null), out)
+    }
+
+    @Test fun callPoolCapsConcurrentThreadsAndQueuesOverlap() {
+        val pool = ServiceWriter.newCallPool(maxThreads = 2)
+        val started = CountDownLatch(2)
+        val thirdStarted = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        try {
+            val first = pool.submit { started.countDown(); release.await(5, TimeUnit.SECONDS) }
+            val second = pool.submit { started.countDown(); release.await(5, TimeUnit.SECONDS) }
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            val third = pool.submit<String> { thirdStarted.countDown(); "queued" }
+            val overflow = (1..3).map { pool.submit { release.await(5, TimeUnit.SECONDS) } }
+            val rejected = try {
+                pool.submit { }
+                false
+            } catch (_: RejectedExecutionException) {
+                true
+            }
+            assertTrue(rejected)
+            assertEquals(1L, thirdStarted.count)
+            assertEquals(2, pool.poolSize)
+            release.countDown()
+            first.get(5, TimeUnit.SECONDS)
+            second.get(5, TimeUnit.SECONDS)
+            assertEquals("queued", third.get(5, TimeUnit.SECONDS))
+            overflow.forEach { it.get(5, TimeUnit.SECONDS) }
+            assertEquals("ok", pool.submit<String> { "ok" }.get(5, TimeUnit.SECONDS))
+        } finally {
+            release.countDown()
+            pool.shutdownNow()
+        }
+    }
+
+    @Test fun queueWaitDoesNotConsumeExecutionTimeout() {
+        val pool = ServiceWriter.newCallPool(maxThreads = 1)
+        val caller = Executors.newSingleThreadExecutor()
+        val blockerStarted = CountDownLatch(1)
+        val releaseBlocker = CountDownLatch(1)
+        try {
+            pool.submit {
+                blockerStarted.countDown()
+                releaseBlocker.await(5, TimeUnit.SECONDS)
+            }
+            assertTrue(blockerStarted.await(5, TimeUnit.SECONDS))
+            val result = caller.submit<String?> {
+                ServiceWriter.runCall(pool, 200, TimeUnit.MILLISECONDS) {
+                    Thread.sleep(150)
+                    "ok"
+                }
+            }
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (pool.queue.isEmpty() && System.nanoTime() < deadline) Thread.yield()
+            assertTrue(pool.queue.isNotEmpty())
+            Thread.sleep(120)
+            releaseBlocker.countDown()
+            assertEquals("ok", result.get(5, TimeUnit.SECONDS))
+        } finally {
+            releaseBlocker.countDown()
+            caller.shutdownNow()
+            pool.shutdownNow()
+        }
     }
 }

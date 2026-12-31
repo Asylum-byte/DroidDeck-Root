@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">A velocidade pode estar limitada</string>
+    <string name="slow_saver_label">A Economia de bateria está ativada</string>
+    <string name="slow_saver_hint">A Economia de bateria do Android pode reduzir a velocidade. Desative-a nas configurações de bateria do Android.</string>
+    <string name="slow_game_mode_label">Modo de jogo: economia de bateria</string>
+    <string name="slow_game_mode_hint">O modo de jogo “Economia de bateria” para o DroidDeck pode reduzir a velocidade. Mude-o para o DroidDeck nas configurações de jogos do celular.</string>
+    <string name="slow_toast_saver">A Economia de bateria pode deixar lento. Menu: Desempenho.</string>
+    <string name="slow_toast_game_mode">O modo de jogo pode deixar lento. Menu: Desempenho.</string>
+    <string name="slow_toast_both">Economia e modo de jogo podem deixar lento. Menu: Desempenho.</string>
+</resources>

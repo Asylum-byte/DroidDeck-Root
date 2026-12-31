@@ -38,7 +38,7 @@ BASELINE = {
     (0, 23): ("8b0e3d08a30058ec", "c744140970070a9a"),
     (0, 24): ("da6a3b19db03ae8b", "f99271dca2c975a5"),
     (0, 25): ("e9b5cca8d6da892a", "91ae8555012bc885"),
-    (0, 26): ("82b1151d789fd748", "211ecb5667a475fa"),
+    (0, 26): ("32abe2afec6479b8", "f645c4b321c9c137"),
     (0, 27): ("e3a40fdceb0062e0", "f451b849a63cfe42"),
     (0, 28): ("491769ab626031ce", "26d548e86a409237"),
     (0, 29): ("7fa4f79fe1a0cee5", "74137ab5b3575932"),
@@ -153,6 +153,7 @@ def build_harness(source, folder, compiler, headers, sanitize=False):
         names += ["static int upscale_after_generation("]
     names += ["static int effects_source_draw(", "static void effects_source_note(",
               "static void record_draw(", "static void effects_overlay_draws(",
+              "static VkImage run_effects(", "static void moved_add(",
               "static int compose_hdr(", "static int pass_begin_impl(",
               "int vkp_pass_begin(", "int vkp_pass_begin_hdr("]
     (folder / "present_functions.inc").write_text(
@@ -279,8 +280,8 @@ class SceneClearTest(unittest.TestCase):
             with self.subTest(case=case):
                 result = self.run_case(0, case)
                 self.assertEqual(result["clears"], 1 if case in (26, 27) else 0)
-                self.assertEqual(result["input_w"], 4 if case in (24, 25) else 8)
-                self.assertEqual(result["input_h"], 3 if case in (24, 25) else 6)
+                size = (4, 3) if case in (24, 25) else (5, 3) if case == 26 else (8, 6)
+                self.assertEqual((result["input_w"], result["input_h"]), size)
 
     def test_hdr_conversion_keeps_full_coverage_clear_elision(self):
         for path in (1, 2):

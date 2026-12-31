@@ -1,9 +1,15 @@
 package com.droiddeck.launcher.ui
 
 import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.res.stringResource
+import com.droiddeck.launcher.R
 import com.droiddeck.launcher.core.GameEnvironment
 import com.droiddeck.launcher.core.GameUpscaler
 import com.droiddeck.launcher.session.GameEnvironmentStore
+import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.session.UpscaleComponent
 import com.droiddeck.launcher.session.UpscaleNpuCache
 import com.droiddeck.launcher.session.UpscaleRunner
@@ -36,5 +42,19 @@ internal fun saveUpscaleChoice(
     }
     if (choice != null) UpscaleComponent.ensure(appContext, UpscaleComponent.groups(choice.engine, npuHere)) { ok ->
         if (ok) UpscaleNpuCache.afterFiles(appContext, prep = choice.engine.npu && npuHere)
+    }
+}
+
+/** Why the NPU scaling filter does not run: the NPU is switched off, its files are downloading, or that failed. */
+@Composable
+internal fun scalingFilterHint(mode: Int): String? {
+    if (mode != SessionPrefs.UPSCALER_NPU) return null
+    if (UpscaleComponent.npuSwitchedOff()) return stringResource(R.string.game_upscaler_npu_off)
+    val files by UpscaleComponent.filterState.collectAsState()
+    return when (val f = files) {
+        is UpscaleComponent.State.Downloading ->
+            stringResource(R.string.game_upscaler_files_downloading, (f.progress * 100).toInt())
+        is UpscaleComponent.State.Failed -> stringResource(R.string.game_upscaler_files_failed, f.message)
+        else -> null
     }
 }

@@ -656,6 +656,7 @@ screen, and the size the window still has from the grown screen does not grow it
 screen larger than the screen keeps the larger screen (0130), and Steam games are as before.
 `tests/screen-fit.cpp` covers these steps.
 
+
 ## 0998 Wayland backend: verified producer acquire fences for forwarded frames
 
 When the app opts in and the parent Wayland registry actually advertises
@@ -684,6 +685,23 @@ assumption that a nested session leaves the cursor to the host. With `gamescope_
 Gamescope draw it, so a cursor whose hotspot is not its top left corner, such as a crosshair, a hand or a text beam,
 appeared down and to the right of where the click landed. The hotspot is now applied whenever the cursor is drawn.
 `tools/gamescope/tests/cursor-in-window.cpp` checks that the hotspot lands on the pointer.
+
+## 0160 Cursor scale follows the current output height
+
+This patch changes the fractional calculation in upstream
+`src/steamcompmgr.cpp` (`MouseCursor::GetDesiredSize`): upstream floors
+`g_nOutputHeight / g_nCursorScaleHeight` before multiplying by the base cursor size. The patch
+floors after multiplication instead. Keep the threshold passed by `--cursor-scale-height` fixed
+at launch; recalculating it on each output resize would keep the cursor's pixel size constant
+instead of preserving its size relative to the output.
+
+At a 1080-pixel output height, the 150% option passes a threshold of 720. Upstream's
+`36 * floor(1080 / 720)` yields 36 px, the same as 100%; this patch uses
+`floor(36 * 1080 / 720)`, which yields 54 px. The cursor therefore scales with the current
+output height while retaining the selected ratio across resizes.
+
+The patch does not change `MouseCursor::paint`'s lower bound on cursor texture scaling.
+
 
 ## 0161 rendervulkan: a composited picture is encoded with colour management off
 
@@ -716,3 +734,66 @@ On an AYN Thor the app's graphics memory was 212 MB with the menu open and 149 M
 of it from this patch. On a RedMagic 12 Pro with a 30 fps game it went from 155 back to the 79 MB from before the menu.
 Hosts that release buffers before scanout composite nearly every frame of a 60 fps game (0148, 0157), so the set stays
 in use for those.
+
+## 0163 Wayland backend: SDR frames are encoded for the colours they are shown in
+
+The app reports BT.2020 as its display's colours on every screen that can show HDR, with HDR on or off. The Wayland
+backend took that as the encoding of its SDR output as well, but an SDR output image is shown as sRGB, like a client's
+own buffer. A composited SDR frame was therefore pale and one that went straight to the display was not, so the picture
+changed with every notification, menu or drawn cursor. SDR output is now encoded for sRGB. HDR output is unchanged.
+
+Steam's colour slider sends a gamut wideness of 0.5 when nobody has touched it. For an sRGB output upstream reads that as
+half way to more vivid colours, which again differs from a frame shown directly. In this backend up to 0.5 now means no
+change and the range above it covers the whole effect. A colour setting that does change the picture (wideness above 0.5,
+night mode, a virtual white point, a look, a lookup table override) composites every SDR frame, since a buffer that goes
+straight to the display cannot carry it.
+
+A chart of known colours in a composited frame on an HDR-capable screen, with Steam's default setting:
+
+| Colour | Upstream | With the patch |
+| --- | --- | --- |
+| 200, 50, 50 | 184, 66, 54 | 200, 50, 50 |
+
+Upstream master (7b1e43e, not in the 3.16.29 this build is pinned to) treats SDR frames on the Wayland backend as native
+colours (`src/steamcompmgr.cpp:388-394`): it forces the wideness to -1, which stands for no change on a wide and on a
+normal screen. Taking that over instead would leave two gaps. Steam's colour slider would never do anything, and HDR
+content shown without HDR output would still be encoded for the display's BT.2020, because `GetNativeColorimetry` in
+`src/Backends/WaylandBackend.cpp` still returns those colours for SDR output. The rule for 0.5 differs from upstream's
+scale (`buildSDRColorimetry` in `src/color_helpers.cpp`) on screens without HDR as well: they also show a client's own
+buffer unchanged, so the default has to mean no change there too.
+
+`tools/gamescope/tests/unconverted-frames.cpp` checks both rules.
+
+## 0164 steamcompmgr: Steam's default white point changes nothing
+
+Steam sets `GAMESCOPE_DISPLAY_VIRTUAL_WHITE` to D65 when the user has chosen no white point. 0163 took any white point
+as a colour change, so every SDR frame was composited and no game's buffer went to the display directly. D65 is the
+white of the sRGB output, so the adaptation to it does nothing. A white point now counts only when it differs from D65.
+`tools/gamescope/tests/unconverted-frames.cpp` checks the rule.
+
+## 0165 Wayland backend: a smaller game is composited at its own size
+
+Where a frame is composited only so that the game gets its buffer back (0148, 0157) and the picture is one opaque SDR
+layer scaled up with the linear filter, the composite is now made at the game's size and the host scales it, as it would
+the game's own buffer. A picture that leaves bars on the output keeps them: the composite then has the output's shape,
+with the picture at its own size on it (a 960x540 game on a 2688x1216 screen: 1194x540). Frames with an overlay, a drawn cursor, another filter or the integer
+scaler, a colour change, HDR or a rotated output are composited at the output's size as before. The smaller images are
+a set of four, given back ten seconds after their last use; the output-sized set is given back the same way while the
+smaller one is in use (0162). When the host still holds all four, that frame is composited at the output's size.
+
+Measured with a 1280x720 game on a 1920x1080 screen (Adreno 830, 60 fps): GPU load 31.4 to 21.2 percent, no added late
+frames.
+
+## 0166 steamcompmgr: a window nobody can see keeps no frames
+
+Wine puts a program's drawing window under a fully transparent 1x1 helper window while the program's own window shows
+something else, for example when a second Direct3D device is created on the same window. Xwayland handed the frame
+presented there to the compositor as the helper's picture. The helper never gets another picture, so that image never
+came back. With a second image on screen the driver then waited for one more to return, and destroying the swapchain
+never finished: a black screen.
+
+A window that is fully transparent and at most 1x1 now gets `_XWAYLAND_ALLOW_COMMITS` = 0, which only the window manager
+may set. Xwayland then copies such a frame and returns the image at once. Wine still reads the window's contents. The
+property goes away when the window grows, stops being transparent or moves into another window. X reports
+a window's return to the top level twice, once through each parent, so a window that is already tracked is not added
+again: with two records the property could stay set. `tools/gamescope/tests/invisible-window.cpp` checks the rule.

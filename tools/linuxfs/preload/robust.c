@@ -364,6 +364,7 @@ int dd_clock_syscall(long number, const long *args, long (*real)(long, ...), lon
 // Weak: this file is also built without the pid map (the vrclient loader, the tests of single preloads).
 int dd_pid_syscall(long number, const long *args, long *ret) __attribute__((weak, visibility("hidden")));
 int dd_spill_syscall(long number, const long *args, long *ret) __attribute__((weak, visibility("hidden")));
+int dd_pac_syscall(long number, const long *args, long *ret) __attribute__((weak, visibility("hidden")));
 
 long syscall(long number, ...) {
   va_list ap;
@@ -388,6 +389,9 @@ long syscall(long number, ...) {
     return handled;
   }
   if (dd_spill_syscall && dd_spill_syscall(number, args, &handled)) {
+    return handled;
+  }
+  if (dd_pac_syscall && dd_pac_syscall(number, args, &handled)) {
     return handled;
   }
   if (dd_fsync_syscall(number, args, &handled)) {

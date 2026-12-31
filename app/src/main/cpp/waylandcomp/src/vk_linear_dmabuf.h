@@ -1,6 +1,7 @@
 #ifndef VK_LINEAR_DMABUF_H
 #define VK_LINEAR_DMABUF_H
 
+#include <errno.h>
 #include <stdint.h>
 #include <sys/stat.h>
 #include <vulkan/vulkan.h>
@@ -13,6 +14,32 @@ static inline int vkp_fds_name_same_file(int a, int b) {
 
 static inline int vkp_linear_dmabuf_through_buffer(int drm_modifiers, uint64_t modifier, int blit_dst) {
     return !drm_modifiers && modifier == 0 && !blit_dst;
+}
+
+static inline int vkp_linear_dmabuf_mapped(int dmabuf_import, int blit_dst) {
+    return !dmabuf_import && !blit_dst;
+}
+
+static inline int vkp_dmabuf_import_refused(VkResult result) {
+    return result != VK_SUCCESS && result != VK_ERROR_OUT_OF_HOST_MEMORY && result != VK_ERROR_OUT_OF_DEVICE_MEMORY &&
+           result != VK_ERROR_TOO_MANY_OBJECTS && result != VK_ERROR_MEMORY_MAP_FAILED && result != VK_ERROR_DEVICE_LOST;
+}
+
+static inline int vkp_dmabuf_sync_refused(int error) {
+    return error == ENOTTY || error == EINVAL || error == EBADF || error == EACCES || error == EPERM || error == EOPNOTSUPP;
+}
+
+static inline VkBufferMemoryBarrier vkp_linear_dmabuf_host_copy(VkBuffer buffer) {
+    return (VkBufferMemoryBarrier){
+        .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+        .srcAccessMask = 0,
+        .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
+        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .buffer = buffer,
+        .offset = 0,
+        .size = VK_WHOLE_SIZE,
+    };
 }
 
 static inline int vkp_dmabuf_layout_describable(int drm_modifiers, uint64_t modifier) {

@@ -29,12 +29,13 @@ def function(text, name):
 
 
 HARNESS = r'''
+#define _POSIX_C_SOURCE 200809L
 #include <assert.h>
 #include <stdint.h>
 #include <unistd.h>
 #include <stdlib.h>
 #include <stdarg.h>
-#include <unistd.h>
+#include <sys/mman.h>
 typedef int VkResult;
 typedef uintptr_t VkFence;
 #define VK_TRUE 1
@@ -90,11 +91,17 @@ struct vkp_image {
     AHardwareBuffer *android_buffer;
     uintptr_t linear_buf, linear_mem;
     int staged, in_general;
+    struct vkp_image *next_moved;
+    const void *cpu_src;
+    void *cpu_dst;
+    size_t cpu_size, cpu_map_size;
+    int cpu_fd;
     enum vkp_image_source source_type;
     int source_fd;
     uint8_t *recovery_pixels;
     struct vkp_image *next;
 };
+static struct vkp_image *g_moved;
 static void image_unregister(struct vkp_image *img) { (void)img; }
 static void vkp_queue_settle(void) {}
 static void blendp_forget_image(uintptr_t image) { (void)image; ++forgotten; }
@@ -216,7 +223,7 @@ class VkPendingCompletionTest(unittest.TestCase):
             self.assertEqual(ran.returncode,0,ran.stdout+ran.stderr)
 
     def test_unknown_completion_retains_gpu_resources(self):
-        self.compile_and_run(HARNESS, ['quarantine_pending_work', 'timed_wait', 'destroy_image_objects', 'vkp_image_destroy'])
+        self.compile_and_run(HARNESS, ['quarantine_pending_work', 'timed_wait', 'destroy_image_objects', 'moved_forget', 'vkp_image_destroy'])
 
     def test_failed_device_idle_does_not_destroy_swapchain(self):
         # LOGE's arguments must be evaluated as real production logging does.

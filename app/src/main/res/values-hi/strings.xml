@@ -358,6 +358,7 @@
     <string name="mode_startup_session_hint">DroidDeck खुलने पर यह सेशन शुरू करता है।</string>
     <string name="mode_decky_checking">रिलीज़ देखी जा रही हैं…</string>
     <string name="mode_decky_ready">%1$s इंस्टॉल करने के लिए तैयार।</string>
+    <string name="mode_decky_unsupported">%1$s इस Steam संस्करण के साथ काम नहीं करता। %2$s इंस्टॉल करें।</string>
     <string name="mode_decky_none">कोई कम्पैटिबल बिल्ड नहीं मिला। बाद में फिर कोशिश करें।</string>
     <string name="mode_decky_installed">इंस्टॉल है · %1$s</string>
     <string name="mode_decky_update">अपडेट उपलब्ध · %1$s</string>
@@ -1488,6 +1489,7 @@
     <string name="games_play_steamvr">SteamVR चलाएं</string>
     <string name="games_files">गेम फ़ाइलें</string>
     <string name="games_prefix">Proton प्रीफ़िक्स</string>
+    <string name="games_windows_desktop">Windows डेस्कटॉप</string>
     <string name="games_saves_looking">सेव खोजे जा रहे हैं…</string>
     <string name="games_saves_none">नाम से कोई सेव फ़ोल्डर नहीं मिला। एक्सपोर्ट पूरा यूज़र फ़ोल्डर लेता है।</string>
     <string name="games_saves_folders">%1$d सेव फ़ोल्डर</string>
@@ -1791,6 +1793,8 @@
     <string name="drivers_updated_to_restart">%1$s %2$s में अपडेट हो गया। DroidDeck रीस्टार्ट होने के बाद डिस्प्ले ड्राइवर लागू होता है।</string>
     <string name="drivers_auto_waits_for_session">ड्राइवर अपडेट सेशन रुकने का इंतज़ार करेंगे।</string>
     <string name="drivers_auto_waits_for_network">मोबाइल डेटा और बैटरी सेवर बंद करते ही %1$s %2$s डाउनलोड होगा।</string>
+    <string name="drivers_metered_title">ग्राफ़िक्स ड्राइवर डाउनलोड करें?</string>
+    <string name="drivers_metered_body">चुना गया ड्राइवर इस GPU के साथ काम नहीं करता। आपके मीटर वाले कनेक्शन पर %1$s का डाउनलोड %2$s का है।</string>
     <string name="drivers_skipping_bad">%1$s %2$s इस डिवाइस पर कोई गेम नहीं चला सका, इसलिए ऑटो उन्हीं ड्राइवरों पर बना हुआ है जो चले थे।</string>
     <string name="drivers_rolled_back">%1$s दो बार गेम नहीं चला सका, इसलिए ऑटो उन ड्राइवरों पर लौट गया जो काम करते थे।</string>
     <string name="drivers_switched_to">%1$s %2$s में बदल दिया गया।</string>
@@ -2174,7 +2178,7 @@
     <string name="companion_off">बंद</string>
     <string name="companion_all">सभी साथी</string>
     <string name="companion_on">चालू</string>
-    <string name="companion_make_one">GitHub पर Droid-Deck/DroidDeck-Companion-Template से अपना बनाएँ</string>
+    <string name="companion_make_one">Droid-Deck/DroidDeck-Companion-Template से अपना बनाएँ</string>
     <string name="companion_no_game">किसी गेम का साथी चालू करने के लिए गेम शुरू करें</string>
     <string name="companion_for_game">इस गेम के लिए</string>
     <string name="companion_none_for_game">इस गेम के लिए अभी कोई साथी पैकेज नहीं है</string>
@@ -3461,10 +3465,23 @@
     <string name="storage_shared_mount">Linux में फ़ोन स्टोरेज</string>
     <string name="storage_shared_mount_hint">आपके फ़ोन का इंटरनल स्टोरेज /root/Storage पर माउंट करता है। बंद होने पर केवल वही गेम फ़ोल्डर माउंट होते हैं जो आपने उसमें से जोड़े हैं। SD कार्ड पर असर नहीं पड़ता। अगले सत्र से लागू होता है।</string>
     <string name="storage_proton_card">Proton को SD कार्ड पर रखें</string>
-    <string name="storage_proton_card_hint">DroidDeck-Proton की Windows फ़ाइलों को कार्ड पर ले जाता है, प्रति संस्करण लगभग 1.7 GB। गेम कुछ सेकंड धीरे शुरू होते हैं और कार्ड लगा होना ज़रूरी है।</string>
+    <string name="storage_proton_card_hint">Proton की Windows फ़ाइलों को कार्ड पर ले जाता है, प्रति संस्करण लगभग 1.5 GB। गेम कुछ सेकंड धीरे शुरू होते हैं और कार्ड लगा होना ज़रूरी है।</string>
     <string name="storage_proton_card_moving">Proton ले जाया जा रहा है… %1$d%%</string>
     <string name="storage_proton_card_no_space">पर्याप्त खाली जगह नहीं है: Proton ले जाने के लिए लगभग %1$s चाहिए</string>
     <string name="storage_proton_card_missing">DroidDeck-Proton ऐसे SD कार्ड पर फ़ाइलें रखता है जो लगा नहीं है। उसे लगाएँ, या स्टोरेज में «Proton को SD कार्ड पर रखें» बंद करें।</string>
+    <string name="storage_card_shaders">शेडर कैश को SD कार्ड पर रखें</string>
+    <string name="storage_card_shaders_hint">गेम कुछ सेकंड धीरे शुरू हो सकते हैं। कार्ड न होने पर गेम अपने शेडर दोबारा बनाते हैं।</string>
+    <string name="storage_card_game_code">गेम के कन्वर्ट किए गए कोड को SD कार्ड पर रखें</string>
+    <string name="storage_card_game_code_hint">गेम कुछ सेकंड धीरे शुरू हो सकते हैं। कार्ड न होने पर गेम अपना कोड दोबारा कन्वर्ट करते हैं।</string>
+    <string name="storage_card_windows">हर गेम की Windows फ़ाइलें SD कार्ड पर रखें</string>
+    <string name="storage_card_windows_hint">हर गेम के लिए लगभग 200 MB। गेम लगभग उतनी ही तेज़ी से शुरू होते हैं। कार्ड न होने पर Proton उन्हें दोबारा कॉपी करता है।</string>
+    <string name="storage_card_steam_updates">Steam की अपडेट फ़ाइलें SD कार्ड पर रखें</string>
+    <string name="storage_card_steam_updates_hint">Steam उतनी ही तेज़ी से शुरू होता है। कार्ड न होने पर Steam अपडेट होते समय उन्हें दोबारा डाउनलोड करता है।</string>
+    <string name="storage_card_steam_art">Steam का गेम आर्टवर्क SD कार्ड पर रखें</string>
+    <string name="storage_card_steam_art_hint">Steam उतनी ही तेज़ी से शुरू होता है। कार्ड न होने पर Steam आर्टवर्क दोबारा डाउनलोड करता है।</string>
+    <string name="storage_card_frees">%1$s जगह खाली होती है।</string>
+    <string name="storage_card_moving">फ़ाइलें ले जाई जा रही हैं… %1$d%%</string>
+    <string name="storage_card_no_space">पर्याप्त खाली जगह नहीं है: इन फ़ाइलों को ले जाने के लिए लगभग %1$s चाहिए</string>
     <string name="storage_default_ask">हर बार पूछें</string>
     <string name="storage_default_ask_detail">हर इंस्टॉल के लिए जगह चुनें</string>
     <string name="storage_default_internal">इंटरनल स्टोरेज</string>
@@ -4980,6 +4997,7 @@
     <string name="power_manage_title">पावर मैनेज करें</string>
     <string name="power_master">गेम के लिए पावर मैनेज करें</string>
     <string name="power_master_off">बंद। DroidDeck क्लॉक या फ़ैन नहीं बदल रहा।</string>
+    <string name="power_master_off_floor">बंद। DroidDeck सिर्फ़ GPU की न्यूनतम क्लॉक कम करता है।</string>
     <string name="power_master_on">%1$s पर लागू। गेम बंद होने पर सब कुछ वापस डाल दिया जाता है।</string>
     <string name="power_intro">चालू होने पर DroidDeck सबसे कम क्लॉक पर फ़्रेम दर टिकाए रख सकता है और फ़ैन को एक तापमान तक चला सकता है। यह पहले डिवाइस पर जो था उसे दर्ज करता है और गेम बंद होने पर वापस डाल देता है। यह डिवाइस की अपनी सीमाओं से कभी आगे नहीं जाता।</string>
     <string name="power_scope">यहाँ लागू करें</string>
@@ -5254,6 +5272,8 @@
     <string name="fx_fault_no_trash">इस स्टोरेज में ट्रैश नहीं है</string>
     <string name="fx_fault_password">पासवर्ड गलत है या नहीं दिया गया</string>
     <string name="fx_fault_damaged">फ़ाइल खराब है</string>
+    <string name="fx_fault_rar_locked">पासवर्ड वाले RAR संग्रह समर्थित नहीं हैं</string>
+    <string name="fx_fault_part_missing">इस संग्रह का एक भाग गायब है</string>
     <string name="fx_fault_linux">यह टाइप खोलने के लिए Linux सिस्टम इंस्टॉल करें</string>
     <string name="fx_fault_unsupported">यह टाइप समर्थित नहीं है</string>
     <string name="fx_fault_other">काम नहीं हुआ</string>
@@ -5359,4 +5379,6 @@
     <string name="fx_trash_empty_ask">ट्रैश खाली करें?</string>
     <string name="fx_undo">पूर्ववत करें</string>
     <string name="fx_view">सॉर्ट और व्यू</string>
+    <string name="perf_cursor_size">माउस कर्सर का आकार</string>
+    <string name="perf_cursor_size_hint">Steam सेशन में Gamescope कर्सर का आकार बदलें। डेस्कटॉप मोड Plasma की कर्सर आकार सेटिंग का उपयोग करता है। नए सेशन पर लागू होगा।</string>
 </resources>

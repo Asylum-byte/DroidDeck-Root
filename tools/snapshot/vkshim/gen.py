@@ -53,6 +53,8 @@ class Command:
         self.ret = p.find('type').text
         self.name = p.find('name').text
         self.params = [Member(x) for x in e.findall('param') if for_vulkan(x)]
+        self.tasks = (e.get('tasks') or '').split(',')
+        self.renderpass = e.get('renderpass')
 
 
 reg = ET.parse(sys.argv[1]).getroot()
@@ -844,6 +846,29 @@ out_c.append('  }')
 out_c.append('  return 0;')
 out_c.append('}')
 
+out_h.append('enum { SHIM_BEGINS_PASS = 1, SHIM_NEEDS_PASS = 2, SHIM_ENDS_PASS = 4, SHIM_WORKS = 8 };')
+out_h.append('int shim_command_traits(int cmd);')
+out_c.append('int shim_command_traits(int cmd) {')
+out_c.append('  switch (cmd) {')
+for n in core_names:
+    c = commands[n]
+    if kind(c) != 'CMD':
+        continue
+    traits = []
+    if re.fullmatch(r'vkCmdBeginRender(Pass2?|ing)', n):
+        traits.append('SHIM_BEGINS_PASS')
+    if c.renderpass == 'inside':
+        traits.append('SHIM_NEEDS_PASS')
+    if re.fullmatch(r'vkCmdEndRender(Pass2?|ing(2KHR)?)', n):
+        traits.append('SHIM_ENDS_PASS')
+    if {'action', 'indirection'} & set(c.tasks) and 'state' not in c.tasks:
+        traits.append('SHIM_WORKS')
+    if traits:
+        out_c.append(f'  case SHIM_{n}: return {" | ".join(traits)};')
+out_c.append('  default: return 0;')
+out_c.append('  }')
+out_c.append('}')
+
 # name lookup: every command and alias the registry wants, to our forwarder
 out_c.append('struct shim_name { const char *name; PFN_vkVoidFunction fn; };')
 out_c.append('static const struct shim_name shim_names[] = {')
@@ -853,8 +878,15 @@ for n in names:
         out_c.append(f'  {{"{n}", (PFN_vkVoidFunction)shim_{core}}},')
 out_c.append('};')
 out_c.append('PFN_vkVoidFunction shim_lookup(const char *name) {')
-out_c.append('  for (size_t i = 0; i < sizeof(shim_names) / sizeof(shim_names[0]); i++)')
-out_c.append('    if (!strcmp(shim_names[i].name, name)) return shim_names[i].fn;')
+out_c.append('  if (!name) return NULL;')
+out_c.append('  size_t lo = 0, hi = sizeof(shim_names) / sizeof(shim_names[0]);')
+out_c.append('  while (lo < hi) {')
+out_c.append('    size_t mid = lo + (hi - lo) / 2;')
+out_c.append('    int cmp = strcmp(shim_names[mid].name, name);')
+out_c.append('    if (cmp == 0) return shim_names[mid].fn;')
+out_c.append('    if (cmp < 0) lo = mid + 1;')
+out_c.append('    else hi = mid;')
+out_c.append('  }')
 out_c.append('  return NULL;')
 out_c.append('}')
 # Only what is still missing: a later instance adds the entry points of the extensions it enables, and a

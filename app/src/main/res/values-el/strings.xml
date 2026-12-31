@@ -358,6 +358,7 @@
     <string name="mode_startup_session_hint">Ξεκινά αυτή τη συνεδρία όταν ανοίγει το DroidDeck.</string>
     <string name="mode_decky_checking">Έλεγχος για εκδόσεις…</string>
     <string name="mode_decky_ready">Έτοιμο για εγκατάσταση %1$s.</string>
+    <string name="mode_decky_unsupported">Το %1$s δεν λειτουργεί με αυτήν την έκδοση του Steam. Εγκαταστήστε το %2$s.</string>
     <string name="mode_decky_none">Δεν βρέθηκε συμβατό build. Δοκιμάστε ξανά αργότερα.</string>
     <string name="mode_decky_installed">Εγκατεστημένο · %1$s</string>
     <string name="mode_decky_update">Διαθέσιμη ενημέρωση · %1$s</string>
@@ -1488,6 +1489,7 @@
     <string name="games_play_steamvr">Αναπαραγωγή SteamVR</string>
     <string name="games_files">Αρχεία παιχνιδιού</string>
     <string name="games_prefix">Prefix Proton</string>
+    <string name="games_windows_desktop">Επιφάνεια εργασίας Windows</string>
     <string name="games_saves_looking">Αναζήτηση αποθηκευμένων αρχείων…</string>
     <string name="games_saves_none">Δεν βρέθηκε φάκελος αποθήκευσης με όνομα. Η εξαγωγή λαμβάνει ολόκληρο τον φάκελο χρήστη.</string>
     <string name="games_saves_folders">%1$d φάκελοι αποθήκευσης</string>
@@ -1791,6 +1793,8 @@
     <string name="drivers_updated_to_restart">Ενημερώθηκε σε %1$s %2$s. Το πρόγραμμα οδήγησης οθόνης εφαρμόζεται μετά την επανεκκίνηση του DroidDeck.</string>
     <string name="drivers_auto_waits_for_session">Οι ενημερώσεις προγραμμάτων οδήγησης περιμένουν να σταματήσει η συνεδρία.</string>
     <string name="drivers_auto_waits_for_network">Το %1$s %2$s θα ληφθεί μόλις βγεις από δεδομένα κινητής και εξοικονόμηση μπαταρίας.</string>
+    <string name="drivers_metered_title">Λήψη προγράμματος οδήγησης γραφικών;</string>
+    <string name="drivers_metered_body">Το επιλεγμένο πρόγραμμα οδήγησης δεν υποστηρίζει αυτήν την GPU. Η λήψη του %1$s είναι %2$s μέσω της σύνδεσής σας με ογκοχρέωση.</string>
     <string name="drivers_skipping_bad">Το %1$s %2$s δεν μπόρεσε να εκτελέσει κάποιο παιχνίδι εδώ, οπότε η Αυτόματη λειτουργία μένει στα προγράμματα οδήγησης που τα κατάφεραν.</string>
     <string name="drivers_rolled_back">Το %1$s δεν μπόρεσε να εκτελέσει παιχνίδι δύο φορές, οπότε η Αυτόματη λειτουργία επέστρεψε στα προγράμματα οδήγησης που λειτουργούσαν.</string>
     <string name="drivers_switched_to">Έγινε αλλαγή σε %1$s %2$s.</string>
@@ -2174,7 +2178,7 @@
     <string name="companion_off">Ανενεργό</string>
     <string name="companion_all">Όλοι οι συνοδοί</string>
     <string name="companion_on">Ενεργό</string>
-    <string name="companion_make_one">Φτιάξτε τον δικό σας από το Droid-Deck/DroidDeck-Companion-Template στο GitHub</string>
+    <string name="companion_make_one">Φτιάξτε τον δικό σας από το Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Ξεκινήστε ένα παιχνίδι για να ενεργοποιήσετε τον συνοδό του</string>
     <string name="companion_for_game">Για αυτό το παιχνίδι</string>
     <string name="companion_none_for_game">Δεν υπάρχουν ακόμη πακέτα συνοδού για αυτό το παιχνίδι</string>
@@ -3461,10 +3465,23 @@
     <string name="storage_shared_mount">Αποθηκευτικός χώρος τηλεφώνου στο Linux</string>
     <string name="storage_shared_mount_hint">Προσαρτά τον εσωτερικό χώρο αποθήκευσης του τηλεφώνου σας στο /root/Storage. Όταν είναι απενεργοποιημένο, προσαρτώνται μόνο οι φάκελοι παιχνιδιών που προσθέσατε από αυτόν. Οι κάρτες SD δεν επηρεάζονται. Ισχύει από την επόμενη συνεδρία.</string>
     <string name="storage_proton_card">Διατήρηση του Proton στην κάρτα SD</string>
-    <string name="storage_proton_card_hint">Μετακινεί τα αρχεία των Windows του DroidDeck-Proton στην κάρτα, περίπου 1,7 GB ανά έκδοση. Τα παιχνίδια ξεκινούν λίγα δευτερόλεπτα πιο αργά και χρειάζονται την κάρτα τοποθετημένη.</string>
+    <string name="storage_proton_card_hint">Μετακινεί τα αρχεία των Windows του Proton στην κάρτα, περίπου 1,5 GB ανά έκδοση. Τα παιχνίδια ξεκινούν λίγα δευτερόλεπτα πιο αργά και χρειάζονται την κάρτα τοποθετημένη.</string>
     <string name="storage_proton_card_moving">Μετακίνηση του Proton… %1$d%%</string>
     <string name="storage_proton_card_no_space">Δεν υπάρχει αρκετός ελεύθερος χώρος: η μετακίνηση του Proton χρειάζεται περίπου %1$s</string>
     <string name="storage_proton_card_missing">Το DroidDeck-Proton διατηρεί αρχεία σε κάρτα SD που δεν είναι τοποθετημένη. Τοποθετήστε την ή απενεργοποιήστε το «Διατήρηση του Proton στην κάρτα SD» στον αποθηκευτικό χώρο.</string>
+    <string name="storage_card_shaders">Διατήρηση των κρυφών μνημών shader στην κάρτα SD</string>
+    <string name="storage_card_shaders_hint">Τα παιχνίδια ίσως ξεκινούν λίγα δευτερόλεπτα πιο αργά. Χωρίς την κάρτα, τα παιχνίδια δημιουργούν ξανά τα shaders τους.</string>
+    <string name="storage_card_game_code">Διατήρηση του μετατρεμμένου κώδικα παιχνιδιών στην κάρτα SD</string>
+    <string name="storage_card_game_code_hint">Τα παιχνίδια ίσως ξεκινούν λίγα δευτερόλεπτα πιο αργά. Χωρίς την κάρτα, τα παιχνίδια μετατρέπουν ξανά τον κώδικά τους.</string>
+    <string name="storage_card_windows">Διατήρηση των αρχείων Windows κάθε παιχνιδιού στην κάρτα SD</string>
+    <string name="storage_card_windows_hint">Περίπου 200 MB ανά παιχνίδι. Τα παιχνίδια ξεκινούν σχεδόν το ίδιο γρήγορα. Χωρίς την κάρτα, το Proton τα αντιγράφει ξανά.</string>
+    <string name="storage_card_steam_updates">Διατήρηση των αρχείων ενημέρωσης του Steam στην κάρτα SD</string>
+    <string name="storage_card_steam_updates_hint">Το Steam ξεκινά το ίδιο γρήγορα. Χωρίς την κάρτα, το Steam τα κατεβάζει ξανά όταν ενημερώνεται.</string>
+    <string name="storage_card_steam_art">Διατήρηση των γραφικών παιχνιδιών του Steam στην κάρτα SD</string>
+    <string name="storage_card_steam_art_hint">Το Steam ξεκινά το ίδιο γρήγορα. Χωρίς την κάρτα, το Steam κατεβάζει ξανά τα γραφικά.</string>
+    <string name="storage_card_frees">Ελευθερώνει %1$s.</string>
+    <string name="storage_card_moving">Μετακίνηση αρχείων… %1$d%%</string>
+    <string name="storage_card_no_space">Δεν υπάρχει αρκετός ελεύθερος χώρος: η μετακίνηση αυτών των αρχείων χρειάζεται περίπου %1$s</string>
     <string name="storage_default_ask">Ερώτηση κάθε φορά</string>
     <string name="storage_default_ask_detail">Επιλογή προορισμού για κάθε εγκατάσταση</string>
     <string name="storage_default_internal">Εσωτερικός αποθηκευτικός χώρος</string>
@@ -4980,6 +4997,7 @@
     <string name="power_manage_title">Διαχείριση ισχύος</string>
     <string name="power_master">Διαχείριση ισχύος για παιχνίδια</string>
     <string name="power_master_off">Ανενεργό. Το DroidDeck δεν αλλάζει συχνότητες ούτε τον ανεμιστήρα.</string>
+    <string name="power_master_off_floor">Ανενεργό. Το DroidDeck μειώνει μόνο την ελάχιστη συχνότητα της GPU.</string>
     <string name="power_master_on">Ισχύει για %1$s. Τα πάντα επαναφέρονται όταν κλείνει το παιχνίδι.</string>
     <string name="power_intro">Όταν είναι ενεργό, το DroidDeck μπορεί να κρατήσει ρυθμό καρέ με τις χαμηλότερες συχνότητες που επαρκούν και να λειτουργήσει τον ανεμιστήρα μέχρι μια θερμοκρασία. Καταγράφει πρώτα τι είχε η συσκευή και το επαναφέρει όταν κλείνει το παιχνίδι. Δεν ξεπερνά ποτέ τα όρια της ίδιας της συσκευής.</string>
     <string name="power_scope">Εφαρμογή σε</string>
@@ -5254,6 +5272,8 @@
     <string name="fx_fault_no_trash">Αυτός ο αποθηκευτικός χώρος δεν έχει κάδο</string>
     <string name="fx_fault_password">Λάθος ή κενός κωδικός πρόσβασης</string>
     <string name="fx_fault_damaged">Το αρχείο είναι κατεστραμμένο</string>
+    <string name="fx_fault_rar_locked">Τα αρχεία RAR με κωδικό πρόσβασης δεν υποστηρίζονται</string>
+    <string name="fx_fault_part_missing">Λείπει ένα τμήμα αυτού του αρχείου</string>
     <string name="fx_fault_linux">Εγκαταστήστε το σύστημα Linux για να ανοίξετε αυτόν τον τύπο</string>
     <string name="fx_fault_unsupported">Ο τύπος δεν υποστηρίζεται</string>
     <string name="fx_fault_other">Δεν πέτυχε</string>
@@ -5359,4 +5379,6 @@
     <string name="fx_trash_empty_ask">Άδειασμα του κάδου;</string>
     <string name="fx_undo">Αναίρεση</string>
     <string name="fx_view">Ταξινόμηση και προβολή</string>
+    <string name="perf_cursor_size">Μέγεθος δείκτη ποντικιού</string>
+    <string name="perf_cursor_size_hint">Αλλάζει το μέγεθος του δείκτη Gamescope στις συνεδρίες Steam. Η λειτουργία επιφάνειας εργασίας χρησιμοποιεί τη ρύθμιση μεγέθους δείκτη του Plasma. Ισχύει για νέες συνεδρίες.</string>
 </resources>

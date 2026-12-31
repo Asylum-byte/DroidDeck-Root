@@ -358,6 +358,7 @@
     <string name="mode_startup_session_hint">เริ่มเซสชันนี้เมื่อเปิด DroidDeck</string>
     <string name="mode_decky_checking">กำลังค้นหารุ่นที่เผยแพร่…</string>
     <string name="mode_decky_ready">พร้อมติดตั้ง %1$s</string>
+    <string name="mode_decky_unsupported">%1$s ใช้กับ Steam เวอร์ชันนี้ไม่ได้ ติดตั้ง %2$s</string>
     <string name="mode_decky_none">ไม่พบบิลด์ที่เข้ากันได้ ลองใหม่อีกครั้งในหลัง</string>
     <string name="mode_decky_installed">ติดตั้งแล้ว · %1$s</string>
     <string name="mode_decky_update">มีอัปเดต · %1$s</string>
@@ -1481,6 +1482,7 @@
     <string name="games_play_steamvr">เล่น SteamVR</string>
     <string name="games_files">ไฟล์เกม</string>
     <string name="games_prefix">Prefix ของ Proton</string>
+    <string name="games_windows_desktop">เดสก์ท็อป Windows</string>
     <string name="games_saves_looking">กำลังค้นหาเซฟ…</string>
     <string name="games_saves_none">ไม่พบโฟลเดอร์เซฟที่ตรงชื่อ การส่งออกจะนำทั้งโฟลเดอร์ผู้ใช้ไป</string>
     <string name="games_saves_folders">%1$d โฟลเดอร์เซฟ</string>
@@ -1778,6 +1780,8 @@
     <string name="drivers_updated_to_restart">อัปเดตเป็น %1$s %2$s แล้ว ไดรเวอร์แสดงผลจะมีผลหลัง DroidDeck รีสตาร์ท</string>
     <string name="drivers_auto_waits_for_session">การอัปเดตไดรเวอร์จะรอจนกว่าเซสชันจะหยุด</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s จะดาวน์โหลดเมื่อคุณออกจากข้อมูลมือถือและโหมดประหยัดแบตเตอรี่</string>
+    <string name="drivers_metered_title">ดาวน์โหลดไดรเวอร์กราฟิกไหม</string>
+    <string name="drivers_metered_body">ไดรเวอร์ที่เลือกไว้ไม่รองรับ GPU นี้ %1$s มีขนาดดาวน์โหลด %2$s ผ่านการเชื่อมต่อแบบจำกัดปริมาณข้อมูล</string>
     <string name="drivers_skipping_bad">%1$s %2$s เปิดเกมบนอุปกรณ์นี้ไม่ได้ อัตโนมัติจึงใช้ไดรเวอร์ที่ใช้งานได้ต่อไป</string>
     <string name="drivers_rolled_back">%1$s เปิดเกมไม่ได้สองครั้ง อัตโนมัติจึงกลับไปใช้ไดรเวอร์ที่ใช้งานได้</string>
     <string name="drivers_switched_to">สลับเป็น %1$s %2$s แล้ว</string>
@@ -2152,7 +2156,7 @@
     <string name="companion_off">ปิด</string>
     <string name="companion_all">คู่หูทั้งหมด</string>
     <string name="companion_on">เปิด</string>
-    <string name="companion_make_one">สร้างของคุณเองจาก Droid-Deck/DroidDeck-Companion-Template บน GitHub</string>
+    <string name="companion_make_one">สร้างของคุณเองจาก Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">เริ่มเกมเพื่อเปิดคู่หูของเกม</string>
     <string name="companion_for_game">สำหรับเกมนี้</string>
     <string name="companion_none_for_game">ยังไม่มีแพ็กเกจคู่หูสำหรับเกมนี้</string>
@@ -3434,10 +3438,23 @@
     <string name="storage_shared_mount">ที่เก็บข้อมูลโทรศัพท์ใน Linux</string>
     <string name="storage_shared_mount_hint">เมานต์ที่เก็บข้อมูลภายในของโทรศัพท์ไว้ที่ /root/Storage เมื่อปิด จะเมานต์เฉพาะโฟลเดอร์เกมที่คุณเพิ่มจากที่นั่น ไม่มีผลกับการ์ด SD มีผลในเซสชันถัดไป</string>
     <string name="storage_proton_card">เก็บ Proton ไว้ในการ์ด SD</string>
-    <string name="storage_proton_card_hint">ย้ายไฟล์ Windows ของ DroidDeck-Proton ไปยังการ์ด ประมาณ 1.7 GB ต่อเวอร์ชัน เกมจะเริ่มช้ากว่าเดิมไม่กี่วินาที และต้องใส่การ์ดไว้</string>
+    <string name="storage_proton_card_hint">ย้ายไฟล์ Windows ของ Proton ไปยังการ์ด ประมาณ 1.5 GB ต่อเวอร์ชัน เกมจะเริ่มช้ากว่าเดิมไม่กี่วินาที และต้องใส่การ์ดไว้</string>
     <string name="storage_proton_card_moving">กำลังย้าย Proton… %1$d%%</string>
     <string name="storage_proton_card_no_space">พื้นที่ว่างไม่พอ การย้าย Proton ต้องใช้ประมาณ %1$s</string>
     <string name="storage_proton_card_missing">DroidDeck-Proton เก็บไฟล์ไว้ในการ์ด SD ที่ไม่ได้ใส่อยู่ ใส่การ์ดหรือปิด “เก็บ Proton ไว้ในการ์ด SD” ในพื้นที่จัดเก็บ</string>
+    <string name="storage_card_shaders">เก็บแคชเชเดอร์ไว้ในการ์ด SD</string>
+    <string name="storage_card_shaders_hint">เกมอาจเริ่มช้าลงไม่กี่วินาที หากไม่มีการ์ด เกมจะสร้างเชเดอร์ใหม่</string>
+    <string name="storage_card_game_code">เก็บโค้ดเกมที่แปลงแล้วไว้ในการ์ด SD</string>
+    <string name="storage_card_game_code_hint">เกมอาจเริ่มช้าลงไม่กี่วินาที หากไม่มีการ์ด เกมจะแปลงโค้ดใหม่</string>
+    <string name="storage_card_windows">เก็บไฟล์ Windows ของแต่ละเกมไว้ในการ์ด SD</string>
+    <string name="storage_card_windows_hint">ประมาณ 200 MB ต่อเกม เกมเริ่มได้เร็วเกือบเท่าเดิม หากไม่มีการ์ด Proton จะคัดลอกไฟล์ใหม่</string>
+    <string name="storage_card_steam_updates">เก็บไฟล์อัปเดตของ Steam ไว้ในการ์ด SD</string>
+    <string name="storage_card_steam_updates_hint">Steam เริ่มได้เร็วเท่าเดิม หากไม่มีการ์ด Steam จะดาวน์โหลดใหม่เมื่ออัปเดต</string>
+    <string name="storage_card_steam_art">เก็บภาพปกเกมของ Steam ไว้ในการ์ด SD</string>
+    <string name="storage_card_steam_art_hint">Steam เริ่มได้เร็วเท่าเดิม หากไม่มีการ์ด Steam จะดาวน์โหลดภาพใหม่</string>
+    <string name="storage_card_frees">เพิ่มพื้นที่ว่าง %1$s</string>
+    <string name="storage_card_moving">กำลังย้ายไฟล์… %1$d%%</string>
+    <string name="storage_card_no_space">พื้นที่ว่างไม่พอ การย้ายไฟล์เหล่านี้ต้องใช้ประมาณ %1$s</string>
     <string name="storage_default_ask">ถามทุกครั้ง</string>
     <string name="storage_default_ask_detail">เลือกปลายทางสำหรับการติดตั้งแต่ละครั้ง</string>
     <string name="storage_default_internal">พื้นที่จัดเก็บภายใน</string>
@@ -4952,6 +4969,7 @@
     <string name="power_manage_title">จัดการพลังงาน</string>
     <string name="power_master">จัดการพลังงานสำหรับเกม</string>
     <string name="power_master_off">ปิดอยู่ DroidDeck ไม่ได้เปลี่ยนความเร็วสัญญาณนาฬิกาหรือพัดลม</string>
+    <string name="power_master_off_floor">ปิดอยู่ DroidDeck ลดเฉพาะความเร็วสัญญาณนาฬิกาต่ำสุดของ GPU</string>
     <string name="power_master_on">มีผลกับ %1$s ทุกอย่างจะถูกคืนค่าเมื่อปิดเกม</string>
     <string name="power_intro">เมื่อเปิด DroidDeck จะรักษาอัตราเฟรมด้วยความเร็วสัญญาณนาฬิกาต่ำสุดที่ทำได้ และเดินพัดลมตามอุณหภูมิที่ตั้งไว้ โดยบันทึกค่าของอุปกรณ์ไว้ก่อนแล้วคืนค่าเมื่อปิดเกม และจะไม่เกินขีดจำกัดของอุปกรณ์เอง</string>
     <string name="power_scope">ใช้กับ</string>
@@ -5224,6 +5242,8 @@
     <string name="fx_fault_no_trash">พื้นที่จัดเก็บนี้ไม่มีถังขยะ</string>
     <string name="fx_fault_password">รหัสผ่านไม่ถูกต้องหรือไม่ได้ใส่</string>
     <string name="fx_fault_damaged">ไฟล์เสียหาย</string>
+    <string name="fx_fault_rar_locked">ไม่รองรับไฟล์ RAR ที่มีรหัสผ่าน</string>
+    <string name="fx_fault_part_missing">ไฟล์เก็บถาวรนี้ขาดบางส่วน</string>
     <string name="fx_fault_linux">ติดตั้งระบบ Linux เพื่อเปิดไฟล์ประเภทนี้</string>
     <string name="fx_fault_unsupported">ไม่รองรับประเภทนี้</string>
     <string name="fx_fault_other">ไม่สำเร็จ</string>
@@ -5327,4 +5347,6 @@
     <string name="fx_trash_empty_ask">ล้างถังขยะหรือไม่?</string>
     <string name="fx_undo">เลิกทำ</string>
     <string name="fx_view">จัดเรียงและมุมมอง</string>
+    <string name="perf_cursor_size">ขนาดเคอร์เซอร์เมาส์</string>
+    <string name="perf_cursor_size_hint">ปรับขนาดเคอร์เซอร์ Gamescope ในเซสชัน Steam โหมดเดสก์ท็อปจะใช้การตั้งค่าขนาดเคอร์เซอร์ของ Plasma มีผลกับเซสชันใหม่</string>
 </resources>

@@ -161,6 +161,7 @@ object AgentSetup {
     /** Advanced by every Allow, so a connection check started before it cannot overwrite what it found. */
     private var connectionGeneration = 0
     private const val REPO = "https://github.com/Droid-Deck/DroidDeck.git"
+    private const val REPO_BACKUP = "https://gitlab.com/droiddeck/DroidDeck.git"
     private const val CHECKOUT = "/root/DroidDeck"
     private val HELPERS = listOf("android-open", "dd-gh-login", "droiddeckctl", "droiddeck-scenario")
     /** DroidDeck's own skills (tools/agent/skills), given to every harness. */
@@ -246,7 +247,8 @@ object AgentSetup {
             }
             Step.SIGN_IN -> harness.signIn
             Step.GITHUB -> listOf("dd-gh-login")
-            Step.BUILD_TOOLS -> listOf("sh", "-c", "set -e; [ -d $CHECKOUT/.git ] || git clone --filter=blob:none $REPO $CHECKOUT; " +
+            Step.BUILD_TOOLS -> listOf("sh", "-c", "set -e; [ -d $CHECKOUT/.git ] || GIT_TERMINAL_PROMPT=0 git clone --filter=blob:none $REPO $CHECKOUT || " +
+                "GIT_TERMINAL_PROMPT=0 git clone --filter=blob:none $REPO_BACKUP $CHECKOUT; " +
                 "cd $CHECKOUT; [ -x tools/agent/setup ] || { echo 'This DroidDeck version has no tools/agent/setup yet'; exit 1; }; tools/agent/setup")
             Step.PREPARE -> listOf("sh", "-c", "cd $CHECKOUT && DD_LAB_DETACHED=1 dd-lab-build --prepare")
         }

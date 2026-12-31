@@ -86,6 +86,7 @@ void vkp_cardboard_begin_frame(void) {}
 VkImage vkp_cardboard_run(VkCommandBuffer c, VkImage s, int sw, int sh, int ow, int oh) { return s; }
 int vk_loader_open(const char *a, const char *b, const char *c) { return -1; }
 void vk_loader_close(void) {}
+int vk_loader_custom(void) { return 0; }
 void vk_loader_load_instance(VkInstance i) {}
 void vk_loader_load_device(VkDevice d) {}
 PFN_vkGetInstanceProcAddr vk_loader_gipa(void) { return NULL; }
@@ -148,6 +149,8 @@ void blendp_destroy(void) {}
 void blendp_forget_image(VkImage i) {}
 void vkp_effects_forget_image(VkImage i) {}
 void blendp_begin_frame(void) {}
+void vkp_effects_begin_frame(void) {}
+void sc_layer_share_npu(void) {}
 int blendp_draw(VkCommandBuffer c, VkImage s, VkFormat sf, int sw, int sh, int sg,
                 VkImage d, VkFormat df, int dw, int dh, const VkImageBlit *b) { return -1; }
 int droiddeck_color_requested(void) { return 0; }

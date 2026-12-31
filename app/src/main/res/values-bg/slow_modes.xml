@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">Скоростта може да е ограничена</string>
+    <string name="slow_saver_label">Режимът за запазване на батерията е включен</string>
+    <string name="slow_saver_hint">Режимът за запазване на батерията в Android може да намали скоростта. Изключете го от настройките за батерията на Android.</string>
+    <string name="slow_game_mode_label">Игров режим: пестене на батерия</string>
+    <string name="slow_game_mode_hint">Игровият режим „Пестене на батерия“ за DroidDeck може да намали скоростта. Променете го за DroidDeck в настройките за игри на телефона.</string>
+    <string name="slow_toast_saver">Пестенето на батерия може да бави. Меню: Производителност.</string>
+    <string name="slow_toast_game_mode">Игровият режим може да бави. Меню: Производителност.</string>
+    <string name="slow_toast_both">Пестене и игров режим може да бавят. Меню: Производителност.</string>
+</resources>

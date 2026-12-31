@@ -358,6 +358,7 @@
     <string name="mode_startup_session_hint">DroidDeck açıldığında bu oturumu başlatır.</string>
     <string name="mode_decky_checking">Sürümler kontrol ediliyor…</string>
     <string name="mode_decky_ready">%1$s yüklenmeye hazır.</string>
+    <string name="mode_decky_unsupported">%1$s bu Steam sürümüyle çalışmıyor. %2$s sürümünü yükleyin.</string>
     <string name="mode_decky_none">Uyumlu derleme bulunamadı. Daha sonra tekrar deneyin.</string>
     <string name="mode_decky_installed">Yüklü · %1$s</string>
     <string name="mode_decky_update">Güncelleme var · %1$s</string>
@@ -1480,6 +1481,7 @@
     <string name="games_play_steamvr">SteamVR\'da oyna</string>
     <string name="games_files">Oyun dosyaları</string>
     <string name="games_prefix">Proton öneki</string>
+    <string name="games_windows_desktop">Windows masaüstü</string>
     <string name="games_saves_looking">Kayıtlar aranıyor…</string>
     <string name="games_saves_none">Ada göre bir kayıt klasörü bulunamadı. Dışa aktarma tüm kullanıcı klasörünü alır.</string>
     <string name="games_saves_folders">%1$d kayıt klasörü</string>
@@ -1783,6 +1785,8 @@
     <string name="drivers_updated_to_restart">%1$s %2$s sürümüne güncellendi. Ekran sürücüsü, DroidDeck yeniden başlatıldıktan sonra uygulanır.</string>
     <string name="drivers_auto_waits_for_session">Sürücü güncellemeleri oturum bitene kadar bekler.</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s, mobil veriden ve pil tasarrufundan çıkınca indirilecek.</string>
+    <string name="drivers_metered_title">Grafik sürücüsü indirilsin mi?</string>
+    <string name="drivers_metered_body">Seçili sürücü bu GPU\'yu desteklemiyor. %1$s, sınırlı bağlantınız üzerinden %2$s boyutunda bir indirmedir.</string>
     <string name="drivers_skipping_bad">%1$s %2$s burada hiçbir oyunu çalıştıramadı, bu yüzden Otomatik çalışan sürücülerde kalıyor.</string>
     <string name="drivers_rolled_back">%1$s iki kez oyun çalıştıramadı, bu yüzden Otomatik çalışan sürücülere geri döndü.</string>
     <string name="drivers_switched_to">%1$s %2$s sürümüne geçildi.</string>
@@ -2166,7 +2170,7 @@
     <string name="companion_off">Kapalı</string>
     <string name="companion_all">Tüm yardımcılar</string>
     <string name="companion_on">Açık</string>
-    <string name="companion_make_one">GitHub’daki Droid-Deck/DroidDeck-Companion-Template ile kendininkini yap</string>
+    <string name="companion_make_one">Droid-Deck/DroidDeck-Companion-Template ile kendininkini yap</string>
     <string name="companion_no_game">Yardımcısını açmak için bir oyun başlat</string>
     <string name="companion_for_game">Bu oyun için</string>
     <string name="companion_none_for_game">Bu oyun için henüz yardımcı paket yok</string>
@@ -3461,10 +3465,23 @@
     <string name="storage_shared_mount">Linux\'ta telefon depolaması</string>
     <string name="storage_shared_mount_hint">Telefonunuzun dahili depolamasını /root/Storage konumuna bağlar. Kapalıyken yalnızca oradan eklediğiniz oyun klasörleri bağlanır. SD kartlar etkilenmez. Sonraki oturumda uygulanır.</string>
     <string name="storage_proton_card">Proton\'u SD kartta tut</string>
-    <string name="storage_proton_card_hint">DroidDeck-Proton\'un Windows dosyalarını karta taşır, sürüm başına yaklaşık 1,7 GB. Oyunlar birkaç saniye daha yavaş başlar ve kartın takılı olmasını gerektirir.</string>
+    <string name="storage_proton_card_hint">Proton\'un Windows dosyalarını karta taşır, sürüm başına yaklaşık 1,5 GB. Oyunlar birkaç saniye daha yavaş başlar ve kartın takılı olmasını gerektirir.</string>
     <string name="storage_proton_card_moving">Proton taşınıyor… %1$d%%</string>
     <string name="storage_proton_card_no_space">Yeterli boş alan yok: Proton\'u taşımak için yaklaşık %1$s gerekir</string>
     <string name="storage_proton_card_missing">DroidDeck-Proton dosyalarını takılı olmayan bir SD kartta tutuyor. Kartı takın veya Depolama bölümünde «Proton\'u SD kartta tut» seçeneğini kapatın.</string>
+    <string name="storage_card_shaders">Gölgelendirici önbelleklerini SD kartta tut</string>
+    <string name="storage_card_shaders_hint">Oyunlar birkaç saniye daha yavaş başlayabilir. Kart olmadan oyunlar gölgelendiricilerini yeniden derler.</string>
+    <string name="storage_card_game_code">Dönüştürülmüş oyun kodunu SD kartta tut</string>
+    <string name="storage_card_game_code_hint">Oyunlar birkaç saniye daha yavaş başlayabilir. Kart olmadan oyunlar kodlarını yeniden dönüştürür.</string>
+    <string name="storage_card_windows">Her oyunun Windows dosyalarını SD kartta tut</string>
+    <string name="storage_card_windows_hint">Oyun başına yaklaşık 200 MB. Oyunlar neredeyse aynı hızda başlar. Kart olmadan Proton bunları yeniden kopyalar.</string>
+    <string name="storage_card_steam_updates">Steam\'in güncelleme dosyalarını SD kartta tut</string>
+    <string name="storage_card_steam_updates_hint">Steam aynı hızda başlar. Kart olmadan Steam güncellenirken bunları yeniden indirir.</string>
+    <string name="storage_card_steam_art">Steam\'in oyun görsellerini SD kartta tut</string>
+    <string name="storage_card_steam_art_hint">Steam aynı hızda başlar. Kart olmadan Steam görselleri yeniden indirir.</string>
+    <string name="storage_card_frees">%1$s yer açar.</string>
+    <string name="storage_card_moving">Dosyalar taşınıyor… %1$d%%</string>
+    <string name="storage_card_no_space">Yeterli boş alan yok: bu dosyaları taşımak için yaklaşık %1$s gerekir</string>
     <string name="storage_default_ask">Her seferinde sor</string>
     <string name="storage_default_ask_detail">Her yükleme için bir hedef seçin</string>
     <string name="storage_default_internal">Dahili depolama</string>
@@ -4980,6 +4997,7 @@
     <string name="power_manage_title">Gücü yönet</string>
     <string name="power_master">Oyunlar için gücü yönet</string>
     <string name="power_master_off">Kapalı. DroidDeck saat hızlarını ve fanı değiştirmiyor.</string>
+    <string name="power_master_off_floor">Kapalı. DroidDeck yalnızca GPU\'nun en düşük saat hızını düşürüyor.</string>
     <string name="power_master_on">%1$s için geçerli. Oyun kapandığında her şey geri alınır.</string>
     <string name="power_intro">Açıkken DroidDeck bir kare hızını bunu başaran en düşük saat hızlarıyla tutabilir ve fanı belirli bir sıcaklığa göre çalıştırabilir. Önce cihazın ne durumda olduğunu kaydeder, oyun kapandığında geri koyar. Cihazın kendi sınırlarının dışına hiç çıkmaz.</string>
     <string name="power_scope">Şunlara uygula</string>
@@ -5254,6 +5272,8 @@
     <string name="fx_fault_no_trash">Bu depolama alanında çöp kutusu yok</string>
     <string name="fx_fault_password">Parola yanlış veya eksik</string>
     <string name="fx_fault_damaged">Dosya hasarlı</string>
+    <string name="fx_fault_rar_locked">Parola korumalı RAR arşivleri desteklenmiyor</string>
+    <string name="fx_fault_part_missing">Bu arşivin bir parçası eksik</string>
     <string name="fx_fault_linux">Bu türü açmak için Linux sistemini yükleyin</string>
     <string name="fx_fault_unsupported">Tür desteklenmiyor</string>
     <string name="fx_fault_other">İşlem başarısız</string>
@@ -5359,4 +5379,6 @@
     <string name="fx_trash_empty_ask">Çöp kutusu boşaltılsın mı?</string>
     <string name="fx_undo">Geri al</string>
     <string name="fx_view">Sıralama ve görünüm</string>
+    <string name="perf_cursor_size">Fare imleci boyutu</string>
+    <string name="perf_cursor_size_hint">Steam oturumlarında Gamescope imlecinin boyutunu ayarlar. Masaüstü modu Plasma\'nın imleç boyutu ayarını kullanır. Yeni oturumlarda geçerlidir.</string>
 </resources>

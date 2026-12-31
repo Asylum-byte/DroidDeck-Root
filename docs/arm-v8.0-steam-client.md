@@ -17,7 +17,7 @@ disassembly, not from Valve.
 Affected cores are the ARMv8.0 ones without LSE: Cortex-A35, A53, A57, A72 and A73. A55, A75
 and later have it. On Android that covers the Snapdragon 4xx/6xx parts built on A53/A73 (for example the
 Snapdragon 685 with Adreno 610 in
-[Droid-Deck/DroidDeck#380](https://github.com/Droid-Deck/DroidDeck/issues/380)), plus the
+[Droid-Deck/DroidDeck#380](https://gitlab.com/droiddeck/DroidDeck/-/issues/380)), plus the
 Nintendo Switch, Raspberry Pi 4 and older, and the Jetson Nano outside Android.
 `/proc/cpuinfo` shows it: the `Features` line has no `atomics`.
 

@@ -868,7 +868,10 @@ private fun BattleNetLauncherRow(s: FrontEndState, a: FrontEndActions) {
         Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Actions {
             SecondaryButton(stringResource(R.string.bnet_open), enabled = !s.busy, compact = true) { a.onBattleNet() }
-            val entry = remember(s.battleNetInstalled) { com.droiddeck.launcher.runtime.BattleNet.launcherEntry(s.battleNetInstalled) }
+            val entry = remember(s.battleNetInstalled) { com.droiddeck.launcher.runtime.BattleNet.launcherEntry(s.battleNetInstalled, prefix = java.io.File(com.droiddeck.launcher.runtime.BattleNet.prefix(ctx), "pfx")) }
+            if (entry != null && com.droiddeck.launcher.session.NoSteamLaunch.hasWindowsDesktop(entry)) {
+                SecondaryButton(stringResource(R.string.games_windows_desktop), enabled = !s.busy, compact = true) { a.onWindowsDesktop(entry) }
+            }
             val scope = entry?.let { com.droiddeck.launcher.session.NoSteamLaunch.scope(it) }
             if (entry != null && scope != null) {
                 val host = rememberMenuHost()
@@ -1356,7 +1359,7 @@ internal fun openStoreUrl(ctx: android.content.Context, item: CatalogItem) = ope
 
 internal fun openUrl(ctx: android.content.Context, url: String) {
     if (url.isBlank()) return
-    runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(com.droiddeck.launcher.core.DownloadSource.page(url))).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
 internal fun launchStoreGame(store: Store, id: String, s: FrontEndState, a: FrontEndActions) {

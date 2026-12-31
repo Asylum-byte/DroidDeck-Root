@@ -358,6 +358,7 @@
     <string name="mode_startup_session_hint">Start deze sessie wanneer DroidDeck start.</string>
     <string name="mode_decky_checking">Zoeken naar releases…</string>
     <string name="mode_decky_ready">Klaar om %1$s te installeren.</string>
+    <string name="mode_decky_unsupported">%1$s werkt niet met deze versie van Steam. Installeer %2$s.</string>
     <string name="mode_decky_none">Geen compatibele build gevonden. Probeer het later opnieuw.</string>
     <string name="mode_decky_installed">Geïnstalleerd · %1$s</string>
     <string name="mode_decky_update">Update beschikbaar · %1$s</string>
@@ -1488,6 +1489,7 @@
     <string name="games_play_steamvr">SteamVR spelen</string>
     <string name="games_files">Gamebestanden</string>
     <string name="games_prefix">Proton-prefix</string>
+    <string name="games_windows_desktop">Windows-bureaublad</string>
     <string name="games_saves_looking">Opslagbestanden zoeken…</string>
     <string name="games_saves_none">Geen opslagmap gevonden op naam. Exporteren neemt de hele gebruikersmap.</string>
     <string name="games_saves_folders">%1$d opslagmappen</string>
@@ -1791,6 +1793,8 @@
     <string name="drivers_updated_to_restart">Geüpdatet naar %1$s %2$s. De weergavedriver werkt na een herstart van DroidDeck.</string>
     <string name="drivers_auto_waits_for_session">Driverupdates wachten tot de sessie stopt.</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s wordt gedownload zodra je van mobiele data en batterijbesparing af bent.</string>
+    <string name="drivers_metered_title">Grafisch stuurprogramma downloaden?</string>
+    <string name="drivers_metered_body">Het geselecteerde stuurprogramma ondersteunt deze GPU niet. %1$s is een download van %2$s via je verbinding met datalimiet.</string>
     <string name="drivers_skipping_bad">%1$s %2$s kreeg hier geen game aan de praat, dus Automatisch blijft bij de drivers die dat wel deden.</string>
     <string name="drivers_rolled_back">%1$s kreeg twee keer geen game aan de praat, dus Automatisch is teruggegaan naar de drivers die werkten.</string>
     <string name="drivers_switched_to">Overgeschakeld naar %1$s %2$s.</string>
@@ -2174,7 +2178,7 @@
     <string name="companion_off">Uit</string>
     <string name="companion_all">Alle metgezellen</string>
     <string name="companion_on">Aan</string>
-    <string name="companion_make_one">Maak je eigen met Droid-Deck/DroidDeck-Companion-Template op GitHub</string>
+    <string name="companion_make_one">Maak je eigen met Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Start een game om de metgezel aan te zetten</string>
     <string name="companion_for_game">Voor deze game</string>
     <string name="companion_none_for_game">Nog geen metgezelpakketten voor deze game</string>
@@ -3461,10 +3465,23 @@
     <string name="storage_shared_mount">Telefoonopslag in Linux</string>
     <string name="storage_shared_mount_hint">Koppelt de interne opslag van je telefoon aan /root/Storage. Als dit uit staat, worden alleen gamemappen gekoppeld die je daaruit hebt toegevoegd. SD-kaarten veranderen niet. Geldt vanaf de volgende sessie.</string>
     <string name="storage_proton_card">Proton op de SD-kaart houden</string>
-    <string name="storage_proton_card_hint">Verplaatst de Windows-bestanden van DroidDeck-Proton naar de kaart, ongeveer 1,7 GB per versie. Games starten enkele seconden trager en de kaart moet erin zitten.</string>
+    <string name="storage_proton_card_hint">Verplaatst de Windows-bestanden van Proton naar de kaart, ongeveer 1,5 GB per versie. Games starten enkele seconden trager en de kaart moet erin zitten.</string>
     <string name="storage_proton_card_moving">Proton verplaatsen… %1$d%%</string>
     <string name="storage_proton_card_no_space">Te weinig vrije ruimte: Proton verplaatsen vereist ongeveer %1$s</string>
     <string name="storage_proton_card_missing">DroidDeck-Proton slaat bestanden op een SD-kaart op die niet is geplaatst. Plaats de kaart of zet Proton op de SD-kaart houden uit bij Opslag.</string>
+    <string name="storage_card_shaders">Shadercaches op de SD-kaart houden</string>
+    <string name="storage_card_shaders_hint">Games starten mogelijk enkele seconden trager. Zonder de kaart bouwen games hun shaders opnieuw.</string>
+    <string name="storage_card_game_code">Omgezette gamecode op de SD-kaart houden</string>
+    <string name="storage_card_game_code_hint">Games starten mogelijk enkele seconden trager. Zonder de kaart zetten games hun code opnieuw om.</string>
+    <string name="storage_card_windows">Windows-bestanden van elke game op de SD-kaart bewaren</string>
+    <string name="storage_card_windows_hint">Ongeveer 200 MB per game. Games starten ongeveer even snel. Zonder de kaart kopieert Proton ze opnieuw.</string>
+    <string name="storage_card_steam_updates">Updatebestanden van Steam op de SD-kaart houden</string>
+    <string name="storage_card_steam_updates_hint">Steam start even snel. Zonder de kaart downloadt Steam ze opnieuw bij het updaten.</string>
+    <string name="storage_card_steam_art">Gameafbeeldingen van Steam op de SD-kaart houden</string>
+    <string name="storage_card_steam_art_hint">Steam start even snel. Zonder de kaart downloadt Steam de afbeeldingen opnieuw.</string>
+    <string name="storage_card_frees">Maakt %1$s vrij.</string>
+    <string name="storage_card_moving">Bestanden verplaatsen… %1$d%%</string>
+    <string name="storage_card_no_space">Te weinig vrije ruimte: deze bestanden verplaatsen vereist ongeveer %1$s</string>
     <string name="storage_default_ask">Elke keer vragen</string>
     <string name="storage_default_ask_detail">Kies voor elke installatie een doel</string>
     <string name="storage_default_internal">Interne opslag</string>
@@ -4980,6 +4997,7 @@
     <string name="power_manage_title">Energie beheren</string>
     <string name="power_master">Energie beheren voor games</string>
     <string name="power_master_off">Uit. DroidDeck wijzigt geen klokken of de ventilator.</string>
+    <string name="power_master_off_floor">Uit. DroidDeck verlaagt alleen de minimale klok van de GPU.</string>
     <string name="power_master_on">Geldt voor %1$s. Alles wordt teruggezet wanneer de game sluit.</string>
     <string name="power_intro">Als dit aan staat, kan DroidDeck een beeldsnelheid vasthouden met de laagste klokken die dat lukt, en de ventilator op een temperatuur laten draaien. Het legt eerst vast wat het apparaat had en zet dat terug wanneer de game sluit. Het gaat nooit verder dan de eigen limieten van het apparaat.</string>
     <string name="power_scope">Toepassen op</string>
@@ -5254,6 +5272,8 @@
     <string name="fx_fault_no_trash">Deze opslag heeft geen prullenbak</string>
     <string name="fx_fault_password">Wachtwoord onjuist of ontbreekt</string>
     <string name="fx_fault_damaged">Bestand is beschadigd</string>
+    <string name="fx_fault_rar_locked">RAR-archieven met een wachtwoord worden niet ondersteund</string>
+    <string name="fx_fault_part_missing">Een deel van dit archief ontbreekt</string>
     <string name="fx_fault_linux">Installeer het Linux-systeem om dit type te openen</string>
     <string name="fx_fault_unsupported">Type niet ondersteund</string>
     <string name="fx_fault_other">Niet gelukt</string>
@@ -5359,4 +5379,6 @@
     <string name="fx_trash_empty_ask">Prullenbak legen?</string>
     <string name="fx_undo">Ongedaan maken</string>
     <string name="fx_view">Sorteren en weergave</string>
+    <string name="perf_cursor_size">Grootte van de muiscursor</string>
+    <string name="perf_cursor_size_hint">Past de grootte van de Gamescope-cursor aan in Steam-sessies. De bureaubladmodus gebruikt de cursorinstelling van Plasma. Geldt voor nieuwe sessies.</string>
 </resources>

@@ -103,11 +103,22 @@ static char **ensure_hook_in_envp(char *const envp[], const char *real_exe, cons
 // /proc/self/exe see the real program, as with the kernel), else `target` itself (scripts,
 // links to ld.so). `probe` describes the returned file.
 static const char *select_exec_target(const char *target, char *resolved, size_t resolved_size, struct exec_probe *probe) {
+    unsigned card_links_before = t_card_links_followed + t_card_links_read;
     resolve_symlinks(target, resolved, resolved_size, 0);
+    int through_card_link = t_card_links_followed + t_card_links_read != card_links_before;
     probe_exec_file(resolved, probe);
-    if (probe->is_elf && !is_ld_linux(resolved)) return resolved;
+    probe->through_card_link = through_card_link;
+    if ((probe->is_elf && !is_ld_linux(resolved)) || through_card_link) return resolved;
     if (strcmp(resolved, target) != 0) probe_exec_file(target, probe);
     return target;
+}
+
+static const char *script_name(const char *script, const char *elf_target, const struct exec_probe *probe, int by_android) {
+    return by_android && probe->through_card_link ? elf_target : script;
+}
+
+static const char *started_file(const char *target, const char *elf_target, const struct exec_probe *probe) {
+    return elf_target != target && probe->through_card_link ? elf_target : target;
 }
 
 // The library children get with --preload: the one this process runs from, so that a program
@@ -153,6 +164,11 @@ static const char *shebang_interpreter(const char *interp, char *buf, size_t buf
         return "/system/bin/sh";
     }
     return rewritten;
+}
+
+static const char *host_interpreter(const char *interp, const char *rewritten, char *buf, size_t size) {
+    if (!card_links_exist() || strncmp(rewritten, "/system", 7) == 0) return rewritten;
+    return rewrite_path_follow(interp, buf, size);
 }
 
 static const char *exec_prog_name(const char *target) {
@@ -266,10 +282,24 @@ static char **loader_argv(const char *path, char *const argv[], int *err) {
     return out;
 }
 
+// The exec a program asked for, until run_execve() has what it became and can offer both to the app.
+struct asked_exec {
+    const char *filename;
+    char *const *argv, *const *envp;
+    int hooked;  // it became a program with this hook in it
+};
+static __thread struct asked_exec *t_asked_exec;
+
 static int run_execve(orig_execve_f_type f, const char *path, char *const argv[], char *const envp[]) {
     if (in_exec_rehearsal()) {
         errno = 0;
         return 0;
+    }
+    struct asked_exec *asked = t_asked_exec;
+    if (asked) {
+        t_asked_exec = NULL;
+        const struct ddh_host_exec host = {path, argv, envp};
+        ddh_try(asked->filename, asked->argv, asked->envp, asked->hooked ? &host : NULL);
     }
     int err;
     char **via = loader_argv(path, argv, &err);
@@ -368,6 +398,8 @@ static char **ldso_direct_argv(char *const argv[], char *const envp[], struct ld
     return out;
 }
 
+static int g_exec_stays_here;
+
 static int ddnatv_execve(const char *filename, char *const argv[], char *const envp[], int depth) {
     orig_execve_f_type orig_execve = real_execve();
     if (!orig_execve) {
@@ -375,9 +407,10 @@ static int ddnatv_execve(const char *filename, char *const argv[], char *const e
         return -1;
     }
     if (is_proc_self_exe(filename) && g_real_exe[0] != '\0') filename = g_real_exe;
+    struct asked_exec asked = {filename, argv, envp, 0};
     if (depth == 0 && !in_exec_rehearsal()) {
         ddnatv_repatch_loader();
-        ddh_try(filename, argv, envp);
+        t_asked_exec = g_exec_stays_here ? NULL : &asked;
     }
 
     // Scripts get the path exactly as the caller wrote it ("./x.sh" stays "./x.sh" in $0),
@@ -454,6 +487,7 @@ static int ddnatv_execve(const char *filename, char *const argv[], char *const e
 
     // A static program inside the rootfs, to be made safe to start (prepare_static_program)
     const char *static_elf = NULL;
+    const char *started = target;
     char resolved_target[PATH_MAX];
 
     // Only intercept binaries/scripts within DDNATV_ROOT
@@ -461,6 +495,7 @@ static int ddnatv_execve(const char *filename, char *const argv[], char *const e
         is_bound_guest_program(target)) {
         struct exec_probe probe;
         const char *elf_target = select_exec_target(target, resolved_target, sizeof(resolved_target), &probe);
+        started = started_file(target, elf_target, &probe);
         if (probe.is_elf && !probe.is_dynamic) static_elf = elf_target;
         // A Go program built for Android asks for Android's linker, so it is started like the dynamic
         // ones, but it makes its own system calls: it gets the code of the static Go programs (#42)
@@ -495,6 +530,7 @@ static int ddnatv_execve(const char *filename, char *const argv[], char *const e
                     errno = ENOMEM;
                     return -1;
                 }
+                if (t_asked_exec && !in_exec_rehearsal()) t_asked_exec->hooked = hook_so != NULL;
                 int ret = run_execve(orig_execve, ld_so, new_argv, new_env);
                 if (errno == EACCES && chmod(ld_so, 0755) == 0) {
                     // ld.so without its exec bit (an unusual restore): fix it once and retry
@@ -525,7 +561,7 @@ static int ddnatv_execve(const char *filename, char *const argv[], char *const e
                     errno = ENOMEM;
                     return -1;
                 }
-                int ret = run_execve(orig_execve, target, new_argv, ddnatv_env);
+                int ret = run_execve(orig_execve, started, new_argv, ddnatv_env);
                 int saved_errno = errno;
                 free_modified_env(ddnatv_env, envp);
                 free(new_argv);
@@ -542,13 +578,16 @@ static int ddnatv_execve(const char *filename, char *const argv[], char *const e
             char interp_buf[PATH_MAX];
             const char *rewritten_interp = shebang_interpreter(interp, interp_buf, sizeof(interp_buf));
             const char *script = (caller_path && caller_path[0] != '/') ? caller_path : target;
-            char **new_argv = build_script_argv(rewritten_interp, interp_arg, script, argv);
+            int by_android = is_host_interpreter(interp, rewritten_interp);
+            char followed_interp[PATH_MAX];
+            if (by_android) rewritten_interp = host_interpreter(interp, rewritten_interp, followed_interp, sizeof(followed_interp));
+            char **new_argv = build_script_argv(rewritten_interp, interp_arg, script_name(script, elf_target, &probe, by_android), argv);
             if (!new_argv) {
                 errno = ENOMEM;
                 return -1;
             }
             int ret;
-            if (is_host_interpreter(interp, rewritten_interp)) {
+            if (by_android) {
                 char **sys_env = clean_env_for_system(envp);
                 ret = run_execve(orig_execve, rewritten_interp, new_argv, sys_env);
                 int saved_errno = errno;
@@ -584,7 +623,7 @@ static int ddnatv_execve(const char *filename, char *const argv[], char *const e
         errno = ENOMEM;
         return -1;
     }
-    int ret = run_execve(orig_execve, target, argv, ddnatv_env);
+    int ret = run_execve(orig_execve, started, argv, ddnatv_env);
     int saved_errno = errno;
     free_modified_env(ddnatv_env, envp);
     errno = saved_errno;
@@ -908,7 +947,7 @@ static int ddnatv_posix_spawn(pid_t *pid, const char *path,
 // script to the kernel resolves "#!/bin/sh" to Android's own shell, which crashed on the glibc
 // hook in LD_PRELOAD (and "#!/usr/bin/env" etc. used to fall back to fork() + execve(), which
 // dropped the file actions).
-static int spawn_script(pid_t *pid, const char *script, struct exec_probe *probe,
+static int spawn_script(pid_t *pid, const char *script, const char *elf_target, struct exec_probe *probe,
                         const posix_spawn_file_actions_t *file_actions, const posix_spawnattr_t *attrp,
                         char *const argv[], char *const envp[], int depth) {
     char *interp;
@@ -916,10 +955,13 @@ static int spawn_script(pid_t *pid, const char *script, struct exec_probe *probe
     parse_shebang(probe->hdr, &interp, &interp_arg);
     char interp_buf[PATH_MAX];
     const char *rewritten_interp = shebang_interpreter(interp, interp_buf, sizeof(interp_buf));
-    char **new_argv = build_script_argv(rewritten_interp, interp_arg, script, argv);
+    int by_android = is_host_interpreter(interp, rewritten_interp);
+    char followed_interp[PATH_MAX];
+    if (by_android) rewritten_interp = host_interpreter(interp, rewritten_interp, followed_interp, sizeof(followed_interp));
+    char **new_argv = build_script_argv(rewritten_interp, interp_arg, script_name(script, elf_target, probe, by_android), argv);
     if (!new_argv) return ENOMEM;
     int ret;
-    if (is_host_interpreter(interp, rewritten_interp)) {
+    if (by_android) {
         orig_posix_spawn_f_type orig_posix_spawn = real_posix_spawn();
         char **sys_env = clean_env_for_system(envp);
         ret = orig_posix_spawn ? orig_posix_spawn(pid, rewritten_interp, file_actions, attrp, new_argv, sys_env) : ENOSYS;
@@ -1211,7 +1253,7 @@ static int ddnatv_posix_spawn(pid_t *pid, const char *path,
             // Like the kernel, give up after a few nested "#!" interpreters.
             if (depth >= DDNATV_MAX_SHEBANG_DEPTH) return ELOOP;
             const char *script = (caller_path && caller_path[0] != '/') ? caller_path : target;
-            return spawn_script(pid, script, &probe, file_actions, attrp, argv, orig_ep, depth);
+            return spawn_script(pid, script, elf_target, &probe, file_actions, attrp, argv, orig_ep, depth);
         }
     } else {
         probe.hdr[0] = '\0';
@@ -1272,7 +1314,7 @@ static int ddnatv_posix_spawn(pid_t *pid, const char *path,
         if (err) {
             ret = err;
         } else if (orig_posix_spawn) {
-            ret = run_spawn(orig_posix_spawn, pid, target, file_actions, attrp, spawn_argv, new_envp);
+            ret = run_spawn(orig_posix_spawn, pid, started_file(target, elf_target, &probe), file_actions, attrp, spawn_argv, new_envp);
         }
         if (spawn_argv != argv) free(spawn_argv);
     }
@@ -1293,6 +1335,93 @@ static int ddnatv_posix_spawn(pid_t *pid, const char *path,
     }
     free_modified_env(new_envp, orig_ep);
     return ret;
+}
+
+
+#if defined(__aarch64__)
+static int depends_on_earlier_actions(const char *path) {
+    return path[0] != '/' || strncmp(path, "/proc/", 6) == 0 || is_proc_fd_alias(path);
+}
+
+static int spawn_opens_in_the_child(const posix_spawn_file_actions_t *fa) {
+    if (!fa || !card_links_exist()) return 0;
+    const struct ddh_spawn_action *a = (const struct ddh_spawn_action *)fa->__actions;
+    int saved = errno, in_child = 0;
+    for (int i = 0; a && !in_child && i < fa->__used; i++) {
+        char buf[PATH_MAX];
+        if (a[i].tag == DDH_DO_CHDIR) {
+            const char *dir = a[i].action.chdir_action.path;
+            in_child = depends_on_earlier_actions(dir) || strcmp(rewrite_path_follow(dir, buf, sizeof(buf)), dir) != 0;
+        }
+        if (a[i].tag != DDH_DO_OPEN) continue;
+        const char *path = a[i].action.open_action.path;
+        int oflag = a[i].action.open_action.oflag;
+        in_child = depends_on_earlier_actions(path) || refuses_card_link(path, oflag) ||
+                   (opens_last_link(oflag) && strcmp(rewrite_path(path, buf, sizeof(buf)), path) != 0) ||
+                   (!opens_last_link(oflag) && card_link_reached(AT_FDCWD, path, buf, sizeof(buf)) != path) ||
+                   (!opens_last_link(oflag) && strcmp(rewrite_path_follow(path, buf, sizeof(buf)), path) != 0);
+    }
+    errno = saved;
+    return in_child;
+}
+#else
+static int spawn_opens_in_the_child(const posix_spawn_file_actions_t *fa) {
+    (void)fa;
+    return 0;
+}
+#endif
+
+static void spawn_action_fds(const struct ddh_spawn_action *a, int fds[2]) {
+    fds[0] = fds[1] = -1;
+    if (a->tag == DDH_DO_CLOSE) fds[0] = a->action.close_action.fd;
+    if (a->tag == DDH_DO_OPEN) fds[0] = a->action.open_action.fd;
+    if (a->tag == DDH_DO_FCHDIR) fds[0] = a->action.fchdir_action.fd;
+    if (a->tag == DDH_DO_TCSETPGRP) fds[0] = a->action.setpgrp_action.fd;
+    if (a->tag == DDH_DO_DUP2) {
+        fds[0] = a->action.dup2_action.fd;
+        fds[1] = a->action.dup2_action.newfd;
+    }
+}
+
+static int spawn_actions_end(const posix_spawn_file_actions_t *fa) {
+    const struct ddh_spawn_action *a = fa ? (const struct ddh_spawn_action *)fa->__actions : NULL;
+    int end = 0, fds[2];
+    for (int i = 0; a && i < fa->__used; i++) {
+        spawn_action_fds(&a[i], fds);
+        if (fds[0] >= end) end = fds[0] + 1;
+        if (fds[1] >= end) end = fds[1] + 1;
+    }
+    return end;
+}
+
+static int spawn_actions_use(const posix_spawn_file_actions_t *fa, int fd) {
+    const struct ddh_spawn_action *a = fa ? (const struct ddh_spawn_action *)fa->__actions : NULL;
+    int fds[2];
+    for (int i = 0; a && i < fa->__used; i++) {
+        spawn_action_fds(&a[i], fds);
+        if (fds[0] == fd || fds[1] == fd) return 1;
+    }
+    return 0;
+}
+
+static int move_past_spawn_actions(int fd, const posix_spawn_file_actions_t *fa) {
+    int end = spawn_actions_end(fa);
+    long moved = call_orig_syscall(SYS_fcntl, (unsigned long)fd, F_DUPFD_CLOEXEC, (unsigned long)(end > 1000 ? end : 1000), 0, 0, 0);
+    if (moved < 0) {
+        if (!spawn_actions_use(fa, fd)) return fd;
+        for (int from = 0; from <= end; from++) {
+            moved = call_orig_syscall(SYS_fcntl, (unsigned long)fd, F_DUPFD_CLOEXEC, (unsigned long)from, 0, 0, 0);
+            if (moved < 0 || !spawn_actions_use(fa, (int)moved)) break;
+            from = (int)moved;
+            call_orig_syscall(SYS_close, (unsigned long)moved, 0, 0, 0, 0, 0);
+            moved = -1;
+            errno = EMFILE;
+        }
+    }
+    int failed = moved < 0 ? (errno == EINVAL ? EMFILE : errno) : 0;
+    if (!failed) call_orig_syscall(SYS_close, (unsigned long)fd, 0, 0, 0, 0, 0);
+    errno = failed;
+    return (int)moved;
 }
 
 static int apply_closefrom(posix_spawn_file_actions_t *actions);
@@ -1349,13 +1478,15 @@ static int ddh_spawn_child_setup(const posix_spawn_file_actions_t *fa, const pos
             break;
         case DDH_DO_OPEN: {
             int oflag = a[i].action.open_action.oflag;
-            int nofollow = (oflag & O_NOFOLLOW) || ((oflag & (O_CREAT | O_EXCL)) == (O_CREAT | O_EXCL));
-            const char *real = nofollow
-                ? rewrite_path(a[i].action.open_action.path, path, sizeof(path))
-                : rewrite_path_follow(a[i].action.open_action.path, path, sizeof(path));
+            char reached[PATH_MAX];
             // as glibc: the target goes first, so a full fd table still has room for the open
             if (!is_kept_fd(a[i].action.open_action.fd))
                 call_orig_syscall(SYS_close, (unsigned long)a[i].action.open_action.fd, 0, 0, 0, 0, 0);
+            const char *real = opens_last_link(oflag)
+                ? rewrite_path(a[i].action.open_action.path, path, sizeof(path))
+                : card_link_reached(AT_FDCWD, rewrite_path_follow(a[i].action.open_action.path, path, sizeof(path)), reached, sizeof(reached));
+            if (!real) return errno;
+            if (refuses_card_link(real, oflag)) return errno;
             long fd = call_orig_syscall(SYS_openat, (unsigned long)AT_FDCWD, (unsigned long)real,
                                         (unsigned long)a[i].action.open_action.oflag, a[i].action.open_action.mode, 0, 0);
             if (fd < 0) return errno;
@@ -1406,8 +1537,8 @@ static int ddh_spawn_child_setup(const posix_spawn_file_actions_t *fa, const pos
 
 // posix_spawn() as fork() and execve(), so that ddh_try() sees the exec. -1 when it cannot be.
 static int ddh_spawn_forked(pid_t *pid, const char *path, const posix_spawn_file_actions_t *fa,
-                            const posix_spawnattr_t *attr, char *const argv[], char *const envp[]) {
-    if (fa) {
+                            const posix_spawnattr_t *attr, char *const argv[], char *const envp[], int required) {
+    if (fa && !required) {
         const struct ddh_spawn_action *a = (const struct ddh_spawn_action *)fa->__actions;
         // A terminal action stays with glibc, which blocks signals around the file actions: here a
         // SIGTTOU could stop the child at tcsetpgrp() with the parent waiting on its report.
@@ -1417,17 +1548,26 @@ static int ddh_spawn_forked(pid_t *pid, const char *path, const posix_spawn_file
     }
     // A scheduling policy or priority would apply to this child, not to the worker that runs the program
     short spawn_flags = 0;
-    if (attr && posix_spawnattr_getflags(attr, &spawn_flags) == 0 &&
-        (spawn_flags & (POSIX_SPAWN_SETSCHEDULER | POSIX_SPAWN_SETSCHEDPARAM)))
-        return -1;
+    int scheduled = attr && posix_spawnattr_getflags(attr, &spawn_flags) == 0 &&
+                    (spawn_flags & (POSIX_SPAWN_SETSCHEDULER | POSIX_SPAWN_SETSCHEDPARAM));
+    if (scheduled && !required) return -1;
     // Not cancelled while the child is being started (its report is read, and its failure reaped):
     // the pid would be lost with the child still running, and the report's fd left open.
     int cancel = PTHREAD_CANCEL_ENABLE;
     pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &cancel);
     int report[2];
     if (pipe2(report, O_CLOEXEC) != 0) {
+        int err = errno;
         pthread_setcancelstate(cancel, NULL);
-        return -1;
+        return required ? err : -1;
+    }
+    int to_parent = move_past_spawn_actions(report[1], fa);
+    if (to_parent < 0) {
+        int err = errno;
+        close(report[0]);
+        close(report[1]);
+        pthread_setcancelstate(cancel, NULL);
+        return required ? err : -1;
     }
     // Every signal blocked from the fork to the exec, as glibc's posix_spawn() does: a signal to the
     // group during a file action (an open of a FIFO that blocks) would otherwise run the caller's
@@ -1441,7 +1581,7 @@ static int ddh_spawn_forked(pid_t *pid, const char *path, const posix_spawn_file
         int err = errno;
         pthread_sigmask(SIG_SETMASK, &caller, NULL);
         close(report[0]);
-        close(report[1]);
+        close(to_parent);
         pthread_setcancelstate(cancel, NULL);
         return err;
     }
@@ -1449,13 +1589,8 @@ static int ddh_spawn_forked(pid_t *pid, const char *path, const posix_spawn_file
     if (child == 0) {
         call_orig_syscall(SYS_close, (unsigned long)report[0], 0, 0, 0, 0, 0);
         // Out of the file actions' way: high, and one of the fds they leave open (closefrom(3) is common)
-        int to_parent = (int)call_orig_syscall(SYS_fcntl, (unsigned long)report[1], F_DUPFD_CLOEXEC, 1000, 0, 0, 0);
-        if (to_parent >= 0) {
-            call_orig_syscall(SYS_close, (unsigned long)report[1], 0, 0, 0, 0, 0);
-            ddh_keep(to_parent);
-        } else {
-            to_parent = report[1];
-        }
+        ddh_keep(to_parent);
+        g_exec_stays_here = scheduled;
         int err = ddh_spawn_child_setup(fa, attr);
         if (!err) {
             // A signal still pending when the mask is restored must not run a handler copied from the
@@ -1479,7 +1614,7 @@ static int ddh_spawn_forked(pid_t *pid, const char *path, const posix_spawn_file
         syscall(SYS_write, to_parent, &err, sizeof(err));
         _exit(127);
     }
-    close(report[1]);
+    close(to_parent);
     int err = 0;
     ssize_t n;
     do n = read(report[0], &err, sizeof(err));
@@ -1506,8 +1641,9 @@ int posix_spawn(pid_t *pid, const char *path,
     }
     posix_spawnattr_t sanitized;
     const posix_spawnattr_t *attr = spawn_attr_for_android(attrp, &sanitized);
-    if (ddh_spawn_wanted(path, argv, envp ? envp : environ)) {
-        int ret = ddh_spawn_forked(pid, path, file_actions, attr, argv, envp ? envp : environ);
+    int opens_in_the_child = spawn_opens_in_the_child(file_actions);
+    if (opens_in_the_child || ddh_spawn_wanted(path, argv, envp ? envp : environ)) {
+        int ret = ddh_spawn_forked(pid, path, file_actions, attr, argv, envp ? envp : environ, opens_in_the_child);
         if (ret != -1) return ret;
     }
     pid_t child = 0;

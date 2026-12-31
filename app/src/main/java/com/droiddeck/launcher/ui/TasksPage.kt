@@ -67,7 +67,7 @@ internal fun TasksPage(track: (String) -> Modifier) {
             } else emptyList()
             val focus = if (running) withContext(Dispatchers.IO) { runCatching { AgentGuest.focus(app) }.getOrNull() } else null
             windows = shownWindows(focus)
-            focused = focus?.optLong("focusedApp") ?: 0
+            focused = AgentGuest.focusedAppId(focus) ?: 0
             val playing = listOf(SessionState.mode, SessionState.gameId, SessionState.programArgs, focused)
             val now = android.os.SystemClock.elapsedRealtime()
             if (playing != known || (game == null && now >= retryAt)) {

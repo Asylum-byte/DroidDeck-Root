@@ -12,8 +12,11 @@
 #include <string.h>
 #include <stdio.h>
 #include <sys/inotify.h>
+#include <sys/mman.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 JNIEXPORT void JNICALL
@@ -154,6 +157,44 @@ Java_com_droiddeck_launcher_session_ThreadSignals_setAffinity(JNIEnv *env, jclas
     }
     if (!any) return EINVAL;
     return syscall(SYS_sched_setaffinity, (pid_t)0, (size_t)len, mask) == 0 ? 0 : errno;
+}
+
+// Sends a launch to a waiting worker (worker/ddworker.c), its fds with the first bytes. Returns 0 or the errno.
+JNIEXPORT jint JNICALL
+Java_com_droiddeck_launcher_session_ThreadSignals_sendLaunch(JNIEnv *env, jclass clazz, jint to, jbyteArray launch, jintArray fds) {
+    (void)clazz;
+    size_t size = (size_t)(*env)->GetArrayLength(env, launch), count = (size_t)(*env)->GetArrayLength(env, fds), sent = 0, passed = 0;
+    jbyte *bytes = (*env)->GetByteArrayElements(env, launch, NULL);
+    jint *numbers = (*env)->GetIntArrayElements(env, fds, NULL);
+    struct timeval limit = {5, 0};
+    int error = bytes && numbers ? 0 : ENOMEM;
+    setsockopt(to, SOL_SOCKET, SO_SNDTIMEO, &limit, sizeof(limit));
+    while (!error && sent < size) {
+        union {
+            struct cmsghdr header;
+            char bytes[CMSG_SPACE(253 * sizeof(int))];
+        } control;
+        size_t now = count - passed > 253 ? 253 : count - passed;
+        struct iovec part = {bytes + sent, now ? 1 : size - sent};
+        struct msghdr message = {.msg_iov = &part, .msg_iovlen = 1};
+        if (now) {
+            message.msg_control = &control;
+            message.msg_controllen = CMSG_SPACE(now * sizeof(int));
+            memset(&control, 0, sizeof(control));
+            struct cmsghdr *c = CMSG_FIRSTHDR(&message);
+            c->cmsg_level = SOL_SOCKET;
+            c->cmsg_type = SCM_RIGHTS;
+            c->cmsg_len = CMSG_LEN(now * sizeof(int));
+            memcpy(CMSG_DATA(c), numbers + passed, now * sizeof(int));
+        }
+        ssize_t n = sendmsg(to, &message, MSG_NOSIGNAL);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) error = n < 0 ? errno : EIO;
+        else sent += (size_t)n, passed += now;
+    }
+    if (bytes) (*env)->ReleaseByteArrayElements(env, launch, bytes, JNI_ABORT);
+    if (numbers) (*env)->ReleaseIntArrayElements(env, fds, numbers, JNI_ABORT);
+    return error;
 }
 
 static int copy_path(JNIEnv *env, jbyteArray bytes, char *path) {
@@ -431,6 +472,30 @@ Java_com_droiddeck_launcher_session_PageCacheNative_collect(JNIEnv *env, jclass 
     }
     fts_close(tree);
     return status;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_droiddeck_launcher_session_PageCacheNative_cacheStays(JNIEnv *env, jclass clazz, jbyteArray dir) {
+    (void)clazz;
+    char path[PATH_MAX], page[4096] = {1};
+    if (!copy_path(env, dir, path)) return -1;
+    size_t len = strlen(path);
+    if (snprintf(path + len, sizeof path - len, "/.droiddeck-cache") >= (int)(sizeof path - len)) return -1;
+    int fd = open(path, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (fd < 0) return -1;
+    int result = -1;
+    unsigned char cached;
+    void *map = MAP_FAILED;
+    if (write(fd, page, sizeof page) == sizeof page && fdatasync(fd) == 0)
+        map = mmap(NULL, sizeof page, PROT_READ, MAP_SHARED, fd, 0);
+    if (map != MAP_FAILED) {
+        // A passed-through file maps the card's own inode, which the app does not own: mincore() then always says cached.
+        if (posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED) == 0 && mincore(map, sizeof page, &cached) == 0) result = cached & 1;
+        munmap(map, sizeof page);
+    }
+    close(fd);
+    unlink(path);
+    return result;
 }
 
 JNIEXPORT jint JNICALL
