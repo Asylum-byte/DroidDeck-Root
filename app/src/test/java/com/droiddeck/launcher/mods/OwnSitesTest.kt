@@ -107,6 +107,18 @@ class OwnSitesTest {
         assertEquals(b, OwnSites.of(b.key))
     }
 
+    @Test fun aRemovedSitesIdIsNotGivenToTheNextSite() {
+        val first = OwnSites.add(context, "Mods", "https://one.example")!!
+        OwnSites.remove(context, first)
+        val next = OwnSites.add(context, "Mods", "https://two.example")!!
+        assertEquals("mods", first.id)
+        assertEquals("mods2", next.id)
+        val older = OwnSite("games", "Games", "https://three.example")
+        OwnSites.use(listOf(older))
+        OwnSites.remove(context, older)
+        assertEquals("games2", OwnSites.add(context, "Games", "https://four.example")!!.id)
+    }
+
     @Test fun aDamagedListLosesOnlyTheDamagedEntries() {
         assertEquals(emptyList<OwnSite>(), OwnSites.decode("not json"))
         assertEquals(emptyList<OwnSite>(), OwnSites.decode(null))

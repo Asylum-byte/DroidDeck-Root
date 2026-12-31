@@ -150,7 +150,8 @@ class SiteError(message: String) : IOException(message)
 class Stopped : IOException("stopped")
 
 /** A download larger than the free space where it goes, with room to spare. */
-class NoSpace(val need: Long, val free: Long) : IOException("not enough free space")
+/** [need] is the download's size, or with [sized] false what was written before it would have used the spare room. */
+class NoSpace(val need: Long, val free: Long, val sized: Boolean = true) : IOException("not enough free space")
 
 internal object ModHttp {
     // Modrinth blocks clients that name only their HTTP library, and the others ask apps to identify themselves.
@@ -173,9 +174,11 @@ internal object ModHttp {
     /** Free space kept beyond a download's own size, so a download never fills the card. */
     const val SPARE = 64L * 1024 * 1024
 
+    internal var usable: (File) -> Long = { it.usableSpace }
+
     /** Throws [NoSpace] unless [dir] has room for [size] bytes and [SPARE] more. */
     fun room(dir: File, size: Long) {
-        val free = dir.usableSpace
+        val free = usable(dir)
         if (size > 0 && free < size + SPARE) throw NoSpace(size, free)
     }
 
@@ -190,7 +193,10 @@ internal object ModHttp {
         var current = url
         var connection = open(current, page, read = 60_000).also(opened)
         // Stopping closes the connection, which makes a read waiting for the answer throw.
-        fun status(c: HttpURLConnection): Int = runCatching { c.responseCode }.getOrElse { if (stop()) throw Stopped() else throw it }
+        fun status(c: HttpURLConnection): Int {
+            if (stop()) throw Stopped()
+            return runCatching { c.responseCode }.getOrElse { if (stop()) throw Stopped() else throw it }
+        }
         try {
             var hops = 0
             while (page != null && status(connection) in REDIRECTS) {
@@ -206,7 +212,10 @@ internal object ModHttp {
             val code = status(connection)
             if (code !in 200..299) throw SiteError("${URL(current).host} answered $code")
             val total = connection.contentLengthLong
-            into.absoluteFile.parentFile?.let { room(it, total) }
+            val dir = into.absoluteFile.parentFile
+            dir?.let { room(it, total) }
+            // Without a length the spare room is kept by counting what is written against the space there was.
+            val free = if (total > 0 || dir == null) Long.MAX_VALUE else usable(dir)
             var done = 0L
             connection.inputStream.use { input ->
                 into.outputStream().use { out ->
@@ -215,6 +224,7 @@ internal object ModHttp {
                         if (stop()) throw Stopped()
                         val n = runCatching { input.read(buffer) }.getOrElse { if (stop()) throw Stopped() else throw it }
                         if (n < 0) break
+                        if (done + n > free - SPARE) throw NoSpace(done + n, free, sized = false)
                         out.write(buffer, 0, n)
                         done += n
                         progress(if (total > 0) done.toFloat() / total else -1f)

@@ -198,7 +198,8 @@ object ModDownloads {
                 note = when (e) {
                     is Damaged -> app.getString(R.string.mods_damaged, job.name)
                     is Stopped -> app.getString(R.string.mods_stopped, job.name)
-                    is NoSpace -> app.getString(R.string.mods_no_space, job.name, Formatter.formatShortFileSize(app, e.need), Formatter.formatShortFileSize(app, e.free))
+                    is NoSpace -> if (e.sized) app.getString(R.string.mods_no_space, job.name, Formatter.formatShortFileSize(app, e.need), Formatter.formatShortFileSize(app, e.free))
+                        else app.getString(R.string.mods_no_space_unsized, job.name, Formatter.formatShortFileSize(app, e.free))
                     else -> app.getString(R.string.mods_failed, job.name, e.message ?: e.javaClass.simpleName)
                 }
             },

@@ -72,8 +72,9 @@ object OwnSites {
             return marked
         }
         val label = name.trim().take(NAME_MAX).ifEmpty { host.removePrefix("www.") }
-        val site = OwnSite(newId(label, SiteProfiles.pending(context)), label, home, nsfw || knownNsfw(home))
+        val site = OwnSite(newId(label, SiteProfiles.pending(context) + given(context)), label, home, nsfw || knownNsfw(home))
         list.add(site)
+        prefs(context).edit().putStringSet(GIVEN, given(context) + site.id).apply()
         save(context)
         return site
     }
@@ -81,6 +82,7 @@ object OwnSites {
     /** Removes [site] and signs out of it, deleting what its pages stored. */
     fun remove(context: Context, site: OwnSite) {
         list.removeAll { it.id == site.id }
+        prefs(context).edit().putStringSet(GIVEN, given(context) + site.id).apply()
         save(context)
         runCatching { SiteProfiles.forget(context, site) }
     }
@@ -141,13 +143,18 @@ object OwnSites {
 
     private fun host(address: String): String = runCatching { URI(address).host.lowercase() }.getOrDefault(address)
 
-    /** An id no saved site has, nor a removed one whose sign-in is still being deleted ([taken]). */
+    /** An id no saved site has, nor any site had before or a removed one whose sign-in is still being deleted ([taken]). */
     private fun newId(name: String, taken: Set<String>): String {
         val base = ModSites.plain(name).take(24).ifEmpty { "site" }
         val free = { id: String -> id !in taken && list.none { it.id == id } }
         if (free(base)) return base
         return generateSequence(2) { it + 1 }.map { "$base$it" }.first(free)
     }
+
+    /** Every id a site was given. No later site takes one, so what is kept under a removed site's id stays its own. */
+    private fun given(context: Context): Set<String> = prefs(context).getStringSet(GIVEN, null).orEmpty()
+
+    private const val GIVEN = "ids_given"
 
     private fun save(context: Context) {
         prefs(context).edit().putString("sites", encode(list)).apply()

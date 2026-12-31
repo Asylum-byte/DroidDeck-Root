@@ -110,6 +110,33 @@ class Jackify(unittest.TestCase):
     def test_closing_steam_that_is_not_running_matches_nothing_like_pkill(self):
         self.assertEqual(1, J["close_steam"](running=lambda: False, ask=lambda _: self.fail("asked")))
 
+    def test_a_forced_pkill_ends_a_client_that_did_not_exit_and_spares_droiddecks_helpers(self):
+        proc = self.root / "proc-kill"
+        for pid, argv in ((20, b"/bin/bash\0/usr/local/bin/droiddeck-steam-shim\0-foreground\0"),
+                          (21, b"/bin/bash\0/usr/local/bin/steam\0-foreground\0"),
+                          (22, b"FEXInterpreter\0/root/.local/share/Steam/steamrt64/steam\0-silent\0"),
+                          (23, b"/root/.local/share/Steam/ubuntu12_64/steamwebhelper\0--type=gpu\0"),
+                          (24, b"/root/.local/share/Steam/steamrtarm64/steam\0-foreground\0"),
+                          (25, b"/root/.local/share/Steam/steamrtarm64/steamwebhelper\0--type=renderer\0")):
+            (proc / str(pid)).mkdir(parents=True)
+            (proc / str(pid) / "cmdline").write_bytes(argv)
+        killed = []
+        found = J["pkill"](["-9", "steam"], close=lambda: 0, running=lambda: True,
+                           pids=lambda: J["steam_client_pids"](proc), kill=lambda pid, sig: killed.append((pid, sig)))
+        self.assertEqual(0, found)
+        self.assertEqual([22, 23, 24, 25], sorted(pid for pid, _ in killed))
+        self.assertEqual({J["signal"].SIGKILL}, {sig for _, sig in killed})
+
+    def test_a_plain_pkill_or_a_client_that_exited_kills_nothing(self):
+        for args, still in ((["steam"], True), (["-9", "steam"], False)):
+            J["pkill"](args, close=lambda: 0, running=lambda: still, pids=lambda: [22], kill=lambda *_: self.fail("killed"))
+
+    def test_the_signal_is_read_as_pkill_reads_it(self):
+        for args in (["-9", "steam"], ["-KILL", "steam"], ["-SIGKILL", "steam"], ["--signal", "9", "steam"], ["--signal=KILL", "steam"]):
+            self.assertTrue(J["forced"](args), args)
+        for args in (["steam"], ["-15", "steam"], ["-f", "steam"], ["--signal", "TERM", "steam"]):
+            self.assertFalse(J["forced"](args), args)
+
     def test_other_pkill_calls_go_to_the_real_pkill(self):
         with mock.patch.object(os, "execv") as execv:
             J["pkill"](["-f", "something"])

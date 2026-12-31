@@ -2,6 +2,7 @@
 import fcntl
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import time
@@ -76,7 +77,7 @@ def ask_steam_to_exit(wait):
 # Jackify restarts Steam with `pkill steam`. On DroidDeck that name also matches the session's own droiddeck-steam-*
 # helpers, so the client is asked to exit through DroidDeck instead, the way the desktop's own Exit Steam does.
 # Like pkill, 0 means a client was found and asked to end. Jackify checks `pgrep -f steamwebhelper` itself afterwards
-# and calls `pkill -9 steam` once more while it still runs, which asks again.
+# and calls `pkill -9 steam` once more while it still runs, which asks again and then ends the client by force.
 def close_steam(wait=STEAM_WAIT, running=steam_running, ask=ask_steam_to_exit):
     if not running():
         return 1
@@ -89,9 +90,40 @@ def close_steam(wait=STEAM_WAIT, running=steam_running, ask=ask_steam_to_exit):
     return 0
 
 
-def pkill(args):
+# procps pkill takes the signal as `-<sig>` or `--signal <sig>`, by number or name (`pkill --help`, procps-ng 4.0.4).
+def forced(args):
+    kill = {"9", "KILL", "SIGKILL"}
+    return any(a.startswith("-") and a[1:].upper() in kill or a.upper() in {f"--SIGNAL={k}" for k in kill} for a in args) or any(
+        a == "--signal" and b.upper() in kill for a, b in zip(args, args[1:]))
+
+
+# The Steam client and its web helpers, found by their command line as droiddeck-session finds them: the arm64 client
+# runs from steamrtarm64 in Steam's folder and the x86-64 one from steamrt64. DroidDeck's droiddeck-steam-* helpers never
+# match.
+def steam_client_pids(proc=Path("/proc")):
+    pids = []
+    for entry in proc.iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            argv = (entry / "cmdline").read_bytes().split(b"\0")
+        except OSError:
+            continue
+        if any(a.endswith((b"/steamrtarm64/steam", b"/steamrt64/steam")) or b"steamwebhelper" in a for a in argv):
+            pids.append(int(entry.name))
+    return pids
+
+
+def pkill(args, close=close_steam, running=steam_running, pids=steam_client_pids, kill=os.kill):
     if args and args[-1] == "steam":
-        return close_steam()
+        found = close()
+        if forced(args) and running():
+            for pid in pids():
+                try:
+                    kill(pid, signal.SIGKILL)
+                except OSError:
+                    pass
+        return found
     os.execv(PKILL, [PKILL, *args])
 
 

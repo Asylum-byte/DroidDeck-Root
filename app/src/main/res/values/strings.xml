@@ -2879,6 +2879,7 @@
     <string name="mods_already_there">%1$s is already in its folder, so it was not downloaded again.</string>
     <string name="mods_stopped">The download of %1$s was stopped.</string>
     <string name="mods_no_space">%1$s was not downloaded: it is %2$s and %3$s is free. DroidDeck leaves 64 MB free beside a download.</string>
+    <string name="mods_no_space_unsized">%1$s was stopped: the site did not give its size, and it grew past what fits in the %2$s that was free. DroidDeck leaves 64 MB free beside a download.</string>
     <string name="mods_waiting">Waiting (%1$d): %2$s</string>
     <string name="mods_cancel_waiting">Cancel waiting</string>
     <string name="mods_show_in_files">Show in Files</string>

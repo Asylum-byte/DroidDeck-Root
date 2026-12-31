@@ -36,6 +36,12 @@ import kotlinx.coroutines.withContext
 
 internal const val JACKIFY_TAB = "jackify"
 
+/** Open's state, kept while the Mods tab shows another section, so the answer of an Open still running is shown. */
+private object JackifyOpen {
+    var opening by mutableStateOf(false)
+    var problem by mutableStateOf<String?>(null)
+}
+
 @Composable
 internal fun JackifyPage(modifier: Modifier) {
     val ctx = LocalContext.current
@@ -43,8 +49,8 @@ internal fun JackifyPage(modifier: Modifier) {
     LaunchedEffect(Unit) { UserAppsState.refresh(ctx) }
     val app = JackifyApp.find(UserAppsState.items)
     val idle = UserAppsState.working == null
-    var opening by remember { mutableStateOf(false) }
-    var problem by remember { mutableStateOf<String?>(null) }
+    var opening by JackifyOpen::opening
+    var problem by JackifyOpen::problem
     var asking by remember { mutableStateOf(false) }
     // A Proton installed on the Components page is seen when the tab comes back, without a timer.
     var proton by remember { mutableStateOf(true) }

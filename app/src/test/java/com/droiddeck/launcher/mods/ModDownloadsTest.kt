@@ -312,4 +312,48 @@ class ModDownloadsTest {
             server.close()
         }
     }
+
+    @Test fun aDownloadStoppedBeforeTheServerAnswersEndsAtOnce() {
+        val server = held(java.util.concurrent.CountDownLatch(1), "abc")
+        try {
+            val into = File.createTempFile("mod", ".part").apply { deleteOnExit() }
+            val began = System.currentTimeMillis()
+            val failure = runCatching { ModHttp.download("http://127.0.0.1:${server.localPort}/a.zip", into, {}, stop = { true }) }.exceptionOrNull()
+            assertTrue(failure.toString(), failure is Stopped)
+            assertTrue(System.currentTimeMillis() - began < 5_000)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test fun aDownloadOfUnknownSizeStopsBeforeItUsesTheSpareRoom() {
+        fun unsized(body: String): ServerSocket = ServerSocket(0).also { server ->
+            Thread {
+                runCatching {
+                    server.accept().use { socket ->
+                        val input = socket.getInputStream()
+                        val head = StringBuilder()
+                        while (!head.endsWith("\r\n\r\n")) head.append(input.read().takeIf { it >= 0 }?.toChar() ?: break)
+                        socket.getOutputStream().apply { write("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n$body".toByteArray()); flush() }
+                    }
+                }
+            }.apply { isDaemon = true; start() }
+        }
+        val usable = ModHttp.usable
+        try {
+            val into = File.createTempFile("mod", ".part").apply { deleteOnExit() }
+            ModHttp.usable = { ModHttp.SPARE + 4 }
+            val tight = unsized("abcdef")
+            val refused = runCatching { ModHttp.download("http://127.0.0.1:${tight.localPort}/a.zip", into, {}) }.exceptionOrNull()
+            tight.close()
+            assertTrue(refused.toString(), refused is NoSpace && !refused.sized)
+            ModHttp.usable = { ModHttp.SPARE + 100 }
+            val roomy = unsized("abcdef")
+            ModHttp.download("http://127.0.0.1:${roomy.localPort}/a.zip", into, {})
+            roomy.close()
+            assertEquals("abcdef", into.readText())
+        } finally {
+            ModHttp.usable = usable
+        }
+    }
 }

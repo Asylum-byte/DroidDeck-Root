@@ -24,14 +24,17 @@ complete mod setups for Skyrim Special Edition, Fallout 4, Fallout New Vegas, Ob
 
 ## Steam restarts
 
-Jackify restarts Steam after it adds a modlist's shortcut, with `pkill steam`, `pkill -9 steam`, then `steam -foreground`
-(`jackify/backend/services/steam_restart_service.py`). On DroidDeck, `pkill steam` also matches the session's own
-`droiddeck-steam-*` helpers. `droiddeck-jackify` therefore starts Jackify with a `pkill` on its `PATH` that, for the
-pattern `steam` only, asks the desktop's client to exit through `droiddeck-steam-shim -shutdown` and waits up to 12 s for
-`steamwebhelper` to end. Jackify runs each `pkill` with a 15 s timeout, so the guard answers before that. Jackify then
-checks `pgrep -f steamwebhelper` itself, and while Steam still runs it calls `pkill -9 steam`, which asks again. Every
-other `pkill` call goes to `/usr/bin/pkill`. `steam -foreground` reaches the same shim, which starts the desktop client
-again.
+Jackify restarts Steam after it adds a modlist's shortcut, with `pkill steam`, `pkill -9 steam`, then
+`steam -foreground` (`jackify/backend/services/steam_restart_service.py`). On DroidDeck, `pkill steam` also matches the
+session's own `droiddeck-steam-*` helpers. `droiddeck-jackify` therefore starts Jackify with a `pkill` on its `PATH`
+that, for the pattern `steam` only, asks the desktop's client to exit through `droiddeck-steam-shim -shutdown` and waits
+up to 12 s for `steamwebhelper` to end. Jackify runs each `pkill` with a 15 s timeout, so the guard answers before that.
+Jackify then checks `pgrep -f steamwebhelper` itself, and while Steam still runs it calls `pkill -9 steam`, which asks
+again and, if the client is still running after that, sends SIGKILL to the client (`steamrtarm64/steam`, or
+`steamrt64/steam` for the x86-64 client) and its `steamwebhelper` processes, found by their command line as
+`droiddeck-session` finds them. The signal is read as procps `pkill` takes it, `-<sig>` or `--signal <sig>` by number or
+name, as `pkill --help` in procps-ng 4.0.4 lists; the procps source was not read. Every other `pkill` call goes to
+`/usr/bin/pkill`. `steam -foreground` reaches the same shim, which starts the desktop client again.
 
 Opening Jackify while it is already open starts no second copy. If the runner ends within 5 s (for example when FEX is
 missing), the section reports that Jackify couldn't start.
