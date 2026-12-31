@@ -1488,6 +1488,7 @@
     <string name="games_play_steamvr">Spill SteamVR</string>
     <string name="games_files">Spillfiler</string>
     <string name="games_prefix">Proton-prefiks</string>
+    <string name="games_windows_desktop">Windows-skrivebord</string>
     <string name="games_saves_looking">Ser etter lagringer…</string>
     <string name="games_saves_none">Fant ingen lagringsmappe på navn. Eksport tar hele brukermappen.</string>
     <string name="games_saves_folders">%1$d lagringsmapper</string>

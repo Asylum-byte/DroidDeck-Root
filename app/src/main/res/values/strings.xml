@@ -1891,6 +1891,7 @@
     <string name="games_files_android">Open in Android Files</string>
     <string name="games_files_android_unavailable">Could not open this folder in Android Files.</string>
     <string name="games_prefix">Proton prefix</string>
+    <string name="games_windows_desktop">Windows desktop</string>
     <string name="games_saves_looking">Looking for saves…</string>
     <string name="games_saves_none">No save folder found by name. Export takes the whole user folder.</string>
     <string name="games_saves_folders">%1$d save folders</string>

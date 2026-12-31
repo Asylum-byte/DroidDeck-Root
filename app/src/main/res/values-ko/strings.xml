@@ -1481,6 +1481,7 @@
     <string name="games_play_steamvr">SteamVR 실행</string>
     <string name="games_files">게임 파일</string>
     <string name="games_prefix">Proton 프리픽스</string>
+    <string name="games_windows_desktop">Windows 바탕 화면</string>
     <string name="games_saves_looking">저장 데이터 검색 중…</string>
     <string name="games_saves_none">이름으로 저장 폴더를 찾을 수 없습니다. 내보낼 때 전체 사용자 폴더가 포함됩니다.</string>
     <string name="games_saves_folders">%1$d개 저장 폴더</string>

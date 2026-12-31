@@ -123,5 +123,63 @@ class AttachTest(unittest.TestCase):
                          "Steam/steamapps/compatdata/4000000000")
 
 
+class WindowsDesktopTest(unittest.TestCase):
+    def test_the_desktop_is_scaled_to_a_readable_height_and_has_the_games_folder(self):
+        with tempfile.TemporaryDirectory() as prefix:
+            args = R["windows_desktop"](prefix, "/games/A Game", {"DD_WIDTH": "1920", "DD_HEIGHT": "1080", "DD_GAME_WIDTH": "0"})
+            self.assertEqual(args[:2], ["explorer.exe", "/desktop=shell,1280x720"])
+            self.assertIn("notepad", (Path(prefix) / "pfx/drive_c" / args[3][3:].replace("\\", "/")).read_text())
+            args = R["windows_desktop"](prefix, "/games/A Game", {"DD_WIDTH": "1920", "DD_HEIGHT": "1080",
+                                                                  "DD_GAME_WIDTH": "854", "DD_GAME_HEIGHT": "480"})
+            self.assertEqual(args[1], "/desktop=shell,854x480")
+            icons = Path(prefix) / "pfx/drive_c/users/Public/Desktop"
+            self.assertIn("Wine settings.lnk", os.listdir(icons))
+            link = (icons / "Game files.lnk").read_bytes()
+            self.assertIn(b"C:\\windows\\explorer.exe\0", link)
+            self.assertIn("G:\\".encode("utf-16-le"), link)
+            self.assertEqual(os.readlink(Path(prefix) / "pfx/dosdevices/g:"), "/games/A Game")
+
+    def test_games_sharing_a_prefix_have_their_own_drives_and_a_moved_game_keeps_its_letter(self):
+        with tempfile.TemporaryDirectory() as root:
+            one, two, moved = (Path(root) / name for name in ("one", "two", "moved"))
+            for folder in (one, two, moved):
+                folder.mkdir()
+            self.assertEqual([R["game_drive"](root, str(folder)) for folder in (one, two, one)], ["G:\\", "H:\\", "G:\\"])
+            one.rmdir()
+            self.assertEqual(R["game_drive"](root, str(moved)), "G:\\")
+            self.assertEqual(os.readlink(Path(root) / "pfx/dosdevices/g:"), str(moved))
+
+    def test_it_runs_in_the_games_prefix_with_window_frames(self):
+        with tempfile.TemporaryDirectory() as root:
+            tool, install, prefix = Path(root) / "tool", Path(root) / "game", Path(root) / "shared prefix"
+            for folder in (tool, install):
+                folder.mkdir()
+            (tool / "proton").write_text("")
+            target = R["Target"]("620", str(Path(root) / "own prefix"), str(install), root, "steam")
+            started = []
+            names = R["main"].__globals__
+            here = os.getcwd()
+            with mock.patch.dict(os.environ, {"STEAM_COMPAT_CLIENT_INSTALL_PATH": root}), \
+                 mock.patch.dict(names, {"tools": lambda root: {}, "startable": lambda root, found: {"t": (str(tool), "proton")},
+                                         "mapping": lambda root: {}, "choose_tool": lambda *a: ("t", "test"),
+                                         "steam_options": lambda *a: "STEAM_COMPAT_DATA_PATH='%s' PROTON_LOG=1 %%command%% -novid" % prefix,
+                                         "steam_launch": lambda *a: (target, str(install / "game.exe"), ["-steam"])}), \
+                 mock.patch("os.execve", side_effect=lambda entry, argv, env: started.append((argv, env))):
+                try:
+                    R["main"](["--windows-desktop", "--app", "620"])
+                finally:
+                    os.chdir(here)
+                self.assertEqual(R["main"](["--windows-desktop", "/x.exe"]), 2)
+            argv, env = started[0]
+            self.assertEqual(argv[1:3], ["waitforexitandrun", "explorer.exe"])
+            self.assertNotIn("-novid", argv)
+            self.assertEqual(env["STEAM_COMPAT_DATA_PATH"], str(prefix))
+            self.assertTrue((prefix / "pfx/drive_c/users/Public/Desktop/Drive C.lnk").is_file())
+            self.assertEqual(env["PROTON_LOG"], "1")
+            self.assertEqual(env["SteamAppId"], "620")
+            self.assertEqual(env["SteamGameId"], R["WINDOW_FRAMES_ID"])
+            self.assertEqual(env["DISABLE_GAMESCOPE_WSI"], "1")
+
+
 if __name__ == "__main__":
     unittest.main()

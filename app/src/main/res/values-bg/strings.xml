@@ -1488,6 +1488,7 @@
     <string name="games_play_steamvr">Пускане на SteamVR</string>
     <string name="games_files">Файлове на играта</string>
     <string name="games_prefix">Префикс на Proton</string>
+    <string name="games_windows_desktop">Работен плот на Windows</string>
     <string name="games_saves_looking">Търсене на записи…</string>
     <string name="games_saves_none">Не е намерена папка за записи по име. Експортирането взема цялата потребителска папка.</string>
     <string name="games_saves_folders">%1$d папки за записи</string>

@@ -1504,6 +1504,7 @@
     <string name="games_play_steamvr">Грати в SteamVR</string>
     <string name="games_files">Файли гри</string>
     <string name="games_prefix">Префікс Proton</string>
+    <string name="games_windows_desktop">Робочий стіл Windows</string>
     <string name="games_saves_looking">Пошук збережень…</string>
     <string name="games_saves_none">Папку збережень за назвою не знайдено. Експорт візьме всю папку користувача.</string>
     <string name="games_saves_folders">%1$d папок збережень</string>

@@ -1481,6 +1481,7 @@
     <string name="games_play_steamvr">Main SteamVR</string>
     <string name="games_files">Fail permainan</string>
     <string name="games_prefix">Prefix Proton</string>
+    <string name="games_windows_desktop">Desktop Windows</string>
     <string name="games_saves_looking">Mencari simpanan…</string>
     <string name="games_saves_none">Tiada folder simpanan dijumpai mengikut nama. Eksport mengambil seluruh folder pengguna.</string>
     <string name="games_saves_folders">%1$d folder simpanan</string>

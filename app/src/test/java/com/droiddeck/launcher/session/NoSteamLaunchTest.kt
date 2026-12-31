@@ -110,8 +110,8 @@ class NoSteamLaunchTest {
         assertNull(NoSteamLaunch.nameFor(NoSteamLaunch.PROTON_RUN, listOf("/x/a.exe")))
     }
 
-    private fun windowsShortcut(direct: Boolean) = Library.SteamGame(
-        3000000002L.toInt(), "Tool", null, Library.STEAM_SHORTCUT, gameId = (3000000002L shl 32) or 0x02000000L, shortcutDirect = direct,
+    private fun windowsShortcut(direct: Boolean, prefix: java.io.File? = null) = Library.SteamGame(
+        3000000002L.toInt(), "Tool", null, Library.STEAM_SHORTCUT, gameId = (3000000002L shl 32) or 0x02000000L, shortcutDirect = direct, protonPrefix = prefix,
     )
 
     @Test fun aDirectWindowsShortcutKeepsItsSettingsUnderTheUnsignedId() {
@@ -132,6 +132,21 @@ class NoSteamLaunchTest {
         NoSteamLaunch.remember(command)
         assertEquals("3000000002", NoSteamLaunch.scopeOf(command.program, command.args))
         assertEquals("Tool", NoSteamLaunch.nameFor(command.program, command.args))
+    }
+
+    @Test fun theWindowsDesktopRunsInTheGamesPrefixUnderItsSettings() {
+        val desktop = NoSteamLaunch.windowsDesktop(NoSteamLaunch.command(steamGame, null)!!)!!
+        assertEquals(listOf("--windows-desktop", "--app", "413150"), desktop.args)
+        assertEquals("413150", NoSteamLaunch.scopeOf(desktop.program, desktop.args))
+        assertNull(NoSteamLaunch.windowsDesktop(NoSteamLaunch.command(launcher, null)!!))
+    }
+
+    @Test fun onlyAGameWithAPrefixOffersTheWindowsDesktop() {
+        assertFalse(NoSteamLaunch.hasWindowsDesktop(steamGame))
+        assertTrue(NoSteamLaunch.hasWindowsDesktop(Library.SteamGame(413150, "Stardew Valley", null, "internal", protonPrefix = context.filesDir)))
+        assertFalse(NoSteamLaunch.hasWindowsDesktop(
+            Library.SteamGame(EpicClient.LAUNCHER_APP_ID, Library.EPIC_LAUNCHER_NAME, null, Library.EPIC_LAUNCHER, source = "epic", protonPrefix = context.filesDir)))
+        assertFalse(NoSteamLaunch.hasWindowsDesktop(windowsShortcut(false, context.filesDir)))
     }
 
     @Test fun aLinuxShortcutHasNoScopeAndNoCommand() {

@@ -1480,6 +1480,7 @@
     <string name="games_play_steamvr">SteamVR\'da oyna</string>
     <string name="games_files">Oyun dosyaları</string>
     <string name="games_prefix">Proton öneki</string>
+    <string name="games_windows_desktop">Windows masaüstü</string>
     <string name="games_saves_looking">Kayıtlar aranıyor…</string>
     <string name="games_saves_none">Ada göre bir kayıt klasörü bulunamadı. Dışa aktarma tüm kullanıcı klasörünü alır.</string>
     <string name="games_saves_folders">%1$d kayıt klasörü</string>

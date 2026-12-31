@@ -1476,6 +1476,7 @@
     <string name="games_play_steamvr">執行 SteamVR</string>
     <string name="games_files">遊戲檔案</string>
     <string name="games_prefix">Proton 前綴</string>
+    <string name="games_windows_desktop">Windows 桌面</string>
     <string name="games_saves_looking">正在尋找存檔…</string>
     <string name="games_saves_none">未按名稱找到存檔資料夾。匯出時會包含整個使用者資料夾。</string>
     <string name="games_saves_folders">%1$d 個存檔資料夾</string>

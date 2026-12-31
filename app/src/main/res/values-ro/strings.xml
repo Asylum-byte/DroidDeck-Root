@@ -1496,6 +1496,7 @@
     <string name="games_play_steamvr">Joacă SteamVR</string>
     <string name="games_files">Fișierele jocului</string>
     <string name="games_prefix">Prefix Proton</string>
+    <string name="games_windows_desktop">Desktop Windows</string>
     <string name="games_saves_looking">Se caută salvările…</string>
     <string name="games_saves_none">Niciun folder de salvare găsit după nume. Exportul include tot folderul de utilizator.</string>
     <string name="games_saves_folders">%1$d foldere de salvare</string>

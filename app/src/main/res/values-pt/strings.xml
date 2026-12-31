@@ -1495,6 +1495,7 @@
     <string name="games_play_steamvr">Jogar no SteamVR</string>
     <string name="games_files">Arquivos do jogo</string>
     <string name="games_prefix">Prefixo do Proton</string>
+    <string name="games_windows_desktop">Área de trabalho do Windows</string>
     <string name="games_saves_looking">Procurando jogos salvos…</string>
     <string name="games_saves_none">Nenhuma pasta de jogos salvos encontrada pelo nome. A exportação inclui toda a pasta do usuário.</string>
     <string name="games_saves_folders">%1$d pastas de jogos salvos</string>

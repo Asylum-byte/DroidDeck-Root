@@ -1481,6 +1481,7 @@
     <string name="games_play_steamvr">เล่น SteamVR</string>
     <string name="games_files">ไฟล์เกม</string>
     <string name="games_prefix">Prefix ของ Proton</string>
+    <string name="games_windows_desktop">เดสก์ท็อป Windows</string>
     <string name="games_saves_looking">กำลังค้นหาเซฟ…</string>
     <string name="games_saves_none">ไม่พบโฟลเดอร์เซฟที่ตรงชื่อ การส่งออกจะนำทั้งโฟลเดอร์ผู้ใช้ไป</string>
     <string name="games_saves_folders">%1$d โฟลเดอร์เซฟ</string>
