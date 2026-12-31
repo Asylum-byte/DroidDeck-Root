@@ -530,7 +530,7 @@ static int ddnatv_execve(const char *filename, char *const argv[], char *const e
                     errno = ENOMEM;
                     return -1;
                 }
-                if (t_asked_exec) t_asked_exec->hooked = hook_so != NULL;
+                if (t_asked_exec && !in_exec_rehearsal()) t_asked_exec->hooked = hook_so != NULL;
                 int ret = run_execve(orig_execve, ld_so, new_argv, new_env);
                 if (errno == EACCES && chmod(ld_so, 0755) == 0) {
                     // ld.so without its exec bit (an unusual restore): fix it once and retry

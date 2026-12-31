@@ -120,13 +120,20 @@ open class GuestWorker : Service() {
             return group("cpuset") == "/top-app" && (group("cpu") == "/foreground" || group("schedtune") == "/foreground")
         }
 
-        /** False when the worker whose [cgroup] file this reads is still [misplaced] after a moment; true when it cannot be read. */
+        /**
+         * False when the worker whose [cgroup] file this reads is still [misplaced] after a moment. /proc hides a new
+         * worker until its exec is done; true when it stays unreadable.
+         */
         internal fun placed(cgroup: File): Boolean {
+            var seen = false
             repeat(PLACEMENT_STEPS) {
                 if (it > 0) Thread.sleep(PLACEMENT_STEP_MS)
-                if (!misplaced(runCatching { cgroup.readText() }.getOrNull() ?: return true)) return true
+                runCatching { cgroup.readText() }.onSuccess { text ->
+                    seen = true
+                    if (!misplaced(text)) return true
+                }
             }
-            return false
+            return !seen
         }
 
         /** A launch as libddworker.so reads it (worker/ddworker.c): an fd for each of [targets] goes with it. */
@@ -342,7 +349,13 @@ object GuestWorkers {
         /** It ended while launching: reported once the launch turns out to have run, never otherwise. */
         var endedLaunching = false
 
-        fun hangUp() = synchronized(this) { runCatching { channel?.close() }; channel = null }
+        private var hungUp = false
+
+        fun hangUp() = synchronized(this) {
+            hungUp = true
+            runCatching { channel?.close() }
+            channel = null
+        }
 
         /** Has the connected worker wait for its program. */
         fun await(worker: IBinder) {
@@ -350,11 +363,13 @@ object GuestWorkers {
             val data = Parcel.obtain()
             try {
                 data.writeFileDescriptor(ends[0].fileDescriptor)
-                if (worker.transact(GuestWorker.WAIT, data, null, IBinder.FLAG_ONEWAY)) channel = ends[1]
+                val asked = worker.transact(GuestWorker.WAIT, data, null, IBinder.FLAG_ONEWAY)
+                // released meanwhile, the worker reads the end of this and goes
+                synchronized(this) { if (asked && !hungUp) channel = ends[1] }
             } finally {
                 data.recycle()
                 ends[0].close()
-                if (channel == null) ends[1].close()
+                if (channel !== ends[1]) ends[1].close()
             }
         }
 
