@@ -28,6 +28,13 @@ if [ "${1:-}" = --build ]; then
   installed_build
   exit 0
 fi
+reaches_valve() {
+  local host
+  for host in $cdn_list; do
+    curl -fsS --connect-timeout 3 --max-time 5 -o /dev/null "$host/steam_client_${steam_channel}_linuxarm64" 2>/dev/null && return 0
+  done
+  return 1
+}
 if [ "${1:-}" = --channel ]; then
   # Steam's updater reads the installed version from the manifest named after the branch file.
   if [ -d "$steam_root/package" ]; then
@@ -36,6 +43,14 @@ if [ "${1:-}" = --channel ]; then
     newest=$(ls -t "$steam_root"/package/steam_client_*_linuxarm64.manifest 2>/dev/null | head -n 1)
     mirror=$steam_root/package/steam_client_${branch}_linuxarm64.manifest
     [ -z "$newest" ] || [ "$newest" = "$mirror" ] || cp -p "$newest" "$mirror"
+    # Without an install record for its channel Steam downloads that channel's client, and does not start when it
+    # cannot. Offline it gets the last client's record, without the manifest that comes with a real one.
+    record=$steam_root/package/steam_client_${steam_channel}_linuxarm64
+    last=$(ls -t "$steam_root"/package/steam_client_*_linuxarm64.installed 2>/dev/null | head -n 1)
+    if [ -n "$last" ] && [ ! -e "$record.manifest" ]; then
+      if reaches_valve; then rm -f "$record.installed"
+      elif [ ! -e "$record.installed" ]; then cp -p "$last" "$record.installed"; fi
+    fi
   fi
   echo "$steam_channel"
   exit 0

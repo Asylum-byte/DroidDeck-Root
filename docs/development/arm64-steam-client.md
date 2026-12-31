@@ -16,6 +16,11 @@ publishes it for its own arm64 SteamOS devices. `droiddeck-steam-install` instal
   `-clientbeta` at every start, also when Steam restarts itself.
 - Steam's updater reads the installed version from the manifest named after `package/beta`.
   `--channel` copies the newest installed manifest to that name.
+- Until the session has started once on a `linux_arm64_*` channel (`package/droiddeck-linux-arm64`), `package/beta`
+  holds what an earlier DroidDeck wrote and is not read as a choice.
+- When Steam has no `.installed` record for its channel it downloads that channel's client, and refuses to start
+  without a network. When Valve's servers cannot be reached, `--channel` lends it the last client's record and takes
+  it back at the first start that reaches them.
 - Valve's client keeps a `steamdeck_*` beta only when it runs as a Steam Deck. Without `-steamdeck` it
   clears the beta a few seconds after sign-in ("Client beta changed from 'steamdeck_publicbeta' to ''"),
   deletes `package/beta`, downloads the desktop `steam_client_linuxarm64` client and exits with rc 42.

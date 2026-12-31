@@ -261,6 +261,21 @@ done(28 if end < len(data) else 0)
         self.assertEqual('linux_arm64_stable', self.channel())
         self.assertIn('"3"', (self.steam / 'package/steam_client_steamdeck_stable_linuxarm64.manifest').read_text())
 
+    def test_a_client_of_another_channel_starts_offline_and_updates_once_online(self):
+        package = self.record('steamdeck_publicbeta', 1).parent
+        (package / 'steam_client_steamdeck_publicbeta_linuxarm64.installed').write_text('files')
+        own = package / 'steam_client_linux_arm64_stable_linuxarm64.installed'
+        curl = self.bin / 'curl'
+        for reached, borrowed in ((False, True), (False, True), (True, False)):
+            curl.write_text(f'#!/bin/sh\nexit {0 if reached else 7}\n')
+            curl.chmod(0o755)
+            self.assertEqual('linux_arm64_stable', self.channel())
+            self.assertEqual(borrowed, own.exists())
+        own.write_text('real')
+        own.with_suffix('.manifest').write_text('real')
+        self.channel()
+        self.assertEqual('real', own.read_text())
+
     def test_the_channel_setting_wins(self):
         setting = self.home / '.config/droiddeck/steam-channel'
         setting.parent.mkdir(parents=True)
