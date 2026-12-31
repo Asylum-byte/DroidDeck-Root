@@ -133,6 +133,27 @@ static void show(const int *apart, int kinds, int groups, int *longest, int *sho
     }
 }
 
+/* Shows a picture a refresh, in groups of so many, each group ready well before its deadline, then some ready only slack
+ * before it: the refreshes between the last of those and the well timed ones, less those it would have taken. */
+static int repeats_after(int64_t slack, int groups, int pictures) {
+    int64_t last = 0, start = 0;
+    g_group_index = 0; g_group_due_ns = 0;
+    now += 100 * PERIOD;
+    const int64_t first = now;
+    for (int i = 1; i <= 60 + groups; i++) {
+        if (i == 61) last = start;
+        g_timeline_deadline_ns = first + i * pictures * PERIOD;
+        g_timeline_present_ns = g_timeline_deadline_ns + PERIOD;
+        now = g_timeline_deadline_ns - (i > 60 ? slack : PERIOD * 3 / 4);
+        g_group_frames = pictures;
+        for (int k = 0; k < pictures; k++) {
+            apply_present_time(NULL, 1, 0);
+            if (k == 0) start = asked;
+        }
+    }
+    return (int)((start - last + PERIOD / 2) / PERIOD) - groups * pictures;
+}
+
 int main(void) {
     int longest, shortest, wait;
     /* Even game frames: evenly spread, and nothing waits. */
@@ -155,6 +176,18 @@ int main(void) {
     /* More pictures than refreshes: nothing waits longer than a refresh. */
     show((const int[]){1}, 1, 200, &longest, &shortest, &wait);
     assert(wait <= 1);
+    /* A game that shows every refresh: one frame ready just before the deadline still gets the next refresh. */
+    assert(repeats_after(PERIOD / 10, 1, 1) == 0);
+    /* Ready too close to the deadline, it gets the one after. */
+    assert(repeats_after(PERIOD / 50, 1, 1) == 1);
+    /* A game that stays close to the deadline moves back by one refresh, once. */
+    for (int pictures = 4; pictures; pictures /= 2)
+        assert(repeats_after(PERIOD / 10, 4, pictures) == 0 && repeats_after(PERIOD / 10, 40, pictures) == 1);
+    /* When it then skips a refresh itself, the one it is behind makes up for it. */
+    const int64_t last = asked;
+    g_timeline_deadline_ns += 2 * PERIOD; g_timeline_present_ns += 2 * PERIOD; now = g_timeline_deadline_ns - PERIOD / 5;
+    apply_present_time(NULL, 1, 0);
+    assert((asked - last + PERIOD / 2) / PERIOD == 1);
     return 0;
 }
 '''

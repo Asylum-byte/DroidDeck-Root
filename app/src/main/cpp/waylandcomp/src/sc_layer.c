@@ -425,7 +425,14 @@ static void apply_present_time(ASurfaceTransaction *tx, int game, int unfinished
     if (period <= 0 || now - deadline > 4 * period) return;
     int64_t ahead = now > deadline ? (now - deadline + period - 1) / period : -((deadline - now) / period);
     const int64_t slack = deadline + ahead * period - now;
-    g_timeline_late = slack < (g_timeline_late ? period * 5 / 8 : period / 8);
+    /* The refresh right after the last frame's: any later one shows that frame twice. A few frames in a row may take it
+     * with little time left. A game that stays that close to the deadline would miss it, and moves back by one. */
+    static int tight;
+    const int64_t step = present + ahead * period - g_game_target_ns;
+    const int next = game && !g_group_index && step > period / 2 && step < period * 3 / 2;
+    g_timeline_late = slack < (g_timeline_late && !next ? period * 5 / 8 : period / 8);
+    if (game && !g_group_index) tight = g_timeline_late && next ? tight + 1 : 0;
+    if (next && tight <= 4 && slack >= period / 32) g_timeline_late = 0;
     if (g_timeline_late) ahead++;
     int64_t target = present + ahead * period;
     int even = 0;
