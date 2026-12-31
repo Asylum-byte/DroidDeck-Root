@@ -358,7 +358,6 @@
     <string name="mode_startup_session_hint">A DroidDeck indulásakor elindítja ezt a munkamenetet.</string>
     <string name="mode_decky_checking">Kiadások keresése…</string>
     <string name="mode_decky_ready">Készen áll a %1$s telepítésére.</string>
-    <string name="mode_decky_unsupported">A(z) %1$s nem működik ezzel a Steam-verzióval. Telepítse ezt: %2$s.</string>
     <string name="mode_decky_none">Nem található kompatibilis build. Próbálja újra később.</string>
     <string name="mode_decky_installed">Telepítve · %1$s</string>
     <string name="mode_decky_update">Elérhető frissítés · %1$s</string>

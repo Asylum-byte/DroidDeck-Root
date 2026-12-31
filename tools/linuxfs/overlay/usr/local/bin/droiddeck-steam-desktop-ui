@@ -5,11 +5,12 @@ import runpy
 import time
 
 
-def select_desktop(evaluate, timeout=90):
+# Leaving Big Picture before Steam has signed in and set up its windows makes the client quit.
+def select_desktop(evaluate, timeout=600):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
-            result = evaluate("typeof SteamClient !== 'undefined' && "
+            result = evaluate("window.App?.GetServicesInitialized() === true && "
                               "typeof SteamClient.UI.ExitBigPictureMode === 'function' && "
                               "(SteamClient.UI.ExitBigPictureMode(), true)")
             if result.get('value') is True:
@@ -28,4 +29,4 @@ if __name__ == '__main__':
     selected = select_desktop(lambda expression: agent['cdp_eval'](
         Path(base) / 'agent', expression, timeout=2))
     print('== steam: desktop UI selected' if selected else
-          '== steam: desktop UI was not ready within 90 seconds', flush=True)
+          '== steam: desktop UI was not ready within 10 minutes', flush=True)
