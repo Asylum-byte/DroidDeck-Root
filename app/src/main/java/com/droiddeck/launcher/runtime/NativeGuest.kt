@@ -118,9 +118,12 @@ object NativeGuest {
     fun command(root: File, program: String, args: List<String>, libraryPath: String = libraryPath(root)): List<String> {
         val loader = checkNotNull(loader(root)) { "no glibc loader in ${root.path}" }
         val host = hostProgram(root, program)
-        val launch = listOf(loader.path, "--library-path", libraryPath, "--argv0", host.name, host.path) + args
-        return simulator(root)?.let { it + launch } ?: (execPrefix(loader.path) + launch)
+        return started(root, loader.path, listOf("--library-path", libraryPath, "--argv0", host.name, host.path) + args)
     }
+
+    /** The command line for the loader at host path [loader] with [args]. */
+    fun started(root: File, loader: String, args: List<String>): List<String> =
+        (simulator(root) ?: execPrefix(loader)) + loader + args
 
     private fun hostProgram(root: File, program: String): File = File(root, program.removePrefix("/"))
 

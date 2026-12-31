@@ -12,6 +12,7 @@
 // Only programs named in DD_HANDOFF (basenames separated by ':', or "*") are handed off, and, once
 // the app is near Android's limit, a shell's children (ddh_pressed). The child's
 // side runs where vfork() children run too, so it allocates nothing and writes no globals.
+#include <linux/futex.h>
 #include <poll.h>
 #include <sys/ioctl.h>
 
@@ -46,7 +47,8 @@ struct ddh_entry {
 
 struct ddh_table {
     int32_t magic;
-    int32_t pad[15];
+    int32_t pad[14];
+    uint32_t exits;   // a futex: moves on with every exit the hook reports, and wakes the waits (ddh_nap())
     struct ddh_entry e[DDH_SLOTS];
 };
 
@@ -829,6 +831,8 @@ static void ddh_report_exit(int status, void *from_exit) {
             break;
         e->status = (status & 0xff) << 8;
         if (__atomic_compare_exchange_n(&e->state, &st, DDH_EXITED, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            __atomic_add_fetch(&g_ddh_report->exits, 1, __ATOMIC_RELEASE);
+            syscall(SYS_futex, &g_ddh_report->exits, FUTEX_WAKE, INT_MAX, NULL, NULL, 0);
             if (g_ddh_report_parent > 0) syscall(SYS_kill, g_ddh_report_parent, SIGCHLD);
             break;
         }
@@ -1475,8 +1479,14 @@ static void ddh_debug(char *const envp[], const char *what, const char *filename
 // match_file and match_argv are what DD_HANDOFF is matched against; the request carries filename and
 // argv. They differ where the exec itself is a start through the system linker (the bionic runtime:
 // "/system/bin/linker64 PROGRAM ARGS", tools/bionic-runtime/handoff.c), which is listed by PROGRAM.
+// host is what the exec became (NULL: not known): the worker execs it as it is, without a shell.
+struct ddh_host_exec {
+    const char *path;
+    char *const *argv, *const *envp;
+};
+
 static void ddh_try_as(const char *filename, char *const argv[], char *const envp[], const char *match_file,
-                       char *const match_argv[]) {
+                       char *const match_argv[], const struct ddh_host_exec *host) {
     struct ddh_table *table;
     int table_fd;
     // one look: the fields are read only once the table is seen published
@@ -1534,7 +1544,8 @@ static void ddh_try_as(const char *filename, char *const argv[], char *const env
         ddh_debug(envp, "would not start:", filename);
         return;
     }
-    if (!ddh_utf8(filename) || !ddh_all_utf8(argv) || !ddh_all_utf8(envp)) {
+    if (!ddh_utf8(filename) || !ddh_all_utf8(argv) || !ddh_all_utf8(envp) ||
+        (host && (!ddh_utf8(host->path) || !ddh_all_utf8(host->argv) || !ddh_all_utf8(host->envp)))) {
         ddh_debug(envp, "not all UTF-8:", filename);
         return;
     }
@@ -1596,6 +1607,11 @@ static void ddh_try_as(const char *filename, char *const argv[], char *const env
         ddh_debug(envp, "working directory not UTF-8:", cwd);
         return;
     }
+    // Where the worker finds it without the hook: with no such name, its shell looks for cwd
+    char host_cwd[PATH_MAX];
+    if (host && (call_orig_syscall(SYS_getcwd, (unsigned long)host_cwd, sizeof(host_cwd), 0, 0, 0, 0) <= 0 ||
+                 host_cwd[0] != '/' || !ddh_utf8(host_cwd)))
+        host = NULL;
     // What the program would have inherited here and a worker does not have: ignored signals, the
     // open-files limit, the umask (ddh_apply_inherited() restores them in the program).
     unsigned long ignored = 0;
@@ -1625,8 +1641,16 @@ static void ddh_try_as(const char *filename, char *const argv[], char *const env
         ddh_putstr(&b, filename);
         ddh_puts(&b, ",\"argv\":");
         ddh_putarray(&b, argv);
+        if (host) {
+            ddh_puts(&b, ",\"hostfile\":");
+            ddh_putstr(&b, host->path);
+            ddh_puts(&b, ",\"hostargv\":");
+            ddh_putarray(&b, host->argv);
+            ddh_puts(&b, ",\"hostcwd\":");
+            ddh_putstr(&b, host_cwd);
+        }
         ddh_puts(&b, ",\"envlist\":");
-        ddh_putarray(&b, envp);
+        ddh_putarray(&b, host ? host->envp : envp);
         ddh_puts(&b, ",\"cwd\":");
         ddh_putstr(&b, cwd);
         ddh_puts(&b, ",\"fds\":[");
@@ -1771,8 +1795,8 @@ static void ddh_try_as(const char *filename, char *const argv[], char *const env
     syscall(SYS_exit_group, 0);
 }
 
-static void ddh_try(const char *filename, char *const argv[], char *const envp[]) {
-    ddh_try_as(filename, argv, envp, filename, argv);
+static void ddh_try(const char *filename, char *const argv[], char *const envp[], const struct ddh_host_exec *host) {
+    ddh_try_as(filename, argv, envp, filename, argv, host);
 }
 
 // ---- the parent's side -----------------------------------------------------------------------
@@ -2276,11 +2300,8 @@ static pid_t ddh_reap_exited(ddh_wait4_f real, pid_t pid, int *status, int keep,
     return 0;
 }
 
-#define DDNATV_NAP_INTERVAL {1L << 30, 271828182}
-
 static __thread volatile unsigned t_interrupts;
 static __thread volatile int t_waiting;
-static __thread volatile int t_nap_fd = -1;
 
 struct ddh_waiting {
     unsigned interrupts;
@@ -2298,56 +2319,35 @@ static void ddh_end_wait(const struct ddh_waiting *wait) {
     t_interrupts = wait->interrupts;
 }
 
-__attribute__((unused)) static void ddnatv_interrupt_wait(void) {
-    int saved = errno, fd = t_nap_fd;
-    t_interrupts++;
-    struct itimerspec at_once = {DDNATV_NAP_INTERVAL, {0, 1}}, now;
-    if (fd >= 0 && syscall(SYS_timerfd_gettime, fd, &now) == 0 && now.it_interval.tv_sec == at_once.it_interval.tv_sec &&
-        now.it_interval.tv_nsec == at_once.it_interval.tv_nsec)
-        syscall(SYS_timerfd_settime, fd, 0, &at_once, NULL);
-    errno = saved;
+static uint32_t ddh_exits(void) {
+    struct ddh_table *t = __atomic_load_n(&g_ddh, __ATOMIC_ACQUIRE);
+    return t ? __atomic_load_n(&t->exits, __ATOMIC_ACQUIRE) : 0;
 }
 
-// A pause between two looks of a wait, or -1 (EINTR) when a signal's handler interrupted it: 1 ms at
-// first, doubled every second pause up to 20 ms (*naps counts this wait's pauses). A shell that has one
-// handed-off child running waits for every other child here, and most of those end within a few
-// milliseconds: a fixed 20 ms made each command of the session's scripts last 20 ms or a multiple.
-// After about a second of 20 ms pauses, 100 ms: the shells and reapers above a game wait here for the
-// whole session, and at 20 ms each woke 50 times a second for nothing.
-// The read of a timerfd restarts, as a wait does, after a handler installed with SA_RESTART;
-// nanosleep() never does.
-static int ddh_nap(int *naps, unsigned interrupts) {
+__attribute__((unused)) static void ddnatv_interrupt_wait(void) {
+    struct ddh_table *t = __atomic_load_n(&g_ddh, __ATOMIC_ACQUIRE);
+    t_interrupts++;
+    if (t) __atomic_add_fetch(&t->exits, 1, __ATOMIC_RELEASE);  // a nap about to start does not
+}
+
+// A pause between two looks of a wait, or -1 (EINTR) when a signal's handler installed without
+// SA_RESTART interrupted it. A handed-off program that exits ends it at once, and so does one that
+// did since exits was read, before the look. The time limit is for what nothing here reports: a
+// program that was killed, and the exit of a child of the kernel's own. 1 ms at first, doubled every
+// second pause up to 20 ms (*naps counts this wait's pauses), and after about a second of these 100 ms:
+// the shells and reapers above a game wait here for the whole session.
+static int ddh_nap(int *naps, unsigned interrupts, uint32_t exits) {
     pthread_testcancel();  // as the wait it stands for would be: nothing is held here
     ddh_test_gate("DDH_TEST_NAP_GATE", 1);
     int step = *naps / 2;
-    long ns = *naps >= 60 ? 100L * 1000 * 1000 : step >= 5 ? 20L * 1000 * 1000 : (1L << step) * 1000 * 1000;
+    struct timespec ts = {0, *naps >= 60 ? 100L * 1000 * 1000 : step >= 5 ? 20L * 1000 * 1000 : (1L << step) * 1000 * 1000};
     if (*naps < 64) (*naps)++;
-    int fd = (int)syscall(SYS_timerfd_create, CLOCK_MONOTONIC, O_CLOEXEC);
-    if (fd < 0) {
-        struct timespec ts = {0, ns};
-        if (t_interrupts == interrupts) nanosleep(&ts, NULL);
-        errno = EINTR;
-        return t_interrupts == interrupts ? 0 : -1;
+    if (t_interrupts == interrupts) {
+        ddh_test_gate("DDH_TEST_NAP_GATE", 2);
+        syscall(SYS_futex, &g_ddh->exits, FUTEX_WAIT, exits, &ts, NULL, 0);
     }
-    struct itimerspec when = {DDNATV_NAP_INTERVAL, {0, ns}};
-    uint64_t ticks;
-    long r = 0;
-    int outer = t_nap_fd;
-    if (syscall(SYS_timerfd_settime, fd, 0, &when, NULL) == 0) {
-        t_nap_fd = fd;
-        if (t_interrupts == interrupts) {
-            ddh_test_gate("DDH_TEST_NAP_GATE", 2);
-            r = syscall(SYS_read, fd, &ticks, sizeof(ticks));
-        }
-    }
-    int err = errno;
-    t_nap_fd = outer;
-    syscall(SYS_close, fd);
-    if ((r < 0 && err == EINTR) || t_interrupts != interrupts) {
-        errno = EINTR;
-        return -1;
-    }
-    return 0;
+    errno = EINTR;
+    return t_interrupts == interrupts ? 0 : -1;
 }
 
 static pid_t ddh_wait(pid_t pid, int *status, int options, struct rusage *ru) {
@@ -2367,6 +2367,7 @@ static pid_t ddh_wait(pid_t pid, int *status, int options, struct rusage *ru) {
     int interrupted = 0, naps = 0;
     __attribute__((cleanup(ddh_end_wait))) const struct ddh_waiting wait = ddh_begin_wait();
     for (;;) {
+        uint32_t exits = ddh_exits();
         ddh_check_gone();
         // with __WNOTHREAD, another thread's child is not one this wait may take (ddh_selects())
         struct ddh_entry *e = pid > 0 ? ddh_find(pid) : NULL;
@@ -2391,7 +2392,7 @@ static pid_t ddh_wait(pid_t pid, int *status, int options, struct rusage *ru) {
                 errno = EINTR;
                 return -1;
             }
-            interrupted = ddh_nap(&naps, wait.interrupts) != 0;
+            interrupted = ddh_nap(&naps, wait.interrupts, exits) != 0;
             continue;
         }
         pid_t done = pid <= 0 ? ddh_reap_exited(real, pid, status, 0, options & (__WALL | __WNOTHREAD)) : 0;
@@ -2470,7 +2471,7 @@ static pid_t ddh_wait(pid_t pid, int *status, int options, struct rusage *ru) {
             errno = EINTR;
             return -1;
         }
-        interrupted = ddh_nap(&naps, wait.interrupts) != 0;
+        interrupted = ddh_nap(&naps, wait.interrupts, exits) != 0;
     }
 }
 
@@ -2529,6 +2530,7 @@ static int ddh_waitid(idtype_t idtype, id_t id, siginfo_t *info, int options) {
     int interrupted = 0, naps = 0;
     __attribute__((cleanup(ddh_end_wait))) const struct ddh_waiting wait = ddh_begin_wait();
     for (;;) {
+        uint32_t exits = ddh_exits();
         ddh_check_gone();
         int status = 0;
         pid_t r = ddh_reap_exited(w4, which, &status, options & WNOWAIT, carried);
@@ -2604,7 +2606,7 @@ static int ddh_waitid(idtype_t idtype, id_t id, siginfo_t *info, int options) {
             errno = EINTR;
             return -1;
         }
-        interrupted = ddh_nap(&naps, wait.interrupts) != 0;
+        interrupted = ddh_nap(&naps, wait.interrupts, exits) != 0;
     }
 }
 
