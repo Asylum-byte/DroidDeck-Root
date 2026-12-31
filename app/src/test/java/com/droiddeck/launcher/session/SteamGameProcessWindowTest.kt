@@ -45,4 +45,17 @@ class SteamGameProcessWindowTest {
         val cgameId = ((976310L shl 32) or 0x02000000L).toString()
         assertTrue(SteamGameProcess.windowOpen(cgameId, focus(Triple(6291457L, 976310L, 28857L)), proc))
     }
+
+    @Test fun aShortcutWhoseWindowReportsAnotherAppIdMatchesThroughItsAlias() {
+        val proc = tmp.newFolder("proc")
+        proc.resolve("28857").mkdir()
+        val shortcut = 3_405_691_582L
+        val gameId = ((shortcut shl 32) or 0x02000000L).toULong().toString()
+        val snapshot = focus(Triple(6291457L, 409720L, 28857L))
+        assertFalse(SteamGameProcess.windowOpen(gameId, snapshot, proc))
+        snapshot.put("appAliases", JSONObject().put("409720", shortcut))
+        assertTrue(SteamGameProcess.windowOpen(gameId, snapshot, proc))
+        assertTrue(SteamGameProcess.windowOpen("409720", snapshot, proc))
+        assertFalse(SteamGameProcess.windowOpen("3405340", snapshot, proc))
+    }
 }
