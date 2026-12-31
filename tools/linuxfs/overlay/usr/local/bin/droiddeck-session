@@ -309,12 +309,11 @@ steam_update_stuck() {
   [ "$steam_updates" -ge 3 ]
 }
 
-gamescope_command=(gamescope)
 # A subshell here would poll for the handed-off compositor for the entire session.
 run_gamescope() {
   local status_file child_status compositor_status
   status_file=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/droiddeck-steam-exit.XXXXXX") || return 73
-  DD_STEAM_EXIT_FILE="$status_file" "${gamescope_command[@]}" "$@"
+  DD_STEAM_EXIT_FILE="$status_file" "${gamescope_command[@]:-gamescope}" "$@"
   compositor_status=$?
   read -r child_status < "$status_file" || child_status=
   rm -f "$status_file"
@@ -1113,7 +1112,7 @@ if [ -z "${DD_INSIDE:-}" ]; then
     stop_session_bus
     exit $_dd_status
   fi
-  exec "${gamescope_command[@]}" "${args[@]}" -- "$0" "$mode" "$@"
+  exec "${gamescope_command[@]:-gamescope}" "${args[@]}" -- "$0" "$mode" "$@"
 fi
 
 dd_displays() {

@@ -295,7 +295,14 @@ static void on_description_failed(void *data, struct wp_image_description_v1 *d,
 static void on_description_ready(void *data, struct wp_image_description_v1 *d, uint32_t identity) {
     (void)data, (void)identity;
     pthread_mutex_lock(&lock);
-    if (d == description) description_ready = 1;
+    if (d == description) {
+        description_ready = 1;
+        /* The picture it belongs to is already there, and may be the last one for a while */
+        for (size_t i = COUNT(layers); i-- > 0;) {
+            layer_color(&layers[i]);
+            wl_surface_commit(layers[i].surface);
+        }
+    }
     pthread_mutex_unlock(&lock);
 }
 static const struct wp_image_description_v1_listener description_listener = {on_description_failed, on_description_ready};
@@ -346,6 +353,8 @@ static uintptr_t arrangement_of(const struct plane *planes, int n) {
 }
 
 int screen_can(const struct plane *planes, int n) {
+    for (int i = 0; i < n; i++)
+        if (planes[i].alpha < 1 && !planes[i].picture->blank) return 0; /* Wayland has no opacity for a surface */
     const uintptr_t arrangement = arrangement_of(planes, n);
     pthread_mutex_lock(&lock);
     const int can = !arrangement || arrangement != refused;
@@ -373,6 +382,9 @@ int screen_show(const struct plane *planes, int n, const struct hdr *hdr, int ev
     describe(hdr);
     const int covered = n && !sorted[0].x && !sorted[0].y && sorted[0].w == screen.width && sorted[0].h == screen.height;
     int used = covered ? 0 : 1;
+    if (event && presentation) /* on the lowest plane, not on the black below it */
+        wp_presentation_feedback_add_listener(wp_presentation_feedback(presentation, layers[n ? used : 0].surface), &feedback_listener,
+                                              (void *)arrangement);
     if (!covered) layer_black(&layers[0]);
     for (int i = 0; i < n; i++, used++) {
         layer_show(&layers[used], &sorted[i]);
@@ -384,9 +396,6 @@ int screen_show(const struct plane *planes, int n, const struct hdr *hdr, int ev
         flip.waiting = 1, flip.drawn = 0;
         flip.number = frames, flip.user = user, flip.since = clock_ns();
         wl_callback_add_listener(wl_surface_frame(layers[0].surface), &frame_listener, (void *)(uintptr_t)frames);
-        if (presentation)
-            wp_presentation_feedback_add_listener(wp_presentation_feedback(presentation, layers[0].surface), &feedback_listener,
-                                                  (void *)arrangement);
     }
     wl_surface_commit(layers[0].surface);
     pthread_mutex_unlock(&lock);
