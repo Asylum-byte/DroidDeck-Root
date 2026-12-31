@@ -5043,7 +5043,7 @@ int vkp_pass_copy_generated(struct vkp_image *const *dsts, int n, struct vkp_ima
 void vkp_pass_abort(void) {
     vkp_framegen_timing_aborted();
     zfg_discard_history_update();
-    if (!g_pass.active) return;
+    if (!g_pass.active) { g_pass.direct_input = NULL; return; }
     const int from_queue = g_pass.from_queue;
     g_pass.active = g_pass.from_queue = g_pass.direct_gens = 0;
     if (g_dev_state != 1) return;
