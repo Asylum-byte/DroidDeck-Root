@@ -88,9 +88,10 @@ object InstalledPrograms {
 
     internal fun inside(path: String, folder: String) = path == folder || path.startsWith(folder.trimEnd('/') + "/")
 
+    /** What Windows and Proton put there themselves. Proton has a stand-in for Steam. */
     private val SYSTEM_FOLDERS = setOf(
         "windows", "users", "programdata", "program files", "program files (x86)", "common files", "internet explorer",
-        "windows media player", "windows nt", "openxr", "vrclient",
+        "windows media player", "windows nt", "openxr", "vrclient", "steam",
     )
 
     private fun program(prefix: File, link: File, host: (String) -> File?): Program? {

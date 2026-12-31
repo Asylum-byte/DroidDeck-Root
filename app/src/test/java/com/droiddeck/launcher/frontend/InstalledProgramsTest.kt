@@ -83,6 +83,14 @@ class InstalledProgramsTest {
         assertNull(InstalledPrograms.take(app))
     }
 
+    @Test fun aNewPrefixAloneOffersNothing() {
+        assertTrue(found {
+            file("Program Files (x86)/Steam/steam.exe")
+            file("Program Files/Internet Explorer/iexplore.exe")
+            file("windows/system32/steam.exe")
+        }.isEmpty())
+    }
+
     @Test fun theLibraryEntryStaysInItsPrefix() {
         val options = InstalledPrograms.launchOptions("/root/.local/share/Steam/steamapps/compatdata/2147483650", "-windowed")
         assertEquals(2147483650L, SteamStorage.sharedPrefixId(options))
