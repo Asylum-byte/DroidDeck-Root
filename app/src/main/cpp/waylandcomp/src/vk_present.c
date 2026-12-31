@@ -4728,6 +4728,7 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
         if (draws && draws[i].blend) can_direct_qimg = 0;
     VkImage direct_qimg = can_direct_qimg ? vkp_framegen_queued_image(input_w, input_h, SCENE_FMT) : VK_NULL_HANDLE;
     struct vkp_image *direct_input = NULL;
+    VkImageView direct_input_view = VK_NULL_HANDLE;
     if (direct_count > 0 && generate && !hf && !vkp_effects_active() &&
         vkp_framegen_engine_kind() == VKP_FG_ENGINE_ZEROFG && n == 1 && draws &&
         draws[0].img && !draws[0].blend && draws[0].img->dmabuf && !draws[0].img->blit_dst &&
@@ -4741,8 +4742,10 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
             full.dstOffsets[1].x == input_w && full.dstOffsets[1].y == input_h)
             direct_input = draws[0].img;
     }
-    if (direct_input && vkp_image_sampled_view(direct_input) == VK_NULL_HANDLE)
-        direct_input = NULL;
+    if (direct_input) {
+        direct_input_view = vkp_image_sampled_view(direct_input);
+        if (direct_input_view == VK_NULL_HANDLE) direct_input = NULL;
+    }
     g_pass.direct_input = direct_input;
     if (hf && !deep && !narrow) {
         if (ensure_img(&g_hdrscene, scene_w, scene_h, HDR_FMT,
@@ -4929,8 +4932,7 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
             g_vk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
                                     VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, NULL, 0, NULL,
                                     (uint32_t)direct_count, acq);
-            ngen = vkp_framegen_run_direct(cmd, g_pass.result,
-                                           direct_input ? vkp_image_sampled_view(direct_input) : VK_NULL_HANDLE,
+            ngen = vkp_framegen_run_direct(cmd, g_pass.result, direct_input_view,
                                            g_pass.rw, g_pass.rh, scene_fmt,
                                            dst_images, dst_views, direct_count, g_pass.gens);
             if (ngen < 0) ngen = 0;
