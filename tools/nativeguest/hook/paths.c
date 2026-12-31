@@ -32,26 +32,28 @@ static void ddnatv_setenv(const char *name, const char *value, int overwrite) {
     if (libc_setenv) libc_setenv(name, value, overwrite);
 }
 
-static size_t ddnatv_resolve_path(const char *path, size_t len, char *out, size_t outsz, int *found) {
+// Where [given] really is, asked of the kernel with one walk of the path: 1, or 0 when it has no such answer.
+static int ddnatv_kernel_realpath(const char *given, char resolved[PATH_MAX]) {
     ddnatv_resolve_libc();
+    if (!libc_syscall || given[0] != '/' || strncmp(given, "/proc/", 6) == 0) return 0;
+    int fd = (int)libc_syscall(SYS_openat, AT_FDCWD, given, O_PATH | O_CLOEXEC);
+    if (fd < 0) return 0;
+    char link[32];
+    snprintf(link, sizeof(link), "/proc/self/fd/%d", fd);
+    ssize_t n = libc_syscall(SYS_readlinkat, AT_FDCWD, link, resolved, PATH_MAX - 1);
+    libc_syscall(SYS_close, fd);
+    if (n <= 0 || n >= PATH_MAX - 1 || resolved[0] != '/') return 0;
+    resolved[n] = '\0';
+    return 1;
+}
+
+static size_t ddnatv_resolve_path(const char *path, size_t len, char *out, size_t outsz, int *found) {
     char given[PATH_MAX];
     if (len >= sizeof(given)) len = sizeof(given) - 1;
     memcpy(given, path, len);
     given[len] = '\0';
     char resolved[PATH_MAX];
-    const char *use = given;
-    int fd = libc_syscall && given[0] == '/' && strncmp(given, "/proc/", 6) != 0
-        ? (int)libc_syscall(SYS_openat, AT_FDCWD, given, O_PATH | O_CLOEXEC) : -1;
-    if (fd >= 0) {
-        char link[32];
-        snprintf(link, sizeof(link), "/proc/self/fd/%d", fd);
-        ssize_t n = libc_syscall(SYS_readlinkat, AT_FDCWD, link, resolved, sizeof(resolved) - 1);
-        libc_syscall(SYS_close, fd);
-        if (n > 0 && resolved[0] == '/') {
-            resolved[n] = '\0';
-            use = resolved;
-        }
-    }
+    const char *use = ddnatv_kernel_realpath(given, resolved) ? resolved : given;
     if (use == given && libc_realpath && libc_realpath(given, resolved)) use = resolved;
     if (found) *found = use != given;
     size_t n = strlen(use);
