@@ -632,8 +632,9 @@ static int sync_engine_config(int mult) {
     return configured;
 }
 
-int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view, int w, int h,
-                     VkFormat fmt, VkImage gens[VKP_FG_MAX_GENERATIONS]) {
+static int framegen_run_internal(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view, int w, int h,
+                                 VkFormat fmt, VkImage gens[VKP_FG_MAX_GENERATIONS],
+                                 const VkImage *direct_images, const VkImageView *direct_views, int direct_count) {
     if (g_run_pending) {
         restore_history_refill();
         fge_timing_aborted();
@@ -783,10 +784,14 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
         fge_process(cmd, scene, scene_view, (uint32_t)w, (uint32_t)h, fmt, planning_sequence, n_gen);
         g_run_pending = 1;
         for (uint32_t g = 0; g < n_gen; g++) {
-            if (!fge_generate(cmd, g, n_gen, g_ring[g].img, g_ring[g].view, (uint32_t)w, (uint32_t)h)
-                && shown == n_gen)
+            const int direct = kind == VKP_FG_ENGINE_ZEROFG && direct_images && direct_views &&
+                               g < (uint32_t)direct_count && direct_images[g] != VK_NULL_HANDLE &&
+                               direct_views[g] != VK_NULL_HANDLE;
+            const VkImage output = direct ? direct_images[g] : g_ring[g].img;
+            const VkImageView output_view = direct ? direct_views[g] : g_ring[g].view;
+            if (!fge_generate(cmd, g, n_gen, output, output_view, (uint32_t)w, (uint32_t)h) && shown == n_gen)
                 shown = g;
-            gens[g] = g_ring[g].img;
+            gens[g] = output;
         }
     }
     if (n_gen) {
@@ -801,7 +806,7 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
                 .srcAccessMask = generated_access, .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
                 .oldLayout = VK_IMAGE_LAYOUT_GENERAL, .newLayout = VK_IMAGE_LAYOUT_GENERAL,
                 .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-                .image = g_ring[g].img, .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
+                .image = gens[g], .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
         vk.CmdPipelineBarrier(cmd, generated_stage, VK_PIPELINE_STAGE_TRANSFER_BIT,
                               0, 0, NULL, 0, NULL, nb, bars);
         log_generating(w, h, fmt);
@@ -1028,6 +1033,22 @@ void vkp_framegen_pace(void) {
         g_presented_rate = g_source_rate = 0.0f;
         fge_pacer_reset();
     }
+}
+
+int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view, int w, int h,
+                     VkFormat fmt, VkImage gens[VKP_FG_MAX_GENERATIONS]) {
+    return framegen_run_internal(cmd, scene, scene_view, w, h, fmt, gens, NULL, NULL, 0);
+}
+
+int vkp_framegen_engine_kind(void) { return atomic_load(&g_kind); }
+
+int vkp_framegen_run_direct(VkCommandBuffer cmd, VkImage scene, int w, int h, VkFormat fmt,
+                            const VkImage *dst_images, const VkImageView *dst_views, int dst_count,
+                            VkImage gens[VKP_FG_MAX_GENERATIONS]) {
+    if (atomic_load(&g_kind) != VKP_FG_ENGINE_ZEROFG || !dst_images || !dst_views ||
+        dst_count <= 0 || dst_count > VKP_FG_MAX_GENERATIONS) return -1;
+    return framegen_run_internal(cmd, scene, VK_NULL_HANDLE, w, h, fmt, gens,
+                                 dst_images, dst_views, dst_count);
 }
 
 void vkp_framegen_presented(int generated) {

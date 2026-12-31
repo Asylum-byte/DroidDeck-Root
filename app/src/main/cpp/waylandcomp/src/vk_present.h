@@ -156,6 +156,9 @@ int vkp_pass_begin(int scene_w, int scene_h, const struct vkp_draw *draws, int n
 int vkp_pass_copy_to(struct vkp_image *dst, int wait_fd);
 int vkp_pass_begin_generate(int scene_w, int scene_h, const struct vkp_draw *draws, int n,
                             const struct vkp_hdr_frame *hf, int *rw, int *rh);
+/* Returns -2 without recording commands when direct output is unsupported; other negative values are pass failures. */
+int vkp_pass_begin_generate_direct(int scene_w, int scene_h, const struct vkp_draw *draws, int n,
+                                   struct vkp_image *const *dsts, int dst_count, int *rw, int *rh);
 int vkp_pass_copy_generated(struct vkp_image *const *dsts, int n, struct vkp_image *real, int wait_fd);
 void vkp_pass_abort(void);
 

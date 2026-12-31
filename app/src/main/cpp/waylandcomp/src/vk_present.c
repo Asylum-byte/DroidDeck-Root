@@ -4200,27 +4200,45 @@ int vkp_pass_queued_upscaling(int w, int h) {
 }
 
 static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draws, int n,
-                           const struct vkp_hdr_frame *hf, int generate, int *rw, int *rh);
+                           const struct vkp_hdr_frame *hf, int generate,
+                           struct vkp_image *const *direct_dsts, int direct_count, int *rw, int *rh);
 
 int vkp_pass_begin(int scene_w, int scene_h, const struct vkp_draw *draws, int n, int *rw, int *rh) {
-    return pass_begin_impl(scene_w, scene_h, draws, n, NULL, 0, rw, rh);
+    return pass_begin_impl(scene_w, scene_h, draws, n, NULL, 0, NULL, 0, rw, rh);
 }
 
 int vkp_pass_begin_generate(int scene_w, int scene_h, const struct vkp_draw *draws, int n,
                             const struct vkp_hdr_frame *hf, int *rw, int *rh) {
     g_pass.queueable = !hf;
     g_pass.queued = 0;
-    const int begun = pass_begin_impl(scene_w, scene_h, draws, n, hf, 1, rw, rh);
+    const int begun = pass_begin_impl(scene_w, scene_h, draws, n, hf, 1, NULL, 0, rw, rh);
     g_pass.queueable = 0;
     if (begun != 0) return -1;
     if (g_pass.queued) { g_pass.active = 0; return VKP_PASS_QUEUED; }
     return g_pass.ngen;
 }
 
+int vkp_pass_begin_generate_direct(int scene_w, int scene_h, const struct vkp_draw *draws, int n,
+                                   struct vkp_image *const *dsts, int dst_count, int *rw, int *rh) {
+    if (!dsts || dst_count <= 0 || dst_count > VKP_FG_MAX_GENERATIONS ||
+        vkp_framegen_engine_kind() != VKP_FG_ENGINE_ZEROFG || !vkp_framegen_active() ||
+        vkp_effects_active()) return -2;
+    for (int i = 0; i < dst_count; i++) {
+        if (!dsts[i] || !dsts[i]->image || !dsts[i]->blit_dst || dsts[i]->staged ||
+            vkp_image_storage_view(dsts[i]) == VK_NULL_HANDLE) return -2;
+    }
+    g_pass.queueable = 0;
+    g_pass.queued = 0;
+    const int begun = pass_begin_impl(scene_w, scene_h, draws, n, NULL, 1, dsts, dst_count, rw, rh);
+    g_pass.queueable = 0;
+    if (begun != 0) return begun == -2 ? -2 : -1;
+    return g_pass.ngen;
+}
+
 int vkp_pass_begin_hdr(int scene_w, int scene_h, const struct vkp_draw *draws, int n,
                        const struct vkp_hdr_frame *hf, int *rw, int *rh) {
     if (!hf) return -1;
-    return pass_begin_impl(scene_w, scene_h, draws, n, hf, 0, rw, rh);
+    return pass_begin_impl(scene_w, scene_h, draws, n, hf, 0, NULL, 0, rw, rh);
 }
 
 void vkp_queue_settle(void) {
@@ -4642,7 +4660,8 @@ static int send_queued_pass(VkCommandBuffer cmd, int gpu_wait) {
 }
 
 static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draws, int n,
-                           const struct vkp_hdr_frame *hf, int generate, int *rw, int *rh) {
+                           const struct vkp_hdr_frame *hf, int generate,
+                           struct vkp_image *const *direct_dsts, int direct_count, int *rw, int *rh) {
     if (g_pass.active) vkp_pass_abort();
     g_pass.ngen = 0;
     g_pass.direct_gens = 0;
@@ -4681,6 +4700,14 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
             return -1;
     } else if (!deep && !direct_qimg && ensure_scene_image(input_w, input_h) != 0) return -1;
     const VkFormat scene_fmt = deep ? FG_HDR_FMT : narrow || !hf ? SCENE_FMT : HDR_FMT;
+    if (direct_count > 0) {
+        if (!generate || hf || vkp_effects_active() || scene_fmt != VK_FORMAT_R8G8B8A8_UNORM ||
+            vkp_framegen_engine_kind() != VKP_FG_ENGINE_ZEROFG || direct_count > vkp_framegen_extra_images() ||
+            direct_count > VKP_FG_MAX_GENERATIONS) return -2;
+        for (int i = 0; i < direct_count; i++)
+            if (!direct_dsts || !direct_dsts[i] || direct_dsts[i]->w != input_w || direct_dsts[i]->h != input_h ||
+                vkp_image_storage_view(direct_dsts[i]) == VK_NULL_HANDLE) return -2;
+    }
     if (hf && generate) {
         static int said = -1;
         if (said != deep + 2 * hf->tonemap) {
@@ -4818,9 +4845,49 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
                                 VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                                 0, 0, NULL, 0, NULL, 1, &b);
         vkp_framegen_set_layer_timing(1);
-        int ngen = vkp_framegen_run(cmd, g_pass.result, VK_NULL_HANDLE, g_pass.rw, g_pass.rh, scene_fmt, g_pass.gens);
+        int ngen;
+        if (direct_count > 0) {
+            VkImage dst_images[VKP_FG_MAX_GENERATIONS];
+            VkImageView dst_views[VKP_FG_MAX_GENERATIONS];
+            VkImageMemoryBarrier acq[VKP_FG_MAX_GENERATIONS];
+            for (int i = 0; i < direct_count; i++) {
+                dst_images[i] = direct_dsts[i]->image;
+                dst_views[i] = vkp_image_storage_view(direct_dsts[i]);
+                acq[i] = (VkImageMemoryBarrier){
+                    .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+                    .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED, .newLayout = VK_IMAGE_LAYOUT_GENERAL,
+                    .srcQueueFamilyIndex = VK_QUEUE_FAMILY_FOREIGN_EXT, .dstQueueFamilyIndex = g_qfam,
+                    .image = dst_images[i], .subresourceRange = range,
+                    .dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT};
+            }
+            g_vk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                                    VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, NULL, 0, NULL,
+                                    (uint32_t)direct_count, acq);
+            ngen = vkp_framegen_run_direct(cmd, g_pass.result, g_pass.rw, g_pass.rh, scene_fmt,
+                                           dst_images, dst_views, direct_count, g_pass.gens);
+            if (ngen < 0) ngen = 0;
+            if (ngen > direct_count) ngen = direct_count;
+            VkImageMemoryBarrier rel[VKP_FG_MAX_GENERATIONS];
+            g_pass.direct_gens = 0;
+            for (int i = 0; i < direct_count; i++) {
+                const int hit = i < ngen && g_pass.gens[i] == dst_images[i];
+                g_pass.direct_dst[i] = hit ? dst_images[i] : VK_NULL_HANDLE;
+                if (hit) g_pass.direct_gens = i + 1;
+                rel[i] = (VkImageMemoryBarrier){
+                    .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+                    .oldLayout = VK_IMAGE_LAYOUT_GENERAL, .newLayout = VK_IMAGE_LAYOUT_GENERAL,
+                    .srcQueueFamilyIndex = g_qfam, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_FOREIGN_EXT,
+                    .image = dst_images[i], .subresourceRange = range,
+                    .srcAccessMask = hit ? VK_ACCESS_MEMORY_WRITE_BIT : 0};
+            }
+            g_vk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                                    VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, NULL, 0, NULL,
+                                    (uint32_t)direct_count, rel);
+        } else {
+            ngen = vkp_framegen_run(cmd, g_pass.result, VK_NULL_HANDLE, g_pass.rw, g_pass.rh, scene_fmt, g_pass.gens);
+            if (ngen < 0) ngen = 0;
+        }
         if (g_dev_state != 1) { zfg_discard_history_update(); return -1; }
-        if (ngen < 0) ngen = 0;
         g_pass.ngen = ngen > VKP_FG_MAX_GENERATIONS ? VKP_FG_MAX_GENERATIONS : ngen;
     }
     g_pass.active = 1;
