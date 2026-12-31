@@ -1216,6 +1216,7 @@ object GuestWorkers {
                 out.write("error no guest root or program\n".toByteArray())
                 return
             }
+            context?.let { com.droiddeck.launcher.session.CardReadAhead.onProgram(it, env) }
             prepareHandoffEnvironment(env, root, file, argv)
             val shell = listOf("/usr/bin/bash", "/bin/bash").first { File(root, it.removePrefix("/")).isFile }
             val args = spawnArgs(cwd, file, argv)
