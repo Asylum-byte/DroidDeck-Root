@@ -3,10 +3,12 @@ package com.droiddeck.launcher.ui
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -34,16 +36,20 @@ internal fun DrawerEdgeSwipe(onBack: () -> Unit) {
 /** The part of each side that opens Steam's menus. The rest opens DroidDeck's: without Back, some have no other way to it. */
 internal const val STEAM_MENU_EDGE = 2f / 3f
 
-/** Android gives the sides to its Back gesture unless the window excludes them, over the full height only in immersive mode. */
+/** How much of a side Android takes from its Back gesture for a window that shows the system bars, counted from the bottom. */
+private val EXCLUSION_LIMIT = 200.dp
+
+/** Android gives the sides to its Back gesture unless the window excludes them, over the full height only with the [barsHidden]. */
 @Composable
-internal fun SteamMenuEdgeSwipes(onSteamMenu: () -> Unit, onQuickAccess: () -> Unit, onDrawer: () -> Unit) {
-    Box(Modifier.fillMaxSize()) {
+internal fun SteamMenuEdgeSwipes(barsHidden: Boolean, onSteamMenu: () -> Unit, onQuickAccess: () -> Unit, onDrawer: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val steam = (maxHeight * STEAM_MENU_EDGE).coerceAtMost(if (barsHidden) maxHeight else EXCLUSION_LIMIT)
         for (left in listOf(true, false)) {
             Box(Modifier.align(if (left) AbsoluteAlignment.TopLeft else AbsoluteAlignment.TopRight)
-                .fillMaxHeight(1f - STEAM_MENU_EDGE).width(12.dp).testTag(if (left) "drawer-edge-left" else "drawer-edge-right")
+                .height(maxHeight - steam).width(12.dp).testTag(if (left) "drawer-edge-left" else "drawer-edge-right")
                 .systemGestureExclusion().inwardSwipe(fromLeft = left, onSwipe = onDrawer))
             Box(Modifier.align(if (left) AbsoluteAlignment.BottomLeft else AbsoluteAlignment.BottomRight)
-                .fillMaxHeight(STEAM_MENU_EDGE).width(12.dp).testTag(if (left) "steam-menu-edge" else "quick-access-edge")
+                .height(steam).width(12.dp).testTag(if (left) "steam-menu-edge" else "quick-access-edge")
                 .systemGestureExclusion().inwardSwipe(fromLeft = left, onSwipe = if (left) onSteamMenu else onQuickAccess))
         }
     }

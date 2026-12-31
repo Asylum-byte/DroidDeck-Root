@@ -79,7 +79,7 @@ class InputSettingsTest {
     @Test fun aSwipeInFromEachSideOpensItsSteamMenuOnce() {
         var steam = 0
         var quick = 0
-        compose.setContent { SteamMenuEdgeSwipes({ steam++ }, { quick++ }, {}) }
+        compose.setContent { SteamMenuEdgeSwipes(true, { steam++ }, { quick++ }, {}) }
         val left = compose.onNodeWithTag("steam-menu-edge")
         val right = compose.onNodeWithTag("quick-access-edge")
         left.performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(30.dp.toPx(), 0f)); up() }
@@ -94,7 +94,7 @@ class InputSettingsTest {
 
     @Test fun theTopOfEachSideOpensTheDroidDeckMenu() {
         val opened = mutableListOf<String>()
-        compose.setContent { SteamMenuEdgeSwipes({ opened += "steam" }, { opened += "quick" }, { opened += "drawer" }) }
+        compose.setContent { SteamMenuEdgeSwipes(true, { opened += "steam" }, { opened += "quick" }, { opened += "drawer" }) }
         val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
         for ((drawer, steam) in listOf("drawer-edge-left" to "steam-menu-edge", "drawer-edge-right" to "quick-access-edge")) {
             val top = compose.onNodeWithTag(drawer).fetchSemanticsNode().boundsInRoot
@@ -107,6 +107,19 @@ class InputSettingsTest {
         compose.onNodeWithTag("drawer-edge-left").performTouchInput { down(center); repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(20.dp.toPx(), 0f)) }; up() }
         compose.onNodeWithTag("drawer-edge-right").performTouchInput { down(center); repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(-20.dp.toPx(), 0f)) }; up() }
         compose.runOnIdle { assertEquals(listOf("drawer", "drawer"), opened) }
+    }
+
+    @Test fun withTheSystemBarsShownSteamGetsOnlyWhatAndroidGrants() {
+        compose.setContent { SteamMenuEdgeSwipes(false, {}, {}, {}) }
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        for ((drawer, steam) in listOf("drawer-edge-left" to "steam-menu-edge", "drawer-edge-right" to "quick-access-edge")) {
+            val top = compose.onNodeWithTag(drawer).fetchSemanticsNode().boundsInRoot
+            val rest = compose.onNodeWithTag(steam).fetchSemanticsNode().boundsInRoot
+            assertEquals(with(compose.density) { 200.dp.toPx() }, rest.height, 1f)
+            assertEquals(screen.top, top.top, 1f)
+            assertEquals(top.bottom, rest.top, 1f)
+            assertEquals(screen.bottom, rest.bottom, 1f)
+        }
     }
 
     @Test fun cornerTapSearchOpensTheControllerRow() {
