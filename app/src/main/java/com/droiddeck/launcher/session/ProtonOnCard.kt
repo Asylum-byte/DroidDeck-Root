@@ -19,7 +19,10 @@ import java.util.Locale
 object ProtonOnCard {
     private const val TAG = "ProtonOnCard"
     const val FOLDER = "proton"
-    /** In a build whose files move one by one, so that no link of it has to be checked for a whole folder. */
+    /**
+     * In a build whose files move one by one: its links need no check for whole folders. Holds the place of one file on
+     * the card, so that a session start asks about that one and does not read the whole build.
+     */
     private const val SPLIT = ".dd-card-files"
     private const val MIN_BYTES = 256L shl 10
     private val ROOTS = listOf("files/lib/wine", "files/share")
@@ -66,7 +69,10 @@ object ProtonOnCard {
 
     /** Whether a build has files on a card that is not there now. Another card may be. */
     fun missing(context: Context): Boolean = SessionPrefs.protonOnCard(context) &&
-        ProtonExtras.ownBuildDirs(context).any { moved(it).values.firstOrNull()?.exists() == false }
+        ProtonExtras.ownBuildDirs(context).any { build ->
+            val sample = runCatching { File(build, SPLIT).readText() }.getOrDefault("")
+            if (sample.isEmpty()) card(context)?.isDirectory != true else !File(sample).exists()
+        }
 
     fun anyMoved(context: Context): Boolean = ProtonExtras.ownBuildDirs(context).any { moved(it).isNotEmpty() }
 
@@ -125,10 +131,14 @@ object ProtonOnCard {
                 val split = File(b, SPLIT)
                 if (!split.exists() && splitFolders(b, card, cancelled)) split.createNewFile()
                 bytes += moveOut(b, card, cancelled, counted)
+                if (split.exists()) split.writeText(moved(b).values.firstOrNull()?.path.orEmpty())
             }
             prune(card, builds, cancelled)
         } else {
-            for (b in builds) bytes += bringBack(b, cancelled, counted)
+            for (b in builds) {
+                File(b, SPLIT).takeIf { it.exists() }?.writeText("")
+                bytes += bringBack(b, cancelled, counted)
+            }
             if (!anyMoved(context)) card(context)?.let { prune(it, emptyList()) }
         }
         Log.i(TAG, "${if (on) "moved" else "brought back"} $bytes bytes of ${builds.size} build(s)")
