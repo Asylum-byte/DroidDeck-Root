@@ -164,6 +164,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.droiddeck.launcher.ui.DrawerActions
 import com.droiddeck.launcher.ui.rememberDrawerCornerTap
+import com.droiddeck.launcher.ui.rememberSteamMenuSwipes
 import com.droiddeck.launcher.ui.LoadingOverlay
 import com.droiddeck.launcher.ui.SessionDrawer
 import com.droiddeck.launcher.ui.SessionPausedOverlay
@@ -1626,6 +1627,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                     openDrawer(com.droiddeck.launcher.ui.SessionDrawerPage.VR)
                 }
                 if (!drawerOpen && !pcKeyboardOpen && !loading.visible) {
+                    if (SessionState.mode == SessionService.MODE_STEAM && !SessionState.suspended && !pipUi && rememberSteamMenuSwipes())
+                        com.droiddeck.launcher.ui.SteamMenuEdgeSwipes(::tapSteamButton, ::tapQam)
                     if (rememberDrawerCornerTap()) com.droiddeck.launcher.ui.DrawerCornerTap { drawerOpen = true }
                     if (com.droiddeck.launcher.session.QuestExperimental.isSupported())
                         com.droiddeck.launcher.ui.DrawerEdgeSwipe { onBackPressedDispatcher.onBackPressed() }

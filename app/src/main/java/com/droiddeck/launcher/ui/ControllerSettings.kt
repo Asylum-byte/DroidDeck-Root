@@ -1,5 +1,6 @@
 package com.droiddeck.launcher.ui
 
+import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
@@ -22,16 +23,24 @@ internal fun rememberControllerSettings(): ControllerPrefs.Settings {
 }
 
 @Composable
-internal fun rememberDrawerCornerTap(): Boolean {
+internal fun rememberDrawerCornerTap(): Boolean =
+    rememberSessionSwitch(SessionPrefs.DRAWER_CORNER_TAP, SessionPrefs::drawerCornerTap)
+
+@Composable
+internal fun rememberSteamMenuSwipes(): Boolean =
+    rememberSessionSwitch(SessionPrefs.STEAM_MENU_SWIPES, SessionPrefs::steamMenuSwipes)
+
+@Composable
+private fun rememberSessionSwitch(name: String, read: (Context) -> Boolean): Boolean {
     val context = LocalContext.current
     val prefs = remember(context) { SessionPrefs.sessionPrefs(context) }
-    var enabled by remember(prefs) { mutableStateOf(SessionPrefs.drawerCornerTap(context)) }
-    DisposableEffect(prefs) {
+    var enabled by remember(prefs, name) { mutableStateOf(read(context)) }
+    DisposableEffect(prefs, name) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == null || key == SessionPrefs.DRAWER_CORNER_TAP) enabled = SessionPrefs.drawerCornerTap(context)
+            if (key == null || key == name) enabled = read(context)
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
-        enabled = SessionPrefs.drawerCornerTap(context)
+        enabled = read(context)
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     return enabled

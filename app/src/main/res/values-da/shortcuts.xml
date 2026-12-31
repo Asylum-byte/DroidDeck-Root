@@ -3,6 +3,8 @@
     <string name="shortcuts_title">Genveje til fysiske knapper</string>
     <string name="shortcuts_dd_menu">DroidDeck-menu</string>
     <string name="input_corner_tap">Tryk to gange i øverste højre hjørne for at åbne menuen i spillet</string>
+    <string name="input_steam_menu_swipes">Stryg ind fra siderne for at åbne Steams menuer</string>
+    <string name="input_steam_menu_swipes_hint">Venstre side åbner Steam-menuen, højre side hurtig adgang. Erstatter Androids tilbagebevægelse, mens Steam er åben.</string>
     <string name="input_trackpad_momentum">Træghed på pegefeltet</string>
     <string name="input_trackpad_momentum_hint">Et hurtigt strøg får markøren til at fortsætte, når du løfter fingeren</string>
     <string name="shortcuts_capture">Tildel: %1$s</string>

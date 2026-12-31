@@ -10,7 +10,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,23 +25,41 @@ import androidx.compose.ui.unit.dp
 /** A Quest has no system Back gesture, so a laser drag in from the right edge stands in for it. */
 @Composable
 internal fun DrawerEdgeSwipe(onBack: () -> Unit) {
-    val density = LocalDensity.current
-    val threshold = with(density) { 48.dp.toPx() }
-    val strip = with(density) { 12.toDp() }
+    val strip = with(LocalDensity.current) { 12.toDp() }
     Box(Modifier.fillMaxSize(), contentAlignment = AbsoluteAlignment.CenterRight) {
-        Box(
-            Modifier.fillMaxHeight().width(strip).testTag("drawer-edge")
-                .pointerInput(Unit) {
-                    var travelled = 0f
-                    detectHorizontalDragGestures(
-                        onDragStart = { travelled = 0f },
-                        onDragEnd = { if (travelled <= -threshold) onBack() },
-                    ) { change, amount ->
-                        change.consume()
-                        travelled += amount
-                    }
-                },
-        )
+        Box(Modifier.fillMaxHeight().width(strip).testTag("drawer-edge").inwardSwipe(fromLeft = false, onLift = true, onSwipe = onBack))
+    }
+}
+
+/** Android gives the sides to its Back gesture unless the window excludes them, over the full height only in immersive mode. */
+@Composable
+internal fun SteamMenuEdgeSwipes(onSteamMenu: () -> Unit, onQuickAccess: () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.align(AbsoluteAlignment.CenterLeft).fillMaxHeight().width(12.dp).testTag("steam-menu-edge")
+            .systemGestureExclusion().inwardSwipe(fromLeft = true, onSwipe = onSteamMenu))
+        Box(Modifier.align(AbsoluteAlignment.CenterRight).fillMaxHeight().width(12.dp).testTag("quick-access-edge")
+            .systemGestureExclusion().inwardSwipe(fromLeft = false, onSwipe = onQuickAccess))
+    }
+}
+
+@Composable
+private fun Modifier.inwardSwipe(fromLeft: Boolean, onLift: Boolean = false, onSwipe: () -> Unit): Modifier {
+    val swiped by rememberUpdatedState(onSwipe)
+    return pointerInput(fromLeft, onLift) {
+        val threshold = 48.dp.toPx()
+        var travelled = 0f
+        var fired = false
+        detectHorizontalDragGestures(
+            onDragStart = { travelled = 0f; fired = false },
+            onDragEnd = { if (onLift && travelled >= threshold) swiped() },
+        ) { change, amount ->
+            change.consume()
+            travelled += if (fromLeft) amount else -amount
+            if (!onLift && !fired && travelled >= threshold) {
+                fired = true
+                swiped()
+            }
+        }
     }
 }
 

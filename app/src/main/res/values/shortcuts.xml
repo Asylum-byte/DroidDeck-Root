@@ -3,6 +3,8 @@
     <string name="shortcuts_title">Physical button shortcuts</string>
     <string name="shortcuts_dd_menu">DroidDeck menu</string>
     <string name="input_corner_tap">Double-tap the top-right corner to open the in-game menu</string>
+    <string name="input_steam_menu_swipes">Swipe in from the sides to open Steam’s menus</string>
+    <string name="input_steam_menu_swipes_hint">Left side for the Steam menu, right side for quick access. Replaces Android’s Back swipe while Steam is open.</string>
     <string name="input_trackpad_momentum">Trackpad momentum</string>
     <string name="input_trackpad_momentum_hint">A quick flick keeps the pointer moving after you lift your finger</string>
     <string name="shortcuts_capture">Assign: %1$s</string>

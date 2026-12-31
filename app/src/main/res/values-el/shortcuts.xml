@@ -3,6 +3,8 @@
     <string name="shortcuts_title">Συντομεύσεις φυσικών κουμπιών</string>
     <string name="shortcuts_dd_menu">Μενού DroidDeck</string>
     <string name="input_corner_tap">Πατήστε δύο φορές στην επάνω δεξιά γωνία για να ανοίξετε το μενού εντός παιχνιδιού</string>
+    <string name="input_steam_menu_swipes">Σύρετε από τα πλάγια για να ανοίξετε τα μενού του Steam</string>
+    <string name="input_steam_menu_swipes_hint">Αριστερά για το μενού του Steam, δεξιά για τη γρήγορη πρόσβαση. Αντικαθιστά τη χειρονομία επιστροφής του Android όσο το Steam είναι ανοιχτό.</string>
     <string name="input_trackpad_momentum">Ορμή του trackpad</string>
     <string name="input_trackpad_momentum_hint">Με μια γρήγορη κίνηση ο δείκτης συνεχίζει να κινείται αφού σηκώσετε το δάχτυλο</string>
     <string name="shortcuts_capture">Αντιστοίχιση: %1$s</string>

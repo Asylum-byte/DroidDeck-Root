@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.dp
 import com.droiddeck.launcher.input.*
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.session.SessionPrefs
@@ -57,6 +58,38 @@ class InputSettingsTest {
         compose.runOnIdle { SessionPrefs.setDrawerCornerTap(context, false) }
         toggle.assert(off)
         compose.runOnIdle { assertEquals(1, changes) }
+    }
+
+    @Test fun steamMenuSwipesAreOffUntilTurnedOnInSettings() {
+        SessionPrefs.sessionPrefs(context).edit().remove(SessionPrefs.STEAM_MENU_SWIPES).commit()
+        var changes = 0
+        compose.setContent { DroidDeckTheme {
+            InputSettingsPage(onBack = {}, onChanged = { changes++ }, embedded = true)
+        } }
+        assertFalse(SessionPrefs.steamMenuSwipes(context))
+        compose.onNodeWithTag("setting-steam-menu-swipes").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertTrue(SessionPrefs.steamMenuSwipes(context))
+            assertEquals(1, changes)
+        }
+        assertEquals(SettingsSection.CONTROLLER,
+            SettingsIndex.search(context, "qam").single { it.title == R.string.input_steam_menu_swipes }.section)
+    }
+
+    @Test fun aSwipeInFromEachSideOpensItsSteamMenuOnce() {
+        var steam = 0
+        var quick = 0
+        compose.setContent { SteamMenuEdgeSwipes({ steam++ }, { quick++ }) }
+        val left = compose.onNodeWithTag("steam-menu-edge")
+        val right = compose.onNodeWithTag("quick-access-edge")
+        left.performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(30.dp.toPx(), 0f)); up() }
+        left.performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(0f, 200.dp.toPx())); up() }
+        compose.runOnIdle { assertEquals(0 to 0, steam to quick) }
+        left.performTouchInput { down(center); repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(20.dp.toPx(), 0f)) } }
+        compose.runOnIdle { assertEquals(1 to 0, steam to quick) }
+        left.performTouchInput { up() }
+        right.performTouchInput { down(center); repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(-20.dp.toPx(), 0f)) }; up() }
+        compose.runOnIdle { assertEquals(1 to 1, steam to quick) }
     }
 
     @Test fun cornerTapSearchOpensTheControllerRow() {

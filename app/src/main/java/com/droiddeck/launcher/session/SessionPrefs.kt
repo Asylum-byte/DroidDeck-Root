@@ -515,6 +515,14 @@ object SessionPrefs {
         prefs(context).edit().putBoolean(DRAWER_CORNER_TAP, on).apply()
     }
 
+    internal const val STEAM_MENU_SWIPES = "steamMenuSwipes"
+
+    fun steamMenuSwipes(context: Context): Boolean = prefs(context).getBoolean(STEAM_MENU_SWIPES, false)
+
+    fun setSteamMenuSwipes(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(STEAM_MENU_SWIPES, on).apply()
+    }
+
     fun libraryShowUninstalled(context: Context): Boolean = prefs(context).getBoolean("libraryShowUninstalled", false)
 
     fun setLibraryShowUninstalled(context: Context, show: Boolean) {

@@ -837,6 +837,7 @@ private fun DrawerControllerPage(host: MenuHost, a: DrawerActions, padConnected:
     val off = stringResource(R.string.widgets_off)
     val padTag = if (padConnected) stringResource(R.string.drawer_tag_controller) else null
     val noPadTag = if (padConnected) null else stringResource(R.string.drawer_tag_no_controller)
+    val context = LocalContext.current
     DrawerControlsGroup(host, a, track)
     val c = a.controller
     val padTypes = listOf(SessionPrefs.CONTROLLER_DECK to stringResource(R.string.mode_controller_deck),
@@ -969,6 +970,9 @@ private fun DrawerControllerPage(host: MenuHost, a: DrawerActions, padConnected:
         ToggleRow(host, "corner-tap", stringResource(R.string.drawer_corner_tap),
             stringResource(R.string.drawer_corner_tap_hint), a.cornerTap,
             chipModifier = track("corner-tap"), onChange = a.onCornerTap)
+        if (a.steam) ToggleRow(host, "steam-menu-swipes", stringResource(R.string.input_steam_menu_swipes),
+            stringResource(R.string.input_steam_menu_swipes_hint), rememberSteamMenuSwipes(),
+            chipModifier = track("steam-menu-swipes"), onChange = { SessionPrefs.setSteamMenuSwipes(context, it) })
     }
     val keyboardContext = LocalContext.current
     remember { PcKeyboardPrefs.load(keyboardContext) }

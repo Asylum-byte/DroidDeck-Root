@@ -3,6 +3,8 @@
     <string name="shortcuts_title">Snelkoppelingen voor fysieke knoppen</string>
     <string name="shortcuts_dd_menu">DroidDeck-menu</string>
     <string name="input_corner_tap">Tik twee keer in de rechterbovenhoek om het menu in de game te openen</string>
+    <string name="input_steam_menu_swipes">Veeg vanaf de zijkanten om de menu’s van Steam te openen</string>
+    <string name="input_steam_menu_swipes_hint">Linkerkant voor het Steam-menu, rechterkant voor snelle toegang. Vervangt het Terug-gebaar van Android zolang Steam open is.</string>
     <string name="input_trackpad_momentum">Traagheid van trackpad</string>
     <string name="input_trackpad_momentum_hint">Na een snelle veeg blijft de aanwijzer bewegen als je je vinger optilt</string>
     <string name="shortcuts_capture">Toewijzen: %1$s</string>
