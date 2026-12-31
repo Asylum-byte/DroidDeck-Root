@@ -90,6 +90,11 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | --- | --- | --- |
 | Files | Tabs › Files | file manager, explorer, folder, zip, extract, copy, trash |
 | Storage | Tabs › Storage | sd card, space, uninstall, disk |
+| Keep Proton on the SD card | Tabs › Storage | sdcard, wine, space |
+| Keep shader caches on the SD card | Tabs › Storage | sdcard, cache, space |
+| Keep translated game code on the SD card | Tabs › Storage | sdcard, fex, cache, space |
+| Keep Steam's update files on the SD card | Tabs › Storage | sdcard, package, space |
+| Keep Steam's game art on the SD card | Tabs › Storage | sdcard, library, covers, space |
 | Phone storage in Linux | Tabs › Storage | sdcard, mount, privacy, files |
 | Automatic Proton updates | Tabs › Components | proton, update, updates, automatic, manual, download, stop |
 | Syncthing | Tabs › Syncthing | syncthing, saves |

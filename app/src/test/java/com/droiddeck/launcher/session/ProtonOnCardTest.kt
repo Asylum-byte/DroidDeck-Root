@@ -11,6 +11,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowStatFs
 import java.io.File
+import java.io.InterruptedIOException
 import java.nio.file.Files
 import kotlin.random.Random
 
@@ -95,6 +96,33 @@ class ProtonOnCardTest {
     }
 
     @Test
+    fun aSessionThatStartsStopsAMoveAtOnce() {
+        assumeTrue(symlinks())
+        val b = build()
+        val card = tmp.newFolder("card", "proton")
+        space(card, b)
+        ProtonOnCard.moveOut(b, card)
+        var asked = 0
+        val stop = { asked++; true }
+        for (move in listOf({ ProtonOnCard.splitFolders(b, card, stop); Unit }, { ProtonOnCard.bringBack(b, stop); Unit })) {
+            asked = 0
+            assertTrue(runCatching(move).exceptionOrNull() is InterruptedIOException)
+            assertEquals(1, asked)
+        }
+        assertEquals(big.toSet(), ProtonOnCard.moved(b).keys)
+    }
+
+    @Test
+    fun aMoveStoppedInTheMiddleOfAFileLeavesNoHalfOnTheCard() {
+        val b = build()
+        val card = tmp.newFolder("card", "proton")
+        space(card, b)
+        var asked = 0
+        assertTrue(runCatching { ProtonOnCard.moveOut(b, card, { ++asked > 3 }) }.exceptionOrNull() is InterruptedIOException)
+        assertEquals(emptyList<File>(), card.walkTopDown().filter { it.isFile }.toList())
+    }
+
+    @Test
     fun aFullCardStopsBeforeAnythingMoves() {
         val b = build()
         val card = tmp.newFolder("small", "proton")
@@ -131,12 +159,8 @@ class ProtonOnCardTest {
         val kept = tmp.newFolder("DroidDeck-Proton 11-19.5")
         file(File(card, "DroidDeck-Proton 11-19.4/files/lib/wine/x.dll"), 10)
         file(File(card, "DroidDeck-Proton 11-19.5/files/lib/wine/x.dll"), 10)
-        file(File(card, "DroidDeck-Proton 11-19.5/files/lib/wine/dxvk.dd-copying/y.dll"), 10)
-        file(File(card, "DroidDeck-Proton 11-19.5/files/lib/wine/z.dll.dd-copying"), 10)
         ProtonOnCard.prune(card, listOf(kept))
         assertEquals(listOf("DroidDeck-Proton 11-19.5"), card.list()!!.toList())
-        assertFalse(File(card, "DroidDeck-Proton 11-19.5/files/lib/wine/dxvk.dd-copying").exists())
-        assertFalse(File(card, "DroidDeck-Proton 11-19.5/files/lib/wine/z.dll.dd-copying").exists())
         assertTrue(File(card, "DroidDeck-Proton 11-19.5/files/lib/wine/x.dll").isFile)
     }
 }

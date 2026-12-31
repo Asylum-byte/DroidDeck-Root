@@ -2,7 +2,6 @@ package com.droiddeck.launcher.session
 
 import android.content.Context
 import android.util.Log
-import com.droiddeck.launcher.session.CardFolders.COPYING
 import com.droiddeck.launcher.session.CardFolders.link
 import com.droiddeck.launcher.session.CardFolders.onCard
 import com.droiddeck.launcher.session.CardFolders.real
@@ -20,6 +19,8 @@ import java.util.Locale
 object ProtonOnCard {
     private const val TAG = "ProtonOnCard"
     const val FOLDER = "proton"
+    /** In a build whose files move one by one, so that no link of it has to be checked for a whole folder. */
+    private const val SPLIT = ".dd-card-files"
     private const val MIN_BYTES = 256L shl 10
     private val ROOTS = listOf("files/lib/wine", "files/share")
 
@@ -80,20 +81,22 @@ object ProtonOnCard {
         CardFolders.bringBack(build, moved(build), cancelled, counted)
 
     /** Puts whole folders that an older version moved back inside, one at a time, so that only their big files go out again. */
-    internal fun splitFolders(build: File, card: File, cancelled: () -> Boolean) {
-        for ((rel, target) in moved(build).filterValues { it.isDirectory }) try {
+    internal fun splitFolders(build: File, card: File, cancelled: () -> Boolean): Boolean {
+        var all = true
+        for ((rel, target) in moved(build).filterValues { CardFolders.stopIf(cancelled); it.isDirectory }) try {
             CardFolders.bringBack(build, mapOf(rel to target), cancelled)
             moveOut(build, card, cancelled)
         } catch (e: CardFolders.NoSpace) {
             Log.w(TAG, "$rel stays on the card whole: $e")
+            all = false
         }
+        return all
     }
 
-    /** Removes what the card holds of builds that are gone, and copies an interrupted move left behind. */
+    /** Removes what the card holds of builds that are gone. */
     fun prune(card: File, builds: Collection<File>) {
         val kept = builds.map { it.name }.toSet()
         card.listFiles()?.forEach { if (it.name !in kept) it.deleteRecursively() }
-        for (build in builds) File(card, build.name).walkTopDown().filter { it.name.endsWith(COPYING) }.toList().forEach { it.deleteRecursively() }
     }
 
     /**
@@ -118,7 +121,8 @@ object ProtonOnCard {
         if (on) {
             val card = card(context) ?: throw IOException("no SD card")
             for (b in builds) {
-                splitFolders(b, card, cancelled)
+                val split = File(b, SPLIT)
+                if (!split.exists() && splitFolders(b, card, cancelled)) split.createNewFile()
                 bytes += moveOut(b, card, cancelled, counted)
             }
             prune(card, builds)
@@ -133,6 +137,11 @@ object ProtonOnCard {
     /** After an install, a removal or a session: moves new builds out while the option is on, and tidies the card. */
     fun follow(context: Context) {
         if (!SessionPrefs.protonOnCard(context) || SessionState.running) return
-        runCatching { apply(context, on = true, cancelled = { SessionState.running }) }.onFailure { Log.w(TAG, "kept new Proton files inside", it) }
+        runCatching {
+            val builds = ProtonExtras.ownBuildDirs(context)
+            // Without this, every session would end with a question to the card about each file on it.
+            if (builds.any { movable(it).isNotEmpty() || !File(it, SPLIT).exists() }) apply(context, on = true, cancelled = { SessionState.running })
+            else synchronized(CardFolders.lock) { card(context)?.let { prune(it, builds) } }
+        }.onFailure { Log.w(TAG, "kept new Proton files inside: $it") }
     }
 }

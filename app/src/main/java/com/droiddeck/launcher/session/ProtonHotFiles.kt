@@ -1,6 +1,9 @@
 package com.droiddeck.launcher.session
 
-/** Files of Proton over 256 KB that games load as they start, from Wine's log of games of every kind. No ending: a DLL. */
+/**
+ * Files of Proton over 256 KB that games load as they start, from Wine's log of games of every kind, and those Proton
+ * copies into a game's prefix at every start. No ending: a DLL.
+ */
 internal object ProtonHotFiles {
     private val programs = setOf("exe", "sys", "drv", "cpl", "ocx", "acm")
 
@@ -21,5 +24,6 @@ internal object ProtonHotFiles {
         wineopenxr wineps.drv winepulse.drv wineusb.sys winevulkan winex11.drv winexinput.sys winhttp wininet winmm
         winprint winspool.drv wintrust wintypes wldap32 wmadmod wmvdecod wow64 wow64win ws2_32 xinput1_3 xinput1_4
         xtajit64
+        d3d8 d3d10 d3d10_1 d3d10core ddraw nvapi nvapi64 nvcuda nvofapi64 openvr_api_dxvk vrclient
     """.trim().split(Regex("\\s+")).mapTo(HashSet()) { if (it.substringAfterLast('.', "") in programs) it else "$it.dll" }
 }

@@ -6,12 +6,12 @@ import android.os.StatFs
 import android.util.Log
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 
 /**
  * Moves folders and files of the app's own storage to the SD card, behind symlinks where they were, and back. Android
@@ -48,7 +48,7 @@ internal object CardFolders {
     private class Scan(var clean: Boolean = true)
 
     /** Bytes of a file or of a folder's files, links not followed. */
-    fun size(f: File): Long = f.walkTopDown().onEnter { link(it) == null }.filter { it.isFile && link(it) == null }.sumOf { it.length() }
+    fun size(f: File): Long = f.walkTopDown().onEnter { link(it) == null }.filter { link(it) == null && it.isFile }.sumOf { it.length() }
 
     fun elf(f: File): Boolean {
         val head = ByteArray(4)
@@ -73,15 +73,31 @@ internal object CardFolders {
         return into
     }
 
+    fun stopIf(cancelled: () -> Boolean) {
+        if (cancelled()) throw InterruptedIOException("cancelled")
+    }
+
+    private fun copy(from: File, to: File, cancelled: () -> Boolean) = FileInputStream(from).use { source ->
+        FileOutputStream(to).use { sink ->
+            val buffer = ByteArray(1 shl 20)
+            while (true) {
+                stopIf(cancelled)
+                val n = source.read(buffer)
+                if (n < 0) break
+                sink.write(buffer, 0, n)
+            }
+        }
+    }
+
     private fun copyTree(from: File, to: File, cancelled: () -> Boolean, counted: (Long) -> Unit) {
         val base = from.toPath()
         Files.walk(base).use { paths ->
             for (p in paths) {
-                if (cancelled()) throw InterruptedIOException("cancelled")
+                stopIf(cancelled)
                 val dest = to.toPath().resolve(base.relativize(p).toString())
                 if (Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS)) Files.createDirectories(dest)
                 else {
-                    Files.copy(p, dest, StandardCopyOption.REPLACE_EXISTING)
+                    copy(p.toFile(), dest.toFile(), cancelled)
                     counted(Files.size(p))
                 }
             }
@@ -130,14 +146,20 @@ internal object CardFolders {
         val free = runCatching { StatFs(card.path).availableBytes }.getOrDefault(card.usableSpace)
         if (free < bytes + SPARE_BYTES) throw NoSpace(bytes + SPARE_BYTES)
         for (rel in folders) {
+            stopIf(cancelled)
             val inside = File(build, rel)
             val dest = place(rel)
             val part = File(dest.path + COPYING)
             part.deleteRecursively()
             dest.deleteRecursively()
             part.parentFile?.mkdirs()
-            copyTree(inside, part, cancelled, counted)
-            if (!sameTree(inside, part)) throw IOException("the copy of $rel on the card does not match")
+            try {
+                copyTree(inside, part, cancelled, counted)
+                if (!sameTree(inside, part)) throw IOException("the copy of $rel on the card does not match")
+            } catch (e: IOException) {
+                part.deleteRecursively()
+                throw e
+            }
             if (!part.renameTo(dest)) throw IOException("cannot name the copy of $rel on the card")
             val leaving = File(inside.path + LEAVING)
             swap {
@@ -156,7 +178,7 @@ internal object CardFolders {
 
     /** Brings the folders of [build] that [links] names back from the card; returns the bytes brought back. */
     fun bringBack(build: File, links: Map<String, File>, cancelled: () -> Boolean = { false }, counted: (Long) -> Unit = {}): Long {
-        val missing = links.filterValues { !it.exists() }.keys
+        val missing = links.filterValues { stopIf(cancelled); !it.exists() }.keys
         if (missing.isNotEmpty()) throw IOException("the card that holds ${missing.first()} is not there")
         val bytes = links.values.sumOf(::size)
         val free = runCatching { StatFs(build.path).availableBytes }.getOrDefault(build.usableSpace)
