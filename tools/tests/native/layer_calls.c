@@ -183,6 +183,11 @@ int main(int argc, char **argv) {
 
     r = R(SYS_newfstatat, AT_FDCWD, "/usr/bin", &st, 0);
     check("stats /usr/bin", r == 0 && S_ISDIR(st.st_mode), r);
+    struct statx sx = {0};
+    r = R(SYS_statx, AT_FDCWD, "/tmp", 0, STATX_BASIC_STATS, &sx);
+    long r1 = R(SYS_newfstatat, AT_FDCWD, "/tmp", &st, 0);
+    check("a directory of its own is its own", r == 0 && r1 == 0 && sx.stx_uid == R(SYS_getuid) && st.st_uid == sx.stx_uid && st.st_gid == sx.stx_gid
+          && st.st_gid == R(SYS_getgid), (long)st.st_uid);
     r = R(SYS_faccessat, AT_FDCWD, "/no/such/file", F_OK);
     check("a file that is not there is ENOENT", r == -ENOENT, r);
     r = R(SYS_openat, AT_FDCWD, 8, O_RDONLY);
@@ -202,6 +207,20 @@ int main(int argc, char **argv) {
     check("renames it", r == 0, r);
     r = R(SYS_unlinkat, AT_FDCWD, "/tmp/layer/b", 0);
     check("removes it", r == 0, r);
+
+    R(SYS_unlinkat, AT_FDCWD, "/tmp/layer.link", 0);
+    r = R(SYS_symlinkat, "/etc/os-release", AT_FDCWD, "/tmp/layer.link");
+    long r2 = R(SYS_readlinkat, AT_FDCWD, "/tmp/layer.link", b, sizeof(b));
+    check("makes a link and reads it as it made it", r == 0 && r2 == 15 && memcmp(b, "/etc/os-release", 15) == 0, r ? r : r2);
+    r = R(SYS_readlinkat, AT_FDCWD, "/tmp/layer.link", b, 8);
+    check("reads the start of a link", r == 8 && memcmp(b, "/etc/os-", 8) == 0, r);
+    int dir = (int)R(SYS_openat, AT_FDCWD, "/tmp", O_RDONLY | O_DIRECTORY);
+    fd = R(SYS_openat, dir, "layer.link", O_RDONLY);
+    r = fd >= 0 ? R(SYS_read, fd, b, sizeof(b) - 1) : fd;
+    check("the kernel follows the link into the rootfs", r > 0 && memmem(b, (size_t)r, "NAME=", 5) != NULL, r);
+    if (fd >= 0) R(SYS_close, fd);
+    R(SYS_close, dir);
+    R(SYS_unlinkat, AT_FDCWD, "/tmp/layer.link", 0);
     R(SYS_unlinkat, AT_FDCWD, "/tmp/layer", AT_REMOVEDIR);
 
     // In a session that was restored a second filter answers for the clocks

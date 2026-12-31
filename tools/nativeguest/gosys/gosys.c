@@ -974,7 +974,26 @@ static i64 with_paths(const struct gosys_hdr *h, u64 *held, i64 nr, i64 *a, int 
             return r;
         }
     }
-    if (proc_link && r > 0) r = unmap_prefix(h, (char *)a[2], r, 0);
+    if (nr == NR_READLINKAT && r > 0 && r == a[3]) { // cut off: the program's path may fit where the real one does not
+        if (!slot) slot = take_slot(h, held);
+        if (!slot) return ERR_AGAIN;
+        char *real = slot + SLOT_PATH_B;
+        i64 n = sc(NR_READLINKAT, a[0], a[1], (i64)real, SLOT_PATH_CAP, 0, 0);
+        if (n <= 0) return n;
+        n = unmap_prefix(h, real, n, 0);
+        r = n < a[3] ? n : a[3];
+        mcopy((char *)a[2], real, (u64)r);
+    } else if (r > 0 && (proc_link || nr == NR_READLINKAT)) r = unmap_prefix(h, (char *)a[2], r, 0);
+    return r;
+}
+
+// The program is root here, so what belongs to the app and what is on shared storage is root's
+// (hook/hardlinks.c present_owner_as_root).
+static i64 owned_by_root(i64 nr, const i64 *a, i64 r) {
+    if (r) return r;
+    u32 *owner = nr == NR_STATX ? (u32 *)(a[4] + 20) : (u32 *)(a[2] + 24); // the user, then the group
+    if (owner[0] == (u32)sc(NR_GETUID, 0, 0, 0, 0, 0, 0) || owner[1] == 1023 /* media_rw */) owner[0] = 0;
+    if (owner[1] == (u32)sc(NR_GETGID, 0, 0, 0, 0, 0, 0)) owner[1] = 0;
     return r;
 }
 
@@ -1001,10 +1020,12 @@ static i64 handle(const struct gosys_hdr *h, u64 *held, i64 nr, i64 a0, i64 a1, 
     }
     switch (nr) {
     case NR_OPENAT: case NR_FACCESSAT: case NR_FACCESSAT2: case NR_FCHMODAT: case NR_FCHMODAT2:
-    case NR_FCHOWNAT: case NR_NEWFSTATAT: case NR_STATX: case NR_READLINKAT: case NR_MKDIRAT:
+    case NR_FCHOWNAT: case NR_READLINKAT: case NR_MKDIRAT:
     case NR_MKNODAT: case NR_UTIMENSAT: case NR_OPENAT2: case NR_NAME_TO_HANDLE_AT:
     case NR_INOTIFY_ADD_WATCH:
         return with_paths(h, held, nr, a, 1, -1);
+    case NR_NEWFSTATAT: case NR_STATX:
+        return owned_by_root(nr, a, with_paths(h, held, nr, a, 1, -1));
     case NR_UNLINKAT: {
         const char *p = (const char *)a1;
         u64 hash = 0;
@@ -1023,8 +1044,8 @@ static i64 handle(const struct gosys_hdr *h, u64 *held, i64 nr, i64 a0, i64 a1, 
         return with_paths(h, held, nr, a, 0, -1);
     case NR_RENAMEAT: case NR_RENAMEAT2: case NR_LINKAT:
         return with_paths(h, held, nr, a, 1, 3);
-    case NR_SYMLINKAT: // the target is data, only the link is a path
-        return with_paths(h, held, nr, a, 2, -1);
+    case NR_SYMLINKAT: // the kernel follows the link, so its target is the real place, as the hook makes it
+        return with_paths(h, held, nr, a, 2, 0);
     case NR_GETCWD: {
         i64 r = sc(nr, a0, a1, 0, 0, 0, 0);
         if (r != ERR_RANGE || !a0 || a1 <= 0) return r > 0 ? unmap_prefix(h, (char *)a0, r, 1) : r;

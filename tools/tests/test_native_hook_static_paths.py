@@ -699,11 +699,11 @@ class NativeHookStaticPathsTest(unittest.TestCase):
                 data = program.read_bytes()
                 trailer = struct.unpack_from("<8sIIQQQIIQQ", data, len(data) - 64)
                 self.assertEqual(trailer[0], b"CXLIBEND")
-                self.assertEqual(trailer[1], 9)
+                self.assertEqual(trailer[1], 10)
                 cave_off = trailer[3]
                 hdr_magic, hdr_ver, _, scratch_rel = struct.unpack_from("<8sIIq", data, cave_off)
                 self.assertEqual(hdr_magic, b"CXGOSYS1")
-                self.assertEqual(hdr_ver, 9)
+                self.assertEqual(hdr_ver, 10)
                 _, loads = self.load_segments(data)
                 code = next(p for _, p in loads if p[2] == cave_off)
                 rw = max((p for _, p in loads if p[1] & 2), key=lambda p: p[3] + p[6])

@@ -55,6 +55,8 @@ into their saved state through `ddl_shared.leave`. While saving, it makes its in
 
 ## Limits
 
+- `fstat()` by its own number is not caught: x86 programs make it tens of thousands of times while a game starts.
+  A program without the hook sees the app's user there as the owner, and root in `fstatat()` and `statx()`.
 - A program that installs a `SIGSYS` handler of its own is told that it did; the layer's stays.
 - A debugger that stops at signals sees a `SIGSYS` for each trapped call.
 - A trapped call costs about 2 µs more than one that is let through. Calls that are not in the list cost about
