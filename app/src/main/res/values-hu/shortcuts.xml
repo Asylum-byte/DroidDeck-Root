@@ -4,7 +4,7 @@
     <string name="shortcuts_dd_menu">DroidDeck-menü</string>
     <string name="input_corner_tap">A játékon belüli menü megnyitása a jobb felső sarok dupla koppintásával</string>
     <string name="input_steam_menu_swipes">A Steam menüinek megnyitása az oldalakról befelé húzva</string>
-    <string name="input_steam_menu_swipes_hint">A bal oldal a Steam menüt, a jobb a gyors elérést nyitja meg. Mindkét oldal felső harmadában a mozdulat továbbra is az Android Vissza kézmozdulata, amely a DroidDeck menüjét nyitja meg.</string>
+    <string name="input_steam_menu_swipes_hint">A bal oldal a Steam menüt, a jobb a gyors elérést nyitja meg. Mindkét oldal felső harmada a DroidDeck menüjét nyitja meg. Amíg a Steam nyitva van, az Android Vissza kézmozdulatát helyettesíti.</string>
     <string name="input_trackpad_momentum">Érintőpad lendülete</string>
     <string name="input_trackpad_momentum_hint">Gyors pöccintés után a mutató az ujj felemelése után is tovább mozog</string>
     <string name="shortcuts_capture">Hozzárendelés: %1$s</string>

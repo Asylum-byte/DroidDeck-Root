@@ -1628,9 +1628,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                 }
                 if (!drawerOpen && !pcKeyboardOpen && !loading.visible) {
                     val steamSwipes = SessionState.mode == SessionService.MODE_STEAM && !SessionState.suspended && !pipUi && rememberSteamMenuSwipes()
-                    if (steamSwipes) com.droiddeck.launcher.ui.SteamMenuEdgeSwipes(::tapSteamButton, ::tapQam) {
-                        onBackPressedDispatcher.onBackPressed()
-                    }
+                    if (steamSwipes) com.droiddeck.launcher.ui.SteamMenuEdgeSwipes(::tapSteamButton, ::tapQam) { drawerOpen = true }
                     if (rememberDrawerCornerTap()) com.droiddeck.launcher.ui.DrawerCornerTap { drawerOpen = true }
                     if (!steamSwipes && com.droiddeck.launcher.session.QuestExperimental.isSupported())
                         com.droiddeck.launcher.ui.DrawerEdgeSwipe { onBackPressedDispatcher.onBackPressed() }

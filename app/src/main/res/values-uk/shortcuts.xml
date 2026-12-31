@@ -4,7 +4,7 @@
     <string name="shortcuts_dd_menu">Меню DroidDeck</string>
     <string name="input_corner_tap">Двічі торкніться правого верхнього кута, щоб відкрити меню в грі</string>
     <string name="input_steam_menu_swipes">Проведіть від краю екрана, щоб відкрити меню Steam</string>
-    <string name="input_steam_menu_swipes_hint">Лівий край відкриває меню Steam, правий — швидкий доступ. У верхній третині кожного краю жест залишається жестом «Назад» в Android, який відкриває меню DroidDeck.</string>
+    <string name="input_steam_menu_swipes_hint">Лівий край відкриває меню Steam, правий — швидкий доступ. Верхня третина кожного краю відкриває меню DroidDeck. Замінює жест «Назад» в Android, поки відкрито Steam.</string>
     <string name="input_trackpad_momentum">Інерція трекпада</string>
     <string name="input_trackpad_momentum_hint">Після швидкого помаху вказівник рухається далі, коли ви прибираєте палець</string>
     <string name="shortcuts_capture">Призначити: %1$s</string>

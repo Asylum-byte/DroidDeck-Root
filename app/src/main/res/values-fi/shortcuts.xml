@@ -4,7 +4,7 @@
     <string name="shortcuts_dd_menu">DroidDeck-valikko</string>
     <string name="input_corner_tap">Avaa pelinsisäinen valikko kaksoisnapauttamalla oikeaa yläkulmaa</string>
     <string name="input_steam_menu_swipes">Avaa Steamin valikot pyyhkäisemällä reunoilta</string>
-    <string name="input_steam_menu_swipes_hint">Vasen reuna avaa Steam-valikon ja oikea pikavalikon. Kummankin reunan ylimmässä kolmanneksessa ele on yhä Androidin takaisin-ele, joka avaa DroidDeckin valikon.</string>
+    <string name="input_steam_menu_swipes_hint">Vasen reuna avaa Steam-valikon ja oikea pikavalikon. Kummankin reunan ylin kolmannes avaa DroidDeckin valikon. Korvaa Androidin takaisin-eleen, kun Steam on auki.</string>
     <string name="input_trackpad_momentum">Ohjauslevyn liikehitaus</string>
     <string name="input_trackpad_momentum_hint">Nopean pyyhkäisyn jälkeen osoitin jatkaa liikettä, kun nostat sormen</string>
     <string name="shortcuts_capture">Määritä: %1$s</string>
