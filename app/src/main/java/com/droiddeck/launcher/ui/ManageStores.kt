@@ -278,7 +278,6 @@ internal fun ManageStoresSheet() {
 private fun AndroidGamesSortRow() {
     val ctx = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    val pal = LocalPalette.current
     val src = remember { MutableInteractionSource() }
     val hot = rememberHot(src)
     val shown = AndroidGamesVisibilityState.shown
