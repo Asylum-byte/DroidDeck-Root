@@ -1,6 +1,7 @@
 package com.droiddeck.launcher.ui
 
 import android.view.KeyEvent
+import android.view.WindowManager
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +42,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -48,6 +51,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import coil.compose.AsyncImage
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.files.ZoomImage
@@ -88,7 +92,14 @@ private fun Shot(shot: GameInfo.Shot, index: Int, height: Dp, onMissing: () -> U
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ShotViewer(shots: List<GameInfo.Shot>, first: Int, onClose: () -> Unit) {
-    GlideDialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    // Compose 1.6 custom dialog sizing subtracts system bars even when they are hidden.
+    GlideDialog(onClose, DialogProperties(usePlatformDefaultWidth = true, decorFitsSystemWindows = false)) {
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        DisposableEffect(window) {
+            window?.prepareInputEditor()
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            onDispose { }
+        }
         val pager = rememberPagerState(first.coerceIn(shots.indices)) { shots.size }
         val scope = rememberCoroutineScope()
         val focus = remember { FocusRequester() }

@@ -210,12 +210,12 @@ private fun StatCell(stat: GameStat, modifier: Modifier) {
     val run = stat.onClick ?: { openUrl(ctx, stat.link.orEmpty()) }
     Column(
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier.then(if (opens) activeSurface(stat.label, src, hot, StatShape, null, run) else Modifier).padding(horizontal = 6.dp, vertical = 7.dp),
+        modifier = modifier.then(if (opens) activeSurface(stat.label, src, hot, StatShape, null, run) else Modifier).padding(horizontal = 4.dp, vertical = 7.dp),
     ) {
         Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) { stat.value() }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             val tint = colors.onSurfaceVariant.copy(alpha = if (hot) 1f else 0.85f)
-            Text(stat.label, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(stat.label, fontSize = 11.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (stat.link != null) Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = tint, modifier = Modifier.size(9.dp))
         }
     }
