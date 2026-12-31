@@ -500,13 +500,18 @@ static void hput(uint64_t h, struct shim_rec *r, uint32_t index) {
 }
 
 static struct hent *hget(uint64_t h) {
+  static size_t last;  // the same few handles are looked up again and again
   if (!hcap || !h) return NULL;
-  size_t i = hslot(h);
-  while (htab[i].handle) {
-    if (htab[i].handle == h) return htab[i].rec ? &htab[i] : NULL;
-    i = (i + 1) & (hcap - 1);
+  size_t i = last;
+  if (i >= hcap || htab[i].handle != h) {
+    i = hslot(h);
+    while (htab[i].handle != h) {
+      if (!htab[i].handle) return NULL;
+      i = (i + 1) & (hcap - 1);
+    }
+    last = i;
   }
-  return NULL;
+  return htab[i].rec ? &htab[i] : NULL;
 }
 
 static void herase_at(size_t hole) {
@@ -553,6 +558,7 @@ struct obj_state {
   uint64_t pool_prev, pool_next;
   uint64_t members;
   uint64_t layout;         // descriptor sets: the layout they were allocated with
+  uint32_t updates;        // descriptor sets: how many updates have written it, or more
   uint64_t written_round;  // descriptor sets: invalidates older entries in the prune table
   uint64_t origin_round;   // descriptor sets: invalidates older entries in the copy-origin table
   uint8_t copied_from;     // descriptor sets: referenced as srcSet by a retained copy
@@ -581,10 +587,11 @@ static struct obj_state *state_of(struct shim_rec *r, uint32_t index);
 // Per handle state, kept apart from the generated records.
 struct sent {
   uint64_t handle;
-  struct obj_state st;
+  struct obj_state *st;
 };
 static struct sent *stab;
 static size_t scap, scount;
+static void *states_free;  // linked through the first word
 
 // A dma-buf is known by its inode number, which the kernel counts from one again after a restart: the buffers
 // of a session saved before it and the ones made after it then share numbers, and a restore pairs the wrong
@@ -735,16 +742,31 @@ static struct obj_state *sink_state(void) {
 }
 
 static size_t state_slot(uint64_t h) {
+  static size_t last;
+  if (last < scap && stab[last].handle == h) return last;
   size_t i = (size_t)((h * 0x9e3779b97f4a7c15ULL) >> 20) & (scap - 1);
   while (stab[i].handle && stab[i].handle != h) i = (i + 1) & (scap - 1);
+  if (stab[i].handle) last = i;
   return i;
+}
+
+static int states_room(void) {
+  enum { SLAB = 64 };
+  if (states_free) return 1;
+  struct obj_state *slab = malloc(SLAB * sizeof(*slab));
+  for (size_t i = 0; slab && i < SLAB; i++) {
+    *(void **)&slab[i] = states_free;
+    states_free = &slab[i];
+  }
+  return slab != NULL;
 }
 
 static struct obj_state *state_get(uint64_t h, int create) {
   if (!h) return create ? sink_state() : NULL;
   size_t i = scap ? state_slot(h) : 0;
-  if (scap && stab[i].handle) return &stab[i].st;
+  if (scap && stab[i].handle) return stab[i].st;
   if (!create) return NULL;
+  if (!states_room()) return sink_state();
   if ((scount + 1) * 2 > scap) {
     size_t cap = scap ? scap * 2 : 4096;
     struct sent *grown = calloc(cap, sizeof(*stab));
@@ -762,14 +784,18 @@ static struct obj_state *state_get(uint64_t h, int create) {
       if (scount + 1 >= scap) return sink_state();
     }
   }
-  stab[i].handle = h;
-  memset(&stab[i].st, 0, sizeof(stab[i].st));
+  struct obj_state *st = states_free;
+  states_free = *(void **)st;
+  memset(st, 0, sizeof(*st));
+  stab[i] = (struct sent){h, st};
   scount++;
-  return &stab[i].st;
+  return st;
 }
 
 static void state_erase_at(size_t hole) {
   size_t mask = scap - 1;
+  *(void **)stab[hole].st = states_free;
+  states_free = stab[hole].st;
   for (size_t cur = (hole + 1) & mask; stab[cur].handle; cur = (cur + 1) & mask) {
     size_t home = (size_t)((stab[cur].handle * 0x9e3779b97f4a7c15ULL) >> 20) & mask;
     if (((hole - home) & mask) < ((cur - home) & mask)) {
@@ -777,8 +803,7 @@ static void state_erase_at(size_t hole) {
       hole = cur;
     }
   }
-  stab[hole].handle = 0;
-  memset(&stab[hole].st, 0, sizeof(stab[hole].st));
+  stab[hole] = (struct sent){0};
   scount--;
 }
 
@@ -793,6 +818,9 @@ void *shim_rec_new(int cmd, size_t size, uint64_t owner) {
   }
   r->cmd = cmd;
   r->owner = owner;
+  // A game makes and writes sets by the hundred each frame: their records are no larger than they need to be.
+  if (cmd == SHIM_vkAllocateDescriptorSets) r->dc.chunk_min = 96;
+  else if (cmd == SHIM_vkUpdateDescriptorSets) r->dc.chunk_min = 256;
   return r;
 }
 
@@ -1385,10 +1413,17 @@ static void state_drop(uint64_t h, struct obj_state *st) {
 // from it, and replayed for those.
 static struct shim_rec *updates_head, *updates_tail;
 static size_t updates_count, updates_prune_at = 1024;
+static int copies_seen;
 
 static int set_written_before(uint64_t set, const struct shim_rec *r) {
   struct hent *e = set ? hget(set) : NULL;
   return e && e->rec->seq < r->seq;
+}
+
+// No other update can replace what this set's only one wrote.
+static int written_once(uint64_t set) {
+  struct obj_state *st = copies_seen ? NULL : state_get(set, 0);
+  return st && st->updates == 1;
 }
 
 static int copy_lives(const VkCopyDescriptorSet *c, const struct shim_rec *r) {
@@ -2146,7 +2181,8 @@ static int update_needed(const struct shim_rec *r) {
   const struct rec_vkUpdateDescriptorSets *u = (const struct rec_vkUpdateDescriptorSets *)r;
   for (uint32_t i = 0; i < u->descriptorWriteCount; i++) {
     const VkWriteDescriptorSet *w = &u->pDescriptorWrites[i];
-    if (set_written_before((uint64_t)(uintptr_t)w->dstSet, r) && !write_replaced(r, i, w)) return 1;
+    uint64_t set = (uint64_t)(uintptr_t)w->dstSet;
+    if (set_written_before(set, r) && (written_once(set) || !write_replaced(r, i, w))) return 1;
   }
   for (uint32_t i = 0; i < u->descriptorCopyCount; i++) {
     const VkCopyDescriptorSet *c = &u->pDescriptorCopies[i];
@@ -2186,7 +2222,7 @@ static void update_note_writes(const struct shim_rec *r, int oom, int *lost) {
     if (!write_type_comparable(w->descriptorType)) continue;
     uint64_t set = (uint64_t)(uintptr_t)w->dstSet;
     struct range_iter it;
-    if (!set_written_before(set, r) ||
+    if (!set_written_before(set, r) || written_once(set) ||
         range_begin(set, w->dstBinding, w->dstArrayElement, w->descriptorCount, &it) < 0 ||
         !written_room(w->descriptorCount))
       continue;
@@ -2198,7 +2234,7 @@ static void update_note_writes(const struct shim_rec *r, int oom, int *lost) {
 
 static int updates_prune_inner(void) {
   int has_copies = 0;
-  for (struct shim_rec *r = updates_head; r; r = r->cb_next) {
+  for (struct shim_rec *r = copies_seen ? updates_head : NULL; r; r = r->cb_next) {
     const struct rec_vkUpdateDescriptorSets *u = (const struct rec_vkUpdateDescriptorSets *)r;
     for (uint32_t i = 0; i < u->descriptorWriteCount; i++) {
       uint64_t dst = (uint64_t)(uintptr_t)u->pDescriptorWrites[i].dstSet;
@@ -2626,6 +2662,12 @@ void shim_recorded(struct shim_rec *r, VkResult res) {
       break;
     case SHIM_vkUpdateDescriptorSets: {
       struct rec_vkUpdateDescriptorSets *u = (struct rec_vkUpdateDescriptorSets *)r;
+      if (u->descriptorCopyCount) copies_seen = 1;
+      for (uint32_t i = 0; i < u->descriptorWriteCount; i++) {
+        VkDescriptorSet set = u->pDescriptorWrites[i].dstSet;
+        struct obj_state *st = i && set == u->pDescriptorWrites[i - 1].dstSet ? NULL : state_get((uint64_t)(uintptr_t)set, 0);
+        if (st) st->updates++;
+      }
       for (uint32_t i = 0; i < u->descriptorCopyCount; i++) {
         uint64_t src = (uint64_t)(uintptr_t)u->pDescriptorCopies[i].srcSet;
         if (src && u->pDescriptorCopies[i].descriptorCount > 0)
@@ -4347,7 +4389,7 @@ static int commands_replay(void) {
     for (size_t i = 0; i < scap; i++) {
       uint64_t h = stab[i].handle;
       if (!h || !hget(h)) continue;
-      struct obj_state *st = &stab[i].st;
+      struct obj_state *st = stab[i].st;
       if (!st->begin || secondary(h) != level) continue;
       if (!st->commands) return -1;
       st->unrecorded = st->ended && names_gone(st, level);
@@ -4481,7 +4523,7 @@ static int restore(int alone) {
   }
   libraries_drop();
   for (size_t i = 0; i < scap; i++)
-    if (stab[i].handle) shared_drop(&stab[i].st);
+    if (stab[i].handle) shared_drop(stab[i].st);
   // descriptor writes and command buffers once every object exists
   if (!failures) {
     updates_prune();
