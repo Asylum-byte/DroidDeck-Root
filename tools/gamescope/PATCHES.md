@@ -783,3 +783,17 @@ smaller one is in use (0162). When the host still holds all four, that frame is 
 
 Measured with a 1280x720 game on a 1920x1080 screen (Adreno 830, 60 fps): GPU load 31.4 to 21.2 percent, no added late
 frames.
+
+## 0166 steamcompmgr: a window nobody can see keeps no frames
+
+Wine puts a program's drawing window under a fully transparent 1x1 helper window while the program's own window shows
+something else, for example when a second Direct3D device is created on the same window. Xwayland handed the frame
+presented there to the compositor as the helper's picture. The helper never gets another picture, so that image never
+came back. With a second image on screen the driver then waited for one more to return, and destroying the swapchain
+never finished: a black screen.
+
+A window that is fully transparent and at most 1x1 now gets `_XWAYLAND_ALLOW_COMMITS` = 0, which only the window manager
+may set. Xwayland then copies such a frame and returns the image at once. Wine still reads the window's contents. The
+property goes away when the window grows, stops being transparent or moves into another window. X reports
+a window's return to the top level twice, once through each parent, so a window that is already tracked is not added
+again: with two records the property could stay set. `tools/gamescope/tests/invisible-window.cpp` checks the rule.

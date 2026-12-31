@@ -163,14 +163,20 @@ object AgentGuest {
         if (hasFocused) focused else current
 
     private fun recordFocus(source: FileObserver, snapshot: JSONObject, onGameFocus: ((Long) -> Unit)?) {
+        val aliases = appAliases(snapshot)
+        val aliasesJson = snapshot.optJSONObject("appAliases")?.toString()
         val fields = linkedMapOf<String, Any?>(
             "focusedApp" to snapshot.opt("focusedApp"),
             "focusableApps" to snapshot.optJSONArray("focusableApps")?.toString(),
             "baselayerAppIds" to snapshot.optJSONArray("baselayerAppIds")?.toString(),
         )
+        if (aliasesJson != null) fields["appAliases"] = aliasesJson
         val key = fields.values.joinToString("|")
         val hasFocused = snapshot.has("focusedApp")
-        val focused = snapshot.optLong("focusedApp").takeIf { hasFocused && !snapshot.isNull("focusedApp") }
+        val focused = resolveAppId(
+            snapshot.optLong("focusedApp").takeIf { hasFocused && !snapshot.isNull("focusedApp") },
+            aliases,
+        )
         synchronized(lock) {
             // a read that finished after the next session's agent was started is that session's no longer
             if (source !== observer) return
@@ -181,7 +187,7 @@ object AgentGuest {
         main.post { focusRevision++ }
         focusChanged?.invoke()
         SessionEvents.record("focus.changed", fields + ("seq" to snapshot.optInt("seq")))
-        if (snapshot.has("focusedApp")) snapshot.optLong("focusedApp").takeIf { it > 0 }?.let { onGameFocus?.invoke(it) }
+        focused?.takeIf { it > 0 }?.let { onGameFocus?.invoke(it) }
     }
 
     fun hello(context: Context): JSONObject? {
@@ -200,9 +206,42 @@ object AgentGuest {
         return result.optLong("appId").takeIf { it in 1..4_294_967_295L }
     }
 
+    internal fun appAliases(snapshot: JSONObject?): Map<Long, Long> {
+        val obj = snapshot?.optJSONObject("appAliases") ?: return emptyMap()
+        val out = LinkedHashMap<Long, Long>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val raw = keys.next()
+            val from = raw.toLongOrNull()?.takeIf { it > 0 } ?: continue
+            val to = obj.optLong(raw, 0L).takeIf { it in 1L..4_294_967_295L } ?: continue
+            out[from] = to
+        }
+        return out
+    }
+
+    internal fun resolveAppId(appId: Long?, aliases: Map<Long, Long>): Long? =
+        appId?.let { aliases[it] ?: it }
+
+    fun focusedAppId(snapshot: JSONObject?): Long? {
+        if (snapshot == null || !snapshot.has("focusedApp") || snapshot.isNull("focusedApp")) return null
+        return resolveAppId(snapshot.optLong("focusedApp"), appAliases(snapshot))
+    }
+
+    fun focusableAppIds(snapshot: JSONObject?): List<Long> {
+        val apps = snapshot?.optJSONArray("focusableApps") ?: return emptyList()
+        val aliases = appAliases(snapshot)
+        return buildList {
+            for (index in 0 until apps.length()) {
+                val id = apps.optLong(index).takeIf { it > 0 } ?: continue
+                add(aliases[id] ?: id)
+            }
+        }
+    }
+
     fun activeSteamAppId(context: Context, installedAppIds: Set<Long>): Long? {
         val snapshot = focus(context) ?: return null
-        val focusedAppId = snapshot.optLong("focusedApp").takeIf { snapshot.has("focusedApp") }
+        val aliases = appAliases(snapshot)
+        val focusedAppId = snapshot.optLong("focusedApp").takeIf { snapshot.has("focusedApp") && !snapshot.isNull("focusedApp") }
         val focusableAppIds = snapshot.optJSONArray("focusableApps")?.let { apps ->
             buildList {
                 for (index in 0 until apps.length()) {
@@ -217,20 +256,24 @@ object AgentGuest {
                 }
             }
         }.orEmpty()
-        return activeInstalledSteamAppId(focusedAppId, focusableAppIds, installedAppIds, baselayerAppIds)
+        return activeInstalledSteamAppId(focusedAppId, focusableAppIds, installedAppIds, baselayerAppIds, aliases)
     }
 
-    internal fun focusedInstalledSteamAppId(focusedAppId: Long?, installedAppIds: Set<Long>): Long? =
-        focusedAppId?.takeIf { it in installedAppIds }
+    internal fun focusedInstalledSteamAppId(
+        focusedAppId: Long?,
+        installedAppIds: Set<Long>,
+        aliases: Map<Long, Long> = emptyMap(),
+    ): Long? = resolveAppId(focusedAppId, aliases)?.takeIf { it in installedAppIds }
 
     internal fun activeInstalledSteamAppId(
         focusedAppId: Long?,
         focusableAppIds: List<Long>,
         installedAppIds: Set<Long>,
         baselayerAppIds: List<Long> = emptyList(),
-    ): Long? = focusedInstalledSteamAppId(focusedAppId, installedAppIds)
-        ?: focusableAppIds.filter { it in installedAppIds }.distinct().singleOrNull()
-        ?: baselayerAppIds.filter { it in installedAppIds }.distinct().singleOrNull()
+        aliases: Map<Long, Long> = emptyMap(),
+    ): Long? = focusedInstalledSteamAppId(focusedAppId, installedAppIds, aliases)
+        ?: focusableAppIds.map { aliases[it] ?: it }.filter { it in installedAppIds }.distinct().singleOrNull()
+        ?: baselayerAppIds.map { aliases[it] ?: it }.filter { it in installedAppIds }.distinct().singleOrNull()
 
     internal fun preferredInstalledSteamAppId(
         selectedAppId: Long?,

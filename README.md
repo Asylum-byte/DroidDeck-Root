@@ -10,7 +10,7 @@ DroidDeck brings the SteamOS experience to Android: Steam Gaming Mode, full Linu
 <p align="center"><b>100% open source. No ads. No Subscriptions. No telemetry. No proprietary components. No source withheld.</b></p>
 
 <p align="center">
-  <a href="https://droid-deck.dev/download/"><img src="https://img.shields.io/badge/Download-DroidDeck%200.9.1%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Download DroidDeck 0.9.1"></a>
+  <a href="https://droid-deck.dev/download/"><img src="https://img.shields.io/badge/Download-DroidDeck%200.9.2%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Download DroidDeck 0.9.2"></a>
   <a href="https://droid-deck.dev/install/?build=preview"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgitlab.com%2Fdroiddeck%2FDroidDeck-CI%2F-%2Fraw%2Fmain%2Fcatalog.json&amp;query=%24.preview.tag&amp;label=Preview&amp;color=F5A623&amp;style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Get the latest Preview build from main"></a>
   <a href="https://discord.gg/JRGAvawjsm"><img src="https://img.shields.io/badge/Discord-Join%20us-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join the DroidDeck Discord"></a>
 </p>

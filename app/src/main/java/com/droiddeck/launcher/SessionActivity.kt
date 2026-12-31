@@ -1666,12 +1666,9 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                         if (SessionState.mode == SessionService.MODE_RUN) SessionState.program?.let { "program:$it" }
                         else {
                             val snapshot = AgentGuest.focus(this@SessionActivity)
-                            val focused = snapshot?.optLong("focusedApp")?.takeIf { it > 0 && it != 769L }
-                            val windows = snapshot?.optJSONArray("focusableApps")
-                            focused?.toString() ?: windows?.let { values ->
-                                (0 until values.length()).map { values.optLong(it) }
-                                    .filter { it > 0 && it != 769L }.distinct().singleOrNull()?.toString()
-                            }
+                            val focused = AgentGuest.focusedAppId(snapshot)?.takeIf { it > 0 && it != 769L }
+                            focused?.toString() ?: AgentGuest.focusableAppIds(snapshot)
+                                .filter { it > 0 && it != 769L }.distinct().singleOrNull()?.toString()
                         }
                     }
                     if (SessionState.mode == SessionService.MODE_STEAM) {
@@ -2800,8 +2797,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         val snapshot = AgentGuest.focus(this) ?: return null
         val games = LibraryCache.load(this)
         val byKey = games.mapNotNull { g -> g.profileKey.toLongOrNull()?.let { it to g } }.toMap()
-        val windows = snapshot.optJSONArray("focusableApps")?.let { list -> List(list.length()) { list.optLong(it) } }.orEmpty()
-        val focusedId = snapshot.optLong("focusedApp").takeUnless { snapshot.isNull("focusedApp") }
+        val windows = AgentGuest.focusableAppIds(snapshot)
+        val focusedId = AgentGuest.focusedAppId(snapshot)
         val appId = com.droiddeck.launcher.session.SessionAchievementGame.activeAppId(focusedId, windows, byKey.keys) ?: return null
         val focused = byKey[appId] ?: return null
         val store = Store.byId(focused.source) ?: return null
@@ -4208,9 +4205,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             .toSet()
 
         if (frameGenInventoryRefreshDue) {
-            val focusedAppId = AgentGuest.focus(this)?.let { snapshot ->
-                snapshot.optLong("focusedApp").takeIf { snapshot.has("focusedApp") }
-            }
+            val focusedAppId = AgentGuest.focusedAppId(AgentGuest.focus(this))
             // On Steam's own screen a new game can have been installed; without one the list still holds.
             val unchangedAtHome = focusedAppId != null && (focusedAppId <= 0 || focusedAppId == 769L) &&
                 frameGenInventoryStamp == Library.installStamp(this)
@@ -4314,7 +4309,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         )
         if (activeAppId == null) {
             val focus = AgentGuest.focus(this)
-            val focusedAppId = focus?.optLong("focusedApp", 0L) ?: 0L
+            val focusedAppId = AgentGuest.focusedAppId(focus) ?: 0L
             val rescan = !scannedNow && focusedAppId > 0 && focusedAppId != 769L && synchronized(frameGenInventoryLock) {
                 val retained = frameGenInventoryIds
                 if (retained != null && focusedAppId !in retained &&

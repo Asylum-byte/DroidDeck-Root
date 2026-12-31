@@ -1536,6 +1536,113 @@ class RunProgramTest(unittest.TestCase):
                 self.assertEqual(agent.resolve_exe(["taskmgr.exe"], None, "2876772396"),
                                  [str(found / "taskmgr.exe")])
 
+    def test_shortcut_app_id_reads_overlay_game_id_and_compatdata_fallback(self):
+        shortcut = 2661780583
+        overlay_game_id = str((shortcut << 32) | 0x02000000).encode()
+        self.assertEqual(
+            agent.shortcut_app_id({
+                b"SteamAppId": b"409720",
+                b"SteamGameId": b"409720",
+                b"SteamOverlayGameId": overlay_game_id,
+                b"STEAM_COMPAT_APP_ID": b"0",
+                b"STEAM_COMPAT_DATA_PATH": b"/root/.local/share/Steam/steamapps/compatdata/2661780583",
+            }),
+            shortcut,
+        )
+        # Fallback to STEAM_COMPAT_DATA_PATH when SteamOverlayGameId was stripped.
+        self.assertEqual(
+            agent.shortcut_app_id({
+                b"SteamAppId": b"409720",
+                b"STEAM_COMPAT_APP_ID": b"0",
+                b"STEAM_COMPAT_DATA_PATH": b"/root/.local/share/Steam/steamapps/compatdata/2661780583/",
+            }),
+            shortcut,
+        )
+        # Signed negative compatdata folder also normalizes to the unsigned shortcut id.
+        self.assertEqual(
+            agent.shortcut_app_id({
+                b"STEAM_COMPAT_APP_ID": b"0",
+                b"STEAM_COMPAT_DATA_PATH": b"/root/.local/share/Steam/steamapps/compatdata/-1633186713",
+            }),
+            shortcut,
+        )
+        # Real Steam games must never be aliased.
+        self.assertIsNone(agent.shortcut_app_id({
+            b"SteamAppId": b"409720",
+            b"SteamGameId": b"409720",
+            b"SteamOverlayGameId": b"409720",
+            b"STEAM_COMPAT_APP_ID": b"409720",
+            b"STEAM_COMPAT_DATA_PATH": b"/root/.local/share/Steam/steamapps/compatdata/409720",
+        }))
+
+    def test_focus_app_aliases_maps_shortcut_reporting_steam_appid(self):
+        shortcut = 2661780583
+        overlay_game_id = str((shortcut << 32) | 0x02000000).encode()
+        with tempfile.TemporaryDirectory() as proc_dir:
+            proc = Path(proc_dir)
+            (proc / "5755").mkdir()
+            (proc / "5755" / "environ").write_bytes(
+                b"SteamAppId=409720\0SteamOverlayGameId=" + overlay_game_id + b"\0STEAM_COMPAT_APP_ID=0\0"
+            )
+            (proc / "3171").mkdir()
+            (proc / "3171" / "environ").write_bytes(b"SteamAppId=769\0")
+            snap = {
+                "focusedApp": 409720,
+                "focusedWindow": 23068673,
+                "focusableApps": [769, 409720],
+                "focusableWindows": [
+                    {"window": 39845941, "appId": 769, "pid": 3171},
+                    {"window": 23068673, "appId": 409720, "pid": 5755},
+                ],
+                "displays": {
+                    ":1": [
+                        {"window": 23068673, "map": "viewable", "appId": 409720, "pid": 5755},
+                    ],
+                },
+            }
+            self.assertEqual(agent.focus_app_aliases(snap, proc=proc), {"409720": shortcut})
+
+            # Still resolves while Steam overlay (769) is focused in front of the game.
+            overlay_snap = dict(snap, focusedApp=769, focusedWindow=39845941, focusableApps=[409720])
+            self.assertEqual(agent.focus_app_aliases(overlay_snap, proc=proc), {"409720": shortcut})
+
+    def test_focus_app_aliases_handles_real_steam_game_and_conflicts(self):
+        shortcut = 2661780583
+        overlay_game_id = str((shortcut << 32) | 0x02000000).encode()
+        with tempfile.TemporaryDirectory() as proc_dir:
+            proc = Path(proc_dir)
+            (proc / "5755").mkdir()
+            (proc / "5755" / "environ").write_bytes(
+                b"SteamAppId=409720\0SteamOverlayGameId=" + overlay_game_id + b"\0STEAM_COMPAT_APP_ID=0\0"
+            )
+            (proc / "6000").mkdir()
+            (proc / "6000" / "environ").write_bytes(
+                b"SteamAppId=409720\0SteamOverlayGameId=409720\0STEAM_COMPAT_APP_ID=409720\0"
+            )
+            # Real Steam game alone produces no alias.
+            steam_snap = {
+                "focusedApp": 409720,
+                "focusedWindow": 100,
+                "focusableWindows": [{"window": 100, "appId": 409720, "pid": 6000}],
+                "displays": {":1": [{"window": 100, "map": "viewable", "appId": 409720, "pid": 6000}]},
+            }
+            self.assertEqual(agent.focus_app_aliases(steam_snap, proc=proc), {})
+
+            # When both Steam and GOG copies share appId 409720, focusedWindow disambiguates.
+            both = {
+                "focusedApp": 409720,
+                "focusedWindow": 100,
+                "focusableWindows": [
+                    {"window": 100, "appId": 409720, "pid": 6000},
+                    {"window": 200, "appId": 409720, "pid": 5755},
+                ],
+                "displays": {},
+            }
+            self.assertEqual(agent.focus_app_aliases(both, proc=proc), {})
+            self.assertEqual(agent.focus_app_aliases(dict(both, focusedWindow=200), proc=proc), {"409720": shortcut})
+            # Without focusedWindow matching either, conflicting processes stay unaliased.
+            self.assertEqual(agent.focus_app_aliases(dict(both, focusedWindow=999), proc=proc), {})
+
 
 if __name__ == "__main__":
     unittest.main()
