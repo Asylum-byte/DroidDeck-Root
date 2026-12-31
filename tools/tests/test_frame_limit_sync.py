@@ -45,18 +45,16 @@ globalThis.SteamClient = { Settings: { SetSetting(encoded) {
   writes.push(value);
   settingsStore.clientSettings.gamescope_app_target_framerate = value;
 } } };
-const modules = {
-  1: { source: () => 'RegisterForNotifyStateChanged only', exports: { other: { GetState() {} } } },
-  2: { source: () => 'n.MX.SetBlurParams(); n.MX.RegisterForNotifyStateChanged()', exports: { hooks: () => {} } },
-  3: { source: () => 'SetBlurParams RegisterForNotifyStateChanged GetState', exports: { MX: service } },
-};
-const webpack = modules => { const require = id => modules[id].exports;
-  require.m = Object.fromEntries(Object.entries(modules).map(([id, m]) => [id, { toString: m.source }]));
-  return require; };
-globalThis.webpackChunksteamui = { push([, , callback]) { callback(webpack(modules)); } };
+const scope = { object: { broken: null, other: { GetState() {} }, hooks: () => {} } };
+Object.defineProperty(scope.object, 'unset', { get() { throw new ReferenceError('not initialised'); }, enumerable: true });
+scope.object.nF = service;
+const find = eval('(' + require('fs').readFileSync(process.argv[3], 'utf8') + ')');
 const script = require('fs').readFileSync(process.argv[2], 'utf8');
 const change = async next => { rates = next; notify.forEach(callback => callback()); };
 (async () => {
+  find.call({});
+  assert.strictEqual(eval(script), 'unavailable');
+  find.call(scope);
   assert.strictEqual(eval(script), 'installed');
   assert.strictEqual(eval(script), 'present');
   settingsStore.clientSettings.gamescope_enable_app_target_framerate = false;
@@ -172,9 +170,6 @@ const change = async next => { rates = next; notify.forEach(callback => callback
   await change([24, 30, 40, 60, 120]);
   await fire();
   assert.strictEqual(settingsStore.clientSettings.gamescope_app_target_framerate, 60, 'a 72 the player chose stands for itself, not for the 120 before');
-  delete window.__droiddeckFrameLimit; notify.length = 0; timers.clear();
-  webpackChunksteamui.push = ([, , callback]) => callback(webpack({ 1: modules[1], 2: modules[2] }));
-  assert.strictEqual(eval(script), 'unavailable');
 })().catch(error => { console.error(error); process.exit(1); });
 """
 
@@ -184,9 +179,11 @@ class FrameLimitSyncTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             script = Path(directory) / "frame_limit.js"
             script.write_text(LIVE["FRAME_LIMIT_JS"])
+            find = Path(directory) / "service.js"
+            find.write_text(LIVE["GAMESCOPE_SERVICE_JS"])
             test = Path(directory) / "test.js"
             test.write_text(HARNESS)
-            result = subprocess.run(["node", str(test), str(script)], capture_output=True, text=True, timeout=20)
+            result = subprocess.run(["node", str(test), str(script), str(find)], capture_output=True, text=True, timeout=20)
             self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_install_is_retried_until_steam_is_ready_and_reported_once_per_state(self):

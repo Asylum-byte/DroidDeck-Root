@@ -106,17 +106,16 @@ done(28 if end < len(data) else 0)
                         TEST_CDN=str(self.cdn), TEST_REQUESTS=str(self.requests),
                         TEST_PLAN=str(self.plan), DD_STEAM_RETRY_DELAYS='0 0 0',
                         DD_STEAM_PARALLEL=self.parallel)
-        for channel in ('steamdeck_publicbeta', 'steamdeck_stable'):
+        for channel in ('linux_arm64_stable', 'linux_arm64_publicbeta'):
             self.publish_client(channel)
 
     def publish_client(self, channel, version='123456'):
-        name = channel or 'plain'
-        archive = self.cdn / (name + '.zip')
+        archive = self.cdn / (channel + '.zip')
         with zipfile.ZipFile(archive, 'w') as package:
-            package.writestr('steamrtarm64/steam', name)
+            package.writestr('steamrtarm64/steam', channel)
             package.writestr('linuxarm64/wrapper', 'wrapper')
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-        (self.cdn / ('steam_client_' + (channel + '_' if channel else '') + 'linuxarm64')).write_text(
+        (self.cdn / f'steam_client_{channel}_linuxarm64').write_text(
             f'"linuxarm64"\n{{\n\t"version" "{version}"\n'
             '\t"client_linuxarm64_linuxarm64"\n\t{\n'
             f'\t\t"file" "{archive.name}"\n\t\t"sha2" "{digest}"\n'
@@ -135,10 +134,10 @@ done(28 if end < len(data) else 0)
         self.assertEqual(0, result.returncode, result.stderr)
         return result.stdout.strip()
 
-    def assert_installed(self, channel='steamdeck_publicbeta', fail_host=None, expected=None, **extra):
+    def assert_installed(self, channel='linux_arm64_stable', fail_host=None, expected=None, **extra):
         result = self.install(fail_host, **extra)
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(channel + '\n', (self.steam / 'package/beta').read_text())
+        self.assertEqual(channel.replace('linux_arm64', 'steamdeck') + '\n', (self.steam / 'package/beta').read_text())
         self.assertEqual('123456\n', (self.steam / 'package/droiddeck-installed').read_text())
         client = self.steam / 'steamrtarm64/steam'
         self.assertTrue(os.access(client, os.X_OK))
@@ -150,15 +149,15 @@ done(28 if end < len(data) else 0)
         self.assertEqual(expected, self.requests.read_text().splitlines())
         return result
 
-    def test_downloads_the_deck_beta_client(self):
+    def test_downloads_the_stable_arm64_client(self):
         self.assert_installed()
-        self.assertEqual([cdn + '/steamdeck_publicbeta.zip' for cdn in CDNS], self.probed())
+        self.assertEqual([cdn + '/linux_arm64_stable.zip' for cdn in CDNS], self.probed())
 
     def test_a_cdn_that_does_not_answer_hands_over_to_the_next_one(self):
         self.assert_installed(fail_host='client-update.steamstatic.com', expected=[
-            CDNS[0] + '/steam_client_steamdeck_publicbeta_linuxarm64',
-            CDNS[1] + '/steam_client_steamdeck_publicbeta_linuxarm64',
-            CDNS[1] + '/steamdeck_publicbeta.zip',
+            CDNS[0] + '/steam_client_linux_arm64_stable_linuxarm64',
+            CDNS[1] + '/steam_client_linux_arm64_stable_linuxarm64',
+            CDNS[1] + '/linux_arm64_stable.zip',
         ])
 
     def test_an_install_from_another_branch_is_left_for_steam_to_move(self):
@@ -171,22 +170,22 @@ done(28 if end < len(data) else 0)
         self.assertEqual('publicbeta\n', (self.steam / 'package/beta').read_text())
 
     def test_failed_download_has_no_ready_marker_and_can_retry(self):
-        archive = self.cdn / 'steamdeck_publicbeta.zip'
+        archive = self.cdn / 'linux_arm64_stable.zip'
         original = archive.read_bytes()
         archive.write_bytes(b'corrupt download')
         self.assertNotEqual(0, self.install().returncode)
         self.assertFalse((self.steam / 'package/droiddeck-installed').exists())
         archive.write_bytes(original)
         self.assertEqual(0, self.install().returncode)
-        self.assertEqual('steamdeck_publicbeta\n', (self.steam / 'package/beta').read_text())
+        self.assertEqual('steamdeck_stable\n', (self.steam / 'package/beta').read_text())
 
     def break_client(self, starts):
         self.assert_installed()
         self.requests.unlink()
         package = self.steam / 'package'
         (self.steam / 'steamrtarm64/steam').write_text('half updated')
-        (package / 'steam_client_steamdeck_publicbeta_linuxarm64.manifest').write_text('manifest')
-        (package / 'steam_client_steamdeck_publicbeta_linuxarm64.installed').write_text('installed')
+        (package / 'steam_client_linux_arm64_stable_linuxarm64.manifest').write_text('manifest')
+        (package / 'steam_client_linux_arm64_stable_linuxarm64.installed').write_text('installed')
         good = b'complete package'
         (package / ('bins_linuxarm64.zip.vz.' + hashlib.sha1(good).hexdigest() + '_16')).write_bytes(good)
         (package / ('bins_misc_linuxarm64.zip.vz.' + hashlib.sha1(b'whole').hexdigest() + '_5')).write_bytes(b'wh')
@@ -209,7 +208,7 @@ done(28 if end < len(data) else 0)
         self.assertEqual(0, self.install().returncode)
         self.assertFalse(self.requests.exists())
         self.assertEqual('half updated', (self.steam / 'steamrtarm64/steam').read_text())
-        self.assertTrue((package / 'steam_client_steamdeck_publicbeta_linuxarm64.installed').exists())
+        self.assertTrue((package / 'steam_client_linux_arm64_stable_linuxarm64.installed').exists())
 
     def test_a_repair_is_not_repeated_until_the_client_has_been_seen(self):
         package = self.break_client(2)
@@ -220,88 +219,92 @@ done(28 if end < len(data) else 0)
         self.assertEqual(0, self.install(DD_STEAM_CHANNEL='beta').returncode)
         self.assertFalse(self.requests.exists())
 
-    def test_the_default_channel_is_the_deck_beta(self):
-        self.assertEqual('steamdeck_publicbeta', self.channel())
+    def record(self, channel, version, age=0):
+        package = self.steam / 'package'
+        package.mkdir(parents=True, exist_ok=True)
+        manifest = package / f'steam_client_{channel}_linuxarm64.manifest'
+        manifest.write_text(f'"linuxarm64"\n{{\n\t"version" "{version}"\n}}\n')
+        stamp = time.time() - age
+        os.utime(manifest, (stamp, stamp))
+        return manifest
 
-    def stable_requests(self, beta_manifest=True):
-        stable = [
-            'https://client-update.steamstatic.com/steam_client_steamdeck_stable_linuxarm64',
-            'https://client-update.steamstatic.com/steamdeck_stable.zip',
-        ]
-        if beta_manifest:
-            stable.insert(0, 'https://client-update.steamstatic.com/steam_client_steamdeck_publicbeta_linuxarm64')
-        return stable
+    def test_the_default_channel_is_stable(self):
+        self.assertEqual('linux_arm64_stable', self.channel())
+        self.assertFalse((self.steam / 'package').exists())
 
-    def probed(self):
-        log = Path(str(self.requests) + '.probes')
-        return log.read_text().splitlines() if log.exists() else []
+    def test_a_client_from_the_abandoned_deck_beta_moves_to_stable(self):
+        old = self.record('steamdeck_publicbeta', 1)
+        branch = self.steam / 'package/beta'
+        branch.write_text('steamdeck_publicbeta\n')
+        self.assertEqual('linux_arm64_stable', self.channel())
+        self.assertEqual('steamdeck_stable\n', branch.read_text())
+        self.assertEqual(old.read_text(), (self.steam / 'package/steam_client_steamdeck_stable_linuxarm64.manifest').read_text())
 
-    def test_a_repaired_beta_client_that_still_shows_nothing_falls_back_to_stable(self):
-        package = self.break_client(2)
-        self.assertEqual(0, self.install().returncode)
-        self.requests.unlink()
-        with (package / 'droiddeck-unconfirmed').open('a') as marker:
-            marker.write('start\nstart\n')
-        result = self.assert_installed('steamdeck_stable', expected=self.stable_requests(False))
-        self.assertIn("falling back to Valve's steamdeck_stable Steam client", result.stdout)
-        self.assertEqual('steamdeck_stable\n', (package / 'droiddeck-channel').read_text())
-        self.assertEqual('repaired\n', (package / 'droiddeck-unconfirmed').read_text())
-        self.assertEqual('steamdeck_stable', self.channel())
+    def test_a_client_prepared_ahead_does_not_make_the_old_branch_a_choice(self):
+        self.record('linux_arm64_stable', 2)
+        (self.steam / 'package/beta').write_text('steamdeck_publicbeta\n')
+        self.assertEqual('linux_arm64_stable', self.channel())
 
-    def test_the_stable_fallback_is_not_repeated(self):
-        self.test_a_repaired_beta_client_that_still_shows_nothing_falls_back_to_stable()
-        self.requests.unlink()
-        with (self.steam / 'package/droiddeck-unconfirmed').open('a') as marker:
-            marker.write('start\nstart\nstart\n')
-        self.assertEqual(0, self.install().returncode)
-        self.assertFalse(self.requests.exists())
-        self.assertEqual('steamdeck_stable\n', (self.steam / 'package/beta').read_text())
+    def test_the_branch_picked_in_steams_settings_is_followed(self):
+        # A repair leaves no manifest behind.
+        branch = self.steam / 'package/beta'
+        branch.parent.mkdir(parents=True)
+        self.channel()
+        for picked, channel in (('steamdeck_publicbeta', 'linux_arm64_publicbeta'), ('steamdeck_stable', 'linux_arm64_stable'),
+                                ('steamdeck_main', 'linux_arm64_stable')):
+            branch.write_text(picked)
+            self.assertEqual(channel, self.channel())
 
-    def test_a_pinned_beta_channel_never_falls_back(self):
-        package = self.break_client(2)
-        self.assertEqual(0, self.install().returncode)
-        with (package / 'droiddeck-unconfirmed').open('a') as marker:
-            marker.write('start\nstart\n')
-        self.assertEqual('steamdeck_publicbeta', self.channel(DD_STEAM_CHANNEL='beta'))
-        self.assertEqual(0, self.install(DD_STEAM_CHANNEL='beta').returncode)
-        self.assertFalse((package / 'droiddeck-channel').exists())
+    def test_steam_is_told_the_version_of_the_newest_install(self):
+        self.record('steamdeck_stable', 2, age=60)
+        self.record('linux_arm64_stable', 3)
+        self.assertEqual('linux_arm64_stable', self.channel())
+        self.assertIn('"3"', (self.steam / 'package/steam_client_steamdeck_stable_linuxarm64.manifest').read_text())
 
-    def test_the_channel_setting_selects_stable(self):
+    def test_a_client_of_another_channel_starts_offline_and_updates_once_online(self):
+        package = self.record('steamdeck_publicbeta', 1).parent
+        (package / 'steam_client_steamdeck_publicbeta_linuxarm64.installed').write_text('files')
+        own = package / 'steam_client_linux_arm64_stable_linuxarm64.installed'
+        curl = self.bin / 'curl'
+        for reached, borrowed in ((False, True), (False, True), (True, False)):
+            curl.write_text(f'#!/bin/sh\nexit {0 if reached else 7}\n')
+            curl.chmod(0o755)
+            self.assertEqual('linux_arm64_stable', self.channel())
+            self.assertEqual(borrowed, own.exists())
+        own.write_text('real')
+        own.with_suffix('.manifest').write_text('real')
+        self.channel()
+        self.assertEqual('real', own.read_text())
+
+    def test_the_channel_setting_wins(self):
         setting = self.home / '.config/droiddeck/steam-channel'
         setting.parent.mkdir(parents=True)
-        setting.write_text('stable\n')
-        self.assertEqual('steamdeck_stable', self.channel())
-        self.assert_installed('steamdeck_stable', expected=self.stable_requests(False))
-        self.assertFalse((self.steam / 'package/droiddeck-channel').exists())
+        setting.write_text('beta\n')
+        self.assertEqual('linux_arm64_publicbeta', self.channel())
+        self.assert_installed('linux_arm64_publicbeta')
+        self.assertEqual('linux_arm64_stable', self.channel(DD_STEAM_CHANNEL='stable'))
 
-    def empty_beta_manifest(self):
-        (self.cdn / 'steam_client_steamdeck_publicbeta_linuxarm64').write_text(
+    def test_a_manifest_without_an_arm64_client_fails_and_names_its_blocks(self):
+        (self.cdn / 'steam_client_linux_arm64_stable_linuxarm64').write_text(
             '"linuxarm64"\n{\n\t"version" "123457"\n'
             '\t"client_steamrtarm64_linuxarm64"\n\t{\n'
             '\t\t"file" "client.zip"\n\t\t"sha2" "00"\n'
             '\t}\n}\n')
-
-    def test_a_beta_manifest_without_an_arm64_client_falls_back_to_stable(self):
-        self.empty_beta_manifest()
-        result = self.assert_installed('steamdeck_stable', expected=self.stable_requests())
-        self.assertIn('no client components in steam_client_steamdeck_publicbeta_linuxarm64', result.stderr)
-        self.assertIn('client_steamrtarm64_linuxarm64', result.stderr)
-        self.assertEqual('steamdeck_stable\n', (self.steam / 'package/droiddeck-channel').read_text())
-        self.assertEqual('steamdeck_stable', self.channel())
-
-    def test_a_pinned_beta_manifest_without_an_arm64_client_fails_and_names_its_blocks(self):
-        self.empty_beta_manifest()
-        result = self.install(DD_STEAM_CHANNEL='beta')
+        result = self.install()
         self.assertNotEqual(0, result.returncode)
         self.assertIn('client_steamrtarm64_linuxarm64', result.stderr)
         self.assertFalse((self.steam / 'package/droiddeck-installed').exists())
+
+    def probed(self):
+        log = Path(str(self.requests) + '.probes')
+        return log.read_text().splitlines() if log.exists() else []
 
     def test_requested_repair_runs_once_and_is_retried_until_it_completes(self):
         package = self.break_client(0)
         (package / 'droiddeck-unconfirmed').unlink()
         request = self.home / '.dd-steam-repair'
         request.write_text('1\n')
-        archive = self.cdn / 'steamdeck_publicbeta.zip'
+        archive = self.cdn / 'linux_arm64_stable.zip'
         original = archive.read_bytes()
         archive.write_bytes(b'corrupt download')
         self.assertNotEqual(0, self.install().returncode)
@@ -323,12 +326,12 @@ done(28 if end < len(data) else 0)
             with zipfile.ZipFile(archive, 'w', zipfile.ZIP_STORED) as package:
                 package.writestr(f'parts/{block}', os.urandom(length))
                 if block.endswith('_linuxarm64_linuxarm64'):
-                    package.writestr('steamrtarm64/steam', 'steamdeck_publicbeta')
+                    package.writestr('steamrtarm64/steam', 'linux_arm64_stable')
             data = archive.read_bytes()
             files[block] = archive.name
             blocks += (f'\t"{block}"\n\t{{\n\t\t"file"\t\t"{archive.name}"\n\t\t"size"\t\t"{len(data)}"\n'
                        f'\t\t"sha2"\t\t"{hashlib.sha256(data).hexdigest()}"\n\t}}\n')
-        (self.cdn / 'steam_client_steamdeck_publicbeta_linuxarm64').write_text(
+        (self.cdn / 'steam_client_linux_arm64_stable_linuxarm64').write_text(
             '"linuxarm64"\n{\n\t"version"\t\t"123456"\n' + blocks + '}\n')
         return files
 
@@ -355,7 +358,7 @@ done(28 if end < len(data) else 0)
         packed = b'packed-package'
         (self.cdn / 'a.zip.1111').write_bytes(plain)
         (self.cdn / 'b.zip.vz.2222_14').write_bytes(packed)
-        (self.cdn / 'steam_client_steamdeck_publicbeta_linuxarm64').write_text(
+        (self.cdn / 'steam_client_linux_arm64_stable_linuxarm64').write_text(
             '"linuxarm64"\n{\n\t"version" "123456"\n'
             '\t"a_all"\n\t{\n'
             f'\t\t"file" "a.zip.1111"\n\t\t"size" "{len(plain)}"\n\t\t"sha2" "{hashlib.sha256(plain).hexdigest()}"\n'
@@ -385,7 +388,7 @@ done(28 if end < len(data) else 0)
             z.writestr('steamrtarm64/steam', b'client')
         data = out.getvalue()
         (self.cdn / 'a.zip.1111').write_bytes(data)
-        (self.cdn / 'steam_client_steamdeck_publicbeta_linuxarm64').write_text(
+        (self.cdn / 'steam_client_linux_arm64_stable_linuxarm64').write_text(
             '"linuxarm64"\n{\n\t"version" "123456"\n\t"a_all"\n\t{\n'
             f'\t\t"file" "a.zip.1111"\n\t\t"size" "{len(data)}"\n\t\t"sha2" "{hashlib.sha256(data).hexdigest()}"\n'
             '\t}\n}\n')
@@ -395,7 +398,7 @@ done(28 if end < len(data) else 0)
         result = self.install(None, '--cache', DD_STEAM_PREAPPLY=str(self.PREAPPLY))
         self.assertEqual(0, result.returncode, result.stderr)
         package = self.steam / 'package'
-        name = 'steam_client_steamdeck_publicbeta_linuxarm64'
+        name = 'steam_client_linux_arm64_stable_linuxarm64'
         self.assertEqual(b'client', (self.steam / 'steamrtarm64/steam').read_bytes())
         self.assertTrue(os.access(self.steam / 'steamrtarm64/steam', os.X_OK))
         self.assertIn('steamrtarm64/steam,6;', (package / (name + '.installed')).read_text())
@@ -409,9 +412,9 @@ done(28 if end < len(data) else 0)
         self.assertEqual(0, result.returncode, result.stderr)
         package = self.steam / 'package'
         self.assertEqual('123456\n', (package / 'droiddeck-installed').read_text())
-        self.assertEqual('steamdeck_publicbeta\n', (package / 'beta').read_text())
+        self.assertEqual('steamdeck_stable\n', (package / 'beta').read_text())
         self.assertEqual((self.steam / 'linuxarm64').resolve(), (self.home / '.steam/sdkarm64').resolve())
-        self.assertEqual(['steam_client_steamdeck_publicbeta_linuxarm64', 'a.zip.1111'], self.requested())
+        self.assertEqual(['steam_client_linux_arm64_stable_linuxarm64', 'a.zip.1111'], self.requested())
         again = self.install(None)
         self.assertEqual(0, again.returncode, again.stderr)
         self.assertEqual(2, len(self.requested()))
@@ -420,7 +423,7 @@ done(28 if end < len(data) else 0)
         self.real_cache_manifest()
         package = self.steam / 'package'
         package.mkdir(parents=True)
-        name = 'steam_client_steamdeck_publicbeta_linuxarm64'
+        name = 'steam_client_linux_arm64_stable_linuxarm64'
         (package / (name + '.installed')).write_text('old\n')
         failing = self.root / 'failing-apply'
         failing.write_text('import sys\nsys.exit(1)\n')
@@ -467,7 +470,7 @@ done(28 if end < len(data) else 0)
                 self.requests.write_text('')
                 result = self.install(TEST_FAST_HOST='fastly', DD_STEAM_PARALLEL=parallel)
                 self.assertEqual(0, result.returncode, result.stderr)
-                self.assertEqual(CDNS[2] + '/steamdeck_publicbeta.zip', self.requests.read_text().splitlines()[-1])
+                self.assertEqual(CDNS[2] + '/linux_arm64_stable.zip', self.requests.read_text().splitlines()[-1])
                 self.assertEqual('client-update.fastly.steamstatic.com/\n',
                                  (self.steam / 'package/droiddeck-cdn').read_text())
 
@@ -537,7 +540,7 @@ done(28 if end < len(data) else 0)
         self.requests.unlink()
         Path(str(self.requests) + '.offsets').unlink()
         self.assertEqual(0, self.install().returncode)
-        self.assertEqual(['steam_client_steamdeck_publicbeta_linuxarm64', client], self.requested())
+        self.assertEqual(['steam_client_linux_arm64_stable_linuxarm64', client], self.requested())
         self.assertEqual([400000], self.offsets(client))
         self.assertFalse(self.download.exists())
 
@@ -599,7 +602,7 @@ done(28 if end < len(data) else 0)
         self.assertIn(files['a_all'], self.requested())
         self.requests.unlink()
         self.assertEqual(0, self.install().returncode)
-        self.assertEqual(['steam_client_steamdeck_publicbeta_linuxarm64', files['client_linuxarm64_linuxarm64']],
+        self.assertEqual(['steam_client_linux_arm64_stable_linuxarm64', files['client_linuxarm64_linuxarm64']],
                          self.requested())
         self.assertFalse((self.home / '.dd-steam-repair').exists())
         self.assertFalse(self.download.exists())
@@ -832,15 +835,15 @@ with open(log, 'a') as out:
         return self.install(None, '--sync', build)
 
     def test_sync_takes_the_arm64_client_of_the_asked_build_from_whichever_channel_has_it(self):
-        for channel in ('publicbeta', ''):
+        for channel in ('linux_arm64_publicbeta', 'linux_arm64_stable'):
             with self.subTest(channel=channel):
                 shutil.rmtree(self.steam, ignore_errors=True)
                 self.publish_client(channel, '777')
                 result = self.sync('777')
                 self.assertEqual(0, result.returncode, result.stderr)
-                self.assertEqual(channel or 'plain', (self.steam / 'steamrtarm64/steam').read_text())
+                self.assertEqual(channel, (self.steam / 'steamrtarm64/steam').read_text())
                 self.assertEqual('777', self.build())
-                (self.cdn / ('steam_client_' + (channel + '_' if channel else '') + 'linuxarm64')).unlink()
+                self.publish_client(channel)
 
     def test_sync_of_the_build_already_installed_asks_valve_for_nothing(self):
         result = self.sync('123456')
@@ -849,7 +852,7 @@ with open(log, 'a') as out:
 
     def test_sync_fails_and_keeps_the_client_when_no_channel_has_the_build(self):
         self.assertEqual(0, self.install().returncode)
-        self.publish_client('publicbeta', '777')
+        self.publish_client('linux_arm64_publicbeta', '777')
         client = self.steam / 'steamrtarm64/steam'
         before = client.read_text()
         result = self.sync('999')
@@ -873,13 +876,13 @@ with open(log, 'a') as out:
         self.assertEqual(0, self.install().returncode)
         result = self.install('steam', '--sync', '777')
         self.assertNotEqual(0, result.returncode)
-        self.assertIn('could not check the steamdeck_publicbeta publicbeta steamdeck_stable plain channel(s)', result.stderr)
+        self.assertIn('could not check the linux_arm64_publicbeta linux_arm64_stable channel(s)', result.stderr)
         self.assertIn('no Steam client CDN answered', result.stderr)
         self.assertEqual('123456', self.build())
 
     def interrupted_sync(self):
-        self.publish_client('publicbeta', '777')
-        self.plan_for('publicbeta.zip', 'http 404', 'http 404', 'http 404')
+        self.publish_client('linux_arm64_publicbeta', '777')
+        self.plan_for('linux_arm64_publicbeta.zip', 'http 404', 'http 404', 'http 404')
         result = self.sync('777')
         self.assertNotEqual(0, result.returncode)
         self.assertTrue((self.steam / 'package/droiddeck-syncing').exists())
