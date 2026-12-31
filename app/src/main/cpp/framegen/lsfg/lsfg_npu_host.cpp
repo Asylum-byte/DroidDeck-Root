@@ -78,7 +78,7 @@ constexpr double kOpenMs = 10000.0;
 // that an allocation failed but not when there is memory again.
 constexpr double kNoMemoryMs = 5000.0;
 std::mutex g_gate;
-// The DSP that the last probe met, and the number of such probes.
+// The DSP that the last probe met, or before any probe an open that it had no memory for, and the number of such answers.
 std::mutex g_dspLock;
 lsfg_npu_local_status g_dsp{};
 std::atomic<unsigned> g_dspProbes{0};
@@ -221,6 +221,18 @@ VkBufferImageCopy whole(VkDeviceSize offset, VkExtent2D e, uint32_t rowLength = 
     r.imageSubresource.layerCount = 1;
     r.imageExtent = {e.width, e.height, 1};
     return r;
+}
+
+// The open that the DSP had no memory for has asked it how much it holds. Where no probe has said so yet, the next frame's flow is
+// made to fit that. An engine that did open keeps its flow.
+void learnFromRefusal() {
+    lsfg_npu_local_status met{};
+    if (!lsfg_npu_local_dsp(&met.dsp)) return;
+    met.have_dsp = 1;
+    std::lock_guard<std::mutex> lock(g_dspLock);
+    if (g_dspProbes.load()) return;
+    g_dsp = met;
+    g_dspProbes.fetch_add(1);
 }
 
 constexpr VkAccessFlags kShader = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
@@ -703,6 +715,7 @@ bool NpuHost::engineReady() {
         && lsfg_npu_pipe_start(g_pipe);
     if (hello == LSFG_NPU_READY_FLOW_MEMORY) {
         g_refusal.store({g_connectGeneration, flowPercent_});
+        learnFromRefusal();
     } else if (hello && g_refusal.load().flow) g_refusal.store({});
     setOpen(ready);
     if (ready) {

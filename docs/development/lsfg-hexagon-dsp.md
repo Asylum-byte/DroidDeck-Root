@@ -54,8 +54,11 @@ game's resolution.
 The switch stays on and the engine keeps retrying with your settings.
 
 DroidDeck checks by opening a session on the NPU while the switch is on screen,
-and once before the first game that uses it. If that second check fails, it is
-repeated when the settings are next applied, three times at most.
+and once before the first game that uses it. If that second check fails, the game
+starts with a flow size for 8 MB of NPU memory. When that doesn't fit, the
+engine's own start has asked the NPU how much it has, and frame generation goes on
+with the largest flow that fits. The check is repeated when the settings are
+applied for a later game, three times at most.
 There is no list of chips to keep up to date.
 
 Tier 2 (below) is on by default. To turn it off, run

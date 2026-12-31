@@ -715,6 +715,15 @@ static int block_make(server *s, uint32_t w, uint32_t h) {
     memset(s->mem, 0, s->mem_size);
     return 1;
 }
+// The DSP as the last open that reached it was told (vtcm_bytes 0: none did)
+static pthread_mutex_t dsp_mu = PTHREAD_MUTEX_INITIALIZER;
+static lsfg_npu_dsp_info dsp_met;
+int lsfg_npu_local_dsp(lsfg_npu_dsp_info *out) {
+    pthread_mutex_lock(&dsp_mu);
+    *out = dsp_met;
+    pthread_mutex_unlock(&dsp_mu);
+    return out->vtcm_bytes > 0;
+}
 // The engine: LSFG 3.1's from its parameter file, or LSFG 4's from its parameters. 0: a line was said
 static int engine_make(server *s, uint32_t w, uint32_t h, const char *params, const uint8_t *blob, size_t blob_len) {
     lsfg_npu_engine_options fo;
@@ -725,12 +734,15 @@ static int engine_make(server *s, uint32_t w, uint32_t h, const char *params, co
     s->corner_cool = 0; s->corner_t2_active = 0;
     fo.corner = s->cur_corner; fo.allow_sleep = s->allow_sleep; fo.vtcm_bytes = s->vtcm_bytes;
     fo.matrix_unit = s->matrix_unit;
+    lsfg_npu_dsp_info met = {.vtcm_bytes = 0};
+    fo.dsp = &met;
     char err[200] = {0};
     open_gate g = {s, 2, 0};
     int pipeline_rc = 0;
     const int rc = blob ? lsfg_npu_engine_open_l4(s->rpc, &s->eng, (int)w, (int)h, blob, blob_len, &fo, net_open_gate, &g, &pipeline_rc, err, sizeof err)
                         : lsfg_npu_engine_open_frame_gated(s->rpc, &s->eng, (int)w, (int)h, params, &fo, net_open_gate, &g, &pipeline_rc, err, sizeof err);
     if (g.entered == 1) { call_end(s); open_done(&s->opening); }
+    if (met.vtcm_bytes > 0) { pthread_mutex_lock(&dsp_mu); dsp_met = met; pthread_mutex_unlock(&dsp_mu); }
     if (g.entered == 0 || g.entered == -1) {
         say(s, g.entered ? "another DSP open is still under way: %ux%u not prepared" : "the DSP session was killed while %ux%u was being prepared: not opened", w, h);
         return 0;

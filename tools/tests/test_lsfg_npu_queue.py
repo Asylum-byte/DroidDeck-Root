@@ -237,6 +237,9 @@ class LsfgNpuQueueTest(unittest.TestCase):
     def test_a_flow_is_no_larger_than_the_dsp_has_room_for(self):
         self.check('room')
 
+    def test_an_open_without_enough_dsp_memory_says_how_large_a_flow_may_be(self):
+        self.check('room_refused')
+
     def test_a_flow_fits_beside_the_npu_scaling_filter(self):
         self.check('room-shared')
 

@@ -210,7 +210,7 @@ static std::atomic<int> bacT1Calls{0}, bacT1Resets{0}, t2LastFlags{0}, t2FlagsSe
 static std::vector<uint32_t> numbers;   // the frames' numbers as the service was told them
 static uint32_t history;
 static int dspContexts, roomsAsked;   // the DSP a probe meets (no VTCM: none)
-static int64_t dspVtcm;
+static int64_t dspVtcm, openVtcm;   // openVtcm: what an engine's open was told (0: nothing)
 extern "C" {
 /* lsfg_npu_local.c's own lsfg_npu_local_flow_fits */
 int engine_flow_fits(const lsfg_npu_local_status* st, uint32_t model, uint32_t w, uint32_t h, uint32_t* ow, uint32_t* oh);
@@ -222,6 +222,12 @@ int lsfg_npu_local_probe(const lsfg_npu_local_config*, lsfg_npu_local_status* s)
     s->dsp.hvx128 = dspContexts;
     s->dsp.vtcm_bytes = dspVtcm;
     return s->state = LSFG_NPU_LOCAL_OK;
+}
+int lsfg_npu_local_dsp(lsfg_npu_dsp_info* dsp) {
+    std::memset(dsp, 0, sizeof *dsp);
+    dsp->hvx128 = dspContexts;
+    dsp->vtcm_bytes = openVtcm;
+    return openVtcm > 0;
 }
 int lsfg_npu_local_flow_fits(const lsfg_npu_local_status* st, uint32_t model, uint32_t w, uint32_t h, uint32_t* ow, uint32_t* oh) {
     roomsAsked++;
@@ -900,6 +906,36 @@ static void room() {
     dspVtcm = 0;
     assert(NpuHost::probe("/dsp", "", why, sizeof why) == LSFG_NPU_LOCAL_OK);
     fits(fullHd, 100, true, 768, 432);
+}
+
+/* No probe has answered, and none can beside an engine: an open that the DSP had no memory for says how much it has. */
+static void room_refused() {
+    const VkExtent2D fullHd{1920, 1080};
+    char why[192];
+    const auto width = [&] { return host.fit(fullHd, fullHd, true).width; };
+    dspContexts = 4;
+    host.setFlowPercent(100);
+    assert(width() == 1280 && NpuHost::flowRoom() == -1);
+    helloResult = LSFG_NPU_READY_FLOW_MEMORY;
+    assert(!frame());   // refused before the DSP was asked
+    assert(width() == 1280 && NpuHost::flowRoom() == -1);
+    host.release();
+    openVtcm = 4 << 20;
+    helloResult = 1;
+    run(3);             // an engine that opened keeps its flow
+    drain();
+    assert(width() == 1280 && NpuHost::flowRoom() == -1);
+    host.release();
+    helloResult = LSFG_NPU_READY_FLOW_MEMORY;
+    assert(frame());    // shown without a generated one
+    assert(NpuHost::probe("/dsp", "", why, sizeof why, NpuHost::kCapabilityOnly) == NpuHost::kBusy);
+    assert(width() == 768 && NpuHost::flowRoom() == 40);
+    host.release();
+    dspVtcm = 8 << 20;  // a probe's answer comes first, whatever a later open was told
+    assert(NpuHost::probe("/dsp", "", why, sizeof why, NpuHost::kCapabilityOnly) == LSFG_NPU_LOCAL_OK);
+    assert(width() == 1280 && NpuHost::flowRoom() == 66);
+    assert(frame() && NpuHost::probe("/dsp", "", why, sizeof why, 100) == LSFG_NPU_FAIL_FLOW_MEMORY);
+    assert(width() == 1280 && NpuHost::flowRoom() == 66);
 }
 
 /* While the NPU scaling filter runs, a flow has to fit in the part of the memory that it leaves. */
@@ -1670,6 +1706,7 @@ int main(int argc, char** argv) {
     else if (name == "off") off();
     else if (name == "between") between();
     else if (name == "fit") fit();
+    else if (name == "room_refused") room_refused();
     else if (name == "room") room();
     else if (name == "room-shared") room_shared();
     else if (name == "offered") offered();

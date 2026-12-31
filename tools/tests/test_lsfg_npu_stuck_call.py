@@ -55,6 +55,7 @@ static int pipeline_rc;
 static int fail_alloc;                         /* the next shared block is refused */
 static int pause_alloc, alloc_paused, alloc_go;   /* the next shared block waits until alloc_go (the server has counted its handle) */
 static int unsigned_rc, unsigned_calls;        /* the unsigned-module session control's answer, and how often it was asked */
+static int64_t dsp_vtcm;                       /* the VTCM the DSP says it has (0: it says nothing) */
 static int pause_unsigned, unsigned_paused, unsigned_go;   /* the next unsigned-module request waits until unsigned_go */
 static int pause_params, params_paused, params_go;   /* the next parameter file's open waits until params_go */
 
@@ -131,6 +132,10 @@ static int handle_invoke(uint64_t h, uint32_t scalars, lsfg_npu_rpc_arg *args) {
     assert(h > 0 && h < (uint64_t)next_h && h_open[h]);
     int rc = 0;
     if (h_session[h] != session) { dead_calls++; rc = LSFG_NPU_AEE_ECONNREFUSED; }   /* the killed session answers nothing */
+    else if (method == LSFG_NPU_MID_BENCH) {
+        int64_t *info = args[2].buf.pv;
+        if (dsp_vtcm) { info[0] = 4 << 8; info[2] = dsp_vtcm; }
+    }
     else if (method == LSFG_NPU_MID_EOPEN) rc = pipeline_rc;
     else if (method == LSFG_NPU_MID_FRUN) {
         runs++;
@@ -635,13 +640,15 @@ int main(int argc, char **argv) {
     config.rpc = &transport;
     config.log = log_line;
 
-    const struct { int session, pipeline, ready; } cases[] = {
-        {0, 0x7f02, LSFG_NPU_READY_FLOW_MEMORY}, {0, 0x7f04, -1}, {0x7f02, 0, -1},
+    const struct { int session, pipeline, ready; int64_t vtcm, met; } cases[] = {
+        {0x7f02, 0, -1, 4 << 20, 0}, {0, 0x7f02, LSFG_NPU_READY_FLOW_MEMORY, 0, 0},
+        {0, 0x7f02, LSFG_NPU_READY_FLOW_MEMORY, 4 << 20, 4 << 20}, {0, 0x7f04, -1, 8 << 20, 8 << 20}, {0x7f02, 0, -1, 4 << 20, 8 << 20},
     };
     for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
         pthread_mutex_lock(&mu);
         pipeline_rc = cases[i].pipeline;
         unsigned_rc = cases[i].session;
+        dsp_vtcm = cases[i].vtcm;
         pthread_mutex_unlock(&mu);
         lsfg_npu *n = lsfg_npu_open_fd(connect_slot(), 256, 256, LSFG_NPU_MODEL_3);
         assert(n);
@@ -652,10 +659,14 @@ int main(int argc, char **argv) {
         uint32_t w, h;
         lsfg_npu_offer(n, &w, &h);
         assert(!w && !h);
+        /* what the DSP told the open is kept, whether or not the engine then opened */
+        lsfg_npu_dsp_info dsp;
+        assert(lsfg_npu_local_dsp(&dsp) == (cases[i].met > 0) && dsp.vtcm_bytes == cases[i].met);
+        assert(!cases[i].met || dsp.hvx128 == 4);
         lsfg_npu_close(n);
         assert(wait_for(settled, 2000));
     }
-    pthread_mutex_lock(&mu); unsigned_rc = pipeline_rc = 0; pthread_mutex_unlock(&mu);
+    pthread_mutex_lock(&mu); unsigned_rc = pipeline_rc = 0; dsp_vtcm = 0; pthread_mutex_unlock(&mu);
 
     /* an ordinary client: the engine opened at HELLO, closed when the client leaves */
     assert(wait_for(none_unlimited, 2000));

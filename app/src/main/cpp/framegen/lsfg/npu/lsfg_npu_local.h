@@ -91,6 +91,10 @@ typedef struct {
 } lsfg_npu_local_status;
 int lsfg_npu_local_probe(const lsfg_npu_local_config *cfg, lsfg_npu_local_status *out);   // returns out->state
 
+// What the DSP said of itself to the last engine open in this process, one that then failed for want of memory included: a probe
+// needs a session of its own. No DSP call. 1: *out has it. 0: no open got that far.
+int lsfg_npu_local_dsp(lsfg_npu_dsp_info *out);
+
 // Does a w x h flow of the model (LSFG_NPU_MODEL_3, LSFG_NPU_MODEL_4) fit in the VTCM of the DSP that a probe found? No DSP call: it may
 // be asked for every size a menu shows, at any time after the probe. 1: yes. 0: no. -1: the status has no DSP's answer.
 // *ow, *oh (may be NULL): the flow to use instead, the largest of the same shape, no larger than w x h, that has room for all of the

@@ -71,6 +71,16 @@ enum { TFL_UNIT_UNSAID = 0, TFL_UNIT_USED, TFL_UNIT_UNWANTED, TFL_UNIT_UNKNOWN, 
 
 typedef struct lsfg_npu_engine lsfg_npu_engine;
 
+// What the DSP library says of the DSP it runs on (bench TFB_INFO). raw[]: as the library returns it (-1: not filled).
+typedef struct {
+    int64_t raw[16];
+    int64_t hvx_units;      // raw[0]: the HVX units word (128-byte contexts in bits 8..15, 64-byte ones in bits 0..7)
+    int64_t hvx_mode;       // raw[1]
+    int64_t vtcm_bytes;     // raw[2]: VTCM in total
+    int64_t vtcm_free;      // raw[3]: VTCM free at the time of the call
+    int hvx128;             // 128-byte HVX contexts (from hvx_units; 0 when unknown)
+} lsfg_npu_dsp_info;
+
 typedef struct {
     int threads;         // worker threads on the DSP (1..8). Default 4. 0: lsfg_npu_engine_workers, or as many of them as the flow size leaves room for
     int out_f16;         // 0 (default): outputs as 16-bit codes
@@ -88,6 +98,7 @@ typedef struct {
     int duty_period_ms;
     int vtcm_bytes;      // 0 (default): auto (8 MB when available, else 4 MB); > 0: cap VTCM budget (e.g. 4 << 20)
     int matrix_unit;     // LSFG 4. 1 (default): the DSP's matrix unit does the convolutions where it is granted; 0: the vector units do
+    lsfg_npu_dsp_info *dsp;   // not NULL (default NULL): with threads 0, where the open leaves the DSP's own answer, also when it then fails
 } lsfg_npu_engine_options;
 
 void lsfg_npu_engine_default_options(lsfg_npu_engine_options *o);
@@ -98,15 +109,6 @@ int lsfg_npu_engine_power_bits_opt(const lsfg_npu_engine_options *o);
 // then). err (may be NULL) receives a message on failure. Returns 0 or the provider's code.
 int lsfg_npu_engine_session_open(const lsfg_npu_rpc *p, uint64_t *h, char *err, size_t errlen);
 
-// What the DSP library says of the DSP it runs on (bench TFB_INFO). raw[]: as the library returns it (-1: not filled).
-typedef struct {
-    int64_t raw[16];
-    int64_t hvx_units;      // raw[0]: the HVX units word (128-byte contexts in bits 8..15, 64-byte ones in bits 0..7)
-    int64_t hvx_mode;       // raw[1]
-    int64_t vtcm_bytes;     // raw[2]: VTCM in total
-    int64_t vtcm_free;      // raw[3]: VTCM free at the time of the call
-    int hvx128;             // 128-byte HVX contexts (from hvx_units; 0 when unknown)
-} lsfg_npu_dsp_info;
 int lsfg_npu_engine_query_dsp(const lsfg_npu_rpc *p, uint64_t h, lsfg_npu_dsp_info *info);
 int lsfg_npu_engine_dsp_info(const lsfg_npu_engine *f, lsfg_npu_dsp_info *info);
 int lsfg_npu_engine_workers(const lsfg_npu_dsp_info *info);   // the vector workers of an engine that is not told how many (threads 0): one a 128-byte context, at most 6; NULL: 4

@@ -62,7 +62,7 @@ static void say(char *err, size_t n, const char *fmt, int v) {
 void lsfg_npu_engine_default_options(lsfg_npu_engine_options *o) {
     o->threads = 4; o->out_f16 = 0; o->hold_hvx = 0; o->qos = 1; o->poll_us = 10000; o->debug_phases = 0; o->debug_bits = 0; o->split = 1;
     o->corner = 0; o->allow_sleep = 0; o->bus_max = 0; o->sleep_latency = 0; o->duty_active_ms = 0; o->duty_period_ms = 0; o->vtcm_bytes = 0;
-    o->matrix_unit = 1;
+    o->matrix_unit = 1; o->dsp = NULL;
 }
 
 // The engine's power vote: mode 1 | corner << 4 | sleep << 8 | bus at MAX << 9
@@ -177,6 +177,7 @@ static int open_pipeline(lsfg_npu_engine *t, lsfg_npu_engine **out, const unsign
     if (o.threads <= 0) {
         lsfg_npu_dsp_info di;
         const int known = !lsfg_npu_engine_query_dsp(p, t->h, &di);
+        if (known && o.dsp) *o.dsp = di;
         o.threads = lsfg_npu_engine_workers(known ? &di : NULL);
         // Rather fewer workers than no frame at this size. LSFG 4's part of the library sees to that itself
         if (known && t->pipeline == TFE_PIPE_FRAME) {
