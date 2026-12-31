@@ -117,8 +117,8 @@ internal fun Pane(
             selected == "games" -> {
                 val context = LocalContext.current
                 remember { LibraryHidden.loadOnce(context) }
-                remember(s.steamGames, LibraryHidden.keys, LibraryHidden.steam) {
-                    s.steamGames.filterNot { LibraryHidden.isHidden(hideKey(it), it) }.maxByOrNull { it.lastPlayed }?.art
+                remember(s.steamGames, LibraryHidden.keys, LibraryHidden.steam, LibraryHidden.known) {
+                    s.steamGames.takeIf { LibraryHidden.known }?.filterNot { LibraryHidden.isHidden(hideKey(it), it) }?.maxByOrNull { it.lastPlayed }?.art
                 }
             }
             selected.startsWith("sound:") -> s.soundtracks.firstOrNull { "sound:${it.appId}" == selected }?.let { it.hero ?: it.art }

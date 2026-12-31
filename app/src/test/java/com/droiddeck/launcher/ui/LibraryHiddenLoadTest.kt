@@ -39,11 +39,13 @@ class LibraryHiddenLoadTest {
         val file = list("702")
         file.writeText("[[")
         assertFalse(LibraryHidden.load(context))
+        assertFalse(LibraryHidden.known)
         file.writeText("""[["user-collections.hidden",{"value":"{\"added\":[440],\"removed\":[]}"}]]""")
         assertTrue(LibraryHidden.load(context))
         assertEquals(setOf(440L), LibraryHidden.steam)
         file.writeText("[[")
         assertTrue(LibraryHidden.load(context))
+        assertTrue(LibraryHidden.known)
         assertEquals(setOf(440L), LibraryHidden.steam)
     }
 }

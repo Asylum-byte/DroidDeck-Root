@@ -28,6 +28,9 @@ internal object LibraryHidden {
     var steam by mutableStateOf<Set<Long>>(emptySet())
         private set
 
+    var known by mutableStateOf(false)
+        private set
+
     private var loaded = false
 
     fun loadOnce(context: Context) {
@@ -45,7 +48,8 @@ internal object LibraryHidden {
         adopt(root)
         val read = SteamHidden.readOrNull(root)
         if (read != null) steam = read
-        return read != null || steam.isNotEmpty() || !SteamHidden.stored(root)
+        known = read != null || steam.isNotEmpty() || !SteamHidden.stored(root)
+        return known
     }
 
     private fun adopt(root: java.io.File) {
