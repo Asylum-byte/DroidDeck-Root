@@ -358,6 +358,7 @@
     <string name="mode_startup_session_hint">Bắt đầu phiên này khi DroidDeck khởi chạy.</string>
     <string name="mode_decky_checking">Đang kiểm tra bản phát hành…</string>
     <string name="mode_decky_ready">Sẵn sàng cài %1$s.</string>
+    <string name="mode_decky_unsupported">%1$s không hoạt động với phiên bản Steam này. Hãy cài %2$s.</string>
     <string name="mode_decky_none">Không tìm thấy bản build tương thích. Hãy thử lại sau.</string>
     <string name="mode_decky_installed">Đã cài · %1$s</string>
     <string name="mode_decky_update">Có cập nhật · %1$s</string>

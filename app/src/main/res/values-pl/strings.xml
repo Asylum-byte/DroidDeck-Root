@@ -358,6 +358,7 @@
     <string name="mode_startup_session_hint">Uruchamia tę sesję po uruchomieniu DroidDeck.</string>
     <string name="mode_decky_checking">Sprawdzanie wydań…</string>
     <string name="mode_decky_ready">Gotowe do instalacji: %1$s.</string>
+    <string name="mode_decky_unsupported">%1$s nie działa z tą wersją Steam. Zainstaluj %2$s.</string>
     <string name="mode_decky_none">Nie znaleziono zgodnej wersji. Spróbuj ponownie później.</string>
     <string name="mode_decky_installed">Zainstalowano · %1$s</string>
     <string name="mode_decky_update">Dostępna aktualizacja · %1$s</string>

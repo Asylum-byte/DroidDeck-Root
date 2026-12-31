@@ -358,6 +358,7 @@
     <string name="mode_startup_session_hint">Avvia questa sessione all\'avvio di DroidDeck.</string>
     <string name="mode_decky_checking">Ricerca di release…</string>
     <string name="mode_decky_ready">Pronto per installare %1$s.</string>
+    <string name="mode_decky_unsupported">%1$s non funziona con questa versione di Steam. Installa %2$s.</string>
     <string name="mode_decky_none">Nessuna build compatibile trovata. Riprova più tardi.</string>
     <string name="mode_decky_installed">Installato · %1$s</string>
     <string name="mode_decky_update">Aggiornamento disponibile · %1$s</string>

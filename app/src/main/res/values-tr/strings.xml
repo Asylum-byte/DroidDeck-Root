@@ -358,6 +358,7 @@
     <string name="mode_startup_session_hint">DroidDeck açıldığında bu oturumu başlatır.</string>
     <string name="mode_decky_checking">Sürümler kontrol ediliyor…</string>
     <string name="mode_decky_ready">%1$s yüklenmeye hazır.</string>
+    <string name="mode_decky_unsupported">%1$s bu Steam sürümüyle çalışmıyor. %2$s sürümünü yükleyin.</string>
     <string name="mode_decky_none">Uyumlu derleme bulunamadı. Daha sonra tekrar deneyin.</string>
     <string name="mode_decky_installed">Yüklü · %1$s</string>
     <string name="mode_decky_update">Güncelleme var · %1$s</string>

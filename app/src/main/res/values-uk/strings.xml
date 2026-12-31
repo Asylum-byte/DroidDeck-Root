@@ -358,6 +358,7 @@
     <string name="mode_startup_session_hint">Запускає цей сеанс під час запуску DroidDeck.</string>
     <string name="mode_decky_checking">Пошук випусків…</string>
     <string name="mode_decky_ready">Можна встановити %1$s.</string>
+    <string name="mode_decky_unsupported">%1$s не працює з цією версією Steam. Установіть %2$s.</string>
     <string name="mode_decky_none">Сумісну збірку не знайдено. Спробуйте пізніше.</string>
     <string name="mode_decky_installed">Установлено · %1$s</string>
     <string name="mode_decky_update">Доступне оновлення · %1$s</string>

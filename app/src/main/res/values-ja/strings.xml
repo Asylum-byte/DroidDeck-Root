@@ -358,6 +358,7 @@
     <string name="mode_startup_session_hint">DroidDeck の起動時にこのセッションを開始します。</string>
     <string name="mode_decky_checking">リリースを確認中…</string>
     <string name="mode_decky_ready">%1$sをインストールする準備ができました。</string>
+    <string name="mode_decky_unsupported">%1$sはこのバージョンのSteamでは動作しません。%2$sをインストールしてください。</string>
     <string name="mode_decky_none">互換性のあるバージョンが見つかりません。後でもう一度お試しください。</string>
     <string name="mode_decky_installed">インストール済み · %1$s</string>
     <string name="mode_decky_update">アップデートあり · %1$s</string>
