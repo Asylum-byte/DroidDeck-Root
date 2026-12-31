@@ -1569,12 +1569,11 @@ static int place_generated_direct(struct layer *l, int n, int *idx, struct vkp_i
     }
     if (n < 0) n = 0;
     if (n > reserved) n = reserved;
-    if (n < reserved) slots_idle(l, idx, n, reserved);
     if (composed) {
         idx[VKP_FG_MAX_GENERATIONS] = take_free_slot(l, rw, rh, AHB_RGBA8, &real_fd);
         if (idx[VKP_FG_MAX_GENERATIONS] < 0) {
             vkp_pass_abort();
-            slots_idle(l, idx, 0, n);
+            slots_idle(l, idx, 0, reserved);
             vkp_framegen_pacer_abort();
             log_drop(l);
             return g_alloc_failed ? -1 : 0;
@@ -1587,7 +1586,7 @@ static int place_generated_direct(struct layer *l, int n, int *idx, struct vkp_i
             if (fence_wait(real_fd, 100) <= 0) {
                 slot_keep_fence(&l->slots[idx[VKP_FG_MAX_GENERATIONS]], real_fd);
                 vkp_pass_abort();
-                slots_idle(l, idx, 0, n);
+                slots_idle(l, idx, 0, reserved);
                 slots_idle(l, idx, VKP_FG_MAX_GENERATIONS, VKP_FG_MAX_GENERATIONS + 1);
                 log_drop(l);
                 return 0;
@@ -1597,10 +1596,11 @@ static int place_generated_direct(struct layer *l, int n, int *idx, struct vkp_i
     }
     if (vkp_pass_copy_generated(dst, n, real, -1) != 0) {
         vkp_framegen_pacer_abort();
-        slots_idle(l, idx, 0, n);
-        if (real) slots_idle(l, idx, VKP_FG_MAX_GENERATIONS, VKP_FG_MAX_GENERATIONS + 1);
+        /* Submission may have started; keep these slots busy until their GPU use is known to be complete. */
         return -1;
     }
+    /* The pass fence has completed. Only now can unused reservations be offered to another frame. */
+    if (n < reserved) slots_idle(l, idx, n, reserved);
     while (g_queued_n) queued_next(l, 100);
     if (show_generated(l, idx, n, real != NULL, r, color) != 0) return -1;
     return n;
