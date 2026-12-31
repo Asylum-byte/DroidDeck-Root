@@ -99,8 +99,10 @@ object ProtonOnCard {
 
     /** Puts whole folders that an older version moved back inside, one at a time, so that only their big files go out again. */
     internal fun splitFolders(build: File, card: File, cancelled: () -> Boolean): Boolean {
-        var all = true
-        for ((rel, target) in moved(build).filterValues { CardFolders.stopIf(cancelled); it.isDirectory }) try {
+        val moved = moved(build)
+        // The card that holds them may be another one
+        var all = moved.values.all { CardFolders.stopIf(cancelled); it.exists() }
+        for ((rel, target) in moved.filterValues { CardFolders.stopIf(cancelled); it.isDirectory }) try {
             CardFolders.bringBack(build, mapOf(rel to target), cancelled)
             moveOut(build, card, cancelled)
         } catch (e: CardFolders.NoSpace) {
@@ -125,7 +127,7 @@ object ProtonOnCard {
         val builds = ProtonExtras.glibcBuildDirs(context)
         builds.forEach(::recover)
         val total = builds.sumOf { b ->
-            if (on) movable(b).sumOf { File(b, it).length() } else moved(b).values.sumOf(CardFolders::size)
+            if (on) movable(b).sumOf { File(b, it).length() } else moved(b).values.sumOf { CardFolders.size(it, cancelled) }
         }.coerceAtLeast(1)
         var done = 0L
         var shown = -1
@@ -162,8 +164,12 @@ object ProtonOnCard {
             val builds = ProtonExtras.glibcBuildDirs(context)
             val cancelled = { SessionState.running }
             // Without this, every session would end with a question to the card about each file on it.
-            if (builds.any { movable(it).isNotEmpty() || !File(it, SPLIT).exists() }) apply(context, on = true, cancelled)
-            else synchronized(CardFolders.lock) { card(context)?.let { prune(it, builds, cancelled) } }
+            val more = builds.any { movable(it).isNotEmpty() || !File(it, SPLIT).exists() }
+            synchronized(CardFolders.lock) {
+                // The switch may have been turned off since: its own move had the lock first
+                if (more && SessionPrefs.protonOnCard(context)) apply(context, on = true, cancelled)
+                else card(context)?.let { prune(it, builds, cancelled) }
+            }
         }.onFailure { Log.w(TAG, "kept new Proton files inside: $it") }
     }
 }

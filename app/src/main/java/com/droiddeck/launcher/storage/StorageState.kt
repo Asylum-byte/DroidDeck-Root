@@ -419,10 +419,12 @@ object StorageState {
         try {
             // Set first: a move that is cut short goes on after the next session.
             if (on) SessionPrefs.setProtonOnCard(app, true)
-            ProtonOnCard.apply(app, on, { SessionState.running }) { pct ->
-                main.post { progress = app.getString(R.string.storage_proton_card_moving, pct) }
+            synchronized(CardFolders.lock) {
+                ProtonOnCard.apply(app, on, { SessionState.running }) { pct ->
+                    main.post { progress = app.getString(R.string.storage_proton_card_moving, pct) }
+                }
+                SessionPrefs.setProtonOnCard(app, on)
             }
-            SessionPrefs.setProtonOnCard(app, on)
             // Bringing the files back frees nothing worth reporting.
             on
         } catch (e: CardFolders.NoSpace) {
@@ -435,10 +437,12 @@ object StorageState {
     fun cacheOnCard(context: Context, kind: CardCaches.Kind, on: Boolean, onDone: (Long?) -> Unit) = act(context, "card-${kind.key}", { app, _ ->
         try {
             if (on) SessionPrefs.setCacheOnCard(app, kind, true)
-            CardCaches.apply(app, kind, on, { SessionState.running }) { pct ->
-                main.post { progress = app.getString(R.string.storage_card_moving, pct) }
+            synchronized(CardFolders.lock) {
+                CardCaches.apply(app, kind, on, { SessionState.running }) { pct ->
+                    main.post { progress = app.getString(R.string.storage_card_moving, pct) }
+                }
+                SessionPrefs.setCacheOnCard(app, kind, on)
             }
-            SessionPrefs.setCacheOnCard(app, kind, on)
             on
         } catch (e: CardFolders.NoSpace) {
             if (on) SessionPrefs.setCacheOnCard(app, kind, false)

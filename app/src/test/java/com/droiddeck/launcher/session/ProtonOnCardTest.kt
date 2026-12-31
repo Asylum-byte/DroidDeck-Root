@@ -96,6 +96,21 @@ class ProtonOnCardTest {
     }
 
     @Test
+    fun aFolderOnACardThatIsOutIsNotTakenForSplit() {
+        assumeTrue(symlinks())
+        val b = build()
+        val card = tmp.newFolder("card", "proton")
+        space(card, b)
+        CardFolders.moveOut(b, listOf("files/lib/wine/aarch64-windows"), card, { File(card, "${b.name}/$it") })
+        val away = File(tmp.root, "away")
+        assertTrue(File(card, b.name).renameTo(away))
+        assertFalse(ProtonOnCard.splitFolders(b, card) { false })
+        assertTrue(away.renameTo(File(card, b.name)))
+        assertTrue(ProtonOnCard.splitFolders(b, card) { false })
+        assertEquals(big.toSet(), ProtonOnCard.moved(b).keys)
+    }
+
+    @Test
     fun aSessionThatStartsStopsAMoveAtOnce() {
         assumeTrue(symlinks())
         val b = build()

@@ -49,7 +49,8 @@ internal object CardFolders {
     private class Scan(var clean: Boolean = true)
 
     /** Bytes of a file or of a folder's files, links not followed. */
-    fun size(f: File): Long = f.walkTopDown().onEnter { link(it) == null }.filter { link(it) == null && it.isFile }.sumOf { it.length() }
+    fun size(f: File, cancelled: () -> Boolean = { false }): Long =
+        f.walkTopDown().onEnter { link(it) == null }.onEach { stopIf(cancelled) }.filter { link(it) == null && it.isFile }.sumOf { it.length() }
 
     fun elf(f: File): Boolean {
         val head = ByteArray(4)
@@ -90,6 +91,8 @@ internal object CardFolders {
                 if (n < 0) break
                 sink.write(buffer, 0, n)
             }
+            // The other copy goes next: this one has to survive a card pulled out right after
+            sink.fd.sync()
         }
     }
 
@@ -144,7 +147,7 @@ internal object CardFolders {
 
     /** Moves [folders] of [build] to [place] on [card]; returns the bytes moved. */
     fun moveOut(build: File, folders: List<String>, card: File, place: (String) -> File, cancelled: () -> Boolean = { false }, counted: (Long) -> Unit = {}): Long {
-        val bytes = folders.sumOf { size(File(build, it)) }
+        val bytes = folders.sumOf { size(File(build, it), cancelled) }
         if (bytes == 0L) return 0
         card.mkdirs()
         val free = runCatching { StatFs(card.path).availableBytes }.getOrDefault(card.usableSpace)
@@ -186,7 +189,7 @@ internal object CardFolders {
     fun bringBack(build: File, links: Map<String, File>, cancelled: () -> Boolean = { false }, counted: (Long) -> Unit = {}): Long {
         val missing = links.filterValues { stopIf(cancelled); !it.exists() }.keys
         if (missing.isNotEmpty()) throw IOException("the card that holds ${missing.first()} is not there")
-        val bytes = links.values.sumOf(::size)
+        val bytes = links.values.sumOf { size(it, cancelled) }
         val free = runCatching { StatFs(build.path).availableBytes }.getOrDefault(build.usableSpace)
         if (free < bytes + SPARE_BYTES) throw NoSpace(bytes + SPARE_BYTES)
         for ((rel, target) in links) {
@@ -203,7 +206,7 @@ internal object CardFolders {
                     throw IOException("cannot put $rel back")
                 }
             }
-            target.deleteRecursively()
+            clear(target, cancelled)
         }
         return bytes
     }

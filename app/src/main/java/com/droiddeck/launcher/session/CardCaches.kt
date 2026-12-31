@@ -80,7 +80,7 @@ object CardCaches {
         val card = card(context)
         val all = folders(context, kind)
         all.forEach { CardFolders.settle(it); returnToCard(it, card, files) }
-        val total = all.sumOf { if (on) CardFolders.size(it) else onCard(it)?.let(CardFolders::size) ?: 0 }.coerceAtLeast(1)
+        val total = all.sumOf { if (on) CardFolders.size(it, cancelled) else onCard(it)?.let { f -> CardFolders.size(f, cancelled) } ?: 0 }.coerceAtLeast(1)
         var done = 0L
         var shown = -1
         val counted = { n: Long ->
@@ -90,7 +90,7 @@ object CardCaches {
         }
         if (on) {
             card ?: throw IOException("no SD card")
-            val inside = all.filter { CardFolders.size(it) > 0 && CardFolders.canMove(it) }.map { it.relativeTo(files).path }
+            val inside = all.filter { CardFolders.stopIf(cancelled); CardFolders.size(it) > 0 && CardFolders.canMove(it) }.map { it.relativeTo(files).path }
             val moved = CardFolders.moveOut(files, inside, card, { place(card, it) }, cancelled, counted)
             if (tidy) prune(card, Kind.entries.flatMap { folders(context, it) }, files, cancelled)
             return@synchronized moved
@@ -116,7 +116,7 @@ object CardCaches {
             } else for (folder in folders(context, kind)) runCatching {
                 CardFolders.settle(folder)
                 if (onCard(folder)?.exists() == false) standIn(folder)
-                else if (on) returnToCard(folder, card, context.filesDir)
+                else if (on && !ProtonExtras.heldBySave(context)) returnToCard(folder, card, context.filesDir)
             }.onFailure { Log.w(TAG, "$folder: $it") }
         }
     }
@@ -135,7 +135,10 @@ object CardCaches {
         val cancelled = { SessionState.running }
         val kinds = Kind.entries.filter { SessionPrefs.cacheOnCard(context, it) }
         for (kind in kinds) if (!cancelled()) {
-            runCatching { apply(context, kind, on = true, cancelled, tidy = false) }.onFailure { Log.w(TAG, "$kind stays inside: $it") }
+            runCatching {
+                // The switch may have been turned off since: its own move had the lock first
+                synchronized(CardFolders.lock) { if (SessionPrefs.cacheOnCard(context, kind)) apply(context, kind, on = true, cancelled, tidy = false) }
+            }.onFailure { Log.w(TAG, "$kind stays inside: $it") }
         }
         if (kinds.isNotEmpty() && !cancelled()) runCatching {
             synchronized(CardFolders.lock) { prune(card, Kind.entries.flatMap { folders(context, it) }, context.filesDir, cancelled) }
