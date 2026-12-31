@@ -1488,6 +1488,7 @@
     <string name="games_play_steamvr">Αναπαραγωγή SteamVR</string>
     <string name="games_files">Αρχεία παιχνιδιού</string>
     <string name="games_prefix">Prefix Proton</string>
+    <string name="games_windows_desktop">Επιφάνεια εργασίας Windows</string>
     <string name="games_saves_looking">Αναζήτηση αποθηκευμένων αρχείων…</string>
     <string name="games_saves_none">Δεν βρέθηκε φάκελος αποθήκευσης με όνομα. Η εξαγωγή λαμβάνει ολόκληρο τον φάκελο χρήστη.</string>
     <string name="games_saves_folders">%1$d φάκελοι αποθήκευσης</string>

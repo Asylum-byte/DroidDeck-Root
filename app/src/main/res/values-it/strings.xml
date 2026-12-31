@@ -1487,6 +1487,7 @@
     <string name="games_play_steamvr">Gioca su SteamVR</string>
     <string name="games_files">File di gioco</string>
     <string name="games_prefix">Prefisso Proton</string>
+    <string name="games_windows_desktop">Desktop di Windows</string>
     <string name="games_saves_looking">Ricerca dei salvataggi…</string>
     <string name="games_saves_none">Nessuna cartella di salvataggio trovata per nome. L\'esportazione prende l\'intera cartella utente.</string>
     <string name="games_saves_folders">%1$d cartelle di salvataggio</string>

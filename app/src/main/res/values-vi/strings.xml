@@ -1481,6 +1481,7 @@
     <string name="games_play_steamvr">Chơi trên SteamVR</string>
     <string name="games_files">Tệp game</string>
     <string name="games_prefix">Prefix Proton</string>
+    <string name="games_windows_desktop">Màn hình Windows</string>
     <string name="games_saves_looking">Đang tìm các lần lưu…</string>
     <string name="games_saves_none">Không tìm thấy thư mục lưu theo tên. Xuất sẽ lấy toàn bộ thư mục người dùng.</string>
     <string name="games_saves_folders">%1$d thư mục lưu</string>

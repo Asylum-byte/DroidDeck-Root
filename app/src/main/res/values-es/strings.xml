@@ -1496,6 +1496,7 @@
     <string name="games_play_steamvr">Jugar en SteamVR</string>
     <string name="games_files">Archivos del juego</string>
     <string name="games_prefix">Prefijo de Proton</string>
+    <string name="games_windows_desktop">Escritorio de Windows</string>
     <string name="games_saves_looking">Buscando partidas guardadas…</string>
     <string name="games_saves_none">No se encontró ninguna carpeta de guardado por nombre. Exportar toma toda la carpeta de usuario.</string>
     <string name="games_saves_folders">%1$d carpetas de guardado</string>

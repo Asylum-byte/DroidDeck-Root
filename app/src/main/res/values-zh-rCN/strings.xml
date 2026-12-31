@@ -1579,6 +1579,7 @@
     <string name="games_play_steamvr">游玩 SteamVR</string>
     <string name="games_files">游戏文件</string>
     <string name="games_prefix">Proton 前缀</string>
+    <string name="games_windows_desktop">Windows 桌面</string>
     <string name="games_saves_looking">正在查找存档…</string>
     <string name="games_saves_none">未按名称找到存档文件夹。导出会包含整个用户文件夹。</string>
     <string name="games_saves_folders">%1$d 个存档文件夹</string>

@@ -24,6 +24,10 @@ VERBS = (VERB, "run")
 JOIN = "runinprefix"
 SHORTCUT_BIT = 0x80000000
 STEAM_APP_LIMIT = 2 ** 31
+# Proton's Wine gives no window a title bar under gamescope, except for a few games. The Windows desktop needs them to
+# move and close its windows, so it runs under the id of one of those.
+WINDOW_FRAMES_ID = "2563800"
+DESKTOP_HEIGHT = 720
 
 _compat = None
 
@@ -610,8 +614,76 @@ def arguments(program, args, desktop=None, compatdata=None):
     return [program] + args
 
 
+def shell_link(target, arguments, icon):
+    """A .lnk file. icon is the resource id of one of shell32's icons, or 0 for the program's own."""
+    header = struct.pack("<I16sI", 0x4c, bytes.fromhex("0114020000000000c000000000000046"), 0x2 | 0x20 | 0x40 | 0x80)
+    path = target.encode("ascii") + b"\0"
+    info = struct.pack("<7I", 28 + len(path) + 1, 28, 1, 0, 28, 0, 28 + len(path)) + path + b"\0"
+    strings = (arguments, "C:\\windows\\system32\\shell32.dll" if icon else target)
+    return header.ljust(56, b"\0") + struct.pack("<iI", -icon, 1).ljust(20, b"\0") + info \
+        + b"".join(struct.pack("<H", len(text)) + text.encode("utf-16-le") for text in strings) + b"\0" * 4
+
+
+def game_drive(compatdata, folder):
+    """The game's folder on a drive of its own. On Z:, DroidDeck-Bionic's Explorer cannot open it: Android lets no app
+    list /data."""
+    drives = os.path.join(compatdata, "pfx", "dosdevices")
+    try:
+        os.makedirs(drives, exist_ok=True)
+        for letter in "ghijklmnop":
+            drive = os.path.join(drives, letter + ":")
+            if os.path.exists(drive):
+                if not os.path.samefile(drive, folder):
+                    continue
+            else:
+                if os.path.islink(drive):
+                    os.unlink(drive)
+                os.symlink(folder, drive)
+            return letter.upper() + ":\\"
+    except OSError:
+        pass
+    return windows_path(folder, compatdata)
+
+
+def windows_desktop(compatdata, folder, env):
+    """explorer's arguments for a Windows desktop in the prefix."""
+    width, height = [int(env.get("DD_GAME_" + side) or 0) or int(env.get("DD_" + side) or 0) for side in ("WIDTH", "HEIGHT")]
+    if width <= 0 or height <= 0:
+        width, height = 1280, 720
+    if height > DESKTOP_HEIGHT:
+        width, height = round(width * DESKTOP_HEIGHT / height / 2) * 2, DESKTOP_HEIGHT
+    system = "C:\\windows\\system32\\"
+    icons = {
+        "Game files": ("C:\\windows\\explorer.exe", game_drive(compatdata, folder), 4),
+        "Drive C": ("C:\\windows\\explorer.exe", "C:\\", 9),
+        "Wine settings": (system + "winecfg.exe", "", 0),
+        "Registry": ("C:\\windows\\regedit.exe", "", 0),
+        "Programs": (system + "uninstaller.exe", "", 3),
+        "Task manager": (system + "taskmgr.exe", "", 0),
+        "Command prompt": (system + "cmd.exe", "", 0),
+    }
+    drive = os.path.join(compatdata, "pfx", "drive_c")
+    desktop = os.path.join(drive, "users", "Public", "Desktop")
+    # Wine closes a desktop a second after its last program ends, and "Exit desktop" only ends programs with a window.
+    # A hidden Notepad keeps it open until then.
+    keeper = os.path.join(drive, "windows", "temp", "droiddeck-desktop.js")
+    try:
+        for parent in (desktop, os.path.dirname(keeper)):
+            os.makedirs(parent, exist_ok=True)
+        with open(keeper, "w") as f:
+            f.write('new ActiveXObject("WScript.Shell").Run("notepad.exe", 0, true);\n')
+        for name, link in icons.items():
+            with open(os.path.join(desktop, name + ".lnk"), "wb") as f:
+                f.write(shell_link(*link))
+    except OSError as error:
+        say("no desktop icons: %s" % error)
+    return ["explorer.exe", "/desktop=shell,%dx%d" % (width, height),
+            system + "wscript.exe", "C:\\windows\\temp\\droiddeck-desktop.js"]
+
+
 def main(argv):
     window = False
+    windows = False
     prefix = None
     compatdata = None
     verb = VERB
@@ -622,6 +694,8 @@ def main(argv):
         option = argv.pop(0)
         if option == "--window":
             window = True
+        elif option == "--windows-desktop":
+            windows = True
         elif option == "--prefix" and argv and prefix_id(argv[0]):
             prefix = argv.pop(0)
         elif option == "--compatdata" and argv and os.path.isabs(argv[0]):
@@ -653,8 +727,11 @@ def main(argv):
     if attach is not None and not (attach.isdigit() and 0 < int(attach) < 2 ** 32):
         say("%s is not an app id" % attach)
         return 2
+    if windows and app is None:
+        say("--windows-desktop needs --app")
+        return 2
     if not argv and (app is None or attach is not None):
-        say("usage: droiddeck-proton-run [--window] [--prefix ID [--compatdata DIR]] [--verb run] [--game-id ID] [--desktop WxH] [--attach ID [--compatdata DIR]] PROGRAM [ARGS...]")
+        say("usage: droiddeck-proton-run [--window] [--windows-desktop] [--prefix ID [--compatdata DIR]] [--verb run] [--game-id ID] [--desktop WxH] [--attach ID [--compatdata DIR]] PROGRAM [ARGS...]")
         return 2
     root = os.environ.get("STEAM_COMPAT_CLIENT_INSTALL_PATH") or STEAM_ROOT
     if options is None:
@@ -697,7 +774,10 @@ def main(argv):
     os.makedirs(target.compatdata, exist_ok=True)
     env = environment({**os.environ, **extra}, target, folder, root, window, game_id)
     env.update(extra)
-    if not argv:
+    if windows:
+        # Gamescope's WSI layer would show a program's picture over the whole desktop, and keep it after the program ends.
+        env.update(SteamGameId=WINDOW_FRAMES_ID, DISABLE_GAMESCOPE_WSI="1", vk_xwayland_wait_ready="true")
+    elif not argv:
         install = env["STEAM_COMPAT_INSTALL_PATH"]
         handoff = verb == VERB and desktop is None and os.path.isabs(install) and not x86_64_tool(folder) \
             and not anticheat_route(install, env)
@@ -716,7 +796,9 @@ def main(argv):
         os.chdir(target.start)
     except OSError:
         os.chdir(os.path.dirname(program) if os.path.isfile(program) else target.install)
-    entry, argv = launch_command(folder, command, verb, arguments(program, args, desktop, target.compatdata))
+    entry, argv = launch_command(folder, command, verb,
+                                 windows_desktop(env["STEAM_COMPAT_DATA_PATH"], target.install, env) if windows
+                                 else arguments(program, args, desktop, target.compatdata))
     os.execve(entry, argv, env)
 
 

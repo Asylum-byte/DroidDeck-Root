@@ -1504,6 +1504,7 @@
     <string name="games_play_steamvr">Zagraj w SteamVR</string>
     <string name="games_files">Pliki gry</string>
     <string name="games_prefix">Prefiks Proton</string>
+    <string name="games_windows_desktop">Pulpit Windows</string>
     <string name="games_saves_looking">Wyszukiwanie zapisów…</string>
     <string name="games_saves_none">Nie znaleziono folderu zapisów po nazwie. Eksport obejmuje cały folder użytkownika.</string>
     <string name="games_saves_folders">%1$d folderów zapisów</string>

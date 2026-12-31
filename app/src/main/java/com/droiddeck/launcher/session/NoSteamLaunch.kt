@@ -14,6 +14,14 @@ object NoSteamLaunch {
 
     class Command(val program: String, val args: List<String>, val name: String)
 
+    fun hasWindowsDesktop(game: Library.SteamGame): Boolean =
+        game.library != Library.EPIC_LAUNCHER && game.library != Library.BATTLENET_LAUNCHER && !viaBattleNet(game) &&
+            (game.library != Library.STEAM_SHORTCUT || game.shortcutDirect) &&
+            game.protonPrefix?.isDirectory == true
+
+    fun windowsDesktop(command: Command): Command? =
+        command.takeIf { it.program == PROTON_RUN }?.let { Command(PROTON_RUN, listOf("--windows-desktop") + it.args, it.name) }
+
     fun running(mode: String, program: String?): Boolean =
         mode == SessionService.MODE_RUN && program in setOf(PROTON_RUN, EPIC, BATTLENET)
 

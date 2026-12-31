@@ -1488,6 +1488,7 @@
     <string name="games_play_steamvr">Spil SteamVR</string>
     <string name="games_files">Spilfiler</string>
     <string name="games_prefix">Proton-prefix</string>
+    <string name="games_windows_desktop">Windows-skrivebord</string>
     <string name="games_saves_looking">Søger efter gemte spil…</string>
     <string name="games_saves_none">Ingen savemappe fundet ved navn. Eksport tager hele brugermappen.</string>
     <string name="games_saves_folders">%1$d savemapper</string>

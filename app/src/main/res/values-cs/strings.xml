@@ -1504,6 +1504,7 @@
     <string name="games_play_steamvr">Hrát ve SteamVR</string>
     <string name="games_files">Soubory hry</string>
     <string name="games_prefix">Prefix Protonu</string>
+    <string name="games_windows_desktop">Plocha Windows</string>
     <string name="games_saves_looking">Hledání uložených pozic…</string>
     <string name="games_saves_none">Podle názvu nebyla nalezena žádná složka s uloženými pozicemi. Export zabere celou uživatelskou složku.</string>
     <string name="games_saves_folders">%1$d složek s uloženými pozicemi</string>

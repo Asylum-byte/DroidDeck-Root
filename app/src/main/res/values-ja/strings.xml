@@ -1481,6 +1481,7 @@
     <string name="games_play_steamvr">SteamVRを実行</string>
     <string name="games_files">ゲームファイル</string>
     <string name="games_prefix">Protonプレフィックス</string>
+    <string name="games_windows_desktop">Windowsデスクトップ</string>
     <string name="games_saves_looking">セーブデータを検索中…</string>
     <string name="games_saves_none">名前でセーブフォルダが見つかりませんでした。エクスポート時にはユーザーフォルダ全体が含まれます。</string>
     <string name="games_saves_folders">%1$d 個のセーブフォルダ</string>

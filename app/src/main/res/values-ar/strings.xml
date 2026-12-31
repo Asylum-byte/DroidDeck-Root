@@ -1520,6 +1520,7 @@
     <string name="games_play_steamvr">تشغيل SteamVR</string>
     <string name="games_files">ملفات اللعبة</string>
     <string name="games_prefix">بادئة Proton</string>
+    <string name="games_windows_desktop">سطح مكتب Windows</string>
     <string name="games_saves_looking">جارٍ البحث عن الحفظ…</string>
     <string name="games_saves_none">لم يتم العثور على مجلد حفظ بالاسم. يأخذ التصدير مجلد المستخدم بالكامل.</string>
     <string name="games_saves_folders">%1$d مجلدات حفظ</string>

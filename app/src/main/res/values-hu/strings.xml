@@ -1488,6 +1488,7 @@
     <string name="games_play_steamvr">SteamVR elindítása</string>
     <string name="games_files">Játékfájlok</string>
     <string name="games_prefix">Proton-prefix</string>
+    <string name="games_windows_desktop">Windows-asztal</string>
     <string name="games_saves_looking">Mentések keresése…</string>
     <string name="games_saves_none">Nem található mentésmappa név szerint. Az exportálás a teljes felhasználói mappát veszi.</string>
     <string name="games_saves_folders">%1$d mentésmappa</string>

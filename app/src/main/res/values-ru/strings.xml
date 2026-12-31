@@ -1504,6 +1504,7 @@
     <string name="games_play_steamvr">Запустить SteamVR</string>
     <string name="games_files">Файлы игры</string>
     <string name="games_prefix">Префикс Proton</string>
+    <string name="games_windows_desktop">Рабочий стол Windows</string>
     <string name="games_saves_looking">Поиск сохранений…</string>
     <string name="games_saves_none">Папка сохранений не найдена по имени. При экспорте будет включена вся папка пользователя.</string>
     <string name="games_saves_folders">Папок сохранений: %1$d</string>

@@ -1482,6 +1482,7 @@
     <string name="games_play_steamvr">Mainkan SteamVR</string>
     <string name="games_files">File gim</string>
     <string name="games_prefix">Prefix Proton</string>
+    <string name="games_windows_desktop">Desktop Windows</string>
     <string name="games_saves_looking">Mencari data simpanan…</string>
     <string name="games_saves_none">Tidak ditemukan folder simpanan berdasarkan nama. Ekspor mengambil seluruh folder pengguna.</string>
     <string name="games_saves_folders">%1$d folder simpanan</string>

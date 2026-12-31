@@ -1495,6 +1495,7 @@
     <string name="games_play_steamvr">Lancer SteamVR</string>
     <string name="games_files">Fichiers du jeu</string>
     <string name="games_prefix">Préfixe Proton</string>
+    <string name="games_windows_desktop">Bureau Windows</string>
     <string name="games_saves_looking">Recherche des sauvegardes…</string>
     <string name="games_saves_none">Aucun dossier de sauvegarde trouvé par nom. L\'exportation inclura l\'intégralité du dossier utilisateur.</string>
     <string name="games_saves_folders">%1$d dossiers de sauvegarde</string>
