@@ -674,7 +674,7 @@ internal fun SessionDrawer(open: Boolean, requestedPage: SessionDrawerPage, cont
                     .padding(12.dp),
             ) {
                 val showPicker = a.secondScreenDisplays.isNotEmpty()
-                val roomyHeader = sheetWidth >= if (showPicker) 560.dp else 408.dp
+                val roomyHeader = sheetWidth >= if (showPicker) 458.dp else 408.dp
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
