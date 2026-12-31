@@ -332,6 +332,7 @@ class FrontEndActions(
     val onStoresSort: (String) -> Unit = {},
     val onStoresView: (String) -> Unit = {},
     val onLibraryChanged: () -> Unit = {},
+    val onRefreshLibrary: () -> Unit = {},
     val onHomeApp: () -> Unit = {},
     val onHomeScreen: (Boolean) -> Unit = {},
     val onAppIconsChanged: () -> Unit = {},

@@ -68,9 +68,13 @@ import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshContainer
+import androidx.compose.material3.pulltorefresh.PullToRefreshState
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -80,10 +84,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -139,7 +147,9 @@ import com.droiddeck.launcher.stores.retainOrder
 import com.droiddeck.launcher.stores.xbox.XboxLibraryFilter
 import com.droiddeck.launcher.stores.entryTime
 import com.droiddeck.launcher.stores.sortGames
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import androidx.compose.runtime.setValue
 
 internal class LibraryEntry(
@@ -351,6 +361,7 @@ internal object LibraryView {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LibraryPage(
     s: FrontEndState, a: FrontEndActions, selected: String, onSelect: (String) -> Unit, modifier: Modifier,
@@ -610,6 +621,30 @@ internal fun LibraryPage(
     }
     val grid = remember { LazyGridState() }
     val detailScroll = rememberScrollState()
+    val pullEnabled = stores && preview == LibraryPreview.OFF && open == null
+    val pullRefresh = rememberPullToRefreshState(enabled = { pullEnabled })
+    val liveSource by rememberUpdatedState(source)
+    val liveActions by rememberUpdatedState(a)
+    LaunchedEffect(pullRefresh.isRefreshing, pullEnabled) {
+        if (!pullRefresh.isRefreshing) return@LaunchedEffect
+        if (!pullEnabled) {
+            pullRefresh.endRefresh()
+            return@LaunchedEffect
+        }
+        liveActions.onRefreshLibrary()
+        val initialSource = liveSource
+        val initialStore = Store.byLibrarySource(initialSource)
+        val syncStores = initialStore != null || initialSource == LIBRARY_ALL || initialSource == LIBRARY_FAVORITES || initialSource == LIBRARY_HIDDEN
+        StoresState.refreshLibraries(ctx, initialStore, syncStores)
+        yield()
+        snapshotFlow {
+            val currentSource = liveSource
+            val currentStore = Store.byLibrarySource(currentSource)
+            val currentSyncStores = currentStore != null || currentSource == LIBRARY_ALL || currentSource == LIBRARY_FAVORITES || currentSource == LIBRARY_HIDDEN
+            if (currentSyncStores) StoresState.isRefreshingLibrary(currentStore) else StoresState.refreshingLibraries
+        }.first { !it }
+        pullRefresh.endRefresh()
+    }
     var cycled by remember { mutableIntStateOf(0) }
     LaunchedEffect(source, sort) { grid.scrollToItem(0) }
     LaunchedEffect(cycled) {
@@ -669,6 +704,7 @@ internal fun LibraryPage(
                 trackHits = shownHits, onPlayHit = playHit,
                 // An expired account keeps showing its cached games; with none cached it asks to sign in again, like a signed-out store.
                 signInStore = Store.byId(source)?.takeIf { st -> st.id in signInChips && (preview == LibraryPreview.SIGNED_OUT || storeAccount(st) != StoreAccount.EXPIRED || all.none { it.source == st.id }) },
+                pullRefresh = if (pullEnabled) pullRefresh else null,
             ) }
         },
     ) { key ->
@@ -717,6 +753,7 @@ internal class NonSteamSection(val start: Int, val total: Int, val expanded: Boo
     val shown: Int get() = if (expanded) total else 0
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LibraryGrid(
     s: FrontEndState, a: FrontEndActions, grid: LazyGridState, visible: List<LibraryEntry>, split: Int, total: Int,
@@ -727,6 +764,7 @@ private fun LibraryGrid(
     onCollections: () -> Unit = {}, trackHits: List<SoundtrackIndex.Hit> = emptyList(), onPlayHit: (SoundtrackIndex.Hit) -> Unit = {},
     signInStore: Store? = null, wallArt: () -> List<Any> = { emptyList() },
     onMenu: (LibraryEntry) -> Unit = {},
+    pullRefresh: PullToRefreshState? = null,
 ) {
     val listMode = s.storesView == "list"
     val capsules = s.storesView == "capsules"
@@ -860,67 +898,80 @@ private fun LibraryGrid(
         }
     }
     val manage = !soundMode && !s.shortcutPicker
-    LazyVerticalGrid(
-        columns = if (listMode) GridCells.Fixed(1) else remember(baseWidth, level) { LevelCells(baseWidth, level) }, state = grid,
-        modifier = Modifier.fillMaxSize().onFocusChanged { onFocus(it.hasFocus) }.focusGroup()
-            .then(if (sourceChipsShown(sources, manage)) Modifier.bumpers(onPrevious = { onCycle(-1) }, onNext = { onCycle(1) }) else Modifier)
-            .onSizeChanged {
-                val gap = with(density) { 10.dp.roundToPx() }
-                columns = if (listMode) 1 else libraryColumns(it.width, with(density) { baseWidth.roundToPx() }, gap, level)
-                gridH = it.height
-            },
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
+    Box(
+        Modifier.fillMaxSize().clipToBounds()
+            .then(if (pullRefresh != null) Modifier.nestedScroll(pullRefresh.nestedScrollConnection) else Modifier),
     ) {
-        val header: @Composable () -> Unit = {
-            LibraryHeader(s, a, if (soundMode) total else visible.size + hiddenUninstalled + hiddenNonSteam, searchCleared, source == Store.XBOX.id, showUninstalled, onShowUninstalled, collections = Store.byId(source)?.takeIf { it == Store.ITCH || it == Store.GAMEJOLT }, soundMode = soundMode, onAddSoundtrack = onAddSoundtrack, onCollections = onCollections, source = source,
-                canRandom = random.isNotEmpty(), onRandom = { random.randomOrNull()?.let { onOpen(it.key) } })
-        }
-        val filters: @Composable () -> Unit = { LibraryFilters(sources, source, onSource, manage) }
-        item(key = if (soundMode) "header" else "filters", span = { GridItemSpan(maxLineSpan) }) {
-            Box(Modifier.onSizeChanged { chipsH = it.height }) { Rise(0) { if (soundMode) header() else filters() } }
-        }
-        val aboveSplash = chipsH + if (showHeader) headerH + with(density) { 10.dp.roundToPx() } else 0
-        val splashHeight = with(density) { (gridH - aboveSplash).toDp() - 34.dp }.coerceAtLeast(200.dp)
-        if (showHeader) item(key = if (soundMode) "filters" else "header", span = { GridItemSpan(maxLineSpan) }) {
-            Box(Modifier.onSizeChanged { headerH = it.height }) { Rise(1) { if (soundMode) filters() else header() } }
-        }
-        for ((store, line) in syncing) item(key = "sync-${store.id}", span = { GridItemSpan(maxLineSpan) }) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-                Text(store.shortLabel + " · " + line, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (syncCount(line) != null) SyncBar(line)
-                else androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 8.dp).height(3.dp))
+        LazyVerticalGrid(
+            columns = if (listMode) GridCells.Fixed(1) else remember(baseWidth, level) { LevelCells(baseWidth, level) }, state = grid,
+            modifier = Modifier.fillMaxSize().testTag("library-grid").onFocusChanged { onFocus(it.hasFocus) }.focusGroup()
+                .then(if (sourceChipsShown(sources, manage)) Modifier.bumpers(onPrevious = { onCycle(-1) }, onNext = { onCycle(1) }) else Modifier)
+                .onSizeChanged {
+                    val gap = with(density) { 10.dp.roundToPx() }
+                    columns = if (listMode) 1 else libraryColumns(it.width, with(density) { baseWidth.roundToPx() }, gap, level)
+                    gridH = it.height
+                },
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
+        ) {
+            val header: @Composable () -> Unit = {
+                LibraryHeader(s, a, if (soundMode) total else visible.size + hiddenUninstalled + hiddenNonSteam, searchCleared, source == Store.XBOX.id, showUninstalled, onShowUninstalled, collections = Store.byId(source)?.takeIf { it == Store.ITCH || it == Store.GAMEJOLT }, soundMode = soundMode, onAddSoundtrack = onAddSoundtrack, onCollections = onCollections, source = source,
+                    canRandom = random.isNotEmpty(), onRandom = { random.randomOrNull()?.let { onOpen(it.key) } })
             }
-        }
-        if (sortPending) item(key = "size-sort-progress", span = { GridItemSpan(maxLineSpan) }) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-                androidx.compose.material3.LinearProgressIndicator(Modifier.weight(1f).height(3.dp))
-                Text(stringResource(R.string.store_section_loading), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val filters: @Composable () -> Unit = { LibraryFilters(sources, source, onSource, manage) }
+            item(key = if (soundMode) "header" else "filters", span = { GridItemSpan(maxLineSpan) }) {
+                Box(Modifier.onSizeChanged { chipsH = it.height }) { Rise(0) { if (soundMode) header() else filters() } }
             }
-        }
-        val empty = emptyText
-        if (customEmpty) item(key = "custom-empty", span = { GridItemSpan(maxLineSpan) }) {
-            val art = remember { wallArt() }
-            Box(Modifier.padding(top = 4.dp)) { CustomGamesCard(splashHeight, art) }
-        }
-        else if (signInStore != null) item(key = "sign-in:${signInStore.id}", span = { GridItemSpan(maxLineSpan) }) {
-            StoreTheme(signInStore) { Box(Modifier.padding(top = 4.dp)) { SignInCard(signInStore, splashHeight, inert = DevPreview.library != LibraryPreview.OFF) } }
-        }
-        else if (bounds.isEmpty()) libraryGrid(visible, empty, tile)
-        else {
-            var from = 0
-            for (bound in bounds) {
-                if (bound.index > from) libraryGrid(visible.subList(from, bound.index), empty, tile)
-                item(key = bound.key, span = { GridItemSpan(maxLineSpan) }) {
-                    if (bound.focusable) sectionRow(bound) else SectionLabel(stringResource(R.string.stores_section_not_installed))
+            val aboveSplash = chipsH + if (showHeader) headerH + with(density) { 10.dp.roundToPx() } else 0
+            val splashHeight = with(density) { (gridH - aboveSplash).toDp() - 34.dp }.coerceAtLeast(200.dp)
+            if (showHeader) item(key = if (soundMode) "filters" else "header", span = { GridItemSpan(maxLineSpan) }) {
+                Box(Modifier.onSizeChanged { headerH = it.height }) { Rise(1) { if (soundMode) filters() else header() } }
+            }
+            for ((store, line) in syncing) item(key = "sync-${store.id}", span = { GridItemSpan(maxLineSpan) }) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text(store.shortLabel + " · " + line, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (syncCount(line) != null) SyncBar(line)
+                    else androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 8.dp).height(3.dp))
                 }
-                from = bound.index
             }
-            if (from < visible.size) libraryGrid(visible.subList(from, visible.size), empty, tile)
+            if (sortPending) item(key = "size-sort-progress", span = { GridItemSpan(maxLineSpan) }) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+                    androidx.compose.material3.LinearProgressIndicator(Modifier.weight(1f).height(3.dp))
+                    Text(stringResource(R.string.store_section_loading), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            val empty = emptyText
+            if (customEmpty) item(key = "custom-empty", span = { GridItemSpan(maxLineSpan) }) {
+                val art = remember { wallArt() }
+                Box(Modifier.padding(top = 4.dp)) { CustomGamesCard(splashHeight, art) }
+            }
+            else if (signInStore != null) item(key = "sign-in:${signInStore.id}", span = { GridItemSpan(maxLineSpan) }) {
+                StoreTheme(signInStore) { Box(Modifier.padding(top = 4.dp)) { SignInCard(signInStore, splashHeight, inert = DevPreview.library != LibraryPreview.OFF) } }
+            }
+            else if (bounds.isEmpty()) libraryGrid(visible, empty, tile)
+            else {
+                var from = 0
+                for (bound in bounds) {
+                    if (bound.index > from) libraryGrid(visible.subList(from, bound.index), empty, tile)
+                    item(key = bound.key, span = { GridItemSpan(maxLineSpan) }) {
+                        if (bound.focusable) sectionRow(bound) else SectionLabel(stringResource(R.string.stores_section_not_installed))
+                    }
+                    from = bound.index
+                }
+                if (from < visible.size) libraryGrid(visible.subList(from, visible.size), empty, tile)
+            }
+            if (trackHits.isNotEmpty()) {
+                item(key = "tracks-label", span = { GridItemSpan(maxLineSpan) }) { SectionLabel(stringResource(R.string.soundtracks_tracks_heading)) }
+                items(trackHits, key = { "track:${it.ref.path}" }, span = { GridItemSpan(maxLineSpan) }, contentType = { "track" }) { hit -> TrackHitRow(hit, onPlayHit) }
+            }
         }
-        if (trackHits.isNotEmpty()) {
-            item(key = "tracks-label", span = { GridItemSpan(maxLineSpan) }) { SectionLabel(stringResource(R.string.soundtracks_tracks_heading)) }
-            items(trackHits, key = { "track:${it.ref.path}" }, span = { GridItemSpan(maxLineSpan) }, contentType = { "track" }) { hit -> TrackHitRow(hit, onPlayHit) }
+        if (pullRefresh != null && (pullRefresh.verticalOffset > 0f || pullRefresh.isRefreshing)) {
+            PullToRefreshContainer(
+                state = pullRefresh,
+                modifier = Modifier.align(Alignment.TopCenter).testTag("library-pull-refresh"),
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = LocalPalette.current.signal,
+            )
         }
     }
 }

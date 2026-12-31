@@ -31,6 +31,11 @@ object StoresState {
 
     val status = mutableStateMapOf<Store, String>()
 
+    val syncingLibraries = mutableStateMapOf<Store, Boolean>()
+
+    var refreshingLibraries by mutableStateOf(false)
+        private set
+
     val problems = mutableStateMapOf<Store, String>()
 
     var installed by mutableStateOf<List<InstalledStoreGame>>(emptyList())
@@ -80,17 +85,167 @@ object StoresState {
 
     fun register(backend: StoreBackend) { backends[backend.store] = backend }
 
+    internal fun restoreBackendForTest(store: Store, backend: StoreBackend?) {
+        if (backend == null) backends.remove(store) else backends[store] = backend
+    }
+
+    private class StoreSyncSlot {
+        var running = false
+        var pending = false
+        var pendingForce = false
+    }
+
     private val refreshRequests = java.util.concurrent.atomic.AtomicInteger()
+    private val refreshCallbacks = java.util.concurrent.ConcurrentLinkedQueue<() -> Unit>()
+    private val activeRefreshPasses = java.util.concurrent.atomic.AtomicInteger()
+    private val activeLibrarySyncs = java.util.concurrent.ConcurrentHashMap<Store, java.util.concurrent.atomic.AtomicInteger>()
+    private val syncSlots = java.util.concurrent.ConcurrentHashMap<Store, StoreSyncSlot>()
 
-    internal fun resetRefreshForTest() { refreshRequests.set(0) }
+    internal fun resetRefreshForTest() {
+        val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5)
+        while (Thread.getAllStackTraces().keys.any { it.name == "stores-refresh" } && System.nanoTime() < deadline) {
+            Thread.sleep(10)
+        }
+        refreshRequests.set(0)
+        refreshCallbacks.clear()
+        activeRefreshPasses.set(0)
+        activeLibrarySyncs.clear()
+        syncSlots.clear()
+        syncingLibraries.clear()
+        status.clear()
+        problems.clear()
+        libraryAsked.clear()
+        refreshingLibraries = false
+    }
 
-    fun refresh(context: Context) {
+    private fun drainRefreshCallbacks() {
+        while (true) {
+            val cb = refreshCallbacks.poll() ?: break
+            runCatching { cb() }
+        }
+    }
+
+    internal fun beginLibrarySync(store: Store) {
+        activeLibrarySyncs.computeIfAbsent(store) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet()
+        if (Looper.myLooper() == Looper.getMainLooper()) syncingLibraries[store] = true
+        else main.post { if ((activeLibrarySyncs[store]?.get() ?: 0) > 0) syncingLibraries[store] = true }
+    }
+
+    internal fun endLibrarySync(store: Store) {
+        val counter = activeLibrarySyncs[store]
+        if (counter != null) {
+            while (true) {
+                val cur = counter.get()
+                if (cur <= 0 || counter.compareAndSet(cur, cur - 1)) break
+            }
+        }
+        main.post {
+            if ((activeLibrarySyncs[store]?.get() ?: 0) <= 0) syncingLibraries.remove(store)
+        }
+    }
+
+    internal fun launchLibrarySync(store: Store, force: Boolean, name: String, block: (Boolean) -> Unit) {
+        val slot = syncSlots.computeIfAbsent(store) { StoreSyncSlot() }
+        synchronized(slot) {
+            if (slot.running) {
+                slot.pending = true
+                slot.pendingForce = slot.pendingForce || force
+                return
+            }
+            slot.running = true
+        }
+        beginLibrarySync(store)
+        try {
+            workerStarter(name) {
+                var nextForce = force
+                try {
+                    while (true) {
+                        runCatching { block(nextForce) }
+                            .onFailure { Log.w(TAG, "$name failed", it) }
+                        val again: Boolean
+                        synchronized(slot) {
+                            if (!slot.pending) {
+                                slot.running = false
+                                again = false
+                            } else {
+                                nextForce = slot.pendingForce
+                                slot.pending = false
+                                slot.pendingForce = false
+                                again = true
+                            }
+                        }
+                        if (!again) break
+                    }
+                } finally {
+                    synchronized(slot) {
+                        slot.running = false
+                        slot.pending = false
+                        slot.pendingForce = false
+                    }
+                    endLibrarySync(store)
+                }
+            }
+        } catch (t: Throwable) {
+            synchronized(slot) {
+                slot.running = false
+                slot.pending = false
+                slot.pendingForce = false
+            }
+            endLibrarySync(store)
+            throw t
+        }
+    }
+
+    fun isRefreshingLibrary(store: Store? = null): Boolean =
+        if (store != null) refreshingLibraries || syncingLibraries[store] == true || status.containsKey(store)
+        else refreshingLibraries || syncingLibraries.isNotEmpty() || status.isNotEmpty()
+
+    fun refreshLibraries(context: Context, store: Store? = null, syncStores: Boolean = true) {
         val app = context.applicationContext
+        activeRefreshPasses.incrementAndGet()
+        if (Looper.myLooper() == Looper.getMainLooper()) refreshingLibraries = true
+        else main.post { if (activeRefreshPasses.get() > 0) refreshingLibraries = true }
+        fun targets(): List<Store> = when {
+            !syncStores -> emptyList()
+            store != null -> listOf(store).filter { isSignedIn(it) }
+            else -> Store.entries.filter { isSignedIn(it) }
+        }
+        val started = HashSet<Store>()
+        fun syncPending() {
+            for (st in targets()) if (started.add(st)) {
+                libraryAsked.remove(st)
+                backends[st]?.syncLibrary(app, true)
+            }
+        }
+        syncPending()
+        if (syncStores) {
+            if ((store == null || store == Store.ITCH) && isSignedIn(Store.ITCH)) com.droiddeck.launcher.stores.itch.ItchUpdates.check(app)
+            if ((store == null || store == Store.GAMEJOLT) && isSignedIn(Store.GAMEJOLT)) com.droiddeck.launcher.stores.gamejolt.GameJoltUpdates.check(app)
+            if ((store == null || store == Store.HUMBLE) && isSignedIn(Store.HUMBLE)) com.droiddeck.launcher.stores.humble.HumbleUpdates.check(app)
+        }
+        refresh(app) {
+            try {
+                syncPending()
+            } finally {
+                if (activeRefreshPasses.decrementAndGet() <= 0) {
+                    activeRefreshPasses.set(0)
+                    refreshingLibraries = false
+                }
+            }
+        }
+    }
+
+    fun refresh(context: Context, onDone: (() -> Unit)? = null) {
+        val app = context.applicationContext
+        if (onDone != null) refreshCallbacks.add(onDone)
         com.droiddeck.launcher.stores.download.SavedQueue.restore(app)
         if (refreshRequests.getAndIncrement() > 0) return
         var seen = 0
         try {
-            background("stores-refresh", onFailure = { if (refreshRequests.getAndSet(0) > seen) main.post { refresh(app) } }) {
+            background("stores-refresh", onFailure = {
+                if (refreshRequests.getAndSet(0) > seen) main.post { refresh(app) }
+                else main.post { drainRefreshCallbacks() }
+            }) {
             do {
                 seen = refreshRequests.get()
                 runCatching { com.droiddeck.launcher.stores.battlenet.BattleNetClient.syncAccount(app) }
@@ -116,9 +271,11 @@ object StoresState {
                     com.droiddeck.launcher.stores.epic.EpicUpdates.check(app)
                 }
             } while (!refreshRequests.compareAndSet(seen, 0))
+            main.post { drainRefreshCallbacks() }
         }
         } catch (t: Throwable) {
             refreshRequests.set(0)
+            drainRefreshCallbacks()
             throw t
         }
     }
@@ -246,7 +403,9 @@ object StoresState {
                 if (store == Store.XBOX && StoreAccounts.signedInAs(app, store) != null) return@post
                 // A sign-in that finished while the sign-out waited keeps its ticket: its account stays shown.
                 if (store == Store.BATTLENET && StoreAccounts.hasSavedLogin(app, store)) return@post
-                accounts.remove(store); library.remove(store); status.remove(store); problems.remove(store); libraryAsked.remove(store)
+                syncSlots.remove(store)
+                activeLibrarySyncs.remove(store)
+                accounts.remove(store); library.remove(store); status.remove(store); syncingLibraries.remove(store); problems.remove(store); libraryAsked.remove(store)
                 if (store == Store.GOG) com.droiddeck.launcher.stores.gog.GogMaintenance.reset()
                 logLine("${store.label}: signed out")
             }

@@ -18,7 +18,10 @@ import org.robolectric.annotation.Config
 class EpicLibraryTest {
     private val app get() = RuntimeEnvironment.getApplication()
 
-    @After fun tearDown() { EpicPrefs.get(app).edit().clear().commit() }
+    @After fun tearDown() {
+        EpicLibrary.resetForTest()
+        EpicPrefs.get(app).edit().clear().commit()
+    }
 
     @Test fun cacheRoundTripsInTheStoredShape() {
         val game = EpicGame("Fig", "ns", "cat", "Fig Game", artCover = "tall", artSquare = "wide", developer = "Dev",
@@ -175,11 +178,59 @@ class EpicLibraryTest {
 
     @Test fun signOutForgetsOnlyTheLibrary() {
         EpicPrefs.get(app).edit().putString(EpicLibrary.KEY_CACHE, "[]").putLong(EpicLibrary.KEY_SYNCED_AT, 1L)
+            .putStringSet(EpicLibrary.KEY_DLC, setOf("dlc1"))
             .putString("cloud_template_Fig", "{AppData}/x").commit()
         EpicBackend.signOut(app)
         val prefs = EpicPrefs.get(app)
         assertFalse(prefs.contains(EpicLibrary.KEY_CACHE))
         assertFalse(prefs.contains(EpicLibrary.KEY_SYNCED_AT))
+        assertFalse(prefs.contains(EpicLibrary.KEY_DLC))
         assertTrue(prefs.contains("cloud_template_Fig"))
+    }
+
+    @Test fun deltaSyncFetchesOnlyNewlyAddedGamesAndRemembersDlcs() {
+        val before = mapOf(
+            "CachedBase" to EpicGame("CachedBase", "ns1", "cat1", "Cached Base", artCover = "tall", artSquare = "wide"),
+            "MissingArt" to EpicGame("MissingArt", "ns2", "cat2", "Missing Art"),
+        )
+        val knownDlcs = setOf("CachedDlc")
+        val records = JSONArray()
+            .put(JSONObject().put("appName", "CachedBase").put("namespace", "ns1").put("catalogItemId", "cat1"))
+            .put(JSONObject().put("appName", "MissingArt").put("namespace", "ns2").put("catalogItemId", "cat2"))
+            .put(JSONObject().put("appName", "CachedDlc").put("namespace", "ns3").put("catalogItemId", "cat3"))
+            .put(JSONObject().put("appName", "TodayFreebie").put("namespace", "ns4").put("catalogItemId", "cat4"))
+            .put(JSONObject().put("appName", "NewDlc").put("namespace", "ns5").put("catalogItemId", "cat5"))
+
+        val coldLookups = ArrayList<String>()
+        val cold = EpicLibrary.listing(
+            records, before, knownDlcs,
+            shouldLookUp = { EpicLibrary.needsCatalogDetails(it, before, knownDlcs, fullRefresh = false, force = false) },
+        ) { _, record ->
+            val id = record.optString("appName")
+            coldLookups += id
+            when (id) {
+                "TodayFreebie" -> JSONObject().put("title", "Today's Freebie").put("tall", "freebie-tall")
+                "NewDlc" -> JSONObject().put("title", "Season Pass").put("dlc", true)
+                else -> error("unexpected lookup: $id")
+            }
+        }
+        assertEquals(listOf("TodayFreebie", "NewDlc"), coldLookups)
+        assertEquals(listOf("CachedBase", "MissingArt", "TodayFreebie"), cold.games.map { it.appName })
+        assertEquals(setOf("CachedDlc", "NewDlc"), cold.dlcs)
+        assertTrue(cold.complete)
+
+        val forcedLookups = ArrayList<String>()
+        val afterCold = cold.games.associateBy { it.appName }
+        val forced = EpicLibrary.listing(
+            records, afterCold, cold.dlcs,
+            shouldLookUp = { EpicLibrary.needsCatalogDetails(it, afterCold, cold.dlcs, fullRefresh = false, force = true) },
+        ) { _, record ->
+            val id = record.optString("appName")
+            forcedLookups += id
+            JSONObject().put("title", "Missing Art").put("tall", "restored-tall")
+        }
+        assertEquals(listOf("MissingArt"), forcedLookups)
+        assertEquals("restored-tall", forced.games.first { it.appName == "MissingArt" }.artCover)
+        assertEquals(setOf("CachedDlc", "NewDlc"), forced.dlcs)
     }
 }

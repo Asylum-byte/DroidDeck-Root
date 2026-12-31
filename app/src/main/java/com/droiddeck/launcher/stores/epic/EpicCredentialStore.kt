@@ -106,4 +106,14 @@ object EpicCredentialStore {
             return result.accessToken
         }
     }
+
+    fun refreshNow(context: Context, rejectedToken: String): String? = synchronized(refreshLock) {
+        val current = load(context) ?: return null
+        if (current.accessToken != rejectedToken && fresh(current)) return current.accessToken
+        val refresh = current.refreshToken?.takeIf { it.isNotEmpty() } ?: return null
+        val answer = EpicNative.call("auth.refresh", JSONObject().put("refreshToken", refresh))
+        val result = answer?.let(TokenResult::from) ?: return null
+        save(context, result)
+        result.accessToken
+    }
 }

@@ -2208,6 +2208,13 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                         onStoresSort = { sort -> SessionPrefs.setStoresSort(this, sort); storesSort = sort },
                         onStoresView = { view -> SessionPrefs.setStoresView(this, view); storesView = view },
                         onLibraryChanged = { refreshAddedGames(); refresh() },
+                        onRefreshLibrary = {
+                            refreshAddedGames()
+                            refreshHomeAppState()
+                            refresh()
+                            com.droiddeck.launcher.stores.epic.EpicClient.refresh(this)
+                            com.droiddeck.launcher.stores.battlenet.BattleNetClient.refresh(this)
+                        },
                         onDualScreenMode = { mode ->
                             SessionPrefs.setDualScreenMode(this, mode)
                             refreshSecondScreenDisplays()

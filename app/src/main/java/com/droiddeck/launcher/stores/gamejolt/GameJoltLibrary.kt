@@ -31,7 +31,7 @@ internal object GameJoltLibrary {
             }
             val have = StoresState.library[Store.GAMEJOLT].orEmpty()
             if (!force && have.isNotEmpty() && System.currentTimeMillis() - syncedAt < THROTTLE_MS) return
-            if (have.isEmpty()) StoresState.post { StoresState.status[Store.GAMEJOLT] = app.getString(R.string.stores_sync_game_list) }
+            if (have.isEmpty() || force) StoresState.post { StoresState.status[Store.GAMEJOLT] = app.getString(R.string.stores_sync_game_list) }
             val items = games(app, "/web/library/games/owned/@${URLEncoder.encode(name, "UTF-8")}", true)
             if (items == null) {
                 StoresState.post {

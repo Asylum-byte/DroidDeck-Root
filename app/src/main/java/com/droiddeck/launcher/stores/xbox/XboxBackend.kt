@@ -14,7 +14,6 @@ object XboxBackend : StoreBackend {
     override val store = Store.XBOX
     @Volatile private var access: Map<String, String> = emptyMap()
     @Volatile private var generation = 0
-    private var syncing: Int? = null
 
     override fun signIn(context: Context) {
         context.startActivity(Intent(context, XboxLoginActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -34,29 +33,27 @@ object XboxBackend : StoreBackend {
         StoresState.post { packageChoice = null; StoresState.shelves.remove(store); StoresState.found.remove(store) }
     }
 
-    @Synchronized override fun syncLibrary(context: Context, force: Boolean) {
+    override fun syncLibrary(context: Context, force: Boolean) {
         val app = context.applicationContext
-        val current = generation
-        if (syncing == current) return
-        syncing = current
-        Thread({
+        StoresState.launchLibrarySync(store, force, "xbox-library") { runForce ->
+            val current = synchronized(this) { generation }
             try {
                 val account = StoreAccounts.signedInAs(app, store) ?: error("Sign in to Xbox first.")
                 val market = Xodus.market()
                 val cached = XboxLibraryCache.read(app, account, market)
                 synchronized(this) {
-                    if (current != generation) return@Thread
+                    if (current != generation) return@launchLibrarySync
                     if (cached != null) access = cached.games.associate { it.id to it.extra.getValue("access") }
                 }
                 StoresState.post {
                     if (current == generation) {
                         if (cached != null) StoresState.library[store] = mergeItems(StoresState.library[store], cached.games)
                         StoresState.problems.remove(store)
-                        if (cached == null || force) StoresState.status[store] = app.getString(com.droiddeck.launcher.R.string.stores_sync_library)
+                        if (cached == null || runForce) StoresState.status[store] = app.getString(com.droiddeck.launcher.R.string.stores_sync_library)
                         else StoresState.status.remove(store)
                     }
                 }
-                if (cached != null && !cached.needsRefresh(force)) { XboxGamertag.ensure(app); return@Thread }
+                if (cached != null && !cached.needsRefresh(runForce)) { XboxGamertag.ensure(app); return@launchLibrarySync }
                 val response = Xodus.run(app, listOf("library", "--json", "--market", market))
                 val licenses = XboxCatalog.access(response, account, market, report = { StoresState.logLine("Xbox: $it") })
                 val cloud = runCatching { XboxCatalog.cloudCatalog(market) }
@@ -87,7 +84,7 @@ object XboxBackend : StoreBackend {
                     "cloud-lists=${cloud?.gamePass?.size ?: -1}/${cloud?.all?.size ?: -1} folded=${supported.size - games.size}" +
                     drops.entries.joinToString("") { " ${it.key}=${it.value}" })
                 synchronized(this) {
-                    if (current != generation || StoreAccounts.signedInAs(app, store) != account) return@Thread
+                    if (current != generation || StoreAccounts.signedInAs(app, store) != account) return@launchLibrarySync
                     access = entitlements
                     runCatching { XboxLibraryCache.write(app, account, market, games) }
                         .onFailure { StoresState.logLine("Xbox: library cache could not be saved") }
@@ -107,10 +104,8 @@ object XboxBackend : StoreBackend {
                         StoresState.problems[store] = e.message ?: "Xbox library could not be loaded."
                     }
                 }
-            } finally {
-                synchronized(this) { if (syncing == current) syncing = null }
             }
-        }, "xbox-library").start()
+        }
     }
 
     override fun loadShelves(context: Context, force: Boolean) {

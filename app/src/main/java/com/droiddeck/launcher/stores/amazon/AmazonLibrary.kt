@@ -30,12 +30,13 @@ data class AmazonGame(
 object AmazonLibrary {
     const val KEY_CACHE = "library_cache"
     const val KEY_SYNCED_AT = "library_synced_at"
-    private const val THROTTLE_MS = 6 * 60 * 60 * 1000L
+    private const val THROTTLE_MS = 10 * 60 * 1000L
     private const val POSTERS_PER_SYNC = 40
     private const val POSTER_THREADS = 4
     private const val STORE_URL = "https://gaming.amazon.com/home"
 
     private val running = AtomicBoolean(false)
+    @Volatile private var checkedAt = 0L
     private val store = Store.AMAZON
 
     fun toCacheJson(games: List<AmazonGame>): String = JSONArray().apply {
@@ -74,6 +75,7 @@ object AmazonLibrary {
     fun cached(context: Context): List<AmazonGame> = fromCacheJson(AmazonPrefs.get(context).getString(KEY_CACHE, null))
 
     fun forget(context: Context) {
+        checkedAt = 0L
         AmazonPrefs.get(context).edit().remove(KEY_CACHE).remove(KEY_SYNCED_AT).apply()
     }
 
@@ -164,8 +166,7 @@ object AmazonLibrary {
         try {
             if (cache.isNotEmpty()) publish(app, cache)
             if (!AmazonNative.ready()) return problem(AmazonNative.ENGINE_MISSING)
-            val syncedAt = prefs.getLong(KEY_SYNCED_AT, 0L)
-            if (!force && cache.isNotEmpty() && System.currentTimeMillis() - syncedAt in 0 until THROTTLE_MS) {
+            if (!force && cache.isNotEmpty() && System.currentTimeMillis() - checkedAt in 0 until THROTTLE_MS) {
                 backfillPosters(app, cache)
                 publish(app, cache)
                 return problem(null)
@@ -198,7 +199,9 @@ object AmazonLibrary {
                     .filter { it.optString("productId").isNotEmpty() }
                     .map { gameFrom(it, before[it.optString("productId")]) },
             )
-            prefs.edit().putString(KEY_CACHE, toCacheJson(games)).putLong(KEY_SYNCED_AT, System.currentTimeMillis()).apply()
+            val now = System.currentTimeMillis()
+            checkedAt = now
+            prefs.edit().putString(KEY_CACHE, toCacheJson(games)).putLong(KEY_SYNCED_AT, now).apply()
             StoresState.logLine("amazon: library has ${games.size} games (${result.optInt("total", games.size)} entitlements)")
             status(R.string.stores_sync_cover_art)
             backfillPosters(app, games)

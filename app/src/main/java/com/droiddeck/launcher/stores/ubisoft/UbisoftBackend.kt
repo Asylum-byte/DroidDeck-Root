@@ -44,7 +44,7 @@ object UbisoftBackend : StoreBackend {
 
     override fun syncLibrary(context: Context, force: Boolean) {
         val app = context.applicationContext
-        Thread({ UbisoftLibrary.sync(app, force) }, "ubisoft-sync").start()
+        StoresState.launchLibrarySync(store, force, "ubisoft-sync") { runForce -> UbisoftLibrary.sync(app, runForce) }
     }
 
     override fun loadShelves(context: Context, force: Boolean) {
@@ -235,12 +235,12 @@ object UbisoftLibrary {
             }
             val cached = StoreLibraryCache.load(app, Store.UBISOFT)
             post(gen) {
-                if (StoresState.library[Store.UBISOFT] == null) {
-                    if (cached != null) {
-                        StoresState.library[Store.UBISOFT] = cached
-                        StoresState.shelves[Store.UBISOFT]?.let { StoresState.shelves[Store.UBISOFT] = StoreFront.markOwned(it, cached, UbisoftStore::sameGame) }
-                    }
-                    else StoresState.status[Store.UBISOFT] = app.getString(R.string.stores_sync_game_list)
+                if (StoresState.library[Store.UBISOFT] == null && cached != null) {
+                    StoresState.library[Store.UBISOFT] = cached
+                    StoresState.shelves[Store.UBISOFT]?.let { StoresState.shelves[Store.UBISOFT] = StoreFront.markOwned(it, cached, UbisoftStore::sameGame) }
+                }
+                if (force || (StoresState.library[Store.UBISOFT] == null && cached == null)) {
+                    StoresState.status[Store.UBISOFT] = app.getString(R.string.stores_sync_game_list)
                 }
             }
             val all = ArrayList<CatalogItem>()
