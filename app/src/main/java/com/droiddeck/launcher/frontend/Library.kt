@@ -357,7 +357,10 @@ object Library {
                 hero = art.hero ?: art.header, lastPlayed = maxOf(lastPlayed, recordedPlay(context, g.gameId)), gameFiles = g.folder,
                 protonPrefix = if (g.source == com.droiddeck.launcher.stores.Store.BATTLENET.id) File(com.droiddeck.launcher.runtime.BattleNet.prefix(context), "pfx").takeIf { it.isDirectory }
                     else if (g.source == com.droiddeck.launcher.stores.Store.UBISOFT.id) File(com.droiddeck.launcher.stores.ubisoft.UbisoftConnect.prefix(context), "pfx").takeIf { it.isDirectory }
-                    else protonPrefix(context, g.steamAppId?.toLong() ?: g.appId, libraries = roots),
+                    else protonPrefix(
+                        context, com.droiddeck.launcher.storage.SteamStorage.sharedPrefix(g.launchOptions)?.toLongOrNull()
+                            ?: g.steamAppId?.toLong() ?: g.appId, libraries = roots,
+                    ),
                 icon = art.icon?.takeIf { it.extension.lowercase() != "ico" },
                 source = g.source, storeId = g.storeId,
                 logo = art.logo,

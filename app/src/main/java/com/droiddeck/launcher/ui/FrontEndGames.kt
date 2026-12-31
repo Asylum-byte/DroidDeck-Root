@@ -112,6 +112,9 @@ internal object GamesDialogState {
     var checking by androidx.compose.runtime.mutableStateOf<String?>(null)
     var steamArt by androidx.compose.runtime.mutableStateOf<Library.SteamGame?>(null)
     var storeArt by androidx.compose.runtime.mutableStateOf<Library.SteamGame?>(null)
+    var runningOn by androidx.compose.runtime.mutableStateOf<Library.SteamGame?>(null)
+    var installer by androidx.compose.runtime.mutableStateOf<java.io.File?>(null)
+    var installed by androidx.compose.runtime.mutableStateOf<InstalledOffer?>(null)
     var behindEditor: Pair<List<com.droiddeck.launcher.frontend.AddedGames.Game>, Int>? = null
 }
 
@@ -121,7 +124,7 @@ internal fun GamesDialogs(a: FrontEndActions, games: List<Library.SteamGame>) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val st = GamesDialogState
     if (st.adding) ExePickerDialog(
-        stringResource(R.string.games_add_title),
+        stringResource(R.string.games_add_title), kind = PickKind.GAME,
         onAddAll = { dir, showHidden ->
             st.summary = emptyList<com.droiddeck.launcher.frontend.AddedGames.Game>() to 0
             st.checking = dir.name
@@ -142,6 +145,11 @@ internal fun GamesDialogs(a: FrontEndActions, games: List<Library.SteamGame>) {
         onPick = { a.onAddGameExe(it.path) },
         onDismiss = { st.adding = false },
     )
+    st.runningOn?.let { game -> RunProgramPicker(onPick = { a.onRunProgram(game, it) }, onDismiss = { st.runningOn = null }) }
+    st.installer?.let { file ->
+        InstallerDialog(file, onRun = { a.onRunProgram(null, file) }, onAdd = { a.onAddInstallerAsGame(file.path) }, onDismiss = { st.installer = null })
+    }
+    st.installed?.let { offer -> InstalledProgramsDialog(offer, onAdd = { a.onAddInstalled(offer, it) }, onDismiss = { st.installed = null }) }
     st.summary?.let { (added, already) ->
         AddedGamesSummaryDialog(added, already, checking = st.checking, onOpen = { folder, uncertain, preview ->
             st.behindEditor = added to already

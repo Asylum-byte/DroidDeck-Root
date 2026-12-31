@@ -948,44 +948,23 @@ class SteamEa(unittest.TestCase):
                 self.assertEqual(0, store.main(link))
             self.assertFalse((data / store.STEAM_EA_LAUNCHER).exists())
 
-    def test_missing_unversioned_ea_desktop_folder_links_to_newest_versioned_dir(self):
+    def test_the_registry_repair_picks_the_newest_version_and_makes_no_link(self):
         with tempfile.TemporaryDirectory() as root:
             data = Path(root) / 'compat'
             ea_parent = data / 'pfx' / 'drive_c' / 'Program Files' / 'Electronic Arts' / 'EA Desktop'
-            old_dir = ea_parent / '13.754.0.6267-1784949191' / 'EA Desktop'
-            new_dir = ea_parent / '13.841.1.6356-1790000000' / 'EA Desktop'
-            old_dir.mkdir(parents=True)
-            new_dir.mkdir(parents=True)
-            (old_dir / 'EABackgroundService.exe').write_bytes(b'MZ')
-            (new_dir / 'EABackgroundService.exe').write_bytes(b'MZ')
+            for version in ('13.754.0.6267-1784949191', '13.841.1.6356-1790000000'):
+                (ea_parent / version / 'EA Desktop').mkdir(parents=True)
+                (ea_parent / version / 'EA Desktop' / 'EABackgroundService.exe').write_bytes(b'MZ')
             reg = data / 'pfx' / 'system.reg'
-            reg_content = '[System\\\\CurrentControlSet\\\\Services\\\\EABackgroundService] 1\n"ImagePath"=str(2):"C:\\\\Program Files\\\\Electronic Arts\\\\EA Desktop\\\\EA Desktop\\\\EABackgroundService.exe"\n'
-            reg.write_text(reg_content)
+            sep = chr(92) * 2
+            reg.write_text('"ImagePath"="' + sep.join(('C:', 'Program Files', 'Electronic Arts', 'EA Desktop', 'EA Desktop', 'EABackgroundService.exe')) + '"')
+            with patch.object(store, 'wait_for_server', return_value=True):
+                status = store.repair_ea_desktop_dir(str(data))
+            self.assertEqual('rewrote 1 registry reference(s) to 13.841.1.6356-1790000000/EA Desktop', status)
+            self.assertIn('13.841.1.6356-1790000000', reg.read_text())
+            self.assertFalse(os.path.lexists(ea_parent / 'EA Desktop'))
 
-            status = store.repair_ea_desktop_dir(str(data))
-            self.assertEqual('linked EA Desktop -> 13.841.1.6356-1790000000/EA Desktop', status)
-            link = ea_parent / 'EA Desktop'
-            self.assertTrue(link.is_symlink())
-            self.assertEqual('13.841.1.6356-1790000000/EA Desktop', os.readlink(link))
-            self.assertTrue((link / 'EABackgroundService.exe').is_file())
-            self.assertEqual(reg_content, reg.read_text())
-            # Healthy link is a no-op on subsequent launches.
-            self.assertIsNone(store.repair_ea_desktop_dir(str(data)))
-
-    def test_broken_ea_desktop_symlink_is_relinked_to_current_version(self):
-        with tempfile.TemporaryDirectory() as root:
-            data = Path(root) / 'compat'
-            ea_parent = data / 'pfx' / 'drive_c' / 'Program Files' / 'Electronic Arts' / 'EA Desktop'
-            ver_dir = ea_parent / '13.841.1.6356-1790000000' / 'EA Desktop'
-            ver_dir.mkdir(parents=True)
-            (ver_dir / 'EADesktop.exe').write_bytes(b'MZ')
-            os.symlink('13.754.0.6267-1784949191/EA Desktop', ea_parent / 'EA Desktop')
-
-            status = store.repair_ea_desktop_dir(str(data))
-            self.assertEqual('linked EA Desktop -> 13.841.1.6356-1790000000/EA Desktop', status)
-            self.assertEqual('13.841.1.6356-1790000000/EA Desktop', os.readlink(ea_parent / 'EA Desktop'))
-
-    def test_ea_desktop_repair_falls_back_to_registry_rewrite_when_symlinks_fail(self):
+    def test_ea_desktop_repair_rewrites_the_registry_and_keeps_its_mode(self):
         with tempfile.TemporaryDirectory() as root:
             data = Path(root) / 'compat'
             ea_parent = data / 'pfx' / 'drive_c' / 'Program Files' / 'Electronic Arts' / 'EA Desktop'
@@ -1001,8 +980,7 @@ class SteamEa(unittest.TestCase):
             )
             os.chmod(reg, 0o640)
 
-            with patch.object(store.os, 'symlink', side_effect=PermissionError('Operation not permitted')), \
-                 patch.object(store, 'wait_for_server', return_value=True):
+            with patch.object(store, 'wait_for_server', return_value=True):
                 status = store.repair_ea_desktop_dir(str(data))
             self.assertEqual('rewrote 2 registry reference(s) to 13.754.0.6267-1784949191/EA Desktop', status)
             self.assertEqual(0o640, reg.stat().st_mode & 0o777)
@@ -1013,21 +991,54 @@ class SteamEa(unittest.TestCase):
             self.assertIn('EA Desktop\\\\13.754.0.6267-1784949191\\\\EA Desktop\\\\EABackgroundService.exe', updated)
 
             # Second pass is idempotent (already versioned paths are not rewritten again).
-            with patch.object(store.os, 'symlink', side_effect=PermissionError('Operation not permitted')), \
-                 patch.object(store, 'wait_for_server', return_value=True):
+            with patch.object(store, 'wait_for_server', return_value=True):
                 self.assertIsNone(store.repair_ea_desktop_dir(str(data)))
 
-    def test_main_repairs_missing_ea_desktop_dir_for_steam_launches(self):
+    def ea_app_with_wine_junction(self, data, extra_link):
+        ea_parent = data / 'pfx' / 'drive_c' / 'Program Files' / 'Electronic Arts' / 'EA Desktop'
+        ver_dir = ea_parent / '13.847.2.6362' / 'EA Desktop'
+        ver_dir.mkdir(parents=True)
+        (ver_dir / 'EADesktop.exe').write_bytes(b'MZ')
+        (ea_parent / 'EA Desktop?').mkdir()
+        if extra_link:
+            os.symlink('13.847.2.6362/EA Desktop', ea_parent / 'EA Desktop')
+        return ea_parent
+
+    def test_wines_own_ea_desktop_junction_gets_no_second_link(self):
+        for extra_link in (False, True):
+            with self.subTest(extra_link=extra_link), tempfile.TemporaryDirectory() as root:
+                folder, data = self.steam_copy(root)
+                ea_parent = self.ea_app_with_wine_junction(data, extra_link)
+                env = {'STEAM_COMPAT_INSTALL_PATH': str(folder), 'STEAM_COMPAT_DATA_PATH': str(data), 'DD_LAUNCH_DIR': str(Path(root) / 'session')}
+                with patch.dict(os.environ, env), patch.object(store.os, 'getxattr', return_value=b'target', create=True), \
+                     patch.object(store, 'prepare_ea', return_value={'ok': False, 'reason': 'signed-out'}) as session:
+                    self.assertEqual(0, store.main(['steam2ea://launchgame/1172380']))
+                self.assertFalse(os.path.lexists(ea_parent / 'EA Desktop'))
+                self.assertTrue((ea_parent / 'EA Desktop?').is_dir())
+                session.assert_called_once()
+
+    def test_a_junction_wine_could_not_fill_gets_the_registry_repair(self):
         with tempfile.TemporaryDirectory() as root:
             folder, data = self.steam_copy(root)
-            ea_parent = data / 'pfx' / 'drive_c' / 'Program Files' / 'Electronic Arts' / 'EA Desktop'
-            ver_dir = ea_parent / '13.754.0.6267-1784949191' / 'EA Desktop'
-            ver_dir.mkdir(parents=True)
-            (ver_dir / 'EABackgroundService.exe').write_bytes(b'MZ')
+            ea_parent = self.ea_app_with_wine_junction(data, True)
+            reg = data / 'pfx' / 'system.reg'
+            sep = chr(92) * 2
+            reg.write_text('"Path"="' + sep.join(('C:', 'Program Files', 'Electronic Arts', 'EA Desktop', 'EA Desktop', 'EALauncher.exe')) + '"')
             env = {'STEAM_COMPAT_INSTALL_PATH': str(folder), 'STEAM_COMPAT_DATA_PATH': str(data), 'DD_LAUNCH_DIR': str(Path(root) / 'session')}
-            with patch.dict(os.environ, env), patch.object(store, 'prepare_ea', return_value={'ok': False, 'reason': 'signed-out'}):
-                self.assertEqual(0, store.main(['steam2ea://launchgame/1328670']))
-            self.assertTrue((ea_parent / 'EA Desktop' / 'EABackgroundService.exe').is_file())
+            with patch.dict(os.environ, env), patch.object(store.os, 'getxattr', side_effect=OSError(95, 'Operation not supported'), create=True), \
+                 patch.object(store, 'wait_for_server', return_value=True), \
+                 patch.object(store, 'prepare_ea', return_value={'ok': False, 'reason': 'signed-out'}):
+                self.assertEqual(0, store.main(['steam2ea://launchgame/1172380']))
+            self.assertIn('13.847.2.6362', reg.read_text())
+            self.assertFalse(os.path.lexists(ea_parent / 'EA Desktop'))
+
+    def test_a_link_that_is_not_ours_stays(self):
+        with tempfile.TemporaryDirectory() as root:
+            data = Path(root) / 'compat'
+            ea_parent = self.ea_app_with_wine_junction(data, False)
+            os.symlink('/somewhere/else', ea_parent / 'EA Desktop')
+            store.drop_our_ea_link(str(data))
+            self.assertTrue((ea_parent / 'EA Desktop').is_symlink())
 
     def test_an_install_script_launch_does_not_hand_the_game_to_the_ea_app(self):
         with tempfile.TemporaryDirectory() as root:

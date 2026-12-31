@@ -2022,6 +2022,7 @@ STEAM_EA_LISTED = ".droiddeck-ea-launcher.json"
 STEAM_EA_FALLBACK = "DROIDDECK_STEAM_EA_FALLBACK"
 STEAM_EA_CLIENT = "drive_c/Program Files/Electronic Arts/EA Desktop/EA Desktop/EADesktop.exe"
 EA_DESKTOP_PARENT = "drive_c/Program Files/Electronic Arts/EA Desktop"
+OUR_EA_LINK = re.compile(r"[0-9][^/]*/EA Desktop", re.IGNORECASE)
 EA_DESKTOP_MARKERS = ("EABackgroundService.exe", "EADesktop.exe")
 EA_DESKTOP_REG_RE = re.compile(r'(Electronic Arts\\\\EA Desktop\\\\)EA Desktop(\\\\|\\"|")', re.IGNORECASE)
 STEAM_EA_OFFER = re.compile(r"^(?:(Origin\.OFR\.[0-9]+\.[0-9]+)|(OFB-EAST|DR)([0-9]+))\.dat$", re.IGNORECASE)
@@ -2311,9 +2312,32 @@ def _find_versioned_ea_desktop(ea_parent):
     return candidates[0][3], candidates[0][4]
 
 
+def _wine_links_ea_desktop(ea_parent):
+    """Wine keeps a junction as a folder named with a trailing "?" and its target in this attribute."""
+    try:
+        return any(child.name.lower() == "ea desktop?" and os.getxattr(child, "user.WINEREPARSE")
+                   for child in ea_parent.iterdir())
+    except OSError:
+        return False
+
+
+def drop_our_ea_link(compat_data):
+    """Earlier versions linked EA Desktop to the versioned folder. Beside Wine's junction that hides the EA app's Qt
+    plugins, and alone it makes the EA app delete its own files, so it stops starting either way."""
+    if not compat_data:
+        return
+    link = Path(compat_data) / "pfx" / EA_DESKTOP_PARENT / "EA Desktop"
+    try:
+        if link.is_symlink() and OUR_EA_LINK.fullmatch(os.readlink(link)):
+            link.unlink()
+            log("ea desktop: removed the link an earlier version made")
+    except OSError as error:
+        log("ea desktop: link not removed (%s)" % type(error).__name__)
+
+
 def repair_ea_desktop_dir(compat_data):
     """EA's installer expects an unversioned EA Desktop\\EA Desktop junction pointing at the versioned folder.
-    If that junction failed to create (e.g. on an exFAT SD card), link it or rewrite system.reg/user.reg."""
+    If that junction failed to create (e.g. on an exFAT SD card), point system.reg and user.reg at the versioned folder."""
     if not compat_data:
         return None
     pfx = Path(compat_data) / "pfx"
@@ -2322,6 +2346,8 @@ def repair_ea_desktop_dir(compat_data):
         ea_parent = find_case(pfx, EA_DESKTOP_PARENT)
         if ea_parent is None or not ea_parent.is_dir():
             return None
+    if _wine_links_ea_desktop(ea_parent):
+        return None
     existing = None
     try:
         existing = next((c for c in ea_parent.iterdir() if c.name.lower() == "ea desktop"), None)
@@ -2334,27 +2360,6 @@ def repair_ea_desktop_dir(compat_data):
         return None
     version_dir, inner_dir = found
     rel_target = "%s/%s" % (version_dir.name, inner_dir.name)
-    can_link = existing is None
-    if existing is not None:
-        if existing.is_symlink() and not existing.exists():
-            try:
-                existing.unlink()
-                can_link = True
-            except OSError:
-                can_link = False
-        elif existing.is_dir() and not existing.is_symlink():
-            try:
-                if not any(existing.iterdir()):
-                    existing.rmdir()
-                    can_link = True
-            except OSError:
-                can_link = False
-    if can_link:
-        try:
-            os.symlink(rel_target, ea_parent / "EA Desktop")
-            return "linked EA Desktop -> %s" % rel_target
-        except OSError:
-            pass
     if not wait_for_server(pfx):
         return "server running, skipped registry repair"
     total = 0
@@ -2643,6 +2648,7 @@ def main(argv):
         compat_data = os.environ.get("STEAM_COMPAT_DATA_PATH", "").rstrip("/")
         if steam_ea_link(argv):
             settled = settle_registry(compat_data, running_proton())
+            drop_our_ea_link(compat_data)
             rc = prepare_steam_ea(argv, compat_data, os.environ.get("DD_LAUNCH_DIR", ""), settled)
             if rc == 0:
                 status = repair_ea_desktop_dir(compat_data)

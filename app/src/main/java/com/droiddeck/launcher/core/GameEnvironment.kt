@@ -73,6 +73,17 @@ object GameEnvironment {
         return withScopeValue(config, scope, GAME_RESOLUTION, choice?.let(GameResolution::format))
     }
 
+    /** A program in a Steam game's folder that starts in place of its own. */
+    const val GAME_PROGRAM = "DROIDDECK_GAME_PROGRAM"
+
+    fun gameProgram(config: Config, scope: String): String? =
+        if (scope.isEmpty()) null else config.games[scope]?.get(GAME_PROGRAM)?.takeIf { it.isNotEmpty() }
+
+    fun withGameProgram(config: Config, scope: String, program: String?): Config {
+        require(scope.isNotEmpty() && validScope(scope))
+        return withScopeValue(config, scope, GAME_PROGRAM, program)
+    }
+
     const val LOCALE = "DROIDDECK_LOCALE"
 
     val locales: List<String> = AppLanguage.supported

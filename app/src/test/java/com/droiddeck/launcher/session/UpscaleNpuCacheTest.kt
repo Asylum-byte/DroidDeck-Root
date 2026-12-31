@@ -90,6 +90,16 @@ class UpscaleNpuCacheTest {
         assertFalse(UpscaleNpuCache.prepState(false, setOf("lite", "full"), emptyMap(), 10L).allReady)
     }
 
+    @Test fun onlyAnNpuThatDidNotAnswerOnFirmwareThatKeepsItOffIsOff() {
+        fun off(error: String, markedOff: Boolean, state: String = "failed") =
+            UpscaleNpuCache.prepState(true, emptySet(), mapOf("state" to state, "error" to error, "ts" to "5"), 10L, markedOff = markedOff).off
+        assertTrue(off("qnn_dev_0x36b1", markedOff = true))
+        assertFalse(off("qnn_dev_0x36b1", markedOff = false))
+        assertFalse(off("NPU files not downloaded", markedOff = true))
+        assertFalse(off("", markedOff = true, state = "running"))
+        assertFalse(off("", markedOff = true, state = "done"))
+    }
+
     @Test fun theStatusFileParses() {
         assertEquals(mapOf("state" to "running", "error" to ""), UpscaleNpuCache.parseStatus(listOf("state=running", "error=", "junk")))
     }

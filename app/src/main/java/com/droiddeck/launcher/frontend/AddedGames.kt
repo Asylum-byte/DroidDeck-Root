@@ -5,6 +5,7 @@ import android.util.Log
 import com.droiddeck.launcher.runtime.LinuxRuntime
 import org.json.JSONObject
 import com.droiddeck.launcher.session.GameStorage
+import com.droiddeck.launcher.session.SecondaryLibrary
 import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.session.SteamLibraries
 import com.droiddeck.launcher.stores.Store
@@ -16,6 +17,7 @@ import java.util.zip.CRC32
 object AddedGames {
     private const val TAG = "AddedGames"
     private const val LIBRARY = "/mnt/droiddeck-sd"
+    private const val PREFIXES = "steamapps/compatdata"
     private const val LEGACY_LIBRARY = "/mnt/bannerlator-sd"
 
     class Game(
@@ -73,6 +75,7 @@ object AddedGames {
             if (path.startsWith("$roms/")) return "/root/ROMs/" + path.removePrefix("$roms/")
         }
         StoreInstallRoot.externalGuestPath(context, host)?.let { return it }
+        for ((dir, guest) in privatePrefixes(context)) if (path.startsWith("$dir/")) return guest + path.removePrefix(dir.path)
         for (lib in SteamLibraries.list(context)) {
             if (path == lib.path) return lib.guest
             if (path.startsWith("${lib.path}/")) return lib.guest + "/" + path.removePrefix("${lib.path}/")
@@ -88,8 +91,15 @@ object AddedGames {
         return null
     }
 
+    /** The prefixes of the games on another library, which the app keeps in its own storage. */
+    private fun privatePrefixes(context: Context): List<Pair<File, String>> =
+        (listOfNotNull(GameStorage.effective(context)?.let { File(it.path) to LIBRARY }) + SteamLibraries.list(context).map { it.host to it.guest })
+            .map { (host, guest) -> File(SecondaryLibrary.privateRoot(context.filesDir, host), PREFIXES) to "$guest/$PREFIXES" }
+            .filter { it.first.isDirectory }
+
     fun hostPath(context: Context, guest: String): File? {
         if (!guest.startsWith("/") || guest.split('/').any { it == ".." }) return null
+        for ((dir, root) in privatePrefixes(context)) if (guest.startsWith("$root/")) return File(dir, guest.removePrefix("$root/"))
         val mapped = roots(context).map { it.host to it.guest } + StoreInstallRoot.externalRoots(context) +
             listOfNotNull(GameStorage.effective(context)?.let { File(it.path) to LIBRARY }) +
             SteamLibraries.list(context).map { it.host to it.guest } +

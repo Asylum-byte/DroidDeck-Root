@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.FolderOpen
@@ -35,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.droiddeck.launcher.R
+import com.droiddeck.launcher.frontend.WindowsInstaller
 import com.droiddeck.launcher.ui.GlideDropdownMenu
 import com.droiddeck.launcher.ui.LocalPalette
 import com.droiddeck.launcher.ui.controllerConfirm
@@ -67,6 +69,7 @@ internal fun entryActions(context: android.content.Context, state: ExplorerState
         val archives = all.filter { it.kind == FileKind.ARCHIVE && !ProtectedFiles.covers(it.file) }
         if (one && !entry.isDirectory) add(MenuEntry(R.string.fx_open_with, Icons.AutoMirrored.Filled.OpenInNew) { state.withFile(entry) { state.dialog = ExplorerDialog.OpenWith(it) } })
         if (one && entry.kind == FileKind.WINDOWS_APP && state.onAddGame != null) add(MenuEntry(R.string.fx_add_game, Icons.Filled.SportsEsports) { state.onAddGame?.invoke(file) })
+        if (one && WindowsInstaller.runs(file) && state.onRunWindows != null) add(MenuEntry(R.string.fx_run_windows, Icons.Filled.DesktopWindows) { state.onRunWindows?.invoke(file) })
         if (one && entry.isDirectory) {
             add(MenuEntry(R.string.fx_open_tab, Icons.Filled.Tab) { state.newTab(Place.Folder(file)) })
             if (paired) add(MenuEntry(R.string.fx_open_other, Icons.Filled.VerticalSplit) { state.go(Place.Folder(file), state.other) })
