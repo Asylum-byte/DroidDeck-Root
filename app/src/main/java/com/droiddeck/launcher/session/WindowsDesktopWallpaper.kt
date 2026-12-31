@@ -16,7 +16,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** The picture behind a game's Windows desktop: the game's wide art, dimmed so the icons' names stay readable.
- *  Wine shows only bitmaps. droiddeck-proton-run cuts it to the desktop's shape. */
+ *  Wine shows only bitmaps, and at their own size. */
 object WindowsDesktopWallpaper {
     private const val PATH = "root/.cache/droiddeck/windows-desktop.bmp"
     internal const val HEIGHT = 600
@@ -25,14 +25,38 @@ object WindowsDesktopWallpaper {
 
     /** Writes the picture and returns its path for the guest. */
     fun write(context: Context, art: File?): String {
-        val out = File(LinuxRuntime.rootDir(context), PATH)
+        save(File(LinuxRuntime.rootDir(context), PATH), draw(art?.let(::decode)))
+        return "/$PATH"
+    }
+
+    /** Makes the written picture fill a desktop of this size, which is known only once the session starts. */
+    fun fit(context: Context, width: Int, height: Int) {
+        val file = File(LinuxRuntime.rootDir(context), PATH)
+        val picture = BitmapFactory.decodeFile(file.path) ?: return
+        if (picture.width != width || picture.height != height) save(file, filled(picture, width, height))
+    }
+
+    internal fun filled(picture: Bitmap, width: Int, height: Int): Bitmap =
+        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+            Canvas(it).drawBitmap(picture, middle(picture, width, height), Rect(0, 0, width, height), Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG))
+        }
+
+    /** The largest part of [art] with the shape of [width] by [height]. */
+    private fun middle(art: Bitmap, width: Int, height: Int): Rect {
+        val scale = maxOf(width / art.width.toFloat(), height / art.height.toFloat())
+        val wide = (width / scale).toInt().coerceIn(1, art.width)
+        val tall = (height / scale).toInt().coerceIn(1, art.height)
+        val left = (art.width - wide) / 2
+        val top = (art.height - tall) / 2
+        return Rect(left, top, left + wide, top + tall)
+    }
+
+    private fun save(out: File, picture: Bitmap) {
         out.parentFile?.mkdirs()
-        val picture = draw(art?.let(::decode))
         val staged = File(out.path + ".tmp")
         staged.writeBytes(bmp(picture))
         picture.recycle()
         check(staged.renameTo(out))
-        return "/$PATH"
     }
 
     private fun decode(file: File): Bitmap? = runCatching {
@@ -54,12 +78,7 @@ object WindowsDesktopWallpaper {
             canvas.drawRect(all, paint)
             return picture
         }
-        val scale = maxOf(width / art.width.toFloat(), HEIGHT / art.height.toFloat())
-        val wide = (width / scale).toInt().coerceIn(1, art.width)
-        val tall = (HEIGHT / scale).toInt().coerceIn(1, art.height)
-        val left = (art.width - wide) / 2
-        val top = (art.height - tall) / 2
-        canvas.drawBitmap(art, Rect(left, top, left + wide, top + tall), all, paint)
+        canvas.drawBitmap(art, middle(art, width, HEIGHT), all, paint)
         paint.shader = LinearGradient(0f, 0f, 0f, HEIGHT.toFloat(), intArrayOf(0xA0070B14.toInt(), 0x30070B14, 0x30070B14), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP)
         canvas.drawRect(all, paint)
         return picture

@@ -855,7 +855,10 @@ class SessionService : Service() {
         if (noSteamGame()) runCatching {
             val scope = NoSteamLaunch.scopeOf(SessionState.program, SessionState.programArgs) { NoSteamLaunch.battleNetTitleScope(this, it) }
             val chosen = NoSteamLaunch.resolution(GameEnvironmentStore.read(this), scope, output.unscaled)
-            if (NoSteamLaunch.isWindowsDesktop(SessionState.program, SessionState.programArgs)) NoSteamLaunch.desktopSize(chosen ?: size) else chosen
+            if (!NoSteamLaunch.isWindowsDesktop(SessionState.program, SessionState.programArgs)) chosen
+            else NoSteamLaunch.desktopSize(chosen ?: size).also { (w, h) ->
+                runCatching { WindowsDesktopWallpaper.fit(this, w, h) }.onFailure { Log.w(TAG, "desktop wallpaper", it) }
+            }
         }.onFailure { Log.w(TAG, "game resolution", it) }.getOrNull()?.let { (w, h) ->
             guest.add("DD_GAME_WIDTH=$w")
             guest.add("DD_GAME_HEIGHT=$h")
