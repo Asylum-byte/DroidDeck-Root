@@ -315,6 +315,7 @@ static int vkp_cardboard_active(void) { return cardboard; }
 static void vkp_cardboard_begin_frame(void) {}
 static int vkp_framegen_format_ok(VkFormat format) { return 0; }
 static int vkp_framegen_engine_kind(void) { return 2; }
+static VkImageView vkp_image_storage_view(struct vkp_image *img) { return img && img->storage_ok ? 99 : 0; }
 static VkImageView vkp_image_sampled_view(struct vkp_image *img) { return img && img->sampled ? 99 : 0; }
 static int ensure_img(struct vkp_img_slot *slot, int w, int h, int format, int usage, const char *name) {
     slot->img = 3; slot->w = w; slot->h = h; return 0;
