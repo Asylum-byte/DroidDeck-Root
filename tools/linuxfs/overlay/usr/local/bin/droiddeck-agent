@@ -290,10 +290,14 @@ def focus_snapshot():
             snap["displays"][d] = windows(x)
         finally:
             x.close()
+    aliases = focus_app_aliases(snap)
+    if aliases:
+        snap["appAliases"] = aliases
     return snap
 
 
 STEAM_APP_CLASS = re.compile(r"steam_app_(\d+)$")
+SHORTCUT_APP_BIT = 0x80000000
 
 
 def process_env(pid, proc=Path("/proc")):
@@ -309,6 +313,93 @@ def steam_app_id(env):
     except ValueError:
         return None
     return app if 0 < app < 2**32 else None
+
+
+def shortcut_app_id(env):
+    """Shortcut app id of a non-Steam game whose process carries a real Steam AppID (e.g. from steam_appid.txt)."""
+    for key in (b"SteamOverlayGameId", b"SteamGameId"):
+        raw = env.get(key)
+        if not raw:
+            continue
+        found = steam_shortcut_app_id(raw.decode("ascii", "ignore"))
+        if found is not None:
+            return found
+    compat_app = env.get(b"STEAM_COMPAT_APP_ID")
+    if compat_app not in (None, b"", b"0"):
+        return None
+    compat_dir = env.get(b"STEAM_COMPAT_DATA_PATH", b"").rstrip(b"/")
+    if not compat_dir:
+        return None
+    tail = compat_dir.rsplit(b"/", 1)[-1].decode("ascii", "ignore")
+    if not re.fullmatch(r"-?[0-9]+", tail):
+        return None
+    number = int(tail)
+    if not -(2**31) <= number < 2**32:
+        return None
+    unsigned = number % 2**32
+    return unsigned if SHORTCUT_APP_BIT <= unsigned < 2**32 else None
+
+
+def focus_app_aliases(snap, proc=Path("/proc")):
+    """Map gamescope window appIds back to their non-Steam shortcut appId when Steam launched a shortcut under a
+    real Steam AppID (for instance because the game folder ships a steam_appid.txt)."""
+    focused_win = snap.get("focusedWindow")
+    focused_pid = {}
+    primary = {}
+    fallback = {}
+
+    def record(bucket, app_id, pid):
+        if isinstance(app_id, bool) or not isinstance(app_id, int) or app_id <= 0 or app_id == 769 or app_id >= SHORTCUT_APP_BIT:
+            return
+        if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
+            return
+        bucket.setdefault(app_id, set()).add(pid)
+
+    for entry in snap.get("focusableWindows") or ():
+        app_id, pid = entry.get("appId"), entry.get("pid")
+        record(primary, app_id, pid)
+        if focused_win and entry.get("window") == focused_win and isinstance(app_id, int) and isinstance(pid, int) and pid > 0:
+            focused_pid[app_id] = pid
+
+    for wins in (snap.get("displays") or {}).values():
+        for win in wins:
+            app_id, pid = win.get("appId"), win.get("pid")
+            target = primary if win.get("map") == "viewable" else fallback
+            record(target, app_id, pid)
+            if focused_win and win.get("window") == focused_win and app_id not in focused_pid and isinstance(app_id, int) and isinstance(pid, int) and pid > 0:
+                focused_pid[app_id] = pid
+
+    env_cache = {}
+
+    def env_for(pid):
+        if pid not in env_cache:
+            env_cache[pid] = process_env(pid, proc)
+        return env_cache[pid]
+
+    aliases = {}
+    for app_id in sorted(set(primary) | set(fallback)):
+        pid = focused_pid.get(app_id)
+        if pid is not None:
+            env = env_for(pid)
+            if env:
+                resolved = shortcut_app_id(env)
+                if resolved and resolved != app_id:
+                    aliases[str(app_id)] = resolved
+                continue
+        resolved_ids = set()
+        for pids in (primary.get(app_id, ()), fallback.get(app_id, ())):
+            for candidate_pid in pids:
+                env = env_for(candidate_pid)
+                if not env:
+                    continue
+                resolved_ids.add(shortcut_app_id(env) or app_id)
+            if resolved_ids:
+                break
+        if len(resolved_ids) == 1:
+            resolved = next(iter(resolved_ids))
+            if resolved != app_id:
+                aliases[str(app_id)] = resolved
+    return aliases
 
 
 def under_reaper(pid, proc=Path("/proc")):

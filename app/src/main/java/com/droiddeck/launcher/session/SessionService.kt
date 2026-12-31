@@ -2180,7 +2180,9 @@ class SessionService : Service() {
         val root = SessionState.guestPid
         // A thawed session's programs still name the session they were first started in.
         val spawnSession = restoreFrom?.spawnSession?.takeIf { it > 0 } ?: guestWorkerSession
-        val focusedApp = com.droiddeck.launcher.agent.AgentGuest.focus(this)?.optLong("focusedApp", 0L)?.takeIf { it > 0 }
+        val focusedApp = com.droiddeck.launcher.agent.AgentGuest.focusedAppId(
+            com.droiddeck.launcher.agent.AgentGuest.focus(this),
+        )?.takeIf { it > 0 }
         // 769 is the client's own interface: a session frozen there has no game in front.
         val gameId = if (focusedApp == null) restoreFrom?.gameId?.takeIf { it.isNotEmpty() }
             else focusedApp.takeIf { it != STEAM_UI_APP }?.toString()
