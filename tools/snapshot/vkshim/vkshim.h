@@ -52,6 +52,8 @@ struct shim_rec {
   struct dc dc;
   struct shim_rec *prev, *next;      // the creation order
   struct shim_rec *cb_next;          // a command buffer's recorded commands
+  struct obj_state *pool;            // a descriptor update whose sets are all of one pool: that pool, and
+  uint64_t pool_life;                // its life when they were written
   struct shim_steer *made;           // handles a creating call returned
   size_t nmade;
   size_t children;
