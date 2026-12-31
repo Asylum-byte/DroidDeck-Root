@@ -355,8 +355,8 @@ static int64_t group_start(int64_t earliest, int64_t period) {
     const int64_t gap = g_cadence_gap_ns, behind_last = g_game_target_ns + period - earliest;
     int64_t wait = g_group_due_ns + gap - earliest;
     wait -= wait / 32;
-    if (wait < behind_last) wait = behind_last;
     if (wait > gap * 2 / 3) wait = gap * 2 / 3;
+    if (wait < behind_last && behind_last <= gap + period / 2) wait = behind_last;
     if (wait < 0) wait = 0;
     g_group_due_ns = earliest + wait;
     return earliest + (wait + period / 2) / period * period;
@@ -449,8 +449,14 @@ static void apply_present_time(ASurfaceTransaction *tx, int game, int unfinished
         /* With a picture for every refresh there is none to spare: a group that waits then costs a picture. */
         if (grouped && g_cadence_gap_ns >= g_group_frames * period + period / 2)
             g_cadence_target_ns = target = group_start(earliest, period);
-        else
+        else {
+            /* A group that waited may still be on its way: with refreshes to spare, this one follows its last picture. */
+            const int64_t after_last = g_game_target_ns + period;
+            if (grouped && g_cadence_gap_ns > g_group_frames * period + period / 4 && target < after_last &&
+                after_last - earliest <= g_cadence_gap_ns + period / 2)
+                g_cadence_target_ns = target = after_last;
             g_group_due_ns = target;
+        }
         even = target > earliest;
         if (g_cut_next_ns) {
             /* The group before this one left an image out and showed the rest back to back: this one starts one refresh
