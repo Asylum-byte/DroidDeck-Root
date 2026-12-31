@@ -1,0 +1,124 @@
+--- /dev/null
++++ b/src/invisible_window.h
+@@ -0,0 +1,6 @@
++#pragma once
++
++inline bool window_can_never_be_seen( unsigned int opacity, int width, int height )
++{
++	return opacity == 0 && width <= 1 && height <= 1;
++}
+--- a/src/steamcompmgr.cpp
++++ b/src/steamcompmgr.cpp
+@@ -84,6 +84,7 @@
+ 
+ #include "main.hpp"
+ #include "cursor_in_window.h"
++#include "invisible_window.h"
+ #include "wlserver.hpp"
+ #include "rendervulkan.hpp"
+ #include "steamcompmgr.hpp"
+@@ -6353,6 +6354,27 @@ handle_desktop_window(steamcompmgr_win_t
+ }
+ 
+ static void
++update_window_commits(xwayland_ctx_t *ctx, steamcompmgr_win_t *w)
++{
++	const bool bWithhold = window_can_never_be_seen( w->opacity, w->xwayland().a.width, w->xwayland().a.height );
++	if ( bWithhold == w->xwayland().commits_withheld )
++		return;
++
++	w->xwayland().commits_withheld = bWithhold;
++	if ( bWithhold )
++	{
++		const uint32_t uAllow = 0;
++		XChangeProperty( ctx->dpy, w->xwayland().id, ctx->atoms.xwaylandAllowCommits, XA_CARDINAL, 32,
++			PropModeReplace, (const unsigned char *)&uAllow, 1 );
++	}
++	else
++	{
++		XDeleteProperty( ctx->dpy, w->xwayland().id, ctx->atoms.xwaylandAllowCommits );
++	}
++	XFlush( ctx->dpy );
++}
++
++static void
+ map_win(xwayland_ctx_t* ctx, Window id, unsigned long sequence)
+ {
+ 	steamcompmgr_win_t		*w = find_win(ctx, id);
+@@ -6370,6 +6392,7 @@ map_win(xwayland_ctx_t* ctx, Window id,
+ 
+ 	/* This needs to be here since we don't get PropertyNotify when unmapped */
+ 	w->opacity = get_prop(ctx, w->xwayland().id, ctx->atoms.opacityAtom, OPAQUE);
++	update_window_commits(ctx, w);
+ 
+ 	w->isSteamLegacyBigPicture = get_prop(ctx, w->xwayland().id, ctx->atoms.steamAtom, 0);
+ 
+@@ -6762,6 +6785,7 @@ configure_win(xwayland_ctx_t *ctx, XConf
+ 	w->xwayland().a.height = ce->height;
+ 	w->xwayland().a.border_width = ce->border_width;
+ 	w->xwayland().a.override_redirect = ce->override_redirect;
++	update_window_commits(ctx, w);
+ 	restack_win(ctx, w, ce->above);
+ 
+ 	MakeFocusDirty();
+@@ -6865,6 +6889,12 @@ finish_destroy_win(xwayland_ctx_t *ctx,
+ 				w->xwayland().damage = None;
+ 			}
+ 
++			if (!gone && w->xwayland().commits_withheld)
++			{
++				XDeleteProperty(ctx->dpy, id, ctx->atoms.xwaylandAllowCommits);
++				XFlush(ctx->dpy);
++			}
++
+ 			if (gone)
+ 			{
+ 				// release all commits now we are closed.
+@@ -7509,6 +7539,7 @@ handle_property_notify(xwayland_ctx_t *c
+ 			{
+ 				const bool bFocusCandidacyChanged = opacity_changes_focus_candidacy( w->opacity, newOpacity );
+ 				w->opacity = newOpacity;
++				update_window_commits(ctx, w);
+ 
+ 				if ( bFocusCandidacyChanged )
+ 				{
+@@ -9458,7 +9489,10 @@ void xwayland_ctx_t::Dispatch()
+ 			}
+ 			case ReparentNotify:
+ 				if (ev.xreparent.parent == ctx->root)
+-					add_win(ctx, ev.xreparent.window, 0, ev.xreparent.serial);
++				{
++					if (!find_win(ctx, ev.xreparent.window, false))
++						add_win(ctx, ev.xreparent.window, 0, ev.xreparent.serial);
++				}
+ 				else
+ 				{
+ 					steamcompmgr_win_t * w = find_win(ctx, ev.xreparent.window);
+@@ -9675,6 +9709,7 @@ void init_xwayland_ctx(uint32_t serverId
+ 	ctx->atoms.externalOverlayAtom = XInternAtom(ctx->dpy, EXTERNAL_OVERLAY_PROP, false);
+ 	ctx->atoms.mangoappMsgTypeAtom = XInternAtom(ctx->dpy, MANGOAPP_MSG_TYPE_PROP, false);
+ 	ctx->atoms.opacityAtom = XInternAtom(ctx->dpy, OPACITY_PROP, false);
++	ctx->atoms.xwaylandAllowCommits = XInternAtom(ctx->dpy, "_XWAYLAND_ALLOW_COMMITS", false);
+ 	ctx->atoms.gamesRunningAtom = XInternAtom(ctx->dpy, GAMES_RUNNING_PROP, false);
+ 	ctx->atoms.screenScaleAtom = XInternAtom(ctx->dpy, SCREEN_SCALE_PROP, false);
+ 	ctx->atoms.screenZoomAtom = XInternAtom(ctx->dpy, SCREEN_MAGNIFICATION_PROP, false);
+--- a/src/steamcompmgr_shared.hpp
++++ b/src/steamcompmgr_shared.hpp
+@@ -75,6 +75,7 @@ struct steamcompmgr_xwayland_win_t
+ 	unsigned long	damage_sequence;
+ 
+ 	Window transientFor;
++	bool commits_withheld = false;
+ 
+ 	struct wlserver_x11_surface_info surface;
+ 
+--- a/src/xwayland_ctx.hpp
++++ b/src/xwayland_ctx.hpp
+@@ -116,6 +116,7 @@ struct xwayland_ctx_t final : public gam
+ 		Atom screenZoomAtom;
+ 		Atom screenScaleAtom;
+ 		Atom opacityAtom;
++		Atom xwaylandAllowCommits;
+ 		Atom winTypeAtom;
+ 		Atom winDesktopAtom;
+ 		Atom winDockAtom;
