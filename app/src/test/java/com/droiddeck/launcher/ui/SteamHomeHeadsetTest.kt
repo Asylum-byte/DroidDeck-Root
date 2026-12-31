@@ -3,16 +3,19 @@ package com.droiddeck.launcher.ui
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.dp
 import com.droiddeck.launcher.glasses.Glasses
 import com.droiddeck.launcher.glasses.GlassesState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +32,7 @@ import org.robolectric.annotation.Config
 class SteamHomeHeadsetTest {
     @get:Rule val compose = createRobolectricComposeRule()
     private var vrStarts = 0
+    private lateinit var view: android.view.View
     private val connected = GlassesState(present = true, model = "VITURE Pro XR", controllable = true, connected = true,
         displayId = 2, width = 1920, height = 1080, hz = 60f)
 
@@ -70,6 +74,47 @@ class SteamHomeHeadsetTest {
         settle()
         compose.onNodeWithTag("drop-close").assertExists()
         compose.onAllNodesWithText("VITURE PRO XR").assertCountEquals(1)
+        compose.onNodeWithTag("drop-close").performClick()
+        settle()
+        compose.onAllNodesWithTag("drop-close").assertCountEquals(0)
+    }
+
+    @Test fun rightNavigationBarKeepsDropSheetCloseButtonClearAndTappable() = closeButtonMovesOnceForTheBar(paddedParent = false)
+
+    @Test fun rightNavigationBarIsNotAddedTwiceInsideAPagePaddedForIt() = closeButtonMovesOnceForTheBar(paddedParent = true)
+
+    @Test fun leftNavigationBarMovesNarrowTabsOnce() = narrowTabsMoveOnceForTheBar(paddedParent = false)
+
+    @Test fun leftNavigationBarIsNotAddedTwiceToNarrowTabs() = narrowTabsMoveOnceForTheBar(paddedParent = true)
+
+    private fun narrowTabsMoveOnceForTheBar(paddedParent: Boolean) {
+        headset(connected)
+        show(paddedParent = paddedParent, narrow = true)
+        compose.onNodeWithTag("drop-open").performClick()
+        settle()
+        val before = compose.onNodeWithTag("drop-tabs").getUnclippedBoundsInRoot()
+        navigationBar(left = 48)
+        assertEquals((before.left + 48.dp).value, compose.onNodeWithTag("drop-tabs").getUnclippedBoundsInRoot().left.value, 1f)
+    }
+
+    private fun navigationBar(left: Int = 0, right: Int = 0) {
+        compose.runOnIdle {
+            view.dispatchApplyWindowInsets(android.view.WindowInsets.Builder()
+                .setInsets(android.view.WindowInsets.Type.navigationBars(), android.graphics.Insets.of(left, 0, right, 0))
+                .build())
+        }
+        settle()
+    }
+
+    private fun closeButtonMovesOnceForTheBar(paddedParent: Boolean) {
+        headset(connected)
+        show(paddedParent = paddedParent)
+        compose.onNodeWithTag("drop-open").performClick()
+        settle()
+        val before = compose.onNodeWithTag("drop-close").getUnclippedBoundsInRoot()
+        navigationBar(right = 48)
+        val after = compose.onNodeWithTag("drop-close").getUnclippedBoundsInRoot()
+        assertEquals((before.right - 48.dp).value, after.right.value, 1f)
         compose.onNodeWithTag("drop-close").performClick()
         settle()
         compose.onAllNodesWithTag("drop-close").assertCountEquals(0)
@@ -139,11 +184,12 @@ class SteamHomeHeadsetTest {
 
     private fun settle() = compose.mainClock.advanceTimeBy(2_000)
 
-    private fun show(offlineAccount: String? = null, frozenSessions: List<FrozenEntry> = emptyList()) {
+    private fun show(offlineAccount: String? = null, frozenSessions: List<FrozenEntry> = emptyList(), paddedParent: Boolean = false, narrow: Boolean = false) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
+            view = androidx.compose.ui.platform.LocalView.current
             DroidDeckTheme {
-                CompositionLocalProvider(LocalFrontFocus provides FrontFocus()) {
+                CompositionLocalProvider(LocalFrontFocus provides FrontFocus(), LocalNarrowPane provides narrow) {
                     FocusGlideHost {
                         SteamHome(FrontEndState(
                             installed = "r9", ready = true, available = null, busy = false, stage = "", percent = -1,
@@ -158,7 +204,7 @@ class SteamHomeHeadsetTest {
                             onRoms = {}, onFiles = {}, onLogs = {},
                             
                             onSetPhantomProcessLimit = { _, _ -> },
-                        ), Modifier.fillMaxSize())
+                        ), (if (paddedParent) Modifier.systemBarsPadding() else Modifier).fillMaxSize())
                     }
                 }
             }
