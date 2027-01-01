@@ -60,6 +60,35 @@ class ProtonOnCardTest {
     }
 
     @Test
+    fun aBuildNoGameUsesGoesWholeAndItsHotFilesComeBackWithTheFirstGame() {
+        assumeTrue(symlinks())
+        val b = build()
+        val before = snapshot(b)
+        val card = tmp.newFolder("card")
+        space(b, card)
+        val hot = "files/lib/wine/aarch64-windows/kernel32.dll"
+        assertEquals((big + hot).sorted(), ProtonOnCard.movable(b, idle = true))
+        ProtonOnCard.moveOut(b, card, idle = true)
+        assertEquals(setOf(hot), ProtonOnCard.wanted(b).keys)
+        CardFolders.bringBack(b, ProtonOnCard.wanted(b), { false })
+        assertFalse(Files.isSymbolicLink(File(b, hot).toPath()))
+        assertEquals(big, ProtonOnCard.moved(b).keys.sorted())
+        assertEquals(before, snapshot(b))
+    }
+
+    @Test
+    fun onlyABuildNoClientNamesIsIdle() {
+        fun tool(name: String) = tmp.newFolder(name).also {
+            File(it, "compatibilitytool.vdf").writeText(""""compatibilitytools" { "compat_tools" { "${name.replace(' ', '-')}" { "install_path" "." } } }""")
+        }
+        fun config(tool: String) = """"CompatToolMapping" { "0" { "name" "$tool" "config" "" "priority" "75" } }"""
+        val builds = listOf(tool("Proton 1"), tool("Proton 2"), tool("Proton 3"))
+        assertEquals(setOf(builds[0]), ProtonOnCard.idle(builds, listOf(config("Proton-2")), "Proton 3"))
+        assertEquals(emptySet<File>(), ProtonOnCard.idle(builds, listOf(config("Proton-2"), null), "Proton 3"))
+        assertEquals(emptySet<File>(), ProtonOnCard.idle(builds, emptyList(), "Proton 3"))
+    }
+
+    @Test
     fun filesGoToTheCardBehindLinksAndComeBackWhole() {
         assumeTrue(symlinks())
         val b = build()
