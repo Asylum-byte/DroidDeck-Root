@@ -50,42 +50,13 @@ class ProtonOnCardTest {
         dir.walkTopDown().filter { it.isFile }.associate { it.relativeTo(dir).invariantSeparatorsPath to it.readBytes().toList() }
 
     private val big = listOf(
-        "files/lib/wine/aarch64-windows/msxml3.dll", "files/lib/wine/aarch64-windows/wmp.dll",
+        "files/lib/wine/aarch64-windows/kernel32.dll", "files/lib/wine/aarch64-windows/msxml3.dll", "files/lib/wine/aarch64-windows/wmp.dll",
         "files/lib/wine/dxvk/x86_64-windows/d3d8.dll", "files/share/wine/gecko/wine-gecko/xul.dll",
     )
 
     @Test
-    fun bigFilesMoveButNotLinuxOnesNorWhatEveryGameLoads() {
+    fun bigFilesMoveButNotLinuxOnesNorTheTemplatePrefix() {
         assertEquals(big, ProtonOnCard.movable(build()))
-    }
-
-    @Test
-    fun aBuildNoGameUsesGoesWholeAndItsHotFilesComeBackWithTheFirstGame() {
-        assumeTrue(symlinks())
-        val b = build()
-        val before = snapshot(b)
-        val card = tmp.newFolder("card")
-        space(b, card)
-        val hot = "files/lib/wine/aarch64-windows/kernel32.dll"
-        assertEquals((big + hot).sorted(), ProtonOnCard.movable(b, idle = true))
-        ProtonOnCard.moveOut(b, card, idle = true)
-        assertEquals(setOf(hot), ProtonOnCard.wanted(b).keys)
-        CardFolders.bringBack(b, ProtonOnCard.wanted(b), { false })
-        assertFalse(Files.isSymbolicLink(File(b, hot).toPath()))
-        assertEquals(big, ProtonOnCard.moved(b).keys.sorted())
-        assertEquals(before, snapshot(b))
-    }
-
-    @Test
-    fun onlyABuildNoClientNamesIsIdle() {
-        fun tool(name: String) = tmp.newFolder(name).also {
-            File(it, "compatibilitytool.vdf").writeText(""""compatibilitytools" { "compat_tools" { "${name.replace(' ', '-')}" { "install_path" "." } } }""")
-        }
-        fun config(tool: String) = """"CompatToolMapping" { "0" { "name" "$tool" "config" "" "priority" "75" } }"""
-        val builds = listOf(tool("Proton 1"), tool("Proton 2"), tool("Proton 3"))
-        assertEquals(setOf(builds[0]), ProtonOnCard.idle(builds, listOf(config("Proton-2")), "Proton 3"))
-        assertEquals(emptySet<File>(), ProtonOnCard.idle(builds, listOf(config("Proton-2"), null), "Proton 3"))
-        assertEquals(emptySet<File>(), ProtonOnCard.idle(builds, emptyList(), "Proton 3"))
     }
 
     @Test
@@ -96,10 +67,10 @@ class ProtonOnCardTest {
         space(card, b)
         val before = snapshot(b)
         val moved = ProtonOnCard.moveOut(b, card)
-        assertEquals(4_300_000L, moved)
+        assertEquals(5_500_000L, moved)
         assertEquals(big.toSet(), ProtonOnCard.moved(b).keys)
         assertEquals(big.size, File(card, b.name).listFiles()!!.count { it.isFile })
-        assertFalse(Files.isSymbolicLink(File(b, "files/lib/wine/aarch64-windows/kernel32.dll").toPath()))
+        assertFalse(Files.isSymbolicLink(File(b, "files/lib/wine/aarch64-unix/ntdll.so").toPath()))
         assertEquals(before, snapshot(b))
         assertEquals(emptyList<String>(), ProtonOnCard.movable(b))
 

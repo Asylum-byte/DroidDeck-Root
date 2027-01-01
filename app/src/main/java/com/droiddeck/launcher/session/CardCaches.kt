@@ -30,6 +30,11 @@ object CardCaches {
     private const val SYSTEM = "/pfx/drive_c/windows/"
     private const val RUNTIME = "SteamLinuxRuntime"
     private const val INSTALLERS = "Steamworks Shared"
+    private val WRITTEN_AT_EACH_START = """
+        amd_ags_x64 atl100 comctl32 concrt140 d3d10 d3d10_1 d3d10core d3d11 d3d12 d3d12core d3d8 d3d9 ddraw dxgi igdext64
+        libarm64ecfex libwow64fex lsteamclient msvcp140 msvcrt ntdll nvapi nvapi64 nvcuda nvofapi64 openvr_api_dxvk steam.exe
+        ucrtbase vcruntime140 vcruntime140_1 vrclient vrclient_x64 vulkan-1 xinput1_3 xinput1_4 xtajit64
+    """.trim().split(Regex("\\s+")).toSet()
     private const val TOOLS = "tools"
     /** droiddeck-fex marks a runtime with this that FEX reads where it is: its links to the card need the hook ([CardPrograms]). */
     private const val IN_PLACE = ".droiddeck-in-place"
@@ -79,9 +84,9 @@ object CardCaches {
 
     /**
      * Whether [file] of a prefix is only Proton's own copy, which Proton makes again. A library that a game or the user
-     * installed in its place has no such mark, and those that nearly every game loads stay inside.
+     * installed in its place has no such mark, and one that Proton writes at every start would only come back inside.
      */
-    private fun protonsCopy(file: File) = file.name.lowercase(Locale.ROOT) !in ProtonHotFiles.names && runCatching {
+    private fun protonsCopy(file: File) = file.name.lowercase(Locale.ROOT).removeSuffix(".dll") !in WRITTEN_AT_EACH_START && runCatching {
         RandomAccessFile(file, "r").use { it.seek(0x40); ByteArray(BUILTIN.size).apply(it::readFully).contentEquals(BUILTIN) }
     }.getOrDefault(false)
 

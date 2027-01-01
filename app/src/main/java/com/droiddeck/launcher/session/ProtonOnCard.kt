@@ -1,6 +1,5 @@
 package com.droiddeck.launcher.session
 
-import com.droiddeck.launcher.storage.SteamStorage
 import android.content.Context
 import android.util.Log
 import com.droiddeck.launcher.session.CardFolders.link
@@ -10,13 +9,11 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.LinkOption
-import java.util.Locale
 import java.util.zip.CRC32
 
 /**
- * Keeps the big Windows files of Proton that games rarely load on the SD card, each behind a symlink. The ones
- * nearly every game loads stay inside: Android asks its storage service about every level of a card's path at each use,
- * and Wine has to copy a program it cannot map from a noexec mount into each process.
+ * Keeps the big Windows files of Proton on the SD card, each behind a symlink. Wine reads programs into memory from
+ * anywhere, and the hook opens these through a folder kept open (near_card_file() in tools/nativeguest/hook/paths.c).
  */
 object ProtonOnCard {
     private const val TAG = "ProtonOnCard"
@@ -54,33 +51,10 @@ object ProtonOnCard {
         return out.asSequence()
     }
 
-    /** Whether nearly every game loads [f] of [build]. */
-    private fun hot(build: File, f: File) = f.name.lowercase(Locale.ROOT) in ProtonHotFiles.names &&
-        // A build for ARM links its prefixes to the ARM64EC files, never to these.
-        !(f.parentFile?.name == "x86_64-windows" && File(build, "files/lib/wine/aarch64-windows").isDirectory)
-
-    /** The files of [build] that can move, relative to it. With [idle], also the ones every game would load. */
-    internal fun movable(build: File, idle: Boolean = false): List<String> = entries(build).filter { (_, f) ->
-        Files.isRegularFile(f.toPath(), LinkOption.NOFOLLOW_LINKS) && f.length() >= MIN_BYTES && (idle || !hot(build, f)) && !CardFolders.elf(f)
+    /** The files of [build] that can move, relative to it. */
+    internal fun movable(build: File): List<String> = entries(build).filter { (_, f) ->
+        Files.isRegularFile(f.toPath(), LinkOption.NOFOLLOW_LINKS) && f.length() >= MIN_BYTES && !CardFolders.elf(f)
     }.map { it.first }.sorted().toList()
-
-    /** What went to a card while no game used [build], and has to be inside now that one does. */
-    internal fun wanted(build: File): Map<String, File> = moved(build).filter { (rel, target) -> !target.isDirectory && hot(build, File(build, rel)) }
-
-    /** The [builds] no game is set to, by the config.vdf text of each Steam client. An unreadable one (null) could name any. */
-    internal fun idle(builds: List<File>, configs: List<String?>, newest: String?): Set<File> {
-        val used = configs.flatMap { SteamStorage.compatMappings(it ?: return emptySet()).values }.toSet()
-        if (used.isEmpty()) return emptySet()
-        return builds.filterTo(HashSet()) { build ->
-            val name = runCatching { SteamStorage.compatToolName(File(build, "compatibilitytool.vdf").readText()) }.getOrNull()
-            name != null && build.name != newest && name !in used && SteamStorage.x64ToolName(name) !in used
-        }
-    }
-
-    private fun idle(context: Context, builds: List<File>): Set<File> = idle(
-        builds, CardCaches.clients(context).map { File(it, "config/config.vdf") }.filter { it.exists() }.map { f -> runCatching { f.readText() }.getOrNull() },
-        ProtonExtras.newestOwn(context),
-    )
 
     /** What of [build] is on a card, relative to it, with its place there. Before 0.9.2 whole folders were. */
     internal fun moved(build: File): Map<String, File> = entries(build).mapNotNull { (rel, f) ->
@@ -96,9 +70,7 @@ object ProtonOnCard {
 
     /** Bytes that are inside now and can move. */
     fun inside(context: Context): Long {
-        val builds = ProtonExtras.glibcBuildDirs(context)
-        val idle = idle(context, builds)
-        return builds.sumOf { b -> movable(b, b in idle).sumOf { File(b, it).length() } }
+        return ProtonExtras.glibcBuildDirs(context).sumOf { b -> movable(b).sumOf { File(b, it).length() } }
     }
 
     fun anyMoved(context: Context): Boolean = ProtonExtras.glibcBuildDirs(context).any { moved(it).isNotEmpty() }
@@ -116,8 +88,8 @@ object ProtonOnCard {
     }
 
     /** Moves every movable file of [build] into [card]; returns the bytes moved. */
-    fun moveOut(build: File, card: File, cancelled: () -> Boolean = { false }, counted: (Long) -> Unit = {}, idle: Boolean = false): Long =
-        CardFolders.moveOut(build, movable(build, idle), card, { place(card, build, it) }, cancelled, counted)
+    fun moveOut(build: File, card: File, cancelled: () -> Boolean = { false }, counted: (Long) -> Unit = {}): Long =
+        CardFolders.moveOut(build, movable(build), card, { place(card, build, it) }, cancelled, counted)
 
     /** Brings everything of [build] that is on a card back inside it; returns the bytes brought back. */
     fun bringBack(build: File, cancelled: () -> Boolean = { false }, counted: (Long) -> Unit = {}): Long =
@@ -152,9 +124,8 @@ object ProtonOnCard {
         if (ProtonExtras.heldBySave(context)) throw CardFolders.Held()
         val builds = ProtonExtras.glibcBuildDirs(context)
         builds.forEach(::recover)
-        val idle = idle(context, builds)
         val total = builds.sumOf { b ->
-            if (on) movable(b, b in idle).sumOf { File(b, it).length() } else moved(b).values.sumOf { CardFolders.size(it, cancelled) }
+            if (on) movable(b).sumOf { File(b, it).length() } else moved(b).values.sumOf { CardFolders.size(it, cancelled) }
         }.coerceAtLeast(1)
         var done = 0L
         var shown = -1
@@ -169,8 +140,7 @@ object ProtonOnCard {
             for (b in builds) {
                 val split = File(b, SPLIT)
                 if (!split.exists() && splitFolders(b, card, cancelled)) split.createNewFile()
-                if (b !in idle) CardFolders.bringBack(b, wanted(b).filterValues { it.exists() }, cancelled)
-                bytes += moveOut(b, card, cancelled, counted, b in idle)
+                bytes += moveOut(b, card, cancelled, counted)
                 if (split.exists()) split.writeText(moved(b).values.firstOrNull()?.path.orEmpty())
             }
             prune(card, builds, cancelled)
@@ -192,8 +162,7 @@ object ProtonOnCard {
             val builds = ProtonExtras.glibcBuildDirs(context)
             val cancelled = { SessionState.running || CardCaches.makeWay }
             // Without this, every session would end with a question to the card about each file on it.
-            val idle = idle(context, builds)
-            val more = builds.any { movable(it, it in idle).isNotEmpty() || !File(it, SPLIT).exists() || it !in idle && wanted(it).isNotEmpty() }
+            val more = builds.any { movable(it).isNotEmpty() || !File(it, SPLIT).exists() }
             synchronized(CardFolders.lock) {
                 // The switch may have been turned off since: its own move had the lock first
                 if (more && SessionPrefs.protonOnCard(context)) apply(context, on = true, cancelled)
