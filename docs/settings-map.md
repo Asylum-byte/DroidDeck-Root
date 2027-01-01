@@ -98,6 +98,7 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | Keep Steam's update files on the SD card | Tabs › Storage | sdcard, package, space |
 | Keep Steam's game art on the SD card | Tabs › Storage | sdcard, library, covers, space |
 | Keep Steam's Linux runtimes and installers on the SD card | Tabs › Storage | sdcard, linux, runtime, redistributables, space |
+| Keep Steam and the Linux system on the SD card | Tabs › Storage | sdcard, linux, system, client, space |
 | Phone storage in Linux | Tabs › Storage | sdcard, mount, privacy, files |
 | Automatic Proton updates | Tabs › Components | proton, update, updates, automatic, manual, download, stop |
 | Syncthing | Tabs › Syncthing | syncthing, saves |

@@ -154,7 +154,7 @@ class CardProgramsTest {
         val elsewhere = File(s.root, "root/kept/libmoved.so").apply { parentFile!!.mkdirs() }
         Files.move(moved.toPath(), elsewhere.toPath())
         file(File(s.card, "1-half.so${CardFolders.COPYING}"), 10)
-        CardPrograms.prune(s.card, s.files, s.found()) { false }
+        CardPrograms.prune(s.card, s.files, { s.found() }) { false }
         assertEquals(setOf(CardPrograms.onCard(lib)!!.name, CardPrograms.onCard(elsewhere)!!.name), s.card.list()!!.toSet())
     }
 

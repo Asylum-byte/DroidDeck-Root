@@ -59,18 +59,19 @@ internal object CardPrograms {
 
     fun onCard(file: File): File? = CardFolders.link(file)?.takeIf(::holds)?.toFile()
 
-    fun files(context: Context, clients: List<File>) = files(LinuxRuntime.rootDir(context), clients, ProtonExtras.glibcBuildDirs(context))
+    fun files(context: Context, clients: List<File>, moved: Boolean = false) =
+        files(LinuxRuntime.rootDir(context), clients, ProtonExtras.glibcBuildDirs(context), moved)
 
-    /** What can move or has moved below [system], the Steam [clients] and the [protons]. Asks the card nothing. */
-    fun files(system: File, clients: List<File>, protons: List<File>): List<File> =
-        listOf("usr", "opt/droiddeck", "var/lib/droiddeck", FEX_TREE).flatMap { below(File(system, it)) } +
-            clients.flatMap { client -> CLIENT.flatMap { below(File(client, it)) } } +
-            protons.flatMap(::libraries)
+    /** What can move or has [moved] below [system], the Steam [clients] and the [protons]. Asks the card nothing. */
+    fun files(system: File, clients: List<File>, protons: List<File>, moved: Boolean = false): List<File> =
+        listOf("usr", "opt/droiddeck", "var/lib/droiddeck", FEX_TREE).flatMap { below(File(system, it), moved = moved) } +
+            clients.flatMap { client -> CLIENT.flatMap { below(File(client, it), moved = moved) } } +
+            protons.flatMap { libraries(it, moved) }
 
     // The Windows files of a Proton build have a switch of their own (ProtonOnCard)
-    private fun libraries(proton: File) = below(File(proton, "files"), librariesOnly = true)
+    private fun libraries(proton: File, moved: Boolean = false) = below(File(proton, "files"), librariesOnly = true, moved)
 
-    private fun below(top: File, librariesOnly: Boolean = false): List<File> {
+    private fun below(top: File, librariesOnly: Boolean = false, moved: Boolean = false): List<File> {
         val found = ArrayList<File>()
         if (CardFolders.real(top)) Files.walkFileTree(top.toPath(), object : SimpleFileVisitor<Path>() {
             override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes) =
@@ -78,7 +79,7 @@ internal object CardPrograms {
 
             override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
                 val f = file.toFile()
-                if (if (attrs.isSymbolicLink) onCard(f) != null else attrs.isRegularFile && canMove(f, attrs.size(), librariesOnly)) found += f
+                if (if (attrs.isSymbolicLink) onCard(f) != null else !moved && attrs.isRegularFile && canMove(f, attrs.size(), librariesOnly)) found += f
                 return FileVisitResult.CONTINUE
             }
 
@@ -187,9 +188,10 @@ internal object CardPrograms {
     }
 
     /** Removes what the card holds of files that are gone: an update puts the new file inside, in the link's place. */
-    fun prune(card: File, files: File, found: List<File>, cancelled: () -> Boolean) {
-        val used = found.mapNotNullTo(HashSet(), ::onCard)
-        val left = card.listFiles().orEmpty().filter { it !in used }
+    fun prune(card: File, files: File, moved: () -> List<File>, cancelled: () -> Boolean) {
+        val there = card.listFiles()?.takeIf { it.isNotEmpty() } ?: return
+        val used = moved().mapNotNullTo(HashSet(), ::onCard)
+        val left = there.filter { it !in used }
         if (left.isEmpty()) return
         // A program may have moved or linked one of them to a place that files() does not look at
         val linked = linksBelow(files, cancelled) ?: return

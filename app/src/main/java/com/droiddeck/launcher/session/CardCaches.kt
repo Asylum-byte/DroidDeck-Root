@@ -182,9 +182,9 @@ object CardCaches {
     }
 
     private fun tidy(context: Context, cancelled: () -> Boolean) {
-        val (programs, others) = Kind.entries.partition { it == Kind.PROGRAMS }
+        val others = Kind.entries.filter { it != Kind.PROGRAMS }
         card(context)?.takeIf { it.isDirectory }?.let { prune(it, others.flatMap { kind -> folders(context, kind) }, context.filesDir, cancelled) }
-        CardPrograms.card(context)?.takeIf { it.isDirectory }?.let { CardPrograms.prune(it, context.filesDir, programs.flatMap { kind -> folders(context, kind) }, cancelled) }
+        CardPrograms.card(context)?.takeIf { it.isDirectory }?.let { CardPrograms.prune(it, context.filesDir, { CardPrograms.files(context, clients(context), moved = true) }, cancelled) }
         if (!ProtonExtras.heldBySave(context)) CardPrograms.tidyCode(LinuxRuntime.rootDir(context))
     }
 
