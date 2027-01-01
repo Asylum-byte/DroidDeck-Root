@@ -37,7 +37,7 @@ internal class MainThreadWatch(
         private fun logStacks(ticks: Int) {
             val main = Looper.getMainLooper().thread
             val stacks = Thread.getAllStackTraces()
-            Log.w(TAG, describe(ticks * TICK_MS / 1000, main, stacks))
+            Log.e(TAG, describe(ticks * TICK_MS / 1000, main, stacks))
         }
 
         internal fun describe(seconds: Long, main: Thread, stacks: Map<Thread, Array<StackTraceElement>>): String = buildString {
