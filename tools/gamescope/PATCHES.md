@@ -797,3 +797,14 @@ may set. Xwayland then copies such a frame and returns the image at once. Wine s
 property goes away when the window grows, stops being transparent or moves into another window. X reports
 a window's return to the top level twice, once through each parent, so a window that is already tracked is not added
 again: with two records the property could stay set. `tools/gamescope/tests/invisible-window.cpp` checks the rule.
+
+## 0167 steamcompmgr: popups take the app of their process
+
+gamescope reads a window's app from `STEAM_GAME`, or from Steam's `reaper` above the window's process. The session runs
+most games in a worker process, which has no `reaper` above it, so `droiddeck-agent` sets `STEAM_GAME` on their windows.
+It leaves menus, dropdowns and other popups out, and could not follow them in time. In Steam mode gamescope ignores a
+window without an app, so no popup of such a game was ever shown or clickable: a right-click menu, a launcher's
+dropdown, every menu in FL Studio.
+
+A window without an app now takes the one set on another window of the same process, as it would under `reaper`. Steam's
+own process is left out. `tools/gamescope/tests/app-of-process.cpp` checks the rule.
