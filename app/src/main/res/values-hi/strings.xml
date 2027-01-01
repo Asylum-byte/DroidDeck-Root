@@ -3479,7 +3479,7 @@
     <string name="storage_card_steam_art">Steam का गेम आर्टवर्क SD कार्ड पर रखें</string>
     <string name="storage_card_steam_art_hint">Steam उतनी ही तेज़ी से शुरू होता है। कार्ड न होने पर Steam आर्टवर्क दोबारा डाउनलोड करता है।</string>
     <string name="storage_card_steam_tools">Steam के Linux रनटाइम और इंस्टॉलर SD कार्ड पर रखें</string>
-    <string name="storage_card_steam_tools_hint">2 GB तक। गेम उतनी ही तेज़ी से शुरू होते हैं। कार्ड के बिना, नए गेम में वे हिस्से छूट सकते हैं जिन्हें Steam पहली बार शुरू होने पर इंस्टॉल करता है।</string>
+    <string name="storage_card_steam_tools_hint">गेम उतनी ही तेज़ी से शुरू होते हैं। कार्ड के बिना, नए गेम में वे हिस्से छूट सकते हैं जिन्हें Steam पहली बार शुरू होने पर इंस्टॉल करता है।</string>
     <string name="storage_card_frees">%1$s जगह खाली होती है।</string>
     <string name="storage_card_moving">फ़ाइलें ले जाई जा रही हैं… %1$d%%</string>
     <string name="storage_card_no_space">पर्याप्त खाली जगह नहीं है: इन फ़ाइलों को ले जाने के लिए लगभग %1$s चाहिए</string>

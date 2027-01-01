@@ -3452,7 +3452,7 @@
     <string name="storage_card_steam_art">Steam のゲーム画像を SD カードに置く</string>
     <string name="storage_card_steam_art_hint">Steam の起動速度は変わりません。カードがない場合、Steam は画像をもう一度ダウンロードします。</string>
     <string name="storage_card_steam_tools">Steam の Linux ランタイムとインストーラーを SD カードに置く</string>
-    <string name="storage_card_steam_tools_hint">最大 2 GB です。ゲームの起動速度は変わりません。カードがない場合、新しいゲームの初回起動時に Steam がインストールする部品が不足することがあります。</string>
+    <string name="storage_card_steam_tools_hint">ゲームの起動速度は変わりません。カードがない場合、新しいゲームの初回起動時に Steam がインストールする部品が不足することがあります。</string>
     <string name="storage_card_frees">%1$s の空きが増えます。</string>
     <string name="storage_card_moving">ファイルを移動中… %1$d%%</string>
     <string name="storage_card_no_space">空き容量が足りません。これらのファイルの移動には約 %1$s 必要です</string>

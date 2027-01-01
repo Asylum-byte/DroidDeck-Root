@@ -3535,7 +3535,7 @@
     <string name="storage_card_steam_art">Ponechat obrázky her ze Steam na kartě SD</string>
     <string name="storage_card_steam_art_hint">Steam se spouští stejně rychle. Bez karty Steam obrázky stáhne znovu.</string>
     <string name="storage_card_steam_tools">Uchovávat linuxová prostředí a instalátory Steamu na SD kartě</string>
-    <string name="storage_card_steam_tools_hint">Až 2 GB. Hry se spouštějí stejně rychle. Bez karty mohou nové hře chybět části, které Steam instaluje při jejím prvním spuštění.</string>
+    <string name="storage_card_steam_tools_hint">Hry se spouštějí stejně rychle. Bez karty mohou nové hře chybět části, které Steam instaluje při jejím prvním spuštění.</string>
     <string name="storage_card_frees">Uvolní %1$s.</string>
     <string name="storage_card_moving">Přesouvání souborů… %1$d%%</string>
     <string name="storage_card_no_space">Není dost volného místa: přesun těchto souborů potřebuje asi %1$s</string>

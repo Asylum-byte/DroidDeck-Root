@@ -3479,7 +3479,7 @@
     <string name="storage_card_steam_art">Διατήρηση των γραφικών παιχνιδιών του Steam στην κάρτα SD</string>
     <string name="storage_card_steam_art_hint">Το Steam ξεκινά το ίδιο γρήγορα. Χωρίς την κάρτα, το Steam κατεβάζει ξανά τα γραφικά.</string>
     <string name="storage_card_steam_tools">Διατήρηση των περιβαλλόντων Linux και των προγραμμάτων εγκατάστασης του Steam στην κάρτα SD</string>
-    <string name="storage_card_steam_tools_hint">Έως 2 GB. Τα παιχνίδια ξεκινούν εξίσου γρήγορα. Χωρίς την κάρτα, από ένα νέο παιχνίδι μπορεί να λείπουν μέρη που εγκαθιστά το Steam στην πρώτη εκκίνηση.</string>
+    <string name="storage_card_steam_tools_hint">Τα παιχνίδια ξεκινούν εξίσου γρήγορα. Χωρίς την κάρτα, από ένα νέο παιχνίδι μπορεί να λείπουν μέρη που εγκαθιστά το Steam στην πρώτη εκκίνηση.</string>
     <string name="storage_card_frees">Ελευθερώνει %1$s.</string>
     <string name="storage_card_moving">Μετακίνηση αρχείων… %1$d%%</string>
     <string name="storage_card_no_space">Δεν υπάρχει αρκετός ελεύθερος χώρος: η μετακίνηση αυτών των αρχείων χρειάζεται περίπου %1$s</string>
