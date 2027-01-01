@@ -51,13 +51,18 @@ internal const val ART_STATS_REFRESH_MS = 30_000L
 private const val DRIFT_MS = 28_000
 
 internal fun shouldReloadArt(
+    running: Long?,
+    loadedAppId: Int?,
     shown: Long?,
     loadedFor: Long?,
-    hasGame: Boolean,
     rescanned: Boolean,
     loadedAt: Long,
     now: Long,
-): Boolean = !hasGame || shown != loadedFor || rescanned || now - loadedAt >= ART_STATS_REFRESH_MS
+): Boolean {
+    if (loadedAppId == null) return true
+    if (running != null && (loadedAppId.toLong() and 0xFFFFFFFFL) != running) return true
+    return shown != loadedFor || rescanned || now - loadedAt >= ART_STATS_REFRESH_MS
+}
 
 /** The game's art filling the bottom screen with a slow pan and zoom, for the running game or the one selected in Steam. */
 @Composable
@@ -86,7 +91,7 @@ internal fun ArtPanel(runningGame: () -> String?) {
             val now = System.currentTimeMillis()
             // Reload on selection change, failure, rescan, or every 30 s so stats still refresh; the crossfade is keyed by app id.
             // A running game that cannot be loaded is not stood in for by another game's art.
-            if (shouldReloadArt(shown, loadedFor, game != null, rescanned, loadedAt, now)) {
+            if (shouldReloadArt(running, game?.appId, shown, loadedFor, rescanned, loadedAt, now)) {
                 val loaded = withContext(Dispatchers.IO) { IdleHome.load(context, games, shown) }
                     ?.takeIf { running == null || (it.appId.toLong() and 0xFFFFFFFFL) == running }
                 if (loaded != game) game = loaded
