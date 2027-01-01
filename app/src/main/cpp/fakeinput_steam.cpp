@@ -207,6 +207,7 @@ struct UinputDescription {
 };
 
 static constexpr size_t UINPUT_FILE_SIZE = FAKE_INPUT_RING_SIZE + sizeof(UinputDescription);
+static constexpr int kMaxEffects = 16;
 
 struct FakeController {
   std::optional<uint32_t> opened_pad_type;
@@ -222,6 +223,7 @@ struct FakeController {
   bool closed = false;
   bool needs_keyframe = true;
   bool mouse = false;
+  std::optional<struct ff_effect> effects[kMaxEffects];
   int playing_ff = -1;
   pid_t owner = getpid();
   int wake_read = -1, wake_write = -1;
@@ -338,11 +340,6 @@ static std::unordered_map<int, std::string> &ring_paths() {
   return *map;
 }
 
-static std::unordered_map<int, struct ff_effect> &ff_effects() {
-  static auto *map = new std::unordered_map<int, struct ff_effect>();
-  return *map;
-}
-
 static constexpr int kWatchedFds = 1 << 16;
 static constexpr int kWatchedBits = sizeof(unsigned long) * 8;
 static std::atomic<unsigned long> watched_fds[kWatchedFds / kWatchedBits];
@@ -446,7 +443,6 @@ private:
 };
 
 static bool ring_paths_loaded = false;
-static int next_ff_id = 0;
 
 static void controller_fork_prepare() { controller_mutex().lock(); }
 static void controller_fork_parent() { controller_mutex().unlock(); }
@@ -613,28 +609,45 @@ __attribute__((visibility("hidden"))) static bool ff_release(FakeController &con
   return current;
 }
 
-__attribute__((visibility("hidden"))) static void
-check_ff_event(const struct input_event *ev, FakeController &controller) {
-  if (ev->type != EV_FF)
-    return;
-
-  uint16_t slot = static_cast<uint16_t>(controller.slot);
-  int id = ev->code;
-  if (ev->value > 0) {
-    auto it = ff_effects().find(id);
-    if (it == ff_effects().end())
-      return;
-    send_ff_effect(it->second, slot);
-    ff_played(controller, id);
-  } else {
-    send_vibration(0, 0, 0, slot);
-    ff_release(controller);
-  }
+__attribute__((visibility("hidden"))) static void stop_ff(FakeController &controller) {
+  if (ff_release(controller)) send_vibration(0, 0, 0, static_cast<uint16_t>(controller.slot));
 }
 
-__attribute__((visibility("hidden"))) static void stop_ff(FakeController &controller) {
-  bool playing = controller.playing_ff >= 0 && controller.owner == getpid();
-  if (ff_release(controller) && playing) send_vibration(0, 0, 0, static_cast<uint16_t>(controller.slot));
+static int upload_ff(FakeController &controller, struct ff_effect &effect) {
+  int id = effect.id;
+  if (id == -1) {
+    id = 0;
+    while (id < kMaxEffects && controller.effects[id]) ++id;
+    if (id == kMaxEffects) {
+      errno = ENOSPC;
+      return -1;
+    }
+    effect.id = id;
+  } else if (id < 0 || id >= kMaxEffects || !controller.effects[id]) {
+    errno = EINVAL;
+    return -1;
+  }
+  controller.effects[id] = effect;
+  if (controller.playing_ff == id) {
+    auto player = ff_players().find(controller.slot);
+    if (player != ff_players().end() && player->second == &controller) {
+      send_ff_effect(effect, static_cast<uint16_t>(controller.slot));
+      controller.owner = getpid();
+    }
+  }
+  return 0;
+}
+
+__attribute__((visibility("hidden"))) static void
+check_ff_event(const struct input_event *ev, FakeController &controller) {
+  int id = ev->code;
+  if (ev->type != EV_FF || id >= kMaxEffects || !controller.effects[id]) return;
+  if (ev->value > 0) {
+    send_ff_effect(*controller.effects[id], static_cast<uint16_t>(controller.slot));
+    ff_played(controller, id);
+  } else if (controller.playing_ff == id) {
+    stop_ff(controller);
+  }
 }
 
 __attribute__((visibility("hidden"))) char *
@@ -4407,21 +4420,18 @@ EXPORT int ioctl(int fd, ioctl_request_t op, ...) {
     bitmask[FF_PERIODIC / 8] |= (1 << (FF_PERIODIC % 8));
     return copy_ioctl_bits(op, argp, bitmask);
   } else if (type == 0x45 && number == 0x80) {
-    struct ff_effect *effect = static_cast<struct ff_effect *>(argp);
-    if (effect->id == -1)
-      effect->id = next_ff_id++;
-    ff_effects()[effect->id] = *effect;
-    send_ff_effect(*effect, static_cast<uint16_t>(event_number));
-    ff_played(*controller->second, effect->id);
-    return 0;
+    return upload_ff(*controller->second, *static_cast<struct ff_effect *>(argp));
   } else if (type == 0x45 && number == 0x81) {
     int id = (intptr_t)argp;
-    ff_effects().erase(id);
+    if (id < 0 || id >= kMaxEffects || !controller->second->effects[id]) {
+      errno = EINVAL;
+      return -1;
+    }
+    controller->second->effects[id].reset();
     if (controller->second->playing_ff == id) stop_ff(*controller->second);
     return 0;
   } else if (type == 0x45 && number == 0x84) {
-    int max_effects = 16;
-    memcpy(argp, &max_effects, sizeof(int));
+    memcpy(argp, &kMaxEffects, sizeof(int));
     return 0;
   } else if (type == 0x45 && number >= 0x40 && number <= 0x51) {
     Logger::log("Hooking ioctl EVIOCGABS(ABS) for event %s\n", event);
@@ -4502,7 +4512,8 @@ EXPORT int close(int fd) {
   if (controller != controller_map().end()) {
     Logger::log("Removing controller, fd %d event %s\n", controller->first,
                 controller->second->event ? controller->second->event : "(unknown)");
-    stop_ff(*controller->second);
+    if (controller->second->owner == getpid()) stop_ff(*controller->second);
+    else ff_release(*controller->second);
     controller->second->closed = true;
     signal_pad_wake(*controller->second);
     controller_map().erase(fd);
