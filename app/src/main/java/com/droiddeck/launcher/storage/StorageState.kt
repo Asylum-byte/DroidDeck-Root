@@ -23,6 +23,7 @@ import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.session.SessionState
 import com.droiddeck.launcher.stores.StoreGameSidecar
 import java.io.File
+import java.io.InterruptedIOException
 
 enum class CleanItem { OLD_TOOLS, LEFTOVERS, LEFTOVERS_UNSURE, LOGS, SYSTEM_CACHES, UNUSED_CUSTOM, UNUSED_COMPONENTS, SHADERS }
 
@@ -472,7 +473,11 @@ object StorageState {
                         main.post { lastError = errorMessage(it) }
                     }.getOrNull()
                     val done = fresh != null && !SessionState.running &&
-                        runCatching { action(app, fresh) }.onFailure { Log.w(TAG, "$name failed", it); main.post { lastError = errorMessage(it) } }.getOrDefault(false)
+                        runCatching { action(app, fresh) }.onFailure {
+                            Log.w(TAG, "$name failed", it)
+                            // A session started, and the move goes on after it
+                            if (it !is InterruptedIOException) main.post { lastError = errorMessage(it) }
+                        }.getOrDefault(false)
                     freed = if (done && measure) (free() - before).coerceAtLeast(0) else null
                     Log.i(TAG, "$name: freed $freed bytes")
                 } catch (t: Throwable) {
@@ -489,6 +494,27 @@ object StorageState {
             lastError = errorMessage(t)
             onDone(null)
         }
+    }
+
+    /** A card switch of the Storage page, by its tag, and what it is being set to. */
+    data class CardMove(val tag: String, val on: Boolean)
+
+    var cardMove by mutableStateOf<CardMove?>(null)
+        private set
+    /** The switch that [lastError] is about. */
+    var cardProblem by mutableStateOf<String?>(null)
+        private set
+
+    private fun cardAct(context: Context, tag: String, on: Boolean, action: (Context) -> Boolean, onDone: (Long?) -> Unit) {
+        if (!busy) {
+            cardProblem = null
+            cardMove = CardMove(tag, on)
+        }
+        act(context, "card-$tag", { app, _ -> action(app) }, { freed ->
+            if (lastError != null) cardProblem = tag
+            cardMove = null
+            onDone(freed)
+        })
     }
 
     fun protonOnCard(context: Context, on: Boolean, onDone: (Long?) -> Unit) = onCard(context, null, on, onDone)
@@ -512,7 +538,7 @@ object StorageState {
     }
 
     /** One switch: [kind], or Proton's files for null. */
-    private fun onCard(context: Context, kind: CardCaches.Kind?, on: Boolean, onDone: (Long?) -> Unit) = act(context, "card-${kind?.key ?: "proton"}", { app, _ ->
+    private fun onCard(context: Context, kind: CardCaches.Kind?, on: Boolean, onDone: (Long?) -> Unit) = cardAct(context, kind?.key ?: "proton", on, { app ->
         try {
             // Set first: a move that is cut short goes on after the next session.
             if (on) prefer(app, kind, true)
@@ -535,7 +561,7 @@ object StorageState {
     }, onDone)
 
     /** All the switches at once. One that finds no room, or the wrong card, is left as it was; the others go on. */
-    fun allOnCard(context: Context, on: Boolean, onDone: (Long?) -> Unit) = act(context, "card-all", { app, _ ->
+    fun allOnCard(context: Context, on: Boolean, onDone: (Long?) -> Unit) = cardAct(context, "all", on, { app ->
         val kinds = listOf<CardCaches.Kind?>(null) + CardCaches.offered(app)
         val was = kinds.filter { if (it == null) SessionPrefs.protonOnCard(app) else SessionPrefs.cacheOnCard(app, it) }
         if (on) SessionPrefs.setAllOnCard(app, true)

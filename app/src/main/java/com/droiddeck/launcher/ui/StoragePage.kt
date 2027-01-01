@@ -935,10 +935,18 @@ private fun CardGroup(sessionRunning: Boolean) {
 
     @Composable
     fun row(label: Int, hint: Int, tag: String, on: Boolean, frees: Long, move: (Boolean, (Long?) -> Unit) -> Unit) {
+        val moving = StorageState.cardMove?.takeIf { it.tag == tag }
+        val problem = StorageState.lastError?.takeIf { StorageState.cardProblem == tag }
         val size = if (frees >= ONE_MB) " " + stringResource(R.string.storage_card_frees, gb(frees)) else ""
-        SettingsRow(stringResource(label), stringResource(if (card) hint else R.string.storage_card_insert) + if (card) size else "") {
+        val text = when {
+            moving != null -> StorageState.progress ?: stringResource(R.string.common_working)
+            !card -> stringResource(R.string.storage_card_insert)
+            problem != null -> stringResource(R.string.storage_failed, problem)
+            else -> stringResource(hint) + size
+        }
+        SettingsRow(stringResource(label), text) {
             ToggleSwitch(
-                on, enabled = !sessionRunning && !StorageState.busy && card,
+                moving?.on ?: on, enabled = !sessionRunning && !StorageState.busy && card,
                 label = stringResource(label), modifier = Modifier.testTag("setting-$tag-card"),
             ) { move(it) { changes++ } }
         }

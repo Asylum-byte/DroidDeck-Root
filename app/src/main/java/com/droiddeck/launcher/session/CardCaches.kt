@@ -52,8 +52,7 @@ object CardCaches {
 
     /** The folders, or the files, of [kind] below the Steam clients in [clients] and the data of the added libraries in [libraries]. */
     internal fun folders(kind: Kind, clients: List<File>, libraries: List<File>, programs: () -> List<File> = { emptyList() }): List<File> = when (kind) {
-        Kind.SHADERS -> (clients + libraries).map { File(it, "steamapps/shadercache") } +
-            prefixes(clients + libraries).flatMap { p -> p.listFiles { f -> f.name.startsWith("machlator") }.orEmpty().sorted().map { File(it, "shader_cache") } }
+        Kind.SHADERS -> (clients + libraries).map { File(it, "steamapps/shadercache") }
         Kind.GAME_CODE -> prefixes(clients + libraries).map { File(it, "pfx/drive_c/users/steamuser/AppData/Local/fex-emu") }
         Kind.WINDOWS -> prefixes(clients + libraries).flatMap { below(File(it, "pfx/drive_c/windows"), ::protonsCopy) }
         // Only the downloads: what else is in there says which client is installed.

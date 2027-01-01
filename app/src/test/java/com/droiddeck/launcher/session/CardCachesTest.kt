@@ -43,15 +43,6 @@ class CardCachesTest {
         assertEquals(listOf("Steam/appcache/librarycache/10/abc/library_hero.jpg"), names(CardCaches.Kind.STEAM_ART))
     }
 
-    @Test fun aModToolsShadersGoWithTheOthersAndItsSavesStay() {
-        val steam = tmp.newFolder("Steam")
-        val tool = File(steam, "steamapps/compatdata/10/machlator-7")
-        file(File(tool, "shader_cache/v1/a.bin"))
-        file(File(tool, "windows-cloud/files/save.dat"), 300_000)
-        val found = CardCaches.Kind.entries.flatMap { CardCaches.folders(it, listOf(steam), emptyList()) }.filter { it.startsWith(tool) }
-        assertEquals(listOf(File(tool, "shader_cache")), found)
-    }
-
     @Test fun onlyGamesNotPlayedForWeeksLoseTheirImageCache() {
         val now = System.currentTimeMillis()
         val (old, recent, never) = listOf("10", "20", "30").map { tmp.newFolder(it) }
