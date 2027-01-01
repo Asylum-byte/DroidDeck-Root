@@ -47,6 +47,24 @@ class HexenTest {
         assertFalse(NssPack.supports("v73", false))
     }
 
+    @Test fun armWeightsAreReadInOrderFromTheStoredCheckpoint() {
+        val parts = (0 until 28).map { i -> ByteArray(if (i < 27) 4096 else 148456 * 4 - 27 * 4096) { i.toByte() } }
+        val file = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(file).use { zip ->
+            zip.setMethod(java.util.zip.ZipOutputStream.STORED)
+            for (i in parts.indices.sortedBy { it.toString() }) zip.run {
+                putNextEntry(java.util.zip.ZipEntry("nss_v1_high_fp32/data/$i").apply {
+                    size = parts[i].size.toLong()
+                    crc = java.util.zip.CRC32().apply { update(parts[i]) }.value
+                    extra = ByteArray(4 + i) { 0 }.also { it[2] = i.toByte() }
+                })
+                write(parts[i])
+                closeEntry()
+            }
+        }
+        org.junit.Assert.assertArrayEquals(parts.reduce { a, b -> a + b }, NssPack.weights(file.toByteArray()))
+    }
+
     @Test fun gpuLeavesTimeForGameRendering() {
         assertEquals(5800L, lightingInterval(580f, 10))
         assertEquals(1200L, lightingInterval(240f, 20))
