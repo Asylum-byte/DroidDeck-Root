@@ -951,6 +951,70 @@ void seekdir(DIR *d, long pos) {
   }
 }
 
+// Android looks up every folder on the way to a file under Android/data again on each access, so a
+// check by full path costs one round trip per folder and a check from the open folder costs one.
+static int folder_of(struct listing *l) {
+  struct stat st;
+  if (l->folder == 0) {
+    int fd = open(l->where, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd >= 0 && (fstat(fd, &st) != 0 || st.st_dev != l->dev || st.st_ino != l->ino)) {
+      close(fd);
+      fd = -1;
+    }
+    l->folder = fd >= 0 ? fd + 1 : -1;
+  }
+  return l->folder - 1;
+}
+
+static int borrow_folder(const char *dir) {
+  take(&lock);
+  struct listing *l = listed(dir, now_ns());
+  int fd = l ? folder_of(l) : -1;
+  if (fd >= 0) fd = fcntl(fd, F_DUPFD_CLOEXEC, 0);
+  give(&lock);
+  return fd;
+}
+
+static int openat_folder(int folder, const char *name, int flags, mode_t mode) {
+  static int (*next_openat)(int, const char *, int, ...);
+  if (next_openat == NULL) next_openat = (int (*)(int, const char *, int, ...))dlsym(RTLD_NEXT, "openat");
+  int fd = next_openat ? next_openat(folder, name, flags, mode) : -1;
+  int saved = errno;
+  close(folder);
+  errno = saved;
+  return fd;
+}
+
+// Lists a folder the client keeps asking about name by name, so the questions after that are answered
+// from the listing.
+static void list_if_asked_often(const char *dir) {
+  static char asked[PATH_MAX];
+  static int asks;
+  static long long waits_until;
+  size_t n = strlen(dir);
+  long long now = now_ns();
+  take(&lock);
+  if (strcmp(asked, dir) != 0) {
+    memcpy(asked, dir, n + 1);
+    asks = 0;
+    waits_until = 0;
+  }
+  int due = ++asks >= ASKS_BEFORE_LISTING && now >= waits_until;
+  if (due) waits_until = now + DIR_TTL_NS;
+  give(&lock);
+  if (!due) return;
+  struct stat st;
+  int saved = errno;
+  if (stat(dir, &st) == 0 && S_ISDIR(st.st_mode) && on_fuse(st.st_dev, dir)) {
+    DIR *d = opendir(dir);
+    if (d) {
+      while (readdir64(d)) {}
+      closedir(d);
+    }
+  }
+  errno = saved;
+}
+
 struct side { char dir[PATH_MAX]; const char *name; struct stat before; int known; int trusted; };
 
 struct made { int known; ino_t ino; unsigned char type; };
@@ -1154,12 +1218,23 @@ int dd_dircache_create(int dirfd, const char *path, int flags, mode_t mode,
 int dd_dircache_create(int dirfd, const char *path, int flags, mode_t mode,
                        int (*real)(int, const char *, int, mode_t)) {
   struct side s;
-  if (!(flags & O_CREAT) || (dirfd != AT_FDCWD && (path == NULL || path[0] != '/')) || !watching(path) || !split(path, &s))
+  if ((dirfd != AT_FDCWD && (path == NULL || path[0] != '/')) || !eligible(path) || !split(path, &s))
     return real(dirfd, path, flags, mode);
+  if (!(flags & O_DIRECTORY) && eligible(s.dir)) list_if_asked_often(s.dir);
+  if (!watching(path)) return real(dirfd, path, flags, mode);
+  if (!(flags & O_CREAT)) {
+    take(&lock);
+    int settled = !changing;
+    if (settled) pump(NULL, 0);
+    give(&lock);
+    int folder = settled ? borrow_folder(s.dir) : -1;
+    return folder >= 0 ? openat_folder(folder, s.name, flags, mode) : real(dirfd, path, flags, mode);
+  }
   take(&oplock);
   begin();
   before(&s);
-  int fd = real(dirfd, path, flags, mode);
+  int folder = s.trusted ? borrow_folder(s.dir) : -1;
+  int fd = folder >= 0 ? openat_folder(folder, s.name, flags, mode) : real(dirfd, path, flags, mode);
   int saved = errno;
   struct expect x;
   struct stat opened;
@@ -1251,21 +1326,6 @@ TWO_PATHS(rename, 1, IN_MOVED_TO, moved)
 TWO_PATHS(link, 0, IN_CREATE, link_or_lock)
 TWO_PATHS(symlink, 0, IN_CREATE, next_symlink)
 
-// Android looks up every folder on the way to a file under Android/data again on each access, so a
-// check by full path costs one round trip per folder and a check from the open folder costs one.
-static int folder_of(struct listing *l) {
-  struct stat st;
-  if (l->folder == 0) {
-    int fd = open(l->where, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    if (fd >= 0 && (fstat(fd, &st) != 0 || st.st_dev != l->dev || st.st_ino != l->ino)) {
-      close(fd);
-      fd = -1;
-    }
-    l->folder = fd >= 0 ? fd + 1 : -1;
-  }
-  return l->folder - 1;
-}
-
 int dd_dircache_stat(const char *path, struct stat64 *out, int *result) __attribute__((visibility("hidden")));
 int dd_dircache_stat(const char *path, struct stat64 *out, int *result) {
   struct side s;
@@ -1291,36 +1351,6 @@ int dd_dircache_stat(const char *path, struct stat64 *out, int *result) {
   give(&lock);
   errno = saved;
   return 1;
-}
-
-// Lists a folder the client keeps asking about name by name, so the questions after that are answered
-// from the listing.
-static void list_if_asked_often(const char *dir) {
-  static char asked[PATH_MAX];
-  static int asks;
-  static long long waits_until;
-  size_t n = strlen(dir);
-  long long now = now_ns();
-  take(&lock);
-  if (strcmp(asked, dir) != 0) {
-    memcpy(asked, dir, n + 1);
-    asks = 0;
-    waits_until = 0;
-  }
-  int due = ++asks >= ASKS_BEFORE_LISTING && now >= waits_until;
-  if (due) waits_until = now + DIR_TTL_NS;
-  give(&lock);
-  if (!due) return;
-  struct stat st;
-  int saved = errno;
-  if (stat(dir, &st) == 0 && S_ISDIR(st.st_mode) && on_fuse(st.st_dev, dir)) {
-    DIR *d = opendir(dir);
-    if (d) {
-      while (readdir64(d)) {}
-      closedir(d);
-    }
-  }
-  errno = saved;
 }
 
 int dd_dircache_absent(const char *path) __attribute__((visibility("hidden")));

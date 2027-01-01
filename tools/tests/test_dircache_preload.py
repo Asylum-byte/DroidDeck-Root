@@ -816,6 +816,18 @@ class DirCachePreloadTest(unittest.TestCase):
         out = self.run_paused("list", s, "size", s / "a.bundle", "pause", "size", s / "a.bundle", between=swap)
         self.assertEqual(["0", "3"], out[1:])
 
+    def test_files_are_created_in_the_folder_another_process_put_in_place(self):
+        s = self.staging
+        parent = s.parent
+
+        def swap():
+            parent.rename(parent.parent / "downloading.old")
+            s.mkdir(parents=True)
+
+        self.run_paused("list", s, "create", s / "c.bundle", "pause", "create", s / "d.bundle", between=swap)
+        self.assertEqual(["d.bundle"], [f.name for f in s.iterdir()])
+        self.assertTrue((parent.parent / "downloading.old" / s.name / "c.bundle").exists())
+
     def test_a_file_removed_around_the_cache_is_missing(self):
         s = self.staging
         out = self.run_paused("list", s, "size", s / "a.bundle", "pause", "size", s / "a.bundle",
