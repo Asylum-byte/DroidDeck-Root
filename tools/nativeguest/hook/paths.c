@@ -90,6 +90,8 @@ struct ddnatv_bind {
 static struct ddnatv_bind *g_binds = NULL;
 static int g_nbinds = 0;
 static const struct ddnatv_bind *g_card_programs = NULL;
+static const struct ddnatv_bind *g_card_any = NULL; // the same or the one of Proton
+static size_t g_card_files_len = 0;                 // how much of its source is the app's folder of the card
 static char *g_binds_raw = NULL;
 static char *g_binds_kernel = NULL;
 // The phone's internal storage is mounted at its own path only when the user lets Linux see it
@@ -245,6 +247,8 @@ static void ddnatv_load_binds(const char *spec, const char *known) {
     g_binds = binds;
     g_nbinds = n;
     g_card_programs = card_folder("/files/programs");
+    g_card_any = g_card_programs ? g_card_programs : card_folder("/files/proton");
+    if (g_card_any) g_card_files_len = (size_t)(strrchr(g_card_any->src, '/') - g_card_any->src);
     g_binds_raw = raw;
     g_shared_storage_hidden = g_nbinds > 0;
     for (int i = 0; i < g_nbinds; i++)
@@ -986,7 +990,15 @@ static int on_marked_card(const char *host) {
     return state == 3 || (state == 0 && !is_never_a_card(b->src) && card_is_marked(b->src, next_folder(b->src, 0)));
 }
 
+// The app's own files there are never links, and asking the card costs as much as opening the file
+static int is_no_link_on_card(const char *host) {
+    if (!g_card_any || strncmp(host, g_card_any->src, g_card_files_len) != 0) return 0;
+    host += g_card_files_len;
+    return strncmp(host, "/programs/", 10) == 0 || strncmp(host, "/proton/", 8) == 0 || strncmp(host, "/caches/windows-", 16) == 0;
+}
+
 static long read_link_or_card_link(const char *host, char *target, size_t size) {
+    if (is_no_link_on_card(host)) return -EINVAL;
     long n = raw_readlinkat(AT_FDCWD, host, target, size);
     if (n != -EINVAL || !on_marked_card(host)) return n;
     n = read_card_link(host, target, size);
@@ -1980,6 +1992,38 @@ static int leads_to_card_file(int dirfd, const char *host, char target[PATH_MAX]
 #endif
 }
 
+static const char *rewrite_path(const char *path, char *buffer, size_t bufsize);
+
+// Each look-up of a whole path on a card asks Android's media service about every folder on the way. The session's log
+// writer keeps the folders with the app's files open and lists them by the hash of their path: through that, only the
+// file itself is asked about. NULL when [host] leads to no file there. The caller tries the whole path after a failure.
+static const char *near_card_file(const char *host, char near[PATH_MAX]) {
+#if defined(__aarch64__)
+    char at[PATH_MAX];
+    if (!g_card_any || !host || host[0] != '/') return NULL;
+    for (int links = 0; links < 4; links++) {
+        long n = raw_readlinkat(AT_FDCWD, host, at, sizeof(at) - 1);
+        if (n <= 0 || at[0] != '/') return NULL;
+        at[n] = '\0';
+        host = at;
+        if (strncmp(at, g_card_any->src, g_card_files_len) != 0 || at[g_card_files_len] != '/') continue;
+        char *name = strrchr(at, '/');
+        *name++ = '\0';
+        static char list[PATH_MAX]; // the same for every thread that gets here first
+        static int known;
+        if (!__atomic_load_n(&known, __ATOMIC_ACQUIRE)) {
+            char mapped[PATH_MAX];
+            ddnatv_copy_cstr(list, sizeof(list), rewrite_path("/run/droiddeck/card", mapped, sizeof(mapped)));
+            __atomic_store_n(&known, 1, __ATOMIC_RELEASE);
+        }
+        return (size_t)snprintf(near, PATH_MAX, "%s/%016llx/%s", list, (unsigned long long)ddnatv_hash(at), name) < PATH_MAX ? near : NULL;
+    }
+#else
+    (void)host; (void)near;
+#endif
+    return NULL;
+}
+
 static int in_wine_prefix(const char *path) {
     return strstr(path, "/pfx/") || strstr(path, "/drive_c/") || strstr(path, "/dosdevices/");
 }
@@ -2057,6 +2101,10 @@ static int present_card_link(const char *host, struct stat *st) {
 
 static int opens_last_link(int flags) {
     return (flags & O_NOFOLLOW) || (flags & (O_CREAT | O_EXCL | O_PATH)) == (O_CREAT | O_EXCL);
+}
+
+static int reads_last_link(int flags) {
+    return !(flags & (O_ACCMODE | O_CREAT | O_TRUNC | O_NOFOLLOW | O_PATH));
 }
 
 static int refuses_card_link(const char *host, int flags) {

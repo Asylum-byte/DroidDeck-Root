@@ -1,9 +1,71 @@
+#define _GNU_SOURCE
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
+
+#define CARD_LIST "/run/droiddeck/card"
+#define CARD_FOLDERS 256
+
+// Kept open for the session: near_card_file() in tools/nativeguest/hook/paths.c goes through them
+static void keep_open(const char *folder) {
+    static int kept;
+    if (kept >= CARD_FOLDERS) return;
+    int fd = open(folder, O_PATH | O_DIRECTORY | O_CLOEXEC);
+    if (fd < 0) return;
+    kept++;
+    uint64_t hash = 1469598103934665603ULL;
+    for (const char *c = folder; *c; c++) hash = (hash ^ (unsigned char)*c) * 1099511628211ULL;
+    char name[64], link[64];
+    snprintf(name, sizeof(name), CARD_LIST "/%016llx", (unsigned long long)hash);
+    snprintf(link, sizeof(link), "/proc/%d/fd/%d", (int)getpid(), fd);
+    unlink(name);
+    if (symlink(link, name) != 0) perror(name);
+}
+
+static void keep_folders_in(const char *folder) {
+    DIR *dir = opendir(folder);
+    char below[PATH_MAX];
+    for (struct dirent *e; dir && (e = readdir(dir));)
+        if (e->d_name[0] != '.' && e->d_type == DT_DIR && (size_t)snprintf(below, sizeof(below), "%s/%s", folder, e->d_name) < sizeof(below))
+            keep_open(below);
+    if (dir) closedir(dir);
+}
+
+static void forget_old_folders(void) {
+    DIR *dir = opendir(CARD_LIST);
+    for (struct dirent *e; dir && (e = readdir(dir));)
+        if (e->d_name[0] != '.') unlinkat(dirfd(dir), e->d_name, 0);
+    if (dir) closedir(dir);
+}
+
+static int ends_with(const char *s, const char *end) {
+    size_t n = strlen(s), e = strlen(end);
+    return n > e && !strcmp(s + n - e, end);
+}
+
+static void keep_card_folders(void) {
+    const char *binds = getenv("DDNATV_BINDS");
+    forget_old_folders();
+    if (!binds || !strstr(binds, "/Android/data/")) return;
+    char *copy = strdup(binds), *save = NULL;
+    if (!copy) return;
+    mkdir(CARD_LIST, 0700);
+    for (char *bind = strtok_r(copy, "|", &save); bind; bind = strtok_r(NULL, "|", &save)) {
+        bind[strcspn(bind, ":")] = 0;
+        if (!strstr(bind, "/Android/data/")) continue;
+        if (ends_with(bind, "/files/programs")) keep_open(bind);
+        else if (ends_with(bind, "/files/proton") || ends_with(bind, "/files/caches")) keep_folders_in(bind);
+    }
+    free(copy);
+}
 
 int main(int argc, char **argv) {
     if (argc != 3) return 2;
@@ -25,6 +87,7 @@ int main(int argc, char **argv) {
         if (fd < 0) perror(argv[1]);
     }
     int failed = fd < 0;
+    keep_card_folders();
     // Keep draining after the cap or an output failure. Closing stdin would SIGPIPE the session.
     char buf[65536];
     for (;;) {

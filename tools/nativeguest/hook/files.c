@@ -362,7 +362,10 @@ int open(const char *pathname, int flags, ...) {
         forget_proc_root_fd(fd);
         return fd;
     }
-    int fd = orig_open(target, flags);
+    char near_buf[PATH_MAX];
+    const char *near = reads_last_link(flags) ? near_card_file(target, near_buf) : NULL;
+    int fd = near ? orig_open(near, flags) : -1;
+    if (fd < 0) fd = orig_open(target, flags);
     if (fd < 0 && refused_card_file(AT_FDCWD, target, flags)) fd = orig_open(target, flags &= ~O_NOFOLLOW);
     fd = open_or_reopen_memfd(fd, pathname, flags);
     remember_proc_root_fd(fd, pathname);
@@ -408,7 +411,10 @@ int openat(int dirfd, const char *pathname, int flags, ...) {
         forget_proc_root_fd(fd);
         return fd;
     }
-    int fd = orig_openat(dirfd, target, flags);
+    char near_buf[PATH_MAX];
+    const char *near = reads_last_link(flags) ? near_card_file(target, near_buf) : NULL;
+    int fd = near ? orig_openat(AT_FDCWD, near, flags) : -1;
+    if (fd < 0) fd = orig_openat(dirfd, target, flags);
     if (fd < 0 && refused_card_file(dirfd, target, flags)) fd = orig_openat(dirfd, target, flags &= ~O_NOFOLLOW);
     fd = open_or_reopen_memfd(fd, (pathname && pathname[0] == '/') ? pathname : NULL, flags);
     remember_proc_root_fd(fd, pathname);
@@ -905,7 +911,10 @@ int stat(const char *pathname, struct stat *statbuf) {
     if (!orig_stat) orig_stat = (int (*)(const char *, struct stat *))dlsym(RTLD_NEXT, "stat");
     char buf[PATH_MAX];
     const char *target = rewrite_path_follow(pathname, buf, sizeof(buf));
-    int ret = with_card_error(orig_stat ? orig_stat(target, statbuf) : -1);
+    char near_buf[PATH_MAX];
+    const char *near = near_card_file(target, near_buf);
+    int ret = near && orig_stat ? orig_stat(near, statbuf) : -1;
+    if (ret != 0) ret = with_card_error(orig_stat ? orig_stat(target, statbuf) : -1);
     if (ret != 0 && errno == ENOENT) {
         char alt[PATH_MAX];
         const char *retry = usrmerge_retry_path(target, alt, sizeof(alt));
@@ -957,7 +966,10 @@ int fstatat(int dirfd, const char *pathname, struct stat *statbuf, int flags) {
     DDNATV_AT_LOOKUP(dirfd, pathname, 1);
     char buf[PATH_MAX];
     const char *target = metadata_target(dirfd, pathname, flags, buf, sizeof(buf));
-    int ret = with_card_error(orig_fstatat ? orig_fstatat(dirfd, target, statbuf, flags) : -1);
+    char near_buf[PATH_MAX];
+    const char *near = flags & AT_SYMLINK_NOFOLLOW ? NULL : near_card_file(target, near_buf);
+    int ret = near && orig_fstatat ? orig_fstatat(AT_FDCWD, near, statbuf, flags) : -1;
+    if (ret != 0) ret = with_card_error(orig_fstatat ? orig_fstatat(dirfd, target, statbuf, flags) : -1);
     char alt[PATH_MAX];
     if (ret != 0 && errno == ENOENT && pathname && pathname[0] == '/') {
         const char *retry = usrmerge_retry_path(target, alt, sizeof(alt));
@@ -1100,7 +1112,10 @@ int statx(int dirfd, const char *pathname, int flags, unsigned int mask, struct 
     DDNATV_AT_REMAP(dirfd, pathname);
     char buf[PATH_MAX];
     const char *target = metadata_target(dirfd, pathname, flags, buf, sizeof(buf));
-    int ret = with_card_error(orig_statx ? orig_statx(dirfd, target, flags, mask, statxbuf) : -1);
+    char near_buf[PATH_MAX];
+    const char *near = flags & AT_SYMLINK_NOFOLLOW ? NULL : near_card_file(target, near_buf);
+    int ret = near && orig_statx ? orig_statx(AT_FDCWD, near, flags, mask, statxbuf) : -1;
+    if (ret != 0) ret = with_card_error(orig_statx ? orig_statx(dirfd, target, flags, mask, statxbuf) : -1);
     char file[PATH_MAX];
     if (ret == 0 && statxbuf && (flags & AT_SYMLINK_NOFOLLOW) && S_ISLNK(statxbuf->stx_mode) &&
         may_lead_to_card_file(target, (long long)statxbuf->stx_size) && leads_to_card_file(dirfd, target, file)) {
