@@ -40,6 +40,13 @@ class HexenTest {
         assertTrue(HexenPack.gpuSupports(null))
     }
 
+    @Test fun armModelRunsOnAnAdrenoGpuOrTheV79Npu() {
+        assertTrue(NssPack.supports("v79", false))
+        assertTrue(NssPack.supports("v81", true))
+        assertTrue(NssPack.supports(null, true))
+        assertFalse(NssPack.supports("v73", false))
+    }
+
     @Test fun gpuLeavesTimeForGameRendering() {
         assertEquals(5800L, lightingInterval(580f, 10))
         assertEquals(1200L, lightingInterval(240f, 20))

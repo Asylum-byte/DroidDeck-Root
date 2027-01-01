@@ -36,6 +36,7 @@ internal object NssPack {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     data class Status(val busy: Boolean, val message: Int, val percent: Int = 0)
     val state = MutableStateFlow<Status?>(null)
+    fun supports(arch: String?, gpu: Boolean) = gpu || arch == "v79"
     fun dir(app: Context) = File(app.noBackupFilesDir, "arm-nss-v1")
     fun ready(app: Context) = File(dir(app), MODEL).isFile &&
         libraries.all { File(dir(app), "lib$it.so").isFile }
