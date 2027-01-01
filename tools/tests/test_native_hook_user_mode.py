@@ -114,7 +114,7 @@ class NativeHookUserModeTest(unittest.TestCase):
             hook_env["DDNATV_USER"] = user
         if layer:
             hook_env["DDNATV_LAYER"] = layer
-        env = {k: v for k, v in os.environ.items() if k not in ("LD_PRELOAD", "DDNATV_ROOT", "DDNATV_USER")}
+        env = {k: v for k, v in os.environ.items() if k not in ("LD_PRELOAD", "DDNATV_ROOT", "DDNATV_USER", "DDNATV_LAYER")}
         if user:
             # A peer's user is the first entry of /proc/PID/environ, which under qemu is qemu's own
             env = {"DDNATV_USER": user, **env}

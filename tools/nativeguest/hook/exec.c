@@ -716,7 +716,9 @@ int execveat(int dirfd, const char *path, char *const argv[], char *const envp[]
         errno = path ? ENOENT : EFAULT;
         return -1;
     }
-    if ((flags & AT_SYMLINK_NOFOLLOW) && *path && readlinkat(dirfd, path, &one, 1) > 0) {
+    // A descriptor of a link is never followed
+    if (*path ? (flags & AT_SYMLINK_NOFOLLOW) && readlinkat(dirfd, path, &one, 1) > 0
+              : call_orig_syscall(SYS_readlinkat, (unsigned long)dirfd, (unsigned long)path, (unsigned long)&one, 1, 0, 0) > 0) {
         errno = ELOOP;
         return -1;
     }

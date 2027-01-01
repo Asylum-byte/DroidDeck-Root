@@ -227,15 +227,21 @@ int main(int argc, char **argv) {
     struct timespec no_wait = {0, 0};
     r = R(SYS_pselect6, 0, 0, 0, 0, &no_wait, &nested);
     check("a bad mask behind a good pointer is EFAULT", r == -EFAULT, r);
-    char *page = mmap(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    mprotect(page + 4096, 4096, PROT_NONE);
-    memset(page + 4090, 'x', 6);
-    r = R(SYS_openat, AT_FDCWD, page + 4090, O_RDONLY);
+    size_t size = (size_t)sysconf(_SC_PAGESIZE);
+    char *page = mmap(NULL, 2 * size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0), *end = page + size;
+    check("a page with nothing after it", page != MAP_FAILED && mprotect(end, size, PROT_NONE) == 0, errno);
+    memset(page, 'x', size);
+    r = R(SYS_openat, AT_FDCWD, end - 6, O_RDONLY);
     check("a path that runs off its page is EFAULT", r == -EFAULT, r);
+    r = R(SYS_execve, end - 4096, NULL, NULL);
+    check("a path without an end is ENAMETOOLONG", r == -ENAMETOOLONG, r);
+    char *cut[] = { memcpy(end - 7, "DDNATV_", 7), NULL };
+    r = R(SYS_execve, "/system/bin/sh", NULL, cut);
+    check("a variable without an end is EFAULT", r == -EFAULT, r);
     char *no_env[] = { NULL };
     r = R(SYS_execve, "/system/bin/sh", 8, no_env);
     check("a bad argument list is EFAULT", r == -EFAULT, r);
-    munmap(page, 8192);
+    munmap(page, 2 * size);
 
     r = R(SYS_mkdirat, AT_FDCWD, "/tmp/layer", 0755);
     fd = R(SYS_openat, AT_FDCWD, "/tmp/layer/a", O_RDWR | O_CREAT, 0644);
@@ -400,6 +406,31 @@ int main(int argc, char **argv) {
         r = waitpid(child, &status, 0);
         check(by[how], r == child && WIFEXITED(status) && WEXITSTATUS(status) == 6, status);
     }
+
+    child = fork();
+    if (child == 0) {
+        char *const args[] = {"sh", "-c", "[ -d /mnt/shared ]", NULL}, *const env[] = {"PATH=/usr/bin", NULL};
+        R(SYS_execve, "/usr/bin/sh", args, env);
+        _exit(99);
+    }
+    r = waitpid(child, &status, 0);
+    check("binds stay with an environment of its own", r == child && WIFEXITED(status) && WEXITSTATUS(status) == 0, status);
+
+    char *six[] = {"sh", "-c", "exit 6", NULL};
+    R(SYS_unlinkat, AT_FDCWD, "/tmp/layer-link", 0);
+    R(SYS_symlinkat, "/usr/bin/sh", AT_FDCWD, "/tmp/layer-link");
+    fd = (int)R(SYS_openat, AT_FDCWD, "/tmp/layer-link", O_PATH | O_NOFOLLOW);
+    r = R(SYS_execveat, fd, "", six, environ, AT_EMPTY_PATH | AT_SYMLINK_NOFOLLOW);
+    check("a descriptor of a link is ELOOP", r == -ELOOP, r);
+    close(fd);
+    R(SYS_unlinkat, AT_FDCWD, "/tmp/layer-link", 0);
+    int empty = memfd_create("empty", MFD_CLOEXEC), next = dup(empty);
+    close(next);
+    r = R(SYS_execveat, empty, "", six, environ, AT_EMPTY_PATH);
+    fd = dup(empty);
+    check("a program that cannot start leaves no descriptor", r == -ENOEXEC && fd == next, r);
+    close(fd);
+    close(empty);
 
     char *none[] = {"nope", NULL};
     r = R(SYS_execve, "/usr/bin/nope", none, none + 1);

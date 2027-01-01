@@ -222,33 +222,39 @@ static const char *layer_interp(const char *head, i64 got) {
 }
 
 // Where the rootfs is and what is bound into it stay known to a program that is started with an environment of its own
-static long layer_exec_loader(char *const argv[], char *const envp[]) {
+static long layer_exec_loader(const char *loader, char *const argv[], char *const envp[]) {
     char root[sizeof(layer_hdr.root) + 13], binds[sizeof(layer_binds) + 14];
     u64 count = 0, n = 0;
     while (envp && envp[count]) count++;
-    if (count > LAYER_ARGS) return layer_exec_raw(layer_exe, argv, envp);
+    if (count > LAYER_ARGS) return layer_exec_raw(loader, argv, envp);
     char *env[count + 4];
     for (; n < count; n++) env[n] = envp[n];
     env[n] = 0;
-    if (layer_hdr.root_len && !env_get(env, "DDNATV_ROOT")) {
-        mcopy(root, "DDNATV_ROOT=", 12);
-        mcopy(root + 12, layer_hdr.root, layer_hdr.root_len + 1);
-        env[n++] = root;
-        if (layer_binds[0]) {
+    const char *given = env_get(env, "DDNATV_ROOT");
+    // Another rootfs has binds and a user of its own
+    if (layer_hdr.root_len && (!given || (slen(given) == layer_hdr.root_len && pre(given, layer_hdr.root, layer_hdr.root_len)))) {
+        int has_binds = env_get(env, "DDNATV_BINDS") != 0, has_user = env_get(env, "DDNATV_USER") != 0;
+        if (!given) {
+            mcopy(root, "DDNATV_ROOT=", 12);
+            mcopy(root + 12, layer_hdr.root, layer_hdr.root_len + 1);
+            env[n++] = root;
+        }
+        if (layer_binds[0] && !has_binds) {
             mcopy(binds, "DDNATV_BINDS=", 13);
             mcopy(binds + 13, layer_binds, slen(layer_binds) + 1);
             env[n++] = binds;
         }
-        if (layer_as_app) env[n++] = "DDNATV_USER=app";
+        if (layer_as_app && !has_user) env[n++] = "DDNATV_USER=app";
         env[n] = 0;
     }
-    return layer_exec_raw(layer_exe, argv, env);
+    return layer_exec_raw(loader, argv, env);
 }
 
 static long layer_exec_at(const char *path, char *const argv[], char *const envp[], int depth) {
     char head[2048];
     i64 got = 0;
-    if (!layer_exe[0] || is_exec_loader(path, (i64)slen(path))) return layer_exec_raw(path, argv, envp);
+    if (!layer_exe[0]) return layer_exec_raw(path, argv, envp);
+    if (is_exec_loader(path, (i64)slen(path))) return layer_exec_loader(path, argv, envp);
     int r = layer_reads(path, head, sizeof(head), &got);
     if (r < 0) return r;
     u64 argc = 0, k = 0;
@@ -293,7 +299,7 @@ static long layer_exec_at(const char *path, char *const argv[], char *const envp
     }
     for (u64 a = 1; a < argc; a++) v[k++] = argv[a];
     v[k] = 0;
-    return android ? layer_exec_raw(layer_exe, v, envp) : layer_exec_loader(v, envp);
+    return android ? layer_exec_raw(layer_exe, v, envp) : layer_exec_loader(layer_exe, v, envp);
 }
 
 static long layer_exec(const char *path, char *const argv[], char *const envp[]) { return layer_exec_at(path, argv, envp, 0); }
@@ -354,10 +360,11 @@ static i64 layer_execveat(u64 *a) {
     if (flags & ~0x1100u) return -22; // AT_EMPTY_PATH, AT_SYMLINK_NOFOLLOW
     if (!path) return -14;
     if (!path[0] && !(flags & 0x1000)) return ERR_NOENT;
-    if (flags & 0x100 && path[0]) {
+    if (flags & 0x100 || !path[0]) { // a descriptor of a link is never followed
         u64 link[6] = { a[0], a[1], (u64)&one, 1, 0, 0 };
         if (layer_builtin(NR_READLINKAT, link) > 0) return -40;
     }
+    i64 kept = -1;
     if (path[0] != '/' && (int)a[0] != AT_FDCWD) {
         char fd[32];
         layer_fd_link(fd, (uint32_t)a[0]);
@@ -370,14 +377,16 @@ static i64 layer_execveat(u64 *a) {
             full[n] = '/';
             mcopy(full + n + 1, path, len + 1);
         } else if (full[0] != '/' || pre(full, "/memfd:", 7) || layer_ends_with(full, n, " (deleted)")) {
-            i64 kept = sc(25, (i64)a[0], 0, 0, 0, 0, 0); // it has no name: a copy that stays open when the program starts
+            kept = sc(25, (i64)a[0], 0, 0, 0, 0, 0); // it has no name: a copy that stays open when the program starts
             if (kept < 0) return kept;
             layer_fd_link(full, (u64)kept);
         }
         path = full;
     } else if (!path[0]) return ERR_ACCES; // the working directory
     u64 b[6] = { (u64)path, a[2], a[3], 0, 0, 0 };
-    return layer_builtin(NR_EXECVE, b);
+    i64 r = layer_builtin(NR_EXECVE, b);
+    if (kept >= 0) sc(NR_CLOSE, kept, 0, 0, 0, 0, 0);
+    return r;
 }
 
 static i64 layer_builtin(i64 nr, u64 *a) {
@@ -460,15 +469,16 @@ static int layer_page_ok(u64 *page, u64 p) {
 
 static int layer_range_ok(u64 *page, u64 p, u64 size) { return layer_page_ok(page, p) && layer_page_ok(page, p + size - 1); }
 
-static int layer_string_ok(u64 *page, u64 p) {
-    for (u64 i = 0; i < SLOT_PATH_CAP; i++) {
+// Whether a string can be read and ends before `cap`
+static int layer_string_ok(u64 *page, u64 p, u64 cap) {
+    for (u64 i = 0; i < cap; i++) {
         if ((!i || !((p + i) & 4095)) && !layer_page_ok(page, p + i)) return 0;
-        if (!*(const char *)(p + i)) break;
+        if (!*(const char *)(p + i)) return 1;
     }
-    return 1;
+    return 0;
 }
 
-// argv or envp: the list itself and the start of each string, whose rest only the kernel reads
+// argv or envp, whose strings the kernel takes up to 128 KB long
 static int layer_list_ok(u64 list) {
     u64 page = 0, text = 0;
     if (!list) return 1;
@@ -476,7 +486,7 @@ static int layer_list_ok(u64 list) {
         if (!layer_range_ok(&page, list, 8)) return 0;
         u64 p = *(const u64 *)list;
         if (!p) return 1;
-        if (!layer_page_ok(&text, p)) return 0;
+        if (!layer_string_ok(&text, p, 131072)) return 0;
     }
 }
 
@@ -500,11 +510,11 @@ static int layer_can_read(i64 nr, const u64 *a, unsigned pointers) {
         if (!layer_range_ok(&page, a[1], 56)) return 0;
         size = *(const uint32_t *)(a[1] + 8);
         return !*(const u64 *)a[1] || size - 1 >= 128 || layer_range_ok(&page, *(const u64 *)a[1], size);
-    case NR_EXECVE: return layer_string_ok(&page, a[0]) && layer_list_ok(a[1]) && layer_list_ok(a[2]);
-    case 281: return layer_string_ok(&page, a[1]) && layer_list_ok(a[2]) && layer_list_ok(a[3]);
+    case NR_EXECVE: return layer_string_ok(&page, a[0], SLOT_PATH_CAP) && layer_list_ok(a[1]) && layer_list_ok(a[2]);
+    case 281: return layer_string_ok(&page, a[1], SLOT_PATH_CAP) && layer_list_ok(a[2]) && layer_list_ok(a[3]);
     }
     for (int i = 0; pointers >> i; i++)
-        if ((pointers >> i & 1) && !layer_string_ok(&page, a[i])) return 0;
+        if ((pointers >> i & 1) && !layer_string_ok(&page, a[i], SLOT_PATH_CAP)) return 0;
     return 1;
 }
 
