@@ -639,6 +639,59 @@ class NtsyncPreloadTest(unittest.TestCase):
         self.assertNotEqual(out.returncode, 0)
         self.assertIn("no device 2", out.stdout)
 
+    def test_wineserver_sees_no_owner_once_no_client_holds_the_mutex(self):
+        tmp = Path(self.tmp.name)
+        (tmp / "orphan.c").write_text(r"""
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/ioctl.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <sys/ioctl.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+struct mutex_args { uint32_t owner, count; };
+#define NT_CREATE_MUTEX _IOW('N', 0x84, struct mutex_args)
+#define NT_MUTEX_READ _IOR('N', 0x8c, struct mutex_args)
+
+static uint32_t owner_of(int fd) {
+  struct mutex_args a = {99, 99};
+  return ioctl(fd, NT_MUTEX_READ, &a) == 0 ? a.owner : 1000;
+}
+
+int main(void) {
+  int dev = open("/dev/ntsync", O_RDWR | O_CLOEXEC), up[2], down[2];
+  struct mutex_args a = {7, 1};
+  int fd = ioctl(dev, NT_CREATE_MUTEX, &a);
+  char c;
+  if (dev < 0 || fd < 0 || pipe(up) || pipe(down)) return 1;
+  pid_t pid = fork();
+  if (pid == 0) {
+    uint32_t seen = owner_of(fd);
+    if (write(up[1], "a", 1) != 1 || read(down[0], &c, 1) != 1) _exit(1);
+    close(fd);
+    if (write(up[1], "b", 1) != 1 || read(down[0], &c, 1) != 1) _exit(1);
+    _exit(seen == 7 ? 0 : 2);
+  }
+  if (read(up[0], &c, 1) != 1) return 1;
+  uint32_t shared = owner_of(fd);
+  if (write(down[1], "x", 1) != 1 || read(up[0], &c, 1) != 1) return 1;
+  uint32_t alone = owner_of(fd);
+  if (write(down[1], "x", 1) != 1) return 1;
+  int status = 0;
+  waitpid(pid, &status, 0);
+  printf("client=%d shared=%u alone=%u\n", WEXITSTATUS(status), shared, alone);
+  return 0;
+}
+""")
+        for name, alone in (("wineserver", 0), ("game", 7)):
+            program = tmp / name
+            subprocess.run(["cc", "-O1", "-o", str(program), str(tmp / "orphan.c")], check=True)
+            env = dict(os.environ, LD_PRELOAD=str(self.preload), DD_SYNC="1")
+            out = subprocess.run([str(program)], env=env, capture_output=True, text=True, timeout=30)
+            self.assertEqual(out.stdout, f"client=0 shared=7 alone={alone}\n", out.stderr)
+
     def test_kernel_ntsync_probe_fallback_and_passthrough(self):
         tmp = Path(self.tmp.name)
         harness = tmp / "probe_test.c"
@@ -676,6 +729,7 @@ int dd_pac_sigaction(int sig, const struct sigaction *a, struct sigaction *o,
 }
 int dd_fault_sigaction(const struct sigaction *a, struct sigaction *o) { (void)a; (void)o; return 0; }
 int dd_from_ntdll(const void *addr) { (void)addr; return 0; }
+int dd_is_wineserver(void) { return 0; }
 int dd_udevmon_recvmsg(int fd, struct msghdr *m, int f, ssize_t (*r)(int, struct msghdr *, int), ssize_t *out) {
   (void)fd; (void)m; (void)f; (void)r; (void)out; return 0;
 }
