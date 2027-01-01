@@ -5,7 +5,6 @@ import com.droiddeck.launcher.core.GameEnvironment
 import com.droiddeck.launcher.gpu.FrameGen
 import com.droiddeck.launcher.input.GameInput
 import com.droiddeck.launcher.input.InputLibraries
-import com.droiddeck.launcher.input.InputProfiles
 import com.droiddeck.launcher.playback.SoundtrackSettings
 import com.droiddeck.launcher.session.GameEnvironmentStore
 import com.droiddeck.launcher.session.SessionPrefs
@@ -191,16 +190,29 @@ class SettingsTransferTest {
 
     @Test fun partOfTheXboxSettingsLeavesTheRest() {
         assertTrue(XboxCloudSettings.save(app, XboxCloudSettings(resolution = "720p", rumble = 30)))
-        val content = ready(file("{}", extra = ""","xboxCloud":{"volume":150,"gamma":1.2,"rumble":900,"resolution":"8k","codec":5,"gone":true}"""))
+        val content = ready(file("{}", extra = ""","xboxCloud":{"volume":150,"gamma":1.2,"rumble":900,"resolution":"8k","codec":5,"gone":true,"sharpen":"NaN"}"""))
         assertEquals(setOf("volume", "gamma"), content.xboxCloud.keys)
-        assertEquals(4, content.notUsable)
+        assertEquals(5, content.notUsable)
+        assertEquals(1, ready(file("{}", extra = ""","xboxCloud":{"gamma":"NaN"}""")).notUsable)
         assertTrue(SettingsTransfer.apply(app, content))
         assertEquals(XboxCloudSettings(resolution = "720p", rumble = 30, volume = 150, gamma = 1.2f), XboxCloudSettings.load(app))
     }
 
-    @Test fun anUntouchedControllerLibraryIsNotExported() {
-        InputProfiles.resetAll(app)
-        assertFalse(SettingsTransfer.export(app).has("controls"))
+    @Test fun controlsFromBeforeTheLibraryAreExported() {
+        prefs("controller").edit().putBoolean("selectSteam", true).commit()
+        assertFalse(prefs("input-profiles").contains("library"))
+        val text = SettingsTransfer.export(app).toString()
+        val before = InputLibraries.read(app)
+        wipe()
+        assertFalse("the migrated controls differ from the defaults", InputLibraries.read(app) == before)
+        assertTrue(SettingsTransfer.apply(app, ready(text)))
+        assertEquals(before, InputLibraries.read(app))
+    }
+
+    @Test fun anEarlierVariableNameReplacesTheCurrentOne() {
+        fun shared(values: String) = ready(file("{}", extra = ""","gameEnvironment":{"shared":$values}""")).environment.shared
+        assertEquals(mapOf("DD_SYNC" to "1"), shared("""{"BL_SYNC":"1"}"""))
+        assertEquals(mapOf("DD_SYNC" to "0"), shared("""{"BL_SYNC":"1","DD_SYNC":"0"}"""))
     }
 
     @Test fun settingsStoredAsTextKeepTheirType() {

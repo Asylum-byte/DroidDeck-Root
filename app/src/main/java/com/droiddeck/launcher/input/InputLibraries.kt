@@ -108,11 +108,8 @@ object InputLibraries {
         return updated
     }
 
-    /** The saved library in its own versioned format, or null while it is still the built-in one. */
-    fun stored(context: Context): String? {
-        if (!prefs(context).contains(KEY)) return null
-        return encode(read(context))
-    }
+    /** The library as it is stored. [read] first takes over what versions before it kept elsewhere. */
+    fun stored(context: Context): String = encode(read(context))
 
     /** Puts a library saved elsewhere in place; [read] brings one of an earlier version up to date. */
     @Synchronized

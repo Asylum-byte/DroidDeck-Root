@@ -23,7 +23,7 @@ internal object SettingsTransfer {
             device(), BuildConfig.VERSION_NAME, System.currentTimeMillis(), install,
             stored = { context.getSharedPreferences(it, Context.MODE_PRIVATE).all },
             environment = GameEnvironmentStore.encode(environment).takeIf { environment.shared.isNotEmpty() || environment.games.isNotEmpty() },
-            controls = InputLibraries.stored(context)?.let { runCatching { JSONObject(it) }.getOrNull() },
+            controls = runCatching { JSONObject(InputLibraries.stored(context)) }.onFailure { Log.w(TAG, "Could not export the controls", it) }.getOrNull(),
             xboxCloud = XboxCloudSettings.load(context).takeIf { it != XboxCloudSettings() }?.let { JSONObject(it.toJson()) },
         )
     }

@@ -27,6 +27,8 @@ internal object SettingsCopy {
     private const val ENABLED = "enabled"
     private const val INSTALL = "install"
     private const val WRITTEN = "written"
+    private const val SETTINGS = "settings"
+    private const val STATE = "state"
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "settings-copy") }
 
     fun file(): File = File(Environment.getExternalStorageDirectory(), "DroidDeck/settings.json")
@@ -61,13 +63,16 @@ internal object SettingsCopy {
     fun refresh(context: Context, file: File): SettingsContent? {
         val install = install(context)
         val now = SettingsTransfer.export(context, install)
+        val kept = prefs(context)
+        // The usual case: neither the settings nor the file changed, so the file need not be read.
+        if (file.exists() && kept.getString(STATE, null) == state(file) && kept.getString(SETTINGS, null) == fingerprint(settings(now))) return null
         if (file.exists()) {
             val text = if (file.length() <= SettingsFile.MAX_BYTES) file.readText() else ""
             when (val found = SettingsTransfer.read(context, text)) {
                 is SettingsRead.Ready -> {
                     if (found.content.install != install) return found.content
-                    if (sameSettings(JSONObject(text), now)) return null.also { remember(context, text) }
-                    val written = prefs(context).getString(WRITTEN, null)
+                    if (settings(JSONObject(text)) == settings(now)) return null.also { remember(context, file, text, now) }
+                    val written = kept.getString(WRITTEN, null)
                     if (written != null && written != fingerprint(text)) return found.content
                 }
                 SettingsRead.TooNew -> return null
@@ -85,10 +90,9 @@ internal object SettingsCopy {
         write(context, file, SettingsTransfer.export(context, install(context)))
     }
 
-    private fun sameSettings(a: JSONObject, b: JSONObject): Boolean {
-        fun settings(json: JSONObject) = JSONObject(json.toString()).apply { remove("savedAt") }.toString()
-        return settings(a) == settings(b)
-    }
+    private fun settings(json: JSONObject) = JSONObject(json.toString()).apply { remove("savedAt") }.toString()
+
+    private fun state(file: File) = "${file.length()} ${file.lastModified()}"
 
     private fun setAside(file: File) {
         move(file, File(file.parentFile, "settings.previous.json"))
@@ -97,9 +101,8 @@ internal object SettingsCopy {
     private fun fingerprint(text: String): String =
         MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
-    private fun remember(context: Context, text: String) {
-        val now = fingerprint(text)
-        if (prefs(context).getString(WRITTEN, null) != now) prefs(context).edit().putString(WRITTEN, now).commit()
+    private fun remember(context: Context, file: File, text: String, content: JSONObject) {
+        prefs(context).edit().putString(WRITTEN, fingerprint(text)).putString(SETTINGS, fingerprint(settings(content))).putString(STATE, state(file)).commit()
     }
 
     private fun write(context: Context, file: File, settings: JSONObject) {
@@ -110,7 +113,7 @@ internal object SettingsCopy {
             val text = settings.toString(2) + "\n"
             pending.writeText(text)
             move(pending, file)
-            remember(context, text)
+            remember(context, file, text, settings)
         } finally {
             pending.delete()
         }

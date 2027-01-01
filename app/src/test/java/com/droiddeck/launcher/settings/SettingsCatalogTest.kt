@@ -16,6 +16,9 @@ class SettingsCatalogTest {
     private val access = Regex("""[.\s](?:get|put)(Boolean|Int|Long|Float|String|StringSet)\(\s*("[^"]*"|[A-Z][A-Z_0-9]+)\s*[,)]""")
     private val constant = Regex("""const val (\w+) = "([^"]*)"""")
     private val template = Regex("""\$\{[^}]*\}|\$\w+""")
+    private val literal = Regex("""getSharedPreferences\(\s*"([^"]+)"""")
+    private val named = Regex("""getSharedPreferences\(\s*(?:\w+\.)*([A-Z][A-Z_]+)\b""")
+    private val javaConstant = Regex("""String (\w+) = "([^"]*)"""")
 
     /** The literal keys a file reads or writes with their stored types, `$id` and the like as `*`. */
     private fun keys(file: String): Set<Pair<String, String>> {
@@ -37,41 +40,40 @@ class SettingsCatalogTest {
         else -> null
     }
 
-    private fun check(group: String, files: List<String>, local: Set<String>) {
-        val rules = requireNotNull(SettingsCatalog.group(group))
-        val found = files.flatMap(::keys).toSet()
-        val undecided = found.map { it.first }.filter { it !in local && rules.rule(it.replace("*", "1")) == null }.toSortedSet()
-        assertTrue("$group: put these in SettingsCatalog, or in this test when they belong to the device: $undecided", undecided.isEmpty())
-        val both = found.map { it.first }.filter { it in local && rules.rule(it.replace("*", "1")) != null }.toSortedSet()
-        assertTrue("$group: exported and left out: $both", both.isEmpty())
-        for ((key, stored) in found) {
-            val rule = rules.rule(key.replace("*", "1")) ?: continue
-            assertEquals("$group/$key", type(stored), rule.type)
+    private fun constants(text: String) =
+        (constant.findAll(text) + javaConstant.findAll(text)).associate { it.groupValues[1] to it.groupValues[2] }
+
+    /** The preference files a source opens by name. */
+    private fun opened(text: String): Set<String> {
+        val constants = constants(text)
+        return (literal.findAll(text).map { it.groupValues[1] } + named.findAll(text).mapNotNull { constants[it.groupValues[1]] }).toSet()
+    }
+
+    private fun check(file: String, groups: List<SettingsGroupRules>, local: Set<String>) {
+        for ((key, stored) in keys(file)) {
+            val rules = groups.mapNotNull { it.rule(key.replace("*", "1")) }
+            if (key in local) assertTrue("$file: $key is exported and left out", rules.isEmpty())
+            else {
+                assertTrue("$file: put $key in SettingsCatalog, or in this test when it belongs to the device", rules.isNotEmpty())
+                assertTrue("$file: $key is stored as $stored", rules.any { it.type == type(stored) })
+            }
         }
     }
 
-    @Test fun everySessionSettingIsDecided() = check("session", listOf("SessionPrefs.kt", "BuildWatermarkSetting.kt", "OfflineMode.kt"), LOCAL_SESSION)
+    @Test fun everySessionSettingIsDecided() = listOf("SessionPrefs.kt", "BuildWatermarkSetting.kt", "OfflineMode.kt").forEach {
+        check(it, listOf(requireNotNull(SettingsCatalog.group("session"))), LOCAL_SESSION)
+    }
 
-    /** `id`, `gmax`, `index` and the like are fields inside a stored JSON value, not keys. */
-    @Test fun everySettingOfTheSmallerGroupsIsDecided() {
-        check("appearance", listOf("AppUiPrefs.kt"), emptySet())
-        check("controller", listOf("ControllerPrefs.kt"), emptySet())
-        check("steamTouch", listOf("SteamTouchControls.kt"), setOf("copiedLayout"))
-        check("glasses", listOf("Glasses.kt"), setOf("permissionDenied", "sbsFailed"))
-        check("soundtracks", listOf("SoundtrackSettings.kt"), setOf("resumeRoot", "resumeId", "resumePosition"))
-        check("apps", listOf("HomeFolders.kt", "HomeHidden.kt", "HomeIcons.kt", "HomeLibrary.kt", "IconPack.kt", "AndroidAppsPage.kt"), setOf("icon_overrides", "id", "name"))
-        check("power", listOf("PowerConfig.kt"), setOf("learn.*.*.*", "foreign.choice", "snapshot", "batt", "gmax", "gmin", "perf"))
-        check("files", listOf("ExplorerState.kt"), setOf("lastFilePickerDir", "index"))
+    @Test fun everySettingInAnExportedFileIsDecided() {
+        val checked = sources.mapNotNull { (file, text) ->
+            val groups = opened(text).let { names -> SettingsCatalog.groups.filter { it.prefs in names } }
+            if (groups.isEmpty()) null else file.also { check(it, groups, LOCAL_KEYS[it].orEmpty().split(" ").toSet() + if (groups.any { group -> group.name == "session" }) LOCAL_SESSION else emptySet()) }
+        }
+        assertTrue("the source scan found too little: $checked", checked.size > 25)
     }
 
     @Test fun everyPreferenceFileIsDecided() {
-        val literal = Regex("""getSharedPreferences\(\s*"([^"]+)"""")
-        val named = Regex("""getSharedPreferences\(\s*(?:\w+\.)*([A-Z][A-Z_]+)\b""")
-        val javaConstant = Regex("""String (\w+) = "([^"]*)"""")
-        val found = sources.values.flatMap { text ->
-            val constants = (constant.findAll(text) + javaConstant.findAll(text)).associate { it.groupValues[1] to it.groupValues[2] }
-            literal.findAll(text).map { it.groupValues[1] } + named.findAll(text).mapNotNull { constants[it.groupValues[1]] }
-        }.toSortedSet()
+        val found = sources.values.flatMap(::opened).toSortedSet()
         assertTrue("the source scan found too little: $found", found.size > 50)
         val undecided = found - SettingsCatalog.groups.map { it.prefs }.toSet() - LOCAL_FILES
         assertTrue("put these in SettingsCatalog, or in this test when they belong to the device: $undecided", undecided.isEmpty())
@@ -85,6 +87,24 @@ class SettingsCatalogTest {
     }
 
     private companion object {
+        /** By source file: kept on the device, or only a field inside a stored JSON value. */
+        val LOCAL_KEYS = mapOf(
+            "ExplorerState.kt" to "lastFilePickerDir index",
+            "FilePickerActivity.kt" to "lastFilePickerDir",
+            "GameSpaceFan.kt" to "heldComponents",
+            "Glasses.kt" to "permissionDenied sbsFailed",
+            "HomeFolders.kt" to "id name",
+            "HomeIcons.kt" to "icon_overrides",
+            "HomeWidgets.kt" to "widgets id w h",
+            "PowerAccess.kt" to "root.allowed",
+            "PowerConfig.kt" to "learn.*.*.* foreign.choice snapshot batt gmax gmin perf",
+            "PowerManager.kt" to "root.allowed",
+            "RedmagicPerformance.kt" to "applied previous",
+            "SoundtrackSettings.kt" to "resumeRoot resumeId resumePosition",
+            "SteamTouchControls.kt" to "copiedLayout",
+            "XboxLibraryCache.kt" to "access account cloud id library market pc savedAt schema title",
+        )
+
         /** Kept in the session file, but not taken along. */
         val LOCAL_SESSION = (
             // Folders, games and what is stored where

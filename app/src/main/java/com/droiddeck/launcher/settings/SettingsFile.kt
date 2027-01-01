@@ -154,7 +154,8 @@ internal object SettingsFile {
             values?.keys()?.forEach { name ->
                 val value = values.get(name)
                 if (GameEnvironment.validName(name) && (value == JSONObject.NULL || value is String && GameEnvironment.validValue(value))) {
-                    put(name, value as? String)
+                    val current = GameEnvironment.currentName(name)
+                    if (current == name || !values.has(current)) put(current, value as? String)
                 } else notUsable++
             }
         }

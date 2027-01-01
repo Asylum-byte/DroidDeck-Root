@@ -2,7 +2,7 @@
 
 Settings → Launcher → Your settings exports the settings to a JSON file, imports one, and keeps a copy in
 `DroidDeck/settings.json` in shared storage. The copy outlives the app: a new installation that finds it offers to
-restore it.
+restore it, as soon as it has all-files access (**Keep a copy of your settings** asks for it).
 
 ```json
 {
@@ -21,7 +21,7 @@ restore it.
 }
 ```
 
-Controller layouts (`controls`) and Xbox cloud streaming settings (`xboxCloud`) are there too once they differ from the
+Controller layouts are under `controls`, and Xbox cloud streaming settings under `xboxCloud` once they differ from the
 defaults.
 
 The file can be edited by hand, the copy too: the app offers to use an edited copy instead of writing over it. Importing
@@ -39,7 +39,7 @@ diagnostics stay out of it.
 
 | Change | What to do |
 | --- | --- |
-| New setting | Add its key to `SettingsCatalog`, or to the lists in `SettingsCatalogTest` when it belongs to the device. The test fails until one of them has it. No new version. |
+| New setting | Add its key to `SettingsCatalog`, or to the lists in `SettingsCatalogTest` when it belongs to the device. The test reads the source of every file that opens an exported preference file, and fails until one of them has the key. It only sees keys written as a literal or a constant there. No new version. |
 | Removed setting | Remove it from `SettingsCatalog`. Older files skip it. Add `SettingsMigrations.drop` only when it should not be counted as skipped. |
 | Renamed or moved setting | Raise `SettingsFile.VERSION` and add a `SettingsMigrations` step from the old version that calls `move`. |
 | Other type or meaning | Use a new key and a `move` step that converts the value. A key never changes its type or meaning. |
