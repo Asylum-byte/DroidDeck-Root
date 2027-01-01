@@ -2814,7 +2814,8 @@ def repair_foreign_system_dlls(prefix, proton, env=None, program=None):
     game = PE["game_root"](env, program)
     seen = SeenMachines(prefix)
     for folder, name, path, source, machines, builtins, backups in prefix_system_dlls(prefix, proton, env):
-        if path.is_symlink():
+        kept = path.is_symlink() and os.path.isabs(os.readlink(path)) and not is_wine_dll_link(path)
+        if path.is_symlink() and not kept:
             if not relative_link_to(path, source):
                 continue
             reason = "relative link"
@@ -2846,7 +2847,10 @@ def repair_foreign_system_dlls(prefix, proton, env=None, program=None):
             # Wine under FEX opens files through raw syscalls, which resolve a relative link from a mounted
             # library's real folder at another depth; the native guest hook stores an absolute target as its real path.
             os.symlink(os.path.abspath(source), link)
-            if not path.is_symlink() and not comes_with_proton(path, name, builtins):
+            if kept and not comes_with_proton(path, name, builtins):
+                os.symlink(os.readlink(path), backup)
+                backing_up = True
+            elif not path.is_symlink() and not comes_with_proton(path, name, builtins):
                 # A copy, so the DLL's name never goes missing if the launch stops before the swap; created
                 # exclusively, so a repair only ever removes a backup it made.
                 private = lambda name, flags: os.open(name, flags, 0o600)

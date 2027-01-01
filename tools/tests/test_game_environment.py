@@ -6688,6 +6688,24 @@ class ForeignSystemDllTest(unittest.TestCase):
                              MODULE["restore_compatible_system_dlls"](str(compat), str(proton)))
             self.assertEqual(str(card), os.readlink(saved))
 
+    def test_a_library_on_the_card_makes_way_for_a_proton_that_cannot_load_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proton, compat, windows = self.prefix(tmp)
+            builtin = proton.parent / "files/lib/wine/aarch64-windows/saved.dll"
+            builtin.write_bytes(pe_image(0xAA64))
+            card = Path(tmp) / "on-the-card"
+            card.write_bytes(pe_image(0x14C) + b"native")
+            saved = windows / "system32/saved.dll"
+            saved.symlink_to(card)
+            away = windows / "system32/away.dll"
+            builtin.with_name("away.dll").write_bytes(pe_image(0xAA64))
+            away.symlink_to("/card/is/out")
+            self.assertIn("system32/saved.dll (machine 0x14c)", self.run_repair(compat, proton))
+            self.assertEqual(str(builtin), os.readlink(saved))
+            self.assertEqual(str(card), os.readlink(windows / "system32/saved.dll.foreign-arch"))
+            self.assertEqual("/card/is/out", os.readlink(away))
+            self.assertEqual([], self.run_repair(compat, proton))
+
     def test_restore_does_not_stat_dlls_without_a_backup(self):
       with tempfile.TemporaryDirectory() as root:
         proton, compat, windows = self.prefix(root)
