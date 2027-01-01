@@ -26,6 +26,18 @@ class UpscaleNpuCacheTest {
         assertEquals("v79_a_b_c", UpscaleNpuCache.key("v79", "a/b", "c"))
     }
 
+    @Test fun aReusedPidIsNotTheRunningPreparation() {
+        val proc = tmp.newFolder("proc")
+        File(proc, "41").mkdirs()
+        File(proc, "41/cmdline").writeText("com.droiddeck.launcher:upscale_prep\u0000\u0000")
+        File(proc, "42").mkdirs()
+        File(proc, "42/cmdline").writeText("com.droiddeck.launcher\u0000")
+        assertTrue(UpscaleNpuCache.prepRuns(41, proc))
+        assertFalse(UpscaleNpuCache.prepRuns(42, proc))
+        assertFalse(UpscaleNpuCache.prepRuns(43, proc))
+        assertFalse(UpscaleNpuCache.prepRuns(null, proc))
+    }
+
     @Test fun theArchFolderLinksToTheKeptCacheAndOldCachesMoveIn() {
         val root = tmp.newFolder("npu-cache")
         val fsr4 = tmp.newFolder("data", "fsr4")

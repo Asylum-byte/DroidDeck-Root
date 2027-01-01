@@ -86,17 +86,32 @@ class Hexen internal constructor(
     }
     /** The highest view this effect adds; anything that must cover the picture goes above it. */
     internal val top: View get() = stats
-    private val arch = com.droiddeck.launcher.session.UpscaleComponent.npuArch()
-    val hasNpu = if (nss) arch == "v79" else HexenPack.supports(arch)
+    private var arch by mutableStateOf(com.droiddeck.launcher.session.UpscaleComponent.npuArch())
+    val hasNpu get() = if (nss) arch == "v79" else HexenPack.supports(arch)
     val hasGpu = HexenPack.gpuSupported()
-    var gpu by mutableStateOf(!hasNpu || hasGpu && prefs.getBoolean("gpu", !nss && !HexenPack.ready(context, false)))
+    var gpu by mutableStateOf(startsOnGpu())
         private set
     var showStats by mutableStateOf(prefs.getBoolean("stats", false))
         private set
     var hasDetail by mutableStateOf(detailReady())
         private set
-    var detail by mutableStateOf(hasDetail && prefs.getBoolean("detail", false))
+    var detail by mutableStateOf(startsDetailed())
         private set
+
+    private fun startsOnGpu() = !hasNpu || hasGpu && prefs.getBoolean("gpu", !nss && !HexenPack.ready(context, false))
+
+    private fun startsDetailed() = hasDetail && prefs.getBoolean("detail", false)
+
+    private fun useArch(settled: String?) {
+        archPending = false
+        if (settled != arch) {
+            arch = settled
+            gpu = startsOnGpu()
+            hasDetail = detailReady()
+            detail = startsDetailed()
+        }
+        if (enabled) refresh()
+    }
 
     private fun detailReady() = !nss && hasNpu && HexenPack.ready(context, false, true)
 
@@ -126,6 +141,14 @@ class Hexen internal constructor(
     var status by mutableStateOf("")
         private set
     private var resumed = false
+    private var archPending = false
+
+    init {
+        archPending = com.droiddeck.launcher.session.UpscaleComponent.whenArchSettles { settled ->
+            root.post { if (!destroyed) useArch(settled) }
+        }
+    }
+
     @Volatile private var current: Stream? = null
 
     fun select(value: Boolean) {
@@ -255,6 +278,8 @@ class Hexen internal constructor(
         status = ""
         if (enabled && resumed) {
             status = context.getString(if (nss) R.string.nss_start else R.string.hexen_start)
+        }
+        if (enabled && resumed && !archPending) {
             val stream = Stream()
             current = stream
             stream.holdOutput(game.holder.surface.isValid)

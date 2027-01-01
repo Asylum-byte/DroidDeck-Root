@@ -96,6 +96,7 @@ int          wl_fsr4_qnn_copy_zc(wl_fsr4_qnn *q, uint64_t dst_off, uint64_t src_
 int          wl_fsr4_qnn_set_power_mode(const char *power_mode);
 /* Fallback for builds without the in-process LSFG session coordinator: ask FastRPC to end this process's CDSP session. */
 int          wl_fsr4_qnn_kill_stuck_dsp_session(void);
+void         wl_fsr4_qnn_set_arch(const char *arch);
 const char  *wl_fsr4_qnn_get_power_mode(void);
 void         wl_fsr4_pin_worker_non_prime(const char *worker_name);
 // Reason for the calling thread's last failed init or precompile.

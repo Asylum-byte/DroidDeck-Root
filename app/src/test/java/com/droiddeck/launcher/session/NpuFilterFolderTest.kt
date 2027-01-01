@@ -8,7 +8,8 @@ import org.junit.Test
 class NpuFilterFolderTest {
     private val npu = UpscaleComponent.Npu("v79", systemLibs = false)
     private val given = mutableListOf<String?>()
-    private val folder = NpuFilterFolder { given += it }
+    private val generations = mutableListOf<String?>()
+    private val folder = NpuFilterFolder { dir, arch -> given += dir; generations += arch }
 
     @Test fun theSameFilterAgainKeepsItsFolderWhileItIsChecked() {
         folder.request("/npu", npu)(true)
@@ -43,6 +44,12 @@ class NpuFilterFolderTest {
         assertEquals(listOf("/npu", null, "/npu"), given)
         folder.request("/npu", npu.copy(arch = "v81"))
         assertEquals("other files", null, given.last())
+    }
+
+    @Test fun theFolderComesWithTheGenerationItsFilesWereChosenFor() {
+        folder.request("/npu", npu.copy(arch = "v73", fromDsp = true))(true)
+        folder.withdraw()
+        assertEquals(listOf("v73", null), generations)
     }
 
     @Test fun anOlderAnswerChangesNothing() {
