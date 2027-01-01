@@ -55,7 +55,7 @@ chmod -R a+rwX /w/out
 # --- Android side: libepoxy + virglrenderer 1.3.0 (venus, vtest) for arm64 with the NDK ---
 NDK=${ANDROID_NDK_HOME:?}
 TC=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin
-API=29
+API=26
 A=$W/android
 AOUT=$A/out
 mkdir -p "$A/cross" "$A/compat/log" "$A/compat/cutils" "$AOUT/lib/pkgconfig"

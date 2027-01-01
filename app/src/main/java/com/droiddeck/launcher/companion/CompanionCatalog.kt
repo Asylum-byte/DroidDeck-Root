@@ -3,6 +3,7 @@ package com.droiddeck.launcher.companion
 import android.content.Context
 import android.util.AtomicFile
 import android.util.Log
+import com.droiddeck.launcher.core.DownloadSource
 import com.droiddeck.launcher.core.Downloader
 import org.json.JSONObject
 import java.io.File
@@ -112,5 +113,5 @@ object CompanionCatalog {
         else "https://github.com/$path"
     }
 
-    fun screenshotUrl(entry: Entry): String? = entry.screenshot?.let { SCREENSHOT_BASE + it }
+    fun screenshotUrl(entry: Entry): String? = entry.screenshot?.let { DownloadSource.withBackups(SCREENSHOT_BASE + it).first() }
 }

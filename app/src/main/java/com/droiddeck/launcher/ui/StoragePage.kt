@@ -59,6 +59,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -85,6 +86,7 @@ import coil.compose.AsyncImage
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.files.InAppFilePicker
 import com.droiddeck.launcher.session.GameStorage
+import com.droiddeck.launcher.session.CardCaches
 import com.droiddeck.launcher.session.ProtonOnCard
 import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.storage.Bucket
@@ -107,6 +109,8 @@ import com.droiddeck.launcher.stores.StoreInstallRoot
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 
 private val BucketColors = mapOf(
     Bucket.GAMES to Color(0xFF4B9CF5),
@@ -415,6 +419,7 @@ private fun OverviewContent(
         Note(stringResource(R.string.storage_session_running))
     }
     DefaultStorageGroup()
+    CardGroup(sessionRunning)
     SharedStorageGroup()
     SectionTitle(stringResource(R.string.storage_where), null)
     val unused = report.unusedTools
@@ -825,7 +830,6 @@ private fun ToolsView(report: StorageReport, sessionRunning: Boolean, onBack: ()
     }
     if (sessionRunning) { Note(stringResource(R.string.storage_session_running)); Spacer(Modifier.height(4.dp)) }
     ActionStatus()
-    ProtonCardGroup(sessionRunning)
     SectionTitle(stringResource(R.string.storage_in_use), null)
     ToolList(inUse, sessionRunning) { }
     if (unused.isNotEmpty()) {
@@ -864,17 +868,38 @@ private fun ToolsView(report: StorageReport, sessionRunning: Boolean, onBack: ()
 }
 
 @Composable
-private fun ProtonCardGroup(sessionRunning: Boolean) {
+private fun CardGroup(sessionRunning: Boolean) {
     val ctx = LocalContext.current
-    val card = remember { ProtonOnCard.card(ctx) }
-    var on by remember { mutableStateOf(SessionPrefs.protonOnCard(ctx)) }
-    if (card == null && !on) return
-    SettingsGroup(stringResource(R.string.gstore_sd_card)) {
-        SettingsRow(stringResource(R.string.storage_proton_card), stringResource(R.string.storage_proton_card_hint)) {
+    var changes by remember { mutableIntStateOf(0) }
+    val card = remember(changes) { ProtonOnCard.card(ctx) }
+    val proton = remember(changes) { SessionPrefs.protonOnCard(ctx) }
+    val caches = remember(changes) { CardCaches.Kind.entries.associateWith { SessionPrefs.cacheOnCard(ctx, it) } }
+    if (card == null && !proton && caches.values.none { it }) return
+    val inside by produceState(emptyMap<CardCaches.Kind, Long>(), changes) {
+        value = withContext(Dispatchers.IO) { CardCaches.Kind.entries.associateWith { CardCaches.inside(ctx, it) } }
+    }
+
+    @Composable
+    fun row(label: Int, hint: Int, tag: String, on: Boolean, frees: Long, move: (Boolean, (Long?) -> Unit) -> Unit) {
+        val size = if (!on && frees >= ONE_MB) " " + stringResource(R.string.storage_card_frees, gb(frees)) else ""
+        SettingsRow(stringResource(label), stringResource(hint) + size) {
             ToggleSwitch(
-                on, enabled = !sessionRunning && !StorageState.busy && (card != null || on),
-                label = stringResource(R.string.storage_proton_card), modifier = Modifier.testTag("setting-proton-card"),
-            ) { StorageState.protonOnCard(ctx, it) { on = SessionPrefs.protonOnCard(ctx) } }
+                on, enabled = !sessionRunning && !StorageState.busy && card != null,
+                label = stringResource(label), modifier = Modifier.testTag("setting-$tag-card"),
+            ) { move(it) { changes++ } }
+        }
+    }
+    SettingsGroup(stringResource(R.string.gstore_sd_card)) {
+        row(R.string.storage_proton_card, R.string.storage_proton_card_hint, "proton", proton, 0) { on, done -> StorageState.protonOnCard(ctx, on, done) }
+        for ((kind, on) in caches) {
+            val (label, hint) = when (kind) {
+                CardCaches.Kind.SHADERS -> R.string.storage_card_shaders to R.string.storage_card_shaders_hint
+                CardCaches.Kind.GAME_CODE -> R.string.storage_card_game_code to R.string.storage_card_game_code_hint
+                CardCaches.Kind.WINDOWS -> R.string.storage_card_windows to R.string.storage_card_windows_hint
+                CardCaches.Kind.STEAM_UPDATES -> R.string.storage_card_steam_updates to R.string.storage_card_steam_updates_hint
+                CardCaches.Kind.STEAM_ART -> R.string.storage_card_steam_art to R.string.storage_card_steam_art_hint
+            }
+            row(label, hint, kind.key, on, inside[kind] ?: 0) { to, done -> StorageState.cacheOnCard(ctx, kind, to, done) }
         }
     }
 }

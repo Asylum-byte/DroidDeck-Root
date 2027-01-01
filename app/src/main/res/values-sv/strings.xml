@@ -1488,6 +1488,7 @@
     <string name="games_play_steamvr">Spela SteamVR</string>
     <string name="games_files">Spelfiler</string>
     <string name="games_prefix">Proton-prefix</string>
+    <string name="games_windows_desktop">Windows-skrivbord</string>
     <string name="games_saves_looking">Letar efter sparfiler…</string>
     <string name="games_saves_none">Ingen sparmapp hittades efter namn. Export tar hela användarmappen.</string>
     <string name="games_saves_folders">%1$d sparmappar</string>
@@ -1603,6 +1604,8 @@
     <string name="proton_remove_body">Spel som är inställda på den här versionen måste bytas till en annan Proton.</string>
     <string name="proton_install_now">Installera nu</string>
     <string name="proton_cancel_queued">Avbryt kön</string>
+    <string name="proton_auto_updates_title">Automatiska Proton-uppdateringar</string>
+    <string name="proton_auto_updates_hint">Nya versioner hämtas och installeras i bakgrunden. Stäng av för att uppdatera manuellt.</string>
     <string name="pckb_android">Android-tangentbord</string>
     <string name="pckb_hide">Dölj  ✕</string>
     <string name="pckb_size">Storlek på skärmen</string>
@@ -1789,6 +1792,8 @@
     <string name="drivers_updated_to_restart">Uppdaterad till %1$s %2$s. Skärmdrivrutinen tillämpas efter att DroidDeck har startats om.</string>
     <string name="drivers_auto_waits_for_session">Drivrutinsuppdateringar väntar tills sessionen stoppas.</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s hämtas när du lämnar mobildata och batterisparläge.</string>
+    <string name="drivers_metered_title">Ladda ner en grafikdrivrutin?</string>
+    <string name="drivers_metered_body">Den valda drivrutinen stöder inte den här grafikprocessorn. %1$s är en nedladdning på %2$s via din anslutning med datapriser.</string>
     <string name="drivers_skipping_bad">%1$s %2$s kunde inte få igång något spel här, så Automatiskt stannar kvar på drivrutinerna som klarade det.</string>
     <string name="drivers_rolled_back">%1$s kunde inte få igång ett spel två gånger, så Automatiskt gick tillbaka till drivrutinerna som fungerade.</string>
     <string name="drivers_switched_to">Bytte till %1$s %2$s.</string>
@@ -2174,7 +2179,7 @@
     <string name="companion_off">Av</string>
     <string name="companion_all">Alla följeslagare</string>
     <string name="companion_on">På</string>
-    <string name="companion_make_one">Gör en egen från Droid-Deck/DroidDeck-Companion-Template på GitHub</string>
+    <string name="companion_make_one">Gör en egen från Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Starta ett spel för att slå på dess följeslagare</string>
     <string name="companion_for_game">För det här spelet</string>
     <string name="companion_none_for_game">Inga följeslagarpaket för det här spelet ännu</string>
@@ -3461,10 +3466,23 @@
     <string name="storage_shared_mount">Telefonens lagring i Linux</string>
     <string name="storage_shared_mount_hint">Monterar telefonens interna lagring på /root/Storage. När det är av monteras bara spelmappar du har lagt till därifrån. SD-kort påverkas inte. Gäller från nästa session.</string>
     <string name="storage_proton_card">Behåll Proton på SD-kortet</string>
-    <string name="storage_proton_card_hint">Flyttar DroidDeck-Protons Windows-filer till kortet, ca 1,7 GB per version. Spel startar några sekunder långsammare och kräver att kortet är isatt.</string>
+    <string name="storage_proton_card_hint">Flyttar Protons Windows-filer till kortet, ca 1,5 GB per version. Spel startar några sekunder långsammare och kräver att kortet är isatt.</string>
     <string name="storage_proton_card_moving">Flyttar Proton… %1$d%%</string>
     <string name="storage_proton_card_no_space">Inte tillräckligt med ledigt utrymme: att flytta Proton kräver ca %1$s</string>
     <string name="storage_proton_card_missing">DroidDeck-Proton sparar filer på ett SD-kort som inte är isatt. Sätt i det eller stäng av Behåll Proton på SD-kortet under Lagring.</string>
+    <string name="storage_card_shaders">Behåll shader-cachar på SD-kortet</string>
+    <string name="storage_card_shaders_hint">Spel kan starta några sekunder långsammare. Utan kortet bygger spelen sina shaders på nytt.</string>
+    <string name="storage_card_game_code">Behåll konverterad spelkod på SD-kortet</string>
+    <string name="storage_card_game_code_hint">Spel kan starta några sekunder långsammare. Utan kortet konverterar spelen sin kod på nytt.</string>
+    <string name="storage_card_windows">Behåll varje spels Windows-filer på SD-kortet</string>
+    <string name="storage_card_windows_hint">Cirka 200 MB per spel. Spel startar ungefär lika snabbt. Utan kortet kopierar Proton dem igen.</string>
+    <string name="storage_card_steam_updates">Behåll Steams uppdateringsfiler på SD-kortet</string>
+    <string name="storage_card_steam_updates_hint">Steam startar lika snabbt. Utan kortet laddar Steam ned dem igen vid uppdatering.</string>
+    <string name="storage_card_steam_art">Behåll Steams spelbilder på SD-kortet</string>
+    <string name="storage_card_steam_art_hint">Steam startar lika snabbt. Utan kortet laddar Steam ned bilderna igen.</string>
+    <string name="storage_card_frees">Frigör %1$s.</string>
+    <string name="storage_card_moving">Flyttar filer… %1$d%%</string>
+    <string name="storage_card_no_space">Inte tillräckligt med ledigt utrymme: att flytta de här filerna kräver ca %1$s</string>
     <string name="storage_default_ask">Fråga varje gång</string>
     <string name="storage_default_ask_detail">Välj mål för varje installation</string>
     <string name="storage_default_internal">Intern lagring</string>
@@ -4065,6 +4083,8 @@
     <string name="setup_adb_pair">Trådlös felsökning</string>
     <string name="setup_adb_pair_hint">Parar ihop DroidDeck med Androids Trådlös felsökning för alternativen ovan. Gränsen för underprocesser förblir av.</string>
     <string name="setup_adb_pair_button">Para ihop</string>
+    <string name="setup_adb_pair_paired_hint">Ihopparad med Androids Trådlös felsökning. Para ihop igen om DroidDeck togs bort från Androids ihopparade enheter.</string>
+    <string name="setup_adb_pair_again_button">Para ihop igen</string>
     <string name="glasses_6dof">Virtuell skärm med 6DoF</string>
     <string name="epic_client_missing">Inte installerad</string>
     <string name="epic_client_open">Öppna</string>
@@ -4116,6 +4136,7 @@
     <string name="stores_itch_update_replaced">Utvecklaren har ersatt den här versionen med %1$s. Uppdatera till den?</string>
     <string name="xbox_filter_cloud">Moln</string>
     <string name="stores_xbox_cloud_settings">Molninställningar</string>
+    <string name="xbox_cloud_settings_save_failed">Kunde inte spara inställningarna för Xbox Cloud</string>
     <string name="integration_title">Steam-integration</string>
     <string name="integration_count">%1$d av %2$d på</string>
     <string name="integration_set_up">Konfigurera</string>
@@ -4876,6 +4897,7 @@
     <string name="ports_copied_pick">Öppna %1$s och välj det i dess filväljare.</string>
     <string name="ports_cancelled">Stoppat.</string>
     <string name="ports_download_failed">Nedladdningen misslyckades.</string>
+    <string name="ports_gone">Den här porten går inte längre att ladda ner.</string>
     <string name="ports_copy_failed">Kopieringen misslyckades: %1$s</string>
     <string name="ports_library_button">Android-port</string>
     <string name="ports_allow_installs">Tillåt DroidDeck att installera appar och tryck sedan på Installera igen.</string>
@@ -4976,6 +4998,7 @@
     <string name="power_manage_title">Hantera ström</string>
     <string name="power_master">Hantera ström för spel</string>
     <string name="power_master_off">Av. DroidDeck ändrar inte klockfrekvenser eller fläkten.</string>
+    <string name="power_master_off_floor">Av. DroidDeck sänker bara GPU:ns lägsta klockfrekvens.</string>
     <string name="power_master_on">Gäller %1$s. Allt ställs tillbaka när spelet stängs.</string>
     <string name="power_intro">När det är på kan DroidDeck hålla en bildfrekvens med de lägsta klockfrekvenser som klarar det, och köra fläkten till en temperatur. Det registrerar först vad enheten hade och ställer tillbaka det när spelet stängs. Det går aldrig förbi enhetens egna gränser.</string>
     <string name="power_scope">Gäller för</string>
@@ -5250,6 +5273,8 @@
     <string name="fx_fault_no_trash">Den här lagringen har ingen papperskorg</string>
     <string name="fx_fault_password">Fel eller saknat lösenord</string>
     <string name="fx_fault_damaged">Filen är skadad</string>
+    <string name="fx_fault_rar_locked">Lösenordsskyddade RAR-arkiv stöds inte</string>
+    <string name="fx_fault_part_missing">En del av det här arkivet saknas</string>
     <string name="fx_fault_linux">Installera Linux-systemet för att öppna den här typen</string>
     <string name="fx_fault_unsupported">Typen stöds inte</string>
     <string name="fx_fault_other">Det gick inte</string>
@@ -5355,4 +5380,6 @@
     <string name="fx_trash_empty_ask">Töm papperskorgen?</string>
     <string name="fx_undo">Ångra</string>
     <string name="fx_view">Sortering och vy</string>
+    <string name="perf_cursor_size">Muspekarens storlek</string>
+    <string name="perf_cursor_size_hint">Ändrar storleken på Gamescope-pekaren i Steam-sessioner. Skrivbordsläget använder Plasmas inställning för pekarstorlek. Gäller nya sessioner.</string>
 </resources>

@@ -131,8 +131,8 @@ static int64_t rect_area(const int32_t *r, int bw, int bh) { (void)bw; (void)bh;
 struct damage_list { int32_t r[DAMAGE_RECTS][4]; int n; };
 struct region { int set, exact; int x, y, w, h; };
 struct surface {
-    struct wl_resource *resource, *xdg_toplevel;
-    int toplevel_committed;
+    struct wl_resource *resource, *xdg_surface, *xdg_toplevel;
+    int toplevel_committed, buffer_committed;
     struct wl_resource *pending_buffer;
     struct dd_frame_acquire pending_frame_acquire;
     struct wl_listener pending_buffer_destroy;
@@ -199,7 +199,8 @@ static void droiddeck_color_apply(struct wl_resource *surface, void *desc, int d
     color_current = desc;
 }
 
-static void send_toplevel_configure(struct surface *s) { (void)s; }
+static int configures;
+static void send_toplevel_configure(struct surface *s) { (void)s; configures++; }
 struct wl_client;
 static struct surface surf;
 
@@ -469,6 +470,20 @@ int main(void) {
     ready[11] = 1;
     dispatch(1);
     CHECK(applies == 17 && applied_buffer == &b3 && lock_k.hint_x == 789, "A cannot apply over B after OOM fallback");
+    struct wl_resource role = {0};
+    ready[10] = 1;
+    surf.xdg_surface = surf.xdg_toplevel = &role;
+    surf.toplevel_committed = surf.buffer_committed = 0;
+    commit();
+    attach(&b1); commit();
+    attach(&b1); commit();
+    CHECK(configures == 1, "configured once while shown");
+    surf.pending_attach = 1; surf.pending_buffer = NULL; commit();
+    CHECK(configures == 2, "an empty frame is answered with a configure");
+    surf.pending_attach = 1; surf.pending_buffer = NULL; commit();
+    CHECK(configures == 2, "a second empty frame is not");
+    attach(&b1); commit();
+    CHECK(configures == 2, "shown again");
     puts("PASS");
     return 0;
 }

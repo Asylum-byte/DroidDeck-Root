@@ -1488,6 +1488,7 @@
     <string name="games_play_steamvr">SteamVR elindítása</string>
     <string name="games_files">Játékfájlok</string>
     <string name="games_prefix">Proton-prefix</string>
+    <string name="games_windows_desktop">Windows-asztal</string>
     <string name="games_saves_looking">Mentések keresése…</string>
     <string name="games_saves_none">Nem található mentésmappa név szerint. Az exportálás a teljes felhasználói mappát veszi.</string>
     <string name="games_saves_folders">%1$d mentésmappa</string>
@@ -1603,6 +1604,8 @@
     <string name="proton_remove_body">Az erre a verzióra beállított játékokat másik Protonra kell állítani.</string>
     <string name="proton_install_now">Telepítés most</string>
     <string name="proton_cancel_queued">Várakozó megszakítása</string>
+    <string name="proton_auto_updates_title">Automatikus Proton-frissítések</string>
+    <string name="proton_auto_updates_hint">Az új verziók a háttérben töltődnek le és települnek. Kapcsold ki a kézi frissítéshez.</string>
     <string name="pckb_android">Android billentyűzet</string>
     <string name="pckb_hide">Elrejtés  ✕</string>
     <string name="pckb_size">Méret a képernyőn</string>
@@ -1789,6 +1792,8 @@
     <string name="drivers_updated_to_restart">Frissítve erre: %1$s %2$s. A megjelenítő-illesztőprogram a DroidDeck újraindítása után lép érvénybe.</string>
     <string name="drivers_auto_waits_for_session">Az illesztőprogram-frissítések a munkamenet leállásáig várnak.</string>
     <string name="drivers_auto_waits_for_network">A(z) %1$s %2$s letöltése akkor indul, amikor kilépsz a mobilnetről és az energiatakarékos módból.</string>
+    <string name="drivers_metered_title">Letölti a grafikus illesztőprogramot?</string>
+    <string name="drivers_metered_body">A kiválasztott illesztőprogram nem támogatja ezt a GPU-t. A(z) %1$s letöltése %2$s a forgalomkorlátos kapcsolaton.</string>
     <string name="drivers_skipping_bad">A(z) %1$s %2$s nem tudott itt játékot futtatni, ezért az Automatikus mód a működő illesztőprogramokon marad.</string>
     <string name="drivers_rolled_back">A(z) %1$s kétszer nem tudott játékot futtatni, ezért az Automatikus mód visszatért a működő illesztőprogramokhoz.</string>
     <string name="drivers_switched_to">Átváltva erre: %1$s %2$s.</string>
@@ -2174,7 +2179,7 @@
     <string name="companion_off">Ki</string>
     <string name="companion_all">Összes társ</string>
     <string name="companion_on">Be</string>
-    <string name="companion_make_one">Készítsd el a sajátodat: Droid-Deck/DroidDeck-Companion-Template a GitHubon</string>
+    <string name="companion_make_one">Készítsd el a sajátodat: Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Indíts el egy játékot a társa bekapcsolásához</string>
     <string name="companion_for_game">Ehhez a játékhoz</string>
     <string name="companion_none_for_game">Ehhez a játékhoz még nincsenek társcsomagok</string>
@@ -3461,10 +3466,23 @@
     <string name="storage_shared_mount">Telefontárhely a Linuxban</string>
     <string name="storage_shared_mount_hint">Csatolja a telefon belső tárhelyét a /root/Storage helyre. Kikapcsolva csak az onnan hozzáadott játékmappák lesznek csatolva. Az SD-kártyákat nem érinti. A következő munkamenettől érvényes.</string>
     <string name="storage_proton_card">Proton megtartása az SD-kártyán</string>
-    <string name="storage_proton_card_hint">Áthelyezi a DroidDeck-Proton Windows-fájljait a kártyára, verziónként körülbelül 1,7 GB. A játékok néhány másodperccel lassabban indulnak, és a kártyának be kell lennie helyezve.</string>
+    <string name="storage_proton_card_hint">Áthelyezi a Proton Windows-fájljait a kártyára, verziónként körülbelül 1,5 GB. A játékok néhány másodperccel lassabban indulnak, és a kártyának be kell lennie helyezve.</string>
     <string name="storage_proton_card_moving">Proton áthelyezése… %1$d%%</string>
     <string name="storage_proton_card_no_space">Nincs elég szabad hely: a Proton áthelyezéséhez körülbelül %1$s kell</string>
     <string name="storage_proton_card_missing">A DroidDeck-Proton olyan SD-kártyán tárol fájlokat, amely nincs behelyezve. Helyezze be, vagy kapcsolja ki a „Proton megtartása az SD-kártyán” beállítást a Tárhelyen.</string>
+    <string name="storage_card_shaders">Shader-gyorsítótárak megtartása az SD-kártyán</string>
+    <string name="storage_card_shaders_hint">A játékok néhány másodperccel lassabban indulhatnak. Kártya nélkül a játékok újra elkészítik a shadereiket.</string>
+    <string name="storage_card_game_code">Átalakított játékkód megtartása az SD-kártyán</string>
+    <string name="storage_card_game_code_hint">A játékok néhány másodperccel lassabban indulhatnak. Kártya nélkül a játékok újra átalakítják a kódjukat.</string>
+    <string name="storage_card_windows">A játékok Windows-fájljainak SD-kártyán tartása</string>
+    <string name="storage_card_windows_hint">Játékonként körülbelül 200 MB. A játékok nagyjából ugyanolyan gyorsan indulnak. Kártya nélkül a Proton újra átmásolja őket.</string>
+    <string name="storage_card_steam_updates">A Steam frissítési fájljainak megtartása az SD-kártyán</string>
+    <string name="storage_card_steam_updates_hint">A Steam ugyanolyan gyorsan indul. Kártya nélkül a Steam frissítéskor újra letölti őket.</string>
+    <string name="storage_card_steam_art">A Steam játékképeinek megtartása az SD-kártyán</string>
+    <string name="storage_card_steam_art_hint">A Steam ugyanolyan gyorsan indul. Kártya nélkül a Steam újra letölti a képeket.</string>
+    <string name="storage_card_frees">%1$s hely szabadul fel.</string>
+    <string name="storage_card_moving">Fájlok áthelyezése… %1$d%%</string>
+    <string name="storage_card_no_space">Nincs elég szabad hely: a fájlok áthelyezéséhez körülbelül %1$s kell</string>
     <string name="storage_default_ask">Kérdezzen rá minden alkalommal</string>
     <string name="storage_default_ask_detail">Célhely választása minden telepítésnél</string>
     <string name="storage_default_internal">Belső tárhely</string>
@@ -4064,6 +4082,8 @@
     <string name="setup_adb_pair">Vezeték nélküli hibakeresés</string>
     <string name="setup_adb_pair_hint">Párosítja a DroidDecket az Android vezeték nélküli hibakeresésével a fenti beállításokhoz. A gyermekfolyamat-korlát kikapcsolva marad.</string>
     <string name="setup_adb_pair_button">Párosítás</string>
+    <string name="setup_adb_pair_paired_hint">Párosítva az Android vezeték nélküli hibakeresésével. Párosítsa újra, ha a DroidDeck el lett távolítva az Android párosított eszközei közül.</string>
+    <string name="setup_adb_pair_again_button">Újrapárosítás</string>
     <string name="glasses_3dof">3DoF virtuális képernyő</string>
     <string name="glasses_6dof">6DoF virtuális képernyő</string>
     <string name="epic_client_missing">Nincs telepítve</string>
@@ -4116,6 +4136,7 @@
     <string name="stores_itch_update_replaced">A fejlesztő lecserélte ezt a buildet erre: %1$s. Frissít rá?</string>
     <string name="xbox_filter_cloud">Felhő</string>
     <string name="stores_xbox_cloud_settings">Felhőbeállítások</string>
+    <string name="xbox_cloud_settings_save_failed">Nem sikerült menteni az Xbox Cloud beállításait</string>
     <string name="integration_title">Steam-integráció</string>
     <string name="integration_count">%1$d / %2$d bekapcsolva</string>
     <string name="integration_set_up">Beállítás</string>
@@ -4876,6 +4897,7 @@
     <string name="ports_copied_pick">Nyisd meg ezt: %1$s, és válaszd ki a fájlválasztójában.</string>
     <string name="ports_cancelled">Leállítva.</string>
     <string name="ports_download_failed">A letöltés sikertelen.</string>
+    <string name="ports_gone">Ez a port már nem tölthető le.</string>
     <string name="ports_copy_failed">A másolás sikertelen: %1$s</string>
     <string name="ports_library_button">Android-port</string>
     <string name="ports_allow_installs">Engedélyezd a DroidDecknek az alkalmazások telepítését, majd nyomd meg újra a Telepítés gombot.</string>
@@ -4976,6 +4998,7 @@
     <string name="power_manage_title">Energia kezelése</string>
     <string name="power_master">Energia kezelése játékokhoz</string>
     <string name="power_master_off">Kikapcsolva. A DroidDeck nem módosítja az órajelet és a ventilátort.</string>
+    <string name="power_master_off_floor">Kikapcsolva. A DroidDeck csak a GPU legkisebb órajelét csökkenti.</string>
     <string name="power_master_on">Erre vonatkozik: %1$s. A játék bezárásakor minden visszaáll.</string>
     <string name="power_intro">Bekapcsolva a DroidDeck a legkisebb órajellel tartja a képkockasebességet, amellyel lehet, és a ventilátort egy hőmérsékletre járatja. Előbb feljegyzi, mire volt állítva az eszköz, és a játék bezárásakor visszaállítja. Az eszköz saját korlátain soha nem lép túl.</string>
     <string name="power_scope">Vonatkozik</string>
@@ -5250,6 +5273,8 @@
     <string name="fx_fault_no_trash">Ezen a tárhelyen nincs Kuka</string>
     <string name="fx_fault_password">Hibás vagy hiányzó jelszó</string>
     <string name="fx_fault_damaged">A fájl sérült</string>
+    <string name="fx_fault_rar_locked">A jelszóval védett RAR archívumok nem támogatottak</string>
+    <string name="fx_fault_part_missing">Az archívum egyik része hiányzik</string>
     <string name="fx_fault_linux">Telepítse a Linux-rendszert ennek a típusnak a megnyitásához</string>
     <string name="fx_fault_unsupported">Nem támogatott típus</string>
     <string name="fx_fault_other">Nem sikerült</string>
@@ -5355,4 +5380,6 @@
     <string name="fx_trash_empty_ask">Kiüríti a Kukát?</string>
     <string name="fx_undo">Visszavonás</string>
     <string name="fx_view">Rendezés és nézet</string>
+    <string name="perf_cursor_size">Egérkurzor mérete</string>
+    <string name="perf_cursor_size_hint">A Gamescope kurzor méretét módosítja a Steam-munkamenetekben. Az asztali mód a Plasma kurzorméret-beállítását használja. Az új munkamenetekre érvényes.</string>
 </resources>

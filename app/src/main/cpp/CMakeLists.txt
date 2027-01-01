@@ -52,6 +52,12 @@ target_link_libraries(sdnative log)
 
 add_library(deviceinfo SHARED deviceinfo/vkinfo.c)
 target_link_libraries(deviceinfo dl)
+add_library(hexcompiler SHARED hexcompiler.c)
+target_link_libraries(hexcompiler dl)
+add_library(armnss SHARED nss.cpp)
+target_compile_features(armnss PRIVATE cxx_std_17)
+target_compile_options(armnss PRIVATE -O3 -march=armv8.2-a+fp16)
+target_link_libraries(armnss dl log)
 
 add_library(gpuclock SHARED gpuclock/kgsl_clock.c gpuclock/kgsl_busy.c)
 
@@ -72,6 +78,27 @@ set_target_properties(ddwatchdog PROPERTIES
 )
 target_compile_options(ddwatchdog PRIVATE -O2 -Wall -Wextra)
 target_link_options(ddwatchdog PRIVATE -Wl,-z,noexecstack -Wl,-z,max-page-size=16384)
+
+add_executable(ddworker worker/ddworker.c)
+set_target_properties(ddworker PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}"
+    OUTPUT_NAME "ddworker"
+    PREFIX "lib"
+    SUFFIX ".so"
+)
+target_compile_options(ddworker PRIVATE -O2 -Wall -Wextra)
+target_link_options(ddworker PRIVATE -static -Wl,-z,noexecstack -Wl,-z,max-page-size=16384)
+
+add_executable(dddmabuftrial dmabuftrial/dddmabuftrial.c)
+set_target_properties(dddmabuftrial PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}"
+    OUTPUT_NAME "dddmabuftrial"
+    PREFIX "lib"
+    SUFFIX ".so"
+)
+target_compile_options(dddmabuftrial PRIVATE -O2 -Wall -Wextra)
+target_link_options(dddmabuftrial PRIVATE -Wl,-z,noexecstack -Wl,-z,max-page-size=16384)
+target_link_libraries(dddmabuftrial PRIVATE dl)
 
 add_library(ddvenc SHARED venc/venc_server.cpp)
 target_compile_features(ddvenc PRIVATE cxx_std_17)

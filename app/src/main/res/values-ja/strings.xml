@@ -1481,6 +1481,7 @@
     <string name="games_play_steamvr">SteamVRを実行</string>
     <string name="games_files">ゲームファイル</string>
     <string name="games_prefix">Protonプレフィックス</string>
+    <string name="games_windows_desktop">Windowsデスクトップ</string>
     <string name="games_saves_looking">セーブデータを検索中…</string>
     <string name="games_saves_none">名前でセーブフォルダが見つかりませんでした。エクスポート時にはユーザーフォルダ全体が含まれます。</string>
     <string name="games_saves_folders">%1$d 個のセーブフォルダ</string>
@@ -1595,6 +1596,8 @@
     <string name="proton_remove_body">このバージョンに設定されているゲームは、別のProtonに切り替える必要があります。</string>
     <string name="proton_install_now">今すぐインストール</string>
     <string name="proton_cancel_queued">キューをキャンセル</string>
+    <string name="proton_auto_updates_title">Proton の自動アップデート</string>
+    <string name="proton_auto_updates_hint">新しいビルドはバックグラウンドでダウンロードしてインストールされます。手動で更新するにはオフにします。</string>
     <string name="pckb_android">Androidキーボード</string>
     <string name="pckb_hide">隠す ✕</string>
     <string name="pckb_size">画面上のサイズ</string>
@@ -1776,6 +1779,8 @@
     <string name="drivers_updated_to_restart">%1$s %2$sに更新しました。ディスプレイドライバーはDroidDeckの再起動後に有効になります。</string>
     <string name="drivers_auto_waits_for_session">ドライバーの更新はセッションの終了後に行われます。</string>
     <string name="drivers_auto_waits_for_network">モバイルデータと省電力モードを解除すると、%1$s %2$s をダウンロードします。</string>
+    <string name="drivers_metered_title">グラフィックドライバーをダウンロードしますか？</string>
+    <string name="drivers_metered_body">選択中のドライバーはこの GPU に対応していません。%1$s（%2$s）を従量制の接続でダウンロードします。</string>
     <string name="drivers_skipping_bad">%1$s %2$s はこのデバイスでゲームを起動できなかったため、自動モードは利用できるドライバーを使い続けます。</string>
     <string name="drivers_rolled_back">%1$s は 2 回ゲームを起動できなかったため、自動モードは利用できるドライバーに戻しました。</string>
     <string name="drivers_switched_to">%1$s %2$sに切り替えました。</string>
@@ -2152,7 +2157,7 @@
     <string name="companion_off">オフ</string>
     <string name="companion_all">すべてのコンパニオン</string>
     <string name="companion_on">オン</string>
-    <string name="companion_make_one">GitHub の Droid-Deck/DroidDeck-Companion-Template で自作できます</string>
+    <string name="companion_make_one">Droid-Deck/DroidDeck-Companion-Template で自作できます</string>
     <string name="companion_no_game">ゲームを起動するとコンパニオンをオンにできます</string>
     <string name="companion_for_game">このゲーム用</string>
     <string name="companion_none_for_game">このゲーム用のコンパニオンパッケージはまだありません</string>
@@ -3434,10 +3439,23 @@
     <string name="storage_shared_mount">Linux でのスマホのストレージ</string>
     <string name="storage_shared_mount_hint">スマホの内部ストレージを /root/Storage にマウントします。オフにすると、そこから追加したゲームフォルダーだけがマウントされます。SD カードには影響しません。次のセッションから適用されます。</string>
     <string name="storage_proton_card">Proton を SD カードに置く</string>
-    <string name="storage_proton_card_hint">DroidDeck-Proton の Windows 用ファイルを、バージョンあたり約 1.7 GB でカードへ移動します。ゲームの起動が数秒遅くなり、カードの挿入が必要になります。</string>
+    <string name="storage_proton_card_hint">Proton の Windows 用ファイルを、バージョンあたり約 1.5 GB でカードへ移動します。ゲームの起動が数秒遅くなり、カードの挿入が必要になります。</string>
     <string name="storage_proton_card_moving">Proton を移動中… %1$d%%</string>
     <string name="storage_proton_card_no_space">空き容量が足りません。Proton の移動には約 %1$s 必要です</string>
     <string name="storage_proton_card_missing">DroidDeck-Proton は、挿入されていない SD カードにファイルを保存しています。カードを挿入するか、ストレージの「Proton を SD カードに置く」をオフにしてください。</string>
+    <string name="storage_card_shaders">シェーダーキャッシュを SD カードに置く</string>
+    <string name="storage_card_shaders_hint">ゲームの起動が数秒遅くなることがあります。カードがない場合、ゲームはシェーダーをもう一度ビルドします。</string>
+    <string name="storage_card_game_code">変換済みのゲームコードを SD カードに置く</string>
+    <string name="storage_card_game_code_hint">ゲームの起動が数秒遅くなることがあります。カードがない場合、ゲームはコードをもう一度変換します。</string>
+    <string name="storage_card_windows">各ゲームの Windows ファイルを SD カードに置く</string>
+    <string name="storage_card_windows_hint">ゲームごとに約 200 MB です。ゲームの起動速度はほぼ変わりません。カードがない場合、Proton がもう一度コピーします。</string>
+    <string name="storage_card_steam_updates">Steam の更新ファイルを SD カードに置く</string>
+    <string name="storage_card_steam_updates_hint">Steam の起動速度は変わりません。カードがない場合、Steam は更新時にもう一度ダウンロードします。</string>
+    <string name="storage_card_steam_art">Steam のゲーム画像を SD カードに置く</string>
+    <string name="storage_card_steam_art_hint">Steam の起動速度は変わりません。カードがない場合、Steam は画像をもう一度ダウンロードします。</string>
+    <string name="storage_card_frees">%1$s の空きが増えます。</string>
+    <string name="storage_card_moving">ファイルを移動中… %1$d%%</string>
+    <string name="storage_card_no_space">空き容量が足りません。これらのファイルの移動には約 %1$s 必要です</string>
     <string name="storage_default_ask">毎回確認する</string>
     <string name="storage_default_ask_detail">インストールごとに保存先を選択します</string>
     <string name="storage_default_internal">内部ストレージ</string>
@@ -4039,6 +4057,8 @@
     <string name="setup_adb_pair">ワイヤレスデバッグ</string>
     <string name="setup_adb_pair_hint">上のオプションのために DroidDeck を Android のワイヤレスデバッグとペア設定します。子プロセス制限はオフのままです。</string>
     <string name="setup_adb_pair_button">ペア設定</string>
+    <string name="setup_adb_pair_paired_hint">Android のワイヤレスデバッグとペア設定済みです。Android のペア設定済みデバイスから DroidDeck を削除した場合は、再度ペア設定してください。</string>
+    <string name="setup_adb_pair_again_button">再ペア設定</string>
     <string name="epic_client_missing">未インストール</string>
     <string name="epic_client_open">開く</string>
     <string name="epic_client_install">インストール</string>
@@ -4089,6 +4109,7 @@
     <string name="stores_itch_update_replaced">開発者がこのビルドを %1$s に置き換えました。更新しますか？</string>
     <string name="xbox_filter_cloud">クラウド</string>
     <string name="stores_xbox_cloud_settings">クラウド設定</string>
+    <string name="xbox_cloud_settings_save_failed">Xbox Cloudの設定を保存できませんでした</string>
     <string name="integration_title">Steam連携</string>
     <string name="integration_count">%2$d件中%1$d件がオン</string>
     <string name="integration_set_up">セットアップ</string>
@@ -4848,6 +4869,7 @@
     <string name="ports_copied_pick">%1$sを開き、ファイル選択でそれを選んでください。</string>
     <string name="ports_cancelled">停止しました。</string>
     <string name="ports_download_failed">ダウンロードに失敗しました。</string>
+    <string name="ports_gone">この移植版はダウンロードできなくなりました。</string>
     <string name="ports_copy_failed">コピーに失敗しました: %1$s</string>
     <string name="ports_library_button">Android移植版</string>
     <string name="ports_allow_installs">DroidDeckにアプリのインストールを許可してから、もう一度インストールを押してください。</string>
@@ -4948,6 +4970,7 @@
     <string name="power_manage_title">電力を管理</string>
     <string name="power_master">ゲームの電力を管理</string>
     <string name="power_master_off">オフ。DroidDeckはクロックやファンを変更していません。</string>
+    <string name="power_master_off_floor">オフ。DroidDeckはGPUの最低クロックだけを下げています。</string>
     <string name="power_master_on">%1$sに適用されます。ゲームを終了するとすべて元に戻ります。</string>
     <string name="power_intro">オンの間、DroidDeckはそのフレームレートを維持できる最も低いクロックに抑え、ファンを目標温度で回します。最初に端末の設定を記録し、ゲームを終了すると元に戻します。端末本来の上限を超えることはありません。</string>
     <string name="power_scope">適用先</string>
@@ -5220,6 +5243,8 @@
     <string name="fx_fault_no_trash">このストレージにはゴミ箱がありません</string>
     <string name="fx_fault_password">パスワードが違うか、未入力です</string>
     <string name="fx_fault_damaged">ファイルが破損しています</string>
+    <string name="fx_fault_rar_locked">パスワード付きのRARアーカイブには対応していません</string>
+    <string name="fx_fault_part_missing">このアーカイブの一部がありません</string>
     <string name="fx_fault_linux">この種類を開くには Linux システムをインストールしてください</string>
     <string name="fx_fault_unsupported">対応していない種類です</string>
     <string name="fx_fault_other">失敗しました</string>
@@ -5323,4 +5348,6 @@
     <string name="fx_trash_empty_ask">ゴミ箱を空にしますか？</string>
     <string name="fx_undo">元に戻す</string>
     <string name="fx_view">並べ替えと表示</string>
+    <string name="perf_cursor_size">マウスカーソルのサイズ</string>
+    <string name="perf_cursor_size_hint">Steam セッションで Gamescope のカーソルサイズを変更します。デスクトップモードでは Plasma のカーソルサイズ設定を使用します。新しいセッションに適用されます。</string>
 </resources>

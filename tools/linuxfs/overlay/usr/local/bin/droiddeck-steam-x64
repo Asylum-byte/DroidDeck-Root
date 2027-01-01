@@ -359,7 +359,7 @@ x64_fetch() {
 }
 
 x64_prepare_rootfs() {
-  local archive=$X64_HOME/rootfs.sqsh checksum rc
+  local archive=$X64_HOME/rootfs.sqsh checksum rc source dropped=
   if [ -f "$ROOTFS/.droiddeck-complete" ] && [ -x "$ROOTFS/usr/bin/bash" ] &&
      [ -s "$ROOTFS/usr/lib/x86_64-linux-gnu/libc.so.6" ]; then
     return 0
@@ -367,11 +367,16 @@ x64_prepare_rootfs() {
   rm -rf "$ROOTFS"
   checksum="$ROOTFS_SHA256  $archive"
   if [ ! -f "$archive" ] || ! sha256sum -c --status <<< "$checksum"; then
-    x64_fetch "$ROOTFS_URL" "$archive" "downloading FEX's Ubuntu 24.04 x86 rootfs" || {
-      rc=$?
-      [ "$rc" = 22 ] && [ -s "$archive" ] || { step "rootfs download failed (curl $rc)"; return 1; }
-    }
-    if ! sha256sum -c --status <<< "$checksum"; then
+    for source in $(github_sources "$ROOTFS_URL"); do
+      rc=0
+      x64_fetch "$source" "$archive" "downloading FEX's Ubuntu 24.04 x86 rootfs" || rc=$?
+      sha256sum -c --status <<< "$checksum" 2>/dev/null && break
+      case $rc in 0) rm -f "$archive" ;; 22) ;; *) dropped=$rc ;; esac
+    done
+    if ! sha256sum -c --status <<< "$checksum" 2>/dev/null; then
+      if [ -n "$dropped" ] || { [ "$rc" != 0 ] && [ ! -s "$archive" ]; }; then
+        step "rootfs download failed (curl ${dropped:-$rc})"; return 1
+      fi
       rm -f "$archive"; step "rootfs download did not match its checksum; try again"; return 1
     fi
   fi

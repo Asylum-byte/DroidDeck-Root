@@ -1496,6 +1496,7 @@
     <string name="games_play_steamvr">Joacă SteamVR</string>
     <string name="games_files">Fișierele jocului</string>
     <string name="games_prefix">Prefix Proton</string>
+    <string name="games_windows_desktop">Desktop Windows</string>
     <string name="games_saves_looking">Se caută salvările…</string>
     <string name="games_saves_none">Niciun folder de salvare găsit după nume. Exportul include tot folderul de utilizator.</string>
     <string name="games_saves_folders">%1$d foldere de salvare</string>
@@ -1612,6 +1613,8 @@
     <string name="proton_remove_body">Jocurile setate pe această versiune trebuie comutate pe alt Proton.</string>
     <string name="proton_install_now">Instalează acum</string>
     <string name="proton_cancel_queued">Anulează cererea în așteptare</string>
+    <string name="proton_auto_updates_title">Actualizări automate Proton</string>
+    <string name="proton_auto_updates_hint">Versiunile noi se descarcă și se instalează în fundal. Dezactivați pentru a actualiza manual.</string>
     <string name="pckb_android">Tastatura Android</string>
     <string name="pckb_hide">Ascunde  ✕</string>
     <string name="pckb_size">Dimensiune pe ecran</string>
@@ -1803,6 +1806,8 @@
     <string name="drivers_updated_to_restart">Actualizat la %1$s %2$s. Driverul de afișaj se aplică după repornirea DroidDeck.</string>
     <string name="drivers_auto_waits_for_session">Actualizările de drivere așteaptă oprirea sesiunii.</string>
     <string name="drivers_auto_waits_for_network">%1$s %2$s se va descărca după ce ieși din datele mobile și din modul de economisire a bateriei.</string>
+    <string name="drivers_metered_title">Descarci un driver grafic?</string>
+    <string name="drivers_metered_body">Driverul selectat nu acceptă acest GPU. %1$s înseamnă o descărcare de %2$s prin conexiunea ta contorizată.</string>
     <string name="drivers_skipping_bad">%1$s %2$s nu a putut rula niciun joc aici, așa că Automat rămâne la driverele care au mers.</string>
     <string name="drivers_rolled_back">%1$s nu a putut rula un joc de două ori, așa că Automat a revenit la driverele care funcționau.</string>
     <string name="drivers_switched_to">Comutat la %1$s %2$s.</string>
@@ -2197,7 +2202,7 @@
     <string name="companion_off">Oprit</string>
     <string name="companion_all">Toți însoțitorii</string>
     <string name="companion_on">Pornit</string>
-    <string name="companion_make_one">Creează-ți propriul însoțitor din Droid-Deck/DroidDeck-Companion-Template pe GitHub</string>
+    <string name="companion_make_one">Creează-ți propriul însoțitor din Droid-Deck/DroidDeck-Companion-Template</string>
     <string name="companion_no_game">Pornește un joc pentru a-i activa însoțitorul</string>
     <string name="companion_for_game">Pentru acest joc</string>
     <string name="companion_none_for_game">Încă nu există pachete de însoțitor pentru acest joc</string>
@@ -3489,10 +3494,23 @@
     <string name="storage_shared_mount">Stocarea telefonului în Linux</string>
     <string name="storage_shared_mount_hint">Montează stocarea internă a telefonului în /root/Storage. Când este dezactivat, se montează doar folderele de jocuri pe care le-ați adăugat de acolo. Cardurile SD nu sunt afectate. Se aplică din următoarea sesiune.</string>
     <string name="storage_proton_card">Păstrează Proton pe cardul SD</string>
-    <string name="storage_proton_card_hint">Mută fișierele Windows ale DroidDeck-Proton pe card, circa 1,7 GB per versiune. Jocurile pornesc cu câteva secunde mai lent și au nevoie de cardul introdus.</string>
+    <string name="storage_proton_card_hint">Mută fișierele Windows ale Proton pe card, circa 1,5 GB per versiune. Jocurile pornesc cu câteva secunde mai lent și au nevoie de cardul introdus.</string>
     <string name="storage_proton_card_moving">Se mută Proton… %1$d%%</string>
     <string name="storage_proton_card_no_space">Spațiu liber insuficient: mutarea Proton necesită aproximativ %1$s</string>
     <string name="storage_proton_card_missing">DroidDeck-Proton păstrează fișiere pe un card SD care nu este introdus. Introduceți cardul sau dezactivați Păstrează Proton pe cardul SD din Stocare.</string>
+    <string name="storage_card_shaders">Păstrează cache-urile de shadere pe cardul SD</string>
+    <string name="storage_card_shaders_hint">Jocurile pot porni cu câteva secunde mai lent. Fără card, jocurile își creează din nou shaderele.</string>
+    <string name="storage_card_game_code">Păstrează codul de joc convertit pe cardul SD</string>
+    <string name="storage_card_game_code_hint">Jocurile pot porni cu câteva secunde mai lent. Fără card, jocurile își convertesc din nou codul.</string>
+    <string name="storage_card_windows">Păstrează fișierele Windows ale fiecărui joc pe cardul SD</string>
+    <string name="storage_card_windows_hint">Aproximativ 200 MB per joc. Jocurile pornesc aproape la fel de repede. Fără card, Proton le copiază din nou.</string>
+    <string name="storage_card_steam_updates">Păstrează fișierele de actualizare Steam pe cardul SD</string>
+    <string name="storage_card_steam_updates_hint">Steam pornește la fel de repede. Fără card, Steam le descarcă din nou când se actualizează.</string>
+    <string name="storage_card_steam_art">Păstrează imaginile jocurilor din Steam pe cardul SD</string>
+    <string name="storage_card_steam_art_hint">Steam pornește la fel de repede. Fără card, Steam descarcă din nou imaginile.</string>
+    <string name="storage_card_frees">Eliberează %1$s.</string>
+    <string name="storage_card_moving">Se mută fișierele… %1$d%%</string>
+    <string name="storage_card_no_space">Spațiu liber insuficient: mutarea acestor fișiere necesită aproximativ %1$s</string>
     <string name="storage_default_ask">Întreabă de fiecare dată</string>
     <string name="storage_default_ask_detail">Alege o destinație pentru fiecare instalare</string>
     <string name="storage_default_internal">Stocare internă</string>
@@ -4103,6 +4121,8 @@
     <string name="setup_adb_pair">Depanare wireless</string>
     <string name="setup_adb_pair_hint">Asociază DroidDeck cu Depanarea wireless din Android pentru opțiunile de mai sus. Limita proceselor-copil rămâne dezactivată.</string>
     <string name="setup_adb_pair_button">Asociază</string>
+    <string name="setup_adb_pair_paired_hint">Asociat cu Depanarea wireless din Android. Asociază din nou dacă DroidDeck a fost eliminat din dispozitivele asociate ale Android.</string>
+    <string name="setup_adb_pair_again_button">Asociază din nou</string>
     <string name="epic_client_missing">Neinstalat</string>
     <string name="epic_client_open">Deschide</string>
     <string name="epic_client_install">Instalează</string>
@@ -4153,6 +4173,7 @@
     <string name="stores_itch_update_replaced">Dezvoltatorul a înlocuit această versiune cu %1$s. Actualizezi la ea?</string>
     <string name="xbox_filter_cloud">Cloud</string>
     <string name="stores_xbox_cloud_settings">Setări cloud</string>
+    <string name="xbox_cloud_settings_save_failed">Nu s-au putut salva setările Xbox Cloud</string>
     <string name="integration_title">Integrare Steam</string>
     <string name="integration_count">%1$d din %2$d activate</string>
     <string name="integration_set_up">Configurează</string>
@@ -4914,6 +4935,7 @@
     <string name="ports_copied_pick">Deschide %1$s și alege asta în selectorul lui de fișiere.</string>
     <string name="ports_cancelled">Oprit.</string>
     <string name="ports_download_failed">Descărcarea a eșuat.</string>
+    <string name="ports_gone">Această portare nu mai este disponibilă pentru descărcare.</string>
     <string name="ports_copy_failed">Copierea a eșuat: %1$s</string>
     <string name="ports_library_button">Portare Android</string>
     <string name="ports_allow_installs">Permite DroidDeck să instaleze aplicații, apoi apasă din nou Instalează.</string>
@@ -5014,6 +5036,7 @@
     <string name="power_manage_title">Gestionează energia</string>
     <string name="power_master">Gestionează energia pentru jocuri</string>
     <string name="power_master_off">Oprit. DroidDeck nu schimbă frecvențele sau ventilatorul.</string>
+    <string name="power_master_off_floor">Oprit. DroidDeck scade doar frecvența minimă a GPU-ului.</string>
     <string name="power_master_on">Se aplică pentru %1$s. Totul revine la normal când jocul se închide.</string>
     <string name="power_intro">Când este activ, DroidDeck poate menține o rată de cadre cu cele mai mici frecvențe care o susțin și poate regla ventilatorul până la o temperatură. Înregistrează mai întâi valorile dispozitivului și le pune la loc când jocul se închide. Nu depășește niciodată limitele dispozitivului.</string>
     <string name="power_scope">Se aplică pentru</string>
@@ -5290,6 +5313,8 @@
     <string name="fx_fault_no_trash">Această stocare nu are coș de gunoi</string>
     <string name="fx_fault_password">Parolă greșită sau lipsă</string>
     <string name="fx_fault_damaged">Fișierul este deteriorat</string>
+    <string name="fx_fault_rar_locked">Arhivele RAR protejate cu parolă nu sunt acceptate</string>
+    <string name="fx_fault_part_missing">Lipsește o parte din această arhivă</string>
     <string name="fx_fault_linux">Instalează sistemul Linux pentru a deschide acest tip</string>
     <string name="fx_fault_unsupported">Tip neacceptat</string>
     <string name="fx_fault_other">Nu a reușit</string>
@@ -5397,4 +5422,6 @@
     <string name="fx_trash_empty_ask">Golești coșul de gunoi?</string>
     <string name="fx_undo">Anulează</string>
     <string name="fx_view">Sortare și vizualizare</string>
+    <string name="perf_cursor_size">Dimensiunea cursorului mouse-ului</string>
+    <string name="perf_cursor_size_hint">Modifică dimensiunea cursorului Gamescope în sesiunile Steam. Modul desktop folosește setarea de dimensiune a cursorului din Plasma. Se aplică sesiunilor noi.</string>
 </resources>

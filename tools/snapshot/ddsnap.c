@@ -301,7 +301,11 @@ static int waited_id(const struct user_pt_regs *r, uint32_t insn, int32_t *id) {
 
 static void deadline_add(int64_t ts[2], int64_t ns) {
   int64_t total = ts[1] + ns % 1000000000LL;
-  ts[0] += ns / 1000000000LL + total / 1000000000LL;
+  if (__builtin_add_overflow(ts[0], ns / 1000000000LL + total / 1000000000LL, &ts[0])) {
+    ts[0] = INT64_MAX;
+    ts[1] = 0;
+    return;
+  }
   ts[1] = total % 1000000000LL;
   if (ts[1] < 0) {
     ts[1] += 1000000000LL;
@@ -2274,12 +2278,20 @@ struct queued_message {
   unsigned char bytes[];
 };
 
+// The session preload keeps the TCP addresses of a game's connection to Steam in the unix socket's abstract
+// name (preload/steamipc.c).
+static int steam_named(const struct snap_obj *o) {
+  static const char magic[] = "\0ddsteam";
+  return o->namelen >= (int)sizeof(magic) && o->namelen <= (int)sizeof(((struct sockaddr_un *)0)->sun_path) &&
+         !memcmp(o->name, magic, sizeof(magic));
+}
+
 static int unix_candidate(int i) {
   struct snap_obj *o = &objs[i];
   if (o->kind != OBJ_UNIX || o->listening || o->external == 2 || sock_dups[i] < 0) return 0;
   if (o->external != 1) return 1;
   for (int j = 0; j < set.nobjs; j++)
-    if (objs[j].kind == OBJ_UNIX && objs[j].listening && objs[j].namelen == o->peer_namelen &&
+    if (objs[j].kind == OBJ_UNIX && (objs[j].listening || steam_named(&objs[j])) && objs[j].namelen == o->peer_namelen &&
         !memcmp(objs[j].name, o->peer_name, (size_t)o->peer_namelen))
       return 1;
   return 0;
@@ -3782,6 +3794,14 @@ static int reconnectable(const struct snap_obj *o) {
   return 0;
 }
 
+static void keep_steam_name(int fd, const struct snap_obj *o) {
+  struct sockaddr_un a = {.sun_family = AF_UNIX};
+  if (!steam_named(o)) return;
+  memcpy(a.sun_path, o->name, (size_t)o->namelen);
+  if (bind(fd, (struct sockaddr *)&a, (socklen_t)(sizeof(sa_family_t) + (size_t)o->namelen)) != 0)
+    say("Steam connection %d lost its name: %s", o->id, strerror(errno));
+}
+
 static int reconnect(const struct snap_obj *o) {
   struct sockaddr_un a;
   memset(&a, 0, sizeof(a));
@@ -3972,6 +3992,8 @@ static void create_objects(void) {
           int sv[2];
           if (socketpair(AF_UNIX, o->sotype, 0, sv) == 0) {
             if (o->peer > i) {
+              keep_steam_name(sv[0], o);
+              keep_steam_name(sv[1], &objs[o->peer]);
               send_pending(sv[0], &objs[o->peer], data);
               send_pending(sv[1], o, data);
               place(sv[1], o->peer);
@@ -5314,7 +5336,7 @@ static void broker_run(int ls, int rootfd) {
   while (rootfd >= 0 || quiet < 5 || nasks > 0) {
     struct pollfd pfd[2 + MAX_ORPHANS] = {{ls, POLLIN, 0}, {rootfd, POLLIN, 0}};
     for (int i = 0; i < norphans; i++) pfd[2 + i] = (struct pollfd){orphan_pipes[i], POLLIN, 0};
-    int ready = poll(pfd, (nfds_t)(2 + norphans), 1000);
+    int ready = poll(pfd, (nfds_t)(2 + norphans), rootfd < 0 ? 1000 : -1);
     if (rootfd >= 0 && (pfd[1].revents & POLLIN)) break;  // the session ended
     drain_orphans(pfd + 2);
     if (ready <= 0 || !(pfd[0].revents & POLLIN)) {

@@ -135,6 +135,18 @@ class TrainersTest {
             com.droiddeck.launcher.session.NoSteamLaunch.currentGame(app, "steam", null, emptyList(), shortcut)?.folder?.path)
     }
 
+    @Test fun aSteamGamesTrainersWaitForItsFolder() {
+        val folder = File(com.droiddeck.launcher.runtime.LinuxRuntime.rootDir(app), "root/.local/share/Steam/steamapps/common/Game").apply { mkdirs() }
+        val game = Library.SteamGame(620, "Game", null, "Steam", gameFiles = folder)
+        assertEquals(null, Trainers.forSteamGame(app, game))
+        val trainer = exe("Games/Trainer.exe")
+        Trainers.save(app, folder.path, listOf(Trainers.Trainer(trainer.path)))
+        val (list, target) = Trainers.forSteamGame(app, game)!!
+        assertEquals("/root/.local/share/Steam/steamapps/common/Game/", target)
+        assertEquals(620, JSONArray(list).getJSONObject(0).getInt("app"))
+        assertEquals("/root/Storage/Games/Trainer.exe", JSONArray(list).getJSONObject(0).getString("exe"))
+    }
+
     @Test fun onlyTheFoldersOfEnabledTrainersAreNeeded() {
         Trainers.save(app, "/a/Game", listOf(Trainers.Trainer("/t/One.exe"), Trainers.Trainer("/t/Two.exe"), Trainers.Trainer("/u/Off.exe", enabled = false)))
         assertEquals(listOf("/t"), Trainers.folders(app).map { it.path })

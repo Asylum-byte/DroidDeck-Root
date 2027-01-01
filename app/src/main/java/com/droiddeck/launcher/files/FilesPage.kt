@@ -39,12 +39,16 @@ import java.io.File
 
 /** The Files tab. */
 @Composable
-internal fun FilesPage(onAddGame: (File) -> Unit, modifier: Modifier = Modifier) {
+internal fun FilesPage(onAddGame: (File) -> Unit, onRunWindows: (File) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val state = remember { ExplorerState.shared(context) }
-    DisposableEffect(state, onAddGame) {
+    DisposableEffect(state, onAddGame, onRunWindows) {
         state.onAddGame = onAddGame
-        onDispose { if (state.onAddGame === onAddGame) state.onAddGame = state.handOff }
+        state.onRunWindows = onRunWindows
+        onDispose {
+            if (state.onAddGame === onAddGame) state.onAddGame = state.handOff
+            if (state.onRunWindows === onRunWindows) state.onRunWindows = null
+        }
     }
     ExplorerScreen(state, modifier, inTab = true)
 }

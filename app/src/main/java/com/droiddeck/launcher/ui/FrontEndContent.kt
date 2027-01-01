@@ -114,7 +114,13 @@ internal fun Pane(
         val backdropArt: File? = when {
             s.pageKey != null && page != null -> null
             selected.startsWith("app:") -> s.steamGames.firstOrNull { "app:${it.appId}" == selected }?.art
-            selected == "games" -> s.steamGames.maxByOrNull { it.lastPlayed }?.art
+            selected == "games" -> {
+                val context = LocalContext.current
+                remember { LibraryHidden.loadOnce(context) }
+                remember(s.steamGames, LibraryHidden.keys, LibraryHidden.steam, LibraryHidden.known) {
+                    s.steamGames.takeIf { LibraryHidden.known }?.filterNot { LibraryHidden.isHidden(hideKey(it), it) }?.maxByOrNull { it.lastPlayed }?.art
+                }
+            }
             selected.startsWith("sound:") -> s.soundtracks.firstOrNull { "sound:${it.appId}" == selected }?.let { it.hero ?: it.art }
             selected.startsWith("rom:") -> romFor(s, selected)?.second?.art
             else -> null
@@ -260,7 +266,7 @@ private fun Content(
         return
     }
     if (selected == "files") {
-        com.droiddeck.launcher.files.FilesPage({ a.onAddGameExe(it.path) }, modifier)
+        com.droiddeck.launcher.files.FilesPage({ a.onAddGameExe(it.path) }, { a.onRunProgram(null, it) }, modifier)
         return
     }
     if (selected == "storage") {
@@ -281,6 +287,10 @@ private fun Content(
     }
     if (selected == NEXUS_TAB) {
         NexusPage(s, modifier.padding(horizontal = padH).padding(top = padV))
+        return
+    }
+    if (selected == "remote-controller") {
+        RemoteControllerPage(modifier.padding(horizontal = padH).padding(top = padV))
         return
     }
     if (selected == COMPANIONS_TAB) {

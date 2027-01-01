@@ -16,13 +16,24 @@ class DependencyDetectorTest {
         assertEquals(listOf("vcredist2013"), DependencyDetector.detect(folder).map { it.componentName })
     }
 
+    @Test fun xboxLiveLibrariesAreNotGamesForWindowsLive() {
+        assertEquals(emptyList<String>(), DependencyDetector.componentsFor("Game/Binaries/WinGDK/PartyXboxLive.dll"))
+        assertEquals(emptyList<String>(), DependencyDetector.componentsFor("Game/Plugins/XboxLive/xboxlive_client.dll"))
+        assertEquals(listOf("XLiveRedist"), DependencyDetector.componentsFor("Redist/XLiveRedist/setup_xlive.msi"))
+        assertEquals(listOf("XLiveRedist"), DependencyDetector.componentsFor("xlive.dll"))
+        assertEquals(listOf("XLiveRedist"), DependencyDetector.componentsFor("bin/xlivefnt.dll"))
+        assertEquals(listOf("XLiveRedist"), DependencyDetector.componentsFor("bin/gfwlivesetup.exe"))
+    }
+
     @Test fun dotNetRuntimeInstallersMapToTheirOwnRuntime() {
         assertEquals(listOf("dotnetcoredesktop3"), DependencyDetector.componentsFor("%INSTALLDIR%\\DotNetCore\\windowsdesktop-runtime-3.1.8-win-x64.exe"))
         assertEquals(listOf("dotnetcoredesktop3"), DependencyDetector.componentsFor("_CommonRedist/DotNet/dotnet-runtime-3.1.32-win-x64.exe"))
         assertEquals(listOf("dotnet50"), DependencyDetector.componentsFor("_CommonRedist/windowsdesktop-runtime-5.0.17-win-x64.exe"))
         assertEquals(listOf("dotnetcoredesktop6"), DependencyDetector.componentsFor("_CommonRedist/windowsdesktop-runtime-6.0.16-win-x64.exe"))
         assertEquals(listOf("dotnetcoredesktop8"), DependencyDetector.componentsFor("_CommonRedist/windowsdesktop-runtime-8.0.4-win-x64.exe"))
-        assertEquals(emptyList<String>(), DependencyDetector.componentsFor("_CommonRedist/windowsdesktop-runtime-9.0.0-win-x64.exe"))
+        assertEquals(listOf("dotnetcoredesktop9"), DependencyDetector.componentsFor("_CommonRedist/windowsdesktop-runtime-9.0.0-win-x64.exe"))
+        assertEquals(listOf("dotnetcoredesktop10"), DependencyDetector.componentsFor("_CommonRedist/windowsdesktop-runtime-10.0.1-win-x64.exe"))
+        assertEquals(emptyList<String>(), DependencyDetector.componentsFor("_CommonRedist/windowsdesktop-runtime-11.0.0-win-x64.exe"))
     }
 
     @Test fun dotNetFrameworkInstallersKeepTheirMapping() {

@@ -161,12 +161,12 @@ object BattleNet {
         }.getOrNull()
     }
 
-    fun launcherEntry(installed: Boolean, art: File? = null): com.droiddeck.launcher.frontend.Library.SteamGame? =
+    fun launcherEntry(installed: Boolean, art: File? = null, prefix: File? = null): com.droiddeck.launcher.frontend.Library.SteamGame? =
         if (!installed) null
         else com.droiddeck.launcher.frontend.Library.SteamGame(
             appId = APP_ID.toInt(), name = com.droiddeck.launcher.stores.Store.BATTLENET.label, art = art,
             library = com.droiddeck.launcher.frontend.Library.BATTLENET_LAUNCHER, gameId = APP_ID,
-            source = com.droiddeck.launcher.stores.Store.BATTLENET.id,
+            source = com.droiddeck.launcher.stores.Store.BATTLENET.id, protonPrefix = prefix,
         )
 
     internal fun title(uid: String): Title? {

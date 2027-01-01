@@ -92,7 +92,7 @@ object TurnipReleases {
                 // The non-Adreno repo keeps one release per driver plus many component builds (gamescope,
                 // Venus): its driver pairs fall past the first 15, so it is read in one full page.
                 val perPage = if (src.repo == NON_ADRENO_REPO) 100 else 15
-                val releases = JSONArray(get(context, "https://api.github.com/repos/${src.repo}/releases?per_page=$perPage"))
+                val releases = get(context, "https://api.github.com/repos/${src.repo}/releases?per_page=$perPage")
                 val found = JSONArray()
                 val seen = HashSet<String>()
                 var newest: String? = null
@@ -142,15 +142,15 @@ object TurnipReleases {
         }
     }
 
-    private fun get(context: Context, url: String): String {
+    private fun get(context: Context, url: String): JSONArray {
         val sources = DownloadSource.candidates(url)
-        var last: IOException? = null
+        var last: Exception? = null
         for ((index, source) in sources.withIndex()) {
             try {
-                val body = fetch(context, source, url)
+                val releases = JSONArray(fetch(context, source, url))
                 DownloadSource.succeeded(source)
-                return body
-            } catch (e: IOException) {
+                return releases
+            } catch (e: Exception) {
                 last = e
                 if (index < sources.lastIndex) Log.i(TAG, "retrying $url via $source")
             }

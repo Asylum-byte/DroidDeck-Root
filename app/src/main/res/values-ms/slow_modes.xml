@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">Kelajuan mungkin dihadkan</string>
+    <string name="slow_saver_label">Penjimat Bateri dihidupkan</string>
+    <string name="slow_saver_hint">Penjimat Bateri Android boleh menahan kelajuan. Matikannya dalam tetapan bateri Android.</string>
+    <string name="slow_game_mode_label">Mod Permainan: Jimat bateri</string>
+    <string name="slow_game_mode_hint">Mod Permainan “Jimat bateri” untuk DroidDeck boleh menahan kelajuan. Ubahnya untuk DroidDeck dalam tetapan permainan telefon anda.</string>
+    <string name="slow_toast_saver">Penjimat Bateri boleh memperlahankan. Menu: Prestasi.</string>
+    <string name="slow_toast_game_mode">Mod Permainan boleh memperlahankan. Menu: Prestasi.</string>
+    <string name="slow_toast_both">Penjimat dan Mod Permainan boleh perlahankan. Menu: Prestasi.</string>
+</resources>

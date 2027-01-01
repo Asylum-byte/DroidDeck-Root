@@ -54,6 +54,7 @@ import com.droiddeck.launcher.session.GameSaves
 import com.droiddeck.launcher.session.SessionLogShare
 import com.droiddeck.launcher.session.SessionPaths
 import com.droiddeck.launcher.session.FullscreenMode
+import com.droiddeck.launcher.session.NpuScalingFilter
 import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.session.SteamRepair
 import com.droiddeck.launcher.session.LaunchCoordinator
@@ -92,6 +93,15 @@ import com.droiddeck.launcher.session.GameStorage
 import com.droiddeck.launcher.session.SteamLibraries
 import com.droiddeck.launcher.input.SecondScreenDisplay
 import com.droiddeck.launcher.input.SecondScreenDisplays
+
+@Composable
+internal fun LauncherAutoThaw(inFront: Boolean, thaw: (String) -> Unit) {
+    if (!inFront) return
+    val slot = SessionState.launcherThawSlot.collectAsState(initial = null).value ?: return
+    androidx.compose.runtime.LaunchedEffect(slot) {
+        SessionState.consumeLauncherThawSlot()?.let(thaw)
+    }
+}
 
 class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPetHost {
     override fun attachBaseContext(newBase: android.content.Context) {
@@ -592,9 +602,13 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             }
         }
     }
-    private fun addGameExe(path: String) {
+    private fun addGameExe(path: String, installerToo: Boolean = false) {
         val exe = java.io.File(path)
         Thread({
+            if (!installerToo && com.droiddeck.launcher.frontend.WindowsInstaller.looksLike(exe)) {
+                ui.post { com.droiddeck.launcher.ui.GamesDialogState.installer = exe }
+                return@Thread
+            }
             val result = try { com.droiddeck.launcher.frontend.AddedGames.addExe(this, exe) } catch (e: Exception) {
                 Log.w(TAG, "add game: ${e.message}"); com.droiddeck.launcher.frontend.AddedGames.AddResult.NotFound
             }
@@ -610,11 +624,64 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                         android.widget.Toast.makeText(this, R.string.games_add_unreachable, android.widget.Toast.LENGTH_LONG).show()
                     return@post
                 }
-                updateAddedGames(listOf(game.folder.path), then = { fetchAddedGameArt() })
-                navRequest = "app:${game.steamAppId ?: game.appId.toInt()}"
+                updateAddedGames(listOf(game.folder.path), then = {
+                    fetchAddedGameArt()
+                    navRequest = "app:${game.steamAppId ?: game.appId.toInt()}"
+                })
             }
         }, "add-game-exe").start()
     }
+    /** After a Windows desktop: what was installed there and is not in the Library yet. */
+    private fun offerInstalledPrograms(checks: Int = INSTALLED_CHECKS) {
+        if (!com.droiddeck.launcher.frontend.InstalledPrograms.waiting(this)) return
+        if (SessionState.running || SessionState.phase !in SESSION_ENDED) {
+            if (checks > 0) ui.postDelayed({ if (inFront && !isDestroyed) offerInstalledPrograms(checks - 1) }, INSTALLED_CHECK_MS)
+            return
+        }
+        val app = applicationContext
+        val owned = steamGames.mapNotNull { it.gameFiles?.path }
+        fun canonicalPath(path: String) = runCatching { java.io.File(path).canonicalPath }.getOrDefault(path)
+        Thread({
+            val pending = com.droiddeck.launcher.frontend.InstalledPrograms.take(app) ?: return@Thread
+            val games = (com.droiddeck.launcher.frontend.AddedExes.list(app).map { it.folder } + owned).map(::canonicalPath)
+            val programs = runCatching {
+                com.droiddeck.launcher.frontend.InstalledPrograms.found(pending) { com.droiddeck.launcher.session.WindowsPlaces.hostPath(app, it) }
+            }.onFailure { Log.w(TAG, "installed programs", it) }.getOrDefault(emptyList())
+                .filter { program -> games.none { com.droiddeck.launcher.frontend.InstalledPrograms.inside(canonicalPath(program.exe.path), it) } }
+            Log.i(TAG, "installed programs in ${pending.prefix.parentFile?.name}: ${programs.size}")
+            if (programs.isNotEmpty()) ui.post {
+                if (!isDestroyed) com.droiddeck.launcher.ui.GamesDialogState.installed = com.droiddeck.launcher.ui.InstalledOffer(pending.prefix, programs)
+            }
+        }, "installed-programs").start()
+    }
+
+    private fun addInstalledPrograms(offer: com.droiddeck.launcher.ui.InstalledOffer, programs: List<com.droiddeck.launcher.frontend.InstalledPrograms.Program>) {
+        val app = applicationContext
+        Thread({
+            val compatdata = offer.prefix.parentFile?.let { com.droiddeck.launcher.frontend.AddedGames.guestPath(app, it) }
+            val games = if (compatdata == null) emptyList() else programs.mapNotNull { program ->
+                val game = when (val result = runCatching { com.droiddeck.launcher.frontend.AddedGames.addExe(app, program.exe) }.getOrNull()) {
+                    is com.droiddeck.launcher.frontend.AddedGames.AddResult.Added -> result.game
+                    is com.droiddeck.launcher.frontend.AddedGames.AddResult.Existing -> result.game
+                    is com.droiddeck.launcher.frontend.AddedGames.AddResult.Switched -> result.game
+                    else -> null
+                } ?: return@mapNotNull null
+                val folder = game.folder.path
+                com.droiddeck.launcher.frontend.AddedGameEdits.setName(app, folder, program.name)
+                com.droiddeck.launcher.frontend.AddedGameEdits.setLaunchOptions(app, folder,
+                    com.droiddeck.launcher.frontend.InstalledPrograms.launchOptions(compatdata, program.arguments))
+            }
+            ui.post {
+                if (isDestroyed) return@post
+                if (games.size < programs.size) android.widget.Toast.makeText(this, R.string.games_add_unreachable, android.widget.Toast.LENGTH_LONG).show()
+                updateAddedGames(games.map { it.folder.path }, then = {
+                    fetchAddedGameArt()
+                    games.singleOrNull()?.let { navRequest = "app:${it.steamAppId ?: it.appId.toInt()}" }
+                })
+            }
+        }, "add-installed").start()
+    }
+
     private var addedGamesArt by mutableStateOf(true)
     @Volatile private var artFetchRunning = false
     private var sgdbUserKey by mutableStateOf(false)
@@ -630,12 +697,15 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         if (SessionPrefs.isSuspendKey(key)) ui.post {
             settingsMode?.let { suspendPolicy = SessionPrefs.suspendPolicy(this, it) }
             steamDownloadsInBackground = SessionPrefs.steamDownloadsInBackground(this)
+            adaptiveDelay = SessionPrefs.adaptiveSuspendDelaySeconds(this)
+            adaptiveLowMemory = SessionPrefs.adaptiveSuspendOnLowMemory(this)
         }
     }
     private var resolution by mutableStateOf(com.droiddeck.launcher.session.SessionDisplay.DEFAULT_RESOLUTION)
     private var resolutionPortrait by mutableStateOf(com.droiddeck.launcher.session.SessionDisplay.LINK_LANDSCAPE)
     private var fexPreset by mutableStateOf("")
     private var forceSsbs by mutableStateOf(false)
+    private var protonAutoUpdates by mutableStateOf(true)
     private var steamClientArch by mutableStateOf("arm64")
     private var startupSession by mutableStateOf(SessionPrefs.STARTUP_OFF)
     private var bootMovie by mutableStateOf(com.droiddeck.launcher.session.BootMovie.DEFAULT)
@@ -657,6 +727,8 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     private var pen by mutableStateOf<SessionPrefs.Pen?>(null)
     private var suspendPolicy by mutableStateOf(SessionPrefs.SUSPEND_MANUAL)
     private var steamDownloadsInBackground by mutableStateOf(false)
+    private var adaptiveDelay by mutableStateOf(0)
+    private var adaptiveLowMemory by mutableStateOf(true)
     private var sessionSnapshots by mutableStateOf(false)
     // every session saved to storage, newest first: the Frozen tab lists them
     private var frozenSessions by mutableStateOf<List<com.droiddeck.launcher.session.SessionSnapshots.Saved>>(emptyList())
@@ -1189,17 +1261,16 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         val folder = game.gameFiles?.path
         val wantsTrainers = folder != null &&
             runCatching { com.droiddeck.launcher.frontend.Trainers.load(app, folder).any { it.enabled } }.getOrDefault(false)
-        if (!wantsTrainers || !com.droiddeck.launcher.session.NoSteamLaunch.needsAddedGame(game) ||
+        val viaSteam = game.library == Library.ADDED && !com.droiddeck.launcher.session.NoSteamLaunch.needsAddedGame(game)
+        if (!wantsTrainers || viaSteam ||
             com.droiddeck.launcher.session.NoSteamLaunch.enabled(this, game)) {
             settle(startGame(game, returnHome, onHandled, ticket))
             return
         }
         Thread({
-            val added = runCatching { com.droiddeck.launcher.session.NoSteamLaunch.addedGame(app, game) }.getOrNull()
-            val trainers = runCatching {
-                added?.let { com.droiddeck.launcher.frontend.Trainers.entriesJson(app, it) }.orEmpty()
-            }.getOrDefault("")
-            val trainerGame = added?.let { com.droiddeck.launcher.frontend.Trainers.gameExe(app, it) }.orEmpty()
+            val (trainers, trainerGame) = trainersOf(game) {
+                runCatching { com.droiddeck.launcher.session.NoSteamLaunch.addedGame(app, game) }.getOrNull()
+            }
             ui.post {
                 onHandled()
                 settle(launchCoordinator.isCurrent(ticket) && !isFinishing && !isDestroyed &&
@@ -1207,6 +1278,14 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             }
         }, "game-trainers").start()
     }
+
+    /** The trainer list and the program or folder they wait for. */
+    private fun trainersOf(game: Library.SteamGame, added: () -> com.droiddeck.launcher.frontend.AddedGames.Game?): Pair<String, String> = runCatching {
+        if (game.library != Library.ADDED) com.droiddeck.launcher.frontend.Trainers.forSteamGame(applicationContext, game)
+        else added()?.let {
+            com.droiddeck.launcher.frontend.Trainers.entriesJson(applicationContext, it) to com.droiddeck.launcher.frontend.Trainers.gameExe(applicationContext, it)
+        }
+    }.getOrNull() ?: ("" to "")
 
     private fun startWithSteam(
         game: Library.SteamGame, returnHome: Boolean, trainers: String? = null, trainerGame: String? = null,
@@ -1263,6 +1342,8 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         returnHome: Boolean,
         onHandled: () -> Unit = {},
         ticket: LaunchTicket? = null,
+        windowsDesktop: Boolean = false,
+        run: java.io.File? = null,
     ): Boolean {
         if (pkgStage != null) {
             onHandled()
@@ -1278,11 +1359,32 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         Thread({
             val added = if (com.droiddeck.launcher.session.NoSteamLaunch.needsAddedGame(game)) runCatching { com.droiddeck.launcher.session.NoSteamLaunch.addedGame(app, game) }.getOrNull() else null
             val shortcut = if (game.library == Library.STEAM_SHORTCUT) runCatching { com.droiddeck.launcher.frontend.SteamShortcuts.entry(app, game) }.getOrNull() else null
+            val places = if (windowsDesktop) com.droiddeck.launcher.session.WindowsPlaces.list(app) else emptyList()
+            val program = run?.let { com.droiddeck.launcher.session.WindowsPlaces.guestPath(app, it, places) }
+            if (run != null && program == null) {
+                ui.post {
+                    onHandled()
+                    launchCoordinator.releaseHandling(request)
+                    android.widget.Toast.makeText(this, R.string.games_add_unreachable, android.widget.Toast.LENGTH_LONG).show()
+                }
+                return@Thread
+            }
+            // Battle.net installs its games on its own desktop, and lists them itself.
+            val installs = windowsDesktop && (run != null || game.source != com.droiddeck.launcher.stores.Store.BATTLENET.id)
+            if (installs) game.protonPrefix?.let { prefix ->
+                runCatching { com.droiddeck.launcher.frontend.InstalledPrograms.start(app, prefix) }.onFailure { Log.w(TAG, "installed programs", it) }
+            }
             val command = com.droiddeck.launcher.session.NoSteamLaunch.command(game, added, shortcut)
-            val trainers = runCatching {
-                added?.let { com.droiddeck.launcher.frontend.Trainers.entriesJson(app, it) }.orEmpty()
-            }.getOrDefault("")
-            val trainerGame = added?.let { com.droiddeck.launcher.frontend.Trainers.gameExe(app, it) }.orEmpty()
+                .let { played ->
+                    if (!windowsDesktop || played == null) played
+                    else com.droiddeck.launcher.session.NoSteamLaunch.windowsDesktop(
+                        played,
+                        wallpaper = runCatching { com.droiddeck.launcher.session.WindowsDesktopWallpaper.write(app, game.hero) }.getOrNull(),
+                        battleNetDir = game.gameFiles?.let { com.droiddeck.launcher.frontend.AddedGames.guestPath(app, it) },
+                        places = places, run = program,
+                    )
+                }
+            val (trainers, trainerGame) = if (windowsDesktop) "" to "" else trainersOf(game) { added }
             ui.post {
                 onHandled()
                 if (!launchCoordinator.isCurrent(request) || isFinishing || isDestroyed) {
@@ -1290,7 +1392,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                     return@post
                 }
                 // The shortcut can no longer be started directly, such as when its ID became shared; Steam still can.
-                if (command == null && game.library == Library.STEAM_SHORTCUT) {
+                if (command == null && game.library == Library.STEAM_SHORTCUT && !windowsDesktop) {
                     if (!startWithSteam(game, returnHome, trainers, trainerGame)) launchCoordinator.releaseHandling(request)
                     return@post
                 }
@@ -1308,7 +1410,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                     .putExtra(SessionService.EXTRA_GAME_ID, com.droiddeck.launcher.session.NoSteamLaunch.scope(game))
                     .putExtra(SessionService.EXTRA_TRAINERS, trainers)
                     .putExtra(SessionService.EXTRA_TRAINER_GAME, trainerGame)
-                    .playing(game)
+                    .let { if (windowsDesktop) it else it.playing(game) }
                 when {
                     !SessionState.running || SessionState.closing -> startSessionOrWait(next)
                     command.program == com.droiddeck.launcher.session.NoSteamLaunch.BATTLENET && handToBattleNet(command.args, next, request, returnHome) -> {}
@@ -1323,6 +1425,41 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             }
         }, "no-steam-launch").start()
         return true
+    }
+
+    /** Runs an installer that belongs to no game: on a Windows desktop in a prefix of its own. */
+    private fun runProgram(file: java.io.File) {
+        if (pkgStage != null) {
+            android.widget.Toast.makeText(this, R.string.main_wait_install_game, android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        val app = applicationContext
+        val request = beginUiLaunch()
+        Thread({
+            val places = com.droiddeck.launcher.session.WindowsPlaces.list(app)
+            val program = com.droiddeck.launcher.session.WindowsPlaces.guestPath(app, file, places)
+            val id = com.droiddeck.launcher.frontend.InstalledPrograms.prefixId(file)
+            val compatdata = Library.compatdata(app, id)
+            if (program != null && compatdata != null)
+                runCatching { com.droiddeck.launcher.frontend.InstalledPrograms.start(app, java.io.File(compatdata, "pfx")) }.onFailure { Log.w(TAG, "installed programs", it) }
+            val wallpaper = runCatching { com.droiddeck.launcher.session.WindowsDesktopWallpaper.write(app, null) }.getOrNull()
+            ui.post {
+                if (program == null || compatdata == null || isFinishing || isDestroyed) {
+                    launchCoordinator.releaseHandling(request)
+                    if (program == null) android.widget.Toast.makeText(this, R.string.games_add_unreachable, android.widget.Toast.LENGTH_LONG).show()
+                    return@post
+                }
+                val command = com.droiddeck.launcher.session.NoSteamLaunch.installerDesktop(id, file.nameWithoutExtension, wallpaper, places, program)
+                com.droiddeck.launcher.session.NoSteamLaunch.remember(command)
+                val next = Intent(this, SessionActivity::class.java)
+                    .returnTo(false)
+                    .putExtra(SessionService.EXTRA_MODE, SessionService.MODE_RUN)
+                    .putExtra(SessionService.EXTRA_PROGRAM, command.program)
+                    .putExtra(SessionService.EXTRA_PROGRAM_ARGS, command.args.toTypedArray())
+                    .putExtra(SessionService.EXTRA_GAME_ID, id.toString())
+                if (!SessionState.running || SessionState.closing) startSessionOrWait(next) else pendingSwitch = next
+            }
+        }, "run-program").start()
     }
 
     private fun opensEpicLauncher(next: Intent): Boolean =
@@ -1598,6 +1735,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         updates.start()
         setContent {
             val prootPack by com.droiddeck.launcher.core.AddonPack.PROOT.state.collectAsState()
+            LauncherAutoThaw(inFrontState, ::thawHibernated)
             androidx.compose.runtime.LaunchedEffect(prootPack) {
                 if (prootPack == com.droiddeck.launcher.core.AddonPack.State.Ready && installed == null) refresh()
             }
@@ -1614,6 +1752,11 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                 if (decky.deckyPendingZip != null) com.droiddeck.launcher.ui.DeckyZipWarningDialog(
                     onConfirm = { decky.confirmPluginZip() }, onCancel = { decky.cancelPluginZip() },
                 )
+                drivers.meteredQuestion?.let { pair ->
+                    androidx.compose.runtime.key(drivers.offered(pair)) {
+                        com.droiddeck.launcher.ui.MeteredDriverDialog(pair.name, pair.assets.sumOf { it.size }) { drivers.answerMetered(pair, it) }
+                    }
+                }
                 slowUsb?.let { drive ->
                     com.droiddeck.launcher.ui.SlowUsbDialog(drive, slowUsbNever, { slowUsbNever = it }) {
                         com.droiddeck.launcher.session.UsbLink.markShown(this, drive)
@@ -1652,6 +1795,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                             com.droiddeck.launcher.ui.FrozenEntry(
                                 it.id, frozenName(it), it.savedAt, it.bytes, frozenPictures["${it.id}@${it.savedAt}"], it.gameId,
                                 held = SessionState.running && it.id == com.droiddeck.launcher.session.SessionSnapshots.held,
+                                auto = it.auto,
                             )
                         },
                         sessionSnapshots = sessionSnapshots,
@@ -1687,6 +1831,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                         oscMode = oscMode,
                         controller = controllerSettings,
                         updates = updates.state(),
+                        protonUpdates = protons.protonRows.any { it.update != null },
                         phantomProcessStatus = phantomProcessStatus,
                         showPhantomGate = showPhantomGate,
                         orientation = orientation,
@@ -1772,9 +1917,13 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                             if (g.soundtrack) com.droiddeck.launcher.frontend.SoundtrackShortcuts.pin(this, g)
                             else com.droiddeck.launcher.frontend.GameShortcuts.pin(this, g)
                         },
+                        onWindowsDesktop = { g -> launchWithoutSteam(g, false, windowsDesktop = true) },
                         onExportGameFile = { g -> pickGameExport(g) },
                         onSyncGameFiles = { pickGameExport(null) },
+                        onRunProgram = { g, file -> if (g == null) runProgram(file) else launchWithoutSteam(g, false, windowsDesktop = true, run = file) },
+                        onAddInstalled = { offer, programs -> addInstalledPrograms(offer, programs) },
                         onAddGameExe = { path -> addGameExe(path) },
+                        onAddInstallerAsGame = { path -> addGameExe(path, installerToo = true) },
                         onAddedGamesChanged = { folders ->
                             val known = steamGames.mapNotNull { it.gameFiles?.path }.toSet()
                             updateAddedGames(folders, then = { if (folders.any { it !in known }) fetchAddedGameArt() })
@@ -2663,6 +2812,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     }
 
     @Volatile private var inFront = false
+    private var inFrontState by mutableStateOf(false)
     private var autoSteamPending = false
 
     /** Runs on the worker thread that finishes setup, so the foreground state is read as setup completes, not when the UI thread gets to it. */
@@ -2687,6 +2837,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
 
     override fun onPause() {
         inFront = false
+        inFrontState = false
         updates.onPause()
         stopRightStickScroll()
         compatLaunchVisible = false
@@ -2697,6 +2848,8 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     override fun onResume() {
         super.onResume()
         inFront = true
+        inFrontState = true
+        SessionState.consumeLauncherThawSlot()?.let(::thawHibernated)
         com.droiddeck.launcher.session.Onboarding.resumed()
         if (!com.droiddeck.launcher.session.SessionState.running) com.droiddeck.launcher.ui.runPendingBionicMoves(this)
         if (!com.droiddeck.launcher.session.SessionState.running) com.droiddeck.launcher.core.RedmagicPerformance.recoverAsync(this)
@@ -2710,7 +2863,9 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             hdrOn = SessionPrefs.hdr(this, mode)
             suspendPolicy = SessionPrefs.suspendPolicy(this, mode)
             steamDownloadsInBackground = SessionPrefs.steamDownloadsInBackground(this)
-            if (mode == SessionService.MODE_STEAM) loadPicturePositions()
+            adaptiveDelay = SessionPrefs.adaptiveSuspendDelaySeconds(this)
+            adaptiveLowMemory = SessionPrefs.adaptiveSuspendOnLowMemory(this)
+            if (mode == SessionService.MODE_STEAM || mode == SessionService.MODE_DESKTOP) loadPicturePositions()
         }
         compatLaunchVisible = true
         com.droiddeck.launcher.ui.DualScreenPanel.yieldTo(taskId, false)
@@ -2749,6 +2904,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         refreshPhantomStatus()
         syncLossless()
         updates.onResume()
+        offerInstalledPrograms()
         drivers.checkOnOpen()
         resumeInterruptedPackages()
         protons.checkUpdates()
@@ -2780,6 +2936,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         decky.deckyInstalled = DeckyManager.installed(this)
         DeckyManager.syncCefMarker(this)
         decky.deckySupervisor = DeckyManager.supervisorEnabled(this)
+        if (decky.hiddenBySteam && decky.deckyLatest == null) decky.refreshDecky()
         refreshAddedGames()
         if (catalog == null) loadDesktopCatalog()
         if (!busy) Thread({ checkCatalog() }, "catalog").start()
@@ -3072,6 +3229,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         showComponents = true
         fexPreset = SessionPrefs.fexPreset(this)
         forceSsbs = SessionPrefs.forceSsbs(this)
+        protonAutoUpdates = SessionPrefs.protonAutoUpdates(this)
         fastSync = SessionPrefs.fastSync(this)
         fsyncFirst = SessionPrefs.fsyncFirst(this)
         syncFallback = SessionPrefs.syncFallback(this)
@@ -3163,10 +3321,11 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             protons = com.droiddeck.launcher.ui.ProtonsState(
                 rows = protons.protonRows, busyId = protons.protonBusyId, stage = protons.protonStage, percent = protons.protonPercent,
                 runtimeReady = ready && !busy, sessionRunning = SessionState.running, experimental = protons.experimentalDirs,
-                experimentalReleases = protons.experimentalReleases,
+                experimentalReleases = protons.experimentalReleases, stoppable = protons.protonStoppable,
             ),
             protonActions = com.droiddeck.launcher.ui.ProtonsActions(
                 onInstall = { id -> protons.installProton(id) },
+                onStop = { id -> protons.stopProton(id) },
                 onCancel = { id -> ProtonExtras.tools.firstOrNull { it.id == id }?.let { ProtonExtras.unqueue(this, it) }; protons.refreshProtons() },
                 onRemove = { id, dir -> protons.removeProton(id, dir) },
                 onRemoveOlder = { id -> protons.removeProton(id, older = true) },
@@ -3188,6 +3347,8 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                     },
                     onFexPreset = { id -> SessionPrefs.setFexPreset(this, id); fexPreset = id },
                     onForceSsbs = { on -> SessionPrefs.setForceSsbs(this, on); forceSsbs = on },
+                    protonAutoUpdates = protonAutoUpdates,
+                    onProtonAutoUpdates = { on -> protons.setAutoUpdates(on); protonAutoUpdates = on },
                 )
             },
         )
@@ -3332,6 +3493,8 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                 pen = pen,
                 suspendPolicy = suspendPolicy,
                 steamDownloadsInBackground = steamDownloadsInBackground,
+                snapshotsOn = sessionSnapshots,
+                adaptiveDelay = adaptiveDelay, adaptiveLowMemory = adaptiveLowMemory,
                 diskSpill = diskSpill,
                 pipSupported = com.droiddeck.launcher.session.SessionPipController.supported(this),
                 pipAutoEnter = pipAutoEnter,
@@ -3399,7 +3562,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                     producerAcquireFences = it
                 },
                 onGpuDrivers = { openComponents(focusContent = true, tab = com.droiddeck.launcher.ui.GPU_TAB) },
-                onUpscaler = { m -> SessionPrefs.setUpscaler(this, m); upscaler = m },
+                onUpscaler = { m -> SessionPrefs.setUpscaler(this, m); upscaler = m; NpuScalingFilter.fetch(this, m) },
                 onUpscaleSharpness = { pct -> SessionPrefs.setUpscaleSharpness(this, pct); upscaleSharpness = pct },
                 onUpscaleFrameGenOrder = { order ->
                     SessionPrefs.setUpscaleFrameGenOrder(this, order)
@@ -3410,6 +3573,14 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                 onTouch = { t -> SessionPrefs.setTouchMode(this, t); touchMode = t },
                 onPen = { key, value -> SessionPrefs.setPenSetting(this, key, value); pen = SessionPrefs.pen(this) },
                 onPenPalm = { on -> SessionPrefs.setPenPalm(this, on); pen = SessionPrefs.pen(this) },
+                onAdaptiveDelay = { seconds ->
+                    SessionPrefs.setAdaptiveSuspendDelaySeconds(this, seconds)
+                    adaptiveDelay = seconds
+                },
+                onAdaptiveLowMemory = { enabled ->
+                    SessionPrefs.setAdaptiveSuspendOnLowMemory(this, enabled)
+                    adaptiveLowMemory = enabled
+                },
                 onSuspendPolicy = { policy ->
                     SessionPrefs.setSuspendPolicy(this, mode, policy)
                     suspendPolicy = policy
@@ -3779,6 +3950,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         loadResolutions(mode)
         fexPreset = SessionPrefs.fexPreset(this)
         forceSsbs = SessionPrefs.forceSsbs(this)
+        protonAutoUpdates = SessionPrefs.protonAutoUpdates(this)
         fastSync = SessionPrefs.fastSync(this)
         fsyncFirst = SessionPrefs.fsyncFirst(this)
         syncFallback = SessionPrefs.syncFallback(this)
@@ -3805,6 +3977,8 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         pen = SessionPrefs.pen(this).takeIf { SessionPrefs.penSeen(this) }
         suspendPolicy = SessionPrefs.suspendPolicy(this, mode)
         steamDownloadsInBackground = SessionPrefs.steamDownloadsInBackground(this)
+        adaptiveDelay = SessionPrefs.adaptiveSuspendDelaySeconds(this)
+        adaptiveLowMemory = SessionPrefs.adaptiveSuspendOnLowMemory(this)
         sessionSnapshots = SessionPrefs.sessionSnapshots(this)
         diskSpill = SessionPrefs.diskSpill(this)
         oscMode = SessionPrefs.oscMode(this)
@@ -4175,6 +4349,12 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             .putExtra(SessionService.EXTRA_SNAPSHOT_SLOT, slot), steamSession = true)
     }
 
+    private fun thawHibernated(slot: String) {
+        if (thawSession(slot)) return
+        val app = applicationContext
+        Thread({ com.droiddeck.launcher.session.SessionSnapshots.notifyHibernated(app, slot) }, "hibernated-notice").start()
+    }
+
     private fun discardFrozen(slot: String) {
         if (slot == com.droiddeck.launcher.session.SessionSnapshots.held) return
         val app = applicationContext
@@ -4415,6 +4595,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                 refresh()
                 com.droiddeck.launcher.agent.AgentHost.refresh(this)
                 if (ok == true && LinuxRuntime.isInstalled(this)) { protons.checkUpdates(); protons.ensureSteamClient() }
+                else protons.refreshProtons()
                 if (autoSteamPending) { autoSteamPending = false; autoStartSteam() }
             }
         }, "runtime-operation").start()
@@ -4485,6 +4666,8 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         private const val KEY_COMPAT_PROBLEM = "compat_problem"
         private const val KEY_SWITCHING_TO = "switching_to"
         private const val KEY_SWITCH_DEADLINE = "switch_deadline"
+        private const val INSTALLED_CHECKS = 120
+        private const val INSTALLED_CHECK_MS = 1000L
         private val SESSION_ENDED = setOf(SessionPhase.IDLE, SessionPhase.FAILED)
         private val ZIP_EXT = listOf("zip")
         private val EXPERIMENTAL_PROTON_EXT = listOf("zip", "7z", "tar", "gz", "xz", "zst", "bz2", "tgz", "txz", "tbz2", "tzst")

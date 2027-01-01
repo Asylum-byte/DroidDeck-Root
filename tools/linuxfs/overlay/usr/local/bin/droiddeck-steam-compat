@@ -335,7 +335,7 @@ TOOLS_JS = r"""
 DOWNLOAD_FEEDS_JS = r"""
 (() => {
   if (window.__droiddeckFeeds) return "present";
-  const downloads = SteamClient.Downloads, feeds = new Set();
+  const { Apps: apps, Downloads: downloads } = SteamClient, feeds = new Set(), lists = [];
   const close = (feed) => { feed.handle?.unregister(); feed.handle = null; };
   for (const name of ["RegisterForDownloadOverview", "RegisterForDownloadItems"]) {
     const register = downloads[name];
@@ -347,23 +347,38 @@ DOWNLOAD_FEEDS_JS = r"""
       return { unregister: () => { feeds.delete(feed); close(feed); } };
     };
   }
+  const next = () => {
+    const [listener, list] = lists.shift() ?? [];
+    try { listener?.(list); } finally { self.timer = lists.length ? setTimeout(next, 100) : 0; }
+  };
   const self = {
     timer: 0,
     // Timers stand still while the page is held, so one that is overdue runs as soon as it goes on.
-    pause: (ms) => {
+    pause: (ms, later = 3000) => {
       feeds.forEach(close);
       clearTimeout(self.timer);
-      self.timer = setTimeout(() => { for (const feed of feeds) if (!feed.handle) feed.open(); }, ms);
+      self.timer = setTimeout(() => {
+        self.timer = setTimeout(next, later);
+        for (const feed of feeds) if (!feed.handle) feed.open();
+      }, ms);
       return feeds.size;
     },
   };
+  // Nothing ends this subscription. Whenever another computer with Steam comes or goes it brings the whole game list, up to
+  // four times and 60 ms of work each, so the ones from a hold are handled in order once the Steam menu is drawn.
+  const register = apps?.RegisterForAppOverviewChanges;
+  if (typeof register === "function") apps.RegisterForAppOverviewChanges = (listener) => register.call(apps, (list) => {
+    if (self.timer && (lists.length || list?.byteLength > 65536)) lists.push([listener, list]);
+    else listener(list);
+  });
   window.__droiddeckFeeds = self;
   return "installed";
 })()
 """
 HOLD = "/tmp/.dd-zram"
 FEED_PAUSE_MS = 15000
-RING_LIMIT = 512 << 10
+# The ring holds 26 MB. The game list, sent again whenever another computer with Steam comes or goes, takes 2 MB each time.
+RING_LIMIT = 16 << 20
 RING_LOUD_SECONDS = 600
 # What only a game's request carries: a floating keyboard, a full-screen one, an overlay page, a purchase to approve.
 GAME_REQUESTS = (b"bEnterDismissesKeyboard", b"m_pchExistingText", b"unRequestingAppID", b"checkout.steampowered.com")
@@ -449,29 +464,23 @@ HDR_JS = r"""
   return "installed";
 })()
 """.replace("__BINDING__", HDR_BINDING).replace("__SET_SETTING__", SET_SETTING_JS)
+# Steam's UI modules export few of their services; the gamescope client is found among the module's own variables.
+GAMESCOPE_SERVICE_JS = """function () {
+  for (const name of Object.getOwnPropertyNames(this.object || {})) {
+    let value;
+    try { value = this.object[name]; } catch (e) { continue; }
+    if (value && typeof value === "object" && typeof value.GetState === "function" &&
+        typeof value.RegisterForNotifyStateChanged === "function" && typeof value.SetBlurParams === "function") {
+      window.__droiddeckGamescope = value;
+      return;
+    }
+  }
+}"""
 FRAME_LIMIT_JS = r"""
 (() => {
   if (window.__droiddeckFrameLimit) return "present";
   const settings = window.settingsStore;
-  let service = null;
-  try {
-    // Steam's webpack does not expose its module cache; the gamescope service client is found by
-    // the calls its module makes and loaded by id.
-    let require;
-    window.webpackChunksteamui.push([[Symbol("droiddeck-frame-limit")], {}, r => { require = r; }]);
-    for (const id of Object.keys(require.m || {})) {
-      const source = String(require.m[id]);
-      if (!source.includes("SetBlurParams") || !source.includes("RegisterForNotifyStateChanged")) continue;
-      let exports;
-      try { exports = require(id); } catch (e) { continue; }
-      if (!exports || typeof exports !== "object") continue;
-      service = Object.values(exports).find(value => value && typeof value.GetState === "function" &&
-        typeof value.RegisterForNotifyStateChanged === "function" && typeof value.SetBlurParams === "function");
-      if (service) break;
-    }
-  } catch (e) {
-    service = null;
-  }
+  const service = window.__droiddeckGamescope;
   if (!service || !settings?.clientSettings || typeof SteamClient.Settings?.SetSetting !== "function") return "unavailable";
   // Steam saves the replacement as its own setting, so the limit it stands for has to outlive the session.
   const KEY = "droiddeck-frame-limit";
@@ -1473,6 +1482,19 @@ class Page:
     def evaluate(self, expression, timeout=30):
         return self.returned(self.call("Runtime.evaluate", {"expression": expression, "awaitPromise": True, "returnByValue": True}, timeout))
 
+    def call_on_scopes(self, function, code):
+        """Runs code with each scope of a page function as this.object."""
+        def properties(value):
+            return self.call("Runtime.getProperties", {"objectId": value["objectId"], "ownProperties": True})
+        found = self.call("Runtime.evaluate", {"expression": function}).get("result", {})
+        if "objectId" not in found:
+            return
+        for inner in properties(found).get("internalProperties", []):
+            if inner["name"] == "[[Scopes]]":
+                for scope in properties(inner["value"])["result"]:
+                    if scope["value"].get("description") != "Global" and "objectId" in scope["value"]:
+                        self.call("Runtime.callFunctionOn", {"objectId": scope["value"]["objectId"], "functionDeclaration": code})
+
     @staticmethod
     def returned(result):
         if "exceptionDetails" in result:
@@ -2131,6 +2153,7 @@ class Helper:
         if self.frame_limit_state in ("installed", "present") or time.monotonic() < self.frame_limit_retry:
             return
         try:
+            self.page.call_on_scopes("window.settingsStore?.constructor", GAMESCOPE_SERVICE_JS)
             state = self.page.evaluate(FRAME_LIMIT_JS)
         except RuntimeError as e:
             state = "failed (%s)" % e
@@ -2579,6 +2602,8 @@ class Helper:
         """While the session holds Steam's pages nothing here can ask them, and what the client sends them piles up."""
         if self.page is not None and os.path.exists(HOLD + ".quiet"):
             self.page.evaluate("window.__droiddeckFeeds.pause(%d)" % FEED_PAUSE_MS)
+            # All they hold goes to storage and comes back when the Steam menu opens, garbage included.
+            self.page.call("HeapProfiler.collectGarbage")
             os.unlink(HOLD + ".quiet")
             # The session holds them within a tick. A question asked in between would wait for as long as they are held.
             deadline = time.monotonic() + 8

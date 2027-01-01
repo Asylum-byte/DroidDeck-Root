@@ -17,7 +17,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +54,7 @@ private fun NpuFlow(percent: Int) = PreviewHost {
 }
 
 @DroidDeckPreviews @Composable private fun SteamTabPreview() = Launcher("steam")
+@DroidDeckPreviews @Composable private fun RemoteControllerPreview() = Launcher("remote-controller")
 @DroidDeckPreviews @Composable private fun SteamEmptyPreview() = Launcher("steam", games = emptyList())
 @DroidDeckPreviews @Composable private fun LibraryPreview() = Launcher("games")
 @DroidDeckPreviews @Composable private fun LibraryEmptyPreview() = Launcher("games", games = emptyList())
@@ -203,16 +207,39 @@ private fun FrostedStepOut() = Frosted(cards = true) {
 
 /** The in-game menu on one page, as a session shows it. */
 @Composable
-private fun SessionMenu(page: SessionDrawerPage, steam: Boolean = true, desktop: Boolean = false, saveStates: Boolean = false) = PreviewHost {
-    SessionDrawer(true, page, controllerActive = true, onPageChange = {}, a = sampleDrawerActions(steam, desktop, snapshotsOn = saveStates))
+private fun SessionMenu(
+    page: SessionDrawerPage,
+    steam: Boolean = true,
+    desktop: Boolean = false,
+    saveStates: Boolean = false,
+    openSections: List<String> = emptyList(),
+    picturePosition: String = "center",
+) = PreviewHost {
+    val context = LocalContext.current
+    val sections = if (saveStates) openSections + "session-behavior" else openSections
+    if (sections.isNotEmpty()) remember(sections) { DrawerSectionState.openForPreview(context, sections) }
+    SessionDrawer(
+        true, page, controllerActive = true, onPageChange = {},
+        a = sampleDrawerActions(steam, desktop, snapshotsOn = saveStates, picturePosition = picturePosition),
+    )
 }
 
 @DroidDeckPreviews @Composable private fun SessionMenuControllerPreview() = SessionMenu(SessionDrawerPage.CONTROLLER)
 @DroidDeckPreviews @Composable private fun SessionMenuDisplayPreview() = SessionMenu(SessionDrawerPage.DISPLAY)
 @DroidDeckPreviews @Composable private fun SessionMenuHudPreview() = SessionMenu(SessionDrawerPage.HUD)
+@DroidDeckPreviews @Composable private fun SessionMenuSlowModesPreview() {
+    androidx.compose.runtime.remember {
+        com.droiddeck.launcher.session.SlowModes.current = com.droiddeck.launcher.session.SlowMode.BOTH
+        com.droiddeck.launcher.session.SlowModes.saverSettingsOpen = true
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { com.droiddeck.launcher.session.SlowModes.current = null } }
+    SessionMenu(SessionDrawerPage.HUD)
+}
 @DroidDeckPreviews @Composable private fun SessionMenuSessionPreview() = SessionMenu(SessionDrawerPage.SESSION)
 @DroidDeckPreviews @Composable private fun SessionMenuSaveStatePreview() = SessionMenu(SessionDrawerPage.SESSION, saveStates = true)
 @DroidDeckPreviews @Composable private fun SessionMenuDesktopPreview() = SessionMenu(SessionDrawerPage.CONTROLLER, steam = false, desktop = true)
+@DroidDeckPreviews @Composable private fun SessionMenuDesktopDisplayPreview() =
+    SessionMenu(SessionDrawerPage.DISPLAY, steam = false, desktop = true, openSections = listOf("display"), picturePosition = "top")
 
 /** The Display page while the game shows on an external monitor, with its Second screen group open. */
 @DroidDeckPreviews @Composable private fun SessionMenuMonitorPreview() = PreviewHost {
@@ -228,13 +255,18 @@ private fun DockedMenu(page: SessionDrawerPage) = PreviewHost {
         a = sampleDrawerActions(secondScreen = SecondScreenMode.KEYBOARD_TRACKPAD), docked = true)
 }
 
-/** The bottom screen's bar on a panel: the panel's name is the screen picker. */
+/** The bottom screen's bar on a panel: the panel's icon is the screen picker. */
 @Composable
 private fun BottomPanelBar() = PreviewHost {
     val modes = secondScreenModes(false, deckPad = false, sessionPanels = true, desktop = false)
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         BottomScreenBar(BottomBarModel("Keyboard + trackpad", {}, {}, {}, {},
-            listOf(BarExtra("Keyboard", icon = R.drawable.ic_bottom_keyboard) {}),
+            listOf(
+                BarExtra("Keyboard", icon = R.drawable.ic_bottom_keyboard) {},
+                BarExtra("Swap screens", icon = R.drawable.ic_bottom_swap) {},
+                BarExtra("Brightness", vector = Icons.Outlined.LightMode) {},
+                BarExtra("Hide bar", vector = Icons.Outlined.ExpandLess) {},
+            ),
             picker = ScreenPicker(modes, SecondScreenMode.KEYBOARD_TRACKPAD, {}, onMenu = {})))
     }
 }
@@ -354,12 +386,19 @@ private fun BottomCompanionPackages(game: String?, allTab: Boolean = false) = Pr
     }
 }
 
+@Composable private fun MemoryPaired() = PreviewHost {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(18.dp)) {
+        MemoryGroup(sampleState(adbPaired = true, clearCachedApps = true), sampleActions, rememberMenuHost()) {}
+    }
+}
+@DroidDeckPreviews @Composable private fun MemoryPairedPreview() = MemoryPaired()
+
 @Composable private fun SessionEndedInetBlocked() = PreviewHost {
     LoadingOverlay(
         step = androidx.compose.ui.res.stringResource(R.string.session_end_inet_blocked),
         percent = -1, elapsed = "", hint = "", ended = true,
         topic = com.droiddeck.launcher.session.LoadingState.Topic.STEAM_STARTING, readable = true,
-        endedDetail = "Exit status -1 · /data/user/0/com.droiddeck.launcher/files/logs/2026-12-18-01-steam/session.log",
+        endedDetail = "Exit status -1 · /data/user/0/com.droiddeck/files/logs/2026-12-18-01-steam/session.log",
         onRetry = {}, onAppInfo = {}, onShareLogs = {}, onClose = {},
     )
 }
@@ -377,6 +416,8 @@ internal val previewCases: List<PreviewCase> = com.droiddeck.launcher.files.expl
     PreviewCase("npu-flow") { NpuFlowPreview() },
     PreviewCase("npu-resolution") { NpuResolutionPreview() },
     PreviewCase("steam-tab") { Launcher("steam") },
+    PreviewCase("remote-controller") { Launcher("remote-controller") },
+    PreviewCase("steam-tab-hibernated") { PreviewHost { FrontEndScreen(sampleState(navigate = "steam", frozen = samplePicture()), sampleActions) } },
     PreviewCase("steam-tab-signed-in") {
         PreviewHost { FrontEndScreen(sampleState(navigate = "steam", offlineAccount = ""), sampleActions) }
     },
@@ -400,10 +441,14 @@ internal val previewCases: List<PreviewCase> = com.droiddeck.launcher.files.expl
     PreviewCase("session-menu-controller") { SessionMenu(SessionDrawerPage.CONTROLLER) },
     PreviewCase("session-menu-display") { SessionMenu(SessionDrawerPage.DISPLAY) },
     PreviewCase("session-menu-hud") { SessionMenu(SessionDrawerPage.HUD) },
+    PreviewCase("session-menu-slow-modes") { SessionMenuSlowModesPreview() },
     PreviewCase("session-menu-session") { SessionMenu(SessionDrawerPage.SESSION) },
     PreviewCase("session-menu-save-state") { SessionMenu(SessionDrawerPage.SESSION, saveStates = true) },
     PreviewCase("session-menu-desktop") { SessionMenu(SessionDrawerPage.CONTROLLER, steam = false, desktop = true) },
     PreviewCase("session-menu-monitor") { SessionMenuMonitorPreview() },
+    PreviewCase("session-menu-desktop-display") {
+        SessionMenu(SessionDrawerPage.DISPLAY, steam = false, desktop = true, openSections = listOf("display"), picturePosition = "top")
+    },
     PreviewCase("session-menu-docked") { DockedMenu(SessionDrawerPage.CONTROLLER) },
     PreviewCase("session-menu-docked-display") { DockedMenu(SessionDrawerPage.DISPLAY) },
     PreviewCase("bottom-panel-bar") { BottomPanelBar() },
@@ -418,10 +463,11 @@ internal val previewCases: List<PreviewCase> = com.droiddeck.launcher.files.expl
     PreviewCase("frost-frozen") { FrostMoment(1f, 1f) },
     PreviewCase("frost-breaking") { FrostMoment(0.5f, 0.62f, 0.45f) },
     PreviewCase("performance") { Performance() },
+    PreviewCase("memory-paired") { MemoryPaired() },
     PreviewCase("session-ended-inet-blocked") { SessionEndedInetBlocked() },
     PreviewCase("bottom-companion-game") { BottomCompanionPackages("Stardew Valley") },
     PreviewCase("bottom-companion-all") { BottomCompanionPackages(null, allTab = true) },
-) + powerPreviewCases + gogPreviewCases
+) + powerPreviewCases + gogPreviewCases + windowsProgramsPreviewCases
 
 /** A stand-in for a game's picture: sky, hills and a sun. */
 private fun samplePicture(): androidx.compose.ui.graphics.ImageBitmap {

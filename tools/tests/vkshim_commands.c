@@ -31,7 +31,7 @@ static int mock_gate_barrier(int cmd) {
 
 static unsigned draws, barriers, updates;
 static size_t fail_chunk;
-static int fail_record;
+static int fail_record, fail_stab;
 static VkResult mock_result;
 static __thread int no_heap;
 void *__real_calloc(size_t, size_t);
@@ -39,6 +39,10 @@ void *__wrap_calloc(size_t count, size_t size) {
   assert(!no_heap);
   if (fail_record && size == sizeof(struct rec_vkBeginCommandBuffer)) {
     fail_record = 0;
+    return NULL;
+  }
+  if (fail_stab && size == sizeof(*stab)) {
+    fail_stab = 0;
     return NULL;
   }
   return __real_calloc(count, size);
@@ -578,6 +582,30 @@ static void swapchain_replay(int reuse) {
   assert(info.oldSwapchain == old);
   handle_died((uintptr_t)next);
   if (reuse) handle_died((uintptr_t)old);
+}
+
+static int window_connected;
+
+static VkResult create_connected_swapchain(VkDevice dev, const VkSwapchainCreateInfoKHR *info,
+                                           const VkAllocationCallbacks *alloc, VkSwapchainKHR *out) {
+  if (!window_connected) assert(alloc->pfnAllocation(alloc->pUserData, 64, 8, VK_SYSTEM_ALLOCATION_SCOPE_INSTANCE));
+  window_connected = 1;
+  void *chain = alloc->pfnAllocation(alloc->pUserData, 512, 8, VK_SYSTEM_ALLOCATION_SCOPE_OBJECT);
+  assert(chain && alloc->pfnAllocation(alloc->pUserData, 128, 8, VK_SYSTEM_ALLOCATION_SCOPE_OBJECT));
+  *out = (VkSwapchainKHR)(uintptr_t)chain;
+  return VK_SUCCESS;
+}
+
+static void swapchain_placement(int connected_before, int connected_after) {
+  VkSwapchainCreateInfoKHR info = {.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
+  VkSwapchainKHR made;
+  arena_init();
+  down.vkCreateSwapchainKHR = create_connected_swapchain;
+  window_connected = connected_before;
+  assert(CALL(vkCreateSwapchainKHR)((VkDevice)4, &info, NULL, &made) == VK_SUCCESS);
+  window_connected = connected_after;
+  assert(!replay_create(hget((uintptr_t)made)->rec));
+  handle_died((uintptr_t)made);
 }
 
 static uint64_t next_set = 1000;
@@ -1763,6 +1791,46 @@ static void shared_memory(void) {
   broker_up = 0;
 }
 
+static void a_cancelled_save_keeps_shared_memory(void) {
+  replacement = memfd_create("shared", MFD_CLOEXEC);
+  struct stat sb;
+  assert(replacement >= 0 && !fstat(replacement, &sb));
+  uint64_t key = dmabuf_identity((uint64_t)sb.st_ino);
+  down.vkGetMemoryFdKHR = memory_fd;
+  struct shim_steer handle = {.handle = 43};
+  VkExportMemoryAllocateInfo exports = {.sType = VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO};
+  VkImportMemoryFdInfoKHR imports = {.sType = VK_STRUCTURE_TYPE_IMPORT_MEMORY_FD_INFO_KHR, .fd = -1}, again = {0};
+  VkMemoryAllocateInfo info = {.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .pNext = &exports};
+  struct rec_vkAllocateMemory allocation = {.pAllocateInfo = &info};
+  struct shim_rec *r = (struct shim_rec *)&allocation;
+  r->made = &handle;
+  r->nmade = 1;
+  struct obj_state *st = state_get(handle.handle, 1);
+
+  st->export_ino = key;
+  shared_keep(r, st);
+  assert(st->shared_fd);
+  assert(shared_again(r, st, &again) == 1 && !st->shared_fd);
+  assert(info.pNext == &again && again.pNext == &exports && import_ino_of(&again, NULL) == key);
+  close(again.fd);
+  info.pNext = &imports;
+  st->export_ino = 0;
+  r->import_ino = key;
+  again = (VkImportMemoryFdInfoKHR){0};
+  shared_keep(r, st);
+  assert(shared_again(r, st, &again) == 1 && !again.sType && import_ino_of(&imports, NULL) == key);
+  close(imports.fd);
+
+  shared_keep(r, st);
+  int held = st->shared_fd - 1;
+  st->in_place = 1;
+  assert(!shared_again(r, st, &again) && !st->shared_fd && fcntl(held, F_GETFD) < 0);
+  r->import_ino = key + 1;
+  shared_keep(r, st);
+  assert(!st->shared_fd);
+  close(replacement);
+}
+
 static void memory_total(void) {
   uint64_t before = ddsnap_vk_control.memory;
   uint64_t handles[] = {0x7001, 0x7002};
@@ -1962,6 +2030,42 @@ static void a_taken_place_is_left_alone(void) {
   assert(*taken_place == 5);
 }
 
+static VkResult fail_alloc_memory(VkDevice dev, const VkMemoryAllocateInfo *info, const VkAllocationCallbacks *a, VkDeviceMemory *out) {
+  (void)dev;
+  (void)info;
+  (void)a;
+  (void)out;
+  return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+}
+
+static void a_failed_restore_drops_shared_memory_fds(void) {
+  replacement = memfd_create("shared-fail", MFD_CLOEXEC);
+  struct stat sb;
+  assert(replacement >= 0 && !fstat(replacement, &sb));
+  uint64_t key = dmabuf_identity((uint64_t)sb.st_ino);
+  replay_supported = 0;
+  address_driver();
+  down.vkGetMemoryFdKHR = memory_fd;
+  VkDevice dev = make_device(0, 0);
+  VkExportMemoryAllocateInfo shared = {.sType = VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO,
+                                       .handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
+  VkDeviceMemory first = make_buffer(dev, 0, 4096, &shared);
+  VkDeviceMemory second = make_buffer(dev, 0, 4096, &shared);
+  struct obj_state *s1 = state_get((uintptr_t)first, 1);
+  struct obj_state *s2 = state_get((uintptr_t)second, 1);
+  s1->export_ino = key;
+  s2->export_ino = key;
+  assert(!checkpoint());
+  int fd1 = s1->shared_fd - 1;
+  int fd2 = s2->shared_fd - 1;
+  assert(fd1 >= 0 && fd2 >= 0 && fcntl(fd1, F_GETFD) >= 0 && fcntl(fd2, F_GETFD) >= 0);
+  down.vkAllocateMemory = fail_alloc_memory;
+  assert(restore(1) != 0);
+  assert(!s1->shared_fd && !s2->shared_fd);
+  assert(fcntl(fd1, F_GETFD) < 0 && fcntl(fd2, F_GETFD) < 0);
+  close(replacement);
+}
+
 static void apart(void (*run)(void)) {
   pid_t child = fork();
   assert(child >= 0);
@@ -1994,6 +2098,8 @@ static void aligned_heap(void) {
 static uint64_t next_named = 9000, begun[64];
 static size_t nbegun;
 static unsigned binds, vertex_binds, passes, renderings, pushes, executes, barriers_seen;
+static unsigned renderings_ended, pass_draws, widths;
+static int rendering_open;
 
 static VkResult named_begin(VkCommandBuffer cb, const VkCommandBufferBeginInfo *info) {
   begun[nbegun++] = (uintptr_t)cb;
@@ -2022,7 +2128,20 @@ static void bind_vertices(VkCommandBuffer cb, uint32_t first, uint32_t n, const 
   vertex_binds++;
 }
 static void begin_pass(VkCommandBuffer cb, const VkRenderPassBeginInfo *info, VkSubpassContents contents) { passes++; }
-static void begin_rendering(VkCommandBuffer cb, const VkRenderingInfo *info) { renderings++; }
+static void begin_rendering(VkCommandBuffer cb, const VkRenderingInfo *info) {
+  renderings++;
+  rendering_open = 1;
+}
+static void end_rendering(VkCommandBuffer cb) {
+  assert(rendering_open);
+  rendering_open = 0;
+  renderings_ended++;
+}
+static void draw_in_pass(VkCommandBuffer cb, uint32_t vertices, uint32_t instances, uint32_t v, uint32_t i) {
+  assert(rendering_open);
+  pass_draws++;
+}
+static void set_width(VkCommandBuffer cb, float width) { widths++; }
 static void push_set(VkCommandBuffer cb, VkPipelineBindPoint point, VkPipelineLayout layout, uint32_t set, uint32_t n,
                      const VkWriteDescriptorSet *w) {
   pushes++;
@@ -2177,6 +2296,47 @@ static void destroyed_objects_are_not_replayed(void) {
     assert(nbegun == 7);
     // the buffer still being recorded keeps its live bind
     assert(binds == 3 && !vertex_binds && passes == 1 && renderings == 1 && pushes == 1 && executes == 1 && !barriers_seen);
+  }
+}
+
+static void a_pass_that_did_not_begin_is_left_out(void) {
+  VkDevice dev = (VkDevice)4;
+  down.vkAllocateCommandBuffers = allocate_named;
+  down.vkBeginCommandBuffer = named_begin;
+  down.vkCreateImage = named_image;
+  down.vkCreateImageView = named_view;
+  down.vkDestroyImageView = unname_view;
+  down.vkCmdBeginRendering = begin_rendering;
+  down.vkCmdEndRendering = end_rendering;
+  down.vkCmdDraw = draw_in_pass;
+  down.vkCmdSetLineWidth = set_width;
+  VkImageCreateInfo ici = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+  VkImage image;
+  assert(CALL(vkCreateImage)(dev, &ici, NULL, &image) == VK_SUCCESS);
+  VkImageViewCreateInfo vci = {.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = image};
+  VkImageView view[2];
+  for (int i = 0; i < 2; i++) assert(CALL(vkCreateImageView)(dev, &vci, NULL, &view[i]) == VK_SUCCESS);
+  VkCommandBufferAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandBufferCount = 1};
+  VkCommandBuffer cb;
+  assert(CALL(vkAllocateCommandBuffers)(dev, &ai, &cb) == VK_SUCCESS);
+  VkCommandBufferBeginInfo start = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+  assert(CALL(vkBeginCommandBuffer)(cb, &start) == VK_SUCCESS);
+  for (int i = 0; i < 3; i++) {
+    VkRenderingAttachmentInfo color = {.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = view[i % 2]};
+    VkRenderingInfo rendering = {.sType = VK_STRUCTURE_TYPE_RENDERING_INFO, .colorAttachmentCount = 1,
+                                 .pColorAttachments = &color};
+    CALL(vkCmdBeginRendering)(cb, &rendering);
+    CALL(vkCmdSetLineWidth)(cb, 1);
+    CALL(vkCmdDraw)(cb, 3, 1, 0, 0);
+    CALL(vkCmdEndRendering)(cb);
+  }
+  for (int destroyed = 0; destroyed < 2; destroyed++) {
+    if (destroyed) CALL(vkDestroyImageView)(dev, view[1], NULL);
+    renderings = renderings_ended = pass_draws = widths = 0;
+    assert(!commands_replay());
+    assert(!rendering_open && widths == 3);
+    assert(renderings == (destroyed ? 2 : 3) && renderings_ended == renderings);
+    assert(pass_draws == (destroyed ? 1 : 3));
   }
 }
 
@@ -2723,7 +2883,143 @@ static void direct_state(void) {
   no_heap = 0;
 }
 
+static uint64_t churn_next_handle = 0x40000ULL;
+static uint64_t churn_forced_handle;
+
+static VkResult churn_create_buf(VkDevice dev, const VkBufferCreateInfo *ci, const VkAllocationCallbacks *a, VkBuffer *out) {
+  (void)dev; (void)ci; (void)a;
+  if (churn_forced_handle) {
+    *out = (VkBuffer)(uintptr_t)churn_forced_handle;
+    churn_forced_handle = 0;
+  } else {
+    *out = (VkBuffer)(uintptr_t)(churn_next_handle += 16ULL);
+  }
+  return VK_SUCCESS;
+}
+
+static void churn_destroy_buf(VkDevice dev, VkBuffer b, const VkAllocationCallbacks *a) {
+  (void)dev; (void)b; (void)a;
+}
+
+static VkResult churn_alloc_mem(VkDevice dev, const VkMemoryAllocateInfo *ai, const VkAllocationCallbacks *a, VkDeviceMemory *out) {
+  (void)dev; (void)ai; (void)a;
+  if (churn_forced_handle) {
+    *out = (VkDeviceMemory)(uintptr_t)churn_forced_handle;
+    churn_forced_handle = 0;
+  } else {
+    *out = (VkDeviceMemory)(uintptr_t)(churn_next_handle += 16ULL);
+  }
+  return VK_SUCCESS;
+}
+
+static void churn_free_mem(VkDevice dev, VkDeviceMemory m, const VkAllocationCallbacks *a) {
+  (void)dev; (void)m; (void)a;
+}
+
+static void tables_stay_bounded_and_lookup_finds_all(void) {
+  for (int i = 0; i < SHIM_CMD_COUNT; i++) {
+    assert(shim_lookup(shim_cmd_names[i]) != NULL);
+    if (i > 0) assert(strcmp(shim_cmd_names[i - 1], shim_cmd_names[i]) < 0);
+  }
+  assert(shim_lookup(NULL) == NULL);
+  assert(shim_lookup("vkDefinitelyNotARealVulkanCommand") == NULL);
+
+  down.vkCreateBuffer = churn_create_buf;
+  down.vkDestroyBuffer = churn_destroy_buf;
+  down.vkAllocateMemory = churn_alloc_mem;
+  down.vkFreeMemory = churn_free_mem;
+
+  VkDevice dev = (VkDevice)(uintptr_t)0x12340000ULL;
+  VkBufferCreateInfo bci = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = 4096,
+                            .usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT};
+  VkMemoryAllocateInfo mai = {.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .allocationSize = 4096, .memoryTypeIndex = 0};
+
+  // Seed initial table capacity, then craft wrap-around collisions at slot cap - 1 for both htab and stab.
+  VkBuffer seed = VK_NULL_HANDLE;
+  VkDeviceMemory mseed = VK_NULL_HANDLE;
+  assert(CALL(vkCreateBuffer)(dev, &bci, NULL, &seed) == VK_SUCCESS);
+  assert(CALL(vkAllocateMemory)(dev, &mai, NULL, &mseed) == VK_SUCCESS);
+  size_t init_hcap = hcap, init_scap = scap;
+  assert(init_hcap == 4096 && init_scap == 4096);
+  CALL(vkDestroyBuffer)(dev, seed, NULL);
+  CALL(vkFreeMemory)(dev, mseed, NULL);
+  assert(hcount == 0 && scount == 0);
+
+  uint64_t wrap[6];
+  int nw = 0;
+  for (uint64_t h = 0x100000ULL; nw < 6; h += 16ULL) {
+    if (hslot(h) == init_hcap - 1) wrap[nw++] = h;
+  }
+  for (int i = 0; i < 6; i++) {
+    churn_forced_handle = wrap[i];
+    VkDeviceMemory m = VK_NULL_HANDLE;
+    assert(CALL(vkAllocateMemory)(dev, &mai, NULL, &m) == VK_SUCCESS && (uint64_t)(uintptr_t)m == wrap[i]);
+  }
+  // Delete alternating colliding entries and verify backward-shift preserves the remaining entries.
+  CALL(vkFreeMemory)(dev, (VkDeviceMemory)(uintptr_t)wrap[0], NULL);
+  CALL(vkFreeMemory)(dev, (VkDeviceMemory)(uintptr_t)wrap[2], NULL);
+  assert(!hget(wrap[0]) && !state_get(wrap[0], 0));
+  assert(!hget(wrap[2]) && !state_get(wrap[2], 0));
+  for (int i = 0; i < 6; i++) {
+    if (i == 0 || i == 2) continue;
+    assert(hget(wrap[i]) != NULL && state_get(wrap[i], 0) != NULL);
+  }
+
+  // Churn 10,000 transient buffers and 5,000 transient device allocations: tables must never grow.
+  for (int i = 0; i < 10000; i++) {
+    VkBuffer b = VK_NULL_HANDLE;
+    assert(CALL(vkCreateBuffer)(dev, &bci, NULL, &b) == VK_SUCCESS);
+    assert(state_get((uint64_t)(uintptr_t)b, 0) == NULL);
+    CALL(vkDestroyBuffer)(dev, b, NULL);
+  }
+  for (int i = 0; i < 5000; i++) {
+    VkDeviceMemory m = VK_NULL_HANDLE;
+    assert(CALL(vkAllocateMemory)(dev, &mai, NULL, &m) == VK_SUCCESS);
+    assert(state_get((uint64_t)(uintptr_t)m, 0) != NULL);
+    CALL(vkFreeMemory)(dev, m, NULL);
+    assert(state_get((uint64_t)(uintptr_t)m, 0) == NULL);
+  }
+  assert(hcap == init_hcap && scap == init_scap);
+  assert(hcount == 4 && scount == 4);
+  for (int i = 0; i < 6; i++) {
+    if (i != 0 && i != 2) CALL(vkFreeMemory)(dev, (VkDeviceMemory)(uintptr_t)wrap[i], NULL);
+  }
+  assert(hcount == 0 && scount == 0 && !recs_incomplete);
+}
+
+static VkResult create_test_event(VkDevice d, const VkEventCreateInfo *ci, const VkAllocationCallbacks *a, VkEvent *out) {
+  (void)d;
+  (void)ci;
+  (void)a;
+  *out = (VkEvent)(uintptr_t)0x55551234ULL;
+  return VK_SUCCESS;
+}
+
+static VkResult event_always_set(VkDevice d, VkEvent e) {
+  (void)d;
+  (void)e;
+  return VK_EVENT_SET;
+}
+
+static void checkpoint_rejects_deferred_sync_state_oom(void) {
+  gate_register();
+  command_driver();
+  down.vkCreateEvent = create_test_event;
+  down.vkGetEventStatus = event_always_set;
+  VkEventCreateInfo eci = {.sType = VK_STRUCTURE_TYPE_EVENT_CREATE_INFO};
+  VkEvent ev = VK_NULL_HANDLE;
+  assert(CALL(vkCreateEvent)(test_device, &eci, NULL, &ev) == VK_SUCCESS);
+  assert(state_get((uint64_t)(uintptr_t)ev, 0) == NULL);
+  pthread_mutex_lock(&recs_lock);
+  fill_half_table();
+  pthread_mutex_unlock(&recs_lock);
+  fail_stab = 1;
+  assert(checkpoint() == -1 && !gate_stop && !released && recs_incomplete && !fail_stab);
+}
+
 int main(void) {
+  apart(tables_stay_bounded_and_lookup_finds_all);
+  apart(checkpoint_rejects_deferred_sync_state_oom);
   apart(concurrent_gates);
   apart(gate_membarrier_fallback);
   apart(one_time_rebegin);
@@ -2744,8 +3040,11 @@ int main(void) {
   queue_replay(0);
   queue_replay(1);
   shared_memory();
+  apart(a_cancelled_save_keeps_shared_memory);
+  apart(a_failed_restore_drops_shared_memory_fds);
   swapchain_replay(0);
   swapchain_replay(1);
+  for (int i = 0; i < 4; i++) swapchain_placement(i & 1, i >> 1);
   pipelines_outlive_modules();
   pipelines_outlive_libraries();
   libraries_outlive_layouts_and_passes();
@@ -2818,6 +3117,7 @@ int main(void) {
   assert(CALL(vkEndCommandBuffer)(a) == VK_SUCCESS);
   assert(CALL(vkResetCommandBuffer)(a, 0) == VK_SUCCESS);
   assert(!state_get(1, 0)->commands);
+  apart(a_pass_that_did_not_begin_is_left_out);
   destroyed_objects_are_not_replayed();
   return 0;
 }

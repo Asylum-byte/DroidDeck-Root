@@ -73,6 +73,8 @@ object Syncthing {
     private var visible = 0
     private var foreground = false
     private val watchers = AtomicInteger()
+    private val pollWake = Object()
+    private var pollWakeCount = 0L
     private val pauseFailures = AtomicInteger()
     private val pauseLock = Any()
     private val leaveForeground = Runnable { foreground = false; evaluate() }
@@ -229,9 +231,20 @@ object Syncthing {
         return runCatching { SyncthingProxy(guiSocket(context), "Basic $token") }.onFailure { Log.w(TAG, "web UI proxy failed", it) }.getOrNull()
     }
 
+    private fun wakePoll() {
+        synchronized(pollWake) {
+            pollWakeCount++
+            pollWake.notifyAll()
+        }
+    }
+
     fun watch(): () -> Unit {
-        watchers.incrementAndGet()
+        if (watchers.incrementAndGet() == 1) wakePoll()
         return { watchers.decrementAndGet() }
+    }
+
+    fun notifySessionChanged() {
+        wakePoll()
     }
 
     private fun start() {
@@ -392,7 +405,9 @@ object Syncthing {
     private fun poll(gen: Int, guard: SyncthingGuard) {
         var previous: Pair<Long, Pair<Long, Long>>? = null
         var myId: String? = null
+        var anyConnected = false
         while (gen == generation) {
+            val seenWake = synchronized(pollWake) { pollWakeCount }
             val client = api ?: return
             applyPause(client)
             try {
@@ -407,6 +422,7 @@ object Syncthing {
                 } ?: (0L to 0L)
                 previous = now to bytes
                 val snap = collect(client, guard, id, connections, rates)
+                anyConnected = snap.devices.any { it.connected }
                 main.post { if (gen == generation) { snapshot = snap; changed() } }
             } catch (e: PolicyFailure) {
                 failClosed(gen, e)
@@ -414,7 +430,14 @@ object Syncthing {
             } catch (e: Exception) {
                 Log.d(TAG, "status poll failed: $e")
             }
-            Thread.sleep(if (watchers.get() > 0) 2_000 else 10_000)
+            val sleepMs = when {
+                watchers.get() > 0 -> 2_000L
+                devicesPaused || !anyConnected -> 30_000L
+                else -> 10_000L
+            }
+            synchronized(pollWake) {
+                if (gen == generation && pollWakeCount == seenWake) pollWake.wait(sleepMs)
+            }
         }
     }
 

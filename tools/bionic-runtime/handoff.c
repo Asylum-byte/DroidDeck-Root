@@ -98,6 +98,8 @@ static int g_pid_virtual(int pid) { return pid; }
 static void ddnatv_manage_sigchld(void) {}
 static void ddh_reap_unclaimed(void) __attribute__((unused));
 
+static void recheck_card_links(void) {}
+
 #include "bionic_compat.h"
 #include "../nativeguest/hook/kept.c"
 #include "../nativeguest/hook/handoff.c"
@@ -189,7 +191,7 @@ void ddh_bionic_exec(const char *file, char *const args[], char *const envp[], c
     wrapped[w++] = (char *)file;
     for (int i = 1; i < nargs; i++) wrapped[w++] = args[i];
     wrapped[w] = NULL;
-    ddh_try_as("/system/bin/env", wrapped, trimmed, match, match_argv);
+    ddh_try_as("/system/bin/env", wrapped, trimmed, match, match_argv, NULL);
     ddh_debug(envp, "bionic exec stays here:", path ? path : "(null)");
 }
 

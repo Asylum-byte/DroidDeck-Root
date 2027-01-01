@@ -1476,6 +1476,7 @@
     <string name="games_play_steamvr">執行 SteamVR</string>
     <string name="games_files">遊戲檔案</string>
     <string name="games_prefix">Proton 前綴</string>
+    <string name="games_windows_desktop">Windows 桌面</string>
     <string name="games_saves_looking">正在尋找存檔…</string>
     <string name="games_saves_none">未按名稱找到存檔資料夾。匯出時會包含整個使用者資料夾。</string>
     <string name="games_saves_folders">%1$d 個存檔資料夾</string>
@@ -1590,6 +1591,8 @@
     <string name="proton_remove_body">設定為使用此版本的遊戲必須改用其他 Proton。</string>
     <string name="proton_install_now">立即安裝</string>
     <string name="proton_cancel_queued">取消排隊</string>
+    <string name="proton_auto_updates_title">自動更新 Proton</string>
+    <string name="proton_auto_updates_hint">新版本會在背景下載並安裝。關閉後可手動更新。</string>
     <string name="pckb_android">Android 鍵盤</string>
     <string name="pckb_hide">隱藏 ✕</string>
     <string name="pckb_size">在螢幕上的大小</string>
@@ -1771,6 +1774,8 @@
     <string name="drivers_updated_to_restart">已更新到 %1$s %2$s。顯示驅動程式會在 DroidDeck 重新啟動後生效。</string>
     <string name="drivers_auto_waits_for_session">驅動程式更新會等到工作階段結束後進行。</string>
     <string name="drivers_auto_waits_for_network">結束行動數據與省電模式後，將下載 %1$s %2$s。</string>
+    <string name="drivers_metered_title">下載圖形驅動程式？</string>
+    <string name="drivers_metered_body">所選的驅動程式不支援此 GPU。將透過計量付費連線下載 %1$s（%2$s）。</string>
     <string name="drivers_skipping_bad">%1$s %2$s 在此裝置上無法執行遊戲，因此自動模式會繼續使用可用的驅動程式。</string>
     <string name="drivers_rolled_back">%1$s 兩次無法執行遊戲，因此自動模式已改回可用的驅動程式。</string>
     <string name="drivers_switched_to">已切換到 %1$s %2$s。</string>
@@ -2147,7 +2152,7 @@
     <string name="companion_off">關閉</string>
     <string name="companion_all">全部夥伴套件</string>
     <string name="companion_on">已開啟</string>
-    <string name="companion_make_one">可用 GitHub 上的 Droid-Deck/DroidDeck-Companion-Template 自製</string>
+    <string name="companion_make_one">可用 Droid-Deck/DroidDeck-Companion-Template 自製</string>
     <string name="companion_no_game">啟動遊戲後即可開啟它的夥伴套件</string>
     <string name="companion_for_game">適用於此遊戲</string>
     <string name="companion_none_for_game">此遊戲尚無夥伴套件</string>
@@ -3427,10 +3432,23 @@
     <string name="storage_shared_mount">在 Linux 中使用手機儲存空間</string>
     <string name="storage_shared_mount_hint">將手機內部儲存空間掛載到 /root/Storage。關閉後，只會掛載你從中加入的遊戲資料夾。不影響 SD 卡。下次工作階段生效。</string>
     <string name="storage_proton_card">將 Proton 保留在 SD 卡上</string>
-    <string name="storage_proton_card_hint">將 DroidDeck-Proton 的 Windows 檔案移到卡上，每個版本約 1.7 GB。遊戲啟動會慢幾秒，且需要插入 SD 卡。</string>
+    <string name="storage_proton_card_hint">將 Proton 的 Windows 檔案移到卡上，每個版本約 1.5 GB。遊戲啟動會慢幾秒，且需要插入 SD 卡。</string>
     <string name="storage_proton_card_moving">正在移動 Proton… %1$d%%</string>
     <string name="storage_proton_card_no_space">可用空間不足：移動 Proton 約需 %1$s</string>
     <string name="storage_proton_card_missing">DroidDeck-Proton 將檔案儲存在未插入的 SD 卡上。請插入 SD 卡，或在「儲存空間」中關閉「將 Proton 保留在 SD 卡上」。</string>
+    <string name="storage_card_shaders">將著色器快取保留在 SD 卡上</string>
+    <string name="storage_card_shaders_hint">遊戲啟動可能會慢幾秒。沒有 SD 卡時，遊戲會重新編譯著色器。</string>
+    <string name="storage_card_game_code">將轉換後的遊戲程式碼保留在 SD 卡上</string>
+    <string name="storage_card_game_code_hint">遊戲啟動可能會慢幾秒。沒有 SD 卡時，遊戲會重新轉換程式碼。</string>
+    <string name="storage_card_windows">將每個遊戲的 Windows 檔案保留在 SD 卡</string>
+    <string name="storage_card_windows_hint">每個遊戲約 200 MB。遊戲啟動速度幾乎不變。沒有 SD 卡時，Proton 會重新複製這些檔案。</string>
+    <string name="storage_card_steam_updates">將 Steam 的更新檔案保留在 SD 卡上</string>
+    <string name="storage_card_steam_updates_hint">Steam 啟動速度不變。沒有 SD 卡時，Steam 會在更新時重新下載這些檔案。</string>
+    <string name="storage_card_steam_art">將 Steam 的遊戲圖片保留在 SD 卡上</string>
+    <string name="storage_card_steam_art_hint">Steam 啟動速度不變。沒有 SD 卡時，Steam 會重新下載圖片。</string>
+    <string name="storage_card_frees">可釋放 %1$s。</string>
+    <string name="storage_card_moving">正在移動檔案… %1$d%%</string>
+    <string name="storage_card_no_space">可用空間不足：移動這些檔案約需 %1$s</string>
     <string name="storage_default_ask">每次都詢問</string>
     <string name="storage_default_ask_detail">每次安裝時選擇目標位置</string>
     <string name="storage_default_internal">內部儲存空間</string>
@@ -4036,6 +4054,8 @@
     <string name="setup_adb_pair">無線偵錯</string>
     <string name="setup_adb_pair_hint">為上面的選項將 DroidDeck 與 Android 無線偵錯配對。子處理程序限制保持關閉。</string>
     <string name="setup_adb_pair_button">配對</string>
+    <string name="setup_adb_pair_paired_hint">已與 Android 無線偵錯配對。如果 DroidDeck 已從 Android 的已配對裝置中移除，請重新配對。</string>
+    <string name="setup_adb_pair_again_button">重新配對</string>
     <string name="epic_client_missing">未安裝</string>
     <string name="epic_client_open">開啟</string>
     <string name="epic_client_install">安裝</string>
@@ -4086,6 +4106,7 @@
     <string name="stores_itch_update_replaced">開發者已將此版本替換為 %1$s。要更新到該版本嗎？</string>
     <string name="xbox_filter_cloud">雲端</string>
     <string name="stores_xbox_cloud_settings">雲端設定</string>
+    <string name="xbox_cloud_settings_save_failed">無法儲存 Xbox Cloud 設定</string>
     <string name="integration_title">Steam 整合</string>
     <string name="integration_count">已開啟 %1$d/%2$d 項</string>
     <string name="integration_set_up">設定</string>
@@ -4848,6 +4869,7 @@
     <string name="ports_copied_pick">開啟 %1$s，並在它的檔案選擇器中選擇該項目。</string>
     <string name="ports_cancelled">已停止。</string>
     <string name="ports_download_failed">下載失敗。</string>
+    <string name="ports_gone">此移植版已無法下載。</string>
     <string name="ports_copy_failed">複製失敗：%1$s</string>
     <string name="ports_library_button">Android 移植版</string>
     <string name="ports_allow_installs">允許 DroidDeck 安裝應用程式，然後再按一次「安裝」。</string>
@@ -4948,6 +4970,7 @@
     <string name="power_manage_title">管理電源</string>
     <string name="power_master">為遊戲管理電源</string>
     <string name="power_master_off">關閉。DroidDeck 不會變更時脈或風扇。</string>
+    <string name="power_master_off_floor">關閉。DroidDeck 只會降低 GPU 的最低時脈。</string>
     <string name="power_master_on">套用至%1$s。遊戲關閉後會全部還原。</string>
     <string name="power_intro">開啟後，DroidDeck 會用能維持影格率的最低時脈，並把風扇控制到指定溫度。它會先記錄裝置原本的設定，並在遊戲關閉後還原。它絕不會超出裝置本身的限制。</string>
     <string name="power_scope">套用至</string>
@@ -5220,6 +5243,8 @@
     <string name="fx_fault_no_trash">此儲存空間沒有垃圾桶</string>
     <string name="fx_fault_password">密碼錯誤或未輸入</string>
     <string name="fx_fault_damaged">檔案已損毀</string>
+    <string name="fx_fault_rar_locked">不支援有密碼保護的 RAR 壓縮檔</string>
+    <string name="fx_fault_part_missing">缺少此壓縮檔的其中一個分割檔</string>
     <string name="fx_fault_linux">安裝 Linux 系統後才能開啟此類型</string>
     <string name="fx_fault_unsupported">不支援此類型</string>
     <string name="fx_fault_other">操作失敗</string>
@@ -5323,4 +5348,6 @@
     <string name="fx_trash_empty_ask">要清空垃圾桶嗎？</string>
     <string name="fx_undo">復原</string>
     <string name="fx_view">排序與檢視</string>
+    <string name="perf_cursor_size">滑鼠游標大小</string>
+    <string name="perf_cursor_size_hint">調整 Steam 工作階段中 Gamescope 游標的大小。桌面模式使用 Plasma 的游標大小設定。套用於新的工作階段。</string>
 </resources>

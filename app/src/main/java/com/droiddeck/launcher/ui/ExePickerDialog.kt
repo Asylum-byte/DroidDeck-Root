@@ -54,6 +54,8 @@ import java.io.File
 
 internal enum class PickKind(val extensions: Set<String>) {
     EXE(setOf("exe")),
+    GAME(setOf("exe", "msi")),
+    PROGRAM(com.droiddeck.launcher.frontend.WindowsInstaller.EXTENSIONS.toSet()),
     IMAGE(setOf("png", "jpg", "jpeg", "webp", "ico")),
 }
 

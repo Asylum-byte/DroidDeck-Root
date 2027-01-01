@@ -150,6 +150,8 @@ object GuestProcesses {
         return out
     }
 
+    fun startedAt(pid: Int): Long? = readStat(pid)?.second
+
     private fun readStat(pid: Int): Pair<Int, Long>? {
         val text = runCatching { File("/proc/$pid/stat").readText() }.getOrNull() ?: return null
         val close = text.lastIndexOf(')')

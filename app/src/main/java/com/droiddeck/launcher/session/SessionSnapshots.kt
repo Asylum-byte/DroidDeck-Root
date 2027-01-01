@@ -199,6 +199,17 @@ object SessionSnapshots {
         saved(context, id).also { held = it?.id }
     }
 
+    internal fun pruneAutomatic(context: Context, keep: String) = synchronized(lock) {
+        val slots = all(context)
+        if (slots.none { it.id == keep && it.auto }) return@synchronized
+        slots.filter { it.auto && it.id != keep && it.id != held && it.id != saving }
+            .forEach { purge(context, it.id) }
+    }
+
+    internal fun notifyHibernated(context: Context, id: String) = synchronized(lock) {
+        saved(context, id)?.takeIf { it.auto && it.id != held }?.let { HibernationNotification.show(context, it) }
+    }
+
     fun any(context: Context): Boolean = all(context).isNotEmpty()
 
     /**
@@ -222,6 +233,7 @@ object SessionSnapshots {
                 return false
             }
             File(base, "$id$USED").delete()
+            HibernationNotification.cancel(context, id)
             Log.i(TAG, "frozen session $id deleted")
             return true
         }
@@ -452,7 +464,10 @@ object SessionSnapshots {
             if (auto && read(File(base, id))?.auto == false)
                 return Failure("the slot holds a manual save", untouched = true, final = true)
             if (synchronized(lock) { again && stageReplaced }) return Failure("another session has started", untouched = true, final = true)
-            dump(context, base, staged, id, root, spawnSession, gameId, gameTitle, inputDir, onProgress, frame, keyboardLayout, auto, control)
+            val failure = dump(context, base, staged, id, root, spawnSession, gameId, gameTitle, inputDir, onProgress, frame, keyboardLayout, auto, control)
+            if (auto && failure == null) runCatching { pruneAutomatic(context, id) }
+                .onFailure { Log.w(TAG, "could not remove older automatic saves", it) }
+            failure
         } catch (e: Exception) {
             Log.w(TAG, "saving the session failed", e)
             File(base, "$id.new").deleteRecursively()
@@ -584,7 +599,8 @@ object SessionSnapshots {
         if (exit == 0 && control.committed) return null
         if (exit == DDSNAP_UNTOUCHED && control.cancelled) return Failure("save cancelled", untouched = true)
         if (exit == DDSNAP_UNTOUCHED) placement.get()?.let { return it }
-        return dumpFailure(exit, output.toString(), fresh)
+        val failure = dumpFailure(exit, output.toString(), fresh)
+        return placement.get()?.let { Failure(it.why, failure.untouched, failure.final) } ?: failure
     }
 
     private fun putInPlace(base: File, id: String, commit: () -> Boolean = { true }): Boolean {
@@ -620,16 +636,18 @@ object SessionSnapshots {
         val from = stageAside ?: staged
         val stage = File(base, STAGE)
         val linked = isLink(stage) && runCatching { stage.canonicalFile == staged }.getOrDefault(false)
+        val moved = mutableListOf<File>()
         try {
             check(File(fresh, "set").isFile) { "missing process set" }
             if (input.isDirectory) check(input.renameTo(File(fresh, INPUT))) { "the controllers could not be saved" }
-            // A hard link preserves the live shim's path without copying gigabytes of GPU memory.
+            // Android refuses hard links in app data. The live shims go on with the files they hold open.
             if (from.isDirectory) {
                 val gpu = File(fresh, STAGE)
                 check(gpu.mkdir()) { "the GPU directory could not be created" }
                 val files = checkNotNull(from.listFiles()) { "the GPU directory could not be read" }
                 for (file in files) if (file.isFile && file.lastModified() >= startedAt - 60_000) {
-                    Files.createLink(File(gpu, file.name).toPath(), file.toPath())
+                    check(file.renameTo(File(gpu, file.name))) { "the staged GPU memory could not be moved into the slot" }
+                    moved += file
                 }
             }
             val bytes = fresh.walkTopDown().filter { it.isFile }.sumOf { it.length() }
@@ -648,6 +666,7 @@ object SessionSnapshots {
             )
             check(putInPlace(base, id, commit)) { "the snapshot could not be put in place" }
         } catch (e: Exception) {
+            for (file in moved) File(File(fresh, STAGE), file.name).renameTo(file)
             fresh.deleteRecursively()
             return Failure(e.message ?: "the snapshot could not be put in place", untouched = true, final = true)
         }

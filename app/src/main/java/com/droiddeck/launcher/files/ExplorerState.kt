@@ -170,6 +170,7 @@ internal class ExplorerState(context: Context, private val scope: CoroutineScope
     /** The entry the controller or keyboard is on, which shortcuts act on when nothing is selected. */
     var pointed: FileEntry? = null
     var onAddGame: ((File) -> Unit)? = null
+    var onRunWindows: ((File) -> Unit)? = null
     /** Moves on when the app comes back to the front, by when a card may have been put in or taken out. */
     var returns by mutableIntStateOf(0)
     /** For when no launcher page is there to take a game itself. */

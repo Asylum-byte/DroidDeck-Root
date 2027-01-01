@@ -133,10 +133,12 @@ class NativeHookLdsoSpawnTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def call(self, how, *argv, binds=None, real_exe=None, ld_library_path=None):
+    def call(self, how, *argv, binds=None, real_exe=None, ld_library_path=None, mounts=None):
         hook_env = {"DDNATV_ROOT": str(self.root), "LD_PRELOAD": f"{self.hook}:{self.recorder}"}
         if binds:
             hook_env["DDNATV_BINDS"] = binds
+        if mounts:
+            hook_env["DDNATV_MOUNTINFO"] = mounts
         if real_exe:
             hook_env["DDNATV_REAL_EXE"] = real_exe
         if ld_library_path is not None:
@@ -253,6 +255,22 @@ class NativeHookLdsoSpawnTest(unittest.TestCase):
             with self.subTest(how=how):
                 self.assertEqual([tool, tool, "x"], self.call(how, tool, "x", binds=binds))
                 self.assertEqual([sh, sh, script, "x"], self.call(how, script, "x", binds=binds))
+
+    def test_an_android_interpreter_behind_a_link_on_a_card_is_started_by_its_own_file(self):
+        card = Path(self.tmp.name) / "card"
+        card.mkdir()
+        (card / ".droiddeck-links").touch()
+        shutil.copy(self.android / "sh", card / "sh")
+        (card / "sh-link").write_bytes(b"\0DroidDeck link\n".ljust(16, b"\0") + b"sh".ljust(4095, b"\0"))
+        (card / "tool").write_text("#!/mnt/card/sh-link\n")
+        for entry in card.iterdir():
+            entry.chmod(0o755)
+        mounts = Path(self.tmp.name) / "card-mounts"
+        mounts.write_text(f"20 1 0:40 / / rw - ext4 /dev/root rw\n21 1 0:41 / {card} rw - exfat /dev/sdb1 rw\n")
+        for how in ("exec", "spawn"):
+            with self.subTest(how=how):
+                call = self.call(how, "/mnt/card/tool", "x", binds=f"{card}:/mnt/card", mounts=str(mounts))
+                self.assertEqual([str(card / "sh")] * 2 + [str(card / "tool"), "x"], call)
 
     def test_an_android_interpreter_reached_through_a_bind_stays_on_the_host(self):
         sh = str(self.android / "sh")

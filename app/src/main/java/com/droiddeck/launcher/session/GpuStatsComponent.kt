@@ -24,6 +24,7 @@ class GpuStatsComponent(
     private val loadNodes: () -> List<String> = HudMetrics::gpuUsagePaths,
 ) : SessionPart() {
     @Volatile private var running = false
+    @Volatile private var paused = false
     private var thread: Thread? = null
     private val feeds = ArrayList<Feed>()
     private val refreshValues = HashMap<() -> Long?, Long?>(8)
@@ -104,13 +105,28 @@ class GpuStatsComponent(
         if (feeds.isEmpty()) return
         running = true
         thread = Thread({
+            var wasPaused = false
             while (running) {
                 try { Thread.sleep(PERIOD_MS) } catch (e: InterruptedException) { break }
                 if (!running) break
+                if (paused) {
+                    if (!wasPaused) {
+                        wasPaused = true
+                        memstore?.run(false)
+                        memstoreLoad?.pause()
+                        layerLoad?.wanted(false)
+                    }
+                    continue
+                }
+                wasPaused = false
                 refresh()
             }
             nodes.close()
         }, "gpu-stats").apply { isDaemon = true; start() }
+    }
+
+    fun setPaused(paused: Boolean) {
+        this.paused = paused
     }
 
     internal fun refresh() {

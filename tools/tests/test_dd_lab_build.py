@@ -44,6 +44,7 @@ class LabBuildPackageTest(unittest.TestCase):
             env = {**os.environ, 'HOME': tmp, 'DD_AGENT': '1',
                    'DD_AGENT_INBOX': str(inbox), 'DROIDDECK_PACKAGE': 'com.example.target'}
             env.pop('DD_LAB_DETACHED', None)
+            env.pop('DD_LEASE', None)
             child = subprocess.Popen(['bash', str(SCRIPT), '--prepare'], env=env,
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             try:
@@ -91,3 +92,100 @@ class LabBuildPackageTest(unittest.TestCase):
                     self.assertNotEqual(0, result.returncode)
                     self.assertIn('invalid Android package', result.stderr)
                     self.assertFalse((inbox / 'lab-request').exists())
+
+
+class LabBuildReservationTest(unittest.TestCase):
+    CTL = """import json, os, signal, sys
+args = sys.argv[1:]
+lease = os.environ.get('DD_LEASE', '')
+with open(os.environ['HOME'] + '/calls', 'a') as calls:
+    calls.write(args[0] + ':' + lease + '\\n')
+with open(os.environ['HOME'] + '/serials', 'a') as serials:
+    serials.write(os.environ.get('ADB_SERIAL', 'unset') + '\\n')
+if args[0] == os.environ.get('INTERRUPT'):
+    with open(os.environ['HOME'] + '/.cache/dd-lab-build.json') as progress:
+        os.kill(json.load(progress)['pid'], signal.SIGTERM)
+fail = os.environ.get('FAIL')
+if args[0] == fail:
+    print(json.dumps({'ok': False, 'error': {'message': fail + ' refused'}}))
+    sys.exit(1)
+print(json.dumps({'ok': True, 'lease': 'fresh'} if args[0] == 'reserve' else {'ok': True, 'build': 'x at missing'}))
+"""
+
+    def run_build(self, *args, **extra):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = root / 'repo'
+            (repo / 'tools').mkdir(parents=True)
+            (repo / 'tools/droiddeckctl').write_text(self.CTL)
+            subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+            bin_dir = root / 'bin'
+            bin_dir.mkdir()
+            (bin_dir / 'adb').write_text('#!/bin/sh\nexit 0\n')
+            (bin_dir / 'adb').chmod(0o755)
+            env = {**os.environ, 'HOME': tmp, 'DD_LAB_DETACHED': '1',
+                   'PATH': str(bin_dir) + os.pathsep + os.environ['PATH']}
+            for name in ('DD_LEASE', 'ADB_SERIAL', 'ANDROID_SERIAL'):
+                env.pop(name, None)
+            env.update(extra)
+            result = subprocess.run(['bash', str(SCRIPT), '--prepare', *args], env=env,
+                                    capture_output=True, text=True, timeout=30, cwd=repo)
+            self.serials = set((root / 'serials').read_text().split())
+            return result, (root / 'calls').read_text().split()
+
+    def test_reserves_the_device_to_read_its_state_and_releases_it(self):
+        result, calls = self.run_build()
+        self.assertEqual(['reserve:', 'state:fresh', 'release:fresh'], calls)
+        self.assertIn('the installed build (missing)', result.stderr)
+
+    def test_releases_the_device_when_its_state_cannot_be_read(self):
+        result, calls = self.run_build(FAIL='state')
+        self.assertEqual(['reserve:', 'state:fresh', 'release:fresh'], calls)
+        self.assertIn('state refused', result.stderr)
+
+    def test_reports_why_the_device_could_not_be_reserved(self):
+        result, calls = self.run_build(FAIL='reserve')
+        self.assertEqual(['reserve:'], calls)
+        self.assertIn('reserve refused', result.stderr)
+
+    def test_releases_the_device_when_interrupted(self):
+        for command, calls in (('reserve', ['reserve:', 'release:fresh']),
+                               ('state', ['reserve:', 'state:fresh', 'release:fresh'])):
+            with self.subTest(command=command):
+                result, made = self.run_build(INTERRUPT=command)
+                self.assertEqual(143, result.returncode, result.stderr)
+                self.assertEqual(calls, made)
+
+    def test_every_device_command_targets_the_build_device(self):
+        for extra, serial in (({}, '127.0.0.1:5555'), ({'ADB_SERIAL': 'chosen'}, 'chosen')):
+            with self.subTest(serial=serial):
+                self.run_build(**extra)
+                self.assertEqual({serial}, self.serials)
+
+    def test_keeps_a_lease_the_caller_holds(self):
+        for args, extra in ((('--lease=held',), {}), ((), {'DD_LEASE': 'held'})):
+            with self.subTest(args=args):
+                self.assertEqual(['state:held'], self.run_build(*args, **extra)[1])
+
+    def test_a_held_lease_survives_app_handoff(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            inbox = Path(tmp) / 'agent'
+            inbox.mkdir()
+            env = {**os.environ, 'HOME': tmp, 'DD_AGENT': '1', 'DD_AGENT_INBOX': str(inbox),
+                   'DROIDDECK_PACKAGE': 'com.example.target', 'DD_LEASE': 'held'}
+            env.pop('DD_LAB_DETACHED', None)
+            child = subprocess.Popen(['bash', str(SCRIPT)], env=env,
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                request = inbox / 'lab-request'
+                deadline = time.monotonic() + 10
+                while not request.exists() and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self.assertEqual(['--package=com.example.target', '--lease=held'],
+                                 json.loads(request.read_text())['args'])
+                (Path(tmp) / '.cache/dd-lab-build.json').write_text('{"stage":"ready"}')
+                self.assertEqual(0, child.wait(timeout=10))
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                    child.wait()

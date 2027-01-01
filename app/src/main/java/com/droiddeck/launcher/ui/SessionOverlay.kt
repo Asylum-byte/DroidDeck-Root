@@ -184,6 +184,8 @@ import com.droiddeck.launcher.session.DesktopKeyboard
 import com.droiddeck.launcher.session.FullscreenMode
 import com.droiddeck.launcher.session.SessionDisplay
 import com.droiddeck.launcher.session.SessionPrefs
+import com.droiddeck.launcher.session.SlowMode
+import com.droiddeck.launcher.session.SlowModes
 import com.droiddeck.launcher.session.ComponentsManager
 import com.droiddeck.launcher.input.PC_KEY_GROUP_IDS
 import com.droiddeck.launcher.input.SecondScreenDisplay
@@ -258,7 +260,15 @@ data class AirTriggerMenu(
     val actions: Map<AirTrigger, AirTriggerAction> = emptyMap(), val rates: Map<AirTrigger, RapidFireRate> = emptyMap(),
 )
 
+data class MonitorMenu(
+    val size: Pair<Int, Int>,
+    val resolution: String? = null,
+    val onResolution: (String) -> Unit = {},
+)
+
 class DrawerActions(
+    val hexen: com.droiddeck.launcher.Hexen? = null,
+    val nss: com.droiddeck.launcher.Hexen? = null,
     val steam: Boolean,
     val desktop: Boolean,
     val direct: Boolean = false,
@@ -279,6 +289,8 @@ class DrawerActions(
     val oscMode: String,
     val suspendPolicy: String,
     val steamDownloadsInBackground: Boolean = false,
+    val adaptiveDelay: Int = 0,
+    val adaptiveLowMemory: Boolean = true,
     val diskSpill: Boolean = false,
     val micAvailable: Boolean = false,
     val micEnabled: Boolean = false,
@@ -331,9 +343,7 @@ class DrawerActions(
     val gameSwapAvailable: Boolean = false,
     val gameSwapBuiltIn: Boolean = true,
     val onGameOnBottom: (Boolean) -> Unit = {},
-    val monitorSize: Pair<Int, Int>? = null,
-    val monitorResolution: String? = null,
-    val onMonitorResolution: (String) -> Unit = {},
+    val monitor: MonitorMenu? = null,
     val sessionPanelsAvailable: Boolean = false,
     val desktopAvailable: Boolean = false,
     val secondScreenDisplays: List<SecondScreenDisplay>,
@@ -376,6 +386,9 @@ class DrawerActions(
     val onOsc: (String) -> Unit,
     val controller: com.droiddeck.launcher.input.ControllerPrefs.Settings? = null,
     val onControllerSize: (Int) -> Unit = {},
+    val cursorSizePercent: Int = 100,
+    val cursorSizeAvailable: Boolean = true,
+    val onCursorSizePercent: (Int) -> Unit = {},
     val onControllerOpacity: (Int) -> Unit = {},
     val onRumble: (Boolean) -> Unit = {},
     val airTriggers: AirTriggerMenu? = null,
@@ -388,6 +401,8 @@ class DrawerActions(
     val onAirTriggerLed: (AirTriggerLed) -> Unit = {},
     val onSuspendPolicy: (String) -> Unit,
     val onSteamDownloadsInBackground: (Boolean) -> Unit = {},
+    val onAdaptiveDelay: (Int) -> Unit = {},
+    val onAdaptiveLowMemory: (Boolean) -> Unit = {},
     val onDiskSpill: (Boolean) -> Unit = {},
     val onBackActionsInverted: (Boolean) -> Unit,
     val lowLatency: Boolean = SessionPrefs.LOW_LATENCY_DEFAULT,
@@ -667,7 +682,7 @@ internal fun SessionDrawer(open: Boolean, requestedPage: SessionDrawerPage, cont
                     .padding(12.dp),
             ) {
                 val showPicker = a.secondScreenDisplays.isNotEmpty()
-                val roomyHeader = sheetWidth >= if (showPicker) 560.dp else 408.dp
+                val roomyHeader = sheetWidth >= if (showPicker) 458.dp else 408.dp
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1023,6 +1038,7 @@ private fun DrawerControllerPage(host: MenuHost, a: DrawerActions, padConnected:
 private fun DrawerPerformancePage(host: MenuHost, a: DrawerActions, track: (String) -> Modifier) {
     val offLabel = stringResource(R.string.frame_gen_off)
     val limit = if (a.direct && a.fpsLimit > 0) "${stringResource(R.string.drawer_frame_limit)} ${a.fpsLimit}" else null
+    DrawerSlowModes(track)
     SettingsGroup(stringResource(R.string.drawer_section_pacing), key = "performance-pacing", detail = summary(limit)) {
         if (a.direct) SliderRow(
             stringResource(R.string.drawer_frame_limit), stringResource(R.string.drawer_frame_limit_note),
@@ -1046,10 +1062,41 @@ private fun DrawerPerformancePage(host: MenuHost, a: DrawerActions, track: (Stri
             stringResource(R.string.drawer_low_latency_hint), a.lowLatency,
             chipModifier = track("low-latency"), onChange = a.onLowLatency)
     }
+    if (a.cursorSizeAvailable) SettingsGroup(stringResource(R.string.drawer_section_mouse), key = "performance-mouse",
+        detail = summary("${a.cursorSizePercent}%")) {
+        SettingsRow(stringResource(R.string.perf_cursor_size), stringResource(R.string.perf_cursor_size_hint), stacked = true) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (percent in listOf(100, 150, 200, 300)) {
+                    DrawerOutlineButton("$percent%", modifier = Modifier.weight(1f)) {
+                        a.onCursorSizePercent(percent)
+                    }
+                }
+            }
+        }
+    }
     DroidDeckHudSettings(host, a, track)
 }
 
 
+
+@Composable
+private fun DrawerSlowModes(track: (String) -> Modifier) {
+    val mode = SlowModes.current ?: return
+    val context = LocalContext.current
+    SettingsGroup(stringResource(R.string.slow_title), key = "performance-slow", pinnedOpen = true) {
+        if (mode != SlowMode.GAME_MODE) {
+            val label = stringResource(R.string.slow_saver_label)
+            val hint = stringResource(R.string.slow_saver_hint)
+            if (SlowModes.saverSettingsOpen) ActionRow(label, hint, stringResource(R.string.mode_wifi_open_settings),
+                onClick = { runCatching { context.startActivity(SlowModes.saverSettingsIntent()) } },
+                modifier = track("battery-saver-settings"))
+            else SettingsRow(label, hint) {}
+        }
+        if (mode != SlowMode.BATTERY_SAVER) SettingsRow(
+            stringResource(R.string.slow_game_mode_label), stringResource(R.string.slow_game_mode_hint),
+        ) {}
+    }
+}
 
 @Composable
 private fun DrawerFrameGenSettings(host: MenuHost, a: DrawerActions, track: (String) -> Modifier) {
@@ -1079,6 +1126,60 @@ private fun DrawerFrameGenSettings(host: MenuHost, a: DrawerActions, track: (Str
 @Composable
 private fun DrawerFrameGenPage(host: MenuHost, a: DrawerActions, track: (String) -> Modifier) {
     DrawerFrameGenSettings(host, a, track)
+    a.nss?.let { NeuralEffect(host, it, track) }
+    a.hexen?.let { NeuralEffect(host, it, track) }
+}
+
+@Composable
+private fun NeuralEffect(host: MenuHost, effect: com.droiddeck.launcher.Hexen, register: (String) -> Modifier) {
+    val nss = effect.nss
+    val key = if (nss) "nss" else "hexen"
+    fun track(id: String) = register(id.replaceFirst("hexen", key))
+    val on = stringResource(if (effect.enabled) R.string.hexen_on else R.string.hexen_off)
+    val ready = nss || com.droiddeck.launcher.HexenPack.ready(LocalContext.current, effect.gpu, effect.detail)
+    SettingsGroup(stringResource(if (nss) R.string.nss_title else R.string.hexen_title), compact = true, key = key,
+        detail = if (!ready) stringResource(R.string.hexen_setup) else summary(on, "${effect.strength}%")) {
+        if (effect.hasNpu && effect.hasGpu) ChoiceRow(host, "$key-backend", stringResource(R.string.hexen_backend), null,
+            listOf(false to "NPU", true to "GPU"), effect.gpu,
+            chipModifier = track("hexen-backend"), onPick = effect::select)
+        SettingsRow(stringResource(R.string.hexen_effect),
+            if (!ready) stringResource(R.string.hexen_missing)
+            else effect.status.ifEmpty { stringResource(if (nss) R.string.nss_hint else R.string.hexen_hint) }) {
+            PadTextButton(onClick = effect::toggle, enabled = ready || effect.enabled, modifier = track("hexen")) { Text(on) }
+        }
+        if (ready) {
+            if (!effect.gpu && effect.hasDetail) ChoiceRow(host, "hexen-field", stringResource(R.string.hexen_field),
+                stringResource(R.string.hexen_detail_cost),
+                listOf(false to "128 × 64", true to "320 × 192"), effect.detail,
+                chipModifier = track("hexen-field"), onPick = effect::chooseDetail)
+            ChoiceRow(host, "$key-strength", stringResource(R.string.hexen_strength), null,
+                com.droiddeck.launcher.hexenStrengths.map { it to "$it%" }, effect.strength,
+                chipModifier = track("hexen-strength"), onPick = effect::adjust)
+            ChoiceRow(host, "$key-view", stringResource(R.string.hexen_view), null,
+                listOf(false to stringResource(R.string.hexen_full), true to stringResource(R.string.hexen_split)),
+                effect.split, chipModifier = track("hexen-view"), onPick = effect::compare)
+            if (nss || !effect.gpu) ChoiceRow(host, "$key-rate", stringResource(if (nss) R.string.nss_rate else R.string.hexen_rate), null,
+                listOf(5, 10, 15, 20, 30).map { it to "$it Hz" }, effect.rate,
+                chipModifier = track("hexen-rate"), onPick = effect::setLimit)
+            if (nss || !effect.gpu) ToggleRow(host, "$key-motion", stringResource(if (nss) R.string.nss_motion else R.string.hexen_motion),
+                null, effect.stabilize, chipModifier = track("hexen-motion"), onChange = effect::setStabilization)
+            if (effect.gpu && !nss) {
+                ChoiceRow(host, "hexen-duty", stringResource(R.string.hexen_duty), stringResource(R.string.hexen_gpu_cost),
+                    listOf(0 to stringResource(R.string.hexen_manual), 10 to "10%", 20 to "20%", 35 to "35%"),
+                    effect.duty, chipModifier = track("hexen-duty"), onPick = effect::chooseDuty)
+                if (effect.duty == 0 && effect.enabled) SettingsRow(stringResource(R.string.hexen_manual), null) {
+                    PadTextButton(onClick = effect::refreshLighting, modifier = track("hexen-refresh")) {
+                        Text(stringResource(R.string.hexen_refresh))
+                    }
+                }
+            }
+            SettingsRow(stringResource(if (nss) R.string.nss_float else R.string.hexen_float), null) {
+                PadTextButton(onClick = effect::toggleStats, modifier = track("hexen-stats")) {
+                    Text(stringResource(if (effect.showStats) R.string.hexen_on else R.string.hexen_off))
+                }
+            }
+        }
+    }
 }
 
 
@@ -1094,16 +1195,16 @@ private fun DrawerDisplayPage(host: MenuHost, a: DrawerActions, track: (String) 
             stringResource(R.string.setup_fullscreen_on),
             FullscreenMode.entries.map { it to stringResource(it.label) }, a.fullscreenMode,
             chipModifier = track("session-fullscreen"), onPick = a.onFullscreenMode)
-        if (a.steam) PicturePositionRow(host, a.picturePosition, track("picture-position"), onPick = a.onPicturePosition)
+        if (a.steam || a.desktop) PicturePositionRow(host, a.picturePosition, track("picture-position"), onPick = a.onPicturePosition)
     }
-    val filters = SessionPrefs.upscalerChoices(LocalContext.current)
+    val filters = SessionPrefs.upscalerChoices(LocalContext.current, saved = a.upscaler)
     val integer = stringResource(if (a.integerScaling) R.string.display_scaling_integer else R.string.display_scaling_fit)
     SettingsGroup(stringResource(R.string.display_image_scaling), key = "display-scaling",
         detail = summary(filters.labelOf(a.upscaler), integer.takeIf { a.steam })) {
         if (a.steam) SettingsRow(stringResource(R.string.display_integer_scaling), null) {
             PadTextButton(onClick = { a.onIntegerScaling(!a.integerScaling) }, modifier = track("integer-scaling")) { Text(integer) }
         }
-        ChoiceRow(host, "upscaler", stringResource(R.string.display_filter), null, filters, a.upscaler,
+        ChoiceRow(host, "upscaler", stringResource(R.string.display_filter), scalingFilterHint(a.upscaler), filters, a.upscaler,
             note = stringResource(R.string.display_filter_note),
             chipModifier = track("upscaler"), onPick = a.onUpscaler)
         if (SessionPrefs.upscalerHasSharpness(a.upscaler)) SliderRow(
@@ -1286,6 +1387,9 @@ private fun DrawerSessionPage(host: MenuHost, a: DrawerActions, track: (String) 
             host, "background-downloads", stringResource(R.string.mode_background_downloads),
             stringResource(R.string.mode_background_downloads_hint), a.steamDownloadsInBackground,
             chipModifier = track("background-downloads"), onChange = a.onSteamDownloadsInBackground,
+        )
+        if (a.steam) AdaptiveSuspendRows(
+            host, a.snapshotsOn, a.adaptiveDelay, a.adaptiveLowMemory, a.onAdaptiveDelay, a.onAdaptiveLowMemory, track,
         )
         if (SessionPrefs.DISK_SPILL_AVAILABLE && (a.suspendPolicy != SessionPrefs.SUSPEND_NEVER || a.diskSpill)) ToggleRow(
             host, "disk-spill", stringResource(R.string.mode_disk_spill),
@@ -2024,17 +2128,17 @@ private fun SecondScreenGroup(host: MenuHost, a: DrawerActions, track: (String) 
         if (choosesDisplay) ChoiceRow(host, "second-screen-display", stringResource(R.string.drawer_page_display), null,
             a.secondScreenDisplays.map { it.id to it.label }, a.selectedSecondScreenDisplay,
             chipModifier = track("second-screen-display"), onPick = a.onSecondScreenDisplay)
-        a.monitorSize?.let { monitor ->
-            val choices = SessionDisplay.monitorChoices(monitor)
-            val selected = SessionDisplay.monitorSelection(monitor, a.monitorResolution)
+        a.monitor?.let { monitor ->
+            val choices = SessionDisplay.monitorChoices(monitor.size)
+            val selected = SessionDisplay.monitorSelection(monitor.size, monitor.resolution)
             ChoiceRow(host, "monitor-resolution", stringResource(R.string.monitor_resolution),
                 if (a.steam) stringResource(R.string.monitor_resolution_hint) else null,
                 choices.map {
-                    val size = SessionDisplay.externalMonitorSize(monitor, it)
+                    val size = SessionDisplay.externalMonitorSize(monitor.size, it)
                     it to if (it == SessionDisplay.MONITOR_DEFAULT)
                         "${stringResource(R.string.game_settings_default)} (${size.first}×${size.second})"
                     else "${size.first}×${size.second}"
-                }, selected, chipModifier = track("monitor-resolution"), onPick = a.onMonitorResolution)
+                }, selected, chipModifier = track("monitor-resolution"), onPick = monitor.onResolution)
         }
     }
 }

@@ -108,6 +108,7 @@ import com.droiddeck.launcher.runtime.WowAddonCatalog
 import com.droiddeck.launcher.runtime.WowAddons
 import com.droiddeck.launcher.store.UserAppsState
 import com.droiddeck.launcher.session.GameSaves
+import com.droiddeck.launcher.session.NoSteamLaunch
 import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.session.SessionState
 import com.droiddeck.launcher.stores.CatalogItem
@@ -791,6 +792,10 @@ internal fun FileButtons(game: Library.SteamGame, a: FrontEndActions, includeAnd
         }
     }
     game.protonPrefix?.takeIf { it.isDirectory }?.let { dir -> SecondaryButton(stringResource(R.string.games_prefix), compact = true) { a.onBrowseFiles(dir) } }
+    if (NoSteamLaunch.hasWindowsDesktop(game)) {
+        SecondaryButton(stringResource(R.string.games_windows_desktop), compact = true) { a.onWindowsDesktop(game) }
+        SecondaryButton(stringResource(R.string.games_run_program), compact = true) { GamesDialogState.runningOn = game }
+    }
 }
 
 @Composable
@@ -870,6 +875,10 @@ private fun GameMoreMenu(g: Library.SteamGame, a: FrontEndActions) {
                 }
             }
             g.protonPrefix?.takeIf { it.isDirectory }?.let { dir -> MenuItem(stringResource(R.string.games_prefix), checked = false, focusRequester = take()) { open = false; a.onBrowseFiles(dir) } }
+            if (NoSteamLaunch.hasWindowsDesktop(g)) {
+                MenuItem(stringResource(R.string.games_windows_desktop), checked = false) { open = false; a.onWindowsDesktop(g) }
+                MenuItem(stringResource(R.string.games_run_program), checked = false) { open = false; GamesDialogState.runningOn = g }
+            }
             MenuItem(stringResource(R.string.game_shortcut_add), checked = false, focusRequester = take()) { open = false; a.onGameShortcut(g) }
             MenuItem(stringResource(R.string.game_file_export), checked = false) { open = false; a.onExportGameFile(g) }
             MenuItem(stringResource(R.string.game_link_copy), checked = false) { open = false; a.onCopyGameLink(g) }
@@ -1036,10 +1045,14 @@ private fun AboutTab(developer: String, publisher: String, releaseDate: String, 
 private val AboutHeight = 260.dp
 
 @Composable
-internal fun Modifier.tabPanel(): Modifier {
-    if (LocalGlass.current != null) return glass(RoundedCornerShape(22.dp), 0.22f).padding(horizontal = 18.dp, vertical = 14.dp)
+internal fun Modifier.tabPanel(): Modifier =
+    tabCard().padding(horizontal = if (LocalGlass.current != null) 18.dp else 16.dp, vertical = 14.dp)
+
+@Composable
+internal fun Modifier.tabCard(): Modifier {
+    if (LocalGlass.current != null) return glass(RoundedCornerShape(22.dp), 0.22f)
     val shape = RoundedCornerShape(16.dp)
-    return clip(shape).background(MaterialTheme.colorScheme.surface).border(1.dp, LocalPalette.current.line, shape).padding(horizontal = 16.dp, vertical = 14.dp)
+    return clip(shape).background(MaterialTheme.colorScheme.surface).border(1.dp, LocalPalette.current.line, shape)
 }
 
 @Composable
@@ -1084,6 +1097,13 @@ private fun LaunchTab(game: Library.SteamGame, s: FrontEndState, a: FrontEndActi
             SteamInputOverridePanel(game.appId)
         }
         val folder = game.gameFiles
+        if (canEditSteamLaunchOptions(game, s.shortcutPicker) && !game.soundtrack && folder != null) {
+            if (game.library != Library.STEAM_SHORTCUT) GameProgramPanel(game, folder)
+            Column(Modifier.fillMaxWidth().tabPanel(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SectionLabel(stringResource(R.string.trainer_title))
+                TrainerRows(folder, panel = true)
+            }
+        }
         if (game.library == Library.ADDED && game.source == Library.ADDED && !s.shortcutPicker && folder != null) ShortcutFields(game, folder)
         if (game.library == Library.ADDED && Store.byId(game.source) == Store.EA && folder != null) StoreLaunchOptions(folder, a)
     }

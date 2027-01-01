@@ -139,9 +139,39 @@ object ShaderPrecompManager {
     internal fun passProfile(pass: List<File>): String {
         val own = pass.filter { isRecording(it) && archiveKind(it) == ArchiveKind.PIPELINES }.flatMap { applications(it) }.toSet()
         val first = firstApplication(pass)
-        val selected = if (own.isNotEmpty() && (first == null || usable(first, own))) own.map { it.name }.sorted() else listOfNotNull(first?.name)
+        val selected = if (own.isNotEmpty() && (first == null || usable(first, own))) own.map { it.name }.sorted()
+            else listOfNotNull((replacementApplication(pass) ?: first)?.name)
         return sha256(selected.joinToString("\n")).take(PROFILE_LENGTH)
     }
+
+    private fun replacementApplication(pass: List<File>): Application? {
+        if (pass.any { isRecording(it) && archiveKind(it) == ArchiveKind.PIPELINES }) return null
+        val first = firstApplication(pass) ?: return null
+        return mostUsedApplication(pass)?.takeIf { it != first && it.version >= maxOf(first.version, 1) }
+    }
+
+    private fun mostUsedApplication(pass: List<File>): Application? {
+        val applications = pass.flatMap { applications(it) }.distinct().sortedBy { it.name }
+        if (applications.size < 2) return applications.firstOrNull()
+        val key = pass.joinToString("\n") { fileKey(it) }
+        synchronized(usedApplications) { if (key in usedApplications) return usedApplications[key] }
+        val links = HashSet<Long>()
+        val pipelines = HashSet<Pair<Int, Long>>()
+        for (archive in pass) readEntries(archive) { name, tag, _ ->
+            if (tag == LINK_TAG || tag in PIPELINE_TAGS) name.drop(FOZ_TAG_LENGTH).toULongOrNull(16)?.toLong()?.let { if (tag == LINK_TAG) links.add(it) else pipelines.add(tag to it) }
+            true
+        }
+        val used = applications.map { app ->
+            val id = app.name.toULongOrNull(16)?.toLong()
+            app to if (id == null) 0 else pipelines.count { (tag, hash) -> applicationLink(id, tag, hash) in links }
+        }.maxByOrNull { it.second }?.takeIf { it.second > 0 }?.first
+        synchronized(usedApplications) { usedApplications[key] = used }
+        return used
+    }
+
+    internal fun applicationLink(application: Long, tag: Int, hash: Long): Long =
+        longArrayOf(application, application ushr 32, tag.toLong(), hash, hash ushr 32)
+            .fold(FOZ_HASH_START) { link, value -> (link * FOZ_HASH_PRIME) xor (value and 0xffffffffL) }
 
     internal fun replayedFile(pass: List<File>): String = "$REPLAYED_FILE-${passProfile(pass)}"
 
@@ -344,11 +374,15 @@ object ShaderPrecompManager {
     private const val FOZ_APPLICATION_LIMIT = 1L shl 20
     private const val FOZ_DEFLATE = 2
     private val API_VERSION = Regex(""""apiVersion"\s*:\s*(\d+)""")
-    private val APP_TAGS = setOf(APPLICATION_TAG, 8)
+    private const val LINK_TAG = 8
+    private val APP_TAGS = setOf(APPLICATION_TAG, LINK_TAG)
+    private const val FOZ_HASH_START = -0x340d631b7bdddcdbL
+    private const val FOZ_HASH_PRIME = 0x100000001b3L
     private const val PIPELINE_ARCHIVE_CACHE_LIMIT = 256
     private val pipelineArchives = archiveCache<ArchiveKind>()
     private val archiveApplications = archiveCache<Set<Application>>()
     private val skippedGames = archiveCache<Boolean>()
+    private val usedApplications = archiveCache<Application?>()
 
     private fun <T> archiveCache() = object : LinkedHashMap<String, T>(PIPELINE_ARCHIVE_CACHE_LIMIT, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, T>?): Boolean =
@@ -462,6 +496,7 @@ object ShaderPrecompManager {
         val text = buildString {
             append(STAMP_FORMAT).append('\n')
             if (mixed) append("recorded-profile-3\n")
+            replacementApplication(archives.filter { archiveKind(it) != ArchiveKind.HASHES })?.let { append("profile=").append(it.name).append('\n') }
             append(driver.id).append('\n')
             stampEnv(env).toSortedMap().forEach { (k, v) -> append(k).append('=').append(v).append('\n') }
         }
