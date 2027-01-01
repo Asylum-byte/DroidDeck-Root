@@ -116,10 +116,12 @@ object InputLibraries {
 
     /** Puts a library saved elsewhere in place; [read] brings one of an earlier version up to date. */
     @Synchronized
-    fun replace(context: Context, raw: String): Boolean {
+    fun replace(context: Context, raw: String): Boolean =
+        usable(context, raw) && prefs(context).edit().putString(KEY, raw).commit()
+
+    fun usable(context: Context, raw: String): Boolean {
         val version = runCatching { JSONObject(raw).getInt("version") }.getOrNull() ?: return false
-        if (version > VERSION || decode(raw, context) == null) return false
-        return prefs(context).edit().putString(KEY, raw).commit()
+        return version <= VERSION && decode(raw, context) != null
     }
 
     private fun commitWithBackup(prefs: android.content.SharedPreferences, raw: String, backupKey: String, encoded: String): Boolean {

@@ -17,13 +17,15 @@ restore it.
     "session": { "animations": true, "backDoubleTapMs": 300 },
     "controller": { "deadZone": 12, "rumble": true }
   },
-  "gameEnvironment": { "shared": {}, "games": {} },
-  "controls": {},
-  "xboxCloud": {}
+  "gameEnvironment": { "shared": { "DXVK_HUD": "fps" }, "games": {} }
 }
 ```
 
-The file can be edited by hand. Importing checks all of it before changing anything, then:
+Controller layouts (`controls`) and Xbox cloud streaming settings (`xboxCloud`) are there too once they differ from the
+defaults.
+
+The file can be edited by hand, the copy too: the app offers to use an edited copy instead of writing over it. Importing
+checks all of it before changing anything, then:
 
 - a setting in the file replaces the one on the device, and a setting the file does not have stays as it is;
 - an entry this version does not know, or whose value has the wrong type, is skipped and counted in the dialog;

@@ -28,7 +28,7 @@ internal object SettingsTransfer {
         )
     }
 
-    fun read(input: InputStream): SettingsRead {
+    fun read(context: Context, input: InputStream): SettingsRead {
         val bytes = input.use { stream ->
             val all = ByteArrayOutputStream()
             val chunk = ByteArray(64 * 1024)
@@ -40,8 +40,11 @@ internal object SettingsTransfer {
             }
             all.toByteArray()
         }
-        return SettingsFile.read(bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF"), device())
+        return read(context, bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF"))
     }
+
+    fun read(context: Context, text: String): SettingsRead =
+        SettingsFile.read(text, device(), controlsUsable = { InputLibraries.usable(context, it) })
 
     /**
      * The file's settings replace the stored ones. A setting the file does not have stays as it is, since an older
@@ -72,7 +75,11 @@ internal object SettingsTransfer {
             }
         }
         content.controls?.let { part("controls") { InputLibraries.replace(context, it) } }
-        content.xboxCloud?.let { part("xboxCloud") { XboxCloudSettings.save(context, XboxCloudSettings.decode(it)) } }
+        if (content.xboxCloud.isNotEmpty()) part("xboxCloud") {
+            val merged = JSONObject(XboxCloudSettings.load(context).toJson())
+            content.xboxCloud.forEach { (key, value) -> merged.put(key, value) }
+            XboxCloudSettings.save(context, XboxCloudSettings.decode(merged.toString()))
+        }
         part("gameEnvironment") {
             val now = GameEnvironmentStore.read(context)
             val added = content.environment

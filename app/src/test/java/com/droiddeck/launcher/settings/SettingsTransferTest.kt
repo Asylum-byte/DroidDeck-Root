@@ -45,7 +45,7 @@ class SettingsTransferTest {
     }
 
     private fun read(text: String, migrations: SettingsMigrations = SettingsMigrations.ALL, version: Int = SettingsFile.VERSION) =
-        SettingsFile.read(text, SettingsTransfer.device(), migrations, version)
+        SettingsFile.read(text, SettingsTransfer.device(), migrations, version) { InputLibraries.usable(app, it) }
 
     private fun ready(text: String) = (read(text) as SettingsRead.Ready).content
 
@@ -174,9 +174,28 @@ class SettingsTransferTest {
     @Test fun aControllerLibraryThatCannotBeReadLeavesTheOldOne() {
         InputLibraries.update(app) { it.copy(games = mapOf("620" to GameInput("Portal 2", deadZone = 12))) }
         val before = InputLibraries.read(app)
-        assertFalse(SettingsTransfer.apply(app, ready(file("{}", extra = ""","controls":{"version":19,"layouts":"broken"}"""))))
-        assertFalse(SettingsTransfer.apply(app, ready(file("{}", extra = ""","controls":{"version":900}"""))))
+        for (controls in listOf("""{"version":19,"layouts":"broken"}""", """{"version":900}""", "{}", "7")) {
+            val content = ready(file("{}", extra = ""","controls":$controls"""))
+            assertEquals(controls, 0, content.size)
+            assertEquals(controls, 1, content.notUsable)
+            assertTrue(SettingsTransfer.apply(app, content))
+        }
         assertEquals(before, InputLibraries.read(app))
+    }
+
+    @Test fun partsOfTheWrongTypeAreCounted() {
+        assertEquals(3, ready(file("{}", extra = ""","gameEnvironment":{"shared":[],"games":{"620":7,"400":{"A":1}}}""")).notUsable)
+        assertEquals(1, ready(file("{}", extra = ""","gameEnvironment":"none"""")).notUsable)
+        assertEquals(1, ready(file("[]")).notUsable)
+    }
+
+    @Test fun partOfTheXboxSettingsLeavesTheRest() {
+        assertTrue(XboxCloudSettings.save(app, XboxCloudSettings(resolution = "720p", rumble = 30)))
+        val content = ready(file("{}", extra = ""","xboxCloud":{"volume":150,"gamma":1.2,"rumble":900,"resolution":"8k","codec":5,"gone":true}"""))
+        assertEquals(setOf("volume", "gamma"), content.xboxCloud.keys)
+        assertEquals(4, content.notUsable)
+        assertTrue(SettingsTransfer.apply(app, content))
+        assertEquals(XboxCloudSettings(resolution = "720p", rumble = 30, volume = 150, gamma = 1.2f), XboxCloudSettings.load(app))
     }
 
     @Test fun anUntouchedControllerLibraryIsNotExported() {
@@ -219,6 +238,31 @@ class SettingsTransferTest {
         assertEquals("ocean", SessionPrefs.theme(app))
         assertEquals(earlier, File(copy.parentFile, "settings.previous.json").readText())
         assertNull(SettingsCopy.refresh(app, copy))
+    }
+
+    @Test fun anEditedCopyIsOfferedRatherThanWrittenOver() {
+        val copy = File(folder.root, "DroidDeck/settings.json")
+        SessionPrefs.setTheme(app, "ocean")
+        assertNull(SettingsCopy.refresh(app, copy))
+        val edited = copy.readText().replace("ocean", "graphite")
+        copy.writeText(edited)
+        SessionPrefs.setHudOpacity(app, 40)
+
+        val found = requireNotNull(SettingsCopy.refresh(app, copy))
+        assertEquals(edited, copy.readText())
+        SettingsTransfer.apply(app, found)
+        SettingsCopy.settle(app, copy)
+        assertEquals("graphite", SessionPrefs.theme(app))
+        assertEquals(40, SessionPrefs.hudOpacity(app))
+        assertNull(SettingsCopy.refresh(app, copy))
+    }
+
+    @Test fun aCopyFromALaterVersionIsLeftAlone() {
+        val later = """{"format":"droiddeck-settings","version":9,"readableFrom":9,"settings":{}}"""
+        val copy = File(folder.root, "DroidDeck/settings.json").apply { parentFile!!.mkdirs(); writeText(later) }
+        assertNull(SettingsCopy.refresh(app, copy))
+        assertEquals(later, copy.readText())
+        assertEquals(listOf("settings.json"), copy.parentFile!!.list()!!.toList())
     }
 
     @Test fun aCopyThatCannotBeReadIsKeptAside() {

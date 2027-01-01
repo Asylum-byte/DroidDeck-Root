@@ -1,6 +1,7 @@
 package com.droiddeck.launcher.settings
 
 import com.droiddeck.launcher.core.GameEnvironment
+import com.droiddeck.launcher.stores.xbox.XboxCloudSettings
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -39,14 +40,14 @@ internal class SettingsContent(
     val values: Map<SettingsGroupRules, Map<String, Any>>,
     val environment: GameEnvironment.Config,
     val controls: String?,
-    val xboxCloud: String?,
+    val xboxCloud: Map<String, Any>,
     /** Entries this version does not know, or whose value it cannot use. */
     val notUsable: Int,
     val otherDevice: Int,
 ) {
     val size: Int
         get() = values.values.sumOf { it.size } + environment.shared.size + environment.games.values.sumOf { it.size } +
-            listOfNotNull(controls, xboxCloud).size
+            xboxCloud.size + if (controls != null) 1 else 0
 }
 
 internal sealed interface SettingsRead {
@@ -105,6 +106,7 @@ internal object SettingsFile {
         device: String,
         migrations: SettingsMigrations = SettingsMigrations.ALL,
         version: Int = VERSION,
+        controlsUsable: (String) -> Boolean = { true },
     ): SettingsRead {
         val file = try {
             JSONObject(text)
@@ -121,8 +123,14 @@ internal object SettingsFile {
         val from = file.optString("device")
         var notUsable = 0
         var otherDevice = 0
+
+        fun part(parent: JSONObject?, key: String): JSONObject? = when (val value = parent?.opt(key)) {
+            null -> null
+            is JSONObject -> value
+            else -> null.also { notUsable++ }
+        }
         val values = LinkedHashMap<SettingsGroupRules, Map<String, Any>>()
-        val settings = file.optJSONObject(SETTINGS) ?: JSONObject()
+        val settings = part(file, SETTINGS) ?: JSONObject()
         for (name in settings.keys()) {
             val entries = settings.optJSONObject(name)
             val group = SettingsCatalog.group(name)
@@ -142,34 +150,32 @@ internal object SettingsFile {
             }
             if (known.isNotEmpty()) values[group] = known
         }
-        val (environment, unusableEntries) = environment(file.optJSONObject("gameEnvironment"))
-        return SettingsRead.Ready(
-            SettingsContent(
-                from, file.optString("app"), file.optLong("savedAt"), file.optString("install"), values, environment,
-                file.optJSONObject("controls")?.toString(), file.optJSONObject("xboxCloud")?.toString(),
-                notUsable + unusableEntries, otherDevice,
-            ),
-        )
-    }
-
-    private fun environment(json: JSONObject?): Pair<GameEnvironment.Config, Int> {
-        var unusable = 0
-        fun entries(values: JSONObject?): Map<String, String?> = buildMap {
+        fun variables(values: JSONObject?): Map<String, String?> = buildMap {
             values?.keys()?.forEach { name ->
                 val value = values.get(name)
                 if (GameEnvironment.validName(name) && (value == JSONObject.NULL || value is String && GameEnvironment.validValue(value))) {
                     put(name, value as? String)
-                } else unusable++
+                } else notUsable++
             }
         }
-        val games = json?.optJSONObject("games")
-        val config = GameEnvironment.Config(entries(json?.optJSONObject("shared")), buildMap {
+        val environment = part(file, "gameEnvironment")
+        val games = part(environment, "games")
+        val config = GameEnvironment.Config(variables(part(environment, "shared")), buildMap {
             games?.keys()?.forEach { scope ->
-                if (scope.isEmpty() || !GameEnvironment.validScope(scope)) unusable++
-                else entries(games.optJSONObject(scope)).takeIf { it.isNotEmpty() }?.let { put(scope, it) }
+                if (scope.isEmpty() || !GameEnvironment.validScope(scope)) notUsable++
+                else variables(part(games, scope)).takeIf { it.isNotEmpty() }?.let { put(scope, it) }
             }
         })
-        return config to unusable
+        val controls = part(file, "controls")?.toString()?.takeIf { controlsUsable(it) || run { notUsable++; false } }
+        val xboxCloud = part(file, "xboxCloud")?.let { json ->
+            json.keys().asSequence().filter { XboxCloudSettings.accepts(it, json.get(it)) || run { notUsable++; false } }.associateWith(json::get)
+        }.orEmpty()
+        return SettingsRead.Ready(
+            SettingsContent(
+                from, file.optString("app"), file.optLong("savedAt"), file.optString("install"), values, config, controls, xboxCloud,
+                notUsable, otherDevice,
+            ),
+        )
     }
 
     /** Earlier versions stored some settings as text, so a stored value may not have the type of its rule. */

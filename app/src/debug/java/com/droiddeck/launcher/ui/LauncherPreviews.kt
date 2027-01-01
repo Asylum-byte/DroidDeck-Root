@@ -169,7 +169,7 @@ private fun SettingsFileAsk(restore: Boolean) = PreviewHost {
     val content = com.droiddeck.launcher.settings.SettingsContent(
         device = "AYN Thor", app = "0.9.3", savedAt = 1_798_800_000_000, install = "",
         values = mapOf(com.droiddeck.launcher.settings.SettingsCatalog.groups.first() to (1..64).associate { "$it" to true }),
-        environment = com.droiddeck.launcher.core.GameEnvironment.Config(emptyMap(), emptyMap()), controls = null, xboxCloud = null,
+        environment = com.droiddeck.launcher.core.GameEnvironment.Config(emptyMap(), emptyMap()), controls = null, xboxCloud = emptyMap(),
         notUsable = if (restore) 0 else 2, otherDevice = if (restore) 0 else 5,
     )
     SettingsFileDialog(

@@ -23,10 +23,15 @@ internal class SettingsFileMenu(private val activity: ComponentActivity, private
     var picked by mutableStateOf<SettingsContent?>(null)
         private set
 
-    /** The copy of an earlier installation, found in shared storage. */
+    /** A copy in shared storage from an earlier installation, or edited by hand. */
     var found by mutableStateOf<SettingsContent?>(null)
         private set
-    private var later = false
+    private var later by mutableStateOf(false)
+    private var pickedCopy = false
+
+    /** Counts the answers, so that a check that began before one does not ask again. */
+    private var answers = 0
+    private var answering = false
 
     var copying by mutableStateOf(false)
         private set
@@ -44,8 +49,11 @@ internal class SettingsFileMenu(private val activity: ComponentActivity, private
     private val importPicker = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val file = if (result.resultCode == Activity.RESULT_OK) InAppFilePicker.pickedFile(result.data) else null
         if (file != null) background {
-            when (val read = runCatching { SettingsTransfer.read(file.inputStream()) }.getOrDefault(SettingsRead.NotSettings)) {
-                is SettingsRead.Ready -> activity.runOnUiThread { picked = read.content }
+            when (val read = runCatching { SettingsTransfer.read(activity, file.inputStream()) }.getOrDefault(SettingsRead.NotSettings)) {
+                is SettingsRead.Ready -> {
+                    val copy = runCatching { file.canonicalFile == SettingsCopy.file().canonicalFile }.getOrDefault(false)
+                    activity.runOnUiThread { pickedCopy = copy; picked = read.content }
+                }
                 SettingsRead.NotSettings -> toast(R.string.settings_import_invalid)
                 SettingsRead.TooNew -> toast(R.string.settings_import_too_new)
             }
@@ -77,14 +85,28 @@ internal class SettingsFileMenu(private val activity: ComponentActivity, private
 
     fun use(content: SettingsContent) {
         if (blocked()) return toast(R.string.settings_import_blocked)
-        // The copy found there can also be picked by hand.
-        val restored = content.install.isNotEmpty() && content.install == found?.install
+        val copy = content === found || content === picked && pickedCopy
         picked = null
-        if (restored) found = null
-        background {
+        answer(copy) {
             if (!SettingsTransfer.apply(activity.applicationContext, content)) toast(R.string.settings_import_partial)
-            if (restored) settle()
-            activity.runOnUiThread { if (!blocked()) restart() }
+            restartDue = true
+        }
+    }
+
+    /** Runs [action] and, when the [copy] in shared storage was what the player decided about, puts a new one there. */
+    private fun answer(copy: Boolean, action: () -> Unit = {}) {
+        if (copy) found = null
+        answers++
+        answering = true
+        background {
+            action()
+            if (copy) runCatching { SettingsCopy.settle(activity.applicationContext, SettingsCopy.file()) }
+                .onFailure { android.util.Log.w(TAG, "Could not replace the settings copy", it) }
+            activity.runOnUiThread {
+                answers++
+                answering = false
+                restartWhenDue()
+            }
         }
     }
 
@@ -92,10 +114,7 @@ internal class SettingsFileMenu(private val activity: ComponentActivity, private
         picked = null
     }
 
-    fun decline() {
-        found = null
-        background(::settle)
-    }
+    fun decline() = answer(copy = true)
 
     fun askLater() {
         later = true
@@ -111,16 +130,18 @@ internal class SettingsFileMenu(private val activity: ComponentActivity, private
     }
 
     fun refresh() {
+        restartWhenDue()
         copying = SettingsCopy.enabled(activity) && SettingsCopy.allowed(activity)
-        SettingsCopy.refreshAsync(activity) { content -> activity.runOnUiThread { found = content } }
-    }
-
-    private fun settle() {
-        runCatching { SettingsCopy.settle(activity.applicationContext, SettingsCopy.file()) }
-            .onFailure { android.util.Log.w(TAG, "Could not replace the earlier settings copy", it) }
+        val asked = answers
+        SettingsCopy.refreshAsync(activity) { content -> activity.runOnUiThread { if (asked == answers && !answering) found = content } }
     }
 
     private fun blocked() = busy() || StoresState.latestDownloads.any { it.isActive }
+
+    /** A session or download that began during the import goes first; the launcher asks again when it returns. */
+    private fun restartWhenDue() {
+        if (restartDue && !blocked()) restart()
+    }
 
     private fun restart() {
         val launch = activity.packageManager.getLaunchIntentForPackage(activity.packageName) ?: return
@@ -138,5 +159,8 @@ internal class SettingsFileMenu(private val activity: ComponentActivity, private
 
     private companion object {
         const val TAG = "SettingsFileMenu"
+
+        /** Imported settings that this process has not started with yet. */
+        @Volatile var restartDue = false
     }
 }
