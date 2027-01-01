@@ -111,6 +111,47 @@ class ImportsTest(unittest.TestCase):
         self.assertEqual(b'cloud', (self.shortcut_prefix() / 'pfx/drive_c/users/steamuser/save.dat').read_bytes())
         self.assertEqual(b'old', (older / 'save.dat').read_bytes())
 
+    def two_installs(self):
+        first, library = self.steam_install()
+        apps = library / 'steamapps'
+        folder = apps / 'common/Other'
+        folder.mkdir()
+        (folder / 'Other.exe').write_bytes(b'game')
+        (apps / 'appmanifest_43.acf').write_text('"installdir" "Other"')
+        (apps / 'compatdata/43/pfx/drive_c').mkdir(parents=True)
+        second = dict(first, name='Other', exe=str(folder / 'Other.exe'), folder=str(folder),
+                      dir=str(folder), appid=first['appid'] + 1)
+        return [first, second], apps
+
+    def test_routes_share_one_manifest_scan_and_notice_later_ambiguity(self):
+        games, apps = self.two_installs()
+        with patch.object(imports, 'manifest_index', wraps=imports.manifest_index) as scan:
+            self.assertEqual((games, {}), imports.route(self.steam, self.acct, games))
+            scan.assert_called_once_with(apps)
+        first = self.shortcut_prefix()
+        second = first.with_name(str(games[1]['appid']))
+        self.assertEqual(apps / 'compatdata/42', first.resolve())
+        self.assertEqual(apps / 'compatdata/43', second.resolve())
+        second.unlink()
+        (apps / 'appmanifest_44.acf').write_text('"installdir" "Other"')
+        imports.route(self.steam, self.acct, games)
+        self.assertFalse(second.is_symlink())
+
+    def test_watcher_rescans_each_library_once_per_refresh(self):
+        games, apps = self.two_installs()
+        listing = self.root / 'games.json'
+        listing.write_text(json.dumps(games))
+        result = Mock(returncode=0, stdout='DROIDDECK_OWNERSHIP=' + json.dumps(dict(account='123', owned={})))
+        clock = Mock(monotonic=Mock(side_effect=[0, 30, 301]), sleep=Mock(side_effect=[None, None, RuntimeError('stop')]))
+        with patch.object(imports, 'manifest_index', wraps=imports.manifest_index) as scan, \
+             patch.object(imports, 'time', clock), patch.object(imports, 'game_running', return_value=False), \
+             patch.object(imports.subprocess, 'run', return_value=result) as probe, \
+             patch.object(imports.urllib.request, 'urlopen', side_effect=AssertionError), patch('builtins.print'):
+            with self.assertRaisesRegex(RuntimeError, 'stop'):
+                imports.watch(self.steam, listing)
+        self.assertEqual([(apps,), (apps,)], [call.args for call in scan.call_args_list])
+        self.assertEqual(['42', '43'], probe.call_args.args[0][-2:])
+
     def test_an_existing_shortcut_prefix_is_never_replaced(self):
         game, library = self.steam_install()
         (self.steam / 'steamapps').mkdir(parents=True, exist_ok=True)

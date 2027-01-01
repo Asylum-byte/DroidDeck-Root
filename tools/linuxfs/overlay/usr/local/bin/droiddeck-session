@@ -673,12 +673,14 @@ move_game_memory() (
 # The process of a program started without Steam that has the most in swap, 256 MB or more: a Windows program outside
 # C:\windows, or anything this session started.
 heaviest_program() {
-  local _d _p _q _n _s _name _k _v _u _most=$((256 * 1024))
+  local _d _p _q _n _s _name _data _u _most=$((256 * 1024))
   _heavy=
   for _d in /proc/[0-9]*; do
-    _p=${_d##*/} _name= _s=0
+    _p=${_d##*/} _name=
     { IFS= read -r -d '' _name < "$_d/cmdline"; } 2>/dev/null || continue
-    while read -r _k _v _u; do [ "$_k" != VmSwap: ] || { _s=$_v; break; }; done 2>/dev/null < "$_d/status"
+    { _data=$(< "$_d/status"); } 2>/dev/null || continue
+    [[ $_data =~ (^|$'\n')[[:blank:]]*VmSwap:[[:blank:]]+([0-9]+)($|[[:space:]]) ]] || continue
+    _s=${BASH_REMATCH[2]}
     [ "$_s" -ge "$_most" ] || continue
     if [[ ${_name,,} == [a-z]:[\\/]* ]]; then
       [[ ${_name,,} != [a-z]:[\\/]windows[\\/]* ]] || continue
@@ -737,10 +739,10 @@ watch_processes() {
       pid=${p#/proc/}
       [ -n "${seen[$pid]:-}" ] && continue
       seen[$pid]=1
-      read -r comm < "$p/comm" 2>/dev/null || continue
+      read -r comm 2>/dev/null < "$p/comm" || continue
       argv=()
-      mapfile -d '' -t argv < "$p/cmdline" 2>/dev/null
-      new+=("$pid"$'\t'"$comm"$'\t'"${argv[*]:0:8}")
+      mapfile -d '' -t -n 8 argv 2>/dev/null < "$p/cmdline" || :
+      new+=("$pid"$'\t'"$comm"$'\t'"${argv[*]}")
     done
     if [ ${#new[@]} -gt 0 ]; then
       if [ -n "$log_fd" ] && [ -e "$log" ] && ! [ "$log" -ef "/proc/$BASHPID/fd/$log_fd" ]; then
@@ -1509,17 +1511,19 @@ case $mode in
           done
         }
         dd_zram_usage() {
-          local _p _k _v _u _resident _anonymous _rss=0 _anon=0 _swap=0
+          local _p _k _v _data _resident _anonymous _rss=0 _anon=0 _swap=0
           for _p in "$@"; do
+            { _data=$(< "/proc/$_p/status"); } 2>/dev/null || continue
             _resident=0 _anonymous=-1
-            while read -r _k _v _u; do
-              case $_v in ''|*[!0-9]*) continue ;; esac
+            for _k in VmRSS: RssAnon: VmSwap:; do
+              [[ $_data =~ (^|$'\n')[[:blank:]]*"$_k"[[:blank:]]+([0-9]+)($|[[:space:]]) ]] || continue
+              _v=${BASH_REMATCH[2]}
               case $_k in
                 VmRSS:) _resident=$_v ;;
                 RssAnon:) _anonymous=$_v ;;
                 VmSwap:) _swap=$((_swap + _v)) ;;
               esac
-            done 2>/dev/null < "/proc/$_p/status"
+            done
             [ "$_anonymous" -ge 0 ] || _anonymous=$_resident
             _rss=$((_rss + _resident)) _anon=$((_anon + _anonymous))
           done
