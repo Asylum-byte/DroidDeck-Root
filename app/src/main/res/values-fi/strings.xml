@@ -3479,7 +3479,7 @@
     <string name="storage_card_steam_art">Pidä Steamin pelikuvat SD-kortilla</string>
     <string name="storage_card_steam_art_hint">Steam käynnistyy yhtä nopeasti. Ilman korttia Steam lataa kuvat uudelleen.</string>
     <string name="storage_card_steam_tools">Säilytä Steamin Linux-ympäristöt ja asennusohjelmat SD-kortilla</string>
-    <string name="storage_card_steam_tools_hint">Pelit käynnistyvät yhtä nopeasti. Ilman korttia uudesta pelistä voi puuttua osia, jotka Steam asentaa ensimmäisellä käynnistyksellä.</string>
+    <string name="storage_card_steam_tools_hint">Pelit käynnistyvät yhtä nopeasti, mutta muutamilla kestää kerran pidempään. Ilman korttia uudesta pelistä voi puuttua osia, jotka Steam asentaa ensimmäisellä käynnistyksellä.</string>
     <string name="storage_card_frees">Vapauttaa %1$s.</string>
     <string name="storage_card_moving">Siirretään tiedostoja… %1$d%%</string>
     <string name="storage_card_no_space">Vapaata tilaa ei ole tarpeeksi: näiden tiedostojen siirto vaatii noin %1$s</string>

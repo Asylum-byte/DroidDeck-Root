@@ -610,6 +610,11 @@ class PrepareTest(FexTestCase):
             shutil.copyfile(moved, again)
             again.replace(moved)
         self.assertNotIn("built", self.quiet(FEX["prepare"])[1])
+        self.assertFalse(FEX["card_is_out"](str(sniper / "files")))
+        for moved in card.iterdir():
+            moved.rename(moved.with_name("gone"))
+            self.assertEqual("libc" not in moved.name, FEX["card_is_out"](str(sniper / "files")), moved.name)
+            moved.with_name("gone").rename(moved)
         card.rename(card.parent / "out")
         os.utime(provider / "usr-mtree.txt.gz", ns=(1, 1))
         again, said = self.quiet(FEX["prepare"])

@@ -297,8 +297,8 @@ def card_is_out(files):
                 folder = os.path.join(files, top, arch)
                 for name in os.listdir(folder):
                     real = os.path.realpath(os.path.join(folder, name))
-                    if real.startswith(CARDS):
-                        return not os.path.exists(real)
+                    if real.startswith(CARDS) and not os.path.exists(real):
+                        return True
     return False
 
 

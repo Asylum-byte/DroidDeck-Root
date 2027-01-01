@@ -3591,7 +3591,7 @@
     <string name="storage_card_steam_art">إبقاء الصور الفنية للألعاب في Steam على بطاقة SD</string>
     <string name="storage_card_steam_art_hint">يبدأ Steam بالسرعة نفسها. من دون البطاقة، ينزّل Steam الصور الفنية من جديد.</string>
     <string name="storage_card_steam_tools">الاحتفاظ ببيئات تشغيل Linux وبرامج التثبيت الخاصة بـ Steam على بطاقة SD</string>
-    <string name="storage_card_steam_tools_hint">تبدأ الألعاب بالسرعة نفسها. بدون البطاقة، قد تنقص لعبة جديدة أجزاء يثبّتها Steam عند أول تشغيل لها.</string>
+    <string name="storage_card_steam_tools_hint">تبدأ الألعاب بالسرعة نفسها، لكن بعضها يستغرق وقتًا أطول مرة واحدة. بدون البطاقة، قد تنقص لعبة جديدة أجزاء يثبّتها Steam عند أول تشغيل لها.</string>
     <string name="storage_card_frees">يحرّر %1$s.</string>
     <string name="storage_card_moving">جارٍ نقل الملفات… %1$d%%</string>
     <string name="storage_card_no_space">المساحة الحرة غير كافية: نقل هذه الملفات يحتاج نحو %1$s</string>
