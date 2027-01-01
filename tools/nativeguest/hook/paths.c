@@ -1975,6 +1975,68 @@ static int refuses_card_link(const char *host, int flags) {
 #endif
 }
 
+// The app keeps Proton's files on a card in one folder. A card has no file rights, so nothing else stops a program that
+// replaces or removes a library in its prefix: Wine follows the links and would do it to the file that every prefix uses.
+static const struct ddnatv_bind *proton_on_card(void) {
+    static const char folder[] = "/files/proton";
+    for (int i = 0; i < g_nbinds; i++) {
+        const struct ddnatv_bind *b = &g_binds[i];
+        if (b->src_len >= sizeof(folder) && strcmp(b->src + b->src_len - (sizeof(folder) - 1), folder) == 0 &&
+            strstr(b->src, "/Android/data/")) return b;
+    }
+    return NULL;
+}
+
+// For a path whose last link is not followed, as in unlink and rename
+static int changes_proton_on_card(int dirfd, const char *host) {
+#if defined(__aarch64__)
+    char real[PATH_MAX];
+    const struct ddnatv_bind *proton = proton_on_card();
+    if (!proton || !host || !host[0]) return 0;
+    if (host[0] != '/' && !real_place(dirfd, host, real, sizeof(real))) return 0;
+    if (!is_path_prefix(host[0] == '/' ? host : real, proton->src, proton->src_len)) return 0;
+    errno = EACCES;
+    return 1;
+#else
+    (void)dirfd; (void)host;
+    return 0;
+#endif
+}
+
+static int writes_proton_on_card(int dirfd, const char *host, int flags) {
+#if defined(__aarch64__)
+    struct stat st;
+    char given[PATH_MAX], real[PATH_MAX], link[32];
+    if (!host || (flags & O_PATH)) return 0;
+    if ((flags & O_ACCMODE) == O_RDONLY && !(flags & (O_TRUNC | O_CREAT))) return 0;
+    const struct ddnatv_bind *proton = proton_on_card();
+    if (!proton) return 0;
+    if (raw_fstatat(dirfd, host, &st, AT_SYMLINK_NOFOLLOW) != 0) return (flags & O_CREAT) && changes_proton_on_card(dirfd, host);
+    if ((flags & (O_CREAT | O_EXCL)) == (O_CREAT | O_EXCL)) return 0;
+    if (S_ISLNK(st.st_mode)) {
+        if (flags & O_NOFOLLOW) return 0;
+        if (host[0] != '/' && dirfd != AT_FDCWD) {
+            if ((size_t)snprintf(given, sizeof(given), "/proc/self/fd/%d/%s", dirfd, host) >= sizeof(given)) return 0;
+            host = given;
+        }
+        long fd = raw_open_path(host, 0);
+        if (fd < 0) return 0;
+        snprintf(link, sizeof(link), "/proc/self/fd/%ld", fd);
+        long n = raw_readlinkat(AT_FDCWD, link, real, sizeof(real) - 1);
+        raw_close_fd(fd);
+        if (n <= 0) return 0;
+        real[n] = '\0';
+        host = real;
+    }
+    if (host[0] != '/' || !is_path_prefix(host, proton->src, proton->src_len)) return 0;
+    errno = EACCES;
+    return 1;
+#else
+    (void)dirfd; (void)host; (void)flags;
+    return 0;
+#endif
+}
+
 #if defined(__aarch64__)
 static int leads_off_cards(const char *host) {
     struct ddnatv_bind *b = bind_of_source(host);
@@ -2034,6 +2096,7 @@ static int symlink_on_card(const char *target, int dirfd, const char *link) {
 
 static int can_rename(int from_fd, const char *from, int to_fd, const char *to, int exchange) {
 #if defined(__aarch64__)
+    if (changes_proton_on_card(from_fd, from) || changes_proton_on_card(to_fd, to)) return 0;
     return card_links_can_move(from_fd, from, to_fd, to) && (!exchange || card_links_can_move(to_fd, to, from_fd, from));
 #else
     (void)from_fd; (void)from; (void)to_fd; (void)to; (void)exchange;

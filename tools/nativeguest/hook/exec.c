@@ -1356,7 +1356,7 @@ static int spawn_opens_in_the_child(const posix_spawn_file_actions_t *fa) {
         if (a[i].tag != DDH_DO_OPEN) continue;
         const char *path = a[i].action.open_action.path;
         int oflag = a[i].action.open_action.oflag;
-        in_child = depends_on_earlier_actions(path) || refuses_card_link(path, oflag) ||
+        in_child = depends_on_earlier_actions(path) || refuses_card_link(path, oflag) || writes_proton_on_card(AT_FDCWD, path, oflag) ||
                    (opens_last_link(oflag) && strcmp(rewrite_path(path, buf, sizeof(buf)), path) != 0) ||
                    (!opens_last_link(oflag) && card_link_reached(AT_FDCWD, path, buf, sizeof(buf)) != path) ||
                    (!opens_last_link(oflag) && strcmp(rewrite_path_follow(path, buf, sizeof(buf)), path) != 0);
@@ -1486,7 +1486,7 @@ static int ddh_spawn_child_setup(const posix_spawn_file_actions_t *fa, const pos
                 ? rewrite_path(a[i].action.open_action.path, path, sizeof(path))
                 : card_link_reached(AT_FDCWD, rewrite_path_follow(a[i].action.open_action.path, path, sizeof(path)), reached, sizeof(reached));
             if (!real) return errno;
-            if (refuses_card_link(real, oflag)) return errno;
+            if (refuses_card_link(real, oflag) || writes_proton_on_card(AT_FDCWD, real, oflag)) return errno;
             long fd = call_orig_syscall(SYS_openat, (unsigned long)AT_FDCWD, (unsigned long)real,
                                         (unsigned long)a[i].action.open_action.oflag, a[i].action.open_action.mode, 0, 0);
             if (fd < 0) return errno;
