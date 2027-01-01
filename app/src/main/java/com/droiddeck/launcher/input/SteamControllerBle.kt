@@ -450,15 +450,19 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
                 writeNextOutput()
             }
         }
-        val now = SystemClock.uptimeMillis()
-        if (fallbackRumbleAllowed(now, fallbackRumbleUntil, nextFallbackRumble, lastNativeRumble) &&
-            !outputWritePending && queuedWrites.isEmpty()) {
-            if (PadBridge.nativeSteamControllerPrimary() && !PadBridge.anyGuestControllerConnected()) {
-                sendOutputReport(false, fallbackRumbleReport, OutputKind.FALLBACK_RUMBLE)
-            }
-            nextFallbackRumble = now + RUMBLE_RESEND_MS
-        }
+        if (fallbackRumbleUntil != 0L) pollFallbackRumble()
         handler.postDelayed(::pollOutput, OUTPUT_POLL_MS)
+    }
+
+    private fun pollFallbackRumble() {
+        val now = SystemClock.uptimeMillis()
+        if (now >= fallbackRumbleUntil) fallbackRumbleUntil = 0L
+        if (!fallbackRumbleAllowed(now, fallbackRumbleUntil, nextFallbackRumble, lastNativeRumble) ||
+            outputWritePending || queuedWrites.isNotEmpty()) return
+        if (PadBridge.nativeSteamControllerPrimary() && !PadBridge.anyGuestControllerConnected()) {
+            sendOutputReport(false, fallbackRumbleReport, OutputKind.FALLBACK_RUMBLE)
+        }
+        nextFallbackRumble = now + RUMBLE_RESEND_MS
     }
 
     private fun resolveFwTimestamp(): Int {
@@ -569,11 +573,12 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         private const val RUMBLE_RESEND_MS = 40L
         private const val RUMBLE_TIMEOUT_MS = 50L
 
+        private val HAPTIC_REPORTS = 0x80..0x85
         private val HAPTIC_FEATURES = setOf(0x8f, 0xea, 0xeb)
 
         internal fun nativeOutputKind(feature: Boolean, report: ByteArray): OutputKind {
             val haptic = if (feature) report.size > 1 && (report[1].toInt() and 0xff) in HAPTIC_FEATURES
-                else report.firstOrNull() == RUMBLE_REPORT.toByte()
+                else report.isNotEmpty() && (report[0].toInt() and 0xff) in HAPTIC_REPORTS
             return if (haptic) OutputKind.NATIVE_RUMBLE else OutputKind.OTHER
         }
 

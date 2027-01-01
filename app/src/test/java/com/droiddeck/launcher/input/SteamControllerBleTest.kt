@@ -96,8 +96,11 @@ class SteamControllerBleTest {
         for (command in listOf(0x8f, 0xea, 0xeb))
             assertEquals(SteamControllerBle.OutputKind.NATIVE_RUMBLE,
                 SteamControllerBle.nativeOutputKind(true, byteArrayOf(1, command.toByte())))
-        assertEquals(SteamControllerBle.OutputKind.NATIVE_RUMBLE,
-            SteamControllerBle.nativeOutputKind(false, byteArrayOf(0x80.toByte(), 0)))
+        for (id in 0x80..0x85)
+            assertEquals(SteamControllerBle.OutputKind.NATIVE_RUMBLE,
+                SteamControllerBle.nativeOutputKind(false, byteArrayOf(id.toByte(), 0)))
+        assertEquals(SteamControllerBle.OutputKind.OTHER,
+            SteamControllerBle.nativeOutputKind(false, byteArrayOf(0x86.toByte(), 0)))
         assertEquals(SteamControllerBle.OutputKind.OTHER,
             SteamControllerBle.nativeOutputKind(true, byteArrayOf(1, 0x87.toByte())))
         assertEquals(SteamControllerBle.OutputKind.OTHER, SteamControllerBle.nativeOutputKind(true, byteArrayOf(1)))

@@ -1577,6 +1577,7 @@ public final class PadBridge {
                 reservedOwner = owners[slot];
                 reservedPartner = partners[slot];
                 if (reservedOwner != NO_CONTROLLER) {
+                    clearBackQamWrites();
                     releaseBackPaddles();
                     free(slot);
                 }
