@@ -1,0 +1,236 @@
+package com.droiddeck.launcher.settings
+
+import android.content.Context
+import com.droiddeck.launcher.core.GameEnvironment
+import com.droiddeck.launcher.gpu.FrameGen
+import com.droiddeck.launcher.input.GameInput
+import com.droiddeck.launcher.input.InputLibraries
+import com.droiddeck.launcher.input.InputProfiles
+import com.droiddeck.launcher.playback.SoundtrackSettings
+import com.droiddeck.launcher.session.GameEnvironmentStore
+import com.droiddeck.launcher.session.SessionPrefs
+import com.droiddeck.launcher.stores.xbox.XboxCloudSettings
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33])
+class SettingsTransferTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    private val app get() = RuntimeEnvironment.getApplication()
+    private fun prefs(name: String) = app.getSharedPreferences(name, Context.MODE_PRIVATE)
+    private val session get() = prefs("session")
+
+    @Before fun clear() = wipe()
+
+    private fun wipe() {
+        (SettingsCatalog.groups.map { it.prefs } + listOf("input-profiles", "xbox_cloud", "settings-copy")).forEach { prefs(it).edit().clear().commit() }
+        File(app.filesDir, "game-environment.json").delete()
+        File(app.filesDir, "xbox_cloud_settings.json").delete()
+    }
+
+    private fun read(text: String, migrations: SettingsMigrations = SettingsMigrations.ALL, version: Int = SettingsFile.VERSION) =
+        SettingsFile.read(text, SettingsTransfer.device(), migrations, version)
+
+    private fun ready(text: String) = (read(text) as SettingsRead.Ready).content
+
+    private fun file(settings: String, device: String = SettingsTransfer.device(), extra: String = "") =
+        """{"format":"droiddeck-settings","version":1,"device":"$device","settings":$settings$extra}"""
+
+    @Test fun settingsSurviveAReinstall() {
+        SessionPrefs.setTheme(app, "ocean")
+        SessionPrefs.setHudOpacity(app, 40)
+        SessionPrefs.setLibraryCardLevel(app, 3)
+        session.edit().putStringSet("libraryFavorites", setOf("620", "400")).putInt("fpsLimit.steam", 45).commit()
+        prefs("soundtrack_settings").edit().putFloat("speed", 1.25f).commit()
+        FrameGen.setForGame(app, "620", FrameGen.Mode(FrameGen.ENGINE_LSFG, 3, npu = true))
+        GameEnvironmentStore.save(app, GameEnvironment.Config(mapOf("DXVK_HUD" to "fps"), mapOf("620" to mapOf("PROTON_LOG" to "1", "WINEDEBUG" to null))))
+        InputLibraries.update(app) { it.copy(games = mapOf("620" to GameInput("Portal 2", deadZone = 12))) }
+        val controls = InputLibraries.read(app)
+        assertTrue(XboxCloudSettings.save(app, XboxCloudSettings(resolution = "720p", rumble = 30)))
+
+        val text = SettingsTransfer.export(app).toString(2)
+        wipe()
+        val content = ready(text)
+        assertEquals(0, content.notUsable)
+        assertEquals(0, content.otherDevice)
+        assertTrue(SettingsTransfer.apply(app, content))
+
+        assertEquals("ocean", SessionPrefs.theme(app))
+        assertEquals(40, SessionPrefs.hudOpacity(app))
+        assertEquals(3, SessionPrefs.libraryCardLevel(app))
+        assertEquals(setOf("620", "400"), SessionPrefs.libraryFavorites(app))
+        assertEquals(45, SessionPrefs.savedFpsLimit(app, "fpsLimit.steam"))
+        assertEquals(1.25f, prefs("soundtrack_settings").getFloat("speed", 0f))
+        assertEquals(FrameGen.Mode(FrameGen.ENGINE_LSFG, 3, npu = true), FrameGen.mode(app, "620"))
+        val environment = GameEnvironmentStore.read(app)
+        assertEquals(mapOf("DXVK_HUD" to "fps"), environment.shared)
+        assertEquals(mapOf("PROTON_LOG" to "1", "WINEDEBUG" to null), environment.games["620"])
+        assertEquals(controls, InputLibraries.read(app))
+        assertEquals("720p", XboxCloudSettings.load(app).resolution)
+        assertEquals(30, XboxCloudSettings.load(app).rumble)
+    }
+
+    @Test fun accountsFoldersAndPermissionsStayOut() {
+        session.edit().putString("romsDir", "/storage/emulated/0/private-roms").putString("linuxDriver", "private-driver").putBoolean("mic", true).commit()
+        prefs("power").edit().putBoolean("root.allowed", true).commit()
+        prefs("syncthing").edit().putString("gui-password", "private-password").commit()
+        prefs("stores.epic").edit().putString("token", "private-token").commit()
+        val text = SettingsTransfer.export(app).toString()
+        assertFalse(text, "private" in text || "root.allowed" in text || "\"mic\"" in text)
+    }
+
+    @Test fun aFileCannotSetWhatIsNotExported() {
+        val content = ready(file("""{"power":{"root.allowed":true},"agent":{"commands":true},"session":{"romsDir":"/x","theme":"ocean"}}"""))
+        assertEquals(3, content.notUsable)
+        SettingsTransfer.apply(app, content)
+        assertFalse(prefs("power").contains("root.allowed"))
+        assertFalse(prefs("agent").contains("commands"))
+        assertFalse(session.contains("romsDir"))
+        assertEquals("ocean", SessionPrefs.theme(app))
+    }
+
+    @Test fun unknownAndUnusableEntriesAreSkipped() {
+        val content = ready(
+            file(
+                """{"session":{"fromTheFuture":{"a":[1]},"hudFps":"yes","hudOpacity":40.5,"backDoubleTapMs":99999999999,"libraryFavorites":["1",2],
+                    "theme":null,"libraryCardLevel":1},"newGroup":{"a":1,"b":2},"language":7}""",
+                extra = ""","somethingNew":{"x":1},"gameEnvironment":{"version":9,"shared":{"GOOD":"1","bad name":"1"},"games":{"620":{"A":"1"},"x":{}}}""",
+            ),
+        )
+        assertEquals(6 + 2 + 1 + 2, content.notUsable)
+        assertEquals(mapOf<String, Any>("libraryCardLevel" to 1), content.values.values.single())
+        assertEquals(GameEnvironment.Config(mapOf("GOOD" to "1"), mapOf("620" to mapOf("A" to "1"))), content.environment)
+    }
+
+    @Test fun deviceSettingsNeedTheSameModel() {
+        val settings = """{"session":{"theme":"ocean","fpsLimit.steam":30},"power":{"menus":true}}"""
+        val other = ready(file(settings, device = "Other Handheld"))
+        assertEquals(2, other.otherDevice)
+        assertEquals(1, other.size)
+        assertEquals(3, ready(file(settings)).size)
+    }
+
+    @Test fun whatTheFileDoesNotHaveStaysAsItIs() {
+        SessionPrefs.setHudOpacity(app, 40)
+        GameEnvironmentStore.save(app, GameEnvironment.Config(mapOf("KEEP" to "1", "SAME" to "old"), mapOf("400" to mapOf("A" to "1"))))
+        SettingsTransfer.apply(app, ready(file("""{"session":{"theme":"ocean"}}""", extra = ""","gameEnvironment":{"shared":{"SAME":"new"}}""")))
+        assertEquals(40, SessionPrefs.hudOpacity(app))
+        assertEquals("ocean", SessionPrefs.theme(app))
+        val environment = GameEnvironmentStore.read(app)
+        assertEquals(mapOf("KEEP" to "1", "SAME" to "new"), environment.shared)
+        assertEquals(mapOf("A" to "1"), environment.games["400"])
+    }
+
+    @Test fun otherFilesAreRefused() {
+        listOf("", "[]", "{}", "not json", """{"format":"something","version":1}""", """{"format":"droiddeck-settings"}""", "[".repeat(200_000)).forEach {
+            assertSame(it.take(40), SettingsRead.NotSettings, read(it))
+        }
+    }
+
+    @Test fun aLaterVersionIsReadUnlessItSaysItCannotBe() {
+        fun later(readable: String) = """{"format":"droiddeck-settings","version":7$readable,"settings":{"session":{"theme":"ocean","newName":1}}}"""
+        val content = (read(later(""","readableFrom":1""")) as SettingsRead.Ready).content
+        assertEquals(1, content.size)
+        assertEquals(1, content.notUsable)
+        assertSame(SettingsRead.TooNew, read(later(""","readableFrom":2""")))
+        assertSame(SettingsRead.TooNew, read(later("")))
+    }
+
+    @Test fun earlierVersionsAreBroughtUpToDateStepByStep() {
+        val migrations = SettingsMigrations(
+            mapOf(
+                1 to { SettingsMigrations.move(it, "session", "oldTheme", toKey = "middleTheme") },
+                2 to {
+                    SettingsMigrations.move(it, "session", "middleTheme", toKey = "theme") { old -> if (old == "sea") "ocean" else old }
+                    SettingsMigrations.move(it, "session", "swipe", toGroup = "appearance", toKey = "page-swipe")
+                    SettingsMigrations.drop(it, "session", "gone")
+                },
+            ),
+        )
+        val content = (read(file("""{"session":{"oldTheme":"sea","swipe":false,"gone":1}}"""), migrations, version = 3) as SettingsRead.Ready).content
+        assertEquals(0, content.notUsable)
+        assertEquals(mapOf("session" to mapOf("theme" to "ocean"), "appearance" to mapOf("page-swipe" to false)), content.values.mapKeys { it.key.name })
+
+        val both = (read(file("""{"session":{"middleTheme":"sea","theme":"graphite"}}"""), migrations, version = 3) as SettingsRead.Ready).content
+        assertEquals(mapOf<String, Any>("theme" to "graphite"), both.values.values.single())
+    }
+
+    @Test fun aControllerLibraryThatCannotBeReadLeavesTheOldOne() {
+        InputLibraries.update(app) { it.copy(games = mapOf("620" to GameInput("Portal 2", deadZone = 12))) }
+        val before = InputLibraries.read(app)
+        assertFalse(SettingsTransfer.apply(app, ready(file("{}", extra = ""","controls":{"version":19,"layouts":"broken"}"""))))
+        assertFalse(SettingsTransfer.apply(app, ready(file("{}", extra = ""","controls":{"version":900}"""))))
+        assertEquals(before, InputLibraries.read(app))
+    }
+
+    @Test fun anUntouchedControllerLibraryIsNotExported() {
+        InputProfiles.resetAll(app)
+        assertFalse(SettingsTransfer.export(app).has("controls"))
+    }
+
+    @Test fun settingsStoredAsTextKeepTheirType() {
+        session.edit().putString("hudOpacity", "40").putString("hudFps", "false").commit()
+        val stored = SettingsTransfer.export(app).getJSONObject("settings").getJSONObject("session")
+        assertEquals(40, stored.get("hudOpacity"))
+        assertEquals(false, stored.get("hudFps"))
+    }
+
+    @Test fun theCopyFollowsTheSettings() {
+        val copy = File(folder.root, "DroidDeck/settings.json")
+        assertNull(SettingsCopy.refresh(app, copy))
+        val first = copy.readText()
+        assertNull(SettingsCopy.refresh(app, copy))
+        assertEquals("nothing changed, so the file is not written again", first, copy.readText())
+        SessionPrefs.setTheme(app, "ocean")
+        assertNull(SettingsCopy.refresh(app, copy))
+        assertEquals("ocean", JSONObject(copy.readText()).getJSONObject("settings").getJSONObject("session").getString("theme"))
+        assertEquals(listOf("settings.json"), copy.parentFile!!.list()!!.toList())
+    }
+
+    @Test fun aFreshInstallDoesNotWriteOverTheEarlierCopy() {
+        val copy = File(folder.root, "DroidDeck/settings.json")
+        SessionPrefs.setTheme(app, "ocean")
+        SettingsCopy.refresh(app, copy)
+        val earlier = copy.readText()
+        wipe()
+
+        val found = requireNotNull(SettingsCopy.refresh(app, copy))
+        assertEquals(earlier, copy.readText())
+        assertEquals("still waiting for an answer", found.install, SettingsCopy.refresh(app, copy)?.install)
+
+        SettingsTransfer.apply(app, found)
+        SettingsCopy.settle(app, copy)
+        assertEquals("ocean", SessionPrefs.theme(app))
+        assertEquals(earlier, File(copy.parentFile, "settings.previous.json").readText())
+        assertNull(SettingsCopy.refresh(app, copy))
+    }
+
+    @Test fun aCopyThatCannotBeReadIsKeptAside() {
+        val copy = File(folder.root, "DroidDeck/settings.json").apply { parentFile!!.mkdirs(); writeText("{ my notes") }
+        assertNull(SettingsCopy.refresh(app, copy))
+        assertEquals("{ my notes", File(copy.parentFile, "settings.previous.json").readText())
+        assertTrue(read(copy.readText()) is SettingsRead.Ready)
+    }
+
+    @Test fun listsAreSortedSoThatFilesCompare() {
+        session.edit().putStringSet("libraryHidden", linkedSetOf("9", "10", "2")).commit()
+        val stored = SettingsTransfer.export(app).getJSONObject("settings").getJSONObject("session").get("libraryHidden") as JSONArray
+        assertEquals("""["10","2","9"]""", stored.toString())
+    }
+}

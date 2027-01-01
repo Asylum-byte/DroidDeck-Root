@@ -767,8 +767,8 @@ internal fun SetupPanel(
                         BoxWithConstraints(Modifier.fillMaxWidth()) {
                             if (maxWidth >= 840.dp && !LocalNarrowPane.current) Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
                                 Column(Modifier.weight(1f)) { device() }
-                                Column(Modifier.weight(1f)) { look(); art(); download() }
-                            } else Column { device(); look(); art(); download() }
+                                Column(Modifier.weight(1f)) { look(); art(); download(); SettingsFileGroup(host, s.settingsCopy, a.onExportSettings, a.onImportSettings, a.onSettingsCopy) }
+                            } else Column { device(); look(); art(); download(); SettingsFileGroup(host, s.settingsCopy, a.onExportSettings, a.onImportSettings, a.onSettingsCopy) }
                         }
                     }
                     DEVELOPER_TAB -> {

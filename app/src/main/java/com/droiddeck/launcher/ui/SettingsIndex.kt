@@ -192,6 +192,9 @@ internal object SettingsIndex {
         s(SettingsSection.LAUNCHER, R.string.mode_sgdb_key, "artwork", "steamgriddb"),
         s(SettingsSection.LAUNCHER, R.string.setup_download_source, "mirror", "china"),
         s(SettingsSection.LAUNCHER, R.string.setup_download_proxy),
+        s(SettingsSection.LAUNCHER, R.string.settings_export, "backup", "save", "file", "config", "transfer"),
+        s(SettingsSection.LAUNCHER, R.string.settings_import, "backup", "restore", "file", "config", "transfer"),
+        s(SettingsSection.LAUNCHER, R.string.settings_copy, "backup", "restore", "reinstall", "config"),
 
         s(SettingsSection.DEVELOPER, R.string.setup_latest_logs, "logs", "log", "bug", "report", "crash", "zip"),
         s(SettingsSection.DEVELOPER, R.string.setup_logs, "logs"),

@@ -108,6 +108,20 @@ object InputLibraries {
         return updated
     }
 
+    /** The saved library in its own versioned format, or null while it is still the built-in one. */
+    fun stored(context: Context): String? {
+        if (!prefs(context).contains(KEY)) return null
+        return encode(read(context))
+    }
+
+    /** Puts a library saved elsewhere in place; [read] brings one of an earlier version up to date. */
+    @Synchronized
+    fun replace(context: Context, raw: String): Boolean {
+        val version = runCatching { JSONObject(raw).getInt("version") }.getOrNull() ?: return false
+        if (version > VERSION || decode(raw, context) == null) return false
+        return prefs(context).edit().putString(KEY, raw).commit()
+    }
+
     private fun commitWithBackup(prefs: android.content.SharedPreferences, raw: String, backupKey: String, encoded: String): Boolean {
         val previousBackup = prefs.getString(backupKey, null)
         if (prefs.edit().putString(backupKey, raw).putString(KEY, encoded).commit()) return true
