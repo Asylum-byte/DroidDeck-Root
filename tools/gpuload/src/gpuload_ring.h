@@ -47,6 +47,8 @@ struct gpuload_ring {
     uint64_t mask;
     uint32_t next, oldest, inflight;
     struct gpuload_slot slot[GPULOAD_RING];
+    void *scratch;
+    size_t scratch_cap;
 };
 
 #define GPULOAD_LONGEST_BATCH_NS 2000000000.0
@@ -67,6 +69,9 @@ static inline void gpuload_ring_release(struct gpuload_ring *r, const struct gpu
     r->queries = VK_NULL_HANDLE;
     r->pool = VK_NULL_HANDLE;
     r->next = r->oldest = r->inflight = 0;
+    free(r->scratch);
+    r->scratch = NULL;
+    r->scratch_cap = 0;
 }
 
 static inline int gpuload_ring_record(struct gpuload_ring *r, const struct gpuload_vk *v, uint32_t i) {
@@ -156,14 +161,25 @@ static inline void gpuload_ring_unwind(struct gpuload_ring *r, uint32_t used) {
     r->inflight -= used;
 }
 
-// A copy of the batches with the ring's command buffers around each one that has command buffers (free() it after
-// the submit), or NULL to submit the originals. *used counts the slots taken, for gpuload_ring_unwind.
+static inline void *gpuload_ring_scratch(struct gpuload_ring *r, size_t need) {
+    if (need > r->scratch_cap) {
+        void *grown = realloc(r->scratch, need);
+        if (!grown) return NULL;
+        r->scratch = grown;
+        r->scratch_cap = need;
+    }
+    return r->scratch;
+}
+
+// A copy of the batches with the ring's command buffers around each one that has command buffers (stored in r's
+// scratch buffer, freed by gpuload_ring_release), or NULL to submit the originals. *used counts the slots taken,
+// for gpuload_ring_unwind.
 static inline VkSubmitInfo *gpuload_ring_wrap(struct gpuload_ring *r, uint32_t count, const VkSubmitInfo *infos,
                                               uint32_t *used) {
     *used = 0;
     size_t cmds = 0;
     for (uint32_t i = 0; i < count; i++) cmds += infos[i].commandBufferCount + 2;
-    VkSubmitInfo *mine = (VkSubmitInfo *)malloc(count * sizeof(*mine) + cmds * sizeof(VkCommandBuffer));
+    VkSubmitInfo *mine = (VkSubmitInfo *)gpuload_ring_scratch(r, count * sizeof(*mine) + cmds * sizeof(VkCommandBuffer));
     if (!mine) return NULL;
     VkCommandBuffer *list = (VkCommandBuffer *)(mine + count);
     for (uint32_t i = 0; i < count; i++) {
@@ -188,7 +204,7 @@ static inline VkSubmitInfo2 *gpuload_ring_wrap2(struct gpuload_ring *r, uint32_t
     *used = 0;
     size_t cmds = 0;
     for (uint32_t i = 0; i < count; i++) cmds += infos[i].commandBufferInfoCount + 2;
-    VkSubmitInfo2 *mine = (VkSubmitInfo2 *)malloc(count * sizeof(*mine) + cmds * sizeof(VkCommandBufferSubmitInfo));
+    VkSubmitInfo2 *mine = (VkSubmitInfo2 *)gpuload_ring_scratch(r, count * sizeof(*mine) + cmds * sizeof(VkCommandBufferSubmitInfo));
     if (!mine) return NULL;
     VkCommandBufferSubmitInfo *list = (VkCommandBufferSubmitInfo *)(mine + count);
     for (uint32_t i = 0; i < count; i++) {
