@@ -152,20 +152,27 @@ class AppInfoLookupTest(unittest.TestCase):
         os.utime(folder / "appinfo_00.vdf", ns=(newer + 10 ** 9, newer + 10 ** 9))
         self.assertEqual(self.lookup()["1"]["launch"][0], "shard.exe")
 
+    def test_replaced_shard_uses_the_size_of_the_open_file(self):
+        self.shards({1: entry("Small")})
+        stale = COMPAT["appinfo_shards"](str(self.path))
+        self.shards({1: entry("First"), 2: entry("Second")})
+        for needed in ({"2"}, None):
+            images = list(COMPAT["appinfo_images"](str(self.path), stale, needed))
+            self.assertEqual(1, len(images))
+            self.assertEqual("second.exe", COMPAT["parse_appinfo"](images[0])["2"]["launch"][0])
+
     def test_targeted_lookup_reads_one_directory_and_only_the_requested_shard_records(self):
         self.shards({1: entry("One"), 2: entry("Unwanted")}, {3: entry("OtherShard")}, {})
         chunks = []
-        original = open
 
-        class Reader(io.BytesIO):
+        class Reader(io.BufferedReader):
             def read(self, size=-1):
                 data = super().read(size)
                 chunks.append(data)
                 return data
 
         def traced(path, mode):
-            with original(path, mode) as f:
-                return Reader(f.read())
+            return Reader(io.FileIO(path, mode))
 
         with mock.patch.dict(COMPAT["appinfo_entries"].__globals__, {"open": traced}), \
              mock.patch.object(os, "scandir", wraps=os.scandir) as scan:

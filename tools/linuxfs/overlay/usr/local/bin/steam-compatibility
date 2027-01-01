@@ -1605,14 +1605,13 @@ def appinfo_shards(path):
     return sorted(shards)
 
 
-def appinfo_image(source, size, needed):
+def appinfo_image(source, needed):
     """A shard as the single file older clients wrote; anything else unchanged."""
     header = source.read(_SHARD_HEADER)
     if len(header) < _SHARD_HEADER or _UNPACK_U32(header, 0)[0] != APPINFO_SHARD:
         source.seek(0)
         return source.read()
-    if not size:
-        size = os.fstat(source.fileno()).st_size
+    size = os.fstat(source.fileno()).st_size
     _, universe, _, _, count, table, string_count, strings_size, _ = _UNPACK_SHARD(header)
     base = _SHARD_HEADER + table + strings_size
     if not count or table < count * 12 or base > size:
@@ -1648,10 +1647,10 @@ def appinfo_image(source, size, needed):
 
 def appinfo_images(path, shards=None, wanted=None):
     needed = None if wanted is None else {int(a) for a in wanted if _canonical_uint32(a)}
-    for shard, _, size in shards or appinfo_shards(path) or [(path, 0, 0)]:
+    for shard, _, _ in shards or appinfo_shards(path) or [(path, 0, 0)]:
         try:
             with open(shard, "rb") as f:
-                image = appinfo_image(f, size, needed)
+                image = appinfo_image(f, needed)
                 if image:
                     yield image
         except (OSError, struct.error):
