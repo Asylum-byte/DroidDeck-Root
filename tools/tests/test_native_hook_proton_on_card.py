@@ -12,9 +12,13 @@ PROBE = r"""
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <spawn.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/wait.h>
 #include <unistd.h>
+
+extern char **environ;
 
 static void said(const char *what, int failed) {
   printf("%s\t%s\n", what, !failed ? "done" : errno == EACCES ? "refused" : strerror(errno));
@@ -30,14 +34,29 @@ static void streamed(const char *what, FILE *f) {
   if (f) fclose(f);
 }
 
+static void spawned(const char *what, const char *dir, const char *path, int flags) {
+  posix_spawn_file_actions_t actions;
+  char *args[] = {"true", NULL};
+  pid_t pid;
+  posix_spawn_file_actions_init(&actions);
+  if (dir) posix_spawn_file_actions_addchdir_np(&actions, dir);
+  posix_spawn_file_actions_addopen(&actions, 9, path, flags, 0600);
+  errno = posix_spawn(&pid, "/bin/true", &actions, NULL, args, environ);
+  said(what, errno != 0);
+  if (!errno) waitpid(pid, NULL, 0);
+  posix_spawn_file_actions_destroy(&actions);
+}
+
 int main(int argc, char **argv) {
   const char *prefix = argv[1], *card = argv[2];
-  char link[512], file[512], fresh[512], own[512];
+  char link[512], file[512], fresh[512], own[512], folder[512], gone[512];
   if (argc < 3) return 2;
   snprintf(link, sizeof(link), "%s/a.dll", prefix);
   snprintf(own, sizeof(own), "%s/own.dll", prefix);
   snprintf(file, sizeof(file), "%s/Build/a.dll", card);
   snprintf(fresh, sizeof(fresh), "%s/Build/new.dll", card);
+  snprintf(folder, sizeof(folder), "%s/folder", prefix);
+  snprintf(gone, sizeof(gone), "%s/gone.dll", prefix);
   int dir = open(prefix, O_RDONLY | O_DIRECTORY);
   int there = open(card, O_RDONLY | O_DIRECTORY);
   opened("read", open(link, O_RDONLY));
@@ -55,6 +74,20 @@ int main(int argc, char **argv) {
   said("move onto", rename(own, file));
   opened("create", open(fresh, O_WRONLY | O_CREAT, 0600));
   opened("create, only new", open(fresh, O_WRONLY | O_CREAT | O_EXCL, 0600));
+  opened("read, or create", open(file, O_RDONLY | O_CREAT, 0600));
+  streamed("stream, create", fopen(fresh, "w"));
+  streamed("stream, create, only new", fopen(fresh, "wx"));
+  FILE *held = fopen(link, "r");
+  streamed("stream, its own file again", freopen(NULL, "w", held));
+  opened("write, from the card's folder", openat(there, "Build/a.dll", O_WRONLY | O_TRUNC));
+  opened("create through a link to nothing", open(gone, O_WRONLY | O_CREAT, 0600));
+  strcat(folder, "/a.dll");
+  opened("write through a folder link", open(folder, O_WRONLY | O_TRUNC));
+  said("remove through a folder link", unlink(folder));
+  said("move away through a folder link", rename(folder, own));
+  spawned("spawn, read", NULL, link, O_RDONLY);
+  spawned("spawn, write", NULL, link, O_WRONLY | O_TRUNC);
+  spawned("spawn, write, relative", prefix, "a.dll", O_WRONLY | O_TRUNC);
   opened("write the prefix's own", open(own, O_WRONLY));
   said("replace the link", rename(own, link));
   said("remove what replaced it", unlink(link));
@@ -93,6 +126,8 @@ class NativeHookProtonOnCardTest(unittest.TestCase):
             shared = card / "Build/a.dll"
             shared.write_bytes(b"shared")
             (root / "prefix/a.dll").symlink_to(shared)
+            (root / "prefix/folder").symlink_to(card / "Build")
+            (root / "prefix/gone.dll").symlink_to(card / "Build/gone.dll")
             (root / "prefix/own.dll").write_bytes(b"own")
             hook_env = {"DDNATV_ROOT": str(root), "DDNATV_BINDS": f"{card}:{card}", "LD_PRELOAD": str(self.hook)}
             env = {k: v for k, v in os.environ.items() if k not in hook_env}
@@ -109,8 +144,10 @@ class NativeHookProtonOnCardTest(unittest.TestCase):
     def test_nothing_in_the_session_changes_protons_files(self):
         said, files = self.outcome("storage/1234-ABCD/Android/data/com.example/files/proton")
         self.assertEqual({"a.dll": b"shared"}, files)
-        allowed = {"read", "stream, read", "write the prefix's own", "replace the link", "remove what replaced it"}
-        self.assertEqual({what: "done" if what in allowed else "refused" for what in said}, said)
+        allowed = {"read", "read, or create", "stream, read", "spawn, read", "write the prefix's own", "replace the link",
+                   "remove what replaced it"}
+        self.assertEqual(allowed, {what for what in said if said[what] == "done"})
+        self.assertEqual(23, sum(result == "refused" for result in said.values()), said)
 
     def test_other_folders_of_a_card_stay_writable(self):
         said, files = self.outcome("storage/1234-ABCD/Android/data/com.example/files/caches")

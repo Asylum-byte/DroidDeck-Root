@@ -1990,11 +1990,10 @@ static const struct ddnatv_bind *proton_on_card(void) {
 // For a path whose last link is not followed, as in unlink and rename
 static int changes_proton_on_card(int dirfd, const char *host) {
 #if defined(__aarch64__)
-    char real[PATH_MAX];
+    char place[PATH_MAX];
     const struct ddnatv_bind *proton = proton_on_card();
-    if (!proton || !host || !host[0]) return 0;
-    if (host[0] != '/' && !real_place(dirfd, host, real, sizeof(real))) return 0;
-    if (!is_path_prefix(host[0] == '/' ? host : real, proton->src, proton->src_len)) return 0;
+    if (!proton || !host || !host[0] || !real_place(dirfd, host, place, sizeof(place))) return 0;
+    if (!is_path_prefix(place, proton->src, proton->src_len)) return 0;
     errno = EACCES;
     return 1;
 #else
@@ -2003,34 +2002,37 @@ static int changes_proton_on_card(int dirfd, const char *host) {
 #endif
 }
 
+static int may_write(int flags) {
+    return !(flags & O_PATH) && ((flags & O_ACCMODE) != O_RDONLY || (flags & (O_TRUNC | O_CREAT)));
+}
+
 static int writes_proton_on_card(int dirfd, const char *host, int flags) {
 #if defined(__aarch64__)
+    const struct ddnatv_bind *proton = may_write(flags) ? proton_on_card() : NULL;
+    if (!proton || !host || !host[0]) return 0;
+    char place[PATH_MAX], next[PATH_MAX];
     struct stat st;
-    char given[PATH_MAX], real[PATH_MAX], link[32];
-    if (!host || (flags & O_PATH)) return 0;
-    if ((flags & O_ACCMODE) == O_RDONLY && !(flags & (O_TRUNC | O_CREAT))) return 0;
-    const struct ddnatv_bind *proton = proton_on_card();
-    if (!proton) return 0;
-    if (raw_fstatat(dirfd, host, &st, AT_SYMLINK_NOFOLLOW) != 0) return (flags & O_CREAT) && changes_proton_on_card(dirfd, host);
-    if ((flags & (O_CREAT | O_EXCL)) == (O_CREAT | O_EXCL)) return 0;
-    if (S_ISLNK(st.st_mode)) {
-        if (flags & O_NOFOLLOW) return 0;
-        if (host[0] != '/' && dirfd != AT_FDCWD) {
-            if ((size_t)snprintf(given, sizeof(given), "/proc/self/fd/%d/%s", dirfd, host) >= sizeof(given)) return 0;
-            host = given;
+    int follows = !(flags & O_NOFOLLOW) && (flags & (O_CREAT | O_EXCL)) != (O_CREAT | O_EXCL);
+    for (int links = 0; links < 40 && real_place(dirfd, host, place, sizeof(place)); links++) {
+        if (is_path_prefix(place, proton->src, proton->src_len)) {
+            int only_reads = (flags & O_ACCMODE) == O_RDONLY && !(flags & O_TRUNC);
+            if (only_reads && raw_fstatat(AT_FDCWD, place, &st, 0) == 0) return 0;
+            errno = EACCES;
+            return 1;
         }
-        long fd = raw_open_path(host, 0);
-        if (fd < 0) return 0;
-        snprintf(link, sizeof(link), "/proc/self/fd/%ld", fd);
-        long n = raw_readlinkat(AT_FDCWD, link, real, sizeof(real) - 1);
-        raw_close_fd(fd);
+        long n = follows ? raw_readlinkat(AT_FDCWD, place, next, sizeof(next) - 1) : 0;
         if (n <= 0) return 0;
-        real[n] = '\0';
-        host = real;
+        next[n] = '\0';
+        if (next[0] != '/') {
+            char *name = strrchr(place, '/') + 1;
+            if ((size_t)(name - place) + (size_t)n >= sizeof(place)) return 0;
+            memmove(next + (name - place), next, (size_t)n + 1);
+            memcpy(next, place, (size_t)(name - place));
+        }
+        dirfd = AT_FDCWD;
+        host = next;
     }
-    if (host[0] != '/' || !is_path_prefix(host, proton->src, proton->src_len)) return 0;
-    errno = EACCES;
-    return 1;
+    return 0;
 #else
     (void)dirfd; (void)host; (void)flags;
     return 0;

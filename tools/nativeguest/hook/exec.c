@@ -1344,19 +1344,23 @@ static int depends_on_earlier_actions(const char *path) {
 }
 
 static int spawn_opens_in_the_child(const posix_spawn_file_actions_t *fa) {
-    if (!fa || !card_links_exist()) return 0;
+    int links = card_links_exist();
+    if (!fa || (!links && !proton_on_card())) return 0;
     const struct ddh_spawn_action *a = (const struct ddh_spawn_action *)fa->__actions;
     int saved = errno, in_child = 0;
     for (int i = 0; a && !in_child && i < fa->__used; i++) {
         char buf[PATH_MAX];
-        if (a[i].tag == DDH_DO_CHDIR) {
+        if (links && a[i].tag == DDH_DO_CHDIR) {
             const char *dir = a[i].action.chdir_action.path;
             in_child = depends_on_earlier_actions(dir) || strcmp(rewrite_path_follow(dir, buf, sizeof(buf)), dir) != 0;
         }
         if (a[i].tag != DDH_DO_OPEN) continue;
         const char *path = a[i].action.open_action.path;
         int oflag = a[i].action.open_action.oflag;
-        in_child = depends_on_earlier_actions(path) || refuses_card_link(path, oflag) || writes_proton_on_card(AT_FDCWD, path, oflag) ||
+        if (!links && !may_write(oflag)) continue;
+        in_child = depends_on_earlier_actions(path) || writes_proton_on_card(AT_FDCWD, path, oflag);
+        if (!links || in_child) continue;
+        in_child = refuses_card_link(path, oflag) ||
                    (opens_last_link(oflag) && strcmp(rewrite_path(path, buf, sizeof(buf)), path) != 0) ||
                    (!opens_last_link(oflag) && card_link_reached(AT_FDCWD, path, buf, sizeof(buf)) != path) ||
                    (!opens_last_link(oflag) && strcmp(rewrite_path_follow(path, buf, sizeof(buf)), path) != 0);
