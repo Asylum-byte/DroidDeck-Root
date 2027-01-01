@@ -2804,8 +2804,8 @@ int vkp_submit_recorded(VkCommandBuffer cmd) {
                                          .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
     /* Each half returns the client images it takes: the other one may never be sent. */
     release_external_client_draws(cmd, g_effects_draws, g_effects_draw_count);
-    if (g_vk.EndCommandBuffer(cmd) != VK_SUCCESS) return -1;
     g_effects_cmd_ended = 1;
+    if (g_vk.EndCommandBuffer(cmd) != VK_SUCCESS) return -1;
     if (!g_split_fence) return -1;
     g_vk.ResetFences(g_dev, 1, &g_split_fence);
     VkResult r = g_vk.QueueSubmit(g_queue, 1, &si, g_split_fence);
@@ -4759,6 +4759,11 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
         if (direct_input_view == VK_NULL_HANDLE) direct_input = NULL;
     }
     g_pass.direct_input = direct_input;
+    static int said_in;
+    if (direct_input && !said_in) {
+        said_in = 1;
+        droiddeck_log("framegen", "ZeroFG reads the game's buffer directly");
+    }
     if (hf && !deep && !narrow) {
         if (ensure_img(&g_hdrscene, scene_w, scene_h, HDR_FMT,
                        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |

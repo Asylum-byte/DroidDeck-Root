@@ -2422,7 +2422,8 @@ int sc_layer_present_generated(const struct vkp_draw *draws, int n_draws, const 
         t2_in_clear_npu_refs();
     }
 
-    if (!hf && !vkp_effects_active() && vkp_framegen_active() &&
+    static int direct_out_unsupported, said_out;
+    if (!direct_out_unsupported && !hf && !vkp_effects_active() && vkp_framegen_active() &&
         vkp_framegen_engine_kind() == VKP_FG_ENGINE_ZEROFG && !vkp_framegen_pacer_needs_pass()) {
         int dw = 0, dh = 0;
         int reserved = vkp_framegen_extra_images();
@@ -2463,6 +2464,10 @@ int sc_layer_present_generated(const struct vkp_draw *draws, int n_draws, const 
                     close(fd);
                 }
                 dst[got] = l->slots[idx[got]].img;
+                if (dst[got] && vkp_image_storage_view(dst[got]) == VK_NULL_HANDLE) {
+                    direct_out_unsupported = 1;
+                    droiddeck_log("framegen", "display buffers take no shader writes, generated frames are copied");
+                }
                 if (!dst[got] || vkp_image_storage_view(dst[got]) == VK_NULL_HANDLE ||
                     vkp_image_width(dst[got]) != dw || vkp_image_height(dst[got]) != dh) {
                     got++;
@@ -2476,6 +2481,10 @@ int sc_layer_present_generated(const struct vkp_draw *draws, int n_draws, const 
             if (direct_ok && got == reserved) {
                 int n = vkp_pass_begin_generate_direct(scene_w, scene_h, draws, n_draws, dst, reserved, &rw, &rh);
                 if (n >= 0) {
+                    if (!said_out) {
+                        said_out = 1;
+                        droiddeck_log("framegen", "ZeroFG writes generated frames into the display buffers");
+                    }
                     vkp_framegen_queue_drop();
                     t2_in_clear_npu_refs();
                     pool_shrink(l);
