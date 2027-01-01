@@ -31,7 +31,7 @@ FOCUS_PROPS = (
     "GAMESCOPE_FOCUSABLE_WINDOWS", "GAMESCOPECTRL_BASELAYER_APPID", "GAMESCOPECTRL_BASELAYER_WINDOW",
 )
 WINDOW_PROPS = (
-    "STEAM_GAME", "WM_STATE", "_NET_WM_PID", "WM_CLASS", "_NET_WM_WINDOW_OPACITY", "STEAM_OVERLAY",
+    "WM_STATE", "_NET_WM_PID", "WM_CLASS", "_NET_WM_WINDOW_OPACITY", "STEAM_OVERLAY",
     "GAMESCOPE_EXTERNAL_OVERLAY", "STEAM_INPUT_FOCUS", "_NET_WM_STATE", "_NET_WM_NAME", "WM_NAME",
 )
 MAP_STATE = ("unmapped", "unviewable", "viewable")
@@ -58,6 +58,7 @@ class AgentError(Exception):
 
 
 class X:
+    _pending = b""
 
     def __init__(self, display):
         num = display.lstrip(":").split(".")[0]
@@ -92,13 +93,14 @@ class X:
             pass
 
     def _read(self, n):
-        buf = b""
+        buf = self._pending
         while len(buf) < n:
-            chunk = self.s.recv(n - len(buf))
+            chunk = self.s.recv(max(4096, n - len(buf)))
             if not chunk:
                 raise OSError("X connection closed")
             buf += chunk
-        return buf
+        self._pending = buf[n:]
+        return buf[:n]
 
     def request(self, data):
         self.s.sendall(data)
@@ -146,8 +148,33 @@ class X:
         return list(struct.unpack_from("<%dI" % n, r, 32))
 
     def attributes(self, window):
-        r = self.request(struct.pack("<BxHI", 3, 2, window))
+        return self.attribute_value(self.request(struct.pack("<BxHI", 3, 2, window)))
+
+    @staticmethod
+    def attribute_value(r):
         return (r[26], r[27], struct.unpack_from("<H", r, 12)[0]) if r else None
+
+    def window_headers(self):
+        children = self.children(self.root)
+        if not children:
+            return
+        game = self.atom("STEAM_GAME")
+        for start in range(0, len(children), 32):
+            requests = bytearray()
+            batch = children[start:start + 32]
+            for win in batch:
+                requests.extend(struct.pack("<BxHI", 3, 2, win))
+                if game:
+                    requests.extend(struct.pack("<BBHIIIII", 20, 0, 6, win, game, 0, 0, 1))
+            self.s.sendall(requests)
+            # Drain even a vanished window's replies before the caller can issue another request.
+            headers = []
+            for win in batch:
+                attrs = self.attribute_value(self.reply())
+                app = self.property_value(self.reply()) if game else None
+                if attrs and (attrs[0] == 2 or app):
+                    headers.append((win, attrs, app))
+            yield from headers
 
     def geometry(self, window):
         r = self.request(struct.pack("<BxHI", 14, 2, window))
@@ -219,17 +246,8 @@ class X:
 
 def windows(x):
     out = []
-    for win in x.children(x.root):
-        attrs = x.attributes(win)
-        if not attrs:
-            continue
-        if attrs[0] == 2:
-            props = x.properties(win, WINDOW_PROPS)
-        else:
-            props = x.properties(win, ("STEAM_GAME",))
-            if not props["STEAM_GAME"]:
-                continue
-            props.update(x.properties(win, (name for name in WINDOW_PROPS if name != "STEAM_GAME")))
+    for win, attrs, app in x.window_headers():
+        props = x.properties(win, WINDOW_PROPS)
         geo = x.geometry(win) or (0, 0, 0, 0)
         cls = props["WM_CLASS"]
         state = props["WM_STATE"]
@@ -241,7 +259,7 @@ def windows(x):
             "overrideRedirect": bool(attrs[1]),
             "inputOnly": attrs[2] == 2,
             "geometry": [geo[0], geo[1], geo[2], geo[3]],
-            "appId": props["STEAM_GAME"][0] if props["STEAM_GAME"] else None,
+            "appId": app[0] if app else None,
             "wmState": WM_STATES.get(state[0], state[0]) if state else None,
             "pid": props["_NET_WM_PID"][0] if props["_NET_WM_PID"] else x.client_pid(win) if attrs[0] == 2 else None,
             "class": cls.split(b"\0")[-2].decode(errors="replace") if cls and b"\0" in cls else None,
