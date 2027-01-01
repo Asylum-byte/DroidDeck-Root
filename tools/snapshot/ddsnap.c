@@ -2218,10 +2218,9 @@ static void dump_memory(struct snap_proc *p, int data) {
       off += len;
     }
     int place_only = shared && (gpu_mapping(v->path) || (dmabuf_places && dmabuf_mapping(v->path)));
-    // A copy of a deleted file's private view takes every page: one never touched has no entry in the page
-    // table, and would come back as zeros instead of the file's bytes.
-    int file_copy = v->kind == VMA_ANON && ino != 0 && strstr(v->path, "(deleted)") && strncmp(v->path, "/dev/", 5) &&
-                    (v->prot & PROT_READ);
+    // A copy of a file's private view (a deleted one's, the system call layer's) takes every page: one never
+    // touched has no entry in the page table, and would come back as zeros instead of the file's bytes.
+    int file_copy = v->kind == VMA_ANON && ino != 0 && strncmp(v->path, "/dev/", 5) && (v->prot & PROT_READ);
     if (!place_only && (v->kind == VMA_ANON || v->kind == VMA_FILE_PRIVATE || v->kind == VMA_PRIVATE_OBJ)) {
       for (uint64_t a = v->start; a < v->end;) {
         check_dump_cancelled();

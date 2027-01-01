@@ -21,7 +21,19 @@ static int (*get_real_sigaction(void))(int, const struct sigaction *, struct sig
 // The system call layer this program runs under (../layer/layer.c), which has the SIGSYS handler then;
 // NULL without it. A trapped call with SIGSYS blocked is the end of the program, so no handler may block it.
 static struct ddl_shared *g_layer;
+static int g_layer_refused; // DDNATV_LAYER=0, as for ddsnap: what this program starts is not to have it either
 static int (*g_libc_sigaction)(int, const struct sigaction *, struct sigaction *);
+
+// Whether the kernel can read this: it looks at the mask before it refuses the bad `how`
+static int kernel_reads(const void *at, size_t size) {
+    int kept = errno, ok = 1;
+    for (int end = 0; end < 2 && ok; end++) {
+        unsigned long p = ((unsigned long)at + (end ? size - 1 : 0)) & ~7UL;
+        ok = p && !(call_orig_syscall(SYS_rt_sigprocmask, (unsigned long)-1, p, 0, 8, 0, 0) == -1 && errno == EFAULT);
+    }
+    errno = kept;
+    return ok;
+}
 
 static int sigaction_under_layer(int sig, const struct sigaction *act, struct sigaction *old) {
     if (!act) return g_libc_sigaction(sig, act, old);
@@ -305,6 +317,8 @@ __attribute__((constructor(101))) static void install_sigsys_handler(void) {
         layer->sigsys = (void (*)(int, void *, void *))ddnatv_sigsys_handler;
         return;
     }
+    const char *asked = getenv("DDNATV_LAYER");
+    g_layer_refused = asked && strcmp(asked, "0") == 0;
     int (*real_sig)(int, const struct sigaction *, struct sigaction *) = get_real_sigaction();
     if (!real_sig) return;
 
@@ -630,6 +644,58 @@ int pthread_sigmask(int how, const sigset_t *set, sigset_t *oldset) {
         return orig_pthread_sigmask ? orig_pthread_sigmask(how, &mod_set, oldset) : 0;
     }
     return orig_pthread_sigmask ? orig_pthread_sigmask(how, set, oldset) : 0;
+}
+
+// The calls that wait with another mask: a handler that runs meanwhile runs with that one
+#define DDNATV_WAIT_MASK(mask)                              \
+    sigset_t open_mask;                                     \
+    if ((mask) && sigismember((mask), SIGSYS) == 1) {       \
+        open_mask = *(mask);                                \
+        sigdelset(&open_mask, SIGSYS);                      \
+        (mask) = &open_mask;                                \
+    }
+#define DDNATV_NEXT(name)                                   \
+    static __typeof__(&name) next;                          \
+    if (!next) next = (__typeof__(next))dlsym(RTLD_NEXT, #name); \
+    if (!next) {                                            \
+        errno = ENOSYS;                                     \
+        return -1;                                          \
+    }
+
+int ppoll(struct pollfd *fds, nfds_t count, const struct timespec *timeout, const sigset_t *mask) {
+    DDNATV_NEXT(ppoll)
+    DDNATV_WAIT_MASK(mask)
+    return next(fds, count, timeout, mask);
+}
+
+int __ppoll_chk(struct pollfd *fds, nfds_t count, const struct timespec *timeout, const sigset_t *mask, size_t size) {
+    DDNATV_NEXT(__ppoll_chk)
+    DDNATV_WAIT_MASK(mask)
+    return next(fds, count, timeout, mask, size);
+}
+
+int pselect(int count, fd_set *in, fd_set *out, fd_set *except, const struct timespec *timeout, const sigset_t *mask) {
+    DDNATV_NEXT(pselect)
+    DDNATV_WAIT_MASK(mask)
+    return next(count, in, out, except, timeout, mask);
+}
+
+int epoll_pwait(int epoll, struct epoll_event *events, int count, int timeout, const sigset_t *mask) {
+    DDNATV_NEXT(epoll_pwait)
+    DDNATV_WAIT_MASK(mask)
+    return next(epoll, events, count, timeout, mask);
+}
+
+int epoll_pwait2(int epoll, struct epoll_event *events, int count, const struct timespec *timeout, const sigset_t *mask) {
+    DDNATV_NEXT(epoll_pwait2)
+    DDNATV_WAIT_MASK(mask)
+    return next(epoll, events, count, timeout, mask);
+}
+
+int sigsuspend(const sigset_t *mask) {
+    DDNATV_NEXT(sigsuspend)
+    DDNATV_WAIT_MASK(mask)
+    return next(mask);
 }
 
 int rt_sigprocmask(int how, const sigset_t *set, sigset_t *oldset, size_t sigsetsize) {

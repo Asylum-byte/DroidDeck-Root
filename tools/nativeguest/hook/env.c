@@ -385,7 +385,7 @@ static char **prepare_ddnatv_env(char *const envp[], const char *real_exe, const
         }
     }
     // for a program that a worker starts: one started here has the layer whatever its environment says
-    if (!has_layer && g_layer) new_env[dst++] = strdup("DDNATV_LAYER=1");
+    if (!has_layer && (g_layer || g_layer_refused)) new_env[dst++] = strdup(g_layer ? "DDNATV_LAYER=1" : "DDNATV_LAYER=0");
     if (!has_link_root && g_link_root_len) {
         char *str = malloc(17 + g_link_root_len + 1);
         if (str) {

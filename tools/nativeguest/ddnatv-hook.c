@@ -51,6 +51,9 @@
 #include <sys/sysmacros.h>
 #include <net/if.h>
 #include <sys/inotify.h>
+#include <poll.h>
+#include <sys/epoll.h>
+#include <sys/select.h>
 
 #ifndef RENAME_EXCHANGE
 #define RENAME_EXCHANGE (1 << 1)
