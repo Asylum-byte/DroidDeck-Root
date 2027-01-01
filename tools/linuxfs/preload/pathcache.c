@@ -189,7 +189,9 @@ char *dd_cached_realpath(const char *path, char *resolved, char *(*real)(const c
 }
 
 int dd_dircache_absent(const char *path) __attribute__((weak, visibility("hidden")));
-int dd_dircache_stat(const char *path, struct stat64 *out, int *result) __attribute__((weak, visibility("hidden")));
+int dd_dircache_stat(const char *path, struct stat64 *out, int flags, int *result) __attribute__((weak, visibility("hidden")));
+int dd_dircache_access(const char *path, int mode, int flags, int (*check)(int, const char *, int, int), int *result) __attribute__((weak, visibility("hidden")));
+static int (*next_faccessat(void))(int, const char *, int, int);
 
 static int cached_access(const char *path, int mode, int flags, int (*check)(const char *, int, int)) {
   unsigned h;
@@ -208,7 +210,7 @@ static int cached_access(const char *path, int mode, int flags, int (*check)(con
     return -1;
   }
   seen = current_generation();
-  result = check(path, mode, flags);
+  if (dd_dircache_access == NULL || !dd_dircache_access(path, mode, flags, next_faccessat(), &result)) result = check(path, mode, flags);
   if (result == 0) {
     pthread_mutex_lock(&lock);
     store(path, key_len, KIND_ACCESS, mode, flags, h, seen, NULL, 0);
@@ -287,6 +289,20 @@ int faccessat(int dirfd, const char *path, int mode, int flags) {
   return -1;
 }
 
+int __lxstat64(int version, const char *path, struct stat64 *out) {
+  static int (*real)(int, const char *, struct stat64 *);
+  int result;
+
+  if (dd_dircache_absent && dd_dircache_absent(path)) {
+    errno = ENOENT;
+    return -1;
+  }
+  if (dd_dircache_stat && dd_dircache_stat(path, out, AT_SYMLINK_NOFOLLOW, &result)) return result;
+  if (real == NULL) real = (int (*)(int, const char *, struct stat64 *))dlsym(RTLD_NEXT, "__lxstat64");
+  if (real != NULL) return real(version, path, out);
+  return lstat64(path, out);
+}
+
 int __xstat64(int version, const char *path, struct stat64 *out) {
   static int (*real)(int, const char *, struct stat64 *);
   int result;
@@ -295,7 +311,7 @@ int __xstat64(int version, const char *path, struct stat64 *out) {
     errno = ENOENT;
     return -1;
   }
-  if (dd_dircache_stat && dd_dircache_stat(path, out, &result)) return result;
+  if (dd_dircache_stat && dd_dircache_stat(path, out, 0, &result)) return result;
   if (real == NULL) real = (int (*)(int, const char *, struct stat64 *))dlsym(RTLD_NEXT, "__xstat64");
   if (real != NULL) return real(version, path, out);
   return stat64(path, out);

@@ -25,6 +25,7 @@ FAKE = r"""
 
 int real_opendirs;
 int real_accesses;
+int full_accesses;
 int real_stats;
 
 static void coarse(const char *path, struct stat *st) {
@@ -71,6 +72,13 @@ int __xstat64(int version, const char *path, struct stat64 *st) {
   if (!next) next = dlsym(RTLD_NEXT, "__xstat64");
   if (strstr(path, "/fuse/")) real_stats++;
   return next ? next(version, path, st) : stat64(path, st);
+}
+
+int __lxstat64(int version, const char *path, struct stat64 *st) {
+  static int (*next)(int, const char *, struct stat64 *);
+  if (!next) next = dlsym(RTLD_NEXT, "__lxstat64");
+  if (strstr(path, "/fuse/")) real_stats++;
+  return next ? next(version, path, st) : lstat64(path, st);
 }
 
 int fstat(int fd, struct stat *st) {
@@ -147,7 +155,8 @@ DIR *opendir(const char *path) {
 int faccessat(int dirfd, const char *path, int mode, int flags) {
   static int (*next)(int, const char *, int, int);
   if (!next) next = dlsym(RTLD_NEXT, "faccessat");
-  if (strstr(path, "/fuse/")) real_accesses++;
+  if (strstr(path, "/fuse/")) full_accesses++;
+  if (strstr(path, "/fuse/") || path[0] != '/') real_accesses++;
   return next(dirfd, path, mode, flags);
 }
 
@@ -343,8 +352,9 @@ int main(int argc, char **argv) {
       printf("%d %d\n", r, r ? errno : 0);
       i++;
     }
-    else if (!strcmp(op, "size")) {
-      int (*old)(int, const char *, struct stat64 *) = dlsym(RTLD_DEFAULT, "__xstat64");
+    else if (!strcmp(op, "full")) printf("%d\n", *(int *)dlsym(RTLD_DEFAULT, "full_accesses"));
+    else if (!strcmp(op, "size") || !strcmp(op, "lsize")) {
+      int (*old)(int, const char *, struct stat64 *) = dlsym(RTLD_DEFAULT, *op == 'l' ? "__lxstat64" : "__xstat64");
       struct stat64 st;
       int r = old ? old(0, a, &st) : -2;
       if (r == 0) printf("%lld\n", (long long)st.st_size);
@@ -803,6 +813,24 @@ class DirCachePreloadTest(unittest.TestCase):
                               "stats", "pause", "size", s / "a.bundle", "stats",
                               between=lambda: (s / "a.bundle").write_bytes(b"123"))
         self.assertEqual(["0", out[2], "0", "5", out[2], "3", out[2]], out[1:])
+
+    def test_access_and_lstat_in_a_listed_folder_use_the_open_folder(self):
+        s = self.staging
+        (s / "b.bundle").write_bytes(b"12345")
+        out = self.run_program("list", s, "stats", "access", s / "a.bundle", "lsize", s / "b.bundle", "lsize",
+                               s / "c.bundle", "full", "stats")
+        self.assertEqual(["0 0", "5", "-1 2", "0", out[1]], out[2:])
+
+    def test_a_link_is_not_followed_from_the_open_folder(self):
+        s = self.staging
+        (s / "link").symlink_to("gone")
+        self.assertEqual(["4", "-1 2"], self.run_program("list", s, "lsize", s / "link", "size", s / "link")[1:])
+
+    def test_a_file_the_size_of_an_emulated_link_is_checked_by_its_full_path(self):
+        s = self.staging
+        (s / "b.bundle").write_bytes(b"x" * 4111)
+        out = self.run_program("list", s, "stats", "lsize", s / "b.bundle", "stats")
+        self.assertEqual(["4111", str(int(out[1]) + 1)], out[2:])
 
     def test_a_folder_swapped_by_another_process_is_not_checked_through_the_old_one(self):
         s = self.staging

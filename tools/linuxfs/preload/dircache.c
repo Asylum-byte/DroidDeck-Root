@@ -26,6 +26,7 @@
 #define MAX_ALIASES 4
 #define MAX_ROOTS 8
 #define ASKS_BEFORE_LISTING 4
+#define EMULATED_LINK_SIZE 4111  // the size of a link file on a card, as in the native userland hook
 #define FUSE_MAGIC 0x65735546
 #define WATCHED (IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO | IN_DELETE_SELF | IN_MOVE_SELF | IN_ATTRIB | IN_ONLYDIR)
 #define ABOVE (IN_DELETE_SELF | IN_MOVE_SELF | IN_ATTRIB | IN_ONLYDIR | IN_MASK_ADD)
@@ -1222,7 +1223,10 @@ int dd_dircache_create(int dirfd, const char *path, int flags, mode_t mode,
     return real(dirfd, path, flags, mode);
   if (!(flags & O_DIRECTORY) && eligible(s.dir)) list_if_asked_often(s.dir);
   if (!watching(path)) return real(dirfd, path, flags, mode);
+  // The native userland hook recognizes an emulated link that is not followed by its full path only.
+  int direct = !(flags & (O_NOFOLLOW | O_PATH));
   if (!(flags & O_CREAT)) {
+    if (!direct) return real(dirfd, path, flags, mode);
     take(&lock);
     int settled = !changing;
     if (settled) pump(NULL, 0);
@@ -1233,7 +1237,7 @@ int dd_dircache_create(int dirfd, const char *path, int flags, mode_t mode,
   take(&oplock);
   begin();
   before(&s);
-  int folder = s.trusted ? borrow_folder(s.dir) : -1;
+  int folder = direct && s.trusted ? borrow_folder(s.dir) : -1;
   int fd = folder >= 0 ? openat_folder(folder, s.name, flags, mode) : real(dirfd, path, flags, mode);
   int saved = errno;
   struct expect x;
@@ -1326,31 +1330,57 @@ TWO_PATHS(rename, 1, IN_MOVED_TO, moved)
 TWO_PATHS(link, 0, IN_CREATE, link_or_lock)
 TWO_PATHS(symlink, 0, IN_CREATE, next_symlink)
 
-int dd_dircache_stat(const char *path, struct stat64 *out, int *result) __attribute__((visibility("hidden")));
-int dd_dircache_stat(const char *path, struct stat64 *out, int *result) {
-  struct side s;
-  if (!watching(path) || !split(path, &s)) return 0;
+static struct listing *pin(const char *path, struct side *s, int *folder) {
+  if (!watching(path) || !split(path, s)) return NULL;
   size_t namelen;
   int ascii, saved = errno, fd = -1;
-  uint32_t h = folded_hash_len(s.name, &namelen, &ascii);
+  uint32_t h = folded_hash_len(s->name, &namelen, &ascii);
   struct listing *l = NULL;
   take(&lock);
   if (!changing) {
     pump(NULL, 0);
-    l = listed(s.dir, now_ns());
-    if (l && (!named(l, s.name, namelen, h) || (fd = folder_of(l)) < 0)) l = NULL;
+    l = listed(s->dir, now_ns());
+    if (l && (!named(l, s->name, namelen, h) || (fd = folder_of(l)) < 0)) l = NULL;
     if (l) l->refs++;
   }
   give(&lock);
   errno = saved;
-  if (l == NULL) return 0;
-  *result = fstatat64(fd, s.name, out, 0);
-  saved = errno;
+  *folder = fd;
+  return l;
+}
+
+static void unpin(struct listing *l) {
+  int saved = errno;
   take(&lock);
   unref(l);
   give(&lock);
   errno = saved;
-  return 1;
+}
+
+int dd_dircache_stat(const char *path, struct stat64 *out, int flags, int *result) __attribute__((visibility("hidden")));
+int dd_dircache_stat(const char *path, struct stat64 *out, int flags, int *result) {
+  struct side s;
+  int folder;
+  struct listing *l = pin(path, &s, &folder);
+  if (l == NULL) return 0;
+  *result = fstatat64(folder, s.name, out, flags);
+  unpin(l);
+  return !((flags & AT_SYMLINK_NOFOLLOW) && *result == 0 && S_ISREG(out->st_mode) && out->st_size == EMULATED_LINK_SIZE);
+}
+
+int dd_dircache_access(const char *path, int mode, int flags, int (*check)(int, const char *, int, int), int *result) __attribute__((visibility("hidden")));
+int dd_dircache_access(const char *path, int mode, int flags, int (*check)(int, const char *, int, int), int *result) {
+  struct side s;
+  int folder;
+  if (check == NULL || (mode & X_OK)) return 0;
+  struct listing *l = pin(path, &s, &folder);
+  if (l == NULL) return 0;
+  int saved = errno;
+  *result = check(folder, s.name, mode, flags);
+  unpin(l);
+  if (*result != 0 && errno == ENOENT) return 1;
+  errno = saved;
+  return *result == 0;
 }
 
 int dd_dircache_absent(const char *path) __attribute__((visibility("hidden")));
@@ -1394,10 +1424,21 @@ int dd_dircache_absent(const char *path) {
 
 #else
 
-int dd_dircache_stat(const char *path, struct stat64 *out, int *result) __attribute__((visibility("hidden")));
-int dd_dircache_stat(const char *path, struct stat64 *out, int *result) {
+int dd_dircache_stat(const char *path, struct stat64 *out, int flags, int *result) __attribute__((visibility("hidden")));
+int dd_dircache_stat(const char *path, struct stat64 *out, int flags, int *result) {
   (void)path;
   (void)out;
+  (void)flags;
+  (void)result;
+  return 0;
+}
+
+int dd_dircache_access(const char *path, int mode, int flags, int (*check)(int, const char *, int, int), int *result) __attribute__((visibility("hidden")));
+int dd_dircache_access(const char *path, int mode, int flags, int (*check)(int, const char *, int, int), int *result) {
+  (void)path;
+  (void)mode;
+  (void)flags;
+  (void)check;
   (void)result;
   return 0;
 }
