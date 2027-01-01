@@ -610,8 +610,7 @@ __attribute__((visibility("hidden"))) static bool ff_release(FakeController &con
 }
 
 __attribute__((visibility("hidden"))) static void stop_ff(FakeController &controller) {
-  bool playing = controller.playing_ff >= 0 && controller.owner == getpid();
-  if (ff_release(controller) && playing) send_vibration(0, 0, 0, static_cast<uint16_t>(controller.slot));
+  if (ff_release(controller)) send_vibration(0, 0, 0, static_cast<uint16_t>(controller.slot));
 }
 
 static int upload_ff(FakeController &controller, struct ff_effect &effect) {
@@ -629,8 +628,13 @@ static int upload_ff(FakeController &controller, struct ff_effect &effect) {
     return -1;
   }
   controller.effects[id] = effect;
-  send_ff_effect(effect, static_cast<uint16_t>(controller.slot));
-  ff_played(controller, id);
+  if (controller.playing_ff == id) {
+    auto player = ff_players().find(controller.slot);
+    if (player != ff_players().end() && player->second == &controller) {
+      send_ff_effect(effect, static_cast<uint16_t>(controller.slot));
+      controller.owner = getpid();
+    }
+  }
   return 0;
 }
 
@@ -4508,7 +4512,8 @@ EXPORT int close(int fd) {
   if (controller != controller_map().end()) {
     Logger::log("Removing controller, fd %d event %s\n", controller->first,
                 controller->second->event ? controller->second->event : "(unknown)");
-    stop_ff(*controller->second);
+    if (controller->second->owner == getpid()) stop_ff(*controller->second);
+    else ff_release(*controller->second);
     controller->second->closed = true;
     signal_pad_wake(*controller->second);
     controller_map().erase(fd);

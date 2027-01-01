@@ -63,6 +63,22 @@ int main(int argc, char **argv) {
     if (ioctl(fd, EVIOCSFF, &effect) || effect.id != 3) return 9;
     return 0;
   }
+  if (argv[1][0] == 'u' || argv[1][0] == 'a') {
+    int id = rumble(fd, 40000);
+    if (id < 0) return 2;
+    struct ff_effect effect = { .type = FF_RUMBLE, .id = argv[1][0] == 'u' ? -1 : id };
+    effect.u.rumble.strong_magnitude = 12345;
+    if (ioctl(fd, EVIOCSFF, &effect)) return 3;
+    return play(fd, id, 0);
+  }
+  if (argv[1][0] == 'i') {
+    int id = rumble(fd, 40000);
+    if (id < 0) return 2;
+    pid_t child = fork();
+    if (child == 0) _exit(play(fd, id, 0) != 0);
+    int status;
+    return child < 0 || waitpid(child, &status, 0) != child || !WIFEXITED(status) || WEXITSTATUS(status);
+  }
   if (argv[1][0] == 'r') {
     int id = rumble(fd, 40000);
     if (id < 0) return 2;
@@ -156,6 +172,15 @@ class FakeinputRumbleStopTest(unittest.TestCase):
 
     def test_closing_the_controller_stops_its_held_rumble(self):
         self.assertEqual(self.packets("close")[-1], (0, 0, 0))
+
+    def test_uploading_an_inactive_effect_leaves_the_playing_effect_in_control(self):
+        self.assertEqual(self.packets("upload"), [(40000, 20000, 0xffff), (0, 0, 0)])
+
+    def test_updating_the_playing_effect_changes_the_vibration(self):
+        self.assertEqual(self.packets("active"), [(40000, 20000, 0xffff), (12345, 0, 0xffff), (0, 0, 0)])
+
+    def test_a_child_can_explicitly_stop_the_inherited_effect(self):
+        self.assertEqual(self.packets("inherited")[-1], (0, 0, 0))
 
     def test_erasing_the_playing_effect_stops_it(self):
         self.assertEqual(self.packets("erase")[-1], (0, 0, 0))
