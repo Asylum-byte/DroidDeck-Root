@@ -118,6 +118,7 @@ class PadBridgeRoutingTest {
             name = "External pad", external = true, vendor = 0x045e, product = 0x028e)
         assertTrue(PadBridge.acceptsGuestController(internal))
         PadBridge.setNativeSteamControllerPrimary(true)
+        steamControllerConnected(true)
         try {
             assertFalse(PadBridge.acceptsGuestController(internal))
             assertTrue(PadBridge.acceptsGuestController(sameModel))
@@ -127,6 +128,7 @@ class PadBridgeRoutingTest {
             val owners = PadBridge::class.java.getDeclaredField("owners").apply { isAccessible = true }.get(bridge) as IntArray
             assertFalse(internal.id in owners)
         } finally {
+            steamControllerConnected(false)
             PadBridge.setNativeSteamControllerPrimary(false)
         }
         assertTrue(PadBridge.acceptsGuestController(internal))
@@ -169,6 +171,41 @@ class PadBridgeRoutingTest {
             PadBridge.setNativeSteamControllerPrimary(false)
         }
     }
+
+    @Test fun handheldPlaysWhileThePairedSteamControllerIsOff() {
+        val bridge = PadBridge(java.io.File(RuntimeEnvironment.getApplication().cacheDir, "native-route-off"))
+        bridge.setBuiltinPad(false)
+        val internal = device(InputDevice.SOURCE_GAMEPAD, InputDevice.KEYBOARD_TYPE_NON_ALPHABETIC,
+            name = "Odin Controller", external = false, vendor = 0x2020, product = 0x0111)
+        val external = device(InputDevice.SOURCE_GAMEPAD, InputDevice.KEYBOARD_TYPE_NON_ALPHABETIC)
+        val slotFor = PadBridge::class.java.getDeclaredMethod("slotFor", InputDevice::class.java).apply { isAccessible = true }
+        val owners = PadBridge::class.java.getDeclaredField("owners").apply { isAccessible = true }.get(bridge) as IntArray
+        PadBridge.setNativeSteamControllerPrimary(true)
+        PadBridge.setFirstSlot(1)
+        try {
+            assertTrue(PadBridge.acceptsGuestController(internal))
+            assertTrue(PadBridge.anyGuestControllerConnected())
+            assertEquals(1, slotFor.invoke(bridge, internal))
+            assertEquals(2, slotFor.invoke(bridge, external))
+            steamControllerConnected(true)
+            bridge.reconcileGuestControllers()
+            assertFalse(PadBridge.acceptsGuestController(internal))
+            assertEquals(PadBridge.NO_CONTROLLER, owners[1])
+            assertEquals(external.id, owners[2])
+            steamControllerConnected(false)
+            bridge.reconcileGuestControllers()
+            assertEquals(1, slotFor.invoke(bridge, internal))
+            assertEquals(external.id, owners[2])
+            assertEquals(PadBridge.NO_CONTROLLER, owners[0])
+        } finally {
+            steamControllerConnected(false)
+            PadBridge.setFirstSlot(0)
+            PadBridge.setNativeSteamControllerPrimary(false)
+        }
+    }
+
+    private fun steamControllerConnected(on: Boolean) =
+        org.robolectric.util.ReflectionHelpers.setStaticField(SteamControllerBle::class.java, "connected", on)
 
     @Test fun aScrcpyGamepadFromAComputerWorksAlsoBesideAMirroredApp() {
         fun pad() = device(InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK, InputDevice.KEYBOARD_TYPE_NONE,
