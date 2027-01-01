@@ -85,6 +85,7 @@ struct vkp_image {
 static struct vkp_image *g_client_images;
 static struct vkp_image *g_rb;
 static int g_recovery_attempted;
+static unsigned g_device_generation;
 
 #define VKP_STORAGE_VIEWS_MAX 32
 static struct {
@@ -1294,6 +1295,7 @@ static void release_lost_device(void) {
     g_fifo_fault = 0;
     g_queued_upscale = (struct queued_upscale){0};
     g_dev_state = 0;
+    g_device_generation++;
 }
 
 static int dev_init(void) {
@@ -4225,6 +4227,7 @@ static struct {
     VkImage direct_dst[VKP_FG_MAX_GENERATIONS];
     struct vkp_image *direct_input;
     int outputs_safe_to_release;
+    unsigned device_generation;
     int queueable, queued;
     int from_queue, finished_fd;
 } g_pass = {.finished_fd = -1};
@@ -4700,6 +4703,7 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
     if (g_pass.active) vkp_pass_abort();
     g_pass.direct_input = NULL;
     g_pass.outputs_safe_to_release = 0;
+    g_pass.device_generation = g_device_generation;
     g_pass.ngen = 0;
     g_pass.direct_gens = 0;
     if (vkp_update_map(scene_w, scene_h) != 0 || refresh_linear_dmabufs(draws, n) != 0) return -1;
@@ -5081,7 +5085,9 @@ int vkp_pass_copy_generated(struct vkp_image *const *dsts, int n, struct vkp_ima
     return pass_finish(srcs, VK_IMAGE_LAYOUT_GENERAL, all, n + (real ? 1 : 0), wait_fd);
 }
 
-int vkp_pass_outputs_safe_to_release(void) { return g_pass.outputs_safe_to_release; }
+int vkp_pass_outputs_safe_to_release(void) {
+    return g_pass.outputs_safe_to_release || g_pass.device_generation != g_device_generation;
+}
 
 void vkp_pass_abort(void) {
     vkp_framegen_timing_aborted();

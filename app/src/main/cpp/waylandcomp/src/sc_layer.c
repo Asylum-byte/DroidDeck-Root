@@ -242,6 +242,8 @@ static void queue_drop(struct layer *l);
 static void t2_flush_retired(void);
 static void t2_in_release(struct layer *l, int force_all);
 static int g_layers_ready;
+static int g_direct_pending[POOL_MAX];
+static int g_direct_pending_n;
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static int g_pending_cb;
 static unsigned g_stat_layer_frames;
@@ -1504,6 +1506,28 @@ static void slots_idle(struct layer *l, const int *idx, int from, int to) {
     pthread_mutex_unlock(&g_lock);
 }
 
+static void direct_pending_collect(const int *idx, int from, int to) {
+    for (int i = from; i < to; i++) {
+        const int slot = idx[i];
+        if (slot < 0 || slot >= POOL_MAX) continue;
+        int found = 0;
+        for (int j = 0; j < g_direct_pending_n; j++)
+            if (g_direct_pending[j] == slot) { found = 1; break; }
+        if (!found && g_direct_pending_n < POOL_MAX) g_direct_pending[g_direct_pending_n++] = slot;
+    }
+}
+
+static void direct_pending_release(struct layer *l) {
+    if (!g_direct_pending_n || !vkp_pass_outputs_safe_to_release()) return;
+    pthread_mutex_lock(&g_lock);
+    for (int i = 0; i < g_direct_pending_n; i++) {
+        const int slot = g_direct_pending[i];
+        if (slot >= 0 && slot < l->pool_n) l->slots[slot].busy = 0;
+    }
+    pthread_mutex_unlock(&g_lock);
+    g_direct_pending_n = 0;
+}
+
 static uint32_t g_hdr_pool_fmt = AHB_RGB10A2;
 
 static int take_hdr_slot(struct layer *l, int w, int h, int *wait_fd) {
@@ -1639,8 +1663,11 @@ static int place_generated_direct(struct layer *l, int n, int *idx, struct vkp_i
         if (vkp_pass_outputs_safe_to_release()) {
             slots_idle(l, idx, 0, reserved);
             if (real) slots_idle(l, idx, VKP_FG_MAX_GENERATIONS, VKP_FG_MAX_GENERATIONS + 1);
+        } else {
+            direct_pending_collect(idx, 0, reserved);
+            if (real) direct_pending_collect(idx, VKP_FG_MAX_GENERATIONS, VKP_FG_MAX_GENERATIONS + 1);
         }
-        /* If completion is unknown, keep reservations until the existing fence lifecycle releases them. */
+        /* Unknown completion keeps reservations busy; release them after device teardown/recovery is confirmed. */
         return -1;
     }
     /* The pass fence has completed. Only now can unused reservations be offered to another frame. */
@@ -2318,6 +2345,7 @@ int sc_layer_present_generated(const struct vkp_draw *draws, int n_draws, const 
                                int scene_w, int scene_h, int composed, const struct droiddeck_color *color) {
     struct layer *l = layer_of(SC_LAYER_GAME);
     int rw = 0, rh = 0;
+    direct_pending_release(l);
     sc_layer_queue_pump(1);
     g_group_index = 0;
     g_group_frames = 1;
