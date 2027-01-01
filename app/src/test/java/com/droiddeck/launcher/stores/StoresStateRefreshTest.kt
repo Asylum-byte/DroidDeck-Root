@@ -158,6 +158,8 @@ class StoresStateRefreshTest {
             StoresState.refreshLibraries(app, store = null)
             assertTrue(epicStarted.await(5, TimeUnit.SECONDS))
             awaitRefreshDone()
+            val started = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (synced.size < 2 && System.nanoTime() < started) Thread.sleep(10)
             assertTrue(StoresState.isRefreshingLibrary(null))
             assertTrue(StoresState.isRefreshingLibrary(Store.EPIC))
             assertEquals(setOf(Store.EPIC to true, Store.EA to true), synced.toSet())
