@@ -1605,30 +1605,55 @@ def appinfo_shards(path):
     return sorted(shards)
 
 
-def appinfo_image(data):
+def appinfo_image(source, size, needed):
     """A shard as the single file older clients wrote; anything else unchanged."""
-    if len(data) < _SHARD_HEADER or _UNPACK_U32(data, 0)[0] != APPINFO_SHARD:
-        return data
-    _, universe, _, _, count, table, string_count, strings_size, _ = _UNPACK_SHARD(data)
-    strings = _SHARD_HEADER + table
-    base = strings + strings_size
-    if count and table < count * 12 or base > len(data):
+    header = source.read(_SHARD_HEADER)
+    if len(header) < _SHARD_HEADER or _UNPACK_U32(header, 0)[0] != APPINFO_SHARD:
+        source.seek(0)
+        return source.read()
+    if not size:
+        size = os.fstat(source.fileno()).st_size
+    _, universe, _, _, count, table, string_count, strings_size, _ = _UNPACK_SHARD(header)
+    base = _SHARD_HEADER + table + strings_size
+    if not count or table < count * 12 or base > size:
         return b""
-    step = table // count if count else 0
+    index = source.read(table)
+    step = table // count
+    strings = source.read(strings_size) if needed is None else None
+    data = source.read() if needed is None else None
     records = []
     for i in range(count):
-        app, offset, length = struct.unpack_from("<III", data, _SHARD_HEADER + i * step)
-        records.append(struct.pack("<II", app, 40 + length) + bytes(40) + data[base + offset:base + offset + length])
+        app, offset, length = struct.unpack_from("<III", index, i * step)
+        if not app:
+            break
+        if needed is not None and app not in needed:
+            continue
+        if base + offset + length > size:
+            continue
+        if data is None:
+            if strings is None:
+                strings = source.read(strings_size)
+            source.seek(base + offset)
+            chunk = source.read(length)
+        else:
+            chunk = data[offset:offset + length]
+        if len(chunk) == length:
+            records.append(struct.pack("<II", app, 40 + length) + bytes(40) + chunk)
+    if not records:
+        return b""
     body = b"".join(records) + bytes(4)
     return (struct.pack("<IIq", 0x07564429, universe, 16 + len(body)) + body
-            + struct.pack("<I", string_count) + data[strings:base])
+            + struct.pack("<I", string_count) + strings)
 
 
-def appinfo_images(path):
-    for shard, _, _ in appinfo_shards(path) or [(path, 0, 0)]:
+def appinfo_images(path, shards=None, wanted=None):
+    needed = None if wanted is None else {int(a) for a in wanted if _canonical_uint32(a)}
+    for shard, _, size in shards or appinfo_shards(path) or [(path, 0, 0)]:
         try:
             with open(shard, "rb") as f:
-                yield appinfo_image(f.read())
+                image = appinfo_image(f, size, needed)
+                if image:
+                    yield image
         except (OSError, struct.error):
             continue
 
@@ -1644,8 +1669,9 @@ def sharded_appinfo_entries(path, shards, wanted):
     covered = cached[2]
     if covered is not None and (wanted is None or not wanted <= covered):
         found = {}
-        for data in appinfo_images(path):
-            found.update(parse_appinfo(data, None if wanted is None else wanted - covered) or {})
+        needed = None if wanted is None else wanted - covered
+        for data in appinfo_images(path, shards, needed):
+            found.update(parse_appinfo(data, needed) or {})
         if wanted is None:
             cached = (stamp, found, None)
             write_appinfo_disk_cache(path, (stamp, 0, 0, 0, stamp), found)
