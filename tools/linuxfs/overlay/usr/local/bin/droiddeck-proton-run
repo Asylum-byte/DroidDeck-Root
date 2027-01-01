@@ -154,7 +154,10 @@ def mac_program(path):
             head = f.read(8)
     except OSError:
         return False
-    return head[:4] == b"\xcf\xfa\xed\xfe" or head[:4] == b"\xca\xfe\xba\xbe" and 0 < int.from_bytes(head[4:], "big") < 32
+    if len(head) != 8:
+        return False
+    universal = head[:4] in (b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf")
+    return head[:4] == b"\xcf\xfa\xed\xfe" or universal and 0 < int.from_bytes(head[4:], "big") < 32
 
 
 def mac_tool(root):
