@@ -1198,6 +1198,7 @@ class SystemGraphicsLaunchTest(unittest.TestCase):
             self.assertEqual(result["VK_INSTANCE_LAYERS"], "VK_LAYER_window_system_integration:VK_LAYER_HYBRIS_compat")
             self.assertEqual(result["VK_LOADER_LAYERS_DISABLE"], "*gamescope*")
             self.assertEqual(result["ENABLE_GAMESCOPE_WSI"], "0")
+            self.assertEqual(result["DD_LOW_GPU_MAPS"], "1")
             self.assertEqual(result["DISABLE_VK_LAYER_VALVE_steam_fossilize_1"], "1")
             for key in ("PROTON_USE_WINED3D", "DISABLE_WSI_LAYER", "ENABLE_VK_LAYER_VALVE_steam_fossilize_1"):
                 self.assertNotIn(key, result)
@@ -1227,6 +1228,7 @@ class SystemGraphicsLaunchTest(unittest.TestCase):
                              "VK_LAYER_window_system_integration:VK_LAYER_DROIDDECK_xclipse:VK_LAYER_HYBRIS_compat")
             self.assertEqual(result["VK_LAYER_PATH"], f"{runtime}/wsi:{runtime}/lib:/usr/local/lib/droiddeck-xclipse")
             self.assertEqual(result["DROIDDECK_HYBRIS_DXVK"], "dxvk-2.6.2")
+            self.assertNotIn("DD_LOW_GPU_MAPS", result)
             for name in ("../dxvk", "other", "dxvk/x"):
                 with self.subTest(name=name), self.assertRaises(MODULE["SystemGraphicsError"]):
                     MODULE["system_graphics_launch"](command, dict(env, DROIDDECK_HYBRIS_DXVK=name))
