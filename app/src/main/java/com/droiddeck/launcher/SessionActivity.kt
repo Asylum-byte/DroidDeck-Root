@@ -2822,7 +2822,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     }
 
     private fun splitScreenAvailable() =
-        com.droiddeck.launcher.session.SplitScreen.available(gameOnMonitor() || glassesOutputActive)
+        com.droiddeck.launcher.session.SplitScreen.available(bottomOutputActive || glassesOutputActive)
 
     private fun showBesideApps(shown: Boolean) {
         besideShown = shown

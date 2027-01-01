@@ -261,6 +261,7 @@ internal class UpdatesMenu(
         // A link that arrives during an install waits for it, so an install the user started is never replaced.
         request++
         checking = false
+        if (started && saveStateWarning == null && pausedDownload != null) clearPausedDownload()
         if (!started || stage != null || saveStateWarning != null) { linked = link; return }
         linked = null
         pending = null

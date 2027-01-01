@@ -264,10 +264,7 @@ object EpicLibrary {
                         ?: return SyncResult.Failed(app.getString(R.string.stores_sync_failed))
                 }
             }
-            if (answer.optBoolean("signIn", false)) {
-                com.droiddeck.launcher.stores.StoresState.markSignInExpired(Store.EPIC)
-                return SyncResult.NotLoggedIn
-            }
+            if (answer.optBoolean("signIn", false)) return SyncResult.NotLoggedIn
             if (answer.has("error")) return SyncResult.Failed(answer.optString("error").ifEmpty { app.getString(R.string.stores_sync_failed) })
             val records = answer.optJSONArray("records") ?: JSONArray()
             if (records.length() == 0) {

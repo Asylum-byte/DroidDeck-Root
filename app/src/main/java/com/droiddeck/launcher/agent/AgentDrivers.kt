@@ -81,7 +81,9 @@ object AgentDrivers {
         AgentAccess.requireCommands(context)
         if (!request.has("id") || request.isNull("id")) throw AgentException("INVALID_REQUEST", "driver select needs an id from 'show'")
         val id = request.optString("id")
-        val linux = request.optString("side", "linux").lowercase() != "android"
+        val side = request.optString("side", "linux").lowercase()
+        if (side != "linux" && side != "android") throw AgentException("INVALID_REQUEST", "driver select needs side linux or android")
+        val linux = side == "linux"
         val td = TurnipDriver(context)
         if (!linux && id != TurnipDriver.AUTO && id !in td.visibleBundled() && id !in td.enumerateImported())
             throw AgentException("NOT_FOUND", "No host Vulkan driver '$id'; run 'driver show'")
@@ -91,17 +93,15 @@ object AgentDrivers {
         val applied = DriverBundle.selectRow(context, id, linux)
         val state = show(context)
         val session = state.optJSONObject("session") ?: JSONObject()
-        val live = session.optString(if (linux) "liveLinux" else "liveAndroid")
         val effect = when {
-            live.isEmpty() || live == id -> JSONObject.NULL
-            session.optBoolean(if (linux) "pendingLinux" else "pendingAndroid") -> "next-session"
+            session.optBoolean(if (linux) "pendingLinux" else "pendingAndroid") -> if (linux) "next-session" else "app-restart"
             else -> JSONObject.NULL
         }
         return JSONObject()
             .put("command", "driver")
             .put("ok", true)
             .put("id", id)
-            .put("side", if (linux) "linux" else "android")
+            .put("side", side)
             .put("bundle", applied?.label ?: JSONObject.NULL)
             .put("effect", effect)
             .put("selectedNow", state)

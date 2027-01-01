@@ -158,6 +158,7 @@ object StoresState {
         try {
             workerStarter(name) {
                 var nextForce = force
+                var released = false
                 try {
                     while (true) {
                         runCatching { block(nextForce) }
@@ -166,6 +167,7 @@ object StoresState {
                         synchronized(slot) {
                             if (!slot.pending) {
                                 slot.running = false
+                                released = true
                                 again = false
                             } else {
                                 nextForce = slot.pendingForce
@@ -177,7 +179,7 @@ object StoresState {
                         if (!again) break
                     }
                 } finally {
-                    synchronized(slot) {
+                    if (!released) synchronized(slot) {
                         slot.running = false
                         slot.pending = false
                         slot.pendingForce = false
