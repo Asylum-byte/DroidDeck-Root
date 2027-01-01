@@ -150,6 +150,45 @@ class AttachTest(unittest.TestCase):
             self.assertEqual(started, [":7", ":0"])
 
 
+class MacProgramTest(unittest.TestCase):
+    MAC = b"\xcf\xfa\xed\xfe\x0c\x00\x00\x01"
+
+    def start(self, head, staged=True):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, game, started = Path(tmp) / "Steam", Path(tmp) / "Game", []
+            proton = root / "compatibilitytools.d" / "proton"
+            proton.mkdir(parents=True)
+            game.mkdir()
+            (game / "program").write_bytes(head)
+            runtime = Path(tmp) / "machlator"
+            runtime.write_text("")
+            runtime.chmod(0o755 if staged else 0o644)
+            place = R["compat"]()["place_mac_tool"]
+            run = R["main"].__globals__
+            with mock.patch.dict(run, {"startable": lambda root, found: {"proton": (str(proton), "proton")},
+                                       "choose_tool": lambda *a: ("proton", "a test")}), \
+                    mock.patch.dict(R["compat"](), {"place_mac_tool": lambda tools: place(tools, str(runtime))}), \
+                    mock.patch.dict(os.environ, {"STEAM_COMPAT_CLIENT_INSTALL_PATH": str(root)}), \
+                    mock.patch("os.chdir"), \
+                    mock.patch("os.execve", side_effect=lambda entry, argv, env: started.append((argv, env))):
+                code = R["main"](["--app", "2733369024", "--dir", str(game), "--options", "-windowed", "--", str(game / "program")])
+            return code, [([a.replace(tmp, "") for a in argv], env["STEAM_COMPAT_DATA_PATH"].replace(tmp, "")) for argv, env in started]
+
+    def test_a_macos_program_starts_in_machlator(self):
+        launcher = "/Steam/compatibilitytools.d/.machlator/machlator-tool"
+        for head in (self.MAC, b"\xca\xfe\xba\xbe\x00\x00\x00\x02"):
+            self.assertEqual(self.start(head), (None, [([launcher, "waitforexitandrun", "/Game/program", "-windowed"],
+                                                        "/Steam/steamapps/compatdata/2733369024")]))
+
+    def test_it_does_not_start_in_proton_while_machlator_is_missing(self):
+        self.assertEqual(self.start(self.MAC, staged=False), (69, []))
+
+    def test_every_other_program_starts_in_proton(self):
+        for head in (b"MZ\x90\x00\x03\x00\x00\x00", b"@echo off", b"\xca\xfe\xba\xbe\x00\x00\x00\x41", b""):
+            (argv, _), = self.start(head)[1]
+            self.assertEqual(argv[0], "/Steam/compatibilitytools.d/proton/proton")
+
+
 class WindowsDesktopTest(unittest.TestCase):
     def test_the_desktop_fills_the_games_screen(self):
         self.assertEqual(R["desktop_size"]({}), (1280, 720))
