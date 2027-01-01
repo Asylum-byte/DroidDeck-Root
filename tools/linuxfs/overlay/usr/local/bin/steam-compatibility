@@ -1205,6 +1205,39 @@ def manifest_entry_point(path):
     return None
 
 
+WINETRICKS = ("protonfixes/winetricks", "protonfixes/files/bin/winetricks")
+WINETRICKS_SELF_CHECK = b"""    case "${W_PLATFORM}" in
+        windows_cmd)
+            ;;
+        *)
+            if grep '[^"]$' "${file}"; then
+                w_die "bug: w_metadata ${_W_md_cmd} corrupt, might need forward slashes?"
+            fi
+            ;;
+    esac
+"""
+
+
+def drop_winetricks_self_check(tool_dir):
+    """winetricks starts grep once per verb to check its own text, 460 emulated processes before it installs anything."""
+    for name in WINETRICKS:
+        path = os.path.join(tool_dir, name)
+        try:
+            with open(path, "rb") as f:
+                text = f.read()
+                mode = stat.S_IMODE(os.fstat(f.fileno()).st_mode)
+            if text.count(WINETRICKS_SELF_CHECK) != 1:
+                continue
+            tmp = path + ".droiddeck"
+            with open(tmp, "wb") as f:
+                f.write(text.replace(WINETRICKS_SELF_CHECK, b""))
+            os.chmod(tmp, mode)
+            os.replace(tmp, path)
+        except OSError as e:
+            if not isinstance(e, FileNotFoundError):
+                print("steam-compatibility: could not speed up %s (%s)" % (path, e))
+
+
 def adopt_extras(tools):
     adopted = {}
     try:
@@ -1249,6 +1282,7 @@ def adopt_extras(tools):
         except OSError as e:
             print("steam-compatibility: could not adopt %s (%s)" % (entry, e))
             continue
+        drop_winetricks_self_check(tool_dir)
         adopted[name] = entry
     return adopted
 
