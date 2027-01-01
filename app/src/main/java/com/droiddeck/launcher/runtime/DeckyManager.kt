@@ -62,10 +62,15 @@ object DeckyManager {
     private const val FIRST_BUILD_WITHOUT_DECKY_3 = 1_795_046_400L
     private val BUILD = Regex("\"version\"\\s+\"(\\d+)\"")
 
-    /** The installed Steam client hides Decky 3. Steam installs a new client only at the start after it was downloaded. */
-    fun steamHidesDecky3(context: Context): Boolean {
+    /** Whether the installed Steam client shows this Decky. Steam installs a new client only at the start after it was downloaded. */
+    fun steamShows(context: Context, tag: String): Boolean = shows(installedSteamBuild(context), tag)
+
+    internal fun shows(steamBuild: Long, tag: String): Boolean =
+        steamBuild == 0L || (steamBuild < FIRST_BUILD_WITHOUT_DECKY_3) == tag.startsWith("v3.")
+
+    private fun installedSteamBuild(context: Context): Long {
         val home = if (SessionPrefs.steamClientArch(context) == "x86_64") "root/.droiddeck-x64" else "root"
-        return steamBuild(File(LinuxRuntime.rootDir(context), "$home/.local/share/Steam/package")) >= FIRST_BUILD_WITHOUT_DECKY_3
+        return steamBuild(File(LinuxRuntime.rootDir(context), "$home/.local/share/Steam/package"))
     }
 
     /** When the installed client was built, in seconds since 1970, or 0. */
@@ -118,6 +123,7 @@ object DeckyManager {
 
     fun releaseChannels(context: Context): ReleaseChannels {
         val body = Downloader.downloadString(RELEASES) ?: return ReleaseChannels(emptyList(), emptyList())
+        val steam = installedSteamBuild(context)
         return try {
             val array = JSONArray(body)
             val stable = mutableListOf<Release>()
@@ -143,7 +149,7 @@ object DeckyManager {
                 val size = binary.optLong("size", 0)
                 if (size <= 0) continue
                 val row = Release(release.optString("tag_name", "unknown"), isPrerelease, name, url, digest, checksum, size, if (name == "PluginLoader-arm64") 183 else 62)
-                if (!row.tag.startsWith("v")) continue
+                if (!row.tag.startsWith("v") || !shows(steam, row.tag)) continue
                 all.add(row)
                 (if (isPrerelease || "-pre" in row.tag) prerelease else stable).add(row)
             }
