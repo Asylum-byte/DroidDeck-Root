@@ -1,7 +1,7 @@
 package com.droiddeck.launcher.gpu;
 
 final class LsfgNative {
-    static { System.loadLibrary("droiddeckwayland"); }
+    static { com.droiddeck.launcher.wayland.WaylandCompositor.load(); }
 
     private LsfgNative() {}
 
