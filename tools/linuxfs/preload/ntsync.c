@@ -277,6 +277,7 @@ static uintptr_t ns_handlers[_NSIG];
 static uint8_t ns_siginfo[_NSIG];
 
 int dd_from_ntdll(const void *caller) __attribute__((visibility("hidden")));
+int dd_is_wineserver(void) __attribute__((visibility("hidden")));
 int dd_pac_signal(int sig) __attribute__((visibility("hidden")));
 int dd_pac_sigaction(int sig, const struct sigaction *act, struct sigaction *old,
                      int (*real)(int, const struct sigaction *, struct sigaction *)) __attribute__((visibility("hidden")));
@@ -478,6 +479,12 @@ static void ns_unlink(struct ns_head *h, uint32_t *head, uint32_t *tail, uint32_
 static int ns_no_holders(const struct ns_obj *o) {
   for (unsigned i = 0; i < NS_PROCS / 64; i++)
     if (o->holders[i]) return 0;
+  return 1;
+}
+
+static int ns_sole_holder(const struct ns_dev *d, const struct ns_obj *o) {
+  for (int i = 0; i < (int)(NS_PROCS / 64); i++)
+    if (o->holders[i] != (d->proc / 64 == i ? 1ull << (d->proc % 64) : 0)) return 0;
   return 1;
 }
 
@@ -1380,6 +1387,8 @@ static int ns_obj_ioctl(struct ns_dev *d, uint64_t e, unsigned long req, void *a
     break;
   case NS_MUTEX_READ: {
     struct ns_mutex_args r = {o->b, o->a};
+    /* GE-Proton's wineserver keeps the descriptor of a destroyed mutex open for as long as this reports an owner. */
+    if (r.owner && dd_is_wineserver() && ns_sole_holder(d, o)) r.owner = r.count = 0;
     memcpy(arg, &r, sizeof(r));
     if (o->ownerdead) ret = EOWNERDEAD;
     break;
