@@ -2796,6 +2796,7 @@ int vkp_can_split_frame(void) { return g_split_fence != VK_NULL_HANDLE; }
 /* The client images of the frame whose effects are being recorded. */
 static const struct vkp_draw *g_effects_draws;
 static int g_effects_draw_count;
+static int g_effects_cmd_ended;
 
 int vkp_submit_recorded(VkCommandBuffer cmd) {
     const VkSubmitInfo si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &cmd};
@@ -2803,7 +2804,9 @@ int vkp_submit_recorded(VkCommandBuffer cmd) {
                                          .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
     /* Each half returns the client images it takes: the other one may never be sent. */
     release_external_client_draws(cmd, g_effects_draws, g_effects_draw_count);
-    if (g_vk.EndCommandBuffer(cmd) != VK_SUCCESS || !g_split_fence) return -1;
+    if (g_vk.EndCommandBuffer(cmd) != VK_SUCCESS) return -1;
+    g_effects_cmd_ended = 1;
+    if (!g_split_fence) return -1;
     g_vk.ResetFences(g_dev, 1, &g_split_fence);
     VkResult r = g_vk.QueueSubmit(g_queue, 1, &si, g_split_fence);
     if (r == VK_SUCCESS) r = timed_wait(g_split_fence, 1000000000ULL);
@@ -2814,6 +2817,7 @@ int vkp_submit_recorded(VkCommandBuffer cmd) {
     shm_draws_in_general(g_effects_draws, g_effects_draw_count);
     g_vk.ResetCommandBuffer(cmd, 0);
     if (g_vk.BeginCommandBuffer(cmd, &bi) != VK_SUCCESS) return -1;
+    g_effects_cmd_ended = 0;
     acquire_external_client_draws(cmd, g_effects_draws, g_effects_draw_count);
     return 0;
 }
@@ -2822,6 +2826,7 @@ static VkImage run_effects(VkCommandBuffer cmd, const struct vkp_draw *draws, in
                            int out_w, int out_h, int *rw, int *rh) {
     g_effects_draws = draws;
     g_effects_draw_count = n;
+    g_effects_cmd_ended = 0;
     const VkImage result = vkp_effects_run(cmd, scene, w, h, out_w, out_h, rw, rh);
     g_effects_draws = NULL;
     g_effects_draw_count = 0;
@@ -4903,7 +4908,7 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
         g_pass.oh = g_pass.rh;
     }
     if (!g_pass.result) {
-        g_vk.EndCommandBuffer(cmd);
+        if (!g_effects_cmd_ended) g_vk.EndCommandBuffer(cmd);
         g_pass.direct_input = NULL;
         return -1;
     }

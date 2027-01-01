@@ -63,6 +63,7 @@ static VkResult wait_fn(uintptr_t dev, unsigned n, const VkFence *f, int all, ui
 }
 static void unmap_fn(uintptr_t dev, uintptr_t mem) { (void)dev; (void)mem; ++unmapped; }
 static void destroy_fn(uintptr_t dev, uintptr_t img, void *allocator) { (void)dev; (void)img; (void)allocator; ++destroyed; }
+static void destroy_image_view_fn(uintptr_t dev, uintptr_t view, void *allocator) { (void)dev; (void)view; (void)allocator; }
 static void free_fn(uintptr_t dev, uintptr_t mem, void *allocator) { (void)dev; (void)mem; (void)allocator; ++freed_memory; }
 static unsigned destroyed_buffers;
 static void destroy_buffer_fn(uintptr_t dev, uintptr_t buf, void *allocator) { (void)dev; (void)buf; (void)allocator; ++destroyed_buffers; }
@@ -71,9 +72,10 @@ static struct {
     VkResult (*WaitForFences)(uintptr_t, unsigned, const VkFence *, int, uint64_t);
     void (*UnmapMemory)(uintptr_t, uintptr_t);
     void (*DestroyImage)(uintptr_t, uintptr_t, void *);
-    void (*FreeMemory)(uintptr_t, uintptr_t, void *);
+    void (*DestroyImageView)(uintptr_t, uintptr_t, void *);
+    void (*FreeMemory(uintptr_t, uintptr_t, void *);
     void (*DestroyBuffer)(uintptr_t, uintptr_t, void *);
-} g_vk = {wait_fn, unmap_fn, destroy_fn, free_fn, destroy_buffer_fn};
+} g_vk = {wait_fn, unmap_fn, destroy_fn, destroy_image_view_fn, free_fn, destroy_buffer_fn};
 typedef struct AHardwareBuffer AHardwareBuffer;
 static int released_buffers;
 static void AHardwareBuffer_release(AHardwareBuffer *b) { (void)b; ++released_buffers; }
@@ -87,6 +89,7 @@ enum vkp_image_source {
 };
 struct vkp_image {
     uintptr_t image, mem;
+    uintptr_t sampled_view;
     void *map;
     AHardwareBuffer *android_buffer;
     uintptr_t linear_buf, linear_mem;

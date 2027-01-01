@@ -163,6 +163,7 @@ static VkResult stub_map(VkDevice d, VkDeviceMemory m, VkDeviceSize o, VkDeviceS
     return VK_SUCCESS;
 }
 static void stub_destroy_image(VkDevice d, VkImage i, const VkAllocationCallbacks *a) { (void)d; (void)i; (void)a; }
+static void stub_destroy_image_view(VkDevice d, VkImageView v, const VkAllocationCallbacks *a) { (void)d; (void)v; (void)a; }
 static void stub_destroy_buffer(VkDevice d, VkBuffer b, const VkAllocationCallbacks *a) { (void)d; (void)b; (void)a; freed_buffers++; }
 static void stub_free(VkDevice d, VkDeviceMemory m, const VkAllocationCallbacks *a) { (void)d; (void)m; (void)a; freed_memory++; }
 
@@ -210,11 +211,12 @@ static struct {
     PFN_vkMapMemory MapMemory;
     PFN_vkUnmapMemory UnmapMemory;
     PFN_vkDestroyImage DestroyImage;
+    PFN_vkDestroyImageView DestroyImageView;
     PFN_vkDestroyBuffer DestroyBuffer;
     PFN_vkFreeMemory FreeMemory;
     PFN_vkWaitForFences WaitForFences;
 } g_vk = {stub_barrier, stub_copy, stub_create_buffer, stub_buffer_reqs, stub_allocate, stub_bind, stub_map, NULL,
-          stub_destroy_image, stub_destroy_buffer, stub_free, stub_wait_fences};
+          stub_destroy_image, stub_destroy_image_view, stub_destroy_buffer, stub_free, stub_wait_fences};
 
 %(passed)s
 %(note)s
