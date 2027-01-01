@@ -10,6 +10,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from tools.tests.test_game_environment import program_image
+
 ROOT = Path(__file__).resolve().parents[2]
 BIN = ROOT / "tools/linuxfs/overlay/usr/local/bin"
 COMPAT = runpy.run_path(str(BIN / "steam-compatibility"))
@@ -152,6 +154,71 @@ class SeenMachinesTest(unittest.TestCase):
             for broken in ("", "[]", json.dumps({"a.dll": 5, "b.dll": [1, 2]})):
                 store.write_text(broken)
                 self.assertEqual(look(), ["a.dll", "b.dll"], broken)
+
+    def test_a_library_on_a_card_is_known_again_whatever_inode_number_it_has_now(self):
+        seen_machines = GAME_ENV["SeenMachines"]
+        scope = seen_machines.machine.__globals__
+        reads = []
+        with tempfile.TemporaryDirectory() as tmp:
+            card = Path(tmp) / "card.dll"
+            card.write_bytes(b"MZ")
+            link = Path(tmp) / "a.dll"
+            link.symlink_to(card)
+            numbers = iter(range(1, 100))
+            real = os.stat
+
+            def stat(path, **kwargs):
+                found = real(path, **kwargs)
+                if str(path) != str(link):
+                    return found
+                return mock.Mock(st_ino=next(numbers), st_dev=found.st_dev + 1, st_size=found.st_size,
+                                 st_mtime_ns=found.st_mtime_ns, st_ctime_ns=found.st_ctime_ns)
+
+            def look():
+                reads.clear()
+                with mock.patch.dict(scope, {"pe_machine": lambda path: reads.append(path) or 0x8664}), \
+                        mock.patch.object(scope["os"], "stat", stat):
+                    seen = seen_machines(tmp)
+                    self.assertEqual(seen.machine("a.dll", link), 0x8664)
+                    seen.save()
+                return len(reads)
+            self.assertEqual([look(), look()], [1, 0])
+            card.write_bytes(b"MZ, longer")
+            self.assertEqual([look(), look()], [1, 0])
+            new = Path(tmp) / "a.dll.new"
+            new.symlink_to(card)
+            new.replace(link)
+            self.assertEqual([look(), look()], [1, 0], "the prefix has another library now")
+
+
+class ProgramImportsTest(unittest.TestCase):
+    def test_protons_programs_are_read_once_for_each_build(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"HOME": tmp}):
+            builds = [Path(tmp) / name for name in ("one", "two")]
+            for build in builds:
+                build.mkdir()
+                (build / "explorer.exe").write_bytes(program_image(0xAA64, ["SHELL32.dll"]))
+                (build / "shell32.dll").write_bytes(program_image(0xAA64, ["ole32.dll"]))
+
+            def look(build):
+                wine_pe = runpy.run_path(str(BIN / "droiddeck-wine-pe"))
+                reads = []
+                scope = wine_pe["program_imports"].__globals__
+                real = scope["pe_imports"]
+                with mock.patch.dict(scope, {"pe_imports": lambda path: reads.append(path) or real(path)}):
+                    return wine_pe["program_imports"](build), len(reads)
+            names = {"shell32.dll", "ole32.dll"}
+            for build in builds:
+                self.assertEqual(look(build), (names, 2))
+            for build in builds:
+                self.assertEqual(look(build), (names, 0))
+            (builds[0] / "notepad.exe").write_bytes(program_image(0xAA64, ["comdlg32.dll"]))
+            os.utime(builds[0], ns=(0, 1))
+            self.assertEqual(look(builds[0]), (names | {"comdlg32.dll"}, 3))
+            store = Path(tmp) / ".cache/droiddeck/program-imports.json"
+            for broken in ("", "[]", json.dumps({str(builds[1]): 5})):
+                store.write_text(broken)
+                self.assertEqual(look(builds[1]), (names, 2), broken)
 
 
 @unittest.skipIf(os.name == "nt", "needs fork")

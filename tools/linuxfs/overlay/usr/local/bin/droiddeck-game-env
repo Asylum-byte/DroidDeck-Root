@@ -2682,10 +2682,12 @@ class SeenMachines:
 
     def machine(self, name, path):
         try:
-            st = os.stat(path)
+            st, entry = os.stat(path), os.lstat(path)
         except OSError:
             return None
-        stamp = [st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns]
+        # A memory card's files get a new inode number each time the kernel forgets them; the link to one keeps its own
+        kept = entry if entry.st_dev != st.st_dev else st
+        stamp = [kept.st_ino, st.st_size, st.st_mtime_ns, kept.st_ctime_ns]
         known = self.before.get(name)
         same = isinstance(known, list) and len(known) == 5 and known[:4] == stamp and type(known[4]) is int
         same = same and os.path.basename(path).lower() not in FEX_LOADERS
