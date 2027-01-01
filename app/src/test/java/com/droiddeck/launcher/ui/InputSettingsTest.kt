@@ -126,7 +126,9 @@ class InputSettingsTest {
             assertEquals(screen.bottom, rest.bottom, 1f)
         }
         compose.waitForIdle()
-        for (side in view.systemGestureExclusionRects.groupBy { it.left }.values) {
+        val sides = view.systemGestureExclusionRects.groupBy { it.left }.values
+        assertEquals(2, sides.size)
+        for (side in sides) {
             assertEquals(2, side.size)
             assertEquals(with(compose.density) { 200.dp.toPx() }, side.sumOf { it.height() }.toFloat(), 3f)
             assertEquals(screen.height / 6, side.minBy { it.top }.exactCenterY(), 2f)
