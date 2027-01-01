@@ -55,6 +55,14 @@ class ProtonOnCardTest {
     )
 
     @Test
+    fun aBuildThatIsGoneOrHasNothingOnTheCardNeedsNoSpace() {
+        val build = build()
+        ShadowStatFs.registerStats(build, 1 shl 20, 0, 0)
+        assertEquals(0, ProtonOnCard.bringBack(build))
+        assertEquals(0, ProtonOnCard.bringBack(File(tmp.root, "replaced by an update")))
+    }
+
+    @Test
     fun bigFilesMoveButNotLinuxOnesNorTheTemplatePrefix() {
         assertEquals(big, ProtonOnCard.movable(build()))
     }

@@ -192,6 +192,7 @@ internal object CardFolders {
 
     /** Brings the folders of [build] that [links] names back from the card; returns the bytes brought back. */
     fun bringBack(build: File, links: Map<String, File>, cancelled: () -> Boolean = { false }, counted: (Long) -> Unit = {}): Long {
+        if (links.isEmpty()) return 0
         val missing = links.filterValues { stopIf(cancelled); !it.exists() }.keys
         if (missing.isNotEmpty()) throw IOException("the card that holds ${missing.first()} is not there")
         val bytes = links.values.sumOf { size(it, cancelled) }

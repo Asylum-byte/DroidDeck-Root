@@ -7,6 +7,7 @@ import com.droiddeck.launcher.session.CardFolders.onCard
 import com.droiddeck.launcher.session.CardFolders.real
 import java.io.File
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.util.zip.CRC32
@@ -135,19 +136,24 @@ object ProtonOnCard {
             if (pct != shown) { shown = pct; onProgress(pct) }
         }
         var bytes = 0L
+        // An update can replace a build in the middle of this
+        fun each(move: (File) -> Long) = builds.forEach { b ->
+            try { bytes += move(b) } catch (e: IOException) { if (b.isDirectory || e is InterruptedIOException) throw e }
+        }
         if (on) {
             val card = card(context) ?: throw IOException("no SD card")
-            for (b in builds) {
+            each { b ->
                 val split = File(b, SPLIT)
                 if (!split.exists() && splitFolders(b, card, cancelled)) split.createNewFile()
-                bytes += moveOut(b, card, cancelled, counted)
-                if (split.exists()) split.writeText(moved(b).values.firstOrNull()?.path.orEmpty())
+                moveOut(b, card, cancelled, counted).also {
+                    if (split.exists()) split.writeText(moved(b).values.firstOrNull()?.path.orEmpty())
+                }
             }
             prune(card, builds, cancelled)
         } else {
-            for (b in builds) {
+            each { b ->
                 File(b, SPLIT).takeIf { it.exists() }?.writeText("")
-                bytes += bringBack(b, cancelled, counted)
+                bringBack(b, cancelled, counted)
             }
             if (!anyMoved(context)) card(context)?.let { prune(it, emptyList()) }
         }
