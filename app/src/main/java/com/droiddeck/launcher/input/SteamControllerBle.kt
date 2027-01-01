@@ -58,6 +58,12 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
     private val connectTask = Runnable { connect() }
     private val keepAliveTask = Runnable { keepAlive2015() }
     private val lizardRetryTask = Runnable { refreshLizardMode() }
+    private val outputPollTask: Runnable = Runnable { pollOutput() }
+    private var outputRetryPending = false
+    private val outputRetryTask: Runnable = Runnable {
+        outputRetryPending = false
+        writeNextOutput()
+    }
     private val fwTimestamp2015 by lazy { resolveFwTimestamp() }
     private var lizardOffSent = false
     private var lizardWriteInFlight = false
@@ -177,6 +183,9 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         lizardWriteInFlight = false
         handler.removeCallbacks(keepAliveTask)
         handler.removeCallbacks(lizardRetryTask)
+        handler.removeCallbacks(outputPollTask)
+        handler.removeCallbacks(outputRetryTask)
+        outputRetryPending = false
         outputWritePending = false
         featureRead = 0L
         pendingFeatureCmd2015 = 0
@@ -234,6 +243,8 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
             withSlot {
                 if (g !== gatt || descriptor.characteristic.uuid != input) return
+                if (connected && status == BluetoothGatt.GATT_SUCCESS) return
+                handler.removeCallbacks(outputPollTask)
                 Log.i(TAG, "subscribed to $model report 0x%02x (status %d)".format(reportId, status))
                 connected = status == BluetoothGatt.GATT_SUCCESS
                 activeModel = if (connected) model else null
@@ -472,7 +483,7 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
             }
         }
         if (fallbackRumbleUntil != 0L) pollFallbackRumble()
-        handler.postDelayed(::pollOutput, OUTPUT_POLL_MS)
+        handler.postDelayed(outputPollTask, OUTPUT_POLL_MS)
     }
 
     private fun pollFallbackRumble() {
@@ -540,8 +551,13 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         writeNextOutput()
     }
 
+    private fun retryOutput(write: OutputWrite) {
+        queuedWrites.addFirst(write)
+        outputRetryPending = handler.postDelayed(outputRetryTask, OUTPUT_RETRY_MS)
+    }
+
     private fun writeNextOutput() = withSlot {
-        if (outputWritePending) return@withSlot
+        if (outputWritePending || outputRetryPending) return@withSlot
         val g = gatt ?: return@withSlot
         val write = queuedWrites.pollFirst() ?: return@withSlot
         val (uuid, value, kind) = write
@@ -554,8 +570,7 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
             if (g.readCharacteristic(characteristic)) {
                 outputWritePending = true
             } else {
-                queuedWrites.addFirst(write)
-                handler.postDelayed(::writeNextOutput, OUTPUT_RETRY_MS)
+                retryOutput(write)
             }
             return@withSlot
         }
@@ -565,10 +580,7 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         characteristic.value = value
         @Suppress("DEPRECATION")
         if (!g.writeCharacteristic(characteristic)) {
-            if (kind.retry) {
-                queuedWrites.addFirst(write)
-                handler.postDelayed(::writeNextOutput, OUTPUT_RETRY_MS)
-            }
+            if (kind.retry) retryOutput(write)
         } else {
             if (kind == OutputKind.NATIVE_RUMBLE) lastNativeRumble = SystemClock.uptimeMillis()
             lizardWriteInFlight = uuid == REPORT && !lizardOffSent && (
