@@ -78,6 +78,7 @@ struct listing {
   int loose;
   char *alias[MAX_ALIASES];
   int aliases;
+  int folder;  // an open descriptor of this folder plus one, or 0
 };
 
 struct handle {
@@ -228,6 +229,7 @@ static void idx_reset(struct listing *l) {
 }
 
 static void destroy(struct listing *l) {
+  if (l->folder > 0) close(l->folder - 1);
   for (size_t i = 0; i < l->n; i++) free(l->e[i].name);
   free(l->e);
   free(l->idx);
@@ -1248,6 +1250,48 @@ TWO_PATHS(rename, 1, IN_MOVED_TO, moved)
 TWO_PATHS(link, 0, IN_CREATE, link_or_lock)
 TWO_PATHS(symlink, 0, IN_CREATE, next_symlink)
 
+// Android looks up every folder on the way to a file under Android/data again on each access, so a
+// check by full path costs one round trip per folder and a check from the open folder costs one.
+static int folder_of(struct listing *l) {
+  struct stat st;
+  if (l->folder == 0) {
+    int fd = open(l->where, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd >= 0 && (fstat(fd, &st) != 0 || st.st_dev != l->dev || st.st_ino != l->ino)) {
+      close(fd);
+      fd = -1;
+    }
+    l->folder = fd >= 0 ? fd + 1 : -1;
+  }
+  return l->folder - 1;
+}
+
+int dd_dircache_stat(const char *path, struct stat64 *out, int *result) __attribute__((visibility("hidden")));
+int dd_dircache_stat(const char *path, struct stat64 *out, int *result) {
+  struct side s;
+  if (!watching(path) || !split(path, &s)) return 0;
+  size_t namelen;
+  int ascii, saved = errno, fd = -1;
+  uint32_t h = folded_hash_len(s.name, &namelen, &ascii);
+  struct listing *l = NULL;
+  take(&lock);
+  if (!changing) {
+    pump(NULL, 0);
+    l = listed(s.dir, now_ns());
+    if (l && (!named(l, s.name, namelen, h) || (fd = folder_of(l)) < 0)) l = NULL;
+    if (l) l->refs++;
+  }
+  give(&lock);
+  errno = saved;
+  if (l == NULL) return 0;
+  *result = fstatat64(fd, s.name, out, 0);
+  saved = errno;
+  take(&lock);
+  unref(l);
+  give(&lock);
+  errno = saved;
+  return 1;
+}
+
 int dd_dircache_absent(const char *path) __attribute__((visibility("hidden")));
 int dd_dircache_absent(const char *path) {
   char dir[PATH_MAX];
@@ -1280,6 +1324,14 @@ int dd_dircache_absent(const char *path) {
 }
 
 #else
+
+int dd_dircache_stat(const char *path, struct stat64 *out, int *result) __attribute__((visibility("hidden")));
+int dd_dircache_stat(const char *path, struct stat64 *out, int *result) {
+  (void)path;
+  (void)out;
+  (void)result;
+  return 0;
+}
 
 int dd_dircache_absent(const char *path) __attribute__((visibility("hidden")));
 int dd_dircache_absent(const char *path) {

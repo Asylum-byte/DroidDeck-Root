@@ -189,6 +189,7 @@ char *dd_cached_realpath(const char *path, char *resolved, char *(*real)(const c
 }
 
 int dd_dircache_absent(const char *path) __attribute__((weak, visibility("hidden")));
+int dd_dircache_stat(const char *path, struct stat64 *out, int *result) __attribute__((weak, visibility("hidden")));
 
 static int cached_access(const char *path, int mode, int flags, int (*check)(const char *, int, int)) {
   unsigned h;
@@ -288,11 +289,13 @@ int faccessat(int dirfd, const char *path, int mode, int flags) {
 
 int __xstat64(int version, const char *path, struct stat64 *out) {
   static int (*real)(int, const char *, struct stat64 *);
+  int result;
 
   if (dd_dircache_absent && dd_dircache_absent(path)) {
     errno = ENOENT;
     return -1;
   }
+  if (dd_dircache_stat && dd_dircache_stat(path, out, &result)) return result;
   if (real == NULL) real = (int (*)(int, const char *, struct stat64 *))dlsym(RTLD_NEXT, "__xstat64");
   if (real != NULL) return real(version, path, out);
   return stat64(path, out);

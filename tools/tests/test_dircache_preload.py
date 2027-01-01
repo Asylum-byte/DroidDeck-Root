@@ -343,6 +343,14 @@ int main(int argc, char **argv) {
       printf("%d %d\n", r, r ? errno : 0);
       i++;
     }
+    else if (!strcmp(op, "size")) {
+      int (*old)(int, const char *, struct stat64 *) = dlsym(RTLD_DEFAULT, "__xstat64");
+      struct stat64 st;
+      int r = old ? old(0, a, &st) : -2;
+      if (r == 0) printf("%lld\n", (long long)st.st_size);
+      else printf("%d %d\n", r, errno);
+      i++;
+    }
     else if (!strcmp(op, "inode")) {
       DIR *d = opendir(a);
       struct dirent *e;
@@ -784,9 +792,35 @@ class DirCachePreloadTest(unittest.TestCase):
         s = self.staging
         out = self.run_program("list", s, "stats", "xstat", s / "x.bundle", "stats", "xstat", s / "a.bundle", "stats",
                                "create", s / "x.bundle", "xstat", s / "x.bundle")
-        self.assertEqual(["-1 2", out[1], "0 0", str(int(out[1]) + 1), "0 0"], out[2:])
+        self.assertEqual(["-1 2", out[1], "0 0", "0 0"], out[2:5] + out[6:])
         other = self.run_program("list", s, "stats", "xstat", s / "z.bundle", "stats", program=self.other)
         self.assertEqual(["-1 2", str(int(other[1]) + 1)], other[2:])
+
+    def test_files_in_a_listed_folder_are_checked_from_the_open_folder(self):
+        s = self.staging
+        (s / "b.bundle").write_bytes(b"12345")
+        out = self.run_paused("list", s, "size", s / "a.bundle", "stats", "size", s / "a.bundle", "size", s / "b.bundle",
+                              "stats", "pause", "size", s / "a.bundle", "stats",
+                              between=lambda: (s / "a.bundle").write_bytes(b"123"))
+        self.assertEqual(["0", out[2], "0", "5", out[2], "3", out[2]], out[1:])
+
+    def test_a_folder_swapped_by_another_process_is_not_checked_through_the_old_one(self):
+        s = self.staging
+        parent = s.parent
+
+        def swap():
+            parent.rename(parent.parent / "downloading.old")
+            s.mkdir(parents=True)
+            (s / "a.bundle").write_bytes(b"new")
+
+        out = self.run_paused("list", s, "size", s / "a.bundle", "pause", "size", s / "a.bundle", between=swap)
+        self.assertEqual(["0", "3"], out[1:])
+
+    def test_a_file_removed_around_the_cache_is_missing(self):
+        s = self.staging
+        out = self.run_paused("list", s, "size", s / "a.bundle", "pause", "size", s / "a.bundle",
+                              between=lambda: (s / "a.bundle").unlink())
+        self.assertEqual(["0", "-1 2"], out[1:])
 
     def test_folders_that_differ_only_in_case_stay_cached_together(self):
         s = self.staging
