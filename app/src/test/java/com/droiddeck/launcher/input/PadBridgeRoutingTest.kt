@@ -124,6 +124,8 @@ class PadBridgeRoutingTest {
             assertTrue(PadBridge.acceptsGuestController(external))
             val bridge = PadBridge(java.io.File(RuntimeEnvironment.getApplication().cacheDir, "native-route"))
             assertTrue(bridge.onKeyEvent(key(internal, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.ACTION_DOWN)))
+            val owners = PadBridge::class.java.getDeclaredField("owners").apply { isAccessible = true }.get(bridge) as IntArray
+            assertFalse(internal.id in owners)
         } finally {
             PadBridge.setNativeSteamControllerPrimary(false)
         }

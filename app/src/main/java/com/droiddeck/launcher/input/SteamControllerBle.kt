@@ -570,7 +570,6 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         private const val RUMBLE_RESEND_MS = 40L
         private const val RUMBLE_TIMEOUT_MS = 50L
 
-        // Triton rumble report layout and 40 ms refresh: SDL's SDL_hidapi_steam_triton.c.
         internal fun rumblePacket(strong: Int, weak: Int): ByteArray =
             ByteBuffer.allocate(10).order(ByteOrder.LITTLE_ENDIAN).apply {
                 put(0, RUMBLE_REPORT.toByte())

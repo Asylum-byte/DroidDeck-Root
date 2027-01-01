@@ -294,8 +294,6 @@ public final class PadBridge {
     public static boolean acceptsGuestController(InputDevice device) {
         if (!isFromController(device)) return false;
         if (!nativeSteamControllerPrimary) return true;
-        // Android's vendor/product IDs cannot distinguish a second physical controller from
-        // an endpoint of the paired BLE controller.
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || device.isExternal();
     }
 

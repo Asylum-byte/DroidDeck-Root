@@ -589,7 +589,6 @@ class RumbleComponentTest {
         effect(slot = 16)
         assertEquals(1, ble.played.size)
         assertFalse(shadowOf(vibrator).isVibrating)
-        // A stale last-active Android ID must not override the only present BLE pad.
         activeController(PAD_ID)
         effect(slot = 16)
         assertTrue(ble.vibrating)
