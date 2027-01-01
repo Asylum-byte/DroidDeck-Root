@@ -3935,6 +3935,8 @@ def system_graphics_launch(command, env):
         "VK_LOADER_LAYERS_DISABLE": "*gamescope*",
         "DISABLE_VK_LAYER_VALVE_steam_fossilize_1": "1",
     })
+    if payload == "dxvk":
+        result.setdefault("DD_LOW_GPU_MAPS", "1")
     for name in ("DISABLE_WSI_LAYER", "PROTON_USE_WINED3D", "ENABLE_VK_LAYER_VALVE_steam_fossilize_1"):
         result.pop(name, None)
     return [str(wrapper), *command], result
