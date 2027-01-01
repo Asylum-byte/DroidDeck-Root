@@ -369,6 +369,7 @@ int dd_pac_syscall(long number, const long *args, long *ret) __attribute__((weak
 
 #define OWNER_FIRST_LOOK_NS 100000000L
 #define OWNER_LOOK_NS 500000000L
+#define OWNER_LONG_S 1000000000L
 
 static int64_t owner_clock(void) {
   struct timespec now;
@@ -384,6 +385,12 @@ static int wait_for_owner(const long *args, long *ret) {
   const struct timespec *timeout = (const struct timespec *)args[3];
   if ((int)args[1] != FUTEX_WAIT || !(held & FUTEX_WAITERS) || (held & FUTEX_OWNER_DIED) || !(held & FUTEX_TID_MASK)) {
     return 0;
+  }
+  if (timeout && (timeout->tv_sec < 0 || timeout->tv_nsec < 0 || timeout->tv_nsec >= 1000000000L)) {
+    return 0;
+  }
+  if (timeout && timeout->tv_sec > OWNER_LONG_S) {
+    timeout = NULL;
   }
   int64_t until = timeout ? owner_clock() + (int64_t)timeout->tv_sec * 1000000000 + timeout->tv_nsec : INT64_MAX;
   for (long look = OWNER_FIRST_LOOK_NS;; look = OWNER_LOOK_NS) {

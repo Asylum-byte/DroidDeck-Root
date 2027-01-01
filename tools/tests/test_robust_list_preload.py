@@ -89,6 +89,7 @@ static long wait_ms(uint32_t value, int ms, int *took) {
 
 static pid_t owner(int wake_after_ms) {
   pid_t pid = fork();
+  if (pid < 0) _exit(1);
   if (pid) return pid;
   if (wake_after_ms) {
     usleep(wake_after_ms * 1000);
@@ -97,6 +98,11 @@ static pid_t owner(int wake_after_ms) {
   }
   pause();
   _exit(0);
+}
+
+static long wait_long(uint32_t value) {
+  struct timespec timeout = {sizeof(long) == 8 ? INT64_MAX : INT32_MAX, 0};
+  return syscall(SYS_futex, word, FUTEX_WAIT, value, &timeout, NULL, 0) ? -errno : 0;
 }
 
 static void end(pid_t pid) {
@@ -111,6 +117,11 @@ int main(void) {
   uint32_t held = *word = (uint32_t)pid | FUTEX_WAITERS;
   long r = wait_ms(held, 1300, &took);
   printf("alive %ld %d %d\n", r, *word == held, took >= 1290 && took < 1900);
+  struct timespec bad = {0, 1000000000}, below = {-1, 0};
+  r = syscall(SYS_futex, word, FUTEX_WAIT, held, &bad, NULL, 0) ? -errno : 0;
+  printf("invalid %ld", r);
+  r = syscall(SYS_futex, word, FUTEX_WAIT, held, &below, NULL, 0) ? -errno : 0;
+  printf(" %ld\n", r);
   end(pid);
   r = wait_ms(held, 20000, &took);
   printf("killed %ld %08x %d\n", r, *word, took < 1000);
@@ -123,6 +134,11 @@ int main(void) {
   held = *word = (uint32_t)pid | FUTEX_WAITERS;
   r = wait_ms(held, 20000, &took);
   printf("woken %ld %08x %d\n", r, *word, took >= 600 && took < 2000);
+  end(pid);
+  pid = owner(700);
+  held = *word = (uint32_t)pid | FUTEX_WAITERS;
+  r = wait_long(held);
+  printf("long %ld %08x\n", r, *word);
   end(pid);
   *word = (uint32_t)pid;
   r = wait_ms((uint32_t)pid, 700, &took);
@@ -158,8 +174,8 @@ class RobustListAfterLeaderExit(unittest.TestCase):
         subprocess.run(["cc", "-O2", "-Wall", "-Werror", "-o", str(self.tmp / "owners"), str(source)], check=True)
         result = subprocess.run([str(self.tmp / "owners")], capture_output=True, text=True, timeout=30,
                                 env=dict(os.environ, LD_PRELOAD=str(self.lib)))
-        self.assertEqual(["alive -110 1 1", "killed 0 c0000000 1", "forever 0 c0000000 1", "changed -11",
-                          "woken 0 00000000 1", "no lock -110 1"], result.stdout.splitlines(), result.stderr)
+        self.assertEqual(["alive -110 1 1", "invalid -22 -22", "killed 0 c0000000 1", "forever 0 c0000000 1", "changed -11",
+                          "woken 0 00000000 1", "long 0 00000000", "no lock -110 1"], result.stdout.splitlines(), result.stderr)
 
 
 if __name__ == "__main__":
