@@ -46,7 +46,7 @@ def scheduler(lines, uid, game, host=HOST):
         elif name.startswith(("AudioTrack", "directaudio-nat")):
             roles.setdefault((u, p), "audio")
 
-    groups, services, threads = {}, {}, []
+    groups, services, threads, game_threads = {}, {}, [], {}
     for key in sorted(stable):
         u, p, t = key
         proc = leaders.get((u, p))
@@ -80,11 +80,18 @@ def scheduler(lines, uid, game, host=HOST):
         entry = totals.setdefault(group, {"core_pct": 0, "dispatch_s": 0})
         entry["core_pct"] += cpu
         entry["dispatch_s"] += runs
-        if u == uid and proc != game:
+        if u == uid and proc == game:
+            label = "Job.Worker" if re.fullmatch(r"Job\.Worker [0-9]+", name) else name
+            row = game_threads.setdefault(label, dict(thread=label, count=0, core_pct=0, dispatch_s=0))
+            row["count"] += 1
+            row["core_pct"] += cpu
+            row["dispatch_s"] += runs
+        elif u == uid:
             threads.append(dict(process=proc, thread=name, core_pct=cpu, dispatch_s=runs))
     if groups["game"]["core_pct"] == 0:
         raise ValueError("no measured game CPU")
     return dict(groups=groups, services=services,
+                game_threads=sorted(game_threads.values(), key=lambda x: -x["core_pct"])[:10],
                 outside_core_pct=sum(v["core_pct"] for k, v in groups.items() if k != "game"),
                 outside_dispatch_s=sum(v["dispatch_s"] for k, v in groups.items() if k != "game"),
                 unmatched_threads=len(first.keys() | last.keys()) - len(stable),
@@ -165,6 +172,12 @@ def analyze(record):
     except ValueError as error:
         flags.append(str(error))
         result.update(layer=None, frames=None, fps=None, p95_ms=None, p99_ms=None, low_1pct_fps=None)
+    fps = result["fps"]
+    game = result["groups"]["game"]
+    result.update(game_cpu_ms_per_frame=10 * game["core_pct"] / fps if fps else None,
+                  game_dispatch_per_frame=game["dispatch_s"] / fps if fps else None,
+                  outside_cpu_ms_per_frame=10 * result["outside_core_pct"] / fps if fps else None,
+                  outside_dispatch_per_frame=result["outside_dispatch_s"] / fps if fps else None)
     conditions = [line for line in lines if line.startswith("P ")]
     if (len(conditions) != 2 or conditions[0] != conditions[1] or
             not re.fullmatch(r"P \d+( activeModeId=\d+)+", conditions[0])):

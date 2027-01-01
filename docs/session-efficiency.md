@@ -119,6 +119,12 @@ another fifty seconds for startup and transport.
   one busy core. The outside totals exclude the entire game process. Names and thread roles
   identify Steam, audio, the display server and helpers on a best-effort basis. Selected OS
   service totals include unrelated work and stay separate. Unavailable services are omitted.
+- **Work per presented frame** divides CPU milliseconds per second and scheduler dispatches
+  per second by measured FPS for the game and the rest of the app UID separately. CPU time
+  adds across cores and can exceed the frame interval. These estimates require valid display
+  history and remain available when a power sensor fails. `game_threads` lists the ten busiest
+  game thread names by total CPU time, combining numbered Unity `Job.Worker` threads. `count`
+  counts stable threads in each group. The existing `top` list covers individual non-game threads.
 - **Flags** also identify elevated or unavailable thermal status, unknown or changing panel
   conditions, a file-list scan above 1% of a core or media provider work above 5%. These are
   diagnostic filters for steady scenes. Keep the rejected windows to study intermittent costs.
