@@ -3,6 +3,8 @@
     <string name="shortcuts_title">Raccourcis des boutons physiques</string>
     <string name="shortcuts_dd_menu">Menu DroidDeck</string>
     <string name="input_corner_tap">Appuyer deux fois dans le coin supérieur droit pour ouvrir le menu en jeu</string>
+    <string name="input_steam_menu_swipes">Balayer depuis les côtés pour ouvrir les menus de Steam</string>
+    <string name="input_steam_menu_swipes_hint">Côté gauche pour le menu Steam, côté droit pour l’accès rapide. Le tiers supérieur de chaque côté ouvre le menu de DroidDeck. Remplace le geste Retour d’Android tant que Steam est ouvert.</string>
     <string name="input_trackpad_momentum">Inertie du pavé tactile</string>
     <string name="input_trackpad_momentum_hint">Après un geste rapide, le pointeur continue de bouger quand vous levez le doigt</string>
     <string name="shortcuts_capture">Attribuer : %1$s</string>

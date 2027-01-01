@@ -5,10 +5,10 @@ import subprocess
 import tempfile
 import unittest
 
+from tools.tests.ddexec_build import build
 from tools.tests.test_usr2_preload import runner
 
 REPO = Path(__file__).resolve().parents[2]
-SOURCE = REPO / "app/src/main/cpp/ddexec/ddexec.c"
 SYSROOT = Path("/usr/aarch64-linux-gnu")
 
 LIBRARY = r"""
@@ -64,10 +64,7 @@ class DdexecReexecTest(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         tmp = Path(cls.tmp.name)
         cls.loader = tmp / "libddexec.so"
-        subprocess.run([clang, "--target=aarch64-linux-android29", "-shared", "-fPIC", "-O2", "-ffreestanding",
-                        "-fno-builtin", "-fno-stack-protector", "-fno-asynchronous-unwind-tables", "-nostdlib",
-                        "-Wl,-e,_start", "-Wl,-z,noexecstack", "-Wl,--no-undefined", "-Wl,-Bsymbolic",
-                        "-Wl,-z,max-page-size=16384", "-o", str(cls.loader), str(SOURCE)], check=True)
+        build(clang, cls.loader)
         cls.libdir = tmp / "own-lib"
         cls.libdir.mkdir()
         (tmp / "lib.c").write_text(LIBRARY)

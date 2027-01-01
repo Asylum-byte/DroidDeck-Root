@@ -17,7 +17,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.ByteBuffer
 import java.security.MessageDigest
-import java.util.zip.ZipFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,6 +35,7 @@ internal object NssPack {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     data class Status(val busy: Boolean, val message: Int, val percent: Int = 0)
     val state = MutableStateFlow<Status?>(null)
+    fun supports(arch: String?, gpu: Boolean) = gpu || arch == "v79"
     fun dir(app: Context) = File(app.noBackupFilesDir, "arm-nss-v1")
     fun ready(app: Context) = File(dir(app), MODEL).isFile &&
         libraries.all { File(dir(app), "lib$it.so").isFile }
@@ -113,22 +113,36 @@ internal object NssPack {
         }
     }
 
+    /**
+     * The pinned checkpoint stores 14 convolution weight/bias pairs, uncompressed. Never interpret pickle.
+     * ZipFile refuses its ZIP64 footer on Android 13 and older, so the directory is read here.
+     */
+    internal fun weights(checkpoint: ByteArray): ByteArray {
+        val zip = ByteBuffer.wrap(checkpoint).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val footer = checkpoint.size - 22
+        val entries = HashMap<String, Pair<Int, Int>>()
+        var at = zip.getInt(footer + 16)
+        repeat(zip.getShort(footer + 10).toInt()) {
+            val name = zip.getShort(at + 28).toInt()
+            entries[String(checkpoint, at + 46, name)] = zip.getInt(at + 42) to zip.getInt(at + 24)
+            at += 46 + name + zip.getShort(at + 30) + zip.getShort(at + 32)
+        }
+        val bytes = ByteArray(148456 * 4)
+        var offset = 0
+        repeat(28) { i ->
+            val (header, size) = checkNotNull(entries["nss_v1_high_fp32/data/$i"])
+            val start = header + 30 + zip.getShort(header + 26) + zip.getShort(header + 28)
+            System.arraycopy(checkpoint, start, bytes, offset, size)
+            offset += size
+        }
+        require(offset == bytes.size)
+        return bytes
+    }
+
     fun load(folder: File, gpu: Boolean): ByteArray {
         val model = File(folder, MODEL)
         verify(model, SHA)
-        val bytes = ByteArray(148456 * 4)
-        // The pinned checkpoint stores 14 convolution weight/bias pairs. Never interpret pickle.
-        ZipFile(model).use { zip ->
-            var offset = 0
-            repeat(28) { i ->
-                val entry = checkNotNull(zip.getEntry("nss_v1_high_fp32/data/$i"))
-                zip.getInputStream(entry).use { input ->
-                    java.io.DataInputStream(input).readFully(bytes, offset, entry.size.toInt())
-                }
-                offset += entry.size.toInt()
-            }
-            require(offset == bytes.size)
-        }
+        val bytes = weights(model.readBytes())
         if (!gpu) {
             val path = "$folder;/vendor/dsp/cdsp;/vendor/lib/rfsa/adsp;/dsp"
             Os.setenv("ADSP_LIBRARY_PATH", path, true)

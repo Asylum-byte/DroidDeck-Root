@@ -1739,7 +1739,6 @@
     <string name="pip_not_ready">会话就绪后即可使用画中画。</string>
     <string name="pip_permission">请在 Android 设置中允许 DroidDeck 的画中画。</string>
     <string name="pip_unavailable">Android 无法打开画中画。</string>
-    <string name="game_more">更多</string>
     <string name="game_edit_art">编辑封面</string>
     <string name="game_unhide">取消隐藏</string>
     <string name="game_hide_failed">无法与 Steam 同步。请关闭 Steam 后重试。</string>
@@ -3451,6 +3450,8 @@
     <string name="storage_card_steam_updates_hint">Steam 启动速度不变。没有 SD 卡时，Steam 会在更新时重新下载这些文件。</string>
     <string name="storage_card_steam_art">将 Steam 的游戏美术图保留在 SD 卡上</string>
     <string name="storage_card_steam_art_hint">Steam 启动速度不变。没有 SD 卡时，Steam 会重新下载美术图。</string>
+    <string name="storage_card_steam_tools">将 Steam 的 Linux 运行环境和安装程序保存在 SD 卡上</string>
+    <string name="storage_card_steam_tools_hint">游戏启动速度不变，但少数游戏会有一次启动较慢。没有存储卡时，部分游戏可能无法启动。</string>
     <string name="storage_card_frees">可释放 %1$s。</string>
     <string name="storage_card_moving">正在移动文件… %1$d%%</string>
     <string name="storage_card_no_space">可用空间不足：移动这些文件大约需要 %1$s</string>
@@ -4072,7 +4073,15 @@
     <string name="game_resource_steam_cloud_detail">适用于存档保存在 Steam 账户中的游戏</string>
     <string name="game_resource_search">网页搜索</string>
     <string name="game_tab_addons">插件</string>
-    <string name="game_tab_install">安装</string>
+    <string name="game_stat_playtime">游戏时间</string>
+    <string name="game_deck_playable">可玩</string>
+    <string name="game_deck_unsupported">不支持</string>
+    <string name="game_fact_genres">类型</string>
+    <string name="game_fact_modes">玩家</string>
+    <string name="game_pad_full">完全支持</string>
+    <string name="game_pad_partial">部分支持</string>
+    <string name="game_details_from_steam">文字和图片来自 Steam</string>
+    <string name="achievements_partial">Steam 只在设备上保存其中一部分。Steam 运行时会全部显示。</string>
     <string name="game_install_location">位置</string>
     <string name="game_install_folder">文件夹</string>
     <string name="game_install_size">占用空间</string>

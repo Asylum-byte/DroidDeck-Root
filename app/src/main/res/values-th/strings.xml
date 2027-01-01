@@ -1641,7 +1641,6 @@
     <string name="pip_not_ready">ภาพซ้อนภาพจะพร้อมใช้งานเมื่อเซสชันพร้อม</string>
     <string name="pip_permission">อนุญาตภาพซ้อนภาพสำหรับ DroidDeck ในการตั้งค่า Android</string>
     <string name="pip_unavailable">Android ไม่สามารถเปิดภาพซ้อนภาพได้</string>
-    <string name="game_more">เพิ่มเติม</string>
     <string name="game_edit_art">แก้ไขภาพปก</string>
     <string name="game_unhide">นำออกจากที่ซ่อนไว้</string>
     <string name="game_hide_failed">ซิงค์กับ Steam ไม่สำเร็จ ปิด Steam แล้วลองอีกครั้ง</string>
@@ -3451,6 +3450,8 @@
     <string name="storage_card_steam_updates_hint">Steam เริ่มได้เร็วเท่าเดิม หากไม่มีการ์ด Steam จะดาวน์โหลดใหม่เมื่ออัปเดต</string>
     <string name="storage_card_steam_art">เก็บภาพปกเกมของ Steam ไว้ในการ์ด SD</string>
     <string name="storage_card_steam_art_hint">Steam เริ่มได้เร็วเท่าเดิม หากไม่มีการ์ด Steam จะดาวน์โหลดภาพใหม่</string>
+    <string name="storage_card_steam_tools">เก็บรันไทม์ Linux และตัวติดตั้งของ Steam ไว้ใน SD การ์ด</string>
+    <string name="storage_card_steam_tools_hint">เกมเริ่มได้เร็วเท่าเดิม แต่บางเกมใช้เวลานานขึ้นหนึ่งครั้ง หากไม่มีการ์ด บางเกมอาจไม่เริ่มทำงาน</string>
     <string name="storage_card_frees">เพิ่มพื้นที่ว่าง %1$s</string>
     <string name="storage_card_moving">กำลังย้ายไฟล์… %1$d%%</string>
     <string name="storage_card_no_space">พื้นที่ว่างไม่พอ การย้ายไฟล์เหล่านี้ต้องใช้ประมาณ %1$s</string>
@@ -4068,7 +4069,15 @@
     <string name="game_resource_steam_cloud_detail">สำหรับเกมที่มีเซฟอยู่ในบัญชี Steam ของคุณ</string>
     <string name="game_resource_search">ค้นหาเว็บ</string>
     <string name="game_tab_addons">แอดออน</string>
-    <string name="game_tab_install">ติดตั้ง</string>
+    <string name="game_stat_playtime">เวลาเล่น</string>
+    <string name="game_deck_playable">เล่นได้</string>
+    <string name="game_deck_unsupported">ไม่รองรับ</string>
+    <string name="game_fact_genres">แนวเกม</string>
+    <string name="game_fact_modes">ผู้เล่น</string>
+    <string name="game_pad_full">รองรับเต็มรูปแบบ</string>
+    <string name="game_pad_partial">รองรับบางส่วน</string>
+    <string name="game_details_from_steam">ข้อความและรูปภาพจาก Steam</string>
+    <string name="achievements_partial">Steam เก็บไว้ในอุปกรณ์เพียงบางส่วน ทั้งหมดจะแสดงขณะ Steam ทำงาน</string>
     <string name="game_install_location">ตำแหน่ง</string>
     <string name="game_install_folder">โฟลเดอร์</string>
     <string name="game_install_size">ขนาดบนดิสก์</string>

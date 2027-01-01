@@ -567,7 +567,7 @@ Automator show them:
 | `dual-rail-<key>` (`dual-rail-games`, `dual-rail-downloads`, ...) | the rail on the second screen of a dual-screen device |
 | `play-steam` | Play on the Steam page, and on the Library when it has no games |
 | `library-source-<source>` | the Library's source filter chips (`all`, `steam`, `gog`, ...) |
-| `game-tab-<about\|achievements\|launch\|saves\|install>` | the open tab of a game page |
+| `game-tab-<about\|achievements\|launch\|saves\|addons\|manage>` | the open tab of a game page |
 | `stores-profile`, `stores-epic-launcher` | a store's profile strip, and the Epic Games Launcher row in Epic's |
 | `setting-<key>` | every toggle and choice row, by its key (`setting-logs`, `setting-agent-commands`, ...); `settings get/set --tag` takes it |
 | `tab-<n>` | a page's tab strip (Setup's Overview, Controller, Session, Launcher...), by position |

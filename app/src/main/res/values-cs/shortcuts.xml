@@ -3,6 +3,8 @@
     <string name="shortcuts_title">Zkratky fyzických tlačítek</string>
     <string name="shortcuts_dd_menu">Nabídka DroidDeck</string>
     <string name="input_corner_tap">Dvojitým klepnutím do pravého horního rohu otevřete herní nabídku</string>
+    <string name="input_steam_menu_swipes">Přejetím od okrajů otevřete nabídky Steamu</string>
+    <string name="input_steam_menu_swipes_hint">Levý okraj otevře nabídku Steamu, pravý rychlý přístup. Horní třetina obou okrajů otevře nabídku DroidDecku. Když je Steam otevřený, nahrazuje gesto Zpět v Androidu.</string>
     <string name="input_trackpad_momentum">Setrvačnost trackpadu</string>
     <string name="input_trackpad_momentum_hint">Po rychlém švihnutí se ukazatel pohybuje i po zvednutí prstu</string>
     <string name="shortcuts_capture">Přiřadit: %1$s</string>

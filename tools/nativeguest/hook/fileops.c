@@ -116,6 +116,7 @@ int unlink(const char *pathname) {
     char stable[PATH_MAX];
     int alias = pathname && ctx_sock_stable_path(pathname, stable, sizeof(stable));
     const char *target = alias ? stable : rewrite_path(pathname, buf, sizeof(buf));
+    if (changes_proton_on_card(AT_FDCWD, target)) return -1;
     if (!alias) unlink_mapped_unix_socket(target);
     dev_t hl_dev = 0;
     ino_t hl_ino = 0;
@@ -141,6 +142,7 @@ int unlinkat(int dirfd, const char *pathname, int flags) {
     int alias = pathname && ctx_sock_stable_path(pathname, stable, sizeof(stable));
     const char *target = alias ? stable : ((pathname && pathname[0] == '/') ? rewrite_path(pathname, buf, sizeof(buf)) : pathname);
     if (alias) dirfd = AT_FDCWD;
+    if (changes_proton_on_card(dirfd, target)) return -1;
     dev_t hl_dev = 0;
     ino_t hl_ino = 0;
     int hardlinked = 0;
@@ -765,7 +767,7 @@ int truncate(const char *path, off_t length) {
     }
 #endif
     target = card_link_reached(AT_FDCWD, target, reached, sizeof(reached));
-    if ((path && !target) || would_empty_card_link(target)) return -1;
+    if ((path && !target) || would_empty_card_link(target) || writes_proton_on_card(AT_FDCWD, target, O_WRONLY)) return -1;
     return orig_truncate(target, length);
 }
 

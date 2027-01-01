@@ -47,6 +47,28 @@ class PowerAccessTest {
         assertEquals(mapOf("/a" to null, "/b" to null), out)
     }
 
+    @Test fun everyCommandSharesOneShell() {
+        var started = 0
+        val shell = CommandShell { started++; ProcessBuilder("sh").redirectErrorStream(true).start() }
+        assertEquals("a b", shell.run("echo a b")!!.output.lineSequence().first())
+        assertEquals("no newline", shell.run("printf 'no newline'")!!.output.lineSequence().first())
+        assertEquals("", shell.run("true")!!.output.trim())
+        assertEquals(0, shell.run("x=1\n[ \$x = 1 ]")!!.code)
+        assertEquals(3, shell.run("exit 3")!!.code)
+        assertEquals("", shell.run("cat")!!.output.trim())
+        assertEquals("gone", shell.run("echo \${x:-gone}")!!.output.lineSequence().first())
+        assertEquals(1, started)
+    }
+
+    @Test fun aShellThatEndedIsStartedAgain() {
+        var started = 0
+        val shell = CommandShell { started++; ProcessBuilder("sh").redirectErrorStream(true).start() }
+        assertNull(shell.run("kill -9 \$\$"))
+        assertEquals("back", shell.run("echo back")!!.output.lineSequence().first())
+        assertEquals(2, started)
+        assertNull(CommandShell { throw java.io.IOException("no su") }.run("id"))
+    }
+
     @Test fun callPoolCapsConcurrentThreadsAndQueuesOverlap() {
         val pool = ServiceWriter.newCallPool(maxThreads = 2)
         val started = CountDownLatch(2)

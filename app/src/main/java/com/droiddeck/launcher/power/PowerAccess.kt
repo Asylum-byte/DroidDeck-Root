@@ -171,22 +171,53 @@ internal class ServiceWriter private constructor(private val binder: IBinder) : 
 internal class RootWriter private constructor() : PowerWriter {
     override val access = PowerAccess.ROOT
 
-    override fun exec(command: String): String? = runCatching {
-        val process = ProcessBuilder("su", "-c", command).redirectErrorStream(true).start()
-        val text = process.inputStream.bufferedReader().use { it.readText() }
-        process.waitFor()
-        text.lineSequence().firstOrNull()?.trim().orEmpty()
-    }.getOrNull()
+    override fun exec(command: String): String? = SHELL.run(command)?.output?.lineSequence()?.firstOrNull()?.trim()
 
-    /** Root has no command-size limit, so the whole script goes in one shell. */
-    override fun run(script: String): Boolean = runCatching {
-        val process = ProcessBuilder("su", "-c", "sh").redirectErrorStream(true).start()
-        process.outputStream.use { it.write(script.toByteArray()); it.write("\nexit\n".toByteArray()) }
-        process.inputStream.readBytes()
-        process.waitFor() == 0
-    }.getOrDefault(false)
+    /** Root has no command-size limit, so the whole script goes in one piece. */
+    override fun run(script: String): Boolean = SHELL.run(script)?.code == 0
 
     companion object {
+        private val SHELL = CommandShell { ProcessBuilder("su", "-c", "sh").redirectErrorStream(true).start() }
+
         fun open(): RootWriter? = RootWriter().takeIf { it.exec("id")?.contains("uid=0") == true }
+    }
+}
+
+/** One shell kept for every command: root managers announce each `su` that starts, and Power reads every few seconds. */
+internal class CommandShell(private val start: () -> Process) {
+    class Result(val output: String, val code: Int)
+
+    private class Running(val process: Process) {
+        val reader = process.inputStream.bufferedReader()
+    }
+
+    private var running: Running? = null
+    private var calls = 0
+
+    /** What [script] printed and its exit code; null when no shell could run it. */
+    @Synchronized fun run(script: String): Result? {
+        val shell = running?.takeIf { it.process.isAlive }
+            ?: runCatching { Running(start()) }.getOrNull() ?: return null
+        running = shell
+        val result = runCatching { ask(shell, script) }.getOrNull()
+        if (result == null) {
+            runCatching { shell.process.destroy() }
+            running = null
+        }
+        return result
+    }
+
+    private fun ask(shell: Running, script: String): Result? {
+        val mark = "droiddeck-done-${++calls}:"
+        shell.process.outputStream.run {
+            write("(\n$script\n) </dev/null\necho \"\n$mark$?\"\n".toByteArray())
+            flush()
+        }
+        val output = StringBuilder()
+        while (true) {
+            val line = shell.reader.readLine() ?: return null
+            if (line.startsWith(mark)) return Result(output.toString(), line.removePrefix(mark).toIntOrNull() ?: 1)
+            output.append(line).append('\n')
+        }
     }
 }

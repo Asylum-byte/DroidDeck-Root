@@ -26,6 +26,10 @@ SSBS=$(syms "$D/libssbs.so")
 for sym in sigaction signal bsd_signal sysv_signal; do
   grep -qx "$sym" <<<"$SSBS" || { echo "::error::libssbs.so does not export $sym"; exit 1; }
 done
+KMS=$(syms "$D/libddkms.so")
+for sym in ioctl libseat_open_seat libinput_udev_create_context; do
+  grep -qx "$sym" <<<"$KMS" || { echo "::error::libddkms.so does not export $sym"; exit 1; }
+done
 XCLIPSE=$(syms "$D/usr/local/lib/droiddeck-xclipse/libVkLayer_droiddeck_xclipse.so")
 for sym in vkNegotiateLoaderLayerInterfaceVersion vkGetInstanceProcAddr vkGetDeviceProcAddr; do
   grep -qx "$sym" <<<"$XCLIPSE" || { echo "::error::the Xclipse layer does not export $sym"; exit 1; }

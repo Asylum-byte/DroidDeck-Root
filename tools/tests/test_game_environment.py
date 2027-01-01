@@ -1198,6 +1198,7 @@ class SystemGraphicsLaunchTest(unittest.TestCase):
             self.assertEqual(result["VK_INSTANCE_LAYERS"], "VK_LAYER_window_system_integration:VK_LAYER_HYBRIS_compat")
             self.assertEqual(result["VK_LOADER_LAYERS_DISABLE"], "*gamescope*")
             self.assertEqual(result["ENABLE_GAMESCOPE_WSI"], "0")
+            self.assertEqual(result["DD_LOW_GPU_MAPS"], "1")
             self.assertEqual(result["DISABLE_VK_LAYER_VALVE_steam_fossilize_1"], "1")
             for key in ("PROTON_USE_WINED3D", "DISABLE_WSI_LAYER", "ENABLE_VK_LAYER_VALVE_steam_fossilize_1"):
                 self.assertNotIn(key, result)
@@ -1227,6 +1228,7 @@ class SystemGraphicsLaunchTest(unittest.TestCase):
                              "VK_LAYER_window_system_integration:VK_LAYER_DROIDDECK_xclipse:VK_LAYER_HYBRIS_compat")
             self.assertEqual(result["VK_LAYER_PATH"], f"{runtime}/wsi:{runtime}/lib:/usr/local/lib/droiddeck-xclipse")
             self.assertEqual(result["DROIDDECK_HYBRIS_DXVK"], "dxvk-2.6.2")
+            self.assertNotIn("DD_LOW_GPU_MAPS", result)
             for name in ("../dxvk", "other", "dxvk/x"):
                 with self.subTest(name=name), self.assertRaises(MODULE["SystemGraphicsError"]):
                     MODULE["system_graphics_launch"](command, dict(env, DROIDDECK_HYBRIS_DXVK=name))
@@ -4808,6 +4810,33 @@ class GameEnvironmentTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 7, result.stderr)
                 self.assertEqual(json.loads(result.stdout), ["specific", ["waitforexitandrun", "game with spaces.exe"]])
 
+    def test_adopted_proton_loads_winetricks_without_a_process_per_verb(self):
+        check = COMPAT["WINETRICKS_SELF_CHECK"].decode()
+        script = "#!/bin/sh\nfile=$0\nw_metadata()\n{\n" + check + "    echo \"$1\"\n}\nw_metadata one\nw_metadata two\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            tool = Path(tmp) / "DroidDeck-Proton 11-19.12 x86-64"
+            other = Path(tmp) / "other"
+            for folder in (tool, other):
+                (folder / "protonfixes/files/bin").mkdir(parents=True)
+                (folder / "proton").write_text("")
+                (folder / "toolmanifest.vdf").write_text('"manifest" { "commandline" "/proton %verb%" }')
+            paths = [tool / name for name in COMPAT["WINETRICKS"]]
+            for path in paths:
+                path.write_text(script)
+                path.chmod(0o755)
+            unknown = other / COMPAT["WINETRICKS"][0]
+            unknown.write_text("#!/bin/sh\necho another release\n")
+            COMPAT["adopt_extras"](tmp)
+            for path in paths:
+                self.assertNotIn("grep", path.read_text())
+                self.assertEqual(path.stat().st_mode & 0o777, 0o755)
+                self.assertEqual(subprocess.check_output([str(path)], env={"PATH": "/nonexistent"}, text=True), "one\ntwo\n")
+                self.assertFalse(path.with_name(path.name + ".droiddeck").exists())
+            self.assertEqual(unknown.read_text(), "#!/bin/sh\necho another release\n")
+            before = [path.stat().st_ino for path in paths]
+            COMPAT["adopt_extras"](tmp)
+            self.assertEqual([path.stat().st_ino for path in paths], before)
+
     def test_default_is_compatible_tool_and_labels_mark_it(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
@@ -6647,6 +6676,63 @@ class ForeignSystemDllTest(unittest.TestCase):
             self.assertFalse((system32 / "vulkan-1.dll.foreign-arch.1").exists())
             self.assertTrue((system32 / "ucrtbase.dll").is_symlink())
             self.assertEqual([], restore(str(compat), str(proton)))
+            self.assertEqual([], self.run_repair(compat, proton))
+
+    def test_no_copies_are_kept_of_what_comes_with_proton(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proton, compat, windows = self.prefix(tmp)
+            wine = proton.parent / "files/lib/wine"
+            shutil.rmtree(wine / "aarch64-unix")
+            for folder in ("x86_64-unix", "x86_64-windows"):
+                (wine / folder).mkdir(exist_ok=True)
+            (wine / "x86_64-windows/ucrtbase.dll").write_bytes(pe_image(0x8664))
+            for part, name in (("dxvk", "d3d11.dll"), ("vkd3d-proton", "d3d12core.dll")):
+                (wine / part / "x86_64-windows").mkdir(parents=True)
+                for library in (wine / part / "x86_64-windows" / name, wine / "x86_64-windows" / name):
+                    library.write_bytes(pe_image(0x8664))
+                (windows / "system32" / name).write_bytes(arm64ec_pe_image())
+            system32 = windows / "system32"
+            (system32 / "ucrtbase.dll").write_bytes(pe_image(0xAA64))
+            (wine / "x86_64-windows/d3dx9_43.dll").write_bytes(pe_image(0x8664))
+            for name in ("d3dx9_43.dll", "d3dx9_43.dll.foreign-arch"):
+                (system32 / name).write_bytes(pe_image(0xAA64) + b"Wine builtin DLL")
+            (system32 / "d3d11.dll.foreign-arch").write_bytes(pe_image(0x8664))
+            (system32 / "d3d11.dll.foreign-arch.1").symlink_to("/card/is/out")
+            self.assertEqual([], MODULE["restore_compatible_system_dlls"](str(compat), str(proton)))
+            self.assertEqual(4, len(self.run_repair(compat, proton)))
+            self.assertEqual(["ucrtbase.dll.foreign-arch"], [p.name for p in system32.glob("*.foreign-arch*")])
+            self.assertTrue((system32 / "d3d11.dll").is_symlink())
+
+    def test_a_copy_that_moved_to_the_card_comes_back_as_its_link(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proton, compat, windows = self.prefix(tmp)
+            builtin = proton.parent / "files/lib/wine/aarch64-windows/saved.dll"
+            builtin.write_bytes(pe_image(0xAA64))
+            card = Path(tmp) / "on-the-card"
+            card.write_bytes(pe_image(0xAA64) + b"native")
+            saved = windows / "system32/saved.dll"
+            saved.symlink_to(builtin)
+            (windows / "system32/saved.dll.foreign-arch").symlink_to(card)
+            self.assertEqual(["system32/saved.dll (machine 0xaa64)"],
+                             MODULE["restore_compatible_system_dlls"](str(compat), str(proton)))
+            self.assertEqual(str(card), os.readlink(saved))
+
+    def test_a_library_on_the_card_makes_way_for_a_proton_that_cannot_load_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proton, compat, windows = self.prefix(tmp)
+            builtin = proton.parent / "files/lib/wine/aarch64-windows/saved.dll"
+            builtin.write_bytes(pe_image(0xAA64))
+            card = Path(tmp) / "on-the-card"
+            card.write_bytes(pe_image(0x14C) + b"native")
+            saved = windows / "system32/saved.dll"
+            saved.symlink_to(card)
+            away = windows / "system32/away.dll"
+            builtin.with_name("away.dll").write_bytes(pe_image(0xAA64))
+            away.symlink_to("/card/is/out")
+            self.assertIn("system32/saved.dll (machine 0x14c)", self.run_repair(compat, proton))
+            self.assertEqual(str(builtin), os.readlink(saved))
+            self.assertEqual(str(card), os.readlink(windows / "system32/saved.dll.foreign-arch"))
+            self.assertEqual("/card/is/out", os.readlink(away))
             self.assertEqual([], self.run_repair(compat, proton))
 
     def test_restore_does_not_stat_dlls_without_a_backup(self):

@@ -53,6 +53,22 @@ class TurnipReleasesCarryOverTest {
         assertEquals(DriverPairs.DD_TURNIP, pick(assets, latest, emptyList()))
     }
 
+    private fun sourcesAfter(problem: Exception): List<String> {
+        val original = TurnipReleases.fetch
+        context.getSharedPreferences("turnip_releases", Context.MODE_PRIVATE).edit().putString("latest", previous().toString()).commit()
+        return try {
+            TurnipReleases.fetch = { _, _, url -> if ("The412Banner/Banners-Turnip" in url) throw problem else "[]" }
+            TurnipReleases.refresh(context).assets.map { it.source }.distinct()
+        } finally {
+            TurnipReleases.fetch = original
+        }
+    }
+
+    @Test fun aRepoThatNoLongerExistsStopsOfferingItsFiles() {
+        assertEquals(listOf("Banners-Turnip"), sourcesAfter(java.io.IOException("offline")))
+        assertEquals(emptyList<String>(), sourcesAfter(java.io.FileNotFoundException("GitHub answered HTTP 404")))
+    }
+
     @Test fun withNoEarlierCheckAFailedRepoContributesNothing() {
         val assets = JSONArray().apply { banner("r6").forEach(::put) }
         val latest = JSONArray()

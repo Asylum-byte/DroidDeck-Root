@@ -1648,7 +1648,6 @@
     <string name="pip_not_ready">O ecrã no ecrã fica disponível quando a sessão estiver pronta.</string>
     <string name="pip_permission">Permita o ecrã no ecrã para o DroidDeck nas definições do Android.</string>
     <string name="pip_unavailable">O Android não conseguiu abrir o ecrã no ecrã.</string>
-    <string name="game_more">Mais</string>
     <string name="game_edit_art">Editar imagens</string>
     <string name="game_unhide">Remover dos ocultos</string>
     <string name="game_hide_failed">Não foi possível sincronizar com o Steam. Feche o Steam e tente novamente.</string>
@@ -3519,6 +3518,8 @@
     <string name="storage_card_steam_updates_hint">O Steam arranca com a mesma rapidez. Sem o cartão, o Steam volta a transferi-los quando se atualiza.</string>
     <string name="storage_card_steam_art">Manter as imagens de jogos do Steam no cartão SD</string>
     <string name="storage_card_steam_art_hint">O Steam arranca com a mesma rapidez. Sem o cartão, o Steam volta a transferir as imagens.</string>
+    <string name="storage_card_steam_tools">Manter os ambientes Linux e os instaladores do Steam no cartão SD</string>
+    <string name="storage_card_steam_tools_hint">Os jogos iniciam com a mesma rapidez, mas alguns demoram mais uma única vez. Sem o cartão, alguns jogos podem não iniciar.</string>
     <string name="storage_card_frees">Liberta %1$s.</string>
     <string name="storage_card_moving">A mover ficheiros… %1$d%%</string>
     <string name="storage_card_no_space">Espaço livre insuficiente: mover estes ficheiros precisa de cerca de %1$s</string>
@@ -4145,7 +4146,15 @@
     <string name="game_resource_steam_cloud_detail">Para jogos com guardados na sua conta Steam</string>
     <string name="game_resource_search">Pesquisa na Web</string>
     <string name="game_tab_addons">Addons</string>
-    <string name="game_tab_install">Instalar</string>
+    <string name="game_stat_playtime">Tempo de jogo</string>
+    <string name="game_deck_playable">Jogável</string>
+    <string name="game_deck_unsupported">Não suportado</string>
+    <string name="game_fact_genres">Géneros</string>
+    <string name="game_fact_modes">Jogadores</string>
+    <string name="game_pad_full">Suporte total</string>
+    <string name="game_pad_partial">Suporte parcial</string>
+    <string name="game_details_from_steam">Texto e imagens da Steam</string>
+    <string name="achievements_partial">A Steam guarda apenas algumas no dispositivo. Todas aparecem enquanto a Steam está aberta.</string>
     <string name="game_install_location">Localização</string>
     <string name="game_install_folder">Pasta</string>
     <string name="game_install_size">Tamanho no disco</string>

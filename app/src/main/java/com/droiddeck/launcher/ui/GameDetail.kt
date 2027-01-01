@@ -8,10 +8,9 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.CompositionLocalProvider
 import com.droiddeck.launcher.files.AndroidGameFiles
-import com.droiddeck.launcher.stores.GameFacts
+import com.droiddeck.launcher.stores.GameInfo
+import com.droiddeck.launcher.stores.SteamAchievements
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.foundation.shape.CircleShape
@@ -24,9 +23,7 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,8 +44,6 @@ import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.VideogameAsset
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -66,7 +61,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -142,6 +136,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 
 internal class GameRef(val appId: Int?, val store: Store?, val storeId: String?) {
     fun game(games: List<Library.SteamGame>): Library.SteamGame? = when {
@@ -164,11 +159,12 @@ internal class GameRef(val appId: Int?, val store: Store?, val storeId: String?)
     }
 }
 
-internal enum class GameTab { ABOUT, ACHIEVEMENTS, LAUNCH, SAVES, ADDONS, INSTALL }
+internal enum class GameTab { ABOUT, ACHIEVEMENTS, LAUNCH, SAVES, ADDONS, MANAGE }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun GameDetail(
-    key: String, s: FrontEndState, a: FrontEndActions, lead: FocusRequester, backLabel: String, hopRail: String?, onBack: () -> Unit, inStore: Boolean = false,
+    key: String, s: FrontEndState, a: FrontEndActions, lead: FocusRequester, backLabel: String, hopRail: String?, onBack: () -> Unit, inStore: Boolean = false, startTab: GameTab? = null,
 ) {
     val narrow = LocalNarrowPane.current
     val stacked = narrow || LocalConfiguration.current.screenWidthDp < 700
@@ -192,21 +188,32 @@ internal fun GameDetail(
     val title = game?.name ?: item?.title ?: installed?.sidecar?.title ?: id.orEmpty()
     val favoriteKey = if (store == Store.STEAM && id != null) "app:$id" else if (store != null && id != null) "${store.id}:$id" else game?.let { GameRef.key(it) } ?: key
     val scores = if (source != Library.ADDED) rememberGameScores(title.takeIf { it.isNotBlank() && it != id }) else null
-    val achievements = remember(store, id, item?.accessible, installed) {
+    val steamGame = game?.takeIf { Library.fromSteamClient(it) && it.appId > 0 }
+    val achievements = remember(store, id, item?.accessible, installed, steamGame?.appId, s.shortcutPicker) {
         when {
+            steamGame != null -> SteamAchievements.game(steamGame.appId.toLong()).takeUnless { s.shortcutPicker }
             store == null || StoreAchievements.forSource(store.id) == null -> null
             item?.accessible == true -> StoreAchievements.Game.of(item)
             installed != null -> StoreAchievements.Game.of(installed.sidecar)
             else -> null
         }
     }
-    val achievementState = rememberAchievements(achievements)
+    val steamRecord = rememberSteamRecord(steamGame)
+    val achievementState = steamAchievementState(rememberAchievements(achievements), steamGame, steamRecord)
     val listed = if (store == null) null else (StoresState.found[store].orEmpty() + StoresState.shelves[store]?.all.orEmpty()).firstOrNull { it.id == id }
-    val developer = item?.developer?.ifBlank { null } ?: listed?.developer.orEmpty()
-    val publisher = item?.publisher?.ifBlank { null } ?: listed?.publisher.orEmpty()
-    val releaseDate = item?.releaseDate?.ifBlank { null } ?: listed?.releaseDate.orEmpty()
-    val description = item?.let { com.droiddeck.launcher.stores.cleanStoreText(it.description) }.orEmpty()
+    val named = title.isNotBlank() && title != id
+    val infoKey = remember(game, store, id, title, s.shortcutPicker) { if (s.shortcutPicker) null else infoKey(game, store, id, title.takeIf { named }.orEmpty()) }
+    val info = rememberGameInfo(infoKey)
+    val compat = rememberCompat(info?.steamAppId?.takeIf { it > 0 } ?: steamGame?.appId?.toLong())
+    val developer = item?.developer?.ifBlank { null } ?: listed?.developer?.ifBlank { null } ?: info?.developer.orEmpty()
+    val publisher = item?.publisher?.ifBlank { null } ?: listed?.publisher?.ifBlank { null } ?: info?.publisher.orEmpty()
+    val released = releasedText(item?.releaseDate?.ifBlank { null } ?: listed?.releaseDate?.ifBlank { null }) ?: releasedText(info?.released).orEmpty()
+    val own = item?.let { com.droiddeck.launcher.stores.cleanStoreText(it.description) }.orEmpty()
         .takeUnless { it.trim().equals(title.trim(), ignoreCase = true) }.orEmpty()
+    // A store's list often carries one line where its page has the whole text.
+    val about = info?.about?.ifBlank { null } ?: info?.summary.orEmpty()
+    val description = if (about.length > own.length) about else own
+    val summary = info?.summary?.ifBlank { null } ?: description.lineSequence().firstOrNull { it.length > 40 }.orEmpty()
     val scored = scores != null && (scores.metacritic != Lookup.None || scores.hltb != Lookup.None)
     val prefix = game?.protonPrefix?.takeIf { it.isDirectory }
     val mac = installed?.sidecar?.isMac == true
@@ -216,15 +223,15 @@ internal fun GameDetail(
     val resolvedStoreUrl = rememberResolvedStoreUrl(game, store, id, item, listed, installed)
     val storeLink = storePageLink(game, store, id, item, listed, installed, resolvedStoreUrl)
     val tabs = buildList {
-        if (description.isNotBlank() || developer.isNotBlank() || publisher.isNotBlank() || releaseDate.isNotBlank() || scored || (!s.shortcutPicker && ((title.isNotBlank() && title != id) || storeLink != null))) add(GameTab.ABOUT)
+        if (description.isNotBlank() || developer.isNotBlank() || publisher.isNotBlank() || released.isNotBlank() || scored || (!s.shortcutPicker && (named || storeLink != null))) add(GameTab.ABOUT)
         if (achievementState != null) add(GameTab.ACHIEVEMENTS)
         val cloud = game?.library == Library.XBOX_CLOUD
         if (game != null && !cloud) add(GameTab.LAUNCH)
         if (game != null && game.library == Library.ADDED && (prefix != null || mac)) add(GameTab.SAVES)
         if (addonTargets.isNotEmpty()) add(GameTab.ADDONS)
-        if ((game != null && !cloud) || installed != null) add(GameTab.INSTALL)
+        if ((game != null && !cloud) || installed != null) add(GameTab.MANAGE)
     }
-    var picked by remember(key) { mutableStateOf<GameTab?>(null) }
+    var picked by remember(key) { mutableStateOf(startTab) }
     val tab = picked?.takeIf { it in tabs } ?: tabs.firstOrNull()
     val tabFocus = remember(key) { GameTab.entries.associateWith { FocusRequester() } }
     var inPanel by remember(key) { mutableStateOf(false) }
@@ -235,7 +242,7 @@ internal fun GameDetail(
         if (dropped == 0) return@LaunchedEffect
         androidx.compose.runtime.withFrameNanos { }
         val t = tab ?: return@LaunchedEffect
-        if (!inPage) focusWithinFrames({ onStrip }) { tabFocus.getValue(t) }
+        if (!inPage) focusWithinFrames({ inPage }) { if (tabs.size > 1) tabFocus.getValue(t) else lead }
     }
     var steppedTo by remember(key) { mutableStateOf<GameTab?>(null) }
     LaunchedEffect(steppedTo, tab) {
@@ -257,7 +264,7 @@ internal fun GameDetail(
     // a session of this game waiting in ice: its last picture is the hero until it is thawed or discarded
     val frozen = game?.let { g -> s.frozenSessions.firstOrNull { it.gameId != null && (it.gameId == Integer.toUnsignedString(g.appId) || it.gameId == g.gameIdString) } }
     val frozenHero = remember(frozen?.id, frozen?.picture) { frozen?.picture?.asAndroidBitmap() }
-    val art: Any? = frozenHero ?: game?.hero ?: item?.imageUrl ?: installed?.sidecar?.hero ?: installed?.sidecar?.cover
+    val art: Any? = frozenHero ?: game?.hero ?: item?.imageUrl ?: installed?.sidecar?.hero ?: installed?.sidecar?.cover ?: info?.shots?.firstOrNull()?.full
     val artModel: Any? = if (art is String) cardArtRequest(art, item?.tallImageUrl) else art
     val inset = LocalDetailInset.current
     // The hero stands in for the slot's tile while this page shows: gone with the page, unless the Frozen row has placed its own since.
@@ -270,7 +277,16 @@ internal fun GameDetail(
             heroTile[0] = null
         }
     }
-    GameBackdrop(artModel, art ?: game?.art, hueOf(title), fadeTop = inset.top < 8.dp, onArtPlaced = {
+    val tools = if (game == null || s.shortcutPicker || game.library == Library.XBOX_CLOUD) emptyList() else rememberGameTools(game, a)
+    val tabsInView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    val tabsRoom = with(LocalDensity.current) { TabsRoom.toPx() }
+    LaunchedEffect(picked) {
+        if (picked == null || picked == startTab) return@LaunchedEffect
+        androidx.compose.runtime.withFrameNanos { }
+        tabsInView.scrollIntoView(androidx.compose.ui.geometry.Rect(0f, 0f, 1f, tabsRoom))
+    }
+    val stats = gameStats(game, steamRecord, achievementState, compat, info?.steamAppId?.takeIf { it > 0 } ?: steamGame?.appId?.toLong() ?: 0L, scores) { picked = GameTab.ACHIEVEMENTS; steppedTo = GameTab.ACHIEVEMENTS }
+    GameBackdrop(artModel, art ?: game?.art, hueOf(title), fadeTop = inset.top < 8.dp, tall = stacked, onArtPlaced = {
         StoresMotion.heroAt = it
         frozen?.let { f -> if (it != null) { FrozenHandoff.tiles[f.id] = it; heroTile[0] = it } }
     }) {
@@ -284,6 +300,7 @@ internal fun GameDetail(
                             if (installed != null && installed.sidecar.store == Store.ITCH) ItchCheckButton(installed)
                             if (installed != null && installed.sidecar.store == Store.GAMEJOLT) GameJoltCheckButton(installed)
                             if (installed != null && installed.sidecar.store == Store.HUMBLE) HumbleCheckButton(installed)
+                            if (game != null && game.library != Library.XBOX_CLOUD) EditArtButton(game)
                             FavoriteButton(favoriteKey)
                             RemoveButton(title, game, installed, a)
                         }
@@ -292,13 +309,14 @@ internal fun GameDetail(
             }
             val header: @Composable () -> Unit = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Spacer(Modifier.height(if (narrow) 8.dp else 20.dp))
-                    GameTitle(title, game?.logo ?: item?.logoUrl, if (narrow) 30.sp else 40.sp)
-                    GameStatusLine(source, game, item, installed, download?.location ?: failed?.location)
+                    Spacer(Modifier.height(if (stacked) StackedArtRoom else 12.dp))
+                    GameTitle(title, game?.logo ?: item?.logoUrl, if (stacked) 30.sp else 34.sp)
+                    GameStatusLine(source, game, item, installed, download?.location ?: failed?.location, steamRecord?.updateWaiting == true)
                     if (!failed?.error.isNullOrBlank()) Text(
                         failed!!.error!!, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis,
                     )
+                    if (!s.shortcutPicker) HeroText(listOf(developer, YEAR.find(released)?.value.orEmpty(), info?.genres.orEmpty().take(2).joinToString(", ")), summary, stacked)
                     Spacer(Modifier.height(2.dp))
                     if (frozen != null && !s.shortcutPicker) CompositionLocalProvider(LocalPillButtons provides true) {
                         PrimaryButton(
@@ -307,49 +325,66 @@ internal fun GameDetail(
                             onClick = { a.onThawSlot(frozen.id) },
                         )
                     }
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                            CompositionLocalProvider(LocalPillButtons provides true, LocalGradientOutline provides true) {
-                                GameActions(store, id, game, item, installed, s, a, Modifier.focusRequester(lead), compactMenu = stacked, inStore = inStore, part = ActionPart.LEAD)
+                    CompositionLocalProvider(LocalPillButtons provides true) {
+                        val play: @Composable (Modifier) -> Unit = { m ->
+                            CompositionLocalProvider(LocalGradientOutline provides true) {
+                                GameActions(store, id, game, item, installed, s, a, m.focusRequester(lead), inStore = inStore, part = ActionPart.LEAD, wide = true)
                             }
-                            ShaderPrepProgress(game, Modifier.weight(1f))
                         }
-                        Spacer(Modifier.height(LeadGap - ActionGap))
-                        GameCapsule(scores) { GameActions(store, id, game, item, installed, s, a, Modifier, compactMenu = stacked, inStore = inStore, part = ActionPart.REST) }
+                        val rest: @Composable () -> Unit = {
+                            GameActions(store, id, game, item, installed, s, a, Modifier, inStore = inStore, part = ActionPart.REST) { ShaderPrepProgress(game, Modifier.width(260.dp)) }
+                        }
+                        val quick = tools.filter { it.quick }
+                        if (stacked) {
+                            play(Modifier.fillMaxWidth().heightIn(min = 50.dp))
+                            GameToolTiles(quick)
+                            rest()
+                        } else Actions {
+                            play(Modifier.widthIn(min = 148.dp))
+                            quick.forEach { GameToolPill(it) }
+                            rest()
+                        }
                     }
+                    GameStatStrip(stats, stacked, Modifier.padding(top = 4.dp))
                 }
             }
             if (StoresMotion.heroLands) header() else Rise(1) { header() }
             if (tab != null) Rise(2) {
-                Column(Modifier.fillMaxWidth().padding(top = ActionGap), verticalArrangement = Arrangement.spacedBy(ActionGap)) {
+                Column(Modifier.bringIntoViewRequester(tabsInView).fillMaxWidth().padding(top = ActionGap), verticalArrangement = Arrangement.spacedBy(ActionGap)) {
                     val labels = tabs.map { t ->
                         when (t) {
                             GameTab.ABOUT -> stringResource(R.string.game_tab_about)
-                            GameTab.ACHIEVEMENTS -> achievementState?.list?.takeIf { it.isNotEmpty() && !stacked }?.let { list ->
-                                stringResource(R.string.game_tab_achievements_count, stringResource(R.string.achievements_title), achievementState.done, list.size)
+                            GameTab.ACHIEVEMENTS -> achievementState?.takeIf { it.total > 0 && !stacked }?.let { state ->
+                                stringResource(R.string.game_tab_achievements_count, stringResource(R.string.achievements_title), state.done, state.total)
                             } ?: stringResource(R.string.achievements_title)
                             GameTab.LAUNCH -> stringResource(R.string.game_tab_launch)
                             GameTab.SAVES -> stringResource(if (CloudSaves.supports(Store.byId(source))) R.string.game_tab_saves_cloud else R.string.games_saves)
                             GameTab.ADDONS -> stringResource(R.string.game_tab_addons)
-                            GameTab.INSTALL -> stringResource(R.string.game_tab_install)
+                            GameTab.MANAGE -> stringResource(R.string.setup_manage)
                         }
                     }
-                    GameTabBar(
+                    if (tabs.size > 1) GameTabBar(
                         labels, tabs.indexOf(tab), { picked = tabs[it] }, Modifier.onFocusChanged { onStrip = it.hasFocus },
-                        focusRequesters = tabs.map { tabFocus.getValue(it) }, bumpers = tabs.size > 1, compact = stacked,
+                        focusRequesters = tabs.map { tabFocus.getValue(it) }, bumpers = true, compact = stacked,
                     )
                     Box(Modifier.fillMaxWidth().onFocusChanged { if (inPanel && !it.hasFocus) dropped++; inPanel = it.hasFocus }.testTag("game-tab-${tab.name.lowercase()}")) {
                         CompositionLocalProvider(LocalRevealChecked provides false) {
                             when (tab) {
-                                GameTab.ABOUT -> AboutTab(developer, publisher, releaseDate, description, scores, stacked) {
+                                GameTab.ABOUT -> AboutTab(info, detailRows(developer, publisher, released, info, steamRecord), description, scores, stacked) {
                                     if (!s.shortcutPicker) GameResourcesRow(title.takeUnless { it == id }.orEmpty(), game, store, id, item, listed, installed, resolvedStoreUrl)
                                 }
-                                GameTab.ACHIEVEMENTS -> achievementState?.let { st -> AchievementsTab(StoreAchievements.forSource(store?.id)?.label.orEmpty(), st) }
+                                GameTab.ACHIEVEMENTS -> achievementState?.let { st -> AchievementsTab(StoreAchievements.forSource(achievements?.source)?.label.orEmpty(), st) }
                                 GameTab.LAUNCH -> if (game != null) LaunchTab(game, s, a, hopRail)
                                 GameTab.SAVES -> if (game != null && mac) Column(Modifier.fillMaxWidth().tabPanel(), verticalArrangement = Arrangement.spacedBy(2.dp)) { CloudRows(game, mac = true) }
                                     else if (game != null && prefix != null) SavesTab(game, prefix, a)
                                 GameTab.ADDONS -> if (game != null) AddonsTab(game, addonTargets, s.sessionRunning, a)
-                                GameTab.INSTALL -> InstallTab(game, installed, item, store)
+                                GameTab.MANAGE -> if (stacked) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    if (tools.isNotEmpty()) GameToolList(tools)
+                                    InstallTab(game, installed, item, store)
+                                } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    if (tools.isNotEmpty()) GameToolList(tools, Modifier.weight(1f))
+                                    InstallTab(game, installed, item, store, Modifier.weight(1.3f))
+                                }
                             }
                         }
                     }
@@ -372,7 +407,7 @@ internal fun SourceBadge(source: String) {
 }
 
 @Composable
-private fun GameStatusLine(source: String, game: Library.SteamGame?, item: CatalogItem?, installed: InstalledStoreGame?, downloadAt: String?) {
+private fun GameStatusLine(source: String, game: Library.SteamGame?, item: CatalogItem?, installed: InstalledStoreGame?, downloadAt: String?, updateWaiting: Boolean = false) {
     val ctx = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val pal = LocalPalette.current
@@ -397,7 +432,8 @@ private fun GameStatusLine(source: String, game: Library.SteamGame?, item: Catal
     ) {
         SourceBadge(source)
         if (where.isNotBlank()) StatusChip(where)
-        if (size != null) StatusChip(formatBytes(size))
+        if (size != null && size > 0) StatusChip(formatBytes(size))
+        if (updateWaiting) StatusChip(stringResource(R.string.upd_available), Icons.Outlined.Download, pal.signal)
     }
 }
 
@@ -414,22 +450,22 @@ private fun StatusChip(text: String, icon: androidx.compose.ui.graphics.vector.I
 }
 
 private val ActionGap = 12.dp
-private val LeadGap = 20.dp
+private val StackedArtRoom = 92.dp
+/** How much of the tabs and their panel a tab change brings on screen. */
+private val TabsRoom = 340.dp
+private val YEAR = Regex("\\b(19|20[0-4])\\d\\b")
 
+/** Who made the game, when and what it is, then the store's short text. */
 @Composable
-private fun GameCapsule(scores: GameScores?, actions: @Composable () -> Unit) {
-    var noActions by remember { mutableStateOf(false) }
-    val shown = scores?.takeIf { it.metacritic != Lookup.None || it.hltb != Lookup.None }
-    val empty = noActions && shown == null
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().then(if (empty) Modifier else Modifier.padding(top = ActionGap).glass(RoundedCornerShape(30.dp)).padding(6.dp)),
-    ) {
-        CompositionLocalProvider(LocalPillButtons provides true) {
-            Box(Modifier.weight(1f).onSizeChanged { noActions = it.height == 0 }) { actions() }
-        }
-        shown?.let { CapsuleScores(it, Modifier.padding(start = 8.dp, end = 10.dp)) }
-    }
+private fun HeroText(facts: List<String>, summary: String, stacked: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val onArt = TextStyle(shadow = Shadow(colors.background.copy(alpha = 0.9f), blurRadius = 14f))
+    val line = facts.filter { it.isNotBlank() }.joinToString("  ·  ")
+    if (line.isNotBlank()) Text(line, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground.copy(alpha = 0.92f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = onArt, modifier = Modifier.testTag("game-credits"))
+    if (summary.isNotBlank()) Text(
+        summary, fontSize = 14.sp, lineHeight = 20.sp, color = colors.onBackground.copy(alpha = 0.9f), maxLines = if (stacked) 4 else 3, overflow = TextOverflow.Ellipsis,
+        style = onArt, modifier = Modifier.widthIn(max = 560.dp).testTag("game-summary"),
+    )
 }
 
 @Composable
@@ -565,8 +601,8 @@ internal enum class ActionPart { ALL, LEAD, REST }
 @Composable
 internal fun GameActions(
     store: Store?, id: String?, game: Library.SteamGame?, item: CatalogItem?, installed: InstalledStoreGame?,
-    s: FrontEndState, a: FrontEndActions, leadOn: Modifier, compactMenu: Boolean = false, inStore: Boolean = false,
-    part: ActionPart = ActionPart.ALL,
+    s: FrontEndState, a: FrontEndActions, leadOn: Modifier, inStore: Boolean = false,
+    part: ActionPart = ActionPart.ALL, wide: Boolean = false, first: @Composable () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val lead = part != ActionPart.REST
@@ -578,10 +614,11 @@ internal fun GameActions(
     val cloud = game?.library == Library.XBOX_CLOUD && installed == null
     val downloadBytes = catalogSize(item)
     Actions {
+        first()
         when {
             s.shortcutPicker && game != null -> {
-                if (lead) PrimaryButton(stringResource(R.string.game_shortcut_choose), enabled = !s.busy, main = true, icon = Icons.Filled.PlayArrow, modifier = leadOn) { a.onSteamGame(game) }
-                if (rest) FileButtons(game, a, includeAndroidFiles = false)
+                if (lead) PrimaryButton(stringResource(R.string.game_shortcut_choose), enabled = !s.busy, main = true, fill = wide, icon = Icons.Filled.PlayArrow, modifier = leadOn) { a.onSteamGame(game) }
+                if (rest) FileButtons(game, a)
             }
             !cloud && (game != null || installed != null) -> {
                 val gone = storeKey?.let { StoresState.uninstalling[it] }
@@ -591,18 +628,12 @@ internal fun GameActions(
                     PrimaryButton(
                         stringResource(if (preparing) R.string.store_starting else R.string.stores_play),
                         enabled = !s.busy && !preparing && gone == null && download == null && !xboxBusy && (store != Store.GOG || installed?.sidecar?.isInstalled != false),
-                        main = true, icon = Icons.Filled.PlayArrow, modifier = leadOn,
+                        main = true, fill = wide, icon = Icons.Filled.PlayArrow, modifier = leadOn,
                     ) {
                         if (game != null) a.onSteamGame(game) else if (store != null && id != null) launchStoreGame(store, id, s, a)
                     }
                 }
                 if (rest) {
-                    if (game != null) {
-                        if (compactMenu) GameMoreMenu(game, a) else {
-                            FileButtons(game, a)
-                            GameShortcutMenu(game, a)
-                        }
-                    }
                     if (store == Store.ITCH && installed != null) ItchUpdateButton(installed, download == null && StoresState.uninstalling[installed.key] == null)
                     if (store == Store.GAMEJOLT && installed != null) GameJoltUpdateButton(installed, download == null && StoresState.uninstalling[installed.key] == null)
                     if (store == Store.GAMEJOLT && installed != null) GameJoltVersionButton(installed, download == null && StoresState.uninstalling[installed.key] == null)
@@ -652,30 +683,26 @@ internal fun GameActions(
                             SecondaryButton(stringResource(R.string.bnet_open)) { a.onBattleNet() }
                         }
                     }
-                    if (game != null && !compactMenu) {
-                        HideButton(hideKey(game), game)
-                        EditArtButton(game)
-                    }
                 }
             }
             download != null -> {
                 if (rest) SteadyDownloadChip(download)
                 if (lead) {
                     if (download.state != DownloadState.PAUSED) SecondaryButton(stringResource(R.string.stores_dl_pause), modifier = leadOn) { DownloadQueue.pause(download.key) }
-                    else PrimaryButton(stringResource(R.string.stores_dl_resume), main = true, modifier = leadOn) { DownloadQueue.resume(ctx, download.key) }
+                    else PrimaryButton(stringResource(R.string.stores_dl_resume), main = true, fill = wide, modifier = leadOn) { DownloadQueue.resume(ctx, download.key) }
                 }
                 if (rest) ConfirmButton(stringResource(R.string.stores_dl_cancel), stringResource(R.string.stores_dl_cancel_confirm)) { DownloadQueue.cancel(ctx, download.key) }
             }
             failed != null -> {
                 if (rest) ActionChip(stringResource(R.string.stores_dl_failed), ok = false)
-                if (lead) PrimaryButton(stringResource(R.string.stores_dl_resume), main = true, modifier = leadOn) {
+                if (lead) PrimaryButton(stringResource(R.string.stores_dl_resume), main = true, fill = wide, modifier = leadOn) {
                     if (item != null) StoresState.requestInstall(ctx, item) else DownloadQueue.retry(ctx, failed.key)
                 }
                 if (rest) ConfirmButton(stringResource(R.string.stores_dl_clear), stringResource(R.string.stores_dl_cancel_confirm), compact = true) { DownloadQueue.clear(ctx, failed.key) }
             }
             cloud -> {
                 val cloudId = game.storeId.orEmpty()
-                if (lead) XboxStreamButton(cloudId, game.name, main = true, modifier = leadOn)
+                if (lead) XboxStreamButton(cloudId, game.name, main = true, wide = wide, modifier = leadOn)
                 if (rest && item?.installable == true && item.xboxPc) {
                     SecondaryButton(
                         if (StoresState.isUnfinished(item)) stringResource(R.string.stores_resume_install)
@@ -686,19 +713,19 @@ internal fun GameActions(
                 if (rest && item != null && StoresState.isUnfinished(item)) ConfirmButton(stringResource(R.string.stores_dl_clear), stringResource(R.string.stores_dl_cancel_confirm), compact = true) { StoresState.clearUnfinished(ctx, item) }
                 if (rest) XboxLibraryButton(cloudId, item)
             }
-            store == Store.BATTLENET && item != null -> if (lead) InstallButton(stringResource(R.string.stores_install), leadOn) { StoresState.requestInstall(ctx, item) }
+            store == Store.BATTLENET && item != null -> if (lead) InstallButton(stringResource(R.string.stores_install), leadOn, wide) { StoresState.requestInstall(ctx, item) }
             store == Store.XBOX && item != null && !item.xboxPc && item.xboxCloud -> {
-                if (lead) XboxStreamButton(item.id, item.title, main = true, modifier = leadOn)
+                if (lead) XboxStreamButton(item.id, item.title, main = true, wide = wide, modifier = leadOn)
                 if (rest) XboxLibraryButton(item.id, item)
             }
             item?.installable == true && StoresState.isUnfinished(item) -> {
-                if (lead) InstallButton(stringResource(R.string.stores_resume_install), leadOn) { StoresState.requestInstall(ctx, item) }
+                if (lead) InstallButton(stringResource(R.string.stores_resume_install), leadOn, wide) { StoresState.requestInstall(ctx, item) }
                 if (rest) ConfirmButton(stringResource(R.string.stores_dl_clear), stringResource(R.string.stores_dl_cancel_confirm), compact = true) { StoresState.clearUnfinished(ctx, item) }
             }
             item?.installable == true -> {
                 if (lead) InstallButton(
                     if (downloadBytes > 0) stringResource(R.string.stores_install_size, formatBytes(downloadBytes)) else stringResource(R.string.stores_install),
-                    leadOn,
+                    leadOn, wide,
                 ) { StoresState.requestInstall(ctx, item) }
                 if (rest && store == Store.XBOX && item.xboxCloud) {
                     XboxStreamButton(item.id, item.title)
@@ -707,16 +734,16 @@ internal fun GameActions(
                 if (rest && !item.accessible) SecondaryButton(buyLabel(item)) { openStoreUrl(ctx, item) }
             }
             item != null && (item.store == Store.ITCH || item.store == Store.GAMEJOLT) && item.isFree -> {
-                if (lead) InstallButton(stringResource(R.string.stores_install), leadOn) { StoresState.requestInstall(ctx, item) }
+                if (lead) InstallButton(stringResource(R.string.stores_install), leadOn, wide) { StoresState.requestInstall(ctx, item) }
                 if (rest) SecondaryButton(stringResource(R.string.stores_view_on, item.store.shortLabel)) { openStoreUrl(ctx, item) }
             }
             item != null && item.isFree -> if (lead) {
                 val adding = StoresState.claiming[item.key] == true
-                PrimaryButton(stringResource(if (adding) R.string.stores_claiming else R.string.stores_get_free), enabled = !adding, main = true, modifier = leadOn) {
+                PrimaryButton(stringResource(if (adding) R.string.stores_claiming else R.string.stores_get_free), enabled = !adding, main = true, fill = wide, modifier = leadOn) {
                     if (StoresState.canClaim(item)) StoresState.claim(ctx, item) { openStoreUrl(ctx, item) } else openStoreUrl(ctx, item)
                 }
             }
-            item != null -> if (lead) PrimaryButton(buyLabel(item), main = true, modifier = leadOn) { openStoreUrl(ctx, item) }
+            item != null -> if (lead) PrimaryButton(buyLabel(item), main = true, fill = wide, modifier = leadOn) { openStoreUrl(ctx, item) }
         }
         if (rest) {
             val entryKey = game?.let(::hideKey) ?: storeKey
@@ -745,11 +772,11 @@ internal fun rememberXboxCloudRows(s: FrontEndState): List<Library.SteamGame> {
 }
 
 @Composable
-private fun XboxStreamButton(id: String, title: String, main: Boolean = false, modifier: Modifier = Modifier) {
+private fun XboxStreamButton(id: String, title: String, main: Boolean = false, wide: Boolean = false, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { XboxCloudGames.prefetch(ctx) }
     val label = stringResource(R.string.game_stream)
-    if (main) PrimaryButton(label, main = true, icon = Icons.Filled.PlayArrow, modifier = modifier) { XboxCloudGames.stream(ctx, id, title) }
+    if (main) PrimaryButton(label, main = true, fill = wide, icon = Icons.Filled.PlayArrow, modifier = modifier) { XboxCloudGames.stream(ctx, id, title) }
     else SecondaryButton(label, modifier = modifier) { XboxCloudGames.stream(ctx, id, title) }
 }
 
@@ -784,12 +811,9 @@ private fun buyLabel(item: CatalogItem): String = when {
 }
 
 @Composable
-internal fun FileButtons(game: Library.SteamGame, a: FrontEndActions, includeAndroidFiles: Boolean = true) {
+private fun FileButtons(game: Library.SteamGame, a: FrontEndActions) {
     game.gameFiles?.takeIf { it.isDirectory }?.let { dir ->
         SecondaryButton(stringResource(R.string.games_files), compact = true) { a.onBrowseFiles(dir) }
-        if (includeAndroidFiles) rememberAndroidGameFiles(dir)?.let { open ->
-            SecondaryButton(stringResource(R.string.games_files_android), compact = true, onClick = open)
-        }
     }
     game.protonPrefix?.takeIf { it.isDirectory }?.let { dir -> SecondaryButton(stringResource(R.string.games_prefix), compact = true) { a.onBrowseFiles(dir) } }
     if (NoSteamLaunch.hasWindowsDesktop(game)) {
@@ -799,7 +823,7 @@ internal fun FileButtons(game: Library.SteamGame, a: FrontEndActions, includeAnd
 }
 
 @Composable
-private fun rememberAndroidGameFiles(dir: File): (() -> Unit)? {
+internal fun rememberAndroidGameFiles(dir: File): (() -> Unit)? {
     val context = LocalContext.current
     val available = remember(context, dir) { AndroidGameFiles.intent(context, dir) != null }
     return if (available) {
@@ -809,19 +833,6 @@ private fun rememberAndroidGameFiles(dir: File): (() -> Unit)? {
             }
         }
     } else null
-}
-
-@Composable
-internal fun GameShortcutMenu(g: Library.SteamGame, a: FrontEndActions) {
-    var open by remember(g.gameId) { mutableStateOf(false) }
-    Box {
-        SecondaryButton(stringResource(R.string.game_shortcut), compact = true) { open = !open }
-        AnchoredMenu(open, onDismiss = { open = false }, title = stringResource(R.string.game_shortcut)) { first ->
-            MenuItem(stringResource(R.string.game_shortcut_add), checked = false, focusRequester = first) { open = false; a.onGameShortcut(g) }
-            MenuItem(stringResource(R.string.game_file_export), checked = false) { open = false; a.onExportGameFile(g) }
-            MenuItem(stringResource(R.string.game_link_copy), checked = false) { open = false; a.onCopyGameLink(g) }
-        }
-    }
 }
 
 @Composable
@@ -852,41 +863,7 @@ internal fun HideButton(key: String, g: Library.SteamGame?) {
 @Composable
 internal fun EditArtButton(g: Library.SteamGame) {
     val open = rememberEditArt(g) ?: return
-    IconAction(Icons.Outlined.Edit, stringResource(R.string.game_edit_art), "game:edit", onClick = open)
-}
-
-@Composable
-private fun GameMoreMenu(g: Library.SteamGame, a: FrontEndActions) {
-    var open by remember(g.gameId) { mutableStateOf(false) }
-    val edit = rememberEditArt(g)
-    val ctx = LocalContext.current
-    rememberHiddenSync()
-    val hidden = LibraryHidden.isHidden(hideKey(g), g)
-    val failed = stringResource(R.string.game_hide_failed)
-    Box {
-        SecondaryButton(stringResource(R.string.game_more)) { open = !open }
-        AnchoredMenu(open, onDismiss = { open = false }, title = stringResource(R.string.game_more), compact = true) { first ->
-            var lead: FocusRequester? = first
-            fun take(): FocusRequester? = lead.also { lead = null }
-            g.gameFiles?.takeIf { it.isDirectory }?.let { dir ->
-                MenuItem(stringResource(R.string.games_files), checked = false, focusRequester = take()) { open = false; a.onBrowseFiles(dir) }
-                rememberAndroidGameFiles(dir)?.let { view ->
-                    MenuItem(stringResource(R.string.games_files_android), checked = false) { open = false; view() }
-                }
-            }
-            g.protonPrefix?.takeIf { it.isDirectory }?.let { dir -> MenuItem(stringResource(R.string.games_prefix), checked = false, focusRequester = take()) { open = false; a.onBrowseFiles(dir) } }
-            if (NoSteamLaunch.hasWindowsDesktop(g)) {
-                MenuItem(stringResource(R.string.games_windows_desktop), checked = false) { open = false; a.onWindowsDesktop(g) }
-                MenuItem(stringResource(R.string.games_run_program), checked = false) { open = false; GamesDialogState.runningOn = g }
-            }
-            MenuItem(stringResource(R.string.game_shortcut_add), checked = false, focusRequester = take()) { open = false; a.onGameShortcut(g) }
-            MenuItem(stringResource(R.string.game_file_export), checked = false) { open = false; a.onExportGameFile(g) }
-            MenuItem(stringResource(R.string.game_link_copy), checked = false) { open = false; a.onCopyGameLink(g) }
-            val hideKey = hideKey(g)
-            MenuItem(stringResource(if (hidden) R.string.game_unhide else R.string.common_hide), checked = false) { open = false; if (!LibraryHidden.set(ctx, hideKey, g, !hidden)) Toast.makeText(ctx, failed, Toast.LENGTH_LONG).show() }
-            edit?.let { run -> MenuItem(stringResource(R.string.game_edit_art), checked = false) { open = false; run() } }
-        }
-    }
+    IconAction(Icons.Outlined.Edit, stringResource(R.string.game_edit_art), "game:edit", frosted = true, onClick = open)
 }
 
 @Composable
@@ -996,48 +973,39 @@ internal fun RemoveButton(title: String, game: Library.SteamGame?, installed: In
 }
 
 @Composable
-private fun InstallButton(label: String, modifier: Modifier = Modifier, onInstall: () -> Unit) {
+private fun InstallButton(label: String, modifier: Modifier = Modifier, wide: Boolean = false, onInstall: () -> Unit) {
     val placed = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
     Box(Modifier.onGloballyPositioned { placed[0] = it }) {
-        PrimaryButton(label, main = true, modifier = modifier) {
+        PrimaryButton(label, main = true, fill = wide, modifier = modifier) {
             StoresMotion.markInstall(placed[0]?.takeIf { it.isAttached }?.boundsInRoot(), label)
             onInstall()
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AboutTab(developer: String, publisher: String, releaseDate: String, description: String, scores: GameScores?, stacked: Boolean, resources: @Composable () -> Unit) {
+private fun AboutTab(info: GameInfo.Info?, rows: List<Pair<String, String>>, description: String, scores: GameScores?, stacked: Boolean, resources: @Composable () -> Unit) {
     val aboutText: @Composable () -> Unit = {
-        if (description.isNotBlank()) {
-            val floor = LocalDetailFloor.current
-            val density = LocalDensity.current
-            var room by remember { mutableStateOf(AboutHeight) }
-            val fill = Modifier.onGloballyPositioned { c -> room = maxOf(AboutHeight, with(density) { (floor() - c.positionInRoot().y).toDp() - 14.dp }) }
-            StoreAbout(description, room, Modifier.fillMaxWidth().then(fill))
-        }
+        val floor = LocalDetailFloor.current
+        val density = LocalDensity.current
+        var room by remember { mutableStateOf(AboutHeight) }
+        val fill = Modifier.onGloballyPositioned { c -> room = maxOf(AboutHeight, with(density) { (floor() - c.positionInRoot().y).toDp() - 14.dp }) }
+        StoreAbout(description, if (room.value > 2000f) AboutHeight else room, Modifier.fillMaxWidth().then(fill))
     }
-    if (stacked) Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth().tabPanel()) {
-        val released = GameFacts.releaseLabel(releaseDate).orEmpty()
-        val credits = listOf(developer, publisher, released).filter { it.isNotBlank() }.distinct()
-        if (credits.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.readable()) {
-            credits.forEachIndexed { i, part ->
-                Text(
-                    part, fontSize = 13.sp, fontWeight = if (i == 0 && part == developer) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (i == 0 && part == developer) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-                    modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.07f)).border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape).padding(horizontal = 12.dp, vertical = 6.dp),
-                )
-            }
-        }
-        aboutText()
-        resources()
-    } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
-        if (description.isNotBlank()) Column(Modifier.weight(1.3f).tabPanel()) { aboutText() }
-        Column((if (description.isNotBlank()) Modifier.weight(1f) else Modifier.fillMaxWidth()).tabPanel(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(headingUppercase(stringResource(R.string.store_details)), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
-            if (scores != null) StoreDetailRows(developer, publisher, releaseDate, scores) else StoreDetailRows(developer, publisher, releaseDate, GameScores(Lookup.None, Lookup.None))
-            Box(Modifier.padding(top = 8.dp)) { resources() }
+    val details: @Composable () -> Unit = {
+        SectionLabel(stringResource(R.string.store_details))
+        GameDetailRows(rows, scores)
+        if (info?.viaSteam == true) Text(stringResource(R.string.game_details_from_steam), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+        Box(Modifier.padding(top = 8.dp)) { resources() }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+        if (info != null) GameShots(info.shots, if (stacked) 150.dp else 168.dp)
+        if (stacked) {
+            if (description.isNotBlank()) Box(Modifier.fillMaxWidth().tabPanel()) { aboutText() }
+            Column(Modifier.fillMaxWidth().tabPanel(), verticalArrangement = Arrangement.spacedBy(4.dp)) { details() }
+        } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
+            if (description.isNotBlank()) Column(Modifier.weight(1.3f).tabPanel()) { aboutText() }
+            Column((if (description.isNotBlank()) Modifier.weight(1f) else Modifier.fillMaxWidth()).tabPanel(), verticalArrangement = Arrangement.spacedBy(4.dp)) { details() }
         }
     }
 }
@@ -1401,7 +1369,7 @@ private fun CloudRows(g: Library.SteamGame, mac: Boolean = false, onSynced: () -
 }
 
 @Composable
-private fun InstallTab(game: Library.SteamGame?, installed: InstalledStoreGame?, item: CatalogItem?, store: Store?) {
+private fun InstallTab(game: Library.SteamGame?, installed: InstalledStoreGame?, item: CatalogItem?, store: Store?, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val folder = installed?.folder ?: game?.gameFiles
     val sidecar = installed?.sidecar
@@ -1428,7 +1396,8 @@ private fun InstallTab(game: Library.SteamGame?, installed: InstalledStoreGame?,
             if (access != null) add(stringResource(R.string.game_install_access) to stringResource(if (access == "gamepass") R.string.stores_game_pass else R.string.game_install_access_owned))
         }
     }.filter { it.second.isNotBlank() }
-    Column(Modifier.fillMaxWidth().tabPanel(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier.fillMaxWidth().tabPanel(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        SectionLabel(stringResource(R.string.store_details))
         for ((label, value) in rows) FactRow(label, value)
     }
 }

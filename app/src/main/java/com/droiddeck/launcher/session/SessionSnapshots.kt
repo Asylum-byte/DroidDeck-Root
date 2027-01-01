@@ -520,7 +520,8 @@ object SessionSnapshots {
         val started = System.nanoTime()
         val startedAt = System.currentTimeMillis()
         val process = try {
-            NativeGuest.builder(rootfs, "/", argv, linkedMapOf("DDSNAP_VERBOSE" to "1"), emptyList())
+            // Without the system call layer, which keeps what ddsnap needs (pidfds) from the programs of a session
+            NativeGuest.builder(rootfs, "/", argv, linkedMapOf("DDSNAP_VERBOSE" to "1", "DDNATV_LAYER" to "0"), emptyList())
                 .redirectErrorStream(true).start()
         } catch (e: Exception) {
             return Failure("ddsnap did not start: ${e.message}", untouched = true)

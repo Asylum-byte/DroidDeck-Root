@@ -23,9 +23,7 @@ internal fun HexenSetup(supported: Boolean, available: Boolean) {
         }
         if (HexenPack.gpuSupported()) ProcessorRow(true, true)
     }
-    if (android.os.Build.VERSION.SDK_INT >= 31 &&
-        (android.os.Build.SOC_MODEL.startsWith("SM8750") || android.os.Build.SOC_MODEL == "CQ8725S" ||
-            com.droiddeck.launcher.session.UpscaleComponent.npuArch() == "v79")) NssSetup()
+    if (NssPack.supports(HexenPack.arch(), HexenPack.gpuSupported())) NssSetup()
 }
 
 @Composable

@@ -108,7 +108,7 @@ x64_map_direct() {
     "$REAL_HOME/.dd-compat-pending" ${DD_X64_DIRECT_APPS:-550} \
     <<'PY' || { [ "$mode" = live ] || step "could not map titles to DroidDeck direct"; }
 # Steam does not swap an installed build when the tool changes: a title installed for Windows stays on Proton.
-import json, os, re, struct, sys
+import json, os, re, runpy, struct, sys
 mode, path, appinfo, auto_file, sniper_file, steamapps, proton, pending = sys.argv[1:9]
 extra = sys.argv[9:]
 WINDOWS_DEPOTS = {}
@@ -146,9 +146,14 @@ def read_kv(buf, pos, strings):
 
 def linux_games(file):
     """{appid: runtime} for the games with a Linux build in the client's appinfo cache."""
-    try:
-        buf = open(file, "rb").read()
-    except OSError:
+    games = {}
+    for buf in runpy.run_path("/usr/local/bin/steam-compatibility")["appinfo_images"](file):
+        games.update(linux_games_in(buf))
+    return games
+
+
+def linux_games_in(buf):
+    if len(buf) < 16:
         return {}
     magic = struct.unpack_from("<I", buf, 0)[0]
     strings, pos = None, 8

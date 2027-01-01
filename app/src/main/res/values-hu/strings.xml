@@ -1649,7 +1649,6 @@
     <string name="pip_not_ready">A kép a képben mód csak a munkamenet elkészülése után érhető el.</string>
     <string name="pip_permission">Engedélyezze a kép a képben módot a DroidDeck számára az Android beállításaiban.</string>
     <string name="pip_unavailable">Az Android nem tudta megnyitni a kép a képben módot.</string>
-    <string name="game_more">Továbbiak</string>
     <string name="game_edit_art">Illusztrációk szerkesztése</string>
     <string name="game_unhide">Eltávolítás a rejtettek közül</string>
     <string name="game_hide_failed">Nem sikerült szinkronizálni a Steammel. Zárd be a Steamet, és próbáld újra.</string>
@@ -3478,6 +3477,8 @@
     <string name="storage_card_steam_updates_hint">A Steam ugyanolyan gyorsan indul. Kártya nélkül a Steam frissítéskor újra letölti őket.</string>
     <string name="storage_card_steam_art">A Steam játékképeinek megtartása az SD-kártyán</string>
     <string name="storage_card_steam_art_hint">A Steam ugyanolyan gyorsan indul. Kártya nélkül a Steam újra letölti a képeket.</string>
+    <string name="storage_card_steam_tools">A Steam Linux-környezeteinek és telepítőinek tárolása az SD-kártyán</string>
+    <string name="storage_card_steam_tools_hint">A játékok ugyanolyan gyorsan indulnak, de néhánynak egyszer tovább tart. A kártya nélkül előfordulhat, hogy néhány játék nem indul el.</string>
     <string name="storage_card_frees">%1$s hely szabadul fel.</string>
     <string name="storage_card_moving">Fájlok áthelyezése… %1$d%%</string>
     <string name="storage_card_no_space">Nincs elég szabad hely: a fájlok áthelyezéséhez körülbelül %1$s kell</string>
@@ -4095,7 +4096,15 @@
     <string name="game_resource_steam_cloud_detail">A Steam-fiókjában mentéseket tároló játékokhoz</string>
     <string name="game_resource_search">Webes keresés</string>
     <string name="game_tab_addons">Kiegészítők</string>
-    <string name="game_tab_install">Telepítés</string>
+    <string name="game_stat_playtime">Játékidő</string>
+    <string name="game_deck_playable">Játszható</string>
+    <string name="game_deck_unsupported">Nem támogatott</string>
+    <string name="game_fact_genres">Műfajok</string>
+    <string name="game_fact_modes">Játékosok</string>
+    <string name="game_pad_full">Teljes támogatás</string>
+    <string name="game_pad_partial">Részleges támogatás</string>
+    <string name="game_details_from_steam">Szöveg és képek a Steamről</string>
+    <string name="achievements_partial">A Steam csak néhányat tárol az eszközön. Mind látszik, amíg a Steam fut.</string>
     <string name="game_install_location">Hely</string>
     <string name="game_install_folder">Mappa</string>
     <string name="game_install_size">Méret a tárhelyen</string>

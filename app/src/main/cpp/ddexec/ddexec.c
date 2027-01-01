@@ -6,7 +6,8 @@
 // executable, and executes the APK's extracted libraries. This executable is one of those libraries:
 // it maps <file> (and its PT_INTERP, if it names one) the way the kernel's ELF loader would, builds the
 // stack the kernel would have built for "<argv0> [args...]", and jumps to the entry point.
-// It is freestanding: no libc, no relocations, so the kernel can run it as a static PIE.
+// It is freestanding: no libc, no relocations. It is linked to a fixed address, where the system call layer
+// (tools/nativeguest/layer) stays; without the layer (DDNATV_LAYER=0) nothing of it is left there.
 
 #include <elf.h>
 #include <stddef.h>
@@ -110,6 +111,15 @@ static long xpread(int fd, void *buf, size_t len, long off) {
     return (long)done;
 }
 
+static const char *base_name(const char *path) {
+    const char *name = path;
+    for (; *path; path++)
+        if (*path == '/') name = path + 1;
+    return name;
+}
+
+#include "../../../../../tools/nativeguest/layer/layer.c"
+
 struct image {
     uintptr_t base;
     uintptr_t phdr;
@@ -161,7 +171,7 @@ static void interp_of(const char *path, char *interp, size_t size) {
     sys6(SYS_close, fd, 0, 0, 0, 0, 0);
 }
 
-static void load(const char *path, struct image *im, uintptr_t page) {
+static void load(const char *path, struct image *im, uintptr_t page, int layered) {
     Elf64_Ehdr eh;
     Elf64_Phdr ph[MAX_PHDRS];
     int fd = read_headers(path, &eh, ph);
@@ -177,7 +187,8 @@ static void load(const char *path, struct image *im, uintptr_t page) {
 
     uintptr_t bias = 0;
     if (eh.e_type == ET_DYN) {
-        long r = sys6(SYS_mmap, 0, (long)(hi - lo), 0, MAP_PRIVATE_ | MAP_ANONYMOUS_, -1, 0);
+        int ldso = layered && seq(base_name(path), "ld-linux-aarch64.so.1") && hi - lo <= DDL_LDSO_SIZE;
+        long r = sys6(SYS_mmap, ldso ? (long)DDL_LDSO : 0, (long)(hi - lo), 0, MAP_PRIVATE_ | MAP_ANONYMOUS_, -1, 0);
         if (r < 0 && r > -4096) map_failed(path, r);
         bias = (uintptr_t)r - lo;
     }
@@ -265,10 +276,50 @@ static const char *guest_interp(char **envp, const char *interp, char *buf, size
     return buf;
 }
 
+static int names_hook(const char *s) {
+    static const char name[] = "libddnatv-hook.so";
+    for (; *s; s++) {
+        size_t n = 0;
+        while (name[n] && s[n] == name[n]) n++;
+        if (!name[n]) return 1;
+    }
+    return 0;
+}
+
+// Whether the program gets the hook, whose C library may then make its calls untouched.
+static int hooked(char **args, char **envp) {
+    const char *preload = env_get(envp, "LD_PRELOAD");
+    if (preload && names_hook(preload)) return 1;
+    for (int i = 1; i < 8 && args[0] && args[i]; i++)
+        if (seq(args[i], "--preload")) return args[i + 1] && names_hook(args[i + 1]);
+    return 0;
+}
+
+// Jumps to a program that this file must not stay behind in: the last two instructions, which unmap it and go,
+// are in a page of their own. Returns when Android does not let it make one.
+static void leave(uintptr_t entry, uintptr_t *nsp, uintptr_t page) {
+    static const uint32_t code[] = {0xd4000001, 0xd2800000, 0xd61f0120}; // svc #0; mov x0, #0; br x9
+    long at = sys6(SYS_mmap, 0, (long)page, PROT_READ_ | PROT_WRITE_, MAP_PRIVATE_ | MAP_ANONYMOUS_, -1, 0);
+    if (at < 0 && at > -4096) return;
+    for (size_t i = 0; i < sizeof(code) / sizeof(code[0]); i++) ((volatile uint32_t *)at)[i] = code[i];
+    if (sys6(SYS_mprotect, at, (long)page, PROT_READ_ | PROT_EXEC_, 0, 0, 0) != 0) return;
+    __asm__ volatile("dc cvau, %0\n dsb ish\n ic ivau, %0\n dsb ish\n isb" : : "r"(at) : "memory");
+    register long x0 __asm__("x0") = DDL_BASE;
+    register long x1 __asm__("x1") = DDL_WINDOW;
+    register long x8 __asm__("x8") = SYS_munmap;
+    register uintptr_t x9 __asm__("x9") = entry;
+    register uintptr_t x10 __asm__("x10") = (uintptr_t)nsp;
+    register long x11 __asm__("x11") = at;
+    __asm__ volatile("mov sp, x10\n br x11" : : "r"(x0), "r"(x1), "r"(x8), "r"(x9), "r"(x10), "r"(x11) : "memory");
+    __builtin_unreachable();
+}
+
 __attribute__((used, noreturn)) void ddexec_main(uintptr_t *sp) {
+    char preload_option[] = "--preload", path_option[] = "--library-path", name_option[] = "--argv0";
     long argc = (long)sp[0];
     char **argv = (char **)(sp + 1);
     char **envp = argv + argc + 1;
+    int layered = layer_start(envp);
     long nenv = 0;
     while (envp[nenv]) nenv++;
     uintptr_t *auxv = (uintptr_t *)(envp + nenv + 1);
@@ -297,12 +348,12 @@ __attribute__((used, noreturn)) void ddexec_main(uintptr_t *sp) {
             long k = 0;
             v[k++] = (char *)ld_so;
             if (hook == (const char *)hook_buf) {
-                v[k++] = (char *)"--preload";
+                v[k++] = preload_option;
                 v[k++] = (char *)hook;
             }
-            v[k++] = (char *)"--library-path";
+            v[k++] = path_option;
             v[k++] = (char *)lib_path;
-            v[k++] = (char *)"--argv0";
+            v[k++] = name_option;
             v[k++] = argc > 0 ? argv[0] : (char *)path;
             v[k++] = (char *)path;
             for (long i = 0; i < n; i++) v[k++] = argv[1 + i];
@@ -319,13 +370,18 @@ __attribute__((used, noreturn)) void ddexec_main(uintptr_t *sp) {
 
     uintptr_t page = auxv_get(auxv, AT_PAGESZ, 4096);
     struct image prog, interp;
-    load(path, &prog, page);
+    if (layered) {
+        layer_android = seq(base_name(path), "linker64");
+        layer_libc_trusted = hooked(args, envp);
+        layer_describe(envp, path);
+    }
+    load(path, &prog, page, layered);
     int has_interp = prog.interp[0] != 0;
-    if (has_interp) load(reexec ? guest_interp(envp, prog.interp, interp_buf, sizeof(interp_buf)) : prog.interp, &interp, page);
+    if (has_interp) load(reexec ? guest_interp(envp, prog.interp, interp_buf, sizeof(interp_buf)) : prog.interp, &interp, page, layered);
 
     // The new stack: argc, argv, envp and auxv as the kernel lays them out, below the current one.
     // The strings stay where the kernel put them.
-    static const unsigned long replaced[] = {AT_PHDR, AT_PHENT, AT_PHNUM, AT_BASE, AT_ENTRY, AT_EXECFN};
+    static const unsigned long replaced[] = {AT_PHDR, AT_PHENT, AT_PHNUM, AT_BASE, AT_ENTRY, AT_EXECFN, DDL_AUXV};
     long nreplaced = (long)(sizeof(replaced) / sizeof(replaced[0]));
     long new_argc = nargs;
     long words = 1 + (new_argc + 1) + (nenv + 1) + (naux + nreplaced + 1) * 2;
@@ -358,10 +414,16 @@ __attribute__((used, noreturn)) void ddexec_main(uintptr_t *sp) {
     *w++ = prog.entry;
     *w++ = AT_EXECFN;
     *w++ = (uintptr_t)path;
+    if (layered) {
+        *w++ = DDL_AUXV;
+        *w++ = (uintptr_t)&layer_shared;
+    }
     *w++ = AT_NULL;
     *w++ = 0;
 
     uintptr_t entry = has_interp ? interp.entry : prog.entry;
+    const char *layer = env_get(envp, "DDNATV_LAYER");
+    if (!layered && layer && seq(layer, "0")) leave(entry, nsp, page);
     __asm__ volatile("mov sp, %0\n"
                      "mov x0, #0\n"
                      "br %1\n"
