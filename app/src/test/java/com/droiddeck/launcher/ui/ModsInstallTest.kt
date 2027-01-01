@@ -2,6 +2,7 @@ package com.droiddeck.launcher.ui
 
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithText
 import com.droiddeck.launcher.frontend.Library
 import com.droiddeck.launcher.mods.ModDownloads
 import com.droiddeck.launcher.mods.SiteGame
@@ -40,7 +41,6 @@ class ModsInstallTest {
         assertEquals(steam, downloadedFor(saved, listOf(steam), known::get))
         assertNull(downloadedFor(saved, listOf(steam, other), known::get))
         assertNull(downloadedFor(saved, listOf(steam), emptyMap<String, SiteGame>()::get))
-        assertNull(downloadedFor(saved.copy(from = saved.from.copy(game = null)), listOf(steam), known::get))
     }
 
     @Test fun anInstallGoesOnAndKeepsItsResultWithNothingOnScreen() {
@@ -62,9 +62,31 @@ class ModsInstallTest {
         assertTrue(ModsInstalling.problem!!.second.contains("Hades"))
     }
 
+    @Test fun aCopyThatIsNotLookedUpYetLeavesTheChoiceToTheUser() {
+        val folder = java.nio.file.Files.createTempDirectory("game").toFile().apply { deleteOnExit() }
+        val steam = Library.SteamGame(1145360, "Hades", null, "steam", gameFiles = folder)
+        val other = Library.SteamGame(0, "Hades", null, "epic", gameId = 77L, gameFiles = folder)
+        ModDownloads.saved = ModDownloads.Saved(java.io.File(folder, "mod.zip"), ModDownloads.From("gamebanana", true, SiteGame("1", "Hades"), "5", "Sample"), "mod.zip")
+        ModsView.games["gamebanana:1145360"] = SiteGame("1", "Hades")
+        compose.setContent { DroidDeckTheme { androidx.compose.runtime.CompositionLocalProvider(LocalModGames provides listOf(steam, other)) { InstallSaved() } } }
+        compose.onNodeWithText("into a game you pick", substring = true).assertExists()
+        compose.runOnUiThread { ModsView.games["gamebanana:77"] = null }
+        compose.waitForIdle()
+        compose.onNodeWithText("mod.zip into Hades", substring = true).assertExists()
+        ModsView.games.clear()
+    }
+
+    @Test fun versionsOfAModWithOneFileNameAreToldApart() {
+        val record = NexusInstaller.Installed(218620L, "", 0, 0, 0, "BeardLib", "BeardLib.zip", "", emptyList(), 1, 0, site = "modworkshop", siteMod = "14924", siteFile = "https://x/2")
+        assertTrue(record.holds(218620L, "14924", "BeardLib.zip", "https://x/2"))
+        assertFalse(record.holds(218620L, "14924", "BeardLib.zip", "https://x/1"))
+        assertFalse(record.copy(complete = false).holds(218620L, "14924", "BeardLib.zip", "https://x/2"))
+        assertTrue(record.copy(siteFile = "").holds(218620L, "14924", "BeardLib.zip", "https://x/1"))
+    }
+
     @Test fun theInstallersProgressShowsWithoutASavedDownload() {
         ModsView.installInto = 7L
-        compose.setContent { DroidDeckTheme { InstallArea(bounded = true) } }
+        compose.setContent { DroidDeckTheme { InstallArea() } }
         compose.waitForIdle()
         compose.onAllNodesWithTag("mods-install-area").assertCountEquals(0)
         compose.runOnUiThread { NexusInstaller.busy = "Installing Sample" }

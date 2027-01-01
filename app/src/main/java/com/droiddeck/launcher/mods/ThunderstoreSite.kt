@@ -1,7 +1,11 @@
 package com.droiddeck.launcher.mods
 
+import android.content.Context
+import com.droiddeck.launcher.R
+import com.droiddeck.launcher.nexus.NexusInstaller
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 /** Thunderstore, which needs no key to list or download packages. Each game is a community. */
 object ThunderstoreSite : ModSite {
@@ -10,7 +14,20 @@ object ThunderstoreSite : ModSite {
     override val home = "https://thunderstore.io"
     @Volatile private var communities: List<SiteGame>? = null
 
+    @Volatile private var schema: ThunderstoreRules? = null
+
+    internal fun rules(): ThunderstoreRules = schema ?: ThunderstoreRules.parse(ModHttp.get("$home/api/experimental/schema/dev/latest/")).also { schema = it }
+
     override fun findGame(name: String): SiteGame? = ModSites.match(name, communities()) { it.name }
+
+    override fun findGame(name: String, steamId: Long): SiteGame? {
+        if (steamId <= 0) return findGame(name)
+        val rules = rules()
+        val id = rules.ofSteam(steamId)
+        return communities().firstOrNull { it.id == id }
+            // A name that is only close is another game when Thunderstore knows that one by another app id.
+            ?: findGame(name)?.takeIf { ModSites.plain(it.name) == ModSites.plain(name) || rules.game(it.id)?.steam.isNullOrEmpty() }
+    }
 
     override fun searchGames(query: String): List<SiteGame> = ModSites.named(query, communities())
 
@@ -30,6 +47,9 @@ object ThunderstoreSite : ModSite {
     }
 
     override fun files(game: SiteGame, mod: SiteMod): List<SiteFile> = parseFiles(ModHttp.get("$home/api/experimental/package/${mod.id}/"))
+
+    override fun detail(game: SiteGame, mod: SiteMod): ModDetail =
+        ModDetail(files(game, mod), installs = rules().game(game.id)?.loader == ThunderstoreRules.BEPINEX)
 
     private fun communities(): List<SiteGame> {
         communities?.let { return it }
@@ -54,9 +74,10 @@ object ThunderstoreSite : ModSite {
     internal fun parseMods(game: SiteGame, text: String): ModList {
         val json = JSONObject(text)
         val list = json.optJSONArray("results") ?: JSONArray()
-        val mods = (0 until list.length()).map { list.getJSONObject(it) }.map { p ->
+        val mods = (0 until list.length()).map { list.getJSONObject(it) }.mapNotNull { p ->
             val namespace = p.getString("namespace")
             val name = p.getString("name")
+            if ("$namespace/$name" in MANAGERS) return@mapNotNull null
             SiteMod(
                 "$namespace/$name", name.replace('_', ' '), namespace, p.optString("description"), p.optString("icon_url").ifEmpty { null },
                 p.optLong("download_count"), "$home/c/${game.id}/p/$namespace/$name/", rated = p.optBoolean("is_nsfw"), hidden = p.optBoolean("is_nsfw"),
@@ -81,20 +102,48 @@ object ThunderstoreSite : ModSite {
 
     override val downloadsNeeds = true
 
-    // Packages are laid out for r2modman, which puts plugins/ under BepInEx/plugins/<package>; the Nexus rules do not.
+    // Mod managers for Windows that the site lists among every game's mods.
+    private val MANAGERS = setOf("ebkr/r2modman", "Kesomannen/GaleModManager")
+
+    // [packages] installs these by Thunderstore's own rules, not the Nexus Mods section's.
     override val installs = false
 
-    override fun needed(file: SiteFile): List<SiteFile> = resolve(file) { dep ->
+    override fun packages(
+        context: Context, game: SiteGame, mod: SiteMod, file: SiteFile, dir: File, have: List<NexusInstaller.Installed>,
+    ): List<NexusInstaller.Package> {
+        val rules = rules()
+        val rule = rules.game(game.id)?.takeIf { it.loader == ThunderstoreRules.BEPINEX } ?: throw SiteError(context.getString(R.string.mods_install_no_rules, game.name))
+        val at = ThunderstoreRules.programFolder(dir, rule) ?: throw SiteError(context.getString(R.string.mods_install_no_program, game.name))
+        val base = if (at.isEmpty()) "" else "$at/"
+        // What a package needs goes in before it, and the loader, which everything needs, first. None is left out: a pack
+        // that needs more than can be looked up fails there, as a mod without all it needs may not start.
+        val all = (needed(file, Int.MAX_VALUE).asReversed() + file).mapNotNull { f -> Dependency.parse(f.name.removeSuffix(".zip"))?.let { it to f } }
+            .sortedByDescending { (d, _) -> rules.isLoader(d.pkg) }
+        if (all.none { (d, _) -> rules.isLoader(d.pkg) } && !File(dir, "${base}BepInEx/core").isDirectory) {
+            throw SiteError(context.getString(R.string.mods_install_no_loader, mod.name))
+        }
+        return all.filter { (d, f) -> f === file || have.none { it.site == key && it.siteMod.equals(d.id, true) && it.complete && !newer(d.version, it.version) } }
+            .map { (d, f) ->
+                NexusInstaller.Package(
+                    NexusInstaller.Installed(0, "", 0, 0, 0, d.name.replace('_', ' '), d.pkg, d.version, emptyList(), 0, 0, site = key, siteMod = d.id),
+                    f.url ?: throw SiteError(context.getString(R.string.mods_not_checked, name)),
+                ) { paths -> rules.plan(rule, d.pkg, paths).let { p -> p.copy(files = p.files.mapValues { base + it.value }) } }
+            }
+    }
+
+    override fun needed(file: SiteFile): List<SiteFile> = needed(file, MAX_NEEDED)
+
+    private fun needed(file: SiteFile, most: Int): List<SiteFile> = resolve(file, most) { dep ->
         fileOf(JSONObject(ModHttp.get("$home/api/experimental/package/${dep.namespace}/${dep.name}/${dep.version}/")))
     }
 
     /**
-     * Each package [file] depends on, and theirs in turn, as far as [MAX_NEEDED] packages, one version of each: the
+     * Each package [file] depends on, and theirs in turn, as far as [most] packages, one version of each: the
      * highest that the packages kept name, with only what that version needs. [file]'s own package stays at its version.
      * The walk is repeated with the versions taken until it names no other. Versions that come back to a set already
      * tried never settle, and at most [MAX_LOOKUPS] package versions are looked up.
      */
-    internal fun resolve(file: SiteFile, fetch: (Dependency) -> SiteFile): List<SiteFile> {
+    internal fun resolve(file: SiteFile, most: Int = MAX_NEEDED, fetch: (Dependency) -> SiteFile): List<SiteFile> {
         val own = Dependency.parse(file.name.removeSuffix(".zip"))?.key
         val fetched = mutableMapOf<Dependency, SiteFile>()
         var taken = emptyMap<String, Dependency>()
@@ -108,7 +157,7 @@ object ThunderstoreSite : ModSite {
                 val dep = Dependency.parse(queue.removeFirst()) ?: continue
                 if (dep.key == own) continue
                 named.merge(dep.key, dep) { held, other -> if (newer(other.version, held.version)) other else held }
-                if (out.size >= MAX_NEEDED || !walked.add(dep.key)) continue
+                if (out.size >= most || !walked.add(dep.key)) continue
                 val found = (taken[dep.key] ?: dep).let { v ->
                     fetched.getOrPut(v) {
                         if (fetched.size >= MAX_LOOKUPS) throw SiteError("Thunderstore's packages name more versions of each other than DroidDeck looks up for one download")
@@ -141,7 +190,13 @@ object ThunderstoreSite : ModSite {
      * else, which could change the address it is looked up at, is left out.
      */
     internal data class Dependency(val namespace: String, val name: String, val version: String) {
-        val key: String get() = "$namespace-$name".lowercase()
+        val key: String get() = pkg.lowercase()
+
+        /** The package as mod managers name its folder. */
+        val pkg: String get() = "$namespace-$name"
+
+        /** The package as [SiteMod.id] names it. */
+        val id: String get() = "$namespace/$name"
 
         companion object {
             private val FORM = Regex("([A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*)-([A-Za-z0-9_]+)-(\\d+\\.\\d+\\.\\d+)")

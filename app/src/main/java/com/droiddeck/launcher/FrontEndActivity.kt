@@ -925,6 +925,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     /** Records the launches still waiting as turned down, where they are dropped for good rather than handed on. */
     private fun turnDownWaiting() {
         turnDown(pendingSwitch)
+        turnDown(switchingTo)
         turnDown(flood?.intent)
         turnDown(compatLaunch?.intent)
     }

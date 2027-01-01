@@ -70,16 +70,12 @@ import com.droiddeck.launcher.R
 import com.droiddeck.launcher.files.AllFilesAccess
 import com.droiddeck.launcher.files.FileManagerActivity
 import com.droiddeck.launcher.frontend.Library
-import com.droiddeck.launcher.mods.FileFilter
 import com.droiddeck.launcher.mods.ModDetail
 import com.droiddeck.launcher.mods.ModDownloads
 import com.droiddeck.launcher.mods.ModSite
 import com.droiddeck.launcher.mods.ModSites
 import com.droiddeck.launcher.mods.ModSort
-import com.droiddeck.launcher.mods.ModrinthSite
 import com.droiddeck.launcher.mods.ModsSettings
-import com.droiddeck.launcher.mods.OwnSite
-import com.droiddeck.launcher.mods.OwnSites
 import com.droiddeck.launcher.mods.SiteFile
 import com.droiddeck.launcher.mods.SiteGame
 import com.droiddeck.launcher.mods.SiteMod
@@ -94,10 +90,9 @@ import java.text.NumberFormat
 
 internal const val MODS_TAB = "mods"
 
-/** The Mods tab's built-in sections: the Nexus Mods browser, Jackify, a browser per site that needs no key, and CurseForge. The user's own sites follow them. */
+/** The Mods tab's sections: the Nexus Mods browser, Jackify and a browser per site that needs no key. */
 internal enum class ModsSection(val key: String) {
-    NEXUS(NEXUS_TAB), JACKIFY(JACKIFY_TAB), GAMEBANANA("gamebanana"), THUNDERSTORE("thunderstore"), MODWORKSHOP("modworkshop"),
-    MODRINTH("modrinth"), CURSEFORGE("curseforge");
+    NEXUS(NEXUS_TAB), JACKIFY(JACKIFY_TAB), GAMEBANANA("gamebanana"), THUNDERSTORE("thunderstore"), MODWORKSHOP("modworkshop");
 
     companion object {
         // Nexus Mods allows a public app only with an OAuth client it registered.
@@ -118,8 +113,6 @@ internal object ModsView {
     val games = mutableStateMapOf<String, SiteGame?>()
     /** The site behind a browser section; previews put sample data in its place. */
     var sites: (String) -> ModSite? = ModSites::of
-    /** The page each of the user's own sites was last on, by site id, so going back to its section goes back to that page. */
-    val pages = mutableMapOf<String, String>()
     /** The order the mod lists are read in. */
     var sort by mutableStateOf(ModSort.DOWNLOADS)
     /** Games found by name on a site, by site key, listed beside the installed ones until DroidDeck restarts. */
@@ -133,7 +126,7 @@ internal object ModsView {
 
     fun show(section: ModsSection) = show(section.key)
 
-    /** Opens a section by its key: a [ModsSection]'s, a user's site's ([OwnSite.key]), [ADD_SITE], [ADD_NSFW_SITE] or [MODS_SETTINGS]. */
+    /** Opens a section by its key: a [ModsSection]'s or [MODS_SETTINGS]. */
     fun show(key: String) {
         if (section == key) return
         section = key
@@ -146,18 +139,10 @@ internal object ModsView {
 @Composable
 internal fun ModsPage(s: FrontEndState, modifier: Modifier) {
     val context = LocalContext.current
-    remember {
-        OwnSites.load(context)
-        ModsSettings.load(context)
-    }
-    val nsfw = ModsSettings.nsfw
+    remember { ModsSettings.load(context) }
     val sections = ModsSection.listed()
-    val sites = OwnSites.shown(nsfw)
-    val own = sites.firstOrNull { it.key == ModsView.section }
-    val addingNsfw = ModsView.section == ADD_NSFW_SITE && nsfw
-    val adding = ModsView.section == ADD_SITE || addingNsfw
     val settings = ModsView.section == MODS_SETTINGS
-    val current = ModsSection.of(ModsView.section)?.takeIf { it in sections } ?: sections.first().takeIf { own == null && !adding && !settings }
+    val current = ModsSection.of(ModsView.section)?.takeIf { it in sections } ?: sections.first().takeIf { !settings }
     val targets = remember(s.steamGames) { installable(s.steamGames) }
     CompositionLocalProvider(LocalModGames provides targets) {
         Column(modifier) {
@@ -166,20 +151,13 @@ internal fun ModsPage(s: FrontEndState, modifier: Modifier) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 for (section in sections) SectionChip(sectionLabel(section), section == current, "mods-${section.key}") { ModsView.show(section) }
-                for (site in sites) SectionChip(site.name, site == own, "mods-${site.key}") { ModsView.show(site.key) }
-                SectionChip("+ " + stringResource(R.string.mods_add_site), adding, "mods-$ADD_SITE") { ModsView.show(ADD_SITE) }
                 SectionChip(stringResource(R.string.mods_settings), settings, "mods-$MODS_SETTINGS") { ModsView.show(MODS_SETTINGS) }
             }
             val inner = Modifier.fillMaxWidth().weight(1f)
             when (current) {
-                null -> when {
-                    own != null -> OwnSiteSection(own, inner)
-                    settings -> ModsSettingsSection(inner)
-                    else -> AddModSite(inner, nsfw = addingNsfw)
-                }
+                null -> ModsSettingsSection(inner)
                 ModsSection.NEXUS -> NexusPage(s, inner)
                 ModsSection.JACKIFY -> JackifyPage(inner)
-                ModsSection.CURSEFORGE -> CurseForgeSection(inner)
                 else -> ModSiteBrowser(s, ModsView.sites(current.key) ?: return@Column, inner)
             }
         }
@@ -199,17 +177,7 @@ private fun SectionChip(label: String, selected: Boolean, tag: String, onClick: 
 private fun sectionLabel(section: ModsSection): String = when (section) {
     ModsSection.NEXUS -> stringResource(R.string.rail_nexus)
     ModsSection.JACKIFY -> stringResource(R.string.rail_jackify)
-    ModsSection.CURSEFORGE -> stringResource(R.string.addons_source_curse)
     else -> ModsView.sites(section.key)?.name.orEmpty()
-}
-
-@Composable
-private fun gameLabel(site: ModSite, game: SiteGame): String = if (site.fixed == null) game.name else when (game.id) {
-    "mod" -> stringResource(R.string.mods_modrinth_mods)
-    "modpack" -> stringResource(R.string.mods_modrinth_modpacks)
-    "resourcepack" -> stringResource(R.string.mods_modrinth_resource_packs)
-    "shader" -> stringResource(R.string.mods_modrinth_shaders)
-    else -> game.name
 }
 
 /** The user's installed games that [site] has, looked up in the background; [done] once each has been looked up once. */
@@ -235,7 +203,7 @@ private fun rememberSiteGames(site: ModSite, games: List<Library.SteamGame>): Si
         try {
             val missed = withContext(Dispatchers.IO) {
                 local.filter { "${site.key}:${it.gameId}" !in ModsView.games }.count { g ->
-                    val found = runCatching { site.findGame(g.name) }
+                    val found = runCatching { site.findGame(g.name, if (g.source == Library.SOURCE_STEAM) g.appId.toLong() else 0) }
                     found.onSuccess { withContext(Dispatchers.Main) { ModsView.games["${site.key}:${g.gameId}"] = it } }
                     found.isFailure
                 }
@@ -342,27 +310,30 @@ private fun ModSiteList(site: ModSite, games: List<SiteGame>, current: SiteGame,
         if (query.isNotBlank()) delay(400)
         load()
     }
-    if (games.size > 1 || canFind) Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        for (g in games) TabChip(gameLabel(site, g), g.id == current.id, Modifier.testTag("mods-game-${g.id}")) { ModsView.game[site.key] = g.id }
-        if (canFind) TabChip("+ " + stringResource(R.string.mods_find_game), false, Modifier.testTag("mods-find-game")) { ModsView.finding = site.key }
-    }
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (sorting) for (o in ModSort.entries) TabChip(sortLabel(o), o == sort, Modifier.testTag("mods-sort-${o.name.lowercase()}")) { ModsView.sort = o }
-        else Small(stringResource(R.string.mods_sort_search, site.name))
-    }
-    ModDownloadStatus(site, current, bounded = true)
+    val gameScroll = rememberScrollState()
+    val sortScroll = rememberScrollState()
     val level = LibraryDisplay.level
+    val installed = installedMods(site, current)
     LazyVerticalGrid(
         columns = remember(level) { LevelCells(ModTileWidth, level) }, state = grid,
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp), modifier = Modifier.fillMaxSize().testTag("mods-list"),
     ) {
+        if (games.size > 1 || canFind) item(key = "games", span = { GridItemSpan(maxLineSpan) }) { Row(
+            Modifier.fillMaxWidth().horizontalScroll(gameScroll),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for (g in games) TabChip(g.name, g.id == current.id, Modifier.testTag("mods-game-${g.id}")) { ModsView.game[site.key] = g.id }
+            if (canFind) TabChip("+ " + stringResource(R.string.mods_find_game), false, Modifier.testTag("mods-find-game")) { ModsView.finding = site.key }
+        } }
+        item(key = "sorts", span = { GridItemSpan(maxLineSpan) }) { Row(
+            Modifier.fillMaxWidth().horizontalScroll(sortScroll),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (sorting) for (o in ModSort.entries) TabChip(sortLabel(o), o == sort, Modifier.testTag("mods-sort-${o.name.lowercase()}")) { ModsView.sort = o }
+            else Small(stringResource(R.string.mods_sort_search, site.name))
+        } }
+        item(key = "status", span = { GridItemSpan(maxLineSpan) }) { DownloadStatus(null) }
         failed?.let {
             item(key = "failed", span = { GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -373,7 +344,7 @@ private fun ModSiteList(site: ModSite, games: List<SiteGame>, current: SiteGame,
         }
         if (!loading && failed == null && mods.isEmpty()) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) { Note(stringResource(R.string.mods_no_mods)) }
         items(mods, key = { it.id }) { mod ->
-            ModSiteTile(site, mod, first = mod === mods.first()) {
+            ModSiteTile(site, mod, installed = mod.id in installed, first = mod === mods.first()) {
                 // The page keeps the game the list showed, also when that game leaves the library while it is open.
                 ModsView.game[site.key] = current.id
                 ModsView.open = ModsView.OpenMod(mod, current)
@@ -462,7 +433,7 @@ private fun FindModGame(site: ModSite, modifier: Modifier) {
 private fun count(n: Long): String = NumberFormat.getIntegerInstance().format(n)
 
 @Composable
-private fun ModSiteTile(site: ModSite, mod: SiteMod, first: Boolean, onOpen: () -> Unit) {
+private fun ModSiteTile(site: ModSite, mod: SiteMod, installed: Boolean, first: Boolean, onOpen: () -> Unit) {
     val pal = LocalPalette.current
     val src = remember { MutableInteractionSource() }
     val hot = rememberHot(src)
@@ -472,7 +443,8 @@ private fun ModSiteTile(site: ModSite, mod: SiteMod, first: Boolean, onOpen: () 
             .hoverable(src).clickable(role = Role.Button, interactionSource = src, indication = LocalIndication.current, onClick = onOpen)
             .controllerConfirm(onClick = onOpen),
     ) {
-        ArtCard(mod.name, wide = mod.image, tall = null, download = null, hot = hot, capsule = false, chip = null, showDetail = true) {
+        ArtCard(mod.name, wide = mod.image, tall = null, download = null, hot = hot, capsule = false, chip = null, showDetail = true,
+            badge = if (!installed) null else ({ InstalledBadge() })) {
             if (!LibraryDisplay.title && !hot) Text(mod.name, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
             Text(listOfNotNull(mod.author.ifEmpty { null }, mod.downloads.takeIf { it > 0 }?.let { "↓ ${count(it)}" }).joinToString(" · "),
@@ -482,21 +454,22 @@ private fun ModSiteTile(site: ModSite, mod: SiteMod, first: Boolean, onOpen: () 
 }
 
 @Composable
-private fun ModDownloadStatus(site: ModSite, game: SiteGame, bounded: Boolean) {
+private fun ModDownloadStatus(site: ModSite, game: SiteGame) {
     val folder = ModDownloads.folder(ModDownloads.shownRoot(), site, game).path
-    DownloadStatus(stringResource(if (site.installs) R.string.mods_where_install else R.string.mods_where, folder), bounded)
+    DownloadStatus(stringResource(if (site.installs) R.string.mods_where_install else R.string.mods_where, folder))
 }
 
 /**
  * What the last download did, the one running and those waiting, a way to grant the storage access saving takes, and
- * [where] files go. [bounded] is for [InstallArea].
+ * [where] files go.
  */
 @Composable
-internal fun DownloadStatus(where: String, bounded: Boolean) {
+internal fun DownloadStatus(where: String?) {
     val context = LocalContext.current
     val busy = ModDownloads.busy
     Column(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("mods-status"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        ModDownloads.note?.let { note ->
+        // A file its own Install button put in the game is reported by the installer below.
+        ModDownloads.note?.takeUnless { ModsInstalling.reported(ModDownloads.saved) }?.let { note ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.weight(1f)) { Note(note) }
                 ModDownloads.savedIn?.let { dir ->
@@ -504,7 +477,7 @@ internal fun DownloadStatus(where: String, bounded: Boolean) {
                 }
             }
         }
-        InstallArea(bounded)
+        InstallArea()
         if (busy != null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.weight(1f)) { Note(stringResource(R.string.mods_downloading, busy)) }
@@ -533,7 +506,7 @@ internal fun DownloadStatus(where: String, bounded: Boolean) {
                 SecondaryButton(stringResource(R.string.mods_storage_allow), compact = true, modifier = Modifier.testTag("mods-storage")) { AllFilesAccess.open(context) }
             }
         }
-        Text(where, fontSize = 12.sp, lineHeight = 17.sp,
+        if (where != null) Text(where, fontSize = 12.sp, lineHeight = 17.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, end = 4.dp))
     }
 }
@@ -548,20 +521,15 @@ private fun showInFiles(context: android.content.Context, dir: File) {
 private fun ModSiteDetail(site: ModSite, game: SiteGame, mod: SiteMod, modifier: Modifier) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    val picked = remember(site.key, mod.id) { mutableStateMapOf<String, String>() }
     var attempt by remember(site.key, mod.id) { mutableIntStateOf(0) }
     var detail by remember(site.key, mod.id) { mutableStateOf<ModDetail?>(null) }
-    var filters by remember(site.key, mod.id) { mutableStateOf(emptyList<FileFilter>()) }
     var failed by remember(site.key, mod.id) { mutableStateOf<String?>(null) }
     var fullText by remember(site.key, mod.id) { mutableStateOf(false) }
-    val choice = picked.toMap()
-    LaunchedEffect(site.key, mod.id, attempt, choice) {
+    LaunchedEffect(site.key, mod.id, attempt) {
         detail = null
         failed = null
         try {
-            val d = withContext(Dispatchers.IO) { site.detail(game, mod, choice) }
-            if (d.filters.isNotEmpty()) filters = d.filters
-            detail = d
+            detail = withContext(Dispatchers.IO) { site.detail(game, mod) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -586,7 +554,7 @@ private fun ModSiteDetail(site: ModSite, game: SiteGame, mod: SiteMod, modifier:
                     }
                 }
             }
-            ModDownloadStatus(site, game, bounded = false)
+            ModDownloadStatus(site, game)
             failed?.let {
                 Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Note(stringResource(R.string.mods_offline, site.name, it))
@@ -594,20 +562,19 @@ private fun ModSiteDetail(site: ModSite, game: SiteGame, mod: SiteMod, modifier:
                 }
             }
             if (mod.siteOnly) Box(Modifier.padding(top = 8.dp)) { Note(stringResource(R.string.mods_site_only, site.name)) }
-            if (!mod.siteOnly) for (filter in filters) key(filter.key) {
-                FileFilterRow(filter, picked[filter.key]) { value -> if (value == null) picked.remove(filter.key) else picked[filter.key] = value }
-            }
             val list = detail?.files
+            if (detail?.installs == true) list?.firstOrNull { it.url != null }?.let { InstallPackage(site, game, mod, it) }
+            else if (site.installs) InstalledFiles(site, game, mod)
             if (detail == null && failed == null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp).height(3.dp))
-            if (list != null && !mod.siteOnly) SettingsGroup(stringResource(R.string.nexus_section_files), detail = gameLabel(site, game)) {
+            if (list != null && !mod.siteOnly) SettingsGroup(stringResource(R.string.nexus_section_files), detail = game.name) {
                 if (list.isEmpty()) SettingsRow(stringResource(R.string.mods_no_files), null) {}
                 for (f in list) key(f.url ?: f.name) {
                     val size = f.size.takeIf { it > 0 }?.let { android.text.format.Formatter.formatShortFileSize(context, it) }
                     val hint = listOfNotNull(f.detail.lineSequence().firstOrNull()?.take(160)?.ifBlank { null }, size).joinToString(" · ") +
                         (if (f.needs.isNotEmpty()) "\n" + stringResource(R.string.mods_needs, f.needs.joinToString(", ")) else "") +
                         (if (f.url == null) "\n" + stringResource(R.string.mods_not_checked, site.name) else "")
-                    SettingsRow(f.name, hint.ifBlank { null }, hintLines = 4) {
-                        if (f.url != null) FileButtons(site, game, mod, f)
+                    SettingsRow(f.name, hint.ifBlank { null }) {
+                        if (f.url != null) FileButtons(site, game, mod, f, quiet = detail?.installs == true)
                         else SecondaryButton(stringResource(R.string.nexus_open), compact = true) { openUrl(context, mod.page) }
                     }
                 }
@@ -631,7 +598,7 @@ private fun ModSiteDetail(site: ModSite, game: SiteGame, mod: SiteMod, modifier:
 
 /** Download, or Cancel while the file waits or downloads; Thunderstore files also offer the packages they need. */
 @Composable
-private fun FileButtons(site: ModSite, game: SiteGame, mod: SiteMod, file: SiteFile) {
+private fun FileButtons(site: ModSite, game: SiteGame, mod: SiteMod, file: SiteFile, quiet: Boolean) {
     val context = LocalContext.current
     val url = file.url ?: return
     // This game's download of the file: the same file asked for in another game's folder is a download of its own.
@@ -644,42 +611,23 @@ private fun FileButtons(site: ModSite, game: SiteGame, mod: SiteMod, file: SiteF
                 if (running) ModDownloads.cancel(url, dir) else ModDownloads.drop(url, dir)
             }
         } else {
-            PrimaryButton(stringResource(R.string.mods_download), compact = true, modifier = Modifier.testTag("mods-download-${file.name}")) {
-                ModDownloads.start(context, site, game, file, mod = mod)
+            val target = if (site.installs) installTarget(site, game, file) else null
+            if (target != null && fileInstalled(site, mod, file, target.gameId)) StateChip(stringResource(R.string.nexus_section_installed), ChipTone.OK)
+            else if (target != null) PrimaryButton(stringResource(R.string.mods_install), enabled = installerIdle(), compact = true, modifier = Modifier.testTag("mods-install-${file.name}")) {
+                ModDownloads.start(context, site, game, file, mod = mod) {
+                    ModsInstalling.direct = it.file
+                    ModsInstalling.install(context, it, target)
+                }
             }
+            val download = { ModDownloads.start(context, site, game, file, mod = mod) }
+            val tag = Modifier.testTag("mods-download-${file.name}")
+            if (quiet || target != null) SecondaryButton(stringResource(R.string.mods_download), compact = true, modifier = tag) { download() }
+            else PrimaryButton(stringResource(R.string.mods_download), compact = true, modifier = tag) { download() }
             if (site.downloadsNeeds && file.deps.isNotEmpty()) {
                 SecondaryButton(stringResource(R.string.mods_download_with_needs), compact = true, modifier = Modifier.testTag("mods-download-needs-${file.name}")) {
                     ModDownloads.startWithNeeds(context, site, game, file, mod)
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun FileFilterRow(filter: FileFilter, picked: String?, onPick: (String?) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(filterLabel(filter.key), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
-        TabChip(stringResource(R.string.mods_filter_any), picked == null, Modifier.testTag("mods-filter-${filter.key}-any")) { onPick(null) }
-        for (value in filter.values) TabChip(value.replaceFirstChar { it.uppercase() }, picked == value, Modifier.testTag("mods-filter-${filter.key}-$value")) { onPick(value) }
-    }
-}
-
-@Composable
-private fun filterLabel(key: String): String = when (key) {
-    ModrinthSite.LOADER -> stringResource(R.string.mods_filter_loader)
-    ModrinthSite.GAME_VERSION -> stringResource(R.string.mods_filter_version)
-    else -> key
-}
-
-@Composable
-private fun CurseForgeSection(modifier: Modifier) {
-    Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        PageHeader(stringResource(R.string.addons_source_curse))
-        Note(stringResource(R.string.mods_curseforge_wow))
-        Box(Modifier.padding(top = 8.dp)) { Note(stringResource(R.string.mods_curseforge_key)) }
     }
 }

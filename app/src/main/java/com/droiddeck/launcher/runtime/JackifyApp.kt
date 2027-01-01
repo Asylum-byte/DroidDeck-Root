@@ -25,7 +25,8 @@ object JackifyApp {
      * Whether a Proton that Jackify can use is installed. Jackify takes only a Proton with `files/bin/wine`
      * (`wine_utils_proton.py`), in compatibilitytools.d or a Steam library; DroidDeck's ARM64 builds keep theirs in
      * `files/bin-arm64`, and its x86-64 build has `files/bin/wine`. A build with `files/bin-arm64` is the ARM64 one
-     * also when `files/bin` links to it, as `ProtonExtras.x86_64Build` counts it.
+     * also when `files/bin` links to it, as `ProtonExtras.x86_64Build` counts it. Jackify skips a tool whose
+     * `compatibilitytool.vdf` is for Linux programs.
      */
     fun protonFound(context: Context): Boolean {
         val tools = File(LinuxRuntime.rootDir(context), "root/.local/share/Steam/compatibilitytools.d")
@@ -36,9 +37,15 @@ object JackifyApp {
     /** A link is checked as a link: one into the Linux userland points at a path that only exists there. */
     internal fun protonIn(dirs: List<File>): Boolean = dirs.any { dir ->
         dir.listFiles()?.any {
-            Files.exists(File(it, "files/bin/wine").toPath(), LinkOption.NOFOLLOW_LINKS) && !File(it, "files/bin-arm64").isDirectory
+            Files.exists(File(it, "files/bin/wine").toPath(), LinkOption.NOFOLLOW_LINKS) && !File(it, "files/bin-arm64").isDirectory && !forLinux(it)
         } == true
     }
+
+    private val FROM_LINUX = Regex(""""from_oslist"[^"]*"linux"""", RegexOption.IGNORE_CASE)
+
+    private fun forLinux(tool: File): Boolean =
+        runCatching { File(tool, "compatibilitytool.vdf").readText() }.getOrNull()?.let { FROM_LINUX.containsMatchIn(it) } == true
+
     const val REPO = "Omni-guides/Jackify"
     const val HELPER = "/usr/local/bin/droiddeck-jackify"
     private const val READY_MS = 120_000L

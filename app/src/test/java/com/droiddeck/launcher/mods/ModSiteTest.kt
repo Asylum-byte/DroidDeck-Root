@@ -27,6 +27,9 @@ class ModSiteTest {
     @Test fun aSequelIsNotTakenForTheGameItFollows() {
         assertNull(ModSites.match("Dark Souls", listOf("Dark Souls II", "Dark Souls III")) { it })
         assertNull(ModSites.match("Left 4 Dead", listOf("Left 4 Dead 2")) { it })
+        assertNull(ModSites.match("Hollow Knight", listOf("Hollow Knight: Silksong")) { it })
+        assertNull(ModSites.match("Subnautica", listOf("Subnautica: Below Zero")) { it })
+        assertEquals("Mass Effect: Legendary Edition", ModSites.match("Mass Effect", listOf("Mass Effect: Legendary Edition")) { it })
         assertEquals("Dark Souls Remastered", ModSites.match("Dark Souls", listOf("Dark Souls III", "Dark Souls Remastered")) { it })
     }
 
@@ -59,7 +62,7 @@ class ModSiteTest {
     }
 
     @Test fun everySiteNeedsNoKey() {
-        assertEquals(listOf("gamebanana", "thunderstore", "modworkshop", "modrinth"), ModSites.ALL.map { it.key })
+        assertEquals(listOf("gamebanana", "thunderstore", "modworkshop"), ModSites.ALL.map { it.key })
         assertTrue(ModHttp.agent.startsWith("DroidDeck/"))
     }
 

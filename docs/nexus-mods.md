@@ -31,6 +31,9 @@ DroidDeck follows the conventions mod managers use:
 
 - Bethesda games (Skyrim, Fallout 3, 4 and New Vegas, Oblivion, Morrowind, Starfield): plugins and loose files go in `Data` (`Data Files` for Morrowind), and a script extender's loader goes next to the game's exe. New plugins are turned on in the game's `Plugins.txt`, and turned off again on removal. Morrowind lists its plugins in `Morrowind.ini`, which DroidDeck leaves alone.
 - Stardew Valley: SMAPI mods go in `Mods`, each in its own folder.
+- Unreal Engine games: `.pak`, `.utoc` and `.ucas` files go in `<project>/Content/Paks/~mods`, a folder with a `.uplugin` in `<project>/Mods`, and `.asi` files in `<project>/Binaries/Win64/plugins`. An archive laid out from the project keeps its layout.
+- PAYDAY 2: script mods, which have a `mod.txt`, go in `mods`, and other mods in `assets/mod_overrides`.
+- Mods with a `mod.ini` (the PC Sonic games): each goes in `mods` in its own folder, and the game's mod manager turns it on.
 - Every other game: the archive's contents go in the game folder, without a folder that only wraps them.
 
 A folder that already exists keeps its spelling, so `data/scripts` in an archive lands in the game's `Data/Scripts`. Installing a newer version of the same file replaces the old one.

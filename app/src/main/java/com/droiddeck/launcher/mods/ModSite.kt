@@ -1,6 +1,8 @@
 package com.droiddeck.launcher.mods
 
+import android.content.Context
 import com.droiddeck.launcher.BuildConfig
+import com.droiddeck.launcher.nexus.NexusInstaller
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -8,7 +10,7 @@ import java.net.URL
 import java.net.URLEncoder
 import java.security.MessageDigest
 
-/** A game, or for a single-game site a kind of content, that a site lists mods for. */
+/** A game a site lists mods for. */
 data class SiteGame(val id: String, val name: String)
 
 data class SiteMod(
@@ -23,7 +25,7 @@ data class SiteMod(
 
 data class SiteFile(
     val name: String, val url: String?, val size: Long, val detail: String = "",
-    val md5: String? = null, val sha1: String? = null,
+    val md5: String? = null,
     /** Packages the file needs installed beside it, by name. */
     val needs: List<String> = emptyList(),
     /** The same packages as the site names them, for [ModSite.needed] to look up. */
@@ -33,11 +35,12 @@ data class SiteFile(
 /** The orders a site's mod list can be read in. */
 enum class ModSort { DOWNLOADS, NEWEST, UPDATED }
 
-/** A choice that narrows a mod's files, such as Modrinth's mod loader; [values] as the site names them. */
-data class FileFilter(val key: String, val values: List<String>)
-
-/** What a mod's page shows: its files, the site's own description, and the choices that narrow the files. */
-data class ModDetail(val files: List<SiteFile>, val about: String = "", val filters: List<FileFilter> = emptyList())
+/** What a mod's page shows: its files and the site's own description. */
+data class ModDetail(
+    val files: List<SiteFile>, val about: String = "",
+    /** Whether [ModSite.packages] can install the mod with what it needs. */
+    val installs: Boolean = false,
+)
 
 data class ModList(val mods: List<SiteMod>, val more: Boolean)
 
@@ -47,7 +50,7 @@ interface ModSite {
     val name: String
     val home: String
 
-    /** Fixed choices for a site that covers one game, shown in place of the user's installed games. */
+    /** Games shown in place of the user's installed ones, as the sample sites of previews do. */
     val fixed: List<SiteGame>? get() = null
 
     /** Whether a search keeps the order picked; GameBanana's search lists its best matches first whatever was picked. */
@@ -55,6 +58,9 @@ interface ModSite {
 
     /** The site's page for the installed game called [name], or null when the site has none. */
     fun findGame(name: String): SiteGame?
+
+    /** As [findGame], for a site that also knows its games by their Steam app id; [steamId] is 0 for a game of another store. */
+    fun findGame(name: String, steamId: Long): SiteGame? = findGame(name)
 
     /** Games on the site whose names hold [query], so a game that isn't installed can be browsed too. */
     fun searchGames(query: String): List<SiteGame> = emptyList()
@@ -64,8 +70,8 @@ interface ModSite {
 
     fun files(game: SiteGame, mod: SiteMod): List<SiteFile>
 
-    /** The mod's files narrowed by [picked] (a [FileFilter.key] to one of its values), with the site's description where it gives one. */
-    fun detail(game: SiteGame, mod: SiteMod, picked: Map<String, String> = emptyMap()): ModDetail = ModDetail(files(game, mod))
+    /** The mod's files, with the site's description where it gives one. */
+    fun detail(game: SiteGame, mod: SiteMod): ModDetail = ModDetail(files(game, mod))
 
     /** Whether [needed] can fetch what a file needs. */
     val downloadsNeeds: Boolean get() = false
@@ -75,15 +81,21 @@ interface ModSite {
 
     /** Whether a downloaded file can go into a game folder by the Nexus Mods section's rules. */
     val installs: Boolean get() = true
+
+    /**
+     * The installer's jobs for [file] of [mod] and everything it needs, in the order they go into the game at [dir].
+     * [have] is what the sites already put there, so a package that is there at the same or a newer version is left out.
+     */
+    fun packages(context: Context, game: SiteGame, mod: SiteMod, file: SiteFile, dir: File, have: List<NexusInstaller.Installed>): List<NexusInstaller.Package> = emptyList()
 }
 
 object ModSites {
-    val ALL: List<ModSite> = listOf(GameBananaSite, ThunderstoreSite, ModWorkshopSite, ModrinthSite)
+    val ALL: List<ModSite> = listOf(GameBananaSite, ThunderstoreSite, ModWorkshopSite)
 
     fun of(key: String): ModSite? = ALL.firstOrNull { it.key == key }
 
-    /** The name of the site with [key], one of [ALL] or one the user added, for a record that outlives the site. */
-    fun label(key: String): String = of(key)?.name ?: OwnSites.of(key)?.name ?: key.removePrefix(OwnSite.KEY_PREFIX)
+    /** The name of the site with [key], or the key itself for a record that outlives the site. */
+    fun label(key: String): String = of(key)?.name ?: key
 
     /** A game name reduced to letters and digits, so "Lethal Company™" and "lethal company" match. */
     fun plain(name: String): String = name.lowercase().replace("&", "and").filter { it.isLetterOrDigit() }
@@ -97,9 +109,17 @@ object ModSites {
         // Steam's beats one that starts it ("The Elder Scrolls V: Skyrim" is another game). Short names would match too much.
         val near = candidates.filter {
             val have = plain(name(it))
-            minOf(have.length, want.length) >= 8 && (have.contains(want) || want.contains(have)) && !sequel(name(it), installed)
+            minOf(have.length, want.length) >= 8 && (have.contains(want) || want.contains(have)) && !sequel(name(it), installed) && !spinOff(name(it), want)
         }
         return near.filter { want.endsWith(plain(name(it))) }.ifEmpty { near }.minByOrNull { kotlin.math.abs(plain(name(it)).length - want.length) }
+    }
+
+    private val EDITION = Regex("edition|remaster|definitive|enhanced|director|complete|goty|game of the year|anniversary", RegexOption.IGNORE_CASE)
+
+    /** Whether [site] is the game [want] followed by a subtitle of its own, such as "Hollow Knight: Silksong" for "Hollow Knight". */
+    private fun spinOff(site: String, want: String): Boolean {
+        val at = listOf(site.indexOf(':'), site.indexOf(" - ")).filter { it > 0 }.minOrNull() ?: return false
+        return plain(site.substring(0, at)) == want && !EDITION.containsMatchIn(site.substring(at))
     }
 
     private val ROMAN = Regex("x{0,3}(ix|iv|v?i{0,3})")
@@ -160,8 +180,8 @@ class Stopped : IOException("stopped")
 class NoSpace(val need: Long, val free: Long, val sized: Boolean = true) : IOException("not enough free space")
 
 internal object ModHttp {
-    // Modrinth blocks clients that name only their HTTP library, and the others ask apps to identify themselves.
-    val agent = "DroidDeck/${BuildConfig.VERSION_NAME} (+https://github.com/Droid-Deck/DroidDeck)"
+    // The sites ask apps to identify themselves.
+    val agent = "DroidDeck/${BuildConfig.VERSION_NAME} (+https://gitlab.com/droiddeck/DroidDeck)"
 
     fun q(value: String): String = URLEncoder.encode(value, "UTF-8")
 
@@ -190,39 +210,25 @@ internal object ModHttp {
     }
 
     /**
-     * Saves [url] to [into], calling [progress] with the share done, or -1 while the size is unknown. With [page], the
-     * download is sent as the page's web view would send it: its user agent, and the cookies the web view holds for each
-     * address on the way, so a redirect to another site never carries the first site's sign-in. [stop] ends it with
-     * [Stopped]; [opened] gets each connection, so stopping can close it rather than wait for the next read.
+     * Saves [url] to [into], calling [progress] with the share done, or -1 while the size is unknown. [stop] ends
+     * it with [Stopped]; [opened] gets the connection, so stopping can close it rather than wait for the next read.
      */
-    fun download(url: String, into: File, progress: (Float) -> Unit, page: PageSession? = null, stop: () -> Boolean = { false },
+    fun download(url: String, into: File, progress: (Float) -> Unit, stop: () -> Boolean = { false },
                  opened: (HttpURLConnection) -> Unit = {}) {
-        var current = url
-        var connection = open(current, page, read = 60_000).also(opened)
+        val connection = open(url, read = 60_000).also(opened)
         // Stopping closes the connection, which makes a read waiting for the answer throw.
         fun status(c: HttpURLConnection): Int {
             if (stop()) throw Stopped()
             return runCatching { c.responseCode }.getOrElse { if (stop()) throw Stopped() else throw it }
         }
         try {
-            var hops = 0
-            while (page != null && status(connection) in REDIRECTS) {
-                val code = status(connection)
-                val next = connection.getHeaderField("Location")
-                connection.disconnect()
-                if (next == null || ++hops > 8) throw SiteError("${URL(current).host} answered $code")
-                current = URL(URL(current), next).toString()
-                if (URL(current).protocol !in setOf("http", "https")) throw SiteError("${URL(url).host} sent the download somewhere DroidDeck cannot follow")
-                if (stop()) throw Stopped()
-                connection = open(current, page, read = 60_000).also(opened)
-            }
             val code = status(connection)
-            if (code !in 200..299) throw SiteError("${URL(current).host} answered $code")
+            if (code !in 200..299) throw SiteError("${URL(url).host} answered $code")
             val total = connection.contentLengthLong
             val dir = into.absoluteFile.parentFile
             dir?.let { room(it, total) }
-            // Without a length the spare room is kept by counting what is written against the space there was.
-            val free = if (total > 0 || dir == null) Long.MAX_VALUE else usable(dir)
+            // What is written is counted against the space there was, as a server can send more than it said or not say.
+            val free = if (dir == null) Long.MAX_VALUE else usable(dir)
             var done = 0L
             connection.inputStream.use { input ->
                 into.outputStream().use { out ->
@@ -256,19 +262,9 @@ internal object ModHttp {
         return md.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private val REDIRECTS = setOf(301, 302, 303, 307, 308)
-
-    private fun open(url: String, page: PageSession? = null, read: Int = 30_000): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
+    private fun open(url: String, read: Int = 30_000): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
         connectTimeout = 15_000
         readTimeout = read
-        // HttpURLConnection would send the same cookies on to wherever a redirect leads, so a page's downloads follow
-        // redirects one at a time.
-        instanceFollowRedirects = page == null
-        setRequestProperty("User-Agent", page?.agent ?: agent)
-        page?.cookies?.invoke(url)?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Cookie", it) }
-        page?.referer?.takeIf { URL(it).host == URL(url).host }?.let { setRequestProperty("Referer", it) }
+        setRequestProperty("User-Agent", agent)
     }
 }
-
-/** How a web view page sends requests: its user agent, its cookies for an address, and the page itself as the referer on its own site. */
-class PageSession(val agent: String, val referer: String?, val cookies: (String) -> String?)

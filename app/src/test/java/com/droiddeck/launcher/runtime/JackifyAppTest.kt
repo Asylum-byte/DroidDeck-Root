@@ -10,6 +10,17 @@ import org.junit.Test
 import java.io.File
 
 class JackifyAppTest {
+    @Test fun aToolForLinuxProgramsIsNotAProtonJackifyTakes() {
+        val dir = java.nio.file.Files.createTempDirectory("tools").toFile().apply { deleteOnExit() }
+        val tool = java.io.File(dir, "Sample").apply { java.io.File(this, "files/bin").mkdirs() }
+        java.io.File(tool, "files/bin/wine").writeText("")
+        fun vdf(os: String) = java.io.File(tool, "compatibilitytool.vdf").writeText("""{ "from_oslist"  "$os" "to_oslist" "linux" }""")
+        vdf("windows")
+        org.junit.Assert.assertTrue(JackifyApp.protonIn(listOf(dir)))
+        vdf("linux")
+        org.junit.Assert.assertFalse(JackifyApp.protonIn(listOf(dir)))
+    }
+
     private fun image(repo: String?, dir: String = "/opt/appimages/user/jackify") =
         UserApps.App("appimage:jackify", UserApps.Kind.APPIMAGE, "Jackify", null, null, AppImageManager.LAUNCHER, listOf(dir), repo = repo)
 

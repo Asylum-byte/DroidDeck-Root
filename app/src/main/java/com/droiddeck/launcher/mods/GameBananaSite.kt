@@ -35,7 +35,7 @@ object GameBananaSite : ModSite {
 
     override fun files(game: SiteGame, mod: SiteMod): List<SiteFile> = detail(game, mod).files
 
-    override fun detail(game: SiteGame, mod: SiteMod, picked: Map<String, String>): ModDetail = parseDetail(ModHttp.get("$API/Mod/${mod.id}/ProfilePage"))
+    override fun detail(game: SiteGame, mod: SiteMod): ModDetail = parseDetail(ModHttp.get("$API/Mod/${mod.id}/ProfilePage"))
 
     /** The mod's files and its description, which GameBanana sends as HTML in `_sText`. */
     internal fun parseDetail(text: String): ModDetail = ModDetail(parseFiles(text), about(JSONObject(text).optString("_sText")))

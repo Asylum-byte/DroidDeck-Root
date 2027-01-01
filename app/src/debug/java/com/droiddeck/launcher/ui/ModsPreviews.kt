@@ -10,8 +10,6 @@ import com.droiddeck.launcher.mods.ModDownloads
 import com.droiddeck.launcher.mods.ModSite
 import com.droiddeck.launcher.mods.ModSort
 import com.droiddeck.launcher.mods.ModSites
-import com.droiddeck.launcher.mods.OwnSite
-import com.droiddeck.launcher.mods.OwnSites
 import com.droiddeck.launcher.mods.SiteFile
 import com.droiddeck.launcher.mods.SiteGame
 import com.droiddeck.launcher.mods.SiteMod
@@ -38,7 +36,7 @@ private object SampleBanana : ModSite {
 
     @Volatile var described = false
 
-    override fun detail(game: SiteGame, mod: SiteMod, picked: Map<String, String>): ModDetail = ModDetail(
+    override fun detail(game: SiteGame, mod: SiteMod): ModDetail = ModDetail(
         files(game, mod),
         about = "Makes the underworld's rooms brighter, so the paths through them are easier to see.\n\nWorks with the current version of the game.",
     ).also { described = true }
@@ -66,18 +64,16 @@ private val SampleMod = SiteMod("0", "Brighter Underworld", "Sample author", "",
 private fun ModsOn(section: ModsSection, site: ModSite? = null) = ModsOn(section.key, site)
 
 /**
- * The Mods tab on the section [key], with [own] as the user's own sites in place of saved ones and adult content
- * [nsfw]; [open] shows a mod's page, [finding] the Find a game page and [saved] a finished download.
+ * The Mods tab on the section [key], with adult content [nsfw]; [open] shows a mod's page, [finding] the Find a game page and [saved] a finished download.
  */
 @Composable
 private fun ModsOn(
-    key: String, site: ModSite? = null, own: List<OwnSite> = emptyList(), nsfw: Boolean = false, open: SiteMod? = null, finding: Boolean = false,
+    key: String, site: ModSite? = null, nsfw: Boolean = false, open: SiteMod? = null, finding: Boolean = false,
     saved: ModDownloads.Saved? = null,
 ) {
     val context = LocalContext.current
     remember(key) {
         ModsView.sites = { k -> site?.takeIf { it.key == k } ?: ModSites.of(k) }
-        OwnSites.use(own)
         NexusPrefs.load(context)
         NexusPrefs.showAdult.value = nsfw
         ModsView.section = key
@@ -94,15 +90,9 @@ private fun ModsOn(
     Launcher(MODS_TAB)
 }
 
-private val SampleOwn = OwnSite("modhaven", "Mod Haven", "https://mods.example.com/")
-
 @DroidDeckPreviews @Composable private fun ModsBrowserPreview() = ModsOn(ModsSection.GAMEBANANA, SampleBanana)
 @DroidDeckPreviews @Composable private fun ModsJackifyPreview() = ModsOn(ModsSection.JACKIFY)
-@DroidDeckPreviews @Composable private fun ModsCurseForgePreview() = ModsOn(ModsSection.CURSEFORGE)
-@DroidDeckPreviews @Composable private fun ModsAddSitePreview() = ModsOn(ADD_SITE, own = listOf(SampleOwn))
-@DroidDeckPreviews @Composable private fun ModsOwnSitePreview() = ModsOn(SampleOwn.key, own = listOf(SampleOwn))
-@DroidDeckPreviews @Composable private fun ModsSettingsPreview() = ModsOn(MODS_SETTINGS, own = listOf(SampleOwn))
-@DroidDeckPreviews @Composable private fun ModsAddNsfwSitePreview() = ModsOn(ADD_NSFW_SITE, nsfw = true)
+@DroidDeckPreviews @Composable private fun ModsSettingsPreview() = ModsOn(MODS_SETTINGS)
 @DroidDeckPreviews @Composable private fun ModsModPreview() = ModsOn(ModsSection.GAMEBANANA.key, SampleBanana, open = SampleMod)
 @DroidDeckPreviews @Composable private fun ModsFindGamePreview() = ModsOn(ModsSection.GAMEBANANA.key, SampleSearch, finding = true)
 @DroidDeckPreviews @Composable private fun ModsInstallPreview() = ModsOn(ModsSection.GAMEBANANA.key, SampleBanana, open = SampleMod, saved = SampleSaved)
@@ -114,11 +104,7 @@ private val SampleSaved = ModDownloads.Saved(
 internal val modsPreviewCases = listOf(
     PreviewCase("mods-tab", ready = { SampleBanana.served }) { ModsOn(ModsSection.GAMEBANANA, SampleBanana) },
     PreviewCase("mods-jackify") { ModsOn(ModsSection.JACKIFY) },
-    PreviewCase("mods-curseforge") { ModsOn(ModsSection.CURSEFORGE) },
-    PreviewCase("mods-add-site") { ModsOn(ADD_SITE, own = listOf(SampleOwn)) },
-    PreviewCase("mods-own-site") { ModsOn(SampleOwn.key, own = listOf(SampleOwn)) },
-    PreviewCase("mods-settings") { ModsOn(MODS_SETTINGS, own = listOf(SampleOwn)) },
-    PreviewCase("mods-add-nsfw-site") { ModsOn(ADD_NSFW_SITE, nsfw = true) },
+    PreviewCase("mods-settings") { ModsOn(MODS_SETTINGS) },
     PreviewCase("mods-mod", ready = { SampleBanana.described }) { ModsOn(ModsSection.GAMEBANANA.key, SampleBanana, open = SampleMod) },
     PreviewCase("mods-find-game") { ModsOn(ModsSection.GAMEBANANA.key, SampleSearch, finding = true) },
     PreviewCase("mods-install", ready = { SampleBanana.described }) { ModsOn(ModsSection.GAMEBANANA.key, SampleBanana, open = SampleMod, saved = SampleSaved) },
