@@ -39,7 +39,8 @@ again and, if the client is still running after that, sends SIGKILL to the clien
 name, as `pkill --help` in procps-ng 4.0.4 lists; the procps source was not read. Every other `pkill` call goes to
 `/usr/bin/pkill`. `steam -foreground` reaches the same shim, which starts the desktop client again. Jackify's entry in
 the desktop's application menu runs `droiddeck-jackify start` too, so the guard is there however Jackify is opened on
-the desktop.
+the desktop. An entry written by an older DroidDeck is rewritten when Jackify is updated and when the user apps are
+listed, also for a Jackify already on its newest release.
 
 Opening Jackify while it is already open starts no second copy. If the runner ends within 5 s (for example when FEX is
 missing), the section reports that Jackify couldn't start.

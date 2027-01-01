@@ -46,26 +46,29 @@ class JackifyAppTest {
         java.io.File(tools, "DroidDeck-Proton 11 ARM64/files/bin-arm64").mkdirs()
         java.io.File(tools, "DroidDeck-Proton 11 ARM64/files/bin-arm64/wine").writeText("")
         assertFalse(JackifyApp.protonIn(listOf(tools, java.io.File(tools, "missing"))))
+        java.nio.file.Files.createSymbolicLink(java.io.File(tools, "DroidDeck-Proton 11 ARM64/files/bin").toPath(), java.nio.file.Paths.get("bin-arm64"))
+        assertTrue(java.io.File(tools, "DroidDeck-Proton 11 ARM64/files/bin/wine").exists())
+        assertFalse(JackifyApp.protonIn(listOf(tools)))
         java.io.File(tools, "DroidDeck-Proton 11 x86-64/files/bin").mkdirs()
         java.nio.file.Files.createSymbolicLink(java.io.File(tools, "DroidDeck-Proton 11 x86-64/files/bin/wine").toPath(), java.nio.file.Paths.get("/usr/lib/droiddeck-sample/wine"))
         assertTrue(JackifyApp.protonIn(listOf(tools)))
     }
 
     @Test fun jackifyStartsOnlyInTheDesktopOpenOpened() {
-        val brought = JackifyApp.Shown.Opened("2026-12-31-01-desktop", "2026-12-31-01-desktop", "request-1")
-        assertEquals("2026-12-31-01-desktop", JackifyApp.target(brought, "2026-12-31-01-desktop", up = true, startedFor = null))
-        assertFalse(JackifyApp.lost(brought, "2026-12-31-01-desktop", up = true, startedFor = null, refused = "request-1"))
+        val brought = JackifyApp.Shown.Opened(7L, 7L, "request-1")
+        assertEquals(7L, JackifyApp.target(brought, 7L, startedFor = null))
+        assertFalse(JackifyApp.lost(brought, 7L, startedFor = null, refused = "request-1"))
 
-        val started = JackifyApp.Shown.Opened(null, "2026-12-31-01-desktop", "request-2")
-        assertNull(JackifyApp.target(started, "2026-12-31-01-desktop", up = false, startedFor = null))
-        assertNull(JackifyApp.target(started, "2026-12-31-01-desktop", up = true, startedFor = null))
-        assertFalse(JackifyApp.lost(started, "2026-12-31-01-desktop", up = false, startedFor = null, refused = null))
-        val target = JackifyApp.target(started, "2026-12-31-02-desktop", up = true, startedFor = "request-2")
-        assertEquals("2026-12-31-02-desktop", target)
-        assertFalse(JackifyApp.lost(started, "2026-12-31-02-desktop", up = true, startedFor = "request-2", refused = null))
-        assertFalse(JackifyApp.closed(target!!, "2026-12-31-02-desktop", up = true))
-        assertTrue(JackifyApp.closed(target, "2026-12-31-02-desktop", up = false))
-        assertTrue(JackifyApp.closed(target, "2026-12-31-03-desktop", up = true))
+        val started = JackifyApp.Shown.Opened(null, 7L, "request-2")
+        assertNull(JackifyApp.target(started, 7L, startedFor = null))
+        assertNull(JackifyApp.target(started, 7L, startedFor = "request-2"))
+        assertFalse(JackifyApp.lost(started, 7L, startedFor = null, refused = null))
+        val target = JackifyApp.target(started, 8L, startedFor = "request-2")
+        assertEquals(8L, target)
+        assertFalse(JackifyApp.lost(started, 8L, startedFor = "request-2", refused = null))
+        assertFalse(JackifyApp.closed(target!!, 8L, up = true))
+        assertTrue(JackifyApp.closed(target, 8L, up = false))
+        assertTrue(JackifyApp.closed(target, 9L, up = true))
 
         assertTrue(JackifyApp.up(false, SessionPhase.PREPARING))
         assertTrue(JackifyApp.up(true, SessionPhase.READY))
@@ -74,18 +77,32 @@ class JackifyAppTest {
         assertFalse(JackifyApp.up(false, SessionPhase.FAILED))
     }
 
+    @Test fun theDesktopOpenStartedIsFoundAlsoWhenItClosedBeforeTheFirstLook() {
+        val opened = JackifyApp.Shown.Opened(null, 7L, "request-7")
+        val target = JackifyApp.target(opened, 8L, startedFor = "request-7")
+        assertEquals(8L, target)
+        assertFalse(JackifyApp.lost(opened, 8L, startedFor = "request-7", refused = null))
+        assertTrue(JackifyApp.closed(target!!, 8L, up = false))
+    }
+
+    @Test fun aSessionIsToldApartByItsCountNotItsLogFolder() {
+        // With logs off, the next desktop can get the same folder name; its count is still a new one.
+        val opened = JackifyApp.Shown.Opened(null, 7L, "request-8")
+        assertEquals(8L, JackifyApp.target(opened, 8L, startedFor = "request-8"))
+    }
+
     @Test fun jackifyIsNotStartedInASessionAnotherRequestStarted() {
-        val opened = JackifyApp.Shown.Opened(null, "2026-12-31-01-desktop", "request-3")
-        assertNull(JackifyApp.target(opened, "2026-12-31-02-steam", up = true, startedFor = null))
-        assertTrue(JackifyApp.lost(opened, "2026-12-31-02-steam", up = true, startedFor = null, refused = null))
-        assertNull(JackifyApp.target(opened, "2026-12-31-02-desktop", up = true, startedFor = "request-4"))
-        assertTrue(JackifyApp.lost(opened, "2026-12-31-02-desktop", up = true, startedFor = "request-4", refused = null))
+        val opened = JackifyApp.Shown.Opened(null, 7L, "request-3")
+        assertNull(JackifyApp.target(opened, 8L, startedFor = null))
+        assertTrue(JackifyApp.lost(opened, 8L, startedFor = null, refused = null))
+        assertNull(JackifyApp.target(opened, 8L, startedFor = "request-4"))
+        assertTrue(JackifyApp.lost(opened, 8L, startedFor = "request-4", refused = null))
     }
 
     @Test fun openEndsAtOnceWhenDroidDeckTurnsTheDesktopDown() {
-        val opened = JackifyApp.Shown.Opened(null, "2026-12-31-01-desktop", "request-5")
-        assertTrue(JackifyApp.lost(opened, "2026-12-31-01-desktop", up = false, startedFor = null, refused = "request-5"))
-        assertFalse(JackifyApp.lost(opened, "2026-12-31-01-desktop", up = false, startedFor = null, refused = "request-6"))
-        assertFalse(JackifyApp.lost(opened, null, up = false, startedFor = null, refused = null))
+        val opened = JackifyApp.Shown.Opened(null, 7L, "request-5")
+        assertTrue(JackifyApp.lost(opened, 7L, startedFor = null, refused = "request-5"))
+        assertFalse(JackifyApp.lost(opened, 7L, startedFor = null, refused = "request-6"))
+        assertFalse(JackifyApp.lost(opened, 7L, startedFor = "request-5", refused = null))
     }
 }

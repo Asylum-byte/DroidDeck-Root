@@ -18,6 +18,7 @@ object SessionEvents {
             SessionState.phase = SessionPhase.PREPARING
             SessionState.mode = mode
             SessionState.sessionId = dir.name
+            SessionState.started++
             SessionState.lastTransitionAt = System.currentTimeMillis()
             SessionState.failureCode = null
             SessionState.failureMessage = null

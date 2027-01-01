@@ -106,6 +106,7 @@ object AppImageManager {
             extract(context, dir, file, onProgress) ?: run {
                 LinuxFex.writeArch(dir, LinuxFex.elfMachine(file))
                 meta.forEach { (k, v) -> FileUtils.writeString(File(dir, k), v) }
+                writeMenuEntry(context, dir)
                 null
             }
         } catch (e: Exception) {
@@ -209,6 +210,24 @@ object AppImageManager {
 
     internal fun writeMenuEntry(context: Context, dir: File) {
         FileUtils.writeString(menuEntry(context, dir.name), menuText(dir))
+    }
+
+    /**
+     * Rewrites the menu entry of each Jackify app added before its entry started it through its guard, so one already
+     * on Jackify's newest release, which no update rewrites, gets it too. Other apps' entries are left as they are.
+     */
+    fun refreshJackifyMenus(context: Context) {
+        root(context).listFiles()?.forEach { dir -> runCatching { refreshJackifyMenu(menuEntry(context, dir.name), dir) } }
+    }
+
+    /** Rewrites [entry] with [dir]'s [menuText] when [dir] is a Jackify app whose existing entry differs. */
+    internal fun refreshJackifyMenu(entry: File, dir: File): Boolean {
+        if (!entry.isFile || !File(dir, "app").isDirectory) return false
+        if (!FileUtils.readString(File(dir, UserApps.GITHUB_REPO))?.trim().equals(JackifyApp.REPO, ignoreCase = true)) return false
+        val text = menuText(dir)
+        if (FileUtils.readString(entry) == text) return false
+        FileUtils.writeString(entry, text)
+        return true
     }
 
     internal fun menuText(dir: File): String {

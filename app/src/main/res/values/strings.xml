@@ -2875,7 +2875,7 @@
     <string name="mods_not_checked">%1$s has not passed this file\'s checks, so it downloads only from the site.</string>
     <string name="mods_needs">Needs: %1$s</string>
     <string name="mods_download_with_needs">With dependencies</string>
-    <string name="mods_needs_failed">%1$s could not be asked what this file needs: %2$s</string>
+    <string name="mods_needs_failed">%1$s could not be asked what %2$s needs: %3$s</string>
     <string name="mods_already_there">%1$s is already in its folder, so it was not downloaded again.</string>
     <string name="mods_stopped">The download of %1$s was stopped.</string>
     <string name="mods_no_space">%1$s was not downloaded: it is %2$s and %3$s is free. DroidDeck leaves 64 MB free beside a download.</string>

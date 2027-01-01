@@ -81,7 +81,7 @@ object ModDownloads {
             main.post {
                 if (parent != null && (parent.stopped || parent.dropped)) return@post
                 needed.onSuccess { list -> list.forEach { start(app, site, game, it, skipIfThere = true, base = base) } }
-                    .onFailure { e -> needsFailed(parent, app.getString(R.string.mods_needs_failed, site.name, e.message ?: e.javaClass.simpleName)) }
+                    .onFailure { e -> needsFailed(parent, app.getString(R.string.mods_needs_failed, site.name, file.name, e.message ?: e.javaClass.simpleName)) }
             }
         }, "mod-download-needs").start()
     }
@@ -97,10 +97,11 @@ object ModDownloads {
     private var shownFor: Job? = null
 
     // Shown with the file's own result, which comes later while the file still downloads, so that result cannot hide it.
+    // When another download's result is shown, the text (which names the file) goes beside it, keeping its folder.
     private fun needsFailed(parent: Job?, text: String) {
         when {
             parent != null && !parent.done -> parent.needsFailed = text
-            parent != null && shownFor === parent -> note = "$note $text"
+            shownFor != null && note != null -> note = "$note $text"
             else -> tell(text)
         }
     }

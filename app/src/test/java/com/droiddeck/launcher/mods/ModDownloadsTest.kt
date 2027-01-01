@@ -306,7 +306,7 @@ class ModDownloadsTest {
             idleUntil { ModDownloads.busy == null }
             val note = ModDownloads.note!!
             assertTrue(note, note.startsWith("Saved mod.zip"))
-            assertTrue(note, note.endsWith("Sample could not be asked what this file needs: offline"))
+            assertTrue(note, note.endsWith("Sample could not be asked what mod.zip needs: offline"))
             assertEquals(ModDownloads.folder(root, site, SiteGame("g", "Game")), ModDownloads.savedIn)
         } finally {
             ModsSettings.folder.value = null
@@ -332,6 +332,33 @@ class ModDownloadsTest {
         } finally {
             ModsSettings.folder.value = null
             served.close()
+        }
+    }
+
+    @Test fun aLookupThatFailsAfterAnotherDownloadIsShownKeepsThatResult() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val root = java.nio.file.Files.createTempDirectory("mods").toFile().apply { deleteOnExit() }
+        val served = held(java.util.concurrent.CountDownLatch(0), "one")
+        val known = java.util.concurrent.CountDownLatch(1)
+        val site = needing { known.await(10, java.util.concurrent.TimeUnit.SECONDS); error("offline") }
+        val other = needing { emptyList() }
+        val second = held(java.util.concurrent.CountDownLatch(0), "two")
+        ModsSettings.folder.value = root.path
+        try {
+            ModDownloads.startWithNeeds(context, site, SiteGame("g", "Game"), SiteFile("a.zip", "http://127.0.0.1:${served.localPort}/a.zip", 0))
+            idleUntil { ModDownloads.busy == null }
+            assertTrue(ModDownloads.start(context, other, SiteGame("h", "Other"), SiteFile("b.zip", "http://127.0.0.1:${second.localPort}/b.zip", 0)))
+            idleUntil { ModDownloads.busy == null && ModDownloads.note?.startsWith("Saved b.zip") == true }
+            known.countDown()
+            idleUntil { ModDownloads.note!!.contains("offline") }
+            val note = ModDownloads.note!!
+            assertTrue(note, note.startsWith("Saved b.zip"))
+            assertTrue(note, note.endsWith("Sample could not be asked what a.zip needs: offline"))
+            assertEquals(ModDownloads.folder(root, other, SiteGame("h", "Other")), ModDownloads.savedIn)
+        } finally {
+            ModsSettings.folder.value = null
+            served.close()
+            second.close()
         }
     }
 
