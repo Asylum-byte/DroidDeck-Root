@@ -313,7 +313,7 @@ steam_update_stuck() {
 run_gamescope() {
   local status_file child_status compositor_status
   status_file=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/droiddeck-steam-exit.XXXXXX") || return 73
-  DD_STEAM_EXIT_FILE="$status_file" gamescope "$@"
+  DD_STEAM_EXIT_FILE="$status_file" "${gamescope_command[@]:-gamescope}" "$@"
   compositor_status=$?
   read -r child_status < "$status_file" || child_status=
   rm -f "$status_file"
@@ -899,7 +899,7 @@ fi
 
 if [ -z "${DD_INSIDE:-}" ]; then
   unset DD_ARM_SETUP DD_ARM_WORKER
-  if [ "$mode" = steam ] && [ "${DD_TEGRA_XWAYLAND:-0}" != 1 ] && [[ ${DD_GAMESCOPE_BACKEND:-wayland} = @(wayland|sdl) ]]; then
+  if [ "$mode" = steam ] && [ "${DD_TEGRA_XWAYLAND:-0}" != 1 ] && [[ ${DD_GAMESCOPE_BACKEND:-wayland} = @(wayland|sdl|drm) ]]; then
     steam_root=$XDG_DATA_HOME/Steam
     if [ -z "${DD_DESKTOP:-}" ] && [ "${DD_STEAM_CLIENT_ARCH:-}" != x86_64 ] && [ -x "$steam_root/steamrtarm64/steam" ] &&
        [ ! -e "$HOME/.dd-steam-repair" ] && [ ! -s "$HOME/.dd-proton-extra" ] &&
@@ -1014,6 +1014,11 @@ if [ -z "${DD_INSIDE:-}" ]; then
   case "$backend" in
     wayland) ;;
     sdl) export SDL_VIDEODRIVER=wayland ;;
+    # libddkms.so is the display and the input devices gamescope finds (tools/linuxfs/kms)
+    drm)
+      export WLR_DRM_DEVICES=/dev/dri/card0 DD_KMS_DISPLAY="$WAYLAND_DISPLAY" DD_KMS_SIZE="${width}x$height"
+      gamescope_command=(env "LD_PRELOAD=/usr/local/lib/libddkms.so${LD_PRELOAD:+:$LD_PRELOAD}" gamescope)
+      ;;
     *) echo "== unsupported gamescope backend: $backend"; exit 64 ;;
   esac
   if [ "$mode" = steam ] && [ "${DD_CURSOR_COMPOSITE:-0}" = 1 ]; then
@@ -1107,7 +1112,7 @@ if [ -z "${DD_INSIDE:-}" ]; then
     stop_session_bus
     exit $_dd_status
   fi
-  exec gamescope "${args[@]}" -- "$0" "$mode" "$@"
+  exec "${gamescope_command[@]:-gamescope}" "${args[@]}" -- "$0" "$mode" "$@"
 fi
 
 dd_displays() {

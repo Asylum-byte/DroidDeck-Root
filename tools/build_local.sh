@@ -218,6 +218,7 @@ else
             aarch64-linux-gnu-gcc -shared -fPIC -O2 -Wall -pthread \
                 -o "$d/libssbs.so" tools/linuxfs/ssbs/ssbs_adapter.c -ldl
             aarch64-linux-gnu-strip --strip-unneeded "$d/libssbs.so"
+            bash tools/linuxfs/kms/build.sh "$d/libddkms.so"
             mkdir -p "$d/usr/local/lib/droiddeck-xclipse"
             aarch64-linux-gnu-gcc -shared -fPIC -O2 -Wall -Wextra -Wno-unused-parameter -fvisibility=hidden -pthread \
                 -o "$d/usr/local/lib/droiddeck-xclipse/libVkLayer_droiddeck_xclipse.so" tools/linuxfs/xclipse-layer/xclipse_layer.c -ldl

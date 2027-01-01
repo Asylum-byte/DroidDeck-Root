@@ -1520,7 +1520,7 @@ static int64_t presented_ns(int64_t render_ns) {
     return tick;
 }
 
-static void feedback_present_all(struct wl_list *list, int64_t t) {
+static void feedback_present_all(struct wl_list *list, int64_t t, int uncopied) {
     struct wl_resource *fb, *tmp;
     t = droiddeck_clock_domain_adjust_ns(t);
     uint64_t sec = (uint64_t)(t / 1000000000LL);
@@ -1528,7 +1528,8 @@ static void feedback_present_all(struct wl_list *list, int64_t t) {
     wl_resource_for_each_safe(fb, tmp, list) {
         wp_presentation_feedback_send_presented(fb, (uint32_t)(sec >> 32), (uint32_t)sec, nsec,
                                                 feedback_refresh_ns(), 0, 0,
-                                                WP_PRESENTATION_FEEDBACK_KIND_VSYNC);
+                                                WP_PRESENTATION_FEEDBACK_KIND_VSYNC |
+                                                    (uncopied ? WP_PRESENTATION_FEEDBACK_KIND_ZERO_COPY : 0));
         wl_resource_destroy(fb);
         g_pace.presented++;
     }
@@ -3498,6 +3499,7 @@ static void render_scene(int64_t scene_clock_ns) {
     int w, h;
     const int64_t t_scene = now_ns();
     int copy = 0;
+    struct surface *uncopied = NULL;
 
     if (g_dirty_since_ns) {
         const int64_t wait = t_scene - g_dirty_since_ns;
@@ -3684,6 +3686,7 @@ static void render_scene(int64_t scene_clock_ns) {
             r = generated >= 0 ? 0 : -1;
         else if (generated >= 0 && !(fx_on && li >= 0) && ls && ls->dmabuf_buf && ahb_swapchain_has_ahb(ls->dmabuf_buf))
             r = ahb_swapchain_present(ls->dmabuf_buf, ls, w, h, ld);
+        if (r == 0 && !fg_pass) uncopied = ls;
         const int copy_chosen = r == AHB_COPY_CHOSEN;
         if (!fg_pass && generated >= 0 && !fx_on && !framegen && r != 0 && !copy_chosen) {
             if (!ls || !ls->dmabuf_buf)
@@ -3724,6 +3727,7 @@ static void render_scene(int64_t scene_clock_ns) {
                 ov = sc_layer_present_overlay(dl.d[li + 1].img, go, dl.d[li + 1].blend);
             note_overlay_result(ov, ls, over == 1 && li >= 0 ? dl.d[li + 1].img : NULL);
             if (ov < 0) {
+                uncopied = NULL;
                 settle_unwaited();
                 rendered = render_without_layers(w, h, dl.d, dl.n, NULL, NULL) == 0;
                 copy = 1;
@@ -3765,7 +3769,7 @@ static void render_scene(int64_t scene_clock_ns) {
         }
         wl_list_for_each(s, &g_surfaces, link) {
             if (s->drawn && vkp_image_unread(surface_image(s))) continue;
-            if (s->drawn) feedback_present_all(&s->feedback, t);
+            if (s->drawn) feedback_present_all(&s->feedback, t, s == uncopied);
             else g_pace.undrawn += feedback_discard_all(&s->feedback);
         }
         fire_all_frames();
