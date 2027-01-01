@@ -30,7 +30,7 @@ BASELINE = {
     (0, 15): ("4eadfbfbff805afc", "315446a086a23133"),
     (0, 16): ("2ea2aabc73bbcfbc", "c744140970070a9a"),
     (0, 17): ("60b4dcb05fed53f0", "c744140970070a9a"),
-    (0, 18): ("0dabb43e0038af8d", "ac3fd24d380b43ea"),
+    (0, 18): ("b68450ef32b0f316", "ac3fd24d380b43ea"),
     (0, 19): ("742e5831d771d467", "c744140970070a9a"),
     (0, 20): ("8b0e3d08a30058ec", "c744140970070a9a"),
     (0, 21): ("8b0e3d08a30058ec", "c744140970070a9a"),
@@ -216,13 +216,21 @@ class SceneClearTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(result.stdout.strip(), "PASS")
 
-    def test_commands_and_model_contents_match_original_main(self):
+    def test_commands_and_model_contents_match_baseline(self):
         for (path, case), (trace, pixels) in BASELINE.items():
             with self.subTest(path=path, case=case):
                 result = self.run_case(path, case)
                 if not (path in (1, 2) and case in (8, 18, 25, 28)):
                     self.assertEqual(result["trace"], int(trace, 16))
                 self.assertEqual(result["pixels"], int(pixels, 16))
+
+    def test_only_the_topmost_of_eight_opaque_layers_is_blitted(self):
+        for dmabuf in (0, 1):
+            for width, height in ((8, 6), (17, 13)):
+                with self.subTest(dmabuf=dmabuf, width=width):
+                    result = self.run_case(0, 18, width, height, dmabuf=dmabuf, frames=3)
+                    self.assertEqual(3, result["blits"])
+                    self.assertEqual(0, result["clears"])
 
     def test_single_full_blits_do_not_clear_intermediates(self):
         for path in range(3):
@@ -320,7 +328,7 @@ class SceneClearTest(unittest.TestCase):
         compose = source.index("const int hdr_compose_requested = hf && pass && n > 0")
         success = source.index("hdr_how = g_swap_is_hdr ? 1 : 2;", compose)
         fallback_clear = source.index("g_vk.CmdClearColorImage(cmd, target", success)
-        fallback_draws = source.index("for (int i = 0; i < draw_n && !hdr_how; i++)", fallback_clear)
+        fallback_draws = source.index("for (int i = first_draw; i < draw_n && !hdr_how; i++)", fallback_clear)
         guarded_clear = source.rfind("if (!hdr_how) {", success, fallback_clear)
         self.assertGreater(success, compose)
         self.assertGreater(fallback_clear, success)
