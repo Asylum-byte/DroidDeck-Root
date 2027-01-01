@@ -59,6 +59,9 @@ g++ -std=c++17 -Wall -Wextra -Werror -UNDEBUG -I pkg/arch/src/gamescope/src \
   tools/gamescope/tests/invisible-window.cpp -o pkg/test-invisible-window
 pkg/test-invisible-window
 g++ -std=c++17 -Wall -Wextra -Werror -UNDEBUG -I pkg/arch/src/gamescope/src \
+  tools/gamescope/tests/app-of-process.cpp -o pkg/test-app-of-process
+pkg/test-app-of-process
+g++ -std=c++17 -Wall -Wextra -Werror -UNDEBUG -I pkg/arch/src/gamescope/src \
   tools/gamescope/tests/composite-encoding.cpp -o pkg/test-composite-encoding
 pkg/test-composite-encoding
 g++ -std=c++17 -Wall -Wextra -Werror -UNDEBUG -I pkg/arch/src/gamescope/src \
