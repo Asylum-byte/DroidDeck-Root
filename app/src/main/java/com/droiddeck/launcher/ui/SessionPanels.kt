@@ -104,6 +104,10 @@ class SessionTerminalPanel(context: Context, private val keepShell: Boolean = fa
         super.onDetachedFromWindow()
     }
 
+    fun focusTerminal() {
+        terminalView?.requestFocus()
+    }
+
     fun showKeyboard() {
         terminalView?.let { view ->
             view.requestFocus()

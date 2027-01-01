@@ -8995,6 +8995,13 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         ) {
             androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().keyboardPadding()) {
                 var terminal by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.droiddeck.launcher.ui.SessionTerminalPanel?>(null) }
+                val covered = drawerOpen || SessionState.suspended || SessionState.manualPause
+                androidx.compose.runtime.LaunchedEffect(covered) {
+                    if (!covered) {
+                        androidx.compose.runtime.withFrameNanos { }
+                        terminal?.focusTerminal()
+                    }
+                }
                 com.droiddeck.launcher.ui.BottomScreenBar(com.droiddeck.launcher.ui.BottomBarModel(
                     getString(R.string.rail_terminal), openMenu, openMenu, null, null,
                     listOf(com.droiddeck.launcher.ui.BarExtra(getString(R.string.second_show_keyboard),
