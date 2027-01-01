@@ -24,6 +24,8 @@
 #define MAX_HANDLES 64
 #define MAX_UP 32
 #define MAX_ALIASES 4
+#define NAME_FIRST_BLOCK_SIZE 512
+#define NAME_BLOCK_SIZE 4096
 #define MAX_ROOTS 8
 #define ASKS_BEFORE_LISTING 4
 #define ASKED_FOLDERS 4
@@ -54,6 +56,12 @@ struct entry {
   char *name;
 };
 
+struct name_block {
+  struct name_block *next;
+  size_t used, cap;
+  char data[];
+};
+
 struct listing {
   dev_t dev;
   ino_t ino;
@@ -69,6 +77,8 @@ struct listing {
   int blind;
   size_t n, cap;
   struct entry *e;
+  struct name_block *names, *names_tail;
+  size_t names_used, name_bytes, names_capacity;
   uint32_t *idx;
   size_t idx_mask;
   size_t non_ascii_count;
@@ -231,10 +241,18 @@ static void idx_reset(struct listing *l) {
   l->idx_non_ascii = 0;
 }
 
+static void free_name_blocks(struct name_block *block) {
+  while (block) {
+    struct name_block *next = block->next;
+    free(block);
+    block = next;
+  }
+}
+
 static void destroy(struct listing *l) {
   if (l->folder > 0) close(l->folder - 1);
-  for (size_t i = 0; i < l->n; i++) free(l->e[i].name);
   free(l->e);
+  free_name_blocks(l->names);
   free(l->idx);
   free(l->recs);
   free(l->where);
@@ -412,6 +430,74 @@ static int idx_ensure(struct listing *l) {
   return 1;
 }
 
+static char *store_name(struct listing *l, const char *name, size_t namelen) {
+  size_t need = namelen + 1;
+  struct name_block *block = l->names_tail;
+  if (block == NULL || block->cap - block->used < need) {
+    size_t block_size = l->names == NULL ? NAME_FIRST_BLOCK_SIZE : NAME_BLOCK_SIZE;
+    size_t cap = need > block_size ? need : block_size;
+    if (cap > SIZE_MAX - sizeof(*block)) return NULL;
+    block = malloc(sizeof(*block) + cap);
+    if (block == NULL) return NULL;
+    block->next = NULL;
+    block->used = 0;
+    block->cap = cap;
+    if (l->names_tail) l->names_tail->next = block;
+    else l->names = block;
+    l->names_tail = block;
+    l->names_capacity += cap;
+  }
+  char *copy = block->data + block->used;
+  memcpy(copy, name, need);
+  block->used += need;
+  l->names_used += need;
+  return copy;
+}
+
+static int compact_names(struct listing *l) {
+  if (l->names_capacity <= l->name_bytes * 2 + NAME_BLOCK_SIZE) return 0;
+
+  struct name_block *block = l->names;
+  size_t write = 0, used = 0;
+  for (size_t i = 0; i < l->n; i++) {
+    size_t need = (size_t)l->e[i].namelen + 1;
+    while (block && block->cap - write < need) {
+      block->used = write;
+      used += write;
+      block = block->next;
+      write = 0;
+    }
+    if (!block) return -1;
+    memmove(block->data + write, l->e[i].name, need);
+    l->e[i].name = block->data + write;
+    write += need;
+  }
+  if (block) {
+    block->used = write;
+    used += write;
+    for (struct name_block *unused = block->next; unused; unused = unused->next) unused->used = 0;
+  }
+
+  struct name_block **link = &l->names;
+  struct name_block *tail = NULL;
+  size_t capacity = 0;
+  while (*link) {
+    struct name_block *current = *link;
+    if (current->used == 0) {
+      *link = current->next;
+      free(current);
+      continue;
+    }
+    capacity += current->cap;
+    tail = current;
+    link = &current->next;
+  }
+  l->names_tail = tail;
+  l->names_used = used;
+  l->names_capacity = capacity;
+  return 0;
+}
+
 static int push(struct listing *l, ino_t ino, unsigned char type, const char *name) {
   size_t namelen;
   int ascii;
@@ -419,15 +505,16 @@ static int push(struct listing *l, ino_t ino, unsigned char type, const char *na
   if (namelen > UINT16_MAX) return -1;
   if (l->n == l->cap) {
     size_t cap = l->cap ? l->cap * 2 : 256;
+    if (cap > SIZE_MAX / sizeof(*l->e)) return -1;
     struct entry *e = realloc(l->e, cap * sizeof(*e));
     if (e == NULL) return -1;
     l->e = e;
     l->cap = cap;
   }
-  char *copy = malloc(namelen + 1);
+  char *copy = store_name(l, name, namelen);
   if (copy == NULL) return -1;
-  memcpy(copy, name, namelen + 1);
   l->e[l->n++] = (struct entry){ino, h, (uint16_t)namelen, type, (unsigned char)ascii, copy};
+  l->name_bytes += namelen + 1;
   if (!ascii) l->non_ascii_count++;
   return 0;
 }
@@ -1194,9 +1281,13 @@ static int patch(struct side *s, int what, uint32_t event, int ok, int error, co
   } else if (exact < l->n) {
     *m = (struct made){1, l->e[exact].ino, l->e[exact].type};
     if (!l->e[exact].ascii) l->non_ascii_count--;
-    free(l->e[exact].name);
+    l->name_bytes -= (size_t)l->e[exact].namelen + 1;
     memmove(&l->e[exact], &l->e[exact + 1], (l->n - exact - 1) * sizeof(l->e[0]));
     l->n--;
+    if (compact_names(l) != 0) {
+      drop(slot);
+      return 0;
+    }
     idx_reset(l);
     l->idx_disabled = 0;
   } else {
