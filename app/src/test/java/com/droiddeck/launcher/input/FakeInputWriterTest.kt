@@ -5,11 +5,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class FakeInputWriterTest {
-    @Test fun onlyDeckOrAnUnspecifiedPadNeedsAnExtraWakeOnButtonChanges() {
-        assertEquals(true, ReportSignal.deck(0))
-        assertEquals(true, ReportSignal.deck(Int.MIN_VALUE or FakeInputWriter.PAD_TYPE_DECK))
-        for (type in FakeInputWriter.PAD_TYPE_STEAM..FakeInputWriter.PAD_TYPE_MOUSE) {
-            assertEquals(false, ReportSignal.deck(Int.MIN_VALUE or type))
+    @Test fun padsWithQuietReportsNeedAnExtraWakeOnButtonChanges() {
+        assertEquals(true, ReportSignal.needsWake(0))
+        assertEquals(true, ReportSignal.needsWake(Int.MIN_VALUE or FakeInputWriter.PAD_TYPE_DECK))
+        assertEquals(true, ReportSignal.needsWake(Int.MIN_VALUE or FakeInputWriter.PAD_TYPE_STEAM))
+        for (type in FakeInputWriter.PAD_TYPE_XBOX..FakeInputWriter.PAD_TYPE_SWITCH_PRO) {
+            assertEquals(false, ReportSignal.needsWake(Int.MIN_VALUE or type))
         }
     }
 
