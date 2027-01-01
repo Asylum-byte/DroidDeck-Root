@@ -134,7 +134,8 @@ static pthread_mutex_t cache_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t bind_lock;
 static pthread_mutex_t long_lock;
 static pthread_mutex_t dir_lock = PTHREAD_MUTEX_INITIALIZER;
-static void after_fork(void) { pthread_mutex_init(&cache_lock, NULL); pthread_mutex_init(&bind_lock, NULL); pthread_mutex_init(&long_lock, NULL); pthread_mutex_init(&dir_lock, NULL); }
+static pthread_mutex_t cpu_lock = PTHREAD_MUTEX_INITIALIZER;
+static void after_fork(void) { pthread_mutex_init(&cache_lock, NULL); pthread_mutex_init(&bind_lock, NULL); pthread_mutex_init(&long_lock, NULL); pthread_mutex_init(&dir_lock, NULL); pthread_mutex_init(&cpu_lock, NULL); }
 
 static int traced_by_match(const char *key) {
   static char buf[32768];
@@ -1914,9 +1915,10 @@ static int online_cpus(void) {
   static int cached_count;
   static long long cached_at;
   long long now = ttl_ns > 0 ? now_ns() : 0;
-  if (ttl_ns > 0) {
-    int count = __atomic_load_n(&cached_count, __ATOMIC_RELAXED);
-    long long at = __atomic_load_n(&cached_at, __ATOMIC_RELAXED);
+  if (ttl_ns > 0 && pthread_mutex_trylock(&cpu_lock) == 0) {
+    int count = cached_count;
+    long long at = cached_at;
+    pthread_mutex_unlock(&cpu_lock);
     if (count > 0 && at > 0 && now - at < ttl_ns) return count;
   }
   long fd = fp_open(AT_FDCWD, "/sys/devices/system/cpu/online", O_RDONLY | O_CLOEXEC, 0);
@@ -1936,9 +1938,12 @@ static int online_cpus(void) {
     p = *end == ',' ? end + 1 : end;
   }
   if (count <= 0) return -1;
-  if (ttl_ns > 0) {
-    __atomic_store_n(&cached_count, count, __ATOMIC_RELAXED);
-    __atomic_store_n(&cached_at, now, __ATOMIC_RELAXED);
+  if (ttl_ns > 0 && pthread_mutex_trylock(&cpu_lock) == 0) {
+    if (now >= cached_at) {
+      cached_count = count;
+      cached_at = now;
+    }
+    pthread_mutex_unlock(&cpu_lock);
   }
   return count;
 }

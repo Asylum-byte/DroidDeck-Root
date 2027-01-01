@@ -1236,6 +1236,23 @@ static void nl_discover(int fd) {
     errno = saved;
 }
 
+static void nl_attach_reservation(int descriptor, uint32_t port) {
+    struct stat status;
+    if (fstat(descriptor, &status) != 0) return;
+    struct nl_socket *socket;
+    for (socket = nl_sockets; socket; socket = socket->next) {
+        if (socket->port == port) break;
+    }
+    if (socket) {
+        socket->reservation = descriptor;
+        socket->reservation_inode = status.st_ino;
+    } else {
+        static int (*real_close)(int);
+        if (real_close == NULL) real_close = (int (*)(int)) dlsym(RTLD_NEXT, "close");
+        real_close(descriptor);
+    }
+}
+
 static void nl_restore_inherited(void) {
     int directory = (int) syscall(SYS_openat, AT_FDCWD, "/proc/self/fd",
                                   O_RDONLY | O_DIRECTORY | O_CLOEXEC);
@@ -1286,6 +1303,7 @@ static void nl_restore_inherited(void) {
     struct nl_reservation res_stack[16];
     struct nl_reservation *reservations = res_stack;
     size_t res_count = 0, res_capacity = sizeof(res_stack) / sizeof(res_stack[0]);
+    int res_overflow = 0;
     for (size_t index = 0; index < count; index++) {
         int descriptor = descriptors[index];
         struct sockaddr_un addr;
@@ -1296,12 +1314,16 @@ static void nl_restore_inherited(void) {
             if (nl_find(descriptor) == NULL) nl_restore(descriptor);
             pthread_mutex_unlock(&nl_sockets_lock);
         } else if (memcmp(metadata.magic, nl_reservation_magic, sizeof(metadata.magic)) == 0) {
+            if (res_overflow) continue;
             if (res_count == res_capacity) {
                 size_t enlarged = res_capacity * 2;
                 struct nl_reservation *allocated = reservations == res_stack
                         ? malloc(enlarged * sizeof(*reservations))
                         : realloc(reservations, enlarged * sizeof(*reservations));
-                if (allocated == NULL) continue;
+                if (allocated == NULL) {
+                    res_overflow = 1;
+                    continue;
+                }
                 if (reservations == res_stack) {
                     memcpy(allocated, res_stack, res_count * sizeof(*reservations));
                 }
@@ -1313,21 +1335,19 @@ static void nl_restore_inherited(void) {
             res_count++;
         }
     }
-    for (size_t index = 0; index < res_count; index++) {
-        int descriptor = reservations[index].descriptor;
-        struct stat status;
-        if (fstat(descriptor, &status) != 0) continue;
-        struct nl_socket *socket;
-        for (socket = nl_sockets; socket; socket = socket->next) {
-            if (socket->port == reservations[index].port) break;
+    if (res_overflow) {
+        for (size_t index = 0; index < count; index++) {
+            int descriptor = descriptors[index];
+            struct sockaddr_un addr;
+            struct nl_metadata metadata;
+            if (!nl_read_metadata(descriptor, 0, &addr, &metadata)) continue;
+            if (memcmp(metadata.magic, nl_reservation_magic, sizeof(metadata.magic)) == 0) {
+                nl_attach_reservation(descriptor, metadata.port);
+            }
         }
-        if (socket) {
-            socket->reservation = descriptor;
-            socket->reservation_inode = status.st_ino;
-        } else {
-            static int (*real_close)(int);
-            if (real_close == NULL) real_close = (int (*)(int)) dlsym(RTLD_NEXT, "close");
-            real_close(descriptor);
+    } else {
+        for (size_t index = 0; index < res_count; index++) {
+            nl_attach_reservation(reservations[index].descriptor, reservations[index].port);
         }
     }
     errno = saved;
