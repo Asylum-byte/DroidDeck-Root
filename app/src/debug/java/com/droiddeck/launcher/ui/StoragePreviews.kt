@@ -11,10 +11,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.droiddeck.launcher.storage.Bucket
+import com.droiddeck.launcher.storage.CardVolume
 import com.droiddeck.launcher.storage.FlatpakUsage
 import com.droiddeck.launcher.storage.StorageReport
 import com.droiddeck.launcher.storage.StorageState
 import com.droiddeck.launcher.storage.StorageSummary
+import java.io.File
 
 private val sampleStorageReport = StorageReport(
     at = 1_700_000_000_000L,
@@ -66,6 +68,31 @@ private fun StorageOverviewPreview() = PreviewHost {
     }
 }
 
+private val sampleCards = listOf(
+    CardVolume(
+        "SanDisk SD card", File("/storage/1234-5678"), File("/storage/1234-5678/Android/data/app/files"), 512L shl 30, 143L shl 30,
+        mapOf(Bucket.GAMES to (210L shl 30), Bucket.GAME_DATA to (12L shl 30), Bucket.TOOLS to (5L shl 30), Bucket.STORES to (38L shl 30)), 1_700_000_000_000L,
+    ),
+    CardVolume("USB drive", File("/storage/ABCD-EF01"), File("/storage/ABCD-EF01/Android/data/app/files"), 64L shl 30, 20L shl 30),
+)
+
+@DroidDeckPreviews
+@Composable
+private fun StorageCardsPreview() = PreviewHost {
+    remember {
+        StorageState.scanner = { sampleStorageReport }
+        StorageState.cardLister = { sampleCards }
+        StorageState.cardMeasure = { null }
+        StorageState.setTestSnapshot(report = sampleStorageReport, saved = StorageSummary.of(sampleStorageReport), cards = sampleCards)
+    }
+    DisposableEffect(Unit) {
+        onDispose { StorageState.resetForTest() }
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        StoragePanel(sampleState(), sampleActions)
+    }
+}
+
 @DroidDeckPreviews
 @Composable
 private fun StorageDesktopPreview() = PreviewHost {
@@ -76,5 +103,6 @@ private fun StorageDesktopPreview() = PreviewHost {
 
 internal val storagePreviewCases: List<PreviewCase> = listOf(
     PreviewCase("storage-overview") { StorageOverviewPreview() },
+    PreviewCase("storage-cards") { StorageCardsPreview() },
     PreviewCase("storage-desktop") { StorageDesktopPreview() },
 )

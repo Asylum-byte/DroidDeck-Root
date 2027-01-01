@@ -45,6 +45,15 @@ object StorageState {
     private var refreshAgain = false
     val storeSizes = androidx.compose.runtime.mutableStateMapOf<String, Long>()
     private var measuringStores = false
+
+    /** The SD cards and USB drives that are in. */
+    var cards by mutableStateOf<List<CardVolume>>(emptyList())
+        private set
+    internal var cardLister: (Context) -> List<CardVolume> = { CardVolumes.list(it) }
+    internal var cardMeasure: (CardVolume) -> Map<Bucket, Long>? = { CardVolumes.moved(it) }
+    private val cardMoved = java.util.concurrent.ConcurrentHashMap<String, Map<Bucket, Long>>()
+    private var measuringMoved = false
+    private var movedAgain = false
     internal var scanner: (Context) -> StorageReport = { scan(it) }
 
     private fun errorMessage(t: Throwable): String = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
@@ -58,6 +67,12 @@ object StorageState {
         storeBatch = false
         refreshAgain = false
         measuringStores = false
+        measuringMoved = false
+        movedAgain = false
+        cards = emptyList()
+        cardMoved.clear()
+        cardLister = { CardVolumes.list(it) }
+        cardMeasure = { CardVolumes.moved(it) }
         measuringCards = false
         cardGeneration = 0
         cardsPublishedAt = 0L
@@ -71,11 +86,53 @@ object StorageState {
         keepGameFiles = true
     }
 
-    internal fun setTestSnapshot(report: StorageReport? = null, saved: StorageSummary? = null, scanning: Boolean = false, scanError: String? = null) {
+    internal fun setTestSnapshot(report: StorageReport? = null, saved: StorageSummary? = null, scanning: Boolean = false, scanError: String? = null, cards: List<CardVolume> = emptyList()) {
         this.report = report
         this.saved = saved
         this.scanning = scanning
         this.scanError = scanError
+        this.cards = cards
+    }
+
+    private fun showCards(found: List<CardVolume>) {
+        cards = found.map { new -> cards.firstOrNull { it.root == new.root }?.let { new.copy(sizes = it.sizes, at = it.at) } ?: new }
+        cardMoved.keys.retainAll(found.mapTo(HashSet()) { it.root.path })
+    }
+
+    private fun measureMoved() {
+        if (measuringMoved) {
+            movedAgain = true
+            return
+        }
+        val wanted = cards
+        if (wanted.isEmpty()) return
+        measuringMoved = true
+        movedAgain = false
+        try {
+            Thread({
+                try {
+                    for (card in wanted) runCatching { cardMeasure(card) }.getOrNull()?.let { cardMoved[card.root.path] = it }
+                } finally {
+                    main.post {
+                        measuringMoved = false
+                        if (movedAgain) measureMoved() else fillCardUse()
+                    }
+                }
+            }, "storage-card-files").start()
+        } catch (t: Throwable) {
+            Log.w(TAG, "could not measure what is on the cards", t)
+            measuringMoved = false
+        }
+    }
+
+    /** Only once everything on a card was measured: what is missing would show as files of someone else. */
+    private fun fillCardUse() {
+        val current = report ?: return
+        if (measuringMoved || measuringCards || measuringStores) return
+        cards = cards.map { card ->
+            val moved = cardMoved[card.root.path] ?: return@map card
+            card.copy(sizes = CardVolumes.sizes(card, current, moved, ::storeBytes), at = System.currentTimeMillis())
+        }
     }
 
     private fun sizeKey(usage: StoreGameUsage): String = with(usage.game) {
@@ -103,6 +160,7 @@ object StorageState {
                     main.post {
                         measuringStores = false
                         measureStoreGames(app)
+                        fillCardUse()
                     }
                 }
             }, "storage-store-sizes").start()
@@ -151,6 +209,7 @@ object StorageState {
                     main.post {
                         measuringCards = false
                         measureCardGames()
+                        fillCardUse()
                     }
                 }
             }, "storage-card-sizes").start()
@@ -193,6 +252,7 @@ object StorageState {
         cardsPublishedAt = System.currentTimeMillis()
         fillCardSizes()
         measureCardGames()
+        measureMoved()
     }
     var lastFreed by mutableStateOf<Long?>(null)
     var progress by mutableStateOf<String?>(null)
@@ -233,6 +293,8 @@ object StorageState {
                 var result: StorageReport? = null
                 var failure: String? = null
                 try {
+                    val found = runCatching { cardLister(app) }.getOrDefault(emptyList())
+                    main.post { showCards(found) }
                     result = scanner(app)
                 } catch (t: Throwable) {
                     Log.w(TAG, "storage scan failed", t)
