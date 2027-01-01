@@ -536,7 +536,37 @@ class DirCachePreloadTest(unittest.TestCase):
         s = self.staging
         out = self.run_program("list", s, "access", s / "x.bundle", "access", s / "y/z.bundle",
                                "access", s / "c.bundle", "accesses", "access", s / "a.bundle", "accesses", "opens")
-        self.assertEqual(["-1 2", "-1 2", "-1 2", "1", "0 0", "2", "1"], out[1:])
+        self.assertEqual(["-1 2", "-1 2", "-1 2", "0", "0 0", "1", "1"], out[1:])
+
+    def test_everything_below_a_missing_folder_is_answered_from_the_listing(self):
+        s = self.staging
+        out = self.run_program("list", s, "access", s / "x/y/z/a.bundle", "access", f"{s}/x/y/", "access", f"{s}/x/",
+                               "accesses")
+        self.assertEqual(["-1 2", "-1 2", "-1 2", "0"], out[1:])
+
+    def test_files_below_a_folder_that_exists_reach_the_filesystem(self):
+        s = self.staging
+        (s / "sub/deep").mkdir(parents=True)
+        (s / "sub/deep/a.bundle").touch()
+        out = self.run_program("list", s, "access", s / "sub/deep/a.bundle", "access", s / "SUB/deep/b.bundle",
+                               "access", f"{s}/sub/../a.bundle", "access", f"{s}/", "accesses")
+        self.assertEqual(["0 0", "-1 2", "0 0", "0 0", "4"], out[1:])
+
+    def test_a_folder_made_after_a_miss_below_it_is_found(self):
+        s = self.staging
+        out = self.run_program("list", s, "access", s / "x/a.bundle", "mkdir", s / "x", "create", s / "x/a.bundle",
+                               "access", s / "x/a.bundle")
+        self.assertEqual(["-1 2", "0 0"], out[1:])
+
+    def test_the_folder_that_holds_steamapps_is_read_once(self):
+        root = self.lib.parent
+        out = self.run_program("list", root, "list", root, "list", self.lib, "opens", "list", root, "list", f"{root}/",
+                               "opens", "mkdir", root / "new", "list", root)
+        self.assertEqual(out[0], out[1])
+        before, after = int(out[3]), int(out[6])
+        self.assertEqual([out[0], out[0]], out[4:6])
+        self.assertEqual(1, after - before)
+        self.assertIn("new", out[7])
 
     def test_a_name_that_differs_only_in_case_is_asked_of_the_filesystem(self):
         s = self.staging

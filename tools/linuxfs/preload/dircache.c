@@ -24,6 +24,7 @@
 #define MAX_HANDLES 64
 #define MAX_UP 32
 #define MAX_ALIASES 4
+#define MAX_ROOTS 8
 #define FUSE_MAGIC 0x65735546
 #define WATCHED (IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO | IN_DELETE_SELF | IN_MOVE_SELF | IN_ATTRIB | IN_ONLYDIR)
 #define ABOVE (IN_DELETE_SELF | IN_MOVE_SELF | IN_ATTRIB | IN_ONLYDIR | IN_MASK_ADD)
@@ -107,6 +108,8 @@ static int notify = -1;
 static int forked;
 static struct { dev_t dev; int fuse; } devs[8];
 static int ndevs;
+static char *roots[MAX_ROOTS];
+static int nroots;
 // Libraries preloaded after this one can call back in while a lock is held (the native userland
 // hook's inotify_add_watch calls mkdir() by name); such calls go straight to the next library.
 static __thread int holding;
@@ -149,6 +152,33 @@ static int eligible(const char *path) {
   if (holding || path == NULL || path[0] != '/' || !enabled()) return 0;
   const char *s = strstr(path, "/steamapps");
   return s && (s[10] == '/' || s[10] == 0);
+}
+
+static size_t unslashed(const char *path) {
+  size_t n = strlen(path);
+  while (n > 1 && path[n - 1] == '/') n--;
+  return n;
+}
+
+static int library_root(const char *path) {
+  if (holding || path == NULL || path[0] != '/' || !enabled()) return 0;
+  size_t n = unslashed(path);
+  int known = __atomic_load_n(&nroots, __ATOMIC_ACQUIRE);
+  for (int i = 0; i < known; i++)
+    if (strncmp(roots[i], path, n) == 0 && roots[i][n] == 0) return 1;
+  return 0;
+}
+
+static void remember_root(const char *where) {
+  const char *at = where ? strstr(where, "/steamapps") : NULL;
+  if (at == NULL || at == where || nroots == MAX_ROOTS) return;
+  size_t n = (size_t)(at - where);
+  for (int i = 0; i < nroots; i++)
+    if (strncmp(roots[i], where, n) == 0 && roots[i][n] == 0) return;
+  char *root = strndup(where, n);
+  if (root == NULL) return;
+  roots[nroots] = root;
+  __atomic_store_n(&nroots, nroots + 1, __ATOMIC_RELEASE);
 }
 
 static int on_fuse(dev_t dev, const char *path) {
@@ -398,6 +428,7 @@ static int push(struct listing *l, ino_t ino, unsigned char type, const char *na
 }
 
 static void install(struct listing *l) {
+  remember_root(l->where);
   l->detached = 0;
   __atomic_add_fetch(&cached_listings, 1, __ATOMIC_RELEASE);
   if (l->blind || l->where == NULL) blind_listings++;
@@ -653,7 +684,8 @@ static int above(struct handle *h, const char *path) {
   if (n >= sizeof(up)) return 0;
   memcpy(up, path, n);
   up[n] = 0;
-  size_t root = (size_t)(strstr(path, "/steamapps") - path) + 10;
+  const char *steamapps = strstr(path, "/steamapps");
+  size_t root = steamapps ? (size_t)(steamapps - path) + 10 : n;
   for (size_t i = 1; i <= n; i++) {
     if (up[i] != '/' && up[i] != 0) continue;
     char at = up[i];
@@ -717,9 +749,10 @@ static void untrack(struct handle *h) {
 DIR *opendir(const char *path) {
   NEXT(opendir);
   struct stat st;
-  if (!eligible(path)) return next_opendir(path);
+  int root = 0;
+  if (!eligible(path) && !(root = library_root(path))) return next_opendir(path);
   struct handle *h = calloc(1, sizeof(*h));
-  char *copy = strdup(path);
+  char *copy = root ? strndup(path, unslashed(path)) : strdup(path);
   if (h == NULL || copy == NULL) {
     free(h);
     free(copy);
@@ -1217,19 +1250,30 @@ TWO_PATHS(symlink, 0, IN_CREATE, next_symlink)
 
 int dd_dircache_absent(const char *path) __attribute__((visibility("hidden")));
 int dd_dircache_absent(const char *path) {
-  struct side s;
-  if (!watching(path) || !split(path, &s)) return 0;
-  size_t namelen;
-  int ascii;
-  uint32_t h = folded_hash_len(s.name, &namelen, &ascii);
-  if (!ascii) return 0;
+  char dir[PATH_MAX];
+  if (!watching(path)) return 0;
+  size_t n = unslashed(path);
+  if (n >= sizeof(dir)) return 0;
+  memcpy(dir, path, n);
+  dir[n] = 0;
+  const char *steamapps = strstr(dir, "/steamapps");
   long long now = now_ns();
   take(&lock);
   int absent = 0;
   if (!changing) {
     pump(NULL, 0);
-    struct listing *l = listed(s.dir, now);
-    absent = l != NULL && !named(l, s.name, namelen, h);
+    for (char *slash = strrchr(dir, '/'); slash > steamapps; slash = strrchr(dir, '/')) {
+      const char *name = slash + 1;
+      *slash = 0;
+      if (*name == 0 || strcmp(name, ".") == 0 || strcmp(name, "..") == 0) break;
+      struct listing *l = listed(dir, now);
+      if (l == NULL) continue;
+      size_t namelen;
+      int ascii;
+      uint32_t h = folded_hash_len(name, &namelen, &ascii);
+      absent = ascii && !named(l, name, namelen, h);
+      break;
+    }
   }
   give(&lock);
   return absent;
