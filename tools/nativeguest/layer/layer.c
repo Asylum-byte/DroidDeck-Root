@@ -55,6 +55,7 @@ static int layer_libc_placed;
 static unsigned layer_slots;
 static int layer_own, layer_own_fd;    // a library for the window that ld.so has opened and not mapped yet
 static uint32_t layer_dummy_count;
+static uint64_t layer_string_max = 32 * 4096; // the longest argument the kernel takes: 32 pages
 static int layer_as_app;              // DDNATV_USER=app: the ids are the app's, not root's
 
 #define DDL_LAYER
@@ -478,7 +479,7 @@ static int layer_string_ok(u64 *page, u64 p, u64 cap) {
     return 0;
 }
 
-// argv or envp, whose strings the kernel takes up to 128 KB long
+// argv or envp
 static int layer_list_ok(u64 list) {
     u64 page = 0, text = 0;
     if (!list) return 1;
@@ -486,7 +487,7 @@ static int layer_list_ok(u64 list) {
         if (!layer_range_ok(&page, list, 8)) return 0;
         u64 p = *(const u64 *)list;
         if (!p) return 1;
-        if (!layer_string_ok(&text, p, 131072)) return 0;
+        if (!layer_string_ok(&text, p, layer_string_max)) return 0;
     }
 }
 
@@ -795,6 +796,10 @@ static int layer_start(char **envp) {
     }
     i64 n = sc(NR_READLINKAT, AT_FDCWD, (i64)"/proc/self/exe", (i64)layer_exe, sizeof(layer_exe) - 1, 0, 0);
     layer_exe[n > 0 ? n : 0] = '\0';
+    char **past = envp;
+    while (*past) past++;
+    for (const u64 *aux = (const u64 *)(past + 1); aux[0]; aux += 2)
+        if (aux[0] == 6 /* AT_PAGESZ */) layer_string_max = 32 * aux[1];
     layer_shared.version = DDL_VERSION;
     layer_shared.on = 1;
     layer_shared.forked = layer_forked;

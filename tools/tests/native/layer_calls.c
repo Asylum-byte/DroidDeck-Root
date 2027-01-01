@@ -7,6 +7,7 @@
 #include <pthread.h>
 #include <sched.h>
 #include <signal.h>
+#include <spawn.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,6 +22,8 @@
 #include <time.h>
 #include <ucontext.h>
 #include <unistd.h>
+
+extern char **environ;
 
 #ifdef __x86_64__ // for FEX
 #define PC uc_mcontext.gregs[REG_RIP]
@@ -243,6 +246,31 @@ int main(int argc, char **argv) {
     check("a bad argument list is EFAULT", r == -EFAULT, r);
     munmap(page, 2 * size);
 
+    char *longest = malloc(32 * size);
+    memset(longest, 'x', 32 * size - 1);
+    longest[32 * size - 1] = 0;
+    char *long_args[] = {"sh", "-c", "exit 9", longest, NULL};
+    int ended = 0;
+    pid_t started = fork();
+    if (started == 0) {
+        R(SYS_execve, "/system/bin/sh", long_args, no_env);
+        _exit(1);
+    }
+    waitpid(started, &ended, 0);
+    check("the longest argument the kernel takes", WIFEXITED(ended) && WEXITSTATUS(ended) == 9, ended);
+    free(longest);
+
+    static const char script[] = "#!/system/bin/sh\nexit 7\n";
+    char *script_args[] = {"/tmp/layer-script", NULL};
+    fd = open(script_args[0], O_WRONLY | O_CREAT | O_TRUNC, 0755);
+    r = write(fd, script, sizeof(script) - 1);
+    close(fd);
+    ended = 0;
+    r = posix_spawn(&started, script_args[0], NULL, NULL, script_args, environ);
+    if (r == 0) waitpid(started, &ended, 0);
+    check("a script of Android's shell is spawned", r == 0 && WIFEXITED(ended) && WEXITSTATUS(ended) == 7, r ? r : ended);
+    unlink(script_args[0]);
+
     r = R(SYS_mkdirat, AT_FDCWD, "/tmp/layer", 0755);
     fd = R(SYS_openat, AT_FDCWD, "/tmp/layer/a", O_RDWR | O_CREAT, 0644);
     check("creates a file", fd >= 0, fd);
@@ -370,7 +398,6 @@ int main(int argc, char **argv) {
     child = R(SYS_clone, SIGCHLD, 0, 0, 0, 0);
     if (child == 0) {
         char *v[] = {"sh", "-c", "test -f /etc/os-release && test \"$1\" = 'a b' && exit 3", "x", "a b", NULL};
-        extern char **environ;
         R(SYS_execve, "/bin/sh", v, environ);
         raw(SYS_exit_group, 9, 0, 0, 0, 0, 0);
     }
@@ -380,7 +407,6 @@ int main(int argc, char **argv) {
     child = R(SYS_clone, SIGCHLD, 0, 0, 0, 0);
     if (child == 0) {
         char *v[] = {"/system/bin/sh", "-c", "exit 4", NULL};
-        extern char **environ;
         R(SYS_execve, "/system/bin/sh", v, environ);
         raw(SYS_exit_group, 9, 0, 0, 0, 0, 0);
     }

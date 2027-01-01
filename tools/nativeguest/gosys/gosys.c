@@ -337,6 +337,8 @@ static void reclaim_left_slots(const struct gosys_hdr *h) {
 // compare-and-swap, and no other goroutine can ever mistake it for its own.
 static char *take_slot(const struct gosys_hdr *h, u64 *held) {
     char *base = (char *)h + h->scratch_rel;
+    if (*held < GOSYS_SLOTS) return base + GOSYS_STATE_SIZE + *held * GOSYS_SLOT_SIZE;
+    if (*held != NO_SLOT && *held >= GOSYS_OWNERS) return (char *)*held;
     u64 *owner = (u64 *)(base + 64);
     u64 me = thread_tag(h) | 1; // never 0
     u32 mine = NO_SLOT;

@@ -1103,7 +1103,7 @@ static int spawn_script(pid_t *pid, const char *script, const char *elf_target, 
     if (by_android) {
         orig_posix_spawn_f_type orig_posix_spawn = real_posix_spawn();
         char **sys_env = clean_env_for_system(envp);
-        ret = orig_posix_spawn ? orig_posix_spawn(pid, rewritten_interp, file_actions, attrp, new_argv, sys_env) : ENOSYS;
+        ret = orig_posix_spawn ? run_spawn(orig_posix_spawn, pid, rewritten_interp, file_actions, attrp, new_argv, sys_env) : ENOSYS;
         free_modified_env(sys_env, envp);
     } else {
         ret = ddnatv_posix_spawn(pid, rewritten_interp, file_actions, attrp, new_argv, envp, depth + 1);
