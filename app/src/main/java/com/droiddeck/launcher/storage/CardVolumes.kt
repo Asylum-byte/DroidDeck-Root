@@ -7,6 +7,7 @@ import android.os.storage.StorageManager
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.session.CardCaches
 import com.droiddeck.launcher.session.ProtonOnCard
+import com.droiddeck.launcher.session.UsbLink
 import java.io.File
 
 /** An SD card or a USB drive. [sizes] is what DroidDeck keeps on it, or null until that was measured once. */
@@ -43,7 +44,7 @@ internal object CardVolumes {
         val sizes = HashMap<Bucket, Long>()
         fun add(bucket: Bucket, folder: File): Boolean {
             if (!folder.exists()) return true
-            sizes[bucket] = (sizes[bucket] ?: 0L) + (measure(folder) ?: return false)
+            sizes[bucket] = (sizes[bucket] ?: 0L) + (if (folder.isFile) folder.length() else measure(folder) ?: return false)
             return true
         }
         if (!add(Bucket.TOOLS, File(card.appFolder, ProtonOnCard.FOLDER))) return null
@@ -52,9 +53,16 @@ internal object CardVolumes {
         return sizes.takeIf { folders.all { add(CardCaches.bucket(it.name), it) } }
     }
 
+    private fun CardVolume.holds(folder: File?) = folder != null && File(UsbLink.storagePath(folder.invariantSeparatorsPath)).startsWith(root)
+
+    /** Whether the size of every game on [card] is known: one that is not would show as files of someone else. */
+    fun measured(card: CardVolume, report: StorageReport, storeBytes: (StoreGameUsage) -> Long): Boolean =
+        report.games.none { card.holds(it.gameDir) && (it.game < 0 || it.workshop < 0) } &&
+            report.storeGames.none { card.holds(it.game.folder) && storeBytes(it) < 0 }
+
     /** [moved] with the games, and with Steam's tools, that [report] has on [card]. [storeBytes] is below 0 while unknown. */
     fun sizes(card: CardVolume, report: StorageReport, moved: Map<Bucket, Long>, storeBytes: (StoreGameUsage) -> Long): Map<Bucket, Long> {
-        fun here(folder: File?) = folder != null && folder.startsWith(card.root)
+        fun here(folder: File?) = card.holds(folder)
         val games = report.games.filter { here(it.gameDir) }
         val own = mapOf(
             Bucket.GAMES to games.sumOf { it.game.coerceAtLeast(0) },

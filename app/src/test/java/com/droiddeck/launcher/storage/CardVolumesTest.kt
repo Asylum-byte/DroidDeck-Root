@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Looper
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -68,6 +69,55 @@ class CardVolumesTest {
         assertEquals(emptyMap<Bucket, Long>(), CardVolumes.moved(card))
         File(card.appFolder, "proton").mkdirs()
         assertNull(CardVolumes.moved(card) { null })
+    }
+
+    @Test fun aSingleFileOfTheCachesCounts() {
+        val card = card()
+        File(card.appFolder, "caches/bins.zip.vz-1").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(70)) }
+        assertEquals(70L, CardVolumes.moved(card) { null }!!.values.sum())
+    }
+
+    @Test fun aGameKnownByTheCardsOtherPathIsOnIt() {
+        val card = CardVolume("SD card", File("/storage/1234-5678"), File("/storage/1234-5678/Android/data/app/files"), 100, 40)
+        val report = report(games = listOf(game(File("/mnt/media_rw/1234-5678/lib/a"), 5)))
+        assertEquals(mapOf(Bucket.GAMES to 5L), CardVolumes.sizes(card, report, emptyMap()) { -1 })
+    }
+
+    @Test fun aCardWaitsForTheSizeOfItsOwnGamesOnly() {
+        val card = card("1234-5678")
+        val here = File(card.root, "lib/a")
+        val elsewhere = game(File(tmp.root, "other/b"), -1, -1)
+        assertTrue(CardVolumes.measured(card, report(games = listOf(game(here, 5), elsewhere))) { -1 })
+        assertFalse(CardVolumes.measured(card, report(games = listOf(game(here, -1, -1)))) { -1 })
+    }
+
+    @Test fun theFreeSpaceIsReadAgainAfterTheFilesWereMeasured() {
+        val card = card()
+        StorageState.cardLister = { listOf(card) }
+        StorageState.cardMeasure = { StorageState.cardLister = { listOf(card.copy(free = 10)) }; mapOf(Bucket.TOOLS to 7L) }
+        StorageState.scanner = { report() }
+        StorageState.refresh(app)
+        await { StorageState.cards.singleOrNull()?.sizes != null }
+        assertEquals(10L, StorageState.cards.single().free)
+    }
+
+    @Test fun aFailedMeasurementKeepsTheTimeOfTheLast() {
+        val card = card()
+        StorageState.cardLister = { listOf(card) }
+        StorageState.cardMeasure = { mapOf(Bucket.TOOLS to 7L) }
+        StorageState.scanner = { report() }
+        StorageState.refresh(app)
+        await { StorageState.cards.singleOrNull()?.sizes != null }
+        val at = StorageState.cards.single().at
+        Thread.sleep(20)
+        val asked = CountDownLatch(1)
+        StorageState.cardMeasure = { asked.countDown(); null }
+        StorageState.refresh(app, force = true)
+        await { !StorageState.scanning && asked.count == 0L }
+        Thread.sleep(50)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(at, StorageState.cards.single().at)
+        assertEquals(7L, StorageState.cards.single().droiddeck)
     }
 
     @Test fun onlyWhatIsOnTheCardCounts() {

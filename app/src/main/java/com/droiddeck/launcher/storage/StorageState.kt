@@ -99,7 +99,7 @@ object StorageState {
         cardMoved.keys.retainAll(found.mapTo(HashSet()) { it.root.path })
     }
 
-    private fun measureMoved() {
+    private fun measureMoved(app: Context) {
         if (measuringMoved) {
             movedAgain = true
             return
@@ -110,12 +110,18 @@ object StorageState {
         movedAgain = false
         try {
             Thread({
+                var now: List<CardVolume>? = null
                 try {
-                    for (card in wanted) runCatching { cardMeasure(card) }.getOrNull()?.let { cardMoved[card.root.path] = it }
+                    for (card in wanted) {
+                        val moved = runCatching { cardMeasure(card) }.getOrNull()
+                        if (moved == null) cardMoved.remove(card.root.path) else cardMoved[card.root.path] = moved
+                    }
+                    now = runCatching { cardLister(app) }.getOrNull()
                 } finally {
                     main.post {
                         measuringMoved = false
-                        if (movedAgain) measureMoved() else fillCardUse()
+                        now?.let(::showCards)
+                        if (movedAgain) measureMoved(app) else fillCardUse()
                     }
                 }
             }, "storage-card-files").start()
@@ -130,7 +136,7 @@ object StorageState {
         val current = report ?: return
         if (measuringMoved || measuringCards || measuringStores) return
         cards = cards.map { card ->
-            val moved = cardMoved[card.root.path] ?: return@map card
+            val moved = cardMoved[card.root.path]?.takeIf { CardVolumes.measured(card, current, ::storeBytes) } ?: return@map card
             card.copy(sizes = CardVolumes.sizes(card, current, moved, ::storeBytes), at = System.currentTimeMillis())
         }
     }
@@ -252,7 +258,7 @@ object StorageState {
         cardsPublishedAt = System.currentTimeMillis()
         fillCardSizes()
         measureCardGames()
-        measureMoved()
+        measureMoved(app)
     }
     var lastFreed by mutableStateOf<Long?>(null)
     var progress by mutableStateOf<String?>(null)
