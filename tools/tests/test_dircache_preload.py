@@ -822,6 +822,23 @@ class DirCachePreloadTest(unittest.TestCase):
                               between=lambda: (s / "a.bundle").unlink())
         self.assertEqual(["0", "-1 2"], out[1:])
 
+    def test_a_folder_asked_about_often_is_listed(self):
+        s = self.staging
+        asks = [v for i in range(8) for v in ("access", s / f"{i}.bundle")]
+        out = self.run_program(*asks, "accesses", "opens", "access", s / "a.bundle")
+        self.assertEqual(["-1 2"] * 8, out[:8])
+        self.assertLessEqual(int(out[8]), 4)
+        self.assertEqual(["1", "0 0"], out[9:])
+
+    def test_asking_often_below_a_folder_that_is_missing_or_not_on_a_card_lists_nothing(self):
+        gone = self.staging / "gone"
+        asks = [v for i in range(8) for v in ("access", gone / f"{i}.bundle")]
+        self.assertEqual(["-1 2"] * 8 + ["8", "0"], self.run_program(*asks, "accesses", "opens"))
+        native = Path(tempfile.mkdtemp(dir=self.dir)) / "steamapps/common"
+        native.mkdir(parents=True)
+        asks = [v for i in range(8) for v in ("access", native / f"{i}.bundle")]
+        self.assertEqual("0", self.run_program(*asks, "opens")[-1])
+
     def test_folders_that_differ_only_in_case_stay_cached_together(self):
         s = self.staging
         names = ["Content/Data", "content/data", "Content/Characters", "content/characters"]

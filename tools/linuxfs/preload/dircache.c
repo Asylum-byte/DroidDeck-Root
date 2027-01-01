@@ -25,6 +25,7 @@
 #define MAX_UP 32
 #define MAX_ALIASES 4
 #define MAX_ROOTS 8
+#define ASKS_BEFORE_LISTING 4
 #define FUSE_MAGIC 0x65735546
 #define WATCHED (IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO | IN_DELETE_SELF | IN_MOVE_SELF | IN_ATTRIB | IN_ONLYDIR)
 #define ABOVE (IN_DELETE_SELF | IN_MOVE_SELF | IN_ATTRIB | IN_ONLYDIR | IN_MASK_ADD)
@@ -1292,10 +1293,40 @@ int dd_dircache_stat(const char *path, struct stat64 *out, int *result) {
   return 1;
 }
 
+// Lists a folder the client keeps asking about name by name, so the questions after that are answered
+// from the listing.
+static void list_if_asked_often(const char *dir) {
+  static char asked[PATH_MAX];
+  static int asks;
+  static long long waits_until;
+  size_t n = strlen(dir);
+  long long now = now_ns();
+  take(&lock);
+  if (strcmp(asked, dir) != 0) {
+    memcpy(asked, dir, n + 1);
+    asks = 0;
+    waits_until = 0;
+  }
+  int due = ++asks >= ASKS_BEFORE_LISTING && now >= waits_until;
+  if (due) waits_until = now + DIR_TTL_NS;
+  give(&lock);
+  if (!due) return;
+  struct stat st;
+  int saved = errno;
+  if (stat(dir, &st) == 0 && S_ISDIR(st.st_mode) && on_fuse(st.st_dev, dir)) {
+    DIR *d = opendir(dir);
+    if (d) {
+      while (readdir64(d)) {}
+      closedir(d);
+    }
+  }
+  errno = saved;
+}
+
 int dd_dircache_absent(const char *path) __attribute__((visibility("hidden")));
 int dd_dircache_absent(const char *path) {
   char dir[PATH_MAX];
-  if (!watching(path)) return 0;
+  if (!eligible(path)) return 0;
   size_t n = unslashed(path);
   if (n >= sizeof(dir)) return 0;
   memcpy(dir, path, n);
@@ -1303,7 +1334,7 @@ int dd_dircache_absent(const char *path) {
   const char *steamapps = strstr(dir, "/steamapps");
   long long now = now_ns();
   take(&lock);
-  int absent = 0;
+  int absent = 0, listed_here = 0;
   if (!changing) {
     pump(NULL, 0);
     for (char *slash = strrchr(dir, '/'); slash > steamapps; slash = strrchr(dir, '/')) {
@@ -1312,6 +1343,7 @@ int dd_dircache_absent(const char *path) {
       if (*name == 0 || strcmp(name, ".") == 0 || strcmp(name, "..") == 0) break;
       struct listing *l = listed(dir, now);
       if (l == NULL) continue;
+      listed_here = (size_t)(slash - dir) + 1 + strlen(name) == n;
       size_t namelen;
       int ascii;
       uint32_t h = folded_hash_len(name, &namelen, &ascii);
@@ -1320,6 +1352,13 @@ int dd_dircache_absent(const char *path) {
     }
   }
   give(&lock);
+  if (!absent && !listed_here) {
+    memcpy(dir, path, n);
+    dir[n] = 0;
+    char *slash = strrchr(dir, '/');
+    *slash = 0;
+    if (eligible(dir)) list_if_asked_often(dir);
+  }
   return absent;
 }
 
