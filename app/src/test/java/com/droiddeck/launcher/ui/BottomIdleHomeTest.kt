@@ -2,7 +2,9 @@ package com.droiddeck.launcher.ui
 
 import com.droiddeck.launcher.frontend.Library
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -47,5 +49,15 @@ class BottomIdleHomeTest {
         assertNull(IdleHome.parseOverview("""{"name":""}"""))
         assertNull(IdleHome.parseOverview("nope"))
         assertEquals(true, IdleHome.overviewExpression(584400).contains("GetAppOverviewByAppID?.(584400)"))
+    }
+
+    @Test
+    fun shouldReloadArtBacksOffUntilRefreshOrChange() {
+        val loadedAt = 10_000L
+        assertFalse(shouldReloadArt(123L, 123L, hasGame = true, rescanned = false, loadedAt, loadedAt + ART_STATS_REFRESH_MS - 1))
+        assertTrue(shouldReloadArt(123L, 123L, hasGame = true, rescanned = false, loadedAt, loadedAt + ART_STATS_REFRESH_MS))
+        assertTrue(shouldReloadArt(123L, 123L, hasGame = false, rescanned = false, loadedAt, loadedAt + 1_000L))
+        assertTrue(shouldReloadArt(456L, 123L, hasGame = true, rescanned = false, loadedAt, loadedAt + 1_000L))
+        assertTrue(shouldReloadArt(123L, 123L, hasGame = true, rescanned = true, loadedAt, loadedAt + 1_000L))
     }
 }
