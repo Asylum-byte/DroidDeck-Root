@@ -3480,6 +3480,7 @@
     <string name="storage_droiddeck_uses">DroidDeck usa %1$s. Medido el %2$s.</string>
     <string name="storage_rescanning">midiendo de nuevo…</string>
     <string name="storage_other_apps">Otras apps de Android</string>
+    <string name="storage_other_files">Otros archivos</string>
     <string name="storage_safe_now">Se puede liberar ahora</string>
     <string name="storage_safe_hint">Runtimes sin usar, restos, registros antiguos</string>
     <string name="storage_safe_hint_protected">La estimación excluye los prefijos de juegos protegidos que quedan; el diálogo de limpieza muestra qué se puede liberar con la protección activada.</string>
@@ -3505,6 +3506,8 @@
     <string name="storage_card_steam_updates_hint">Steam se inicia igual de rápido. Sin la tarjeta, Steam vuelve a descargarlos al actualizarse.</string>
     <string name="storage_card_steam_art">Mantener las imágenes de juegos de Steam en la tarjeta SD</string>
     <string name="storage_card_steam_art_hint">Steam se inicia igual de rápido. Sin la tarjeta, Steam vuelve a descargar las imágenes.</string>
+    <string name="storage_card_steam_tools">Mantener los entornos de Linux y los instaladores de Steam en la tarjeta SD</string>
+    <string name="storage_card_steam_tools_hint">Los juegos se inician igual de rápido, pero algunos tardan más una sola vez. Sin la tarjeta, es posible que algunos juegos no se inicien.</string>
     <string name="storage_card_frees">Libera %1$s.</string>
     <string name="storage_card_moving">Moviendo archivos… %1$d%%</string>
     <string name="storage_card_no_space">Espacio libre insuficiente: mover estos archivos necesita unos %1$s</string>

@@ -270,6 +270,11 @@ private fun InputSettingsContent(onBack: () -> Unit, onChanged: () -> Unit, embe
                             SessionPrefs.setDrawerCornerTap(context, it)
                             onChanged()
                         }
+                        ToggleRow(host, "steam-menu-swipes", stringResource(R.string.input_steam_menu_swipes),
+                            stringResource(R.string.input_steam_menu_swipes_hint), rememberSteamMenuSwipes()) {
+                            SessionPrefs.setSteamMenuSwipes(context, it)
+                            onChanged()
+                        }
                         var momentum by remember { mutableStateOf(ControllerPrefs.trackpadMomentum(context)) }
                         ToggleRow(host, "trackpad-momentum", stringResource(R.string.input_trackpad_momentum),
                             stringResource(R.string.input_trackpad_momentum_hint), momentum) {

@@ -3479,6 +3479,7 @@
     <string name="storage_droiddeck_uses">DroidDeck utilise %1$s. Mesuré le %2$s.</string>
     <string name="storage_rescanning">nouvelle mesure…</string>
     <string name="storage_other_apps">Autres applications Android</string>
+    <string name="storage_other_files">Autres fichiers</string>
     <string name="storage_safe_now">Libérable maintenant</string>
     <string name="storage_safe_hint">Environnements d\'exécution inutilisés, résidus, anciens journaux</string>
     <string name="storage_safe_hint_protected">L’estimation exclut les préfixes de jeux restants protégés ; la fenêtre de nettoyage indique ce qui peut être libéré lorsque la protection est activée.</string>
@@ -3504,6 +3505,8 @@
     <string name="storage_card_steam_updates_hint">Steam démarre aussi vite. Sans la carte, Steam les télécharge à nouveau lors de ses mises à jour.</string>
     <string name="storage_card_steam_art">Garder les visuels de jeux de Steam sur la carte SD</string>
     <string name="storage_card_steam_art_hint">Steam démarre aussi vite. Sans la carte, Steam télécharge à nouveau les visuels.</string>
+    <string name="storage_card_steam_tools">Garder les environnements Linux et les installateurs de Steam sur la carte SD</string>
+    <string name="storage_card_steam_tools_hint">Les jeux démarrent aussi vite, mais quelques-uns prennent plus de temps une seule fois. Sans la carte, certains jeux peuvent ne pas démarrer.</string>
     <string name="storage_card_frees">Libère %1$s.</string>
     <string name="storage_card_moving">Déplacement des fichiers… %1$d%%</string>
     <string name="storage_card_no_space">Espace libre insuffisant : le déplacement de ces fichiers nécessite environ %1$s</string>

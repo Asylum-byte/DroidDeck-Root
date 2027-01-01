@@ -735,7 +735,7 @@ of it from this patch. On a RedMagic 12 Pro with a 30 fps game it went from 155 
 Hosts that release buffers before scanout composite nearly every frame of a 60 fps game (0148, 0157), so the set stays
 in use for those.
 
-## 0163 Wayland backend: SDR frames are encoded for the colours they are shown in
+## 0163 SDR frames are encoded for the colours they are shown in
 
 The app reports BT.2020 as its display's colours on every screen that can show HDR, with HDR on or off. The Wayland
 backend took that as the encoding of its SDR output as well, but an SDR output image is shown as sRGB, like a client's
@@ -761,6 +761,10 @@ content shown without HDR output would still be encoded for the display's BT.202
 `src/Backends/WaylandBackend.cpp` still returns those colours for SDR output. The rule for 0.5 differs from upstream's
 scale (`buildSDRColorimetry` in `src/color_helpers.cpp`) on screens without HDR as well: they also show a client's own
 buffer unchanged, so the default has to mean no change there too.
+
+The DRM backend follows the same rule on a display without colour hardware on its planes, which is every one but AMD's
+and our stand-in display (`docs/development/stand-in-display.md`). Upstream draws a frame in more vivid colours there
+than the same frame shown directly, so the picture changes whenever the cursor or a menu appears.
 
 `tools/gamescope/tests/unconverted-frames.cpp` checks both rules.
 

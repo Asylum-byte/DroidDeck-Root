@@ -3493,6 +3493,7 @@
     <string name="storage_droiddeck_uses">O DroidDeck ocupa %1$s. Medido a %2$s.</string>
     <string name="storage_rescanning">a medir novamente…</string>
     <string name="storage_other_apps">Outras aplicações Android</string>
+    <string name="storage_other_files">Outros ficheiros</string>
     <string name="storage_safe_now">Pode libertar-se agora</string>
     <string name="storage_safe_hint">Ambientes de execução sem uso, resíduos, registos antigos</string>
     <string name="storage_safe_hint_protected">A estimativa exclui os prefixos de jogos protegidos que restam; a janela de limpeza mostra o que pode ser libertado com a proteção ativa.</string>
@@ -3518,6 +3519,8 @@
     <string name="storage_card_steam_updates_hint">O Steam arranca com a mesma rapidez. Sem o cartão, o Steam volta a transferi-los quando se atualiza.</string>
     <string name="storage_card_steam_art">Manter as imagens de jogos do Steam no cartão SD</string>
     <string name="storage_card_steam_art_hint">O Steam arranca com a mesma rapidez. Sem o cartão, o Steam volta a transferir as imagens.</string>
+    <string name="storage_card_steam_tools">Manter os ambientes Linux e os instaladores do Steam no cartão SD</string>
+    <string name="storage_card_steam_tools_hint">Os jogos iniciam com a mesma rapidez, mas alguns demoram mais uma única vez. Sem o cartão, alguns jogos podem não iniciar.</string>
     <string name="storage_card_frees">Liberta %1$s.</string>
     <string name="storage_card_moving">A mover ficheiros… %1$d%%</string>
     <string name="storage_card_no_space">Espaço livre insuficiente: mover estes ficheiros precisa de cerca de %1$s</string>

@@ -3452,6 +3452,7 @@
     <string name="storage_droiddeck_uses">Το DroidDeck χρησιμοποιεί %1$s. Μετρήθηκε στις %2$s.</string>
     <string name="storage_rescanning">νέα μέτρηση…</string>
     <string name="storage_other_apps">Άλλες εφαρμογές Android</string>
+    <string name="storage_other_files">Άλλα αρχεία</string>
     <string name="storage_safe_now">Μπορούν να ελευθερωθούν τώρα</string>
     <string name="storage_safe_hint">Αχρησιμοποίητα περιβάλλοντα, υπολείμματα, παλιά αρχεία καταγραφής</string>
     <string name="storage_safe_hint_protected">Η εκτίμηση εξαιρεί τα προστατευμένα υπόλοιπα προθέματα παιχνιδιών· το παράθυρο καθαρισμού δείχνει τι μπορεί να ελευθερωθεί με ενεργή την προστασία.</string>
@@ -3477,6 +3478,8 @@
     <string name="storage_card_steam_updates_hint">Το Steam ξεκινά το ίδιο γρήγορα. Χωρίς την κάρτα, το Steam τα κατεβάζει ξανά όταν ενημερώνεται.</string>
     <string name="storage_card_steam_art">Διατήρηση των γραφικών παιχνιδιών του Steam στην κάρτα SD</string>
     <string name="storage_card_steam_art_hint">Το Steam ξεκινά το ίδιο γρήγορα. Χωρίς την κάρτα, το Steam κατεβάζει ξανά τα γραφικά.</string>
+    <string name="storage_card_steam_tools">Διατήρηση των περιβαλλόντων Linux και των προγραμμάτων εγκατάστασης του Steam στην κάρτα SD</string>
+    <string name="storage_card_steam_tools_hint">Τα παιχνίδια ξεκινούν εξίσου γρήγορα, αλλά λίγα αργούν περισσότερο μία φορά. Χωρίς την κάρτα, ορισμένα παιχνίδια ίσως να μην ξεκινούν.</string>
     <string name="storage_card_frees">Ελευθερώνει %1$s.</string>
     <string name="storage_card_moving">Μετακίνηση αρχείων… %1$d%%</string>
     <string name="storage_card_no_space">Δεν υπάρχει αρκετός ελεύθερος χώρος: η μετακίνηση αυτών των αρχείων χρειάζεται περίπου %1$s</string>

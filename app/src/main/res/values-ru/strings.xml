@@ -3509,6 +3509,7 @@
     <string name="storage_droiddeck_uses">DroidDeck занимает %1$s. Измерено %2$s.</string>
     <string name="storage_rescanning">повторное измерение…</string>
     <string name="storage_other_apps">Другие приложения Android</string>
+    <string name="storage_other_files">Другие файлы</string>
     <string name="storage_safe_now">Можно освободить сейчас</string>
     <string name="storage_safe_hint">Неиспользуемые среды выполнения, остатки, старые журналы</string>
     <string name="storage_safe_hint_protected">Оценка не включает защищённые оставшиеся префиксы игр; окно очистки показывает, что можно освободить при включённой защите.</string>
@@ -3534,6 +3535,8 @@
     <string name="storage_card_steam_updates_hint">Steam запускается так же быстро. Без карты Steam скачает их снова при обновлении.</string>
     <string name="storage_card_steam_art">Хранить обложки игр Steam на SD-карте</string>
     <string name="storage_card_steam_art_hint">Steam запускается так же быстро. Без карты Steam скачает обложки снова.</string>
+    <string name="storage_card_steam_tools">Хранить среды Linux и установщики Steam на SD-карте</string>
+    <string name="storage_card_steam_tools_hint">Игры запускаются так же быстро, но некоторым один раз потребуется больше времени. Без карты некоторые игры могут не запуститься.</string>
     <string name="storage_card_frees">Освободит %1$s.</string>
     <string name="storage_card_moving">Перенос файлов… %1$d%%</string>
     <string name="storage_card_no_space">Недостаточно свободного места: для переноса этих файлов нужно около %1$s</string>

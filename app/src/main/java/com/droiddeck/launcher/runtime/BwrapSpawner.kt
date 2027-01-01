@@ -474,6 +474,7 @@ object BwrapSpawner {
             "DDNATV_USER" to plan.env["DDNATV_USER"].orEmpty(),
             "DDNATV_ROOT" to sandbox,
             "DDNATV_EXEC" to NativeGuest.execLoader.orEmpty(),
+            "DDNATV_LAYER" to NativeGuest.callLayer(),
             "DDNATV_LINK_ROOT" to rootfs.path,
             "DDNATV_REAL_EXE" to program.path,
             "DDNATV_BINDS" to plan.binds.joinToString("|") { "${it.host}:${it.guest}" },

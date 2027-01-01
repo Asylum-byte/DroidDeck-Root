@@ -3426,6 +3426,7 @@
     <string name="storage_droiddeck_uses">DroidDeck memakai %1$s. Diukur pada %2$s.</string>
     <string name="storage_rescanning">memindai ulang…</string>
     <string name="storage_other_apps">Aplikasi Android lain</string>
+    <string name="storage_other_files">File lain</string>
     <string name="storage_safe_now">Bisa dikosongkan sekarang</string>
     <string name="storage_safe_hint">Runtime yang tidak dipakai, sisa, log lama</string>
     <string name="storage_safe_hint_protected">Perkiraan tidak mencakup prefiks game tersisa yang dilindungi; dialog pembersihan menampilkan ruang yang dapat dibebaskan saat perlindungan aktif.</string>
@@ -3451,6 +3452,8 @@
     <string name="storage_card_steam_updates_hint">Steam mulai sama cepatnya. Tanpa kartu, Steam mengunduhnya lagi saat memperbarui diri.</string>
     <string name="storage_card_steam_art">Simpan gambar game Steam di kartu SD</string>
     <string name="storage_card_steam_art_hint">Steam mulai sama cepatnya. Tanpa kartu, Steam mengunduh gambarnya lagi.</string>
+    <string name="storage_card_steam_tools">Simpan runtime Linux dan penginstal Steam di kartu SD</string>
+    <string name="storage_card_steam_tools_hint">Game dimulai sama cepatnya, tetapi beberapa perlu waktu lebih lama satu kali. Tanpa kartu, beberapa game mungkin tidak dapat dimulai.</string>
     <string name="storage_card_frees">Mengosongkan %1$s.</string>
     <string name="storage_card_moving">Memindahkan file… %1$d%%</string>
     <string name="storage_card_no_space">Ruang kosong tidak cukup: memindahkan file ini membutuhkan sekitar %1$s</string>

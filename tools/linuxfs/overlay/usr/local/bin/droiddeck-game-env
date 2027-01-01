@@ -2682,10 +2682,12 @@ class SeenMachines:
 
     def machine(self, name, path):
         try:
-            st = os.stat(path)
+            st, entry = os.stat(path), os.lstat(path)
         except OSError:
             return None
-        stamp = [st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns]
+        # A memory card's files get a new inode number each time the kernel forgets them; the link to one keeps its own
+        kept = entry if entry.st_dev != st.st_dev else st
+        stamp = [kept.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns]
         known = self.before.get(name)
         same = isinstance(known, list) and len(known) == 5 and known[:4] == stamp and type(known[4]) is int
         same = same and os.path.basename(path).lower() not in FEX_LOADERS
@@ -3935,6 +3937,8 @@ def system_graphics_launch(command, env):
         "VK_LOADER_LAYERS_DISABLE": "*gamescope*",
         "DISABLE_VK_LAYER_VALVE_steam_fossilize_1": "1",
     })
+    if payload == "dxvk":
+        result.setdefault("DD_LOW_GPU_MAPS", "1")
     for name in ("DISABLE_WSI_LAYER", "PROTON_USE_WINED3D", "ENABLE_VK_LAYER_VALVE_steam_fossilize_1"):
         result.pop(name, None)
     return [str(wrapper), *command], result

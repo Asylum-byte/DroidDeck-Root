@@ -3425,6 +3425,7 @@
     <string name="storage_droiddeck_uses">DroidDeck ใช้ %1$s วัดเมื่อ %2$s</string>
     <string name="storage_rescanning">กำลังสแกนใหม่…</string>
     <string name="storage_other_apps">แอป Android อื่น</string>
+    <string name="storage_other_files">ไฟล์อื่นๆ</string>
     <string name="storage_safe_now">ล้างได้ตอนนี้</string>
     <string name="storage_safe_hint">รันไทม์ที่ไม่ได้ใช้ เศษที่เหลือ ล็อกเก่า</string>
     <string name="storage_safe_hint_protected">ค่าประมาณนี้ไม่รวมพรีฟิกซ์เกมที่เหลือและได้รับการปกป้อง กล่องโต้ตอบการล้างจะแสดงพื้นที่ที่คืนได้เมื่อเปิดการปกป้องไว้</string>
@@ -3450,6 +3451,8 @@
     <string name="storage_card_steam_updates_hint">Steam เริ่มได้เร็วเท่าเดิม หากไม่มีการ์ด Steam จะดาวน์โหลดใหม่เมื่ออัปเดต</string>
     <string name="storage_card_steam_art">เก็บภาพปกเกมของ Steam ไว้ในการ์ด SD</string>
     <string name="storage_card_steam_art_hint">Steam เริ่มได้เร็วเท่าเดิม หากไม่มีการ์ด Steam จะดาวน์โหลดภาพใหม่</string>
+    <string name="storage_card_steam_tools">เก็บรันไทม์ Linux และตัวติดตั้งของ Steam ไว้ใน SD การ์ด</string>
+    <string name="storage_card_steam_tools_hint">เกมเริ่มได้เร็วเท่าเดิม แต่บางเกมใช้เวลานานขึ้นหนึ่งครั้ง หากไม่มีการ์ด บางเกมอาจไม่เริ่มทำงาน</string>
     <string name="storage_card_frees">เพิ่มพื้นที่ว่าง %1$s</string>
     <string name="storage_card_moving">กำลังย้ายไฟล์… %1$d%%</string>
     <string name="storage_card_no_space">พื้นที่ว่างไม่พอ การย้ายไฟล์เหล่านี้ต้องใช้ประมาณ %1$s</string>

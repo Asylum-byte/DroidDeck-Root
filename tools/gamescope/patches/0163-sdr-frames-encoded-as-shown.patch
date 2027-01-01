@@ -46,6 +46,46 @@
              *outputEncodingEOTF = EOTF_Gamma22;
          }
      }
+--- a/src/Backends/DRMBackend.cpp
++++ b/src/Backends/DRMBackend.cpp
+@@ -170,6 +170,8 @@
+ using namespace std::literals;
+ 
+ struct drm_t g_DRM = {};
++
++bool drm_supports_color_mgmt( struct drm_t *drm );
+ 
+ // Flip handler thread control. Keep the thread object global so we
+ // can join it during shutdown instead of detaching and risking the
+@@ -497,6 +499,9 @@
+ 			}
+ 		}
+ 
++		// Without colour hardware on its planes, a display shows a client's frame as it is.
++		virtual bool ShowsSDRFramesUnconverted() const override { return !drm_supports_color_mgmt( &g_DRM ); }
++
+ 		virtual int Present( const FrameInfo_t *pFrameInfo, bool bAsync ) override;
+ 
+ 		using DRMModeGenerator = std::function<drmModeModeInfo(const drmModeModeInfo *, int)>;
+@@ -564,6 +569,7 @@
+ 
+ extern gamescope::ConVar<bool> cv_composite_force;
+ extern bool g_bColorSliderInUse;
++extern bool color_mgmt_changes_sdr_frames();
+ extern bool fadingOut;
+ extern std::string g_reshade_effect;
+ 
+@@ -3692,7 +3698,10 @@
+ 			else
+ 			{
+ 				if ( !SupportsColorManagement() )
++				{
+ 					bNeedsFullComposite |= ColorspaceIsHDR( pFrameInfo->layers.get( 0 ).colorspace );
++					bNeedsFullComposite |= color_mgmt_changes_sdr_frames();
++				}
+ 			}
+ 
+ 			bNeedsFullComposite |= !!(g_uCompositeDebug & CompositeDebugFlag::Heatmap);
 --- a/src/steamcompmgr.cpp
 +++ b/src/steamcompmgr.cpp
 @@ -88,6 +88,7 @@

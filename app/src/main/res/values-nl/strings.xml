@@ -3452,6 +3452,7 @@
     <string name="storage_droiddeck_uses">DroidDeck gebruikt %1$s. Gemeten op %2$s.</string>
     <string name="storage_rescanning">opnieuw meten…</string>
     <string name="storage_other_apps">Andere Android-apps</string>
+    <string name="storage_other_files">Andere bestanden</string>
     <string name="storage_safe_now">Nu vrij te maken</string>
     <string name="storage_safe_hint">Ongebruikte runtimes, resten, oude logs</string>
     <string name="storage_safe_hint_protected">De schatting sluit beschermde overgebleven gameprefixen uit; het opruimvenster toont wat kan worden vrijgemaakt wanneer bescherming is ingeschakeld.</string>
@@ -3477,6 +3478,8 @@
     <string name="storage_card_steam_updates_hint">Steam start even snel. Zonder de kaart downloadt Steam ze opnieuw bij het updaten.</string>
     <string name="storage_card_steam_art">Gameafbeeldingen van Steam op de SD-kaart houden</string>
     <string name="storage_card_steam_art_hint">Steam start even snel. Zonder de kaart downloadt Steam de afbeeldingen opnieuw.</string>
+    <string name="storage_card_steam_tools">Linux-omgevingen en installatieprogramma\'s van Steam op de SD-kaart bewaren</string>
+    <string name="storage_card_steam_tools_hint">Games starten net zo snel, maar enkele hebben eenmalig meer tijd nodig. Zonder de kaart starten sommige games mogelijk niet.</string>
     <string name="storage_card_frees">Maakt %1$s vrij.</string>
     <string name="storage_card_moving">Bestanden verplaatsen… %1$d%%</string>
     <string name="storage_card_no_space">Te weinig vrije ruimte: deze bestanden verplaatsen vereist ongeveer %1$s</string>

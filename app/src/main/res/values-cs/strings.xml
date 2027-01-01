@@ -3508,6 +3508,7 @@
     <string name="storage_droiddeck_uses">DroidDeck využívá %1$s. Změřeno %2$s.</string>
     <string name="storage_rescanning">měření znovu…</string>
     <string name="storage_other_apps">Ostatní aplikace pro Android</string>
+    <string name="storage_other_files">Ostatní soubory</string>
     <string name="storage_safe_now">Lze uvolnit hned</string>
     <string name="storage_safe_hint">Nevyužitá prostředí, zbytky, staré logy</string>
     <string name="storage_safe_hint_protected">Odhad nezahrnuje chráněné zbytkové prefixy; dialog čištění ukazuje, co lze uvolnit při zapnuté ochraně.</string>
@@ -3533,6 +3534,8 @@
     <string name="storage_card_steam_updates_hint">Steam se spouští stejně rychle. Bez karty je Steam při aktualizaci stáhne znovu.</string>
     <string name="storage_card_steam_art">Ponechat obrázky her ze Steam na kartě SD</string>
     <string name="storage_card_steam_art_hint">Steam se spouští stejně rychle. Bez karty Steam obrázky stáhne znovu.</string>
+    <string name="storage_card_steam_tools">Uchovávat linuxová prostředí a instalátory Steamu na SD kartě</string>
+    <string name="storage_card_steam_tools_hint">Hry se spouštějí stejně rychle, jen některým to jednou potrvá déle. Bez karty se některé hry nemusí spustit.</string>
     <string name="storage_card_frees">Uvolní %1$s.</string>
     <string name="storage_card_moving">Přesouvání souborů… %1$d%%</string>
     <string name="storage_card_no_space">Není dost volného místa: přesun těchto souborů potřebuje asi %1$s</string>

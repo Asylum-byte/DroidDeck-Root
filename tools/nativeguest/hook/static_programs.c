@@ -312,6 +312,7 @@ static int static_marker_removed(int fd, const struct stat *st) {
 }
 
 static int prepare_static_program_ex(const char *path, int go_only) {
+    if (g_layer) return 0; // it answers the program's own calls
     int fd = open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) return -1;
     struct stat st;

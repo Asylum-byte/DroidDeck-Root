@@ -3452,6 +3452,7 @@
     <string name="storage_droiddeck_uses">DroidDeck %1$s kullanıyor. %2$s saatinde ölçüldü.</string>
     <string name="storage_rescanning">yeniden ölçülüyor…</string>
     <string name="storage_other_apps">Diğer Android uygulamaları</string>
+    <string name="storage_other_files">Diğer dosyalar</string>
     <string name="storage_safe_now">Şimdi güvenle boşaltılabilir</string>
     <string name="storage_safe_hint">Kullanılmayan çalışma zamanları, artıklar, eski günlükler</string>
     <string name="storage_safe_hint_protected">Tahmin, korunan kalan oyun öneklerini içermez; temizlik penceresi koruma açıkken nelerin boşaltılabileceğini gösterir.</string>
@@ -3477,6 +3478,8 @@
     <string name="storage_card_steam_updates_hint">Steam aynı hızda başlar. Kart olmadan Steam güncellenirken bunları yeniden indirir.</string>
     <string name="storage_card_steam_art">Steam\'in oyun görsellerini SD kartta tut</string>
     <string name="storage_card_steam_art_hint">Steam aynı hızda başlar. Kart olmadan Steam görselleri yeniden indirir.</string>
+    <string name="storage_card_steam_tools">Steam\'in Linux çalışma ortamlarını ve yükleyicilerini SD kartta tut</string>
+    <string name="storage_card_steam_tools_hint">Oyunlar aynı hızda başlar, ancak birkaçı bir kez daha uzun sürer. Kart olmadan bazı oyunlar başlamayabilir.</string>
     <string name="storage_card_frees">%1$s yer açar.</string>
     <string name="storage_card_moving">Dosyalar taşınıyor… %1$d%%</string>
     <string name="storage_card_no_space">Yeterli boş alan yok: bu dosyaları taşımak için yaklaşık %1$s gerekir</string>

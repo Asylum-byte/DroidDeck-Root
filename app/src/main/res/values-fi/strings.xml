@@ -3452,6 +3452,7 @@
     <string name="storage_droiddeck_uses">DroidDeck käyttää %1$s. Mitattu %2$s.</string>
     <string name="storage_rescanning">mitataan uudelleen…</string>
     <string name="storage_other_apps">Muut Android-sovellukset</string>
+    <string name="storage_other_files">Muut tiedostot</string>
     <string name="storage_safe_now">Vapautettavissa nyt</string>
     <string name="storage_safe_hint">Käyttämättömät ajonaikaympäristöt, jäänteet, vanhat lokit</string>
     <string name="storage_safe_hint_protected">Arvio ei sisällä suojattuja jäljelle jääneitä pelupäätteitä; siivousikkuna näyttää, mitä voidaan vapauttaa suojauksen ollessa käytössä.</string>
@@ -3477,6 +3478,8 @@
     <string name="storage_card_steam_updates_hint">Steam käynnistyy yhtä nopeasti. Ilman korttia Steam lataa ne uudelleen päivittyessään.</string>
     <string name="storage_card_steam_art">Pidä Steamin pelikuvat SD-kortilla</string>
     <string name="storage_card_steam_art_hint">Steam käynnistyy yhtä nopeasti. Ilman korttia Steam lataa kuvat uudelleen.</string>
+    <string name="storage_card_steam_tools">Säilytä Steamin Linux-ympäristöt ja asennusohjelmat SD-kortilla</string>
+    <string name="storage_card_steam_tools_hint">Pelit käynnistyvät yhtä nopeasti, mutta muutamilla kestää kerran pidempään. Ilman korttia jotkin pelit eivät ehkä käynnisty.</string>
     <string name="storage_card_frees">Vapauttaa %1$s.</string>
     <string name="storage_card_moving">Siirretään tiedostoja… %1$d%%</string>
     <string name="storage_card_no_space">Vapaata tilaa ei ole tarpeeksi: näiden tiedostojen siirto vaatii noin %1$s</string>
