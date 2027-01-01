@@ -991,7 +991,7 @@ static long resolve_as(int dirfd, const char *path, int how, int libc, struct re
     if (b == -ENOTDIR) return b;
     if (b < 0 || guest_name(h, 0, base) < 0) return FP_SLOW;
     rs = resolve_in(base, path, follow, r);
-    if (rs != FP_SLOW && guest_name(h, 1, base) == 0) {
+    if (rs != FP_SLOW && !under(h, root, rootlen) && guest_name(h, 1, base) == 0) {
       r->named = 0;
       rs = same_from_other_names(h, path, follow, rs, r);
     }
@@ -1911,6 +1911,14 @@ FILE *fopen(const char *path, const char *m) { REAL(fopen, FILE *(*)(const char 
 FILE *fopen64(const char *path, const char *m) { REAL(fopen64, FILE *(*)(const char *, const char *)); return fopen_common(path, m, real_fopen64); }
 
 static int online_cpus(void) {
+  static int cached_count;
+  static long long cached_at;
+  long long now = ttl_ns > 0 ? now_ns() : 0;
+  if (ttl_ns > 0) {
+    int count = __atomic_load_n(&cached_count, __ATOMIC_RELAXED);
+    long long at = __atomic_load_n(&cached_at, __ATOMIC_RELAXED);
+    if (count > 0 && at > 0 && now - at < ttl_ns) return count;
+  }
   long fd = fp_open(AT_FDCWD, "/sys/devices/system/cpu/online", O_RDONLY | O_CLOEXEC, 0);
   if (fd < 0) return -1;
   char buf[256];
@@ -1927,7 +1935,12 @@ static int online_cpus(void) {
     count += (int)(hi - lo + 1);
     p = *end == ',' ? end + 1 : end;
   }
-  return count > 0 ? count : -1;
+  if (count <= 0) return -1;
+  if (ttl_ns > 0) {
+    __atomic_store_n(&cached_count, count, __ATOMIC_RELAXED);
+    __atomic_store_n(&cached_at, now, __ATOMIC_RELAXED);
+  }
+  return count;
 }
 int get_nprocs(void) {
   REAL(get_nprocs, int (*)(void));

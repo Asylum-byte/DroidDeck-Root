@@ -933,21 +933,32 @@ static int nl_identity(int fd, dev_t device, ino_t inode) {
             && status.st_dev == device && status.st_ino == inode;
 }
 
-static int nl_address(int fd, int peer, struct sockaddr_un *addr, struct nl_metadata *metadata,
-                       const char *magic) {
+static int nl_read_metadata(int fd, int peer, struct sockaddr_un *addr, struct nl_metadata *metadata) {
     static int (*real_name)(int, struct sockaddr *, socklen_t *);
     static int (*real_peer)(int, struct sockaddr *, socklen_t *);
-    if (real_name == NULL) real_name = (int (*)(int, struct sockaddr *, socklen_t *))
-            dlsym(RTLD_NEXT, "getsockname");
-    if (real_peer == NULL) real_peer = (int (*)(int, struct sockaddr *, socklen_t *))
-            dlsym(RTLD_NEXT, "getpeername");
+    int (*fn)(int, struct sockaddr *, socklen_t *);
+    if (peer) {
+        if (real_peer == NULL) real_peer = (int (*)(int, struct sockaddr *, socklen_t *))
+                dlsym(RTLD_NEXT, "getpeername");
+        fn = real_peer;
+    } else {
+        if (real_name == NULL) real_name = (int (*)(int, struct sockaddr *, socklen_t *))
+                dlsym(RTLD_NEXT, "getsockname");
+        fn = real_name;
+    }
     socklen_t len = sizeof(*addr);
     memset(addr, 0, sizeof(*addr));
-    int result = (peer ? real_peer : real_name)(fd, (struct sockaddr *) addr, &len);
+    int result = fn(fd, (struct sockaddr *) addr, &len);
     if (result != 0 || len != offsetof(struct sockaddr_un, sun_path) + 1 + sizeof(*metadata)
             || addr->sun_family != AF_UNIX || addr->sun_path[0] != '\0') return 0;
     memcpy(metadata, addr->sun_path + 1, sizeof(*metadata));
-    return memcmp(metadata->magic, magic, sizeof(metadata->magic)) == 0;
+    return 1;
+}
+
+static int nl_address(int fd, int peer, struct sockaddr_un *addr, struct nl_metadata *metadata,
+                       const char *magic) {
+    return nl_read_metadata(fd, peer, addr, metadata)
+            && memcmp(metadata->magic, magic, sizeof(metadata->magic)) == 0;
 }
 
 static int nl_bind_address(int fd, struct nl_metadata *metadata, struct sockaddr_un *addr) {
@@ -1229,8 +1240,9 @@ static void nl_restore_inherited(void) {
     int directory = (int) syscall(SYS_openat, AT_FDCWD, "/proc/self/fd",
                                   O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     if (directory < 0) return;
-    int *descriptors = NULL;
-    size_t count = 0, capacity = 0;
+    int stack_fds[64];
+    int *descriptors = stack_fds;
+    size_t count = 0, capacity = sizeof(stack_fds) / sizeof(stack_fds[0]);
     union {
         max_align_t alignment;
         unsigned char bytes[4096];
@@ -1247,11 +1259,15 @@ static void nl_restore_inherited(void) {
             if (end != entry->d_name && !*end && descriptor >= 0 && descriptor <= INT_MAX &&
                 descriptor != directory) {
                 if (count == capacity) {
-                    size_t enlarged = capacity ? capacity * 2 : 16;
-                    int *allocated = realloc(descriptors, enlarged * sizeof(*descriptors));
+                    size_t enlarged = capacity * 2;
+                    int *allocated = descriptors == stack_fds ? malloc(enlarged * sizeof(*descriptors))
+                            : realloc(descriptors, enlarged * sizeof(*descriptors));
                     if (allocated == NULL) {
                         offset = (size_t) length;
                         break;
+                    }
+                    if (descriptors == stack_fds) {
+                        memcpy(allocated, stack_fds, count * sizeof(*descriptors));
                     }
                     descriptors = allocated;
                     capacity = enlarged;
@@ -1263,20 +1279,47 @@ static void nl_restore_inherited(void) {
     }
     int saved = errno;
     syscall(SYS_close, directory);
-    errno = saved;
-    for (size_t index = 0; index < count; index++) {
-        nl_discover(descriptors[index]);
-    }
+    struct nl_reservation {
+        int descriptor;
+        uint32_t port;
+    };
+    struct nl_reservation res_stack[16];
+    struct nl_reservation *reservations = res_stack;
+    size_t res_count = 0, res_capacity = sizeof(res_stack) / sizeof(res_stack[0]);
     for (size_t index = 0; index < count; index++) {
         int descriptor = descriptors[index];
         struct sockaddr_un addr;
         struct nl_metadata metadata;
-        if (!nl_address(descriptor, 0, &addr, &metadata, nl_reservation_magic)) continue;
+        if (!nl_read_metadata(descriptor, 0, &addr, &metadata)) continue;
+        if (memcmp(metadata.magic, nl_client_magic, sizeof(metadata.magic)) == 0) {
+            pthread_mutex_lock(&nl_sockets_lock);
+            if (nl_find(descriptor) == NULL) nl_restore(descriptor);
+            pthread_mutex_unlock(&nl_sockets_lock);
+        } else if (memcmp(metadata.magic, nl_reservation_magic, sizeof(metadata.magic)) == 0) {
+            if (res_count == res_capacity) {
+                size_t enlarged = res_capacity * 2;
+                struct nl_reservation *allocated = reservations == res_stack
+                        ? malloc(enlarged * sizeof(*reservations))
+                        : realloc(reservations, enlarged * sizeof(*reservations));
+                if (allocated == NULL) continue;
+                if (reservations == res_stack) {
+                    memcpy(allocated, res_stack, res_count * sizeof(*reservations));
+                }
+                reservations = allocated;
+                res_capacity = enlarged;
+            }
+            reservations[res_count].descriptor = descriptor;
+            reservations[res_count].port = metadata.port;
+            res_count++;
+        }
+    }
+    for (size_t index = 0; index < res_count; index++) {
+        int descriptor = reservations[index].descriptor;
         struct stat status;
         if (fstat(descriptor, &status) != 0) continue;
         struct nl_socket *socket;
         for (socket = nl_sockets; socket; socket = socket->next) {
-            if (socket->port == metadata.port) break;
+            if (socket->port == reservations[index].port) break;
         }
         if (socket) {
             socket->reservation = descriptor;
@@ -1287,7 +1330,9 @@ static void nl_restore_inherited(void) {
             real_close(descriptor);
         }
     }
-    free(descriptors);
+    errno = saved;
+    if (reservations != res_stack) free(reservations);
+    if (descriptors != stack_fds) free(descriptors);
 }
 
 static int nl_nonblocking(int fd) {
