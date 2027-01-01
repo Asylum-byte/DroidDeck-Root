@@ -319,6 +319,11 @@ static int open_or_reopen_memfd(int fd, const char *path, int flags) {
     return -1;
 }
 
+static int refused_card_file(int dirfd, const char *host, int flags) {
+    char file[PATH_MAX];
+    return errno == ELOOP && (flags & O_NOFOLLOW) && leads_to_card_file(dirfd, host, file);
+}
+
 // Hook open
 int open(const char *pathname, int flags, ...) {
     static int (*orig_open)(const char *, int, ...) = NULL;
@@ -345,17 +350,21 @@ int open(const char *pathname, int flags, ...) {
     char reached[PATH_MAX];
     if (!opens_last_link(flags)) target = card_link_reached(AT_FDCWD, target, reached, sizeof(reached));
     if (!target || refuses_card_link(target, flags) || writes_proton_on_card(AT_FDCWD, target, flags)) return -1;
+    if ((flags & O_NOFOLLOW) && (flags & O_PATH) && leads_to_card_file(AT_FDCWD, target, reached)) flags &= ~O_NOFOLLOW;
     if (open_needs_mode(flags)) {
         va_list args;
         va_start(args, flags);
         mode_t mode = va_arg(args, mode_t);
         va_end(args);
         int fd = orig_open(target, flags, mode);
+        if (fd < 0 && refused_card_file(AT_FDCWD, target, flags)) fd = orig_open(target, flags &= ~O_NOFOLLOW, mode);
         if (fd < 0 && (flags & O_CREAT) && refused_in_repaired_dir(AT_FDCWD, target)) fd = orig_open(target, flags, mode);
         forget_proc_root_fd(fd);
         return fd;
     }
-    int fd = open_or_reopen_memfd(orig_open(target, flags), pathname, flags);
+    int fd = orig_open(target, flags);
+    if (fd < 0 && refused_card_file(AT_FDCWD, target, flags)) fd = orig_open(target, flags &= ~O_NOFOLLOW);
+    fd = open_or_reopen_memfd(fd, pathname, flags);
     remember_proc_root_fd(fd, pathname);
     return fd;
 }
@@ -387,17 +396,21 @@ int openat(int dirfd, const char *pathname, int flags, ...) {
     char reached[PATH_MAX];
     if (!opens_last_link(flags)) target = card_link_reached(dirfd, target, reached, sizeof(reached));
     if (!target || refuses_card_link(target, flags) || writes_proton_on_card(dirfd, target, flags)) return -1;
+    if ((flags & O_NOFOLLOW) && (flags & O_PATH) && leads_to_card_file(dirfd, target, reached)) flags &= ~O_NOFOLLOW;
     if (open_needs_mode(flags)) {
         va_list args;
         va_start(args, flags);
         mode_t mode = va_arg(args, mode_t);
         va_end(args);
         int fd = orig_openat(dirfd, target, flags, mode);
+        if (fd < 0 && refused_card_file(dirfd, target, flags)) fd = orig_openat(dirfd, target, flags &= ~O_NOFOLLOW, mode);
         if (fd < 0 && (flags & O_CREAT) && refused_in_repaired_dir(dirfd, target)) fd = orig_openat(dirfd, target, flags, mode);
         forget_proc_root_fd(fd);
         return fd;
     }
-    int fd = open_or_reopen_memfd(orig_openat(dirfd, target, flags), (pathname && pathname[0] == '/') ? pathname : NULL, flags);
+    int fd = orig_openat(dirfd, target, flags);
+    if (fd < 0 && refused_card_file(dirfd, target, flags)) fd = orig_openat(dirfd, target, flags &= ~O_NOFOLLOW);
+    fd = open_or_reopen_memfd(fd, (pathname && pathname[0] == '/') ? pathname : NULL, flags);
     remember_proc_root_fd(fd, pathname);
     return fd;
 }
@@ -930,6 +943,7 @@ int lstat(const char *pathname, struct stat *statbuf) {
             }
         }
     }
+    if (ret == 0) present_card_file(AT_FDCWD, target, statbuf);
     if (ret == 0) ret = present_card_link(target, statbuf);
     if (ret == 0) apply_stat_emulation(statbuf);
     return ret;
@@ -965,6 +979,7 @@ int fstatat(int dirfd, const char *pathname, struct stat *statbuf, int flags) {
             }
         }
     }
+    if (ret == 0 && (flags & AT_SYMLINK_NOFOLLOW)) present_card_file(dirfd, target, statbuf);
     if (ret == 0 && (flags & AT_SYMLINK_NOFOLLOW)) ret = present_card_link(target, statbuf);
     if (ret == 0) apply_stat_emulation(statbuf);
     return ret;
@@ -1009,6 +1024,7 @@ int __lxstat(int ver, const char *pathname, struct stat *statbuf) {
     char buf[PATH_MAX];
     const char *target = rewrite_path(pathname, buf, sizeof(buf));
     int ret = orig___lxstat(ver, target, statbuf);
+    if (ret == 0) present_card_file(AT_FDCWD, target, statbuf);
     if (ret == 0) ret = present_card_link(target, statbuf);
     if (ret == 0) apply_stat_emulation(statbuf);
     return ret;
@@ -1021,6 +1037,7 @@ int __lxstat64(int ver, const char *pathname, struct stat64 *statbuf) {
     char buf[PATH_MAX];
     const char *target = rewrite_path(pathname, buf, sizeof(buf));
     int ret = orig___lxstat64(ver, target, statbuf);
+    if (ret == 0) present_card_file(AT_FDCWD, target, (struct stat *)statbuf);
     if (ret == 0) ret = present_card_link(target, (struct stat *)statbuf);
     if (ret == 0) apply_stat_emulation((struct stat *)statbuf);
     return ret;
@@ -1052,6 +1069,7 @@ int __fxstatat(int ver, int dirfd, const char *pathname, struct stat *statbuf, i
     char buf[PATH_MAX];
     const char *target = metadata_target(dirfd, pathname, flags, buf, sizeof(buf));
     int ret = with_card_error(orig___fxstatat(ver, dirfd, target, statbuf, flags));
+    if (ret == 0 && (flags & AT_SYMLINK_NOFOLLOW)) present_card_file(dirfd, target, statbuf);
     if (ret == 0 && (flags & AT_SYMLINK_NOFOLLOW)) ret = present_card_link(target, statbuf);
     if (ret == 0) apply_stat_emulation(statbuf);
     return ret;
@@ -1065,6 +1083,7 @@ int __fxstatat64(int ver, int dirfd, const char *pathname, struct stat64 *statbu
     char buf[PATH_MAX];
     const char *target = metadata_target(dirfd, pathname, flags, buf, sizeof(buf));
     int ret = with_card_error(orig___fxstatat64(ver, dirfd, target, statbuf, flags));
+    if (ret == 0 && (flags & AT_SYMLINK_NOFOLLOW)) present_card_file(dirfd, target, (struct stat *)statbuf);
     if (ret == 0 && (flags & AT_SYMLINK_NOFOLLOW)) ret = present_card_link(target, (struct stat *)statbuf);
     if (ret == 0) apply_stat_emulation((struct stat *)statbuf);
     return ret;
@@ -1082,6 +1101,12 @@ int statx(int dirfd, const char *pathname, int flags, unsigned int mask, struct 
     char buf[PATH_MAX];
     const char *target = metadata_target(dirfd, pathname, flags, buf, sizeof(buf));
     int ret = with_card_error(orig_statx ? orig_statx(dirfd, target, flags, mask, statxbuf) : -1);
+    char file[PATH_MAX];
+    if (ret == 0 && statxbuf && (flags & AT_SYMLINK_NOFOLLOW) && S_ISLNK(statxbuf->stx_mode) &&
+        may_lead_to_card_file(target, (long long)statxbuf->stx_size) && leads_to_card_file(dirfd, target, file)) {
+        struct statx seen;
+        if (orig_statx(AT_FDCWD, file, flags & ~AT_SYMLINK_NOFOLLOW, mask, &seen) == 0) *statxbuf = seen;
+    }
     if (ret == 0 && statxbuf && (flags & AT_SYMLINK_NOFOLLOW)) {
         struct stat st = { .st_mode = statxbuf->stx_mode, .st_size = (off_t)statxbuf->stx_size };
         if (S_ISLNK(st.st_mode) && g_ddnatv_root[0] != '\0' && readlink_result_may_change(pathname, (long long)st.st_size)) {

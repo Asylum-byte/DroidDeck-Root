@@ -4234,6 +4234,9 @@
     <string name="storage_card_steam_art_hint">Steam starts just as fast. Without the card, Steam downloads the art again.</string>
     <string name="storage_card_steam_tools">Keep Steam\'s Linux runtimes and installers on the SD card</string>
     <string name="storage_card_steam_tools_hint">Games start just as fast, though a few take longer the first time. Without the card, some games may not start.</string>
+    <string name="storage_card_programs">Keep Steam and the Linux system on the SD card</string>
+    <string name="storage_card_programs_hint">Steam and games take a little longer to start. Nothing starts without the card.</string>
+    <string name="storage_card_programs_missing">Steam and the Linux system are on an SD card that is not inserted. Insert it, or repair the runtime to download them again.</string>
     <string name="storage_card_frees">Frees %1$s.</string>
     <string name="storage_card_moving">Moving files… %1$d%%</string>
     <string name="storage_card_no_space">Not enough free space: moving these files needs about %1$s</string>

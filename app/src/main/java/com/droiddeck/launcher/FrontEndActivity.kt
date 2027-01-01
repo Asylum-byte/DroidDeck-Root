@@ -2329,7 +2329,13 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                 }
                 showRuntimeActions?.let { release ->
                     com.droiddeck.launcher.ui.RuntimeActionsDialog(
-                        onRepair = { showRuntimeActions = null; if (!runtimeChangesBlocked()) install(release) },
+                        onRepair = {
+                            showRuntimeActions = null
+                            if (!runtimeChangesBlocked()) Thread({
+                                com.droiddeck.launcher.session.CardPrograms.giveUp(this)
+                                runOnUiThread { install(release) }
+                            }, "runtime-repair").start()
+                        },
                         onRemove = { showRuntimeActions = null; showRemove = true },
                         onDismiss = { showRuntimeActions = null },
                     )

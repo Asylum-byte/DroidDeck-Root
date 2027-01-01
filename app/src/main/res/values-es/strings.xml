@@ -3507,6 +3507,9 @@
     <string name="storage_card_steam_art_hint">Steam se inicia igual de rápido. Sin la tarjeta, Steam vuelve a descargar las imágenes.</string>
     <string name="storage_card_steam_tools">Mantener los entornos de Linux y los instaladores de Steam en la tarjeta SD</string>
     <string name="storage_card_steam_tools_hint">Los juegos se inician igual de rápido, pero algunos tardan más una sola vez. Sin la tarjeta, es posible que algunos juegos no se inicien.</string>
+    <string name="storage_card_programs">Mantener Steam y el sistema Linux en la tarjeta SD</string>
+    <string name="storage_card_programs_hint">Steam y los juegos tardan un poco más en iniciarse. Sin la tarjeta no se inicia nada.</string>
+    <string name="storage_card_programs_missing">Steam y el sistema Linux están en una tarjeta SD que no está insertada. Insértala o repara el entorno para volver a descargarlos.</string>
     <string name="storage_card_frees">Libera %1$s.</string>
     <string name="storage_card_moving">Moviendo archivos… %1$d%%</string>
     <string name="storage_card_no_space">Espacio libre insuficiente: mover estos archivos necesita unos %1$s</string>

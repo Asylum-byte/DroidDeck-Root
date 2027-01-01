@@ -87,6 +87,7 @@ import com.droiddeck.launcher.R
 import com.droiddeck.launcher.files.InAppFilePicker
 import com.droiddeck.launcher.session.GameStorage
 import com.droiddeck.launcher.session.CardCaches
+import com.droiddeck.launcher.session.CardPrograms
 import com.droiddeck.launcher.session.ProtonOnCard
 import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.storage.Bucket
@@ -892,6 +893,7 @@ private fun CardGroup(sessionRunning: Boolean) {
     SettingsGroup(stringResource(R.string.gstore_sd_card)) {
         row(R.string.storage_proton_card, R.string.storage_proton_card_hint, "proton", proton, 0) { on, done -> StorageState.protonOnCard(ctx, on, done) }
         for ((kind, on) in caches) {
+            if (kind == CardCaches.Kind.PROGRAMS && !on && !CardPrograms.offered(ctx)) continue
             val (label, hint) = when (kind) {
                 CardCaches.Kind.SHADERS -> R.string.storage_card_shaders to R.string.storage_card_shaders_hint
                 CardCaches.Kind.GAME_CODE -> R.string.storage_card_game_code to R.string.storage_card_game_code_hint
@@ -899,6 +901,7 @@ private fun CardGroup(sessionRunning: Boolean) {
                 CardCaches.Kind.STEAM_UPDATES -> R.string.storage_card_steam_updates to R.string.storage_card_steam_updates_hint
                 CardCaches.Kind.STEAM_ART -> R.string.storage_card_steam_art to R.string.storage_card_steam_art_hint
                 CardCaches.Kind.STEAM_TOOLS -> R.string.storage_card_steam_tools to R.string.storage_card_steam_tools_hint
+                CardCaches.Kind.PROGRAMS -> R.string.storage_card_programs to R.string.storage_card_programs_hint
             }
             row(label, hint, kind.key, on, inside[kind] ?: 0) { to, done -> StorageState.cacheOnCard(ctx, kind, to, done) }
         }

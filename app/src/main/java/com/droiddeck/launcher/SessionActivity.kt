@@ -4547,10 +4547,16 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     }
 
     private fun repairRuntime() {
-        val again = Intent(intent).putExtra(EXTRA_REPAIR_RUNTIME, true)
-        closeAtOnce = true
-        finish()
-        startActivity(again)
+        repairOffered = false
+        Thread({
+            com.droiddeck.launcher.session.CardPrograms.giveUp(this)
+            runOnUiThread {
+                val again = Intent(intent).putExtra(EXTRA_REPAIR_RUNTIME, true)
+                closeAtOnce = true
+                finish()
+                startActivity(again)
+            }
+        }, "runtime-repair").start()
     }
 
     private fun restartForUnusableDisplay() {
@@ -4625,7 +4631,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         val code = SessionState.failureCode ?: return null
         if (code == "GUEST_EXIT") return null
         val message = SessionState.failureMessage ?: return null
-        return EndHint(message, appInfo = code == com.droiddeck.launcher.session.InetSocketProbe.FAILURE_CODE)
+        return EndHint(message, repair = code == com.droiddeck.launcher.session.CardPrograms.FAILURE_CODE, appInfo = code == com.droiddeck.launcher.session.InetSocketProbe.FAILURE_CODE)
     }
 
     private fun presentationFaultHint(): EndHint? = presentationFault()?.let {

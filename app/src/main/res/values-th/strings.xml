@@ -3452,6 +3452,9 @@
     <string name="storage_card_steam_art_hint">Steam เริ่มได้เร็วเท่าเดิม หากไม่มีการ์ด Steam จะดาวน์โหลดภาพใหม่</string>
     <string name="storage_card_steam_tools">เก็บรันไทม์ Linux และตัวติดตั้งของ Steam ไว้ใน SD การ์ด</string>
     <string name="storage_card_steam_tools_hint">เกมเริ่มได้เร็วเท่าเดิม แต่บางเกมใช้เวลานานขึ้นหนึ่งครั้ง หากไม่มีการ์ด บางเกมอาจไม่เริ่มทำงาน</string>
+    <string name="storage_card_programs">เก็บ Steam และระบบ Linux ไว้ในการ์ด SD</string>
+    <string name="storage_card_programs_hint">Steam และเกมจะใช้เวลาเริ่มนานขึ้นเล็กน้อย หากไม่มีการ์ดจะไม่มีอะไรเริ่มทำงาน</string>
+    <string name="storage_card_programs_missing">Steam และระบบ Linux อยู่ในการ์ด SD ที่ไม่ได้ใส่อยู่ ใส่การ์ด หรือซ่อมแซมรันไทม์เพื่อดาวน์โหลดอีกครั้ง</string>
     <string name="storage_card_frees">เพิ่มพื้นที่ว่าง %1$s</string>
     <string name="storage_card_moving">กำลังย้ายไฟล์… %1$d%%</string>
     <string name="storage_card_no_space">พื้นที่ว่างไม่พอ การย้ายไฟล์เหล่านี้ต้องใช้ประมาณ %1$s</string>

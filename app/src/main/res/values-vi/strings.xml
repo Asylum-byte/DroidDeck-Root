@@ -3452,6 +3452,9 @@
     <string name="storage_card_steam_art_hint">Steam vẫn khởi động nhanh như cũ. Không có thẻ, Steam sẽ tải lại hình ảnh.</string>
     <string name="storage_card_steam_tools">Giữ môi trường Linux và trình cài đặt của Steam trên thẻ SD</string>
     <string name="storage_card_steam_tools_hint">Trò chơi khởi động nhanh như cũ, nhưng một vài trò chơi mất nhiều thời gian hơn một lần. Khi không có thẻ, một số trò chơi có thể không khởi động được.</string>
+    <string name="storage_card_programs">Giữ Steam và hệ thống Linux trên thẻ SD</string>
+    <string name="storage_card_programs_hint">Steam và trò chơi khởi động lâu hơn một chút. Không có thẻ thì không gì khởi động được.</string>
+    <string name="storage_card_programs_missing">Steam và hệ thống Linux nằm trên thẻ SD chưa được lắp. Hãy lắp thẻ, hoặc sửa chữa môi trường chạy để tải lại.</string>
     <string name="storage_card_frees">Giải phóng %1$s.</string>
     <string name="storage_card_moving">Đang chuyển tệp… %1$d%%</string>
     <string name="storage_card_no_space">Không đủ dung lượng trống: chuyển các tệp này cần khoảng %1$s</string>

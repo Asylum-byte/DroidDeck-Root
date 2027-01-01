@@ -3479,6 +3479,9 @@
     <string name="storage_card_steam_art_hint">Steam उतनी ही तेज़ी से शुरू होता है। कार्ड न होने पर Steam आर्टवर्क दोबारा डाउनलोड करता है।</string>
     <string name="storage_card_steam_tools">Steam के Linux रनटाइम और इंस्टॉलर SD कार्ड पर रखें</string>
     <string name="storage_card_steam_tools_hint">गेम उतनी ही तेज़ी से शुरू होते हैं, लेकिन कुछ को एक बार ज़्यादा समय लगता है। कार्ड के बिना, हो सकता है कि कुछ गेम शुरू न हों।</string>
+    <string name="storage_card_programs">Steam और Linux सिस्टम को SD कार्ड पर रखें</string>
+    <string name="storage_card_programs_hint">Steam और गेम शुरू होने में थोड़ा ज़्यादा समय लेते हैं। कार्ड के बिना कुछ भी शुरू नहीं होता।</string>
+    <string name="storage_card_programs_missing">Steam और Linux सिस्टम ऐसे SD कार्ड पर हैं जो लगा नहीं है। उसे लगाएँ, या उन्हें फिर से डाउनलोड करने के लिए रनटाइम की मरम्मत करें।</string>
     <string name="storage_card_frees">%1$s जगह खाली होती है।</string>
     <string name="storage_card_moving">फ़ाइलें ले जाई जा रही हैं… %1$d%%</string>
     <string name="storage_card_no_space">पर्याप्त खाली जगह नहीं है: इन फ़ाइलों को ले जाने के लिए लगभग %1$s चाहिए</string>

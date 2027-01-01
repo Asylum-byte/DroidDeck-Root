@@ -3507,6 +3507,9 @@
     <string name="storage_card_steam_art_hint">Steam pornește la fel de repede. Fără card, Steam descarcă din nou imaginile.</string>
     <string name="storage_card_steam_tools">Păstrează mediile Linux și programele de instalare Steam pe cardul SD</string>
     <string name="storage_card_steam_tools_hint">Jocurile pornesc la fel de repede, dar câteva durează mai mult o singură dată. Fără card, este posibil ca unele jocuri să nu pornească.</string>
+    <string name="storage_card_programs">Păstrează Steam și sistemul Linux pe cardul SD</string>
+    <string name="storage_card_programs_hint">Steam și jocurile pornesc puțin mai greu. Fără card nu pornește nimic.</string>
+    <string name="storage_card_programs_missing">Steam și sistemul Linux sunt pe un card SD care nu este introdus. Introdu-l sau repară mediul pentru a le descărca din nou.</string>
     <string name="storage_card_frees">Eliberează %1$s.</string>
     <string name="storage_card_moving">Se mută fișierele… %1$d%%</string>
     <string name="storage_card_no_space">Spațiu liber insuficient: mutarea acestor fișiere necesită aproximativ %1$s</string>

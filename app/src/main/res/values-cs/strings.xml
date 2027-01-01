@@ -3535,6 +3535,9 @@
     <string name="storage_card_steam_art_hint">Steam se spouští stejně rychle. Bez karty Steam obrázky stáhne znovu.</string>
     <string name="storage_card_steam_tools">Uchovávat linuxová prostředí a instalátory Steamu na SD kartě</string>
     <string name="storage_card_steam_tools_hint">Hry se spouštějí stejně rychle, jen některým to jednou potrvá déle. Bez karty se některé hry nemusí spustit.</string>
+    <string name="storage_card_programs">Uchovávat Steam a systém Linux na SD kartě</string>
+    <string name="storage_card_programs_hint">Steam a hry se spouštějí o něco déle. Bez karty se nespustí nic.</string>
+    <string name="storage_card_programs_missing">Steam a systém Linux jsou na SD kartě, která není vložená. Vložte ji, nebo opravte prostředí, aby se stáhly znovu.</string>
     <string name="storage_card_frees">Uvolní %1$s.</string>
     <string name="storage_card_moving">Přesouvání souborů… %1$d%%</string>
     <string name="storage_card_no_space">Není dost volného místa: přesun těchto souborů potřebuje asi %1$s</string>

@@ -3479,6 +3479,9 @@
     <string name="storage_card_steam_art_hint">Steam startar lika snabbt. Utan kortet laddar Steam ned bilderna igen.</string>
     <string name="storage_card_steam_tools">Behåll Steams Linux-miljöer och installationsprogram på SD-kortet</string>
     <string name="storage_card_steam_tools_hint">Spel startar lika snabbt, men några få tar längre tid en enda gång. Utan kortet kanske vissa spel inte startar.</string>
+    <string name="storage_card_programs">Behåll Steam och Linux-systemet på SD-kortet</string>
+    <string name="storage_card_programs_hint">Steam och spel tar lite längre tid att starta. Inget startar utan kortet.</string>
+    <string name="storage_card_programs_missing">Steam och Linux-systemet finns på ett SD-kort som inte är isatt. Sätt i det eller reparera körmiljön för att ladda ner dem igen.</string>
     <string name="storage_card_frees">Frigör %1$s.</string>
     <string name="storage_card_moving">Flyttar filer… %1$d%%</string>
     <string name="storage_card_no_space">Inte tillräckligt med ledigt utrymme: att flytta de här filerna kräver ca %1$s</string>

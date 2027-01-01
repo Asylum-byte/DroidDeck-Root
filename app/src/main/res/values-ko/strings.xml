@@ -3452,6 +3452,9 @@
     <string name="storage_card_steam_art_hint">Steam 시작 속도는 그대로입니다. 카드가 없으면 Steam이 아트워크를 다시 다운로드합니다.</string>
     <string name="storage_card_steam_tools">Steam의 Linux 런타임과 설치 프로그램을 SD 카드에 보관</string>
     <string name="storage_card_steam_tools_hint">게임은 똑같이 빠르게 시작되지만, 일부는 한 번만 더 오래 걸립니다. 카드가 없으면 일부 게임이 시작되지 않을 수 있습니다.</string>
+    <string name="storage_card_programs">Steam과 Linux 시스템을 SD 카드에 보관</string>
+    <string name="storage_card_programs_hint">Steam과 게임이 시작되는 데 조금 더 걸립니다. 카드가 없으면 아무것도 시작되지 않습니다.</string>
+    <string name="storage_card_programs_missing">Steam과 Linux 시스템이 삽입되지 않은 SD 카드에 있습니다. 카드를 삽입하거나 런타임을 복구하여 다시 다운로드하세요.</string>
     <string name="storage_card_frees">%1$s의 공간이 확보됩니다.</string>
     <string name="storage_card_moving">파일 이동 중… %1$d%%</string>
     <string name="storage_card_no_space">여유 공간이 부족합니다. 이 파일을 옮기려면 약 %1$s가 필요합니다</string>

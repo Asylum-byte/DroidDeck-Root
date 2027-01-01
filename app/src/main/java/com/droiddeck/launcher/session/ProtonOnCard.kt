@@ -38,7 +38,7 @@ object ProtonOnCard {
     /** Host folders proot must show at the same path, so the links resolve inside the guest too. */
     @JvmStatic
     fun bindPaths(context: Context): List<String> =
-        listOfNotNull(card(context), CardCaches.card(context)).filter { it.isDirectory }.map { it.path }
+        listOfNotNull(card(context), CardCaches.card(context), CardPrograms.card(context)).filter { it.isDirectory }.map { it.path }
 
     /** Every file and link of [build] that can be on a card, with its path relative to it. */
     private fun entries(build: File): Sequence<Pair<String, File>> {
@@ -65,7 +65,7 @@ object ProtonOnCard {
 
     /** What of [build] is on a card, relative to it, with its place there. Before 0.9.2 whole folders were. */
     internal fun moved(build: File): Map<String, File> = entries(build).mapNotNull { (rel, f) ->
-        link(f)?.takeIf { onCard(build, it) }?.let { rel to it.toFile() }
+        link(f)?.takeIf { onCard(build, it) && !CardPrograms.holds(it) }?.let { rel to it.toFile() }
     }.toMap()
 
     /** Whether a build has files on a card that is not there now. Another card may be. */

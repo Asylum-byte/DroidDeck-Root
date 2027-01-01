@@ -1,0 +1,171 @@
+package com.droiddeck.launcher.session
+
+import com.droiddeck.launcher.runtime.RuntimeHealth
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowStatFs
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.file.Files
+
+@RunWith(RobolectricTestRunner::class)
+class CardProgramsTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private fun file(f: File, bytes: Int, head: ByteArray = ByteArray(0)) = f.apply {
+        parentFile?.mkdirs()
+        writeBytes(ByteArray(bytes) { it.toByte() }.also { head.copyInto(it) })
+    }
+
+    /** The start of a 64-bit ELF file with one program header of [type]. */
+    private fun elf(type: Int, machine: Short = 62): ByteArray = ByteBuffer.allocate(120).order(ByteOrder.LITTLE_ENDIAN).apply {
+        put(byteArrayOf(0x7f, 'E'.code.toByte(), 'L'.code.toByte(), 'F'.code.toByte(), 2, 1, 1))
+        putShort(18, machine)
+        putLong(32, 64)
+        putShort(54, 56)
+        putShort(56, 1)
+        putInt(64, type)
+    }.array()
+
+    private val library = elf(1)
+    private val arm = elf(1, 183)
+    private val program = elf(3)
+
+    private fun symlinks(): Boolean = runCatching {
+        val l = File(tmp.root, "probe-link")
+        Files.createSymbolicLink(l.toPath(), tmp.root.toPath())
+        l.delete()
+    }.isSuccess
+
+    private fun names(files: List<File>, base: File) = files.map { it.relativeTo(base).invariantSeparatorsPath }.toSet()
+
+    @Test fun librariesAndDataMoveAndProgramsStay() {
+        val root = tmp.newFolder("linuxfs")
+        val lib = File(root, "usr/lib/aarch64-linux-gnu")
+        file(File(lib, "libLLVM.so.20.1"), 2_200_000, arm)
+        file(File(lib, "libX11.so.6.4.0"), 1_900_000, arm)
+        file(File(root, "usr/lib/i386-linux-gnu/libX11.so.6.4.0"), 300_000, library)
+        file(File(root, "usr/share/fonts/truetype/noto/NotoSans-Bold.ttf"), 300_000)
+        file(File(lib, "libsmall.so.1"), 100_000, library)
+        file(File(lib, "libc.so.6"), 300_000, program)
+        file(File(lib, "libstdc++.so.6.0.34"), 300_000, library)
+        file(File(root, "usr/bin/gamescope"), 300_000, program)
+        file(File(root, "usr/bin/static-tool"), 300_000, library)
+        file(File(root, "usr/bin/script"), 300_000, "#!/bin/sh\n".toByteArray())
+        file(File(root, "usr/local/lib/libours.so"), 300_000, library)
+        file(File(root, "usr/lib/python3.14/big.pyc"), 100_000)
+        file(File(root, "usr/lib/locale/C.utf8/LC_CTYPE"), 100_000)
+        file(File(root, "usr/lib/locale/aa_DJ.utf8/LC_CTYPE"), 100_000)
+        file(File(root, "usr/share/icons/theme.cache"), 100_000)
+        file(File(root, "usr/share/small"), 10_000)
+        file(File(root, "etc/big"), 100_000)
+        file(File(root, "root/save"), 100_000)
+        val steam = File(root, "root/.local/share/Steam")
+        file(File(steam, "steamrtarm64/steamui.so"), 300_000, library)
+        file(File(steam, "steamrtarm64/steam"), 300_000, program)
+        file(File(steam, "userdata/1/save"), 100_000)
+        file(File(steam, "config/htmlcache/data_1"), 100_000)
+        val proton = File(steam, "compatibilitytools.d/Proton")
+        file(File(proton, "files/lib/wine/aarch64-unix/ntdll.so"), 300_000, library)
+        file(File(proton, "files/lib/wine/aarch64-windows/d3dx9.dll"), 300_000, "MZ".toByteArray())
+        assertEquals(
+            setOf(
+                "usr/lib/aarch64-linux-gnu/libLLVM.so.20.1", "usr/lib/locale/aa_DJ.utf8/LC_CTYPE", "usr/share/icons/theme.cache",
+                "usr/lib/i386-linux-gnu/libX11.so.6.4.0",
+                "root/.local/share/Steam/steamrtarm64/steamui.so", "root/.local/share/Steam/compatibilitytools.d/Proton/files/lib/wine/aarch64-unix/ntdll.so",
+            ),
+            names(CardPrograms.files(root, listOf(steam), listOf(proton)), root),
+        )
+    }
+
+    private class Setup(val files: File, val card: File) {
+        val root = File(files, "linuxfs")
+        fun found() = CardPrograms.files(root, emptyList(), emptyList())
+        fun moveOut() = CardFolders.moveOut(files, found().map { it.relativeTo(files).path }, card, { CardPrograms.place(card, it) })
+    }
+
+    private fun setup(): Setup {
+        assumeTrue(symlinks())
+        val files = tmp.newFolder("data")
+        val card = File(tmp.newFolder("card"), "files/${CardPrograms.FOLDER}").apply { mkdirs() }
+        for (d in listOf(files, card)) ShadowStatFs.registerStats(d, 1 shl 20, 1 shl 20, 1 shl 20)
+        return Setup(files, card)
+    }
+
+    @Test fun aFileKeepsItsTimeAndComesBack() {
+        val s = setup()
+        val lib = file(File(s.root, "usr/lib/liba.so"), 300_000, library)
+        val time = 1_700_000_001_000L
+        lib.setLastModified(time)
+        val bytes = lib.readBytes()
+        assertEquals(300_000L, s.moveOut())
+        assertTrue(Files.isSymbolicLink(lib.toPath()))
+        assertEquals(time, lib.lastModified())
+        assertEquals(listOf(lib), s.found())
+        assertEquals(emptyList<String>(), RuntimeHealth.brokenLibraryLinks(s.root))
+
+        CardPrograms.settled(s.files, s.root, s.found(), true)
+        assertFalse(CardPrograms.missing(s.files))
+        assertTrue(File(s.root, "var/cache/droiddeck-card-code").isDirectory)
+        val away = File(s.card.path + "-away")
+        assertTrue(s.card.renameTo(away))
+        assertTrue(CardPrograms.missing(s.files))
+        assertEquals(listOf("liba.so"), RuntimeHealth.brokenLibraryLinks(s.root))
+        assertTrue(away.renameTo(s.card))
+
+        CardFolders.bringBack(s.files, mapOf(lib.relativeTo(s.files).path to CardPrograms.onCard(lib)!!))
+        CardPrograms.settled(s.files, s.root, s.found(), false)
+        assertFalse(Files.isSymbolicLink(lib.toPath()))
+        assertEquals(time, lib.lastModified())
+        assertTrue(bytes.contentEquals(lib.readBytes()))
+        assertEquals(0, s.card.list()!!.size)
+        assertFalse(CardPrograms.missing(s.files))
+        assertFalse(File(s.root, "var/cache/droiddeck-card-code").exists())
+    }
+
+    @Test fun twoLinksToOneFileBothComeBack() {
+        val s = setup()
+        val lib = file(File(s.root, "usr/lib/liba.so"), 300_000, library)
+        s.moveOut()
+        val target = CardPrograms.onCard(lib)!!
+        val other = File(s.root, "usr/lib/libb.so")
+        Files.createSymbolicLink(other.toPath(), target.toPath())
+        CardFolders.bringBack(s.files, listOf(lib, other).associate { it.relativeTo(s.files).path to target })
+        assertEquals(300_000L, lib.length())
+        assertEquals(300_000L, other.length())
+        assertFalse(target.exists())
+    }
+
+    @Test fun theTidyUpKeepsWhatAnyLinkStillNeeds() {
+        val s = setup()
+        val lib = file(File(s.root, "usr/lib/liba.so"), 300_000, library)
+        val gone = file(File(s.root, "usr/lib/libgone.so"), 300_000, library)
+        val moved = file(File(s.root, "usr/lib/libmoved.so"), 300_000, library)
+        s.moveOut()
+        gone.delete()
+        val elsewhere = File(s.root, "root/kept/libmoved.so").apply { parentFile!!.mkdirs() }
+        Files.move(moved.toPath(), elsewhere.toPath())
+        file(File(s.card, "1-half.so${CardFolders.COPYING}"), 10)
+        CardPrograms.prune(s.card, s.files, s.found()) { false }
+        assertEquals(setOf(CardPrograms.onCard(lib)!!.name, CardPrograms.onCard(elsewhere)!!.name), s.card.list()!!.toSet())
+    }
+
+    @Test fun codeNobodyUsesGoes() {
+        val root = tmp.newFolder("system")
+        val day = 24L * 3600 * 1000
+        val now = System.currentTimeMillis()
+        for ((name, age) in listOf("new" to 0L, "recent" to 2 * day, "old" to 5 * day)) {
+            file(File(root, "var/cache/droiddeck-card-code/$name"), 10).setLastModified(now - age)
+        }
+        CardPrograms.tidyCode(root)
+        assertEquals(setOf("new", "recent"), File(root, "var/cache/droiddeck-card-code").list()!!.toSet())
+    }
+}

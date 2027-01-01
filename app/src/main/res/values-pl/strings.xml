@@ -3535,6 +3535,9 @@
     <string name="storage_card_steam_art_hint">Steam uruchamia się tak samo szybko. Bez karty Steam pobiera grafiki ponownie.</string>
     <string name="storage_card_steam_tools">Przechowuj środowiska Linux i instalatory Steam na karcie SD</string>
     <string name="storage_card_steam_tools_hint">Gry uruchamiają się równie szybko, ale niektórym jeden raz zajmie to dłużej. Bez karty niektóre gry mogą się nie uruchomić.</string>
+    <string name="storage_card_programs">Przechowuj Steam i system Linux na karcie SD</string>
+    <string name="storage_card_programs_hint">Steam i gry uruchamiają się nieco dłużej. Bez karty nic się nie uruchomi.</string>
+    <string name="storage_card_programs_missing">Steam i system Linux są na karcie SD, która nie jest włożona. Włóż ją albo napraw środowisko, aby pobrać je ponownie.</string>
     <string name="storage_card_frees">Zwalnia %1$s.</string>
     <string name="storage_card_moving">Przenoszenie plików… %1$d%%</string>
     <string name="storage_card_no_space">Za mało wolnego miejsca: przeniesienie tych plików wymaga około %1$s</string>

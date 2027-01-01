@@ -95,7 +95,7 @@ internal object CardFolders {
             // The other copy goes next: this one has to survive a card pulled out right after
             sink.fd.sync()
         }
-    }
+    }.also { to.setLastModified(from.lastModified()) }
 
     private fun copyTree(from: File, to: File, cancelled: () -> Boolean, counted: (Long) -> Unit) {
         val base = from.toPath()
@@ -193,6 +193,7 @@ internal object CardFolders {
         val bytes = links.values.sumOf { size(it, cancelled) }
         val free = runCatching { StatFs(build.path).availableBytes }.getOrDefault(build.usableSpace)
         if (free < bytes + SPARE_BYTES) throw NoSpace(bytes + SPARE_BYTES)
+        val users = links.values.groupingBy { it }.eachCount().toMutableMap()
         for ((rel, target) in links) {
             val inside = File(build, rel)
             val part = File(inside.path + COPYING)
@@ -207,7 +208,8 @@ internal object CardFolders {
                     throw IOException("cannot put $rel back")
                 }
             }
-            clear(target, cancelled)
+            users.computeIfPresent(target) { _, n -> n - 1 }
+            if (users[target] == 0) clear(target, cancelled)
         }
         return bytes
     }

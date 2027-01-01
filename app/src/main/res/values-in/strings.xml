@@ -3453,6 +3453,9 @@
     <string name="storage_card_steam_art_hint">Steam mulai sama cepatnya. Tanpa kartu, Steam mengunduh gambarnya lagi.</string>
     <string name="storage_card_steam_tools">Simpan runtime Linux dan penginstal Steam di kartu SD</string>
     <string name="storage_card_steam_tools_hint">Game dimulai sama cepatnya, tetapi beberapa perlu waktu lebih lama satu kali. Tanpa kartu, beberapa game mungkin tidak dapat dimulai.</string>
+    <string name="storage_card_programs">Simpan Steam dan sistem Linux di kartu SD</string>
+    <string name="storage_card_programs_hint">Steam dan game perlu sedikit lebih lama untuk dimulai. Tanpa kartu, tidak ada yang bisa dimulai.</string>
+    <string name="storage_card_programs_missing">Steam dan sistem Linux ada di kartu SD yang tidak terpasang. Pasang kartunya, atau perbaiki runtime untuk mengunduhnya lagi.</string>
     <string name="storage_card_frees">Mengosongkan %1$s.</string>
     <string name="storage_card_moving">Memindahkan file… %1$d%%</string>
     <string name="storage_card_no_space">Ruang kosong tidak cukup: memindahkan file ini membutuhkan sekitar %1$s</string>

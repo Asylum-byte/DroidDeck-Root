@@ -353,6 +353,8 @@ static void layer_fd_link(char *out, u64 fd) {
     *out = 0;
 }
 
+#include "card_code.c"
+
 // The kernel would start the program itself, past libddexec.so, so a program given by a descriptor is started by its name.
 static i64 layer_execveat(u64 *a) {
     const char *path = (const char *)a[1];
@@ -430,7 +432,7 @@ static i64 layer_ldso_mmap(u64 *a) {
         layer_own = 0;
         unsigned slot = __atomic_fetch_add(&layer_slots, 1, __ATOMIC_RELAXED);
         if (slot < DDL_LIBC_SLOTS && a[1] <= DDL_LIBC_SLOT) {
-            i64 r = sc(NR_MMAP, DDL_LIBC + slot * DDL_LIBC_SLOT, a[1], a[2], a[3] | 0x100000, a[4], a[5]);
+            i64 r = layer_map(DDL_LIBC + slot * DDL_LIBC_SLOT, a[1], a[2], a[3] | 0x100000, (int)a[4], a[5]);
             if (r > 0) {
                 if (libc) layer_libc_placed = 1;
                 return r;
@@ -438,7 +440,7 @@ static i64 layer_ldso_mmap(u64 *a) {
         }
         if (libc) layer_libc_trusted = 0;
     }
-    return sc(NR_MMAP, a[0], a[1], a[2], a[3], a[4], a[5]);
+    return layer_map(a[0], a[1], a[2], a[3], (int)a[4], a[5]);
 }
 
 // Which arguments of a call are read here before the kernel sees them, one bit each.

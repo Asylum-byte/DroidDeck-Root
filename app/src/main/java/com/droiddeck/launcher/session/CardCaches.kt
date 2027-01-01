@@ -2,6 +2,7 @@ package com.droiddeck.launcher.session
 
 import android.content.Context
 import android.util.Log
+import com.droiddeck.launcher.runtime.LinuxRuntime
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -40,11 +41,11 @@ object CardCaches {
     // unless they are [kept]: nothing makes those again, and a session runs without them.
     enum class Kind(val key: String, val files: Boolean = false, val kept: Boolean = false) {
         SHADERS("shaders"), GAME_CODE("gameCode"), WINDOWS("windows", true), STEAM_UPDATES("steamUpdates", true), STEAM_ART("steamArt", true),
-        STEAM_TOOLS("steamTools", true, true)
+        STEAM_TOOLS("steamTools", true, true), PROGRAMS("programs", true, true)
     }
 
     /** The folders, or the files, of [kind] below the Steam clients in [clients] and the data of the added libraries in [libraries]. */
-    internal fun folders(kind: Kind, clients: List<File>, libraries: List<File>): List<File> = when (kind) {
+    internal fun folders(kind: Kind, clients: List<File>, libraries: List<File>, programs: () -> List<File> = { emptyList() }): List<File> = when (kind) {
         Kind.SHADERS -> (clients + libraries).map { File(it, "steamapps/shadercache") }
         Kind.GAME_CODE -> prefixes(clients + libraries).map { File(it, "pfx/drive_c/users/steamuser/AppData/Local/fex-emu") }
         Kind.WINDOWS -> prefixes(clients + libraries).flatMap { below(File(it, "pfx/drive_c/windows"), ::protonsCopy) }
@@ -60,6 +61,7 @@ object CardCaches {
             } +
                 below(File(common, INSTALLERS), { !CardFolders.elf(it) })
         }
+        Kind.PROGRAMS -> programs()
     }.filter { it.parentFile?.isDirectory == true }
 
     private fun prefixes(roots: List<File>) =
@@ -96,10 +98,10 @@ object CardCaches {
         return found
     }
 
-    private fun clients(context: Context) = listOf("arm64", "x86_64").map { SessionPrefs.steamRoot(context, it) }.filter { it.isDirectory }.distinct()
+    internal fun clients(context: Context) = listOf("arm64", "x86_64").map { SessionPrefs.steamRoot(context, it) }.filter { it.isDirectory }.distinct()
 
     private fun folders(context: Context, kind: Kind) =
-        folders(kind, clients(context), libraries(context))
+        folders(kind, clients(context), libraries(context)) { CardPrograms.files(context, clients(context)) }
 
     private fun libraries(context: Context) = File(context.filesDir, "steam-libraries").listFiles().orEmpty().filter { it.isDirectory }
 
@@ -118,6 +120,7 @@ object CardCaches {
     }
 
     private fun onCard(folder: File): File? = CardFolders.link(folder)?.toFile()?.takeIf { it.isAbsolute && "/$FOLDER/" in it.invariantSeparatorsPath }
+        ?: CardPrograms.onCard(folder)
 
     /** Bytes of [kind] that are inside now. Walks the folders: not for the main thread. */
     fun inside(context: Context, kind: Kind): Long = folders(context, kind).sumOf(CardFolders::size)
@@ -126,7 +129,8 @@ object CardCaches {
     fun apply(context: Context, kind: Kind, on: Boolean, cancelled: () -> Boolean = { false }, tidy: Boolean = true, onProgress: (Int) -> Unit = {}): Long = synchronized(CardFolders.lock) {
         if (ProtonExtras.heldBySave(context)) throw IOException("a saved session holds these files")
         val files = context.filesDir
-        val card = card(context)
+        val programs = kind == Kind.PROGRAMS
+        val card = if (programs) CardPrograms.card(context) else card(context)
         val all = folders(context, kind)
         all.forEach { CardFolders.settle(it); returnToCard(it, card, files) }
         val total = all.sumOf { if (on) CardFolders.size(it, cancelled) else onCard(it)?.let { f -> CardFolders.size(f, cancelled) } ?: 0 }.coerceAtLeast(1)
@@ -139,13 +143,23 @@ object CardCaches {
         }
         if (on) {
             card ?: throw IOException("no SD card")
+            if (programs && !CardPrograms.keepsTimes(card)) throw IOException("the card does not keep file times")
             val inside = all.filter { CardFolders.stopIf(cancelled); CardFolders.size(it) > 0 && (kind.kept || CardFolders.canMove(it)) }.map { it.relativeTo(files).path }
-            val moved = CardFolders.moveOut(files, inside, card, { place(card, it) }, cancelled, counted)
-            if (tidy) prune(card, Kind.entries.flatMap { folders(context, it) }, files, cancelled)
-            return@synchronized moved
+            if (programs && inside.isNotEmpty()) CardPrograms.starting(files, LinuxRuntime.rootDir(context), card)
+            try {
+                return@synchronized CardFolders.moveOut(files, inside, card, { if (programs) CardPrograms.place(card, it) else place(card, it) }, cancelled, counted)
+            } finally {
+                if (programs) CardPrograms.settled(files, LinuxRuntime.rootDir(context), all, true)
+                if (tidy) tidy(context, cancelled)
+            }
         }
         val links = all.mapNotNull { folder -> onCard(folder)?.let { folder.relativeTo(files).path to it } }.toMap()
-        CardFolders.bringBack(files, links, cancelled, counted).also {
+        val brought = try {
+            CardFolders.bringBack(files, links, cancelled, counted)
+        } finally {
+            if (programs) CardPrograms.settled(files, LinuxRuntime.rootDir(context), all, false)
+        }
+        brought.also {
             if (!kind.files) all.forEach { File(it, STAND_IN).delete() }
             if (kind.kept) links.keys.map { File(files, it) }.filter(CardFolders::elf).forEach { it.setExecutable(true, false) }
         }
@@ -159,12 +173,21 @@ object CardCaches {
             .filter { it !in used }.forEach { CardFolders.clear(it, cancelled) }
     }
 
+    private fun tidy(context: Context, cancelled: () -> Boolean) {
+        val (programs, others) = Kind.entries.partition { it == Kind.PROGRAMS }
+        card(context)?.takeIf { it.isDirectory }?.let { prune(it, others.flatMap { kind -> folders(context, kind) }, context.filesDir, cancelled) }
+        CardPrograms.card(context)?.takeIf { it.isDirectory }?.let { CardPrograms.prune(it, context.filesDir, programs.flatMap { kind -> folders(context, kind) }, cancelled) }
+        if (!ProtonExtras.heldBySave(context)) CardPrograms.tidyCode(LinuxRuntime.rootDir(context))
+    }
+
     /** Before a session's programs start: every folder of the card is there, or an empty one inside stands in for it. */
     fun prepare(context: Context) = synchronized(CardFolders.lock) {
         val card = card(context)
         for (kind in Kind.entries) {
             val on = SessionPrefs.cacheOnCard(context, kind)
             if (kind.files) {
+                // A repair of the runtime makes this one anew
+                if (on && kind == Kind.PROGRAMS) CardPrograms.keepCode(LinuxRuntime.rootDir(context))
                 if (on && !kind.kept) runCatching { dropDeadLinks(context, kind) }.onFailure { Log.w(TAG, "$kind: $it") }
             } else for (folder in folders(context, kind)) runCatching {
                 CardFolders.settle(folder)
@@ -192,7 +215,7 @@ object CardCaches {
     /** After a session: moves out what games that had no folder yet have made. */
     fun follow(context: Context) {
         ProtonOnCard.follow(context)
-        val card = card(context) ?: return
+        if (CardFolders.root(context) == null) return
         val cancelled = { SessionState.running }
         val kinds = Kind.entries.filter { SessionPrefs.cacheOnCard(context, it) }
         for (kind in kinds) if (!cancelled()) {
@@ -202,7 +225,7 @@ object CardCaches {
             }.onFailure { Log.w(TAG, "$kind stays inside: $it") }
         }
         if (kinds.isNotEmpty() && !cancelled()) runCatching {
-            synchronized(CardFolders.lock) { prune(card, Kind.entries.flatMap { folders(context, it) }, context.filesDir, cancelled) }
+            synchronized(CardFolders.lock) { tidy(context, cancelled) }
         }.onFailure { Log.w(TAG, "tidy-up: $it") }
     }
 

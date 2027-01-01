@@ -1,0 +1,134 @@
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.tests.test_native_hook_proton_on_card import HOOK_BUILD
+from tools.tests.test_usr2_preload import runner
+
+PROBE = r"""
+#define _GNU_SOURCE
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static const char *kind(mode_t mode) { return S_ISLNK(mode) ? "link" : S_ISREG(mode) ? "file" : "other"; }
+
+static void look(const char *name) {
+  char path[PATH_MAX], out[PATH_MAX];
+  struct stat st;
+  struct statx sx;
+  snprintf(path, sizeof(path), "/lib/%s", name);
+  int dir = open("/lib", O_RDONLY | O_DIRECTORY);
+  printf("%s lstat\t%s", name, lstat(path, &st) ? "fails" : kind(st.st_mode));
+  printf(" %ld\n", (long)st.st_size);
+  printf("%s fstatat\t%s\n", name, fstatat(dir, name, &st, AT_SYMLINK_NOFOLLOW) ? "fails" : kind(st.st_mode));
+  printf("%s statx\t%s\n", name, statx(dir, name, AT_SYMLINK_NOFOLLOW, STATX_BASIC_STATS, &sx) ? "fails" : kind(sx.stx_mode));
+  ssize_t n = readlink(path, out, sizeof(out) - 1);
+  out[n < 0 ? 0 : n] = 0;
+  printf("%s readlink\t%s\n", name, n < 0 ? errno == EINVAL ? "no link" : "fails" : out);
+  n = readlinkat(dir, name, out, sizeof(out) - 1);
+  out[n < 0 ? 0 : n] = 0;
+  printf("%s readlinkat\t%s\n", name, n < 0 ? errno == EINVAL ? "no link" : "fails" : out);
+  printf("%s nofollow\t%s\n", name, open(path, O_RDONLY | O_NOFOLLOW) >= 0 ? "opens" : errno == ELOOP ? "loop" : "fails");
+  printf("%s nofollow, relative\t%s\n", name, openat(dir, name, O_RDONLY | O_NOFOLLOW) >= 0 ? "opens" : errno == ELOOP ? "loop" : "fails");
+  int at = openat(dir, name, O_PATH | O_NOFOLLOW);
+  printf("%s path\t%s\n", name, at < 0 || fstat(at, &st) ? "fails" : kind(st.st_mode));
+  printf("%s realpath\t%s\n", name, realpath(path, out) ? out : "fails");
+  DIR *all = opendir("/lib");
+  for (struct dirent *e; (e = readdir(all));)
+    if (!strcmp(e->d_name, name)) printf("%s readdir\t%s\n", name, e->d_type == DT_LNK ? "link" : e->d_type == DT_REG ? "file" : "other");
+  closedir(all);
+}
+
+int main(int argc, char **argv) {
+  for (int i = 1; i < argc; i++) look(argv[i]);
+  return 0;
+}
+"""
+
+
+class NativeHookCardProgramsTest(unittest.TestCase):
+    """A large file whose contents the app keeps on a card is a link inside, and a file to every program."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.cc, cls.prefix = runner()
+        if cls.cc is None:
+            raise unittest.SkipTest("no aarch64 compiler and runner")
+        cls.tmp = tempfile.TemporaryDirectory(dir="/tmp")
+        tmp = Path(cls.tmp.name)
+        cls.hook = tmp / "hook.so"
+        subprocess.run(["bash", str(HOOK_BUILD), str(cls.hook), cls.cc], check=True, capture_output=True)
+        (tmp / "probe.c").write_text(PROBE)
+        cls.probe = tmp / "probe"
+        subprocess.run([cls.cc, "-O1", "-o", str(cls.probe), str(tmp / "probe.c")], check=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def seen(self, folder):
+        with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
+            tmp = os.path.realpath(tmp)
+            root, card = Path(tmp) / "root", Path(tmp) / folder
+            card.mkdir(parents=True)
+            (root / "lib").mkdir(parents=True)
+            (card / "1a2b-libbig.so.1.2").write_bytes(b"x" * 5000)
+            (root / "lib/libbig.so.1.2").symlink_to(card / "1a2b-libbig.so.1.2")
+            (root / "lib/libbig.so").symlink_to("libbig.so.1.2")
+            (root / "lib/plain").write_bytes(b"plain")
+            (root / "lib/other").symlink_to("plain")
+            (root / "lib/renamed-by-a-program").symlink_to(card / "1a2b-libbig.so.1.2")
+            hook_env = {"DDNATV_ROOT": str(root), "DDNATV_BINDS": f"{card}:{card}", "LD_PRELOAD": str(self.hook)}
+            env = {k: v for k, v in os.environ.items() if k not in hook_env}
+            command = [str(self.probe), "libbig.so.1.2", "libbig.so", "plain", "other", "renamed-by-a-program"]
+            if self.prefix:
+                command = [*self.prefix, *(arg for key, value in hook_env.items() for arg in ("-E", f"{key}={value}")), *command]
+            else:
+                env.update(hook_env)
+            out = subprocess.run(command, env=env, capture_output=True, text=True, timeout=120)
+            self.assertEqual(0, out.returncode, out.stdout + out.stderr)
+            said = {}
+            for line in out.stdout.splitlines():
+                what, result = line.split("\t")
+                name, _, how = what.partition(" ")
+                said.setdefault(name, {})[how] = result
+            return said, str(card)
+
+    def test_a_file_on_the_card_is_an_ordinary_file(self):
+        said, _ = self.seen("storage/1234-ABCD/Android/data/com.example/files/programs")
+        self.assertEqual({"lstat": "file 5000", "fstatat": "file", "statx": "file", "readlink": "no link", "readlinkat": "no link",
+                          "nofollow": "opens", "nofollow, relative": "opens", "path": "file", "realpath": "/lib/libbig.so.1.2", "readdir": "file"},
+                         said["libbig.so.1.2"])
+
+    def test_the_systems_own_links_stay_links(self):
+        said, _ = self.seen("storage/1234-ABCD/Android/data/com.example/files/programs")
+        self.assertEqual({"lstat": "link 13", "fstatat": "link", "statx": "link", "readlink": "libbig.so.1.2",
+                          "readlinkat": "libbig.so.1.2", "nofollow": "loop", "nofollow, relative": "loop", "path": "link",
+                          "realpath": "/lib/libbig.so.1.2", "readdir": "link"}, said["libbig.so"])
+        self.assertEqual("link", said["other"]["statx"])
+        self.assertEqual("/lib/plain", said["other"]["realpath"])
+        self.assertEqual("file 5", said["plain"]["lstat"])
+
+    def test_a_file_that_a_program_renamed_is_still_one(self):
+        said, _ = self.seen("storage/1234-ABCD/Android/data/com.example/files/programs")
+        self.assertEqual("file 5000", said["renamed-by-a-program"]["lstat"])
+        self.assertEqual("no link", said["renamed-by-a-program"]["readlink"])
+        self.assertEqual("file", said["renamed-by-a-program"]["readdir"])
+
+    def test_links_to_other_folders_of_a_card_stay_links(self):
+        said, card = self.seen("storage/1234-ABCD/Android/data/com.example/files/caches")
+        self.assertEqual("link", said["libbig.so.1.2"]["statx"])
+        self.assertEqual(f"{card}/1a2b-libbig.so.1.2", said["libbig.so.1.2"]["readlink"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -3531,6 +3531,9 @@
     <string name="storage_card_steam_art_hint">O Steam inicia com a mesma rapidez. Sem o cartão, o Steam baixa as imagens de novo.</string>
     <string name="storage_card_steam_tools">Manter os ambientes Linux e os instaladores do Steam no cartão SD</string>
     <string name="storage_card_steam_tools_hint">Os jogos iniciam com a mesma rapidez, mas alguns demoram mais uma única vez. Sem o cartão, alguns jogos podem não iniciar.</string>
+    <string name="storage_card_programs">Manter o Steam e o sistema Linux no cartão SD</string>
+    <string name="storage_card_programs_hint">O Steam e os jogos demoram um pouco mais para iniciar. Nada inicia sem o cartão.</string>
+    <string name="storage_card_programs_missing">O Steam e o sistema Linux estão em um cartão SD que não está inserido. Insira-o ou repare o ambiente para baixá-los novamente.</string>
     <string name="storage_card_frees">Libera %1$s.</string>
     <string name="storage_card_moving">Movendo arquivos… %1$d%%</string>
     <string name="storage_card_no_space">Espaço livre insuficiente: mover esses arquivos precisa de cerca de %1$s</string>

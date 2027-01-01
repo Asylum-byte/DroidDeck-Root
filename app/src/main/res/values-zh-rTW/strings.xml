@@ -3445,6 +3445,9 @@
     <string name="storage_card_steam_art_hint">Steam 啟動速度不變。沒有 SD 卡時，Steam 會重新下載圖片。</string>
     <string name="storage_card_steam_tools">將 Steam 的 Linux 執行環境和安裝程式保存在 SD 卡上</string>
     <string name="storage_card_steam_tools_hint">遊戲啟動速度不變，但少數遊戲會有一次啟動較慢。沒有記憶卡時，部分遊戲可能無法啟動。</string>
+    <string name="storage_card_programs">將 Steam 和 Linux 系統保留在 SD 卡上</string>
+    <string name="storage_card_programs_hint">Steam 和遊戲的啟動時間會稍長。沒有該卡時，任何內容都無法啟動。</string>
+    <string name="storage_card_programs_missing">Steam 和 Linux 系統位於未插入的 SD 卡上。請插入該卡，或修復執行環境以重新下載。</string>
     <string name="storage_card_frees">可釋放 %1$s。</string>
     <string name="storage_card_moving">正在移動檔案… %1$d%%</string>
     <string name="storage_card_no_space">可用空間不足：移動這些檔案約需 %1$s</string>
