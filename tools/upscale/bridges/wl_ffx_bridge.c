@@ -6,6 +6,7 @@
 // Exposes AMD FSR 4.1.1 (and 3.1.4 compat) via ffxQuery(GET_VERSIONS) and forwards every
 // ffxDispatch(UPSCALE) zero-copy to libVkLayer_winlator_fsr4_npu.so on the Hexagon HTP v81 NPU.
 #include <windows.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdbool.h>
 #include <stdlib.h>
@@ -76,6 +77,9 @@ typedef struct FfxApiEffectMemoryUsage {
 #define FFX_API_DESC_TYPE_OVERRIDE_VERSION                        5u
 #define FFX_API_QUERY_DESC_TYPE_GET_PROVIDER_VERSION              6u
 #define FFX_API_CONFIGURE_DESC_TYPE_GLOBALDEBUG                   7u
+
+#define FFX_API_EFFECT_MASK                                       0x00ff0000u
+#define FFX_API_EFFECT_ID_UPSCALE                                 0x00010000u
 
 #define FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_DX12             0x00000002u
 #define FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK_DEPRECATED    0x00000003u
@@ -227,7 +231,124 @@ typedef struct WlFfxUpscaleCtx {
     WlSeamClient seam;
     WlXess3State xess3;
     WlID3D12DXVKInteropDevice1 *dx12_interop;
+    struct WlFfxUpscaleCtx *next;
 } WlFfxUpscaleCtx;
+
+static SRWLOCK g_contexts_lock = SRWLOCK_INIT;
+static WlFfxUpscaleCtx *g_contexts;
+
+static void own_context_add(WlFfxUpscaleCtx *ctx) {
+    AcquireSRWLockExclusive(&g_contexts_lock);
+    ctx->next = g_contexts;
+    g_contexts = ctx;
+    ReleaseSRWLockExclusive(&g_contexts_lock);
+}
+
+static int own_context_remove(const void *context) {
+    int found = 0;
+    AcquireSRWLockExclusive(&g_contexts_lock);
+    for (WlFfxUpscaleCtx **p = &g_contexts; *p; p = &(*p)->next) {
+        if (*p != context) continue;
+        *p = (*p)->next;
+        found = 1;
+        break;
+    }
+    ReleaseSRWLockExclusive(&g_contexts_lock);
+    return found;
+}
+
+static int is_own_context(const void *context) {
+    AcquireSRWLockShared(&g_contexts_lock);
+    const WlFfxUpscaleCtx *ctx = g_contexts;
+    while (ctx && ctx != context) ctx = ctx->next;
+    ReleaseSRWLockShared(&g_contexts_lock);
+    return ctx != NULL;
+}
+
+static void ffx_log(const char *fmt, ...) {
+    static int on = -1;
+    if (on < 0) on = dd_env_is_on("DROIDDECK_UPSCALE_LOG");
+    if (!on) return;
+    FILE *f = fopen("C:\\windows\\temp\\wl_fsr4_bridge.log", "a");
+    if (!f) return;
+    va_list ap;
+    va_start(ap, fmt);
+    vfprintf(f, fmt, ap);
+    va_end(ap);
+    fputc('\n', f);
+    fclose(f);
+}
+
+typedef struct FfxOriginal {
+    ffxReturnCode_t (*CreateContext)(ffxContext *, ffxApiHeader *, const ffxAllocationCallbacks *);
+    ffxReturnCode_t (*DestroyContext)(ffxContext *, const ffxAllocationCallbacks *);
+    ffxReturnCode_t (*Configure)(ffxContext *, const ffxApiHeader *);
+    ffxReturnCode_t (*Query)(ffxContext *, ffxApiHeader *);
+    ffxReturnCode_t (*Dispatch)(ffxContext *, const ffxApiHeader *);
+} FfxOriginal;
+
+static int is_wine_module(const wchar_t *path) {
+    char sig[32] = {0};
+    DWORD got = 0;
+    HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (f == INVALID_HANDLE_VALUE) return 0;
+    if (SetFilePointer(f, 0x40, NULL, FILE_BEGIN) != 0x40 || !ReadFile(f, sig, sizeof sig, &got, NULL)) got = 0;
+    CloseHandle(f);
+    return got == sizeof sig && (!memcmp(sig, "Wine builtin DLL", 16) || !memcmp(sig, "Wine placeholder DLL", 20));
+}
+
+// Wine reports a builtin under the path of the game file it replaced, and loading that path again returns this
+// module. A copy under another name has no builtin override, so Wine loads the game's own code from it.
+static HMODULE load_original_module(void) {
+    HMODULE self = NULL;
+    wchar_t path[MAX_PATH], copy[MAX_PATH], dir[MAX_PATH];
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            (LPCWSTR)(void *)load_original_module, &self)) return NULL;
+    DWORD n = GetModuleFileNameW(self, path, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH || is_wine_module(path)) return NULL;
+    n = GetTempPathW(MAX_PATH, dir);
+    if (n == 0 || n >= MAX_PATH) return NULL;
+    const wchar_t *name = wcsrchr(path, L'\\');
+    name = name ? name + 1 : path;
+    if (wcslen(dir) + wcslen(L"droiddeck_") + wcslen(name) >= MAX_PATH) return NULL;
+    wcscpy(copy, dir);
+    wcscat(copy, L"droiddeck_");
+    wcscat(copy, name);
+    if (!CopyFileW(path, copy, FALSE)) {
+        ffx_log("ffx: cannot copy the game's FidelityFX DLL (%lu)", GetLastError());
+        return NULL;
+    }
+    return LoadLibraryW(copy);
+}
+
+static const FfxOriginal *ffx_original(void) {
+    static SRWLOCK lock = SRWLOCK_INIT;
+    static FfxOriginal api;
+    static int state;
+    AcquireSRWLockExclusive(&lock);
+    if (!state) {
+        HMODULE m = load_original_module();
+        if (m) {
+            api.CreateContext  = (void *)GetProcAddress(m, "ffxCreateContext");
+            api.DestroyContext = (void *)GetProcAddress(m, "ffxDestroyContext");
+            api.Configure      = (void *)GetProcAddress(m, "ffxConfigure");
+            api.Query          = (void *)GetProcAddress(m, "ffxQuery");
+            api.Dispatch       = (void *)GetProcAddress(m, "ffxDispatch");
+        }
+        state = api.CreateContext && api.DestroyContext && api.Configure && api.Query && api.Dispatch ? 1 : -1;
+        ffx_log("ffx: the game's FidelityFX DLL is %s", state > 0 ? "loaded" : "not available");
+    }
+    ReleaseSRWLockExclusive(&lock);
+    return state > 0 ? &api : NULL;
+}
+
+// Without a context the descriptor alone names the effect; GET_VERSIONS names it in createDescType.
+static int is_for_original(const ffxApiHeader *desc) {
+    ffxStructType_t type = desc->type;
+    if (type == FFX_API_QUERY_DESC_TYPE_GET_VERSIONS) type = ((const ffxQueryDescGetVersions *)desc)->createDescType;
+    ffxStructType_t effect = type & FFX_API_EFFECT_MASK;
+    return effect && effect != FFX_API_EFFECT_ID_UPSCALE;
+}
 
 static uint32_t ffx_infer_quality(uint32_t rw, uint32_t ow) {
     if (rw == 0u || ow == 0u) return WLFSR4_QUALITY_AUTO;
@@ -292,7 +413,6 @@ static float quality_ratio(uint32_t mode) {
 }
 
 __declspec(dllexport) ffxReturnCode_t ffxCreateContext(ffxContext *context, ffxApiHeader *desc, const ffxAllocationCallbacks *memCb) {
-    (void)memCb;
     if (!context || !desc) return FFX_API_RETURN_ERROR_PARAMETER;
 
     const ffxCreateContextDescUpscale *up = NULL;
@@ -305,7 +425,12 @@ __declspec(dllexport) ffxReturnCode_t ffxCreateContext(ffxContext *context, ffxA
                  h->type == FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK_DEPRECATED) bvk = (const ffxCreateBackendVKDesc *)h;
         else if (h->type == FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_DX12) bdx = (const ffxCreateBackendDX12Desc *)h;
     }
-    if (!up) return FFX_API_RETURN_NO_PROVIDER;
+    if (!up) {
+        const FfxOriginal *original = ffx_original();
+        ffxReturnCode_t rc = original ? original->CreateContext(context, desc, memCb) : FFX_API_RETURN_NO_PROVIDER;
+        ffx_log("ffx: create context type 0x%llx -> %u", (unsigned long long)desc->type, rc);
+        return rc;
+    }
 
     WlFfxUpscaleCtx *ctx = (WlFfxUpscaleCtx *)calloc(1, sizeof *ctx);
     if (!ctx) return FFX_API_RETURN_ERROR_MEMORY;
@@ -333,13 +458,17 @@ __declspec(dllexport) ffxReturnCode_t ffxCreateContext(ffxContext *context, ffxA
         }
     }
 
+    own_context_add(ctx);
     *context = ctx;
     return FFX_API_RETURN_OK;
 }
 
 __declspec(dllexport) ffxReturnCode_t ffxDestroyContext(ffxContext *context, const ffxAllocationCallbacks *memCb) {
-    (void)memCb;
     if (!context || !*context) return FFX_API_RETURN_OK;
+    if (!own_context_remove(*context)) {
+        const FfxOriginal *original = ffx_original();
+        return original ? original->DestroyContext(context, memCb) : FFX_API_RETURN_ERROR_PARAMETER;
+    }
     WlFfxUpscaleCtx *ctx = (WlFfxUpscaleCtx *)(*context);
     wl_xess3_destroy(&ctx->xess3);
     wl_seam_destroy(&ctx->seam);
@@ -353,13 +482,19 @@ __declspec(dllexport) ffxReturnCode_t ffxDestroyContext(ffxContext *context, con
 }
 
 __declspec(dllexport) ffxReturnCode_t ffxConfigure(ffxContext *context, const ffxApiHeader *desc) {
-    (void)context; (void)desc;
+    if (context && *context && !is_own_context(*context)) {
+        const FfxOriginal *original = ffx_original();
+        return original ? original->Configure(context, desc) : FFX_API_RETURN_ERROR_PARAMETER;
+    }
     return FFX_API_RETURN_OK;
 }
 
 __declspec(dllexport) ffxReturnCode_t ffxQuery(ffxContext *context, ffxApiHeader *desc) {
-    (void)context;
     if (!desc) return FFX_API_RETURN_ERROR_PARAMETER;
+    if (context && *context ? !is_own_context(*context) : is_for_original(desc)) {
+        const FfxOriginal *original = ffx_original();
+        return original ? original->Query(context, desc) : FFX_API_RETURN_NO_PROVIDER;
+    }
 
     for (ffxApiHeader *h = desc; h; h = h->pNext) {
         switch (h->type) {
@@ -473,6 +608,10 @@ static void fill_dx12_img_ref(WlID3D12DXVKInteropDevice1 *interop, WlFsr4ImageRe
 
 __declspec(dllexport) ffxReturnCode_t ffxDispatch(ffxContext *context, const ffxApiHeader *desc) {
     if (!context || !*context || !desc) return FFX_API_RETURN_ERROR_PARAMETER;
+    if (!is_own_context(*context)) {
+        const FfxOriginal *original = ffx_original();
+        return original ? original->Dispatch(context, desc) : FFX_API_RETURN_ERROR_PARAMETER;
+    }
     WlFfxUpscaleCtx *ctx = (WlFfxUpscaleCtx *)(*context);
 
     for (const ffxApiHeader *h = desc; h; h = h->pNext) {
