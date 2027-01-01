@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothGattService
+import android.bluetooth.BluetoothProfile
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.PackageManager
@@ -162,6 +163,35 @@ class SteamControllerBleTest {
             retrying.stop()
             drain(looper)
         }
+    }
+
+    @Test fun rejectedServiceDiscoveryClosesTheDeadLinkAndRetries() {
+        val device = BluetoothAdapter.getDefaultAdapter().getRemoteDevice("00:11:22:33:44:66")
+        val gatt = ShadowBluetoothGatt.newInstance(device)
+        ReflectionHelpers.setField(controller, "gatt", gatt)
+        ReflectionHelpers.setField(controller, "running", true)
+        val callback = ReflectionHelpers.getField<BluetoothGattCallback>(controller, "callback")
+        callback.onConnectionStateChange(gatt, BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_CONNECTED)
+        assertNull(ReflectionHelpers.getField<BluetoothGatt?>(controller, "gatt"))
+        assertTrue(handler.hasCallbacks(ReflectionHelpers.getField<Runnable>(controller, "connectTask")))
+        subscribe(controller)
+        callback.onConnectionStateChange(gatt, BluetoothGatt.GATT_FAILURE, BluetoothProfile.STATE_DISCONNECTED)
+        assertTrue(SteamControllerBle.connected)
+    }
+
+    @Test fun incompleteValveServiceDoesNotEndReconnectionForTheSession() {
+        val device = BluetoothAdapter.getDefaultAdapter().getRemoteDevice("00:11:22:33:44:66")
+        val gatt = ShadowBluetoothGatt.newInstance(device)
+        val service = BluetoothGattService(SteamControllerUuids.SERVICE, BluetoothGattService.SERVICE_TYPE_PRIMARY)
+        shadowOf(gatt).addDiscoverableService(service)
+        shadowOf(gatt).setGattCallback(object : BluetoothGattCallback() {})
+        gatt.discoverServices()
+        ReflectionHelpers.setField(controller, "gatt", gatt)
+        ReflectionHelpers.setField(controller, "running", true)
+        ReflectionHelpers.callInstanceMethod<Unit>(controller, "subscribe",
+            ReflectionHelpers.ClassParameter.from(BluetoothGatt::class.java, gatt))
+        assertNull(ReflectionHelpers.getField<BluetoothGatt?>(controller, "gatt"))
+        assertTrue(handler.hasCallbacks(ReflectionHelpers.getField<Runnable>(controller, "connectTask")))
     }
 
     @Test fun stoppingBeforeQueuedStartPreservesAnotherSourcesHeldKey() {

@@ -55,6 +55,7 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
     private var pendingFeatureCmd2015 = 0
     private var lastImuModeCmd2015: ByteArray? = null
     private var lastStateEmitMs = 0L
+    private val connectTask = Runnable { connect() }
     private val keepAliveTask = Runnable { keepAlive2015() }
     private val lizardRetryTask = Runnable { refreshLizardMode() }
     private val fwTimestamp2015 by lazy { resolveFwTimestamp() }
@@ -119,12 +120,25 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         }
     }
 
+    private fun retryConnection(why: String) {
+        if (gatt != null) disconnect(why) else Log.w(TAG, why)
+        if (running && !stopped && slotOwner === this) handler.postDelayed(connectTask, RETRY_MS)
+    }
+
     private fun connect() {
         if (stopped || slotOwner !== this || !running || gatt != null) return
         if (SessionState.suspended || !SteamIntegration.bluetoothAllowed(context)) {
-            handler.postDelayed(::connect, RETRY_MS)
+            handler.postDelayed(connectTask, RETRY_MS)
             return
         }
+        try {
+            connectPairedDevice()
+        } catch (e: SecurityException) {
+            retryConnection("Bluetooth permission lost during connection")
+        }
+    }
+
+    private fun connectPairedDevice() {
         val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
         val bonded = runCatching { adapter?.takeIf(BluetoothAdapter::isEnabled)?.bondedDevices }
             .onFailure { Log.w(TAG, "paired devices unreadable", it) }
@@ -136,12 +150,22 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
                 Log.i(TAG, "no paired Steam Controller (Bluetooth ${if (adapter?.isEnabled == true) "on" else "off"}; paired: " +
                     (bonded?.joinToString { "\"${it.name}\" type ${it.type}" } ?: "unreadable") + "); looking again every ${RETRY_MS / 1000} s")
             }
-            handler.postDelayed(::connect, RETRY_MS)
+            handler.postDelayed(connectTask, RETRY_MS)
             return
         }
         reportedNone = false
         Log.i(TAG, "connecting to \"${device.name}\"")
         gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, handler)
+        if (gatt == null) retryConnection("Bluetooth refused connection")
+    }
+
+    private fun discover(g: BluetoothGatt) {
+        if (g !== gatt || stopped || slotOwner !== this) return
+        try {
+            if (!g.discoverServices()) retryConnection("Bluetooth refused service discovery")
+        } catch (e: SecurityException) {
+            retryConnection("Bluetooth permission lost during service discovery")
+        }
     }
 
     private fun disconnect(why: String) {
@@ -186,18 +210,16 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
             if (g !== gatt) return
             SteamControllerDebug.log("GATT connection state change: status=$status newState=$newState")
             if (newState == BluetoothProfile.STATE_CONNECTED) {
-                g.discoverServices()
+                discover(g)
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                disconnect("link lost (status $status)")
-                if (running) handler.postDelayed(::connect, RETRY_MS)
+                retryConnection("link lost (status $status)")
             }
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             if (g !== gatt) return
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                disconnect("service discovery failed (status $status)")
-                if (running) handler.postDelayed(::connect, RETRY_MS)
+                retryConnection("service discovery failed (status $status)")
                 return
             }
             SteamControllerDebug.log("GATT services discovered, requesting MTU 517")
@@ -291,10 +313,9 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
                 g.services.joinToString { it.uuid.toString().take(8) })
             if (++discoveries < 3) {
                 refreshCache(g)
-                handler.postDelayed({ if (g === gatt) g.discoverServices() }, 500)
+                handler.postDelayed({ discover(g) }, 500)
             } else {
-                disconnect("no Valve service")
-                if (running) handler.postDelayed(::connect, RETRY_MS)
+                retryConnection("no Valve service")
             }
             return
         }
@@ -312,7 +333,7 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
             model = SteamControllerModel.ORIGINAL_2015
         }
         if (chr == null) {
-            disconnect("no state report characteristic")
+            retryConnection("no state report characteristic")
             return
         }
         outputReports.clear()
@@ -335,7 +356,7 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         }
         input = chr.uuid
         g.setCharacteristicNotification(chr, true)
-        val cccd = chr.getDescriptor(CCCD) ?: return disconnect("state report cannot notify")
+        val cccd = chr.getDescriptor(CCCD) ?: return retryConnection("state report cannot notify")
         val useIndicate = chr.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY == 0 &&
             chr.properties and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0
         @Suppress("DEPRECATION")
