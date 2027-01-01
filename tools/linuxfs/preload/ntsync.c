@@ -1518,12 +1518,14 @@ static int ns_probe_kernel(int dev) {
 int dd_ntsync_open(const char *path, int flags) __attribute__((visibility("hidden")));
 int dd_ntsync_open(const char *path, int flags) {
   if (!path || strcmp(path, "/dev/ntsync") != 0) return -2;
-  if (ns_env_truthy("PROTON_NO_NTSYNC")) {
+  // A save state carries this library's objects but not the kernel's: after a load every wait on those fails.
+  int saves = ns_env_truthy("DD_SNAPSHOTS");
+  if (ns_env_truthy("PROTON_NO_NTSYNC") || (saves && !ns_on())) {
     errno = ENOENT;
     return -1;
   }
   if (!ns_on()) return -2;
-  int fd = (int)syscall(SYS_openat, AT_FDCWD, path, flags, 0);
+  int fd = saves ? -1 : (int)syscall(SYS_openat, AT_FDCWD, path, flags, 0);
   if (fd >= 0) {
     int saved_errno = errno;
     if (ns_note_device(fd) || ns_probe_kernel(fd)) {
