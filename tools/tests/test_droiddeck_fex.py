@@ -633,6 +633,7 @@ class PrepareTest(FexTestCase):
         self.assertIn("back from the SD card", said)
         self.assertEqual(fex["rootfs"], str(sniper / "files"))
         self.assertFalse(library.is_symlink())
+        self.assertEqual([], os.listdir(card))
         self.assertEqual((library.read_bytes(), library.stat().st_mode & 0o777), (original, 0o755))
         self.assertTrue((sniper.parent / FEX["IN_PLACE"]).exists())
         self.assertNotIn("back from the SD card", self.quiet(FEX["prepare"])[1])

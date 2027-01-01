@@ -322,7 +322,7 @@ def use_in_place(platform, used):
         for path in (os.path.join(folder, name) for name in names):
             if not on_card(path):
                 continue
-            staged = path + ".dd-new"
+            staged, moved = path + ".dd-new", os.readlink(path)
             try:
                 shutil.copy2(path, staged)
                 os.chmod(staged, 0o755)
@@ -331,6 +331,8 @@ def use_in_place(platform, used):
                 with contextlib.suppress(OSError):
                     os.unlink(staged)
                 raise
+            with contextlib.suppress(OSError):
+                os.unlink(moved)
             count += 1
     write_if_changed(marker, "")
     return count
