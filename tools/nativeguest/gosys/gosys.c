@@ -409,17 +409,22 @@ static void count_down(u32 *count) { (void)count; }
 
 // A path as the program expects to see it, from one of the kernel's: the rootfs prefix removed.
 // Returns the new length of the n bytes at buf (a path, not NUL-terminated unless `nul`).
-static i64 unmap_prefix(const struct gosys_hdr *h, char *buf, i64 n, int nul) {
+static i64 unmap_prefix(const struct gosys_hdr *h, char *buf, i64 n, i64 cap, int nul) {
     u64 rl = h->root_len;
 #ifdef DDL_LAYER
     char seen[4096];
     i64 len = n - (nul ? 1 : 0);
-    if (rl && len > 0 && layer_mount_map(buf, (u64)len, seen, sizeof(seen), 1) && slen(seen) <= (u64)len) {
+    if (rl && len > 0 && layer_mount_map(buf, (u64)len, seen, sizeof(seen), 1)) {
         n = (i64)slen(seen) + (nul ? 1 : 0);
+        if (n > cap) {
+            if (nul) return ERR_RANGE;
+            n = cap;
+        }
         mcopy(buf, seen, (u64)n);
         return n;
     }
 #endif
+    (void)cap;
     if (rl == 0 || n <= 0 || (u64)n < rl + (nul ? 1 : 0)) return n;
     for (u64 i = 0; i < rl; i++)
         if (buf[i] != h->root[i]) return n;
@@ -968,7 +973,7 @@ static i64 with_paths(const struct gosys_hdr *h, u64 *held, i64 nr, i64 *a, int 
         if (n > 0 && is_exec_loader(real, n)) {
             n = env_value_of("/proc/self/environ", "DDNATV_REAL_EXE=", real, SLOT_PATH_CAP, slot + SLOT_ENV);
             if (n <= 0) return -2;
-            n = unmap_prefix(h, real, n, 0);
+            n = unmap_prefix(h, real, n, SLOT_PATH_CAP, 0);
             r = n < a[3] ? n : a[3];
             mcopy((char *)a[2], real, (u64)r);
             return r;
@@ -980,10 +985,10 @@ static i64 with_paths(const struct gosys_hdr *h, u64 *held, i64 nr, i64 *a, int 
         char *real = slot + SLOT_PATH_B;
         i64 n = sc(NR_READLINKAT, a[0], a[1], (i64)real, SLOT_PATH_CAP, 0, 0);
         if (n <= 0) return n;
-        n = unmap_prefix(h, real, n, 0);
+        n = unmap_prefix(h, real, n, SLOT_PATH_CAP, 0);
         r = n < a[3] ? n : a[3];
         mcopy((char *)a[2], real, (u64)r);
-    } else if (r > 0 && (proc_link || nr == NR_READLINKAT)) r = unmap_prefix(h, (char *)a[2], r, 0);
+    } else if (r > 0 && (proc_link || nr == NR_READLINKAT)) r = unmap_prefix(h, (char *)a[2], r, a[3], 0);
     return r;
 }
 
@@ -1048,13 +1053,13 @@ static i64 handle(const struct gosys_hdr *h, u64 *held, i64 nr, i64 a0, i64 a1, 
         return with_paths(h, held, nr, a, 2, 0);
     case NR_GETCWD: {
         i64 r = sc(nr, a0, a1, 0, 0, 0, 0);
-        if (r != ERR_RANGE || !a0 || a1 <= 0) return r > 0 ? unmap_prefix(h, (char *)a0, r, 1) : r;
+        if (r != ERR_RANGE || !a0 || a1 <= 0) return r > 0 ? unmap_prefix(h, (char *)a0, r, a1, 1) : r;
         char *slot = take_slot(h, held);
         if (!slot) return ERR_AGAIN;
         r = sc(nr, (i64)slot, SLOT_PATH_CAP, 0, 0, 0, 0);
         if (r <= 0) return r;
-        r = unmap_prefix(h, slot, r, 1);
-        if (r > a1) return ERR_RANGE;
+        r = unmap_prefix(h, slot, r, SLOT_PATH_CAP, 1);
+        if (r < 0 || r > a1) return ERR_RANGE;
         mcopy((char *)a0, slot, (u64)r);
         return r;
     }

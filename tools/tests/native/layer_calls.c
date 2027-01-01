@@ -3,6 +3,7 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <pthread.h>
 #include <sched.h>
 #include <signal.h>
@@ -10,6 +11,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <sys/sendfile.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/un.h>
@@ -167,6 +170,7 @@ int main(int argc, char **argv) {
         }
         return 0;
     }
+    if (argc > 1 && strcmp(argv[1], "six") == 0) return R(SYS_openat, AT_FDCWD, "/etc/os-release", O_RDONLY) >= 0 ? 6 : 7;
     if (argc > 1 && strcmp(argv[1], "cost") == 0) {
         double through_libc = cost(0), own = cost(1);
         double start = now();
@@ -198,6 +202,24 @@ int main(int argc, char **argv) {
     r = R(SYS_getcwd, b, sizeof(b));
     char cwd[4096];
     check("getcwd is what the C library's is", r > 0 && getcwd(cwd, sizeof(cwd)) && strcmp(b, cwd) == 0 && r == (long)strlen(b) + 1, r);
+
+    r = R(SYS_getcwd, 0, 4096);
+    check("getcwd without a buffer is EFAULT", r == -EFAULT, r);
+    r = R(SYS_newfstatat, AT_FDCWD, "/etc/os-release", &st, AT_EMPTY_PATH);
+    check("a path with AT_EMPTY_PATH is still a path", r == 0 && S_ISREG(st.st_mode), r);
+    r = R(SYS_rt_sigaction, SIGUSR1, 8, 0, 8);
+    errno = 0;
+    check("a bad action is EFAULT", r == -EFAULT && syscall(SYS_rt_sigaction, SIGUSR1, (void *)8, NULL, 8) == -1 && errno == EFAULT, r);
+    struct { const void *mask; size_t size; } nested = {(void *)8, 8};
+    struct timespec no_wait = {0, 0};
+    r = R(SYS_pselect6, 0, 0, 0, 0, &no_wait, &nested);
+    check("a bad mask behind a good pointer is EFAULT", r == -EFAULT, r);
+    char *page = mmap(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    mprotect(page + 4096, 4096, PROT_NONE);
+    memset(page + 4090, 'x', 6);
+    r = R(SYS_openat, AT_FDCWD, page + 4090, O_RDONLY);
+    check("a path that runs off its page is EFAULT", r == -EFAULT, r);
+    munmap(page, 8192);
 
     r = R(SYS_mkdirat, AT_FDCWD, "/tmp/layer", 0755);
     fd = R(SYS_openat, AT_FDCWD, "/tmp/layer/a", O_RDWR | O_CREAT, 0644);
@@ -268,6 +290,32 @@ int main(int argc, char **argv) {
     r = R(SYS_rt_sigaction, SIGUSR1, &act, NULL, 8);
     raise(SIGUSR1);
     check("a call in a handler that blocks every signal", r == 0 && handled == 1, handled);
+    {
+        sigset_t one, all;
+        sigemptyset(&one), sigaddset(&one, SIGUSR1);
+        sigprocmask(SIG_BLOCK, &one, NULL);
+        sigfillset(&all), sigdelset(&all, SIGUSR1);
+        int before = handled;
+        raise(SIGUSR1);
+        r = ppoll(NULL, 0, &(struct timespec){1, 0}, &all);
+        check("a call in a handler during ppoll", r == -1 && handled == before + 1, handled);
+        raise(SIGUSR1);
+        r = sigsuspend(&all);
+        check("and during sigsuspend", r == -1 && handled == before + 2, handled);
+        sigprocmask(SIG_UNBLOCK, &one, NULL);
+        // a mask at an address whose lower half is zero
+        uint64_t *far = mmap((void *)0x100000000ul, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+        if (far == (void *)0x100000000ul) {
+            uint64_t kept;
+            *far = ~0ul;
+            R(SYS_rt_sigprocmask, SIG_SETMASK, far, &kept, 8);
+            fd = R(SYS_openat, AT_FDCWD, "/etc/os-release", O_RDONLY);
+            R(SYS_rt_sigprocmask, SIG_SETMASK, &kept, 0, 8);
+            check("a call after a mask at 4 GB", fd >= 0, fd);
+            if (fd >= 0) R(SYS_close, fd);
+            munmap(far, 4096);
+        }
+    }
 
     struct sigaction masks = {.sa_sigaction = on_usr2, .sa_flags = SA_SIGINFO};
     sigaction(SIGUSR2, &masks, NULL);
@@ -316,6 +364,26 @@ int main(int argc, char **argv) {
     }
     r = R(SYS_wait4, child, &status, 0, 0);
     check("starts a program of Android's", r == child && WIFEXITED(status) && WEXITSTATUS(status) == 4, status);
+    static const char *const by[] = {"a directory", "a descriptor", "a descriptor, through the C library", "a file without a name"};
+    for (int how = 0; how < 4; how++) {
+        child = fork();
+        if (child == 0) {
+            char *const args[] = {"sh", "-c", "exit 6", NULL}, *const env[] = {"PATH=/usr/bin", NULL};
+            char *const self[] = {"layer_calls", "six", NULL};
+            int at = (int)R(SYS_openat, AT_FDCWD, how == 0 ? "/usr/bin" : how == 3 ? "/proc/self/exe" : "/usr/bin/bash", O_RDONLY | O_CLOEXEC);
+            if (how == 0) R(SYS_execveat, at, "bash", args, env, 0);
+            if (how == 1) R(SYS_execveat, at, "", args, env, AT_EMPTY_PATH);
+            if (how == 2) fexecve(at, args, environ);
+            if (how == 3) {
+                int copy = memfd_create("layer", MFD_CLOEXEC), from = open("/usr/bin/layer_calls_static", O_RDONLY);
+                while (sendfile(copy, from, NULL, 1 << 20) > 0) {}
+                R(SYS_execveat, copy, "", self, env, AT_EMPTY_PATH);
+            }
+            _exit(99);
+        }
+        r = waitpid(child, &status, 0);
+        check(by[how], r == child && WIFEXITED(status) && WEXITSTATUS(status) == 6, status);
+    }
 
     char *none[] = {"nope", NULL};
     r = R(SYS_execve, "/usr/bin/nope", none, none + 1);

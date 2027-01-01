@@ -20,13 +20,21 @@ static long layer_call(long nr, const uint64_t *a) {
     case SYS_getppid: r = getppid(); break;
     case SYS_clone: r = hooked_fork(raw_fork); break;
     case SYS_getcwd: {
+        if (!a[0] || !a[1]) { // the C library would allocate one
+            r = call_orig_syscall(nr, a[0], a[1], 0, 0, 0, 0);
+            break;
+        }
         char *cwd = getcwd((char *)a[0], (size_t)a[1]);
         r = cwd ? (long)strlen(cwd) + 1 : -1;
         break;
     }
     case SYS_newfstatat:
-        r = a[3] & AT_EMPTY_PATH ? call_orig_syscall(nr, a[0], a[1], a[2], a[3], 0, 0)
-                                 : fstatat((int)a[0], (const char *)a[1], (struct stat *)a[2], (int)a[3]);
+        if ((a[3] & AT_EMPTY_PATH) && !*(const char *)a[1]) {
+            r = call_orig_syscall(nr, a[0], a[1], a[2], a[3], 0, 0);
+            if (r == 0) apply_stat_emulation((struct stat *)a[2]);
+        } else {
+            r = fstatat((int)a[0], (const char *)a[1], (struct stat *)a[2], (int)a[3]);
+        }
         break;
     case SYS_statfs: r = statfs((const char *)a[0], (struct statfs *)a[1]); break;
     case SYS_setxattr: r = setxattr((const char *)a[0], (const char *)a[1], (const void *)a[2], a[3], (int)a[4]); break;

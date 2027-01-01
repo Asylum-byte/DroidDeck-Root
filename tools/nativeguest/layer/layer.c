@@ -221,6 +221,30 @@ static const char *layer_interp(const char *head, i64 got) {
     return 0;
 }
 
+// Where the rootfs is and what is bound into it stay known to a program that is started with an environment of its own
+static long layer_exec_loader(char *const argv[], char *const envp[]) {
+    char root[sizeof(layer_hdr.root) + 13], binds[sizeof(layer_binds) + 14];
+    u64 count = 0, n = 0;
+    while (envp && envp[count]) count++;
+    if (count > LAYER_ARGS) return layer_exec_raw(layer_exe, argv, envp);
+    char *env[count + 4];
+    for (; n < count; n++) env[n] = envp[n];
+    env[n] = 0;
+    if (layer_hdr.root_len && !env_get(env, "DDNATV_ROOT")) {
+        mcopy(root, "DDNATV_ROOT=", 12);
+        mcopy(root + 12, layer_hdr.root, layer_hdr.root_len + 1);
+        env[n++] = root;
+        if (layer_binds[0]) {
+            mcopy(binds, "DDNATV_BINDS=", 13);
+            mcopy(binds + 13, layer_binds, slen(layer_binds) + 1);
+            env[n++] = binds;
+        }
+        if (layer_as_app) env[n++] = "DDNATV_USER=app";
+        env[n] = 0;
+    }
+    return layer_exec_raw(layer_exe, argv, env);
+}
+
 static long layer_exec_at(const char *path, char *const argv[], char *const envp[], int depth) {
     char head[2048];
     i64 got = 0;
@@ -257,7 +281,8 @@ static long layer_exec_at(const char *path, char *const argv[], char *const envp
         return layer_exec_raw(path, argv, envp);
     const char *interp = layer_interp(head, got);
     v[k++] = layer_exe;
-    if (interp && layer_ends_with(interp, (i64)slen(interp), "/linker64")) {
+    int android = interp && layer_ends_with(interp, (i64)slen(interp), "/linker64");
+    if (android) {
         // Android's linker looks the program up in /proc/self/exe unless it is told
         v[k++] = (char *)layer_linker;
         v[k++] = (char *)layer_linker;
@@ -268,7 +293,7 @@ static long layer_exec_at(const char *path, char *const argv[], char *const envp
     }
     for (u64 a = 1; a < argc; a++) v[k++] = argv[a];
     v[k] = 0;
-    return layer_exec_raw(layer_exe, v, envp);
+    return android ? layer_exec_raw(layer_exe, v, envp) : layer_exec_loader(v, envp);
 }
 
 static long layer_exec(const char *path, char *const argv[], char *const envp[]) { return layer_exec_at(path, argv, envp, 0); }
@@ -310,16 +335,54 @@ static i64 layer_clone(struct layer_uctx *u, u64 *a) {
     return r;
 }
 
+static i64 layer_builtin(i64 nr, u64 *a);
+
+static void layer_fd_link(char *out, u64 fd) {
+    char digits[12];
+    int n = 0;
+    do digits[n++] = (char)('0' + fd % 10); while (fd /= 10);
+    mcopy(out, "/proc/self/fd/", 14);
+    for (out += 14; n;) *out++ = digits[--n];
+    *out = 0;
+}
+
+// The kernel would start the program itself, past libddexec.so, so a program given by a descriptor is started by its name.
+static i64 layer_execveat(u64 *a) {
+    const char *path = (const char *)a[1];
+    uint32_t flags = (uint32_t)a[4];
+    char full[SLOT_PATH_CAP], one;
+    if (flags & ~0x1100u) return -22; // AT_EMPTY_PATH, AT_SYMLINK_NOFOLLOW
+    if (!path) return -14;
+    if (!path[0] && !(flags & 0x1000)) return ERR_NOENT;
+    if (flags & 0x100 && path[0]) {
+        u64 link[6] = { a[0], a[1], (u64)&one, 1, 0, 0 };
+        if (layer_builtin(NR_READLINKAT, link) > 0) return -40;
+    }
+    if (path[0] != '/' && (int)a[0] != AT_FDCWD) {
+        char fd[32];
+        layer_fd_link(fd, (uint32_t)a[0]);
+        i64 n = sc(NR_READLINKAT, AT_FDCWD, (i64)fd, (i64)full, sizeof(full) - 1, 0, 0);
+        if (n <= 0) return -9;
+        full[n] = 0;
+        if (path[0]) {
+            u64 len = slen(path);
+            if ((u64)n + len + 2 > sizeof(full)) return -36;
+            full[n] = '/';
+            mcopy(full + n + 1, path, len + 1);
+        } else if (full[0] != '/' || pre(full, "/memfd:", 7) || layer_ends_with(full, n, " (deleted)")) {
+            i64 kept = sc(25, (i64)a[0], 0, 0, 0, 0, 0); // it has no name: a copy that stays open when the program starts
+            if (kept < 0) return kept;
+            layer_fd_link(full, (u64)kept);
+        }
+        path = full;
+    } else if (!path[0]) return ERR_ACCES; // the working directory
+    u64 b[6] = { (u64)path, a[2], a[3], 0, 0, 0 };
+    return layer_builtin(NR_EXECVE, b);
+}
+
 static i64 layer_builtin(i64 nr, u64 *a) {
     if (nr == NR_EXECVE && layer_android) return layer_exec((const char *)a[0], (char *const *)a[1], (char *const *)a[2]);
-    if (nr == 281) { // execveat
-        const char *p = (const char *)a[1];
-        if (p && (p[0] == '/' || ((int)a[0] == AT_FDCWD && p[0])) && !(a[4] & ~0x1000ul)) {
-            u64 b[6] = { a[1], a[2], a[3], 0, 0, 0 };
-            return layer_builtin(NR_EXECVE, b);
-        }
-        return sc(nr, a[0], a[1], a[2], a[3], a[4], a[5]);
-    }
+    if (nr == 281) return layer_execveat(a);
     i64 r;
     if (blocked_call(nr, &r)) return r;
     if (layer_android || !layer_hdr.root_len || (layer_as_app && ((nr >= 143 && nr <= 159) || (nr >= 174 && nr <= 177)))) {
@@ -386,13 +449,71 @@ static unsigned layer_pointers(i64 nr) {
 }
 
 // rt_sigprocmask reads the mask before it looks at what to do with it: EFAULT, or EINVAL for the bad `how`.
-static int layer_readable(u64 p) { return sc(135, -1, (i64)(p & ~7ul), 0, 8, 0, 0) != -14; }
+// `page` is the last one that was found readable.
+static int layer_page_ok(u64 *page, u64 p) {
+    p &= ~4095ul;
+    if (p && p == *page) return 1;
+    if (!p || sc(135, -1, (i64)p, 0, 8, 0, 0) == -14) return 0;
+    *page = p;
+    return 1;
+}
+
+static int layer_range_ok(u64 *page, u64 p, u64 size) { return layer_page_ok(page, p) && layer_page_ok(page, p + size - 1); }
+
+static int layer_string_ok(u64 *page, u64 p) {
+    for (u64 i = 0; i < SLOT_PATH_CAP; i++) {
+        if ((!i || !((p + i) & 4095)) && !layer_page_ok(page, p + i)) return 0;
+        if (!*(const char *)(p + i)) break;
+    }
+    return 1;
+}
+
+// argv or envp: the list itself and the start of each string, whose rest only the kernel reads
+static int layer_list_ok(u64 list) {
+    u64 page = 0, text = 0;
+    if (!list) return 1;
+    for (;; list += 8) {
+        if (!layer_range_ok(&page, list, 8)) return 0;
+        u64 p = *(const u64 *)list;
+        if (!p) return 1;
+        if (!layer_page_ok(&text, p)) return 0;
+    }
+}
+
+// Whether everything that is read here before the kernel sees it can be read
+static int layer_can_read(i64 nr, const u64 *a, unsigned pointers) {
+    u64 page = 0, size;
+    switch (nr) {
+    case 72: {
+        if (!layer_range_ok(&page, a[5], 16)) return 0;
+        u64 mask = *(const u64 *)a[5];
+        return !mask || layer_range_ok(&page, mask, 8);
+    }
+    case 73: return layer_range_ok(&page, a[3], 8);
+    case 22: case 441: return layer_range_ok(&page, a[4], 8);
+    case 133: return layer_range_ok(&page, a[0], 8);
+    case 135: return layer_range_ok(&page, a[1], 8);
+    case 134: return layer_range_ok(&page, a[1], sizeof(struct layer_action));
+    case 200: case 203: return a[2] - 1 >= 128 || layer_range_ok(&page, a[1], a[2]);
+    case 206: return a[5] - 1 >= 128 || layer_range_ok(&page, a[4], a[5]);
+    case 211:
+        if (!layer_range_ok(&page, a[1], 56)) return 0;
+        size = *(const uint32_t *)(a[1] + 8);
+        return !*(const u64 *)a[1] || size - 1 >= 128 || layer_range_ok(&page, *(const u64 *)a[1], size);
+    case NR_EXECVE: return layer_string_ok(&page, a[0]) && layer_list_ok(a[1]) && layer_list_ok(a[2]);
+    case 281: return layer_string_ok(&page, a[1]) && layer_list_ok(a[2]) && layer_list_ok(a[3]);
+    }
+    for (int i = 0; pointers >> i; i++)
+        if ((pointers >> i & 1) && !layer_string_ok(&page, a[i])) return 0;
+    return 1;
+}
 
 static i64 layer_answer(struct layer_uctx *u, i64 nr, u64 *a, int32_t *owner) {
     // What this could not read, the kernel cannot either: it has the error (or a meaning for NULL)
     unsigned pointers = layer_pointers(nr);
     for (int i = 0; pointers >> i; i++)
-        if ((pointers >> i & 1) && (!a[i] || !layer_readable(a[i]))) return sc(nr, a[0], a[1], a[2], a[3], a[4], a[5]);
+        if ((pointers >> i & 1) && !a[i]) return sc(nr, a[0], a[1], a[2], a[3], a[4], a[5]);
+    if (pointers && !layer_can_read(nr, a, pointers)) return sc(nr, a[0], a[1], a[2], a[3], a[4], a[5]);
     int hooked = layer_shared.call && layer_libc_trusted && layer_libc_placed;
     if ((nr == NR_EXECVE || nr == 281) && !owner && (uint32_t)sc(172, 0, 0, 0, 0, 0, 0) != layer_pid) {
         // A vfork child: the kernel gives the stack back when the new program starts
@@ -500,6 +621,7 @@ static void layer_op(uint16_t code, uint8_t jt, uint8_t jf, uint32_t k) {
 // Which calls to look at is decided by the number alone, so that the kernel can remember that the others
 // (futex, read, write, ioctl...) always pass and skip the filter for them.
 static i64 layer_install(void) {
+    layer_pid = (uint32_t)sc(172, 0, 0, 0, 0, 0, 0); // a restored process has a new one
     int to_where[ARRAY(layer_maybe) + 16], where = 0, group_maybe[16], maybes = 0;
     layer_np = 0;
     LAYER_LD(4);
@@ -546,19 +668,25 @@ static i64 layer_install(void) {
             layer_op(BPF_JMP | BPF_JGE | BPF_K, 1, 0, (uint32_t)(DDL_LDSO + DDL_LDSO_SIZE));
             layer_op(BPF_RET | BPF_K, 0, 0, SECCOMP_RET_TRAP | DDL_TRAP);
         } else {
+            int pointer = -1;
             uint32_t k = 0;
-            uint8_t zero_passes = 1;
             switch (nr) {
-            case 22: case 441: case 206: LAYER_LD(LAYER_ARG(4)); break; // the mask, the address
-            case 72: LAYER_LD(LAYER_ARG(5)); break;
-            case 73: LAYER_LD(LAYER_ARG(3)); break;
-            case 135: LAYER_LD(LAYER_ARG(1)); break;
-            case 209: LAYER_LD(LAYER_ARG(2)); k = 17; zero_passes = 0; break; // SO_PEERCRED
+            case 22: case 441: case 206: pointer = 4; break; // the mask, the address
+            case 72: pointer = 5; break;
+            case 73: pointer = 3; break;
+            case 135: pointer = 1; break;
+            case 209: LAYER_LD(LAYER_ARG(2)); k = 17; break; // SO_PEERCRED
             case 220: LAYER_LD(LAYER_ARG(0)); layer_op(BPF_ALU | BPF_AND | BPF_K, 0, 0, 0x100); break; // CLONE_VM
             }
-            // clone traps without CLONE_VM, getsockopt with its one option, the others with the argument set
-            int trap_if_equal = nr == 220 || !zero_passes;
-            layer_op(BPF_JMP | BPF_JEQ | BPF_K, trap_if_equal ? 0 : 1, trap_if_equal ? 1 : 0, k);
+            // clone traps without CLONE_VM, getsockopt with its one option, the others with the pointer set
+            if (pointer >= 0) {
+                LAYER_LD(LAYER_ARG(pointer));
+                layer_op(BPF_JMP | BPF_JEQ | BPF_K, 0, 2, 0);
+                LAYER_LD(LAYER_ARG(pointer) + 4);
+                layer_op(BPF_JMP | BPF_JEQ | BPF_K, 1, 0, 0);
+            } else {
+                layer_op(BPF_JMP | BPF_JEQ | BPF_K, 0, 1, k);
+            }
             to_where[where++] = layer_np;
             layer_op(BPF_JMP | BPF_JA, 0, 0, 0);
         }

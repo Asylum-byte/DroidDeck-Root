@@ -670,8 +670,14 @@ static int ddnatv_execve(const char *filename, char *const argv[], char *const e
             return ret;
         }
     } else {
-        // Any binary outside DDNATV_ROOT is an Android host binary (e.g. /system/bin/su, /sbin/su, /data/adb/...)
-        char **sys_env = clean_env_for_system(envp);
+        // Any binary outside DDNATV_ROOT is an Android host binary (e.g. /system/bin/su, /sbin/su, /data/adb/...),
+        // but for a file without a name, which a program of the rootfs made (execveat)
+        char **sys_env = strncmp(target, "/proc/self/fd/", 14) == 0 ? prepare_ddnatv_env(envp, target, NULL)
+                                                                     : clean_env_for_system(envp);
+        if (!sys_env) {
+            errno = ENOMEM;
+            return -1;
+        }
         int ret = run_execve(orig_execve, target, argv, sys_env);
         int saved_errno = errno;
         free_modified_env(sys_env, envp);
@@ -697,6 +703,65 @@ static int ddnatv_execve(const char *filename, char *const argv[], char *const e
 
 int execve(const char *filename, char *const argv[], char *const envp[]) {
     return ddnatv_execve(filename, argv, envp, 0);
+}
+
+// The kernel would start the program itself, so one given by a descriptor is started by its name
+int execveat(int dirfd, const char *path, char *const argv[], char *const envp[], int flags) {
+    char full[PATH_MAX], link[32], one;
+    if (flags & ~(AT_EMPTY_PATH | AT_SYMLINK_NOFOLLOW)) {
+        errno = EINVAL;
+        return -1;
+    }
+    if (!path || (!*path && !(flags & AT_EMPTY_PATH))) {
+        errno = path ? ENOENT : EFAULT;
+        return -1;
+    }
+    if ((flags & AT_SYMLINK_NOFOLLOW) && *path && readlinkat(dirfd, path, &one, 1) > 0) {
+        errno = ELOOP;
+        return -1;
+    }
+    if (*path == '/' || (dirfd == AT_FDCWD && *path)) return execve(path, argv, envp);
+    if (dirfd == AT_FDCWD) { // the working directory
+        errno = EACCES;
+        return -1;
+    }
+    snprintf(link, sizeof(link), "/proc/self/fd/%d", dirfd);
+    ssize_t n = readlink(link, full, sizeof(full) - 1);
+    if (n <= 0) {
+        errno = EBADF;
+        return -1;
+    }
+    full[n] = 0;
+    if (*path) {
+        size_t len = strlen(path);
+        if ((size_t)n + len + 2 > sizeof(full)) {
+            errno = ENAMETOOLONG;
+            return -1;
+        }
+        full[n] = '/';
+        memcpy(full + n + 1, path, len + 1);
+        return execve(full, argv, envp);
+    }
+    static const char gone[] = " (deleted)";
+    size_t end = sizeof(gone) - 1;
+    if (*full == '/' && strncmp(full, "/memfd:", 7) != 0 && ((size_t)n < end || strcmp(full + n - end, gone) != 0))
+        return execve(full, argv, envp);
+    int kept = fcntl(dirfd, F_DUPFD, 0); // it has no name: a copy that stays open when the program starts
+    if (kept < 0) return -1;
+    snprintf(link, sizeof(link), "/proc/self/fd/%d", kept);
+    execve(link, argv, envp);
+    int err = errno;
+    close(kept);
+    errno = err;
+    return -1;
+}
+
+int fexecve(int fd, char *const argv[], char *const envp[]) {
+    if (fd < 0 || !argv || !envp) {
+        errno = EINVAL;
+        return -1;
+    }
+    return execveat(fd, "", argv, envp, AT_EMPTY_PATH);
 }
 
 // ---- fork() ---------------------------------------------------------------------------------

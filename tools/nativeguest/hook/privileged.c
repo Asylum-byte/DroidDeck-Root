@@ -639,6 +639,7 @@ long syscall(long number, ...) {
 #ifdef __NR_rt_sigaction
     if (number == __NR_rt_sigaction && g_layer && arg2 && arg4 == sizeof(uint64_t)) {
         struct { void *handler; unsigned long flags; void *restorer; uint64_t mask; } open;
+        if (!kernel_reads((const void *)arg2, sizeof(open))) return call_orig_syscall(number, arg1, arg2, arg3, arg4, 0, 0);
         memcpy(&open, (const void *)arg2, sizeof(open));
         open.mask &= ~(1ULL << (SIGSYS - 1));
         return call_orig_syscall(number, arg1, (unsigned long)&open, arg3, arg4, 0, 0);
@@ -684,9 +685,8 @@ long syscall(long number, ...) {
 #endif
 
 #ifdef __NR_execveat
-    if (number == __NR_execveat && arg2 && ((const char *)arg2)[0] != '\0' &&
-        (((const char *)arg2)[0] == '/' || (int)arg1 == AT_FDCWD) && (arg5 & ~(unsigned long)AT_EMPTY_PATH) == 0) {
-        return (long)execve((const char *)arg2, (char *const *)arg3, (char *const *)arg4);
+    if (number == __NR_execveat) {
+        return (long)execveat((int)arg1, (const char *)arg2, (char *const *)arg3, (char *const *)arg4, (int)arg5);
     }
 #endif
 
@@ -731,11 +731,6 @@ long syscall(long number, ...) {
 #ifdef __NR_execve
         if (number == __NR_execve && arg1) {
             return (long)execve((const char *)arg1, (char *const *)arg2, (char *const *)arg3);
-        }
-#endif
-#ifdef __NR_execveat
-        if (number == __NR_execveat && arg2 && !arg5 && (((const char *)arg2)[0] == '/' || (int)arg1 == AT_FDCWD)) {
-            return (long)execve((const char *)arg2, (char *const *)arg3, (char *const *)arg4);
         }
 #endif
 #ifdef __NR_openat
