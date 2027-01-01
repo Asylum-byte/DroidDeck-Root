@@ -870,6 +870,15 @@ class DirCachePreloadTest(unittest.TestCase):
         self.assertLessEqual(int(out[8]), 4)
         self.assertEqual(["1", "0 0"], out[9:])
 
+    def test_two_folders_asked_about_in_turn_are_both_listed(self):
+        s = self.staging
+        other = s.parent / "other"
+        other.mkdir()
+        asks = [v for i in range(8) for d in (s, other) for v in ("access", d / f"{i}.bundle")]
+        out = self.run_program(*asks, "accesses")
+        self.assertEqual(["-1 2"] * 16, out[:16])
+        self.assertLessEqual(int(out[16]), 8)
+
     def test_asking_often_below_a_folder_that_is_missing_or_not_on_a_card_lists_nothing(self):
         gone = self.staging / "gone"
         asks = [v for i in range(8) for v in ("access", gone / f"{i}.bundle")]

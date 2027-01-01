@@ -26,6 +26,7 @@
 #define MAX_ALIASES 4
 #define MAX_ROOTS 8
 #define ASKS_BEFORE_LISTING 4
+#define ASKED_FOLDERS 4
 #define EMULATED_LINK_SIZE 4111  // the size of a link file on a card, as in the native userland hook
 #define FUSE_MAGIC 0x65735546
 #define WATCHED (IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO | IN_DELETE_SELF | IN_MOVE_SELF | IN_ATTRIB | IN_ONLYDIR)
@@ -989,19 +990,24 @@ static int openat_folder(int folder, const char *name, int flags, mode_t mode) {
 // Lists a folder the client keeps asking about name by name, so the questions after that are answered
 // from the listing.
 static void list_if_asked_often(const char *dir) {
-  static char asked[PATH_MAX];
-  static int asks;
-  static long long waits_until;
+  static struct { char dir[PATH_MAX]; int asks; long long waits_until; unsigned used; } asked[ASKED_FOLDERS];
+  static unsigned uses;
   size_t n = strlen(dir);
   long long now = now_ns();
   take(&lock);
-  if (strcmp(asked, dir) != 0) {
-    memcpy(asked, dir, n + 1);
-    asks = 0;
-    waits_until = 0;
+  int at = 0;
+  for (int i = 0; i < ASKED_FOLDERS; i++) {
+    if (strcmp(asked[i].dir, dir) == 0) { at = i; break; }
+    if (asked[i].used < asked[at].used) at = i;
   }
-  int due = ++asks >= ASKS_BEFORE_LISTING && now >= waits_until;
-  if (due) waits_until = now + DIR_TTL_NS;
+  if (strcmp(asked[at].dir, dir) != 0) {
+    memcpy(asked[at].dir, dir, n + 1);
+    asked[at].asks = 0;
+    asked[at].waits_until = 0;
+  }
+  asked[at].used = ++uses;
+  int due = ++asked[at].asks >= ASKS_BEFORE_LISTING && now >= asked[at].waits_until;
+  if (due) asked[at].waits_until = now + DIR_TTL_NS;
   give(&lock);
   if (!due) return;
   struct stat st;
