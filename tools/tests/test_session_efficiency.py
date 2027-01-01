@@ -62,6 +62,21 @@ class SessionEfficiencyTest(unittest.TestCase):
         self.assertAlmostEqual(result["outside_cpu_ms_per_frame"], 20)
         self.assertEqual(result["outside_dispatch_per_frame"], 3.2)
 
+    def test_frequent_short_runs_are_visible_even_below_the_cpu_cutoff(self):
+        record = sample()
+        for pid in (1, 2):
+            for tid in range(10, 22):
+                cpu, runs = (1000, 250) if tid == 21 else (1000000, 1)
+                record["trace"] += (f"\nT 0 10001 {pid} {tid} 12 0 0 0 task{tid}"
+                                    f"\nT 1 10001 {pid} {tid} 12 1000000000 {cpu} {runs} task{tid}")
+        result = meter.analyze(record)
+        for cpu, runs in (("top", "outside_by_dispatch"), ("game_threads", "game_by_dispatch")):
+            self.assertNotIn("task21", [row["thread"] for row in result[cpu]])
+            self.assertEqual(len(result[runs]), 10)
+            self.assertEqual(result[runs][0]["thread"], "task21")
+            self.assertEqual(result[runs][0]["dispatch_s"], 250)
+        self.assertEqual(result["outside_by_dispatch"][0]["process"], meter.HOST)
+
     def test_normalized_cpu_needs_presentation_timestamps_but_not_power(self):
         record = sample()
         record["trace"] = record["trace"].replace("5000000 1000000 0", "5000000 1000000 1")

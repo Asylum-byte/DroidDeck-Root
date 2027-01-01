@@ -125,6 +125,9 @@ another fifty seconds for startup and transport.
   history and remain available when a power sensor fails. `game_threads` lists the ten busiest
   game thread names by total CPU time, combining numbered Unity `Job.Worker` threads. `count`
   counts stable threads in each group. The existing `top` list covers individual non-game threads.
+  `game_by_dispatch` and `outside_by_dispatch` rank those same groups and individual threads by
+  scheduler dispatches per second. Use them to find frequent short runs that fall outside the
+  CPU top ten. Dispatches include rescheduling and cannot identify wakeups on their own.
 - **Flags** also identify elevated or unavailable thermal status, unknown or changing panel
   conditions, a file-list scan above 1% of a core or media provider work above 5%. These are
   diagnostic filters for steady scenes. Keep the rejected windows to study intermittent costs.

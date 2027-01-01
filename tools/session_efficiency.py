@@ -92,6 +92,8 @@ def scheduler(lines, uid, game, host=HOST):
         raise ValueError("no measured game CPU")
     return dict(groups=groups, services=services,
                 game_threads=sorted(game_threads.values(), key=lambda x: -x["core_pct"])[:10],
+                game_by_dispatch=sorted(game_threads.values(), key=lambda x: -x["dispatch_s"])[:10],
+                outside_by_dispatch=sorted(threads, key=lambda x: -x["dispatch_s"])[:10],
                 outside_core_pct=sum(v["core_pct"] for k, v in groups.items() if k != "game"),
                 outside_dispatch_s=sum(v["dispatch_s"] for k, v in groups.items() if k != "game"),
                 unmatched_threads=len(first.keys() | last.keys()) - len(stable),
