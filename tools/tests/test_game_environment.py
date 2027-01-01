@@ -4808,6 +4808,33 @@ class GameEnvironmentTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 7, result.stderr)
                 self.assertEqual(json.loads(result.stdout), ["specific", ["waitforexitandrun", "game with spaces.exe"]])
 
+    def test_adopted_proton_loads_winetricks_without_a_process_per_verb(self):
+        check = COMPAT["WINETRICKS_SELF_CHECK"].decode()
+        script = "#!/bin/sh\nfile=$0\nw_metadata()\n{\n" + check + "    echo \"$1\"\n}\nw_metadata one\nw_metadata two\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            tool = Path(tmp) / "DroidDeck-Proton 11-19.12 x86-64"
+            other = Path(tmp) / "other"
+            for folder in (tool, other):
+                (folder / "protonfixes/files/bin").mkdir(parents=True)
+                (folder / "proton").write_text("")
+                (folder / "toolmanifest.vdf").write_text('"manifest" { "commandline" "/proton %verb%" }')
+            paths = [tool / name for name in COMPAT["WINETRICKS"]]
+            for path in paths:
+                path.write_text(script)
+                path.chmod(0o755)
+            unknown = other / COMPAT["WINETRICKS"][0]
+            unknown.write_text("#!/bin/sh\necho another release\n")
+            COMPAT["adopt_extras"](tmp)
+            for path in paths:
+                self.assertNotIn("grep", path.read_text())
+                self.assertEqual(path.stat().st_mode & 0o777, 0o755)
+                self.assertEqual(subprocess.check_output([str(path)], env={"PATH": "/nonexistent"}, text=True), "one\ntwo\n")
+                self.assertFalse(path.with_name(path.name + ".droiddeck").exists())
+            self.assertEqual(unknown.read_text(), "#!/bin/sh\necho another release\n")
+            before = [path.stat().st_ino for path in paths]
+            COMPAT["adopt_extras"](tmp)
+            self.assertEqual([path.stat().st_ino for path in paths], before)
+
     def test_default_is_compatible_tool_and_labels_mark_it(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
