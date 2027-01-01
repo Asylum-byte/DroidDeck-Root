@@ -938,9 +938,11 @@ if [ -z "${DD_INSIDE:-}" ]; then
       echo "== fontconfig: indexed $(ls "$device_fonts" | wc -l) device fonts, zh falls back to $(fc-match -f '%{family[0]}' ':lang=zh-cn' 2>/dev/null)"
     fi
   fi
+  _dd_wl_sock=${WAYLAND_DISPLAY:-wayland-0}
+  [[ "$_dd_wl_sock" = /* ]] || _dd_wl_sock="${XDG_RUNTIME_DIR:-/tmp}/$_dd_wl_sock"
   for ((_i = 0; _i < 100; _i++)); do
-    wayland-info >/dev/null 2>&1 && break
-    sleep 0.1
+    [ -S "$_dd_wl_sock" ] && wayland-info >/dev/null 2>&1 && break
+    nap 0.1
   done
   if [[ "$mode" = steam || "$mode" = run ]] && [ "${DD_TEGRA_XWAYLAND:-0}" = 1 ]; then
     _dd_vtest=${DD_TEGRA_VIRGL_SOCKET:-}
@@ -2668,8 +2670,12 @@ case $mode in
             done
           )
           while :; do
-            if [ "$decky_arch" = x86_64 ]; then /usr/local/bin/droiddeck-fex run --mode on -- "$decky_loader" >>"$HOME/homebrew/services/PluginLoader.log" 2>&1 &
-            else "$decky_loader" >>"$HOME/homebrew/services/PluginLoader.log" 2>&1 &
+            _dd_decky_log="$HOME/homebrew/services/PluginLoader.log"
+            if [ -f "$_dd_decky_log" ] && [ "$(wc -c <"$_dd_decky_log" 2>/dev/null || echo 0)" -gt 8388608 ]; then
+              mv -f "$_dd_decky_log" "${_dd_decky_log}.1" 2>/dev/null || :
+            fi
+            if [ "$decky_arch" = x86_64 ]; then /usr/local/bin/droiddeck-fex run --mode on -- "$decky_loader" >>"$_dd_decky_log" 2>&1 &
+            else "$decky_loader" >>"$_dd_decky_log" 2>&1 &
             fi
             decky_child=$!
             decky_status=0
