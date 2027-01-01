@@ -12,7 +12,7 @@
     <string name="nss_runtime_error">Runtime download failed. Check your connection and free space, then retry.</string>
     <string name="nss_installed">Ready. Open Frame Generation → Arm NSS in a new session. The selected processor compiles the graph at startup.</string>
     <string name="nss_start">Starting Arm NSS…</string>
-    <string name="nss_missing">Set up Arm NSS in More → NPU.</string>
+    <string name="nss_missing">Quit to the DroidDeck main screen and set up Arm NSS under More → NPU.</string>
     <string name="nss_hint">Reconstructs a 720p layer from 360p samples. May soften details or trail motion. Enabling this switches off HexEn.</string>
     <string name="nss_float">Floating NSS stats</string>
     <string name="nss_rate">Reconstruction limit</string>
