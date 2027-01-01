@@ -3450,6 +3450,8 @@
     <string name="storage_card_steam_updates_hint">Steam 启动速度不变。没有 SD 卡时，Steam 会在更新时重新下载这些文件。</string>
     <string name="storage_card_steam_art">将 Steam 的游戏美术图保留在 SD 卡上</string>
     <string name="storage_card_steam_art_hint">Steam 启动速度不变。没有 SD 卡时，Steam 会重新下载美术图。</string>
+    <string name="storage_card_steam_tools">将 Steam 的 Linux 运行环境和安装程序保存在 SD 卡上</string>
+    <string name="storage_card_steam_tools_hint">游戏启动速度不变，但少数游戏会有一次启动较慢。没有存储卡时，部分游戏可能无法启动。</string>
     <string name="storage_card_frees">可释放 %1$s。</string>
     <string name="storage_card_moving">正在移动文件… %1$d%%</string>
     <string name="storage_card_no_space">可用空间不足：移动这些文件大约需要 %1$s</string>

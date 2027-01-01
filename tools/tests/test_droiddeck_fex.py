@@ -575,6 +575,78 @@ class PrepareTest(FexTestCase):
         self.assertIn("built the x86 runtime", self.quiet(FEX["prepare"])[1])
         self.assertEqual(sorted(os.listdir(root.parent)), ["config", "lock", "rootfs", "status.json"])
 
+    def to_card(self, platform, *names):
+        """Moves libraries of a runtime to a card, as the app does, and returns the card's folder."""
+        card = (self.tmp / "storage/card").resolve()
+        card.mkdir(parents=True, exist_ok=True)
+        patcher = mock.patch.dict(G, CARDS=str(card.parent) + "/")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for name in names:
+            path = platform / "files/lib/x86_64-linux-gnu" / name
+            moved = card / ("%s-%s" % (platform.name, name))
+            moved.write_bytes(path.read_bytes())
+            moved.chmod(0o600)
+            path.unlink()
+            path.symlink_to(moved)
+        return card
+
+    def test_a_runtime_on_the_card_is_copied_and_the_copy_serves_without_the_card(self):
+        self.fex_tool()
+        sniper = self.runtime()
+        FEX["materialize"](str(sniper))
+        provider = self.graphics(sniper)
+        card = self.to_card(sniper, "libfoo.so.1.2", "libSDL2-2.0.so.0")
+        fex, _ = self.quiet(FEX["prepare"])
+        x86 = Path(fex["rootfs"]) / "lib/x86_64-linux-gnu"
+        self.assertEqual((x86 / "libfoo.so.1").read_bytes(), b"foo")
+        self.assertFalse((x86 / "libfoo.so.1.2").is_symlink())
+        self.assertEqual((x86 / "libSDL2-2.0.so.0").stat().st_mode & 0o777, 0o755)
+        self.assertTrue((sniper / "files/lib/x86_64-linux-gnu/libfoo.so.1.2").is_symlink())
+        self.to_card(provider, "libc.so.6")
+        self.assertIn("built", self.quiet(FEX["prepare"])[1])
+        again = card / "again"
+        for moved in list(card.iterdir()):
+            shutil.copyfile(moved, again)
+            again.replace(moved)
+        self.assertNotIn("built", self.quiet(FEX["prepare"])[1])
+        self.assertFalse(FEX["card_is_out"](str(sniper / "files")))
+        for moved in card.iterdir():
+            moved.rename(moved.with_name("gone"))
+            self.assertEqual("libc" not in moved.name, FEX["card_is_out"](str(sniper / "files")), moved.name)
+            moved.with_name("gone").rename(moved)
+        card.rename(card.parent / "out")
+        os.utime(provider / "usr-mtree.txt.gz", ns=(1, 1))
+        again, said = self.quiet(FEX["prepare"])
+        self.assertEqual(again["rootfs"], fex["rootfs"])
+        self.assertIn("the SD card with Steam's Linux runtime is out", said)
+        self.assertEqual((x86 / "libfoo.so.1").read_bytes(), b"foo")
+
+    def test_a_runtime_that_is_used_in_place_gets_its_libraries_back_from_the_card(self):
+        self.fex_tool()
+        sniper = self.runtime()
+        FEX["materialize"](str(sniper))
+        library = sniper / "files/lib/x86_64-linux-gnu/libc.so.6"
+        original = library.read_bytes()
+        card = self.to_card(sniper, "libc.so.6")
+        card.rename(card.parent / "out")
+        with self.assertRaises(OSError):
+            self.quiet(FEX["prepare"])
+        self.assertEqual(os.listdir(library.parent).count("libc.so.6.dd-new"), 0)
+        (card.parent / "out").rename(card)
+        fex, said = self.quiet(FEX["prepare"])
+        self.assertIn("back from the SD card", said)
+        self.assertEqual(fex["rootfs"], str(sniper / "files"))
+        self.assertFalse(library.is_symlink())
+        self.assertEqual([], os.listdir(card))
+        self.assertEqual((library.read_bytes(), library.stat().st_mode & 0o777), (original, 0o755))
+        self.assertTrue((sniper.parent / FEX["IN_PLACE"]).exists())
+        self.assertNotIn("back from the SD card", self.quiet(FEX["prepare"])[1])
+        self.graphics(sniper)
+        fex, _ = self.quiet(FEX["prepare"])
+        self.assertNotEqual(fex["rootfs"], str(sniper / "files"))
+        self.assertFalse((sniper.parent / FEX["IN_PLACE"]).exists())
+
     def test_wayland_and_its_ffi_dependency_come_from_the_newer_runtime(self):
         self.fex_tool()
         sniper = self.runtime()
