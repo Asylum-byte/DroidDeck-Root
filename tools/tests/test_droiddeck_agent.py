@@ -15,7 +15,7 @@ import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import tracemalloc
 
 SCRIPT = Path(__file__).resolve().parents[1] / "linuxfs/overlay/usr/local/bin/droiddeck-agent"
@@ -279,6 +279,17 @@ class AgentTest(unittest.TestCase):
                 {"window": 15, "map": "viewable", "class": "steam_app_12200", "pid": 21}]
         self.assertEqual(self.tag(wins), (True, ["2565121641"]))
 
+    def test_x_reads_preserve_extra_bytes_across_split_packets_and_empty_bodies(self):
+        x = object.__new__(agent.X)
+        x.s = Mock()
+        x.s.recv.side_effect = [b"ab", b"cdefg", b""]
+        self.assertEqual(x._read(4), b"abcd")
+        self.assertEqual(x._read(0), b"")
+        self.assertEqual(x._read(3), b"efg")
+        self.assertEqual(x.s.recv.call_count, 2)
+        with self.assertRaisesRegex(OSError, "X connection closed"):
+            x._read(1)
+
     def test_property_batch_keeps_replies_aligned_across_events_errors_and_missing_atoms(self):
         x = object.__new__(agent.X)
         x.s, server = socket.socketpair()
@@ -305,20 +316,48 @@ class AgentTest(unittest.TestCase):
     def test_unmapped_windows_only_need_full_properties_when_tagged(self):
         x = object.__new__(agent.X)
         x.root = 1
-        x.children = lambda w: [2, 3]
-        x.attributes = lambda w: (0, 0, 1)
+        x.children = lambda w: [2, 3, 4]
+        x.s, server = socket.socketpair()
+        self.addCleanup(x.close)
+        self.addCleanup(server.close)
+        x.s.settimeout(2)
+        server.settimeout(2)
+        x.events = []
+        x._atoms = {"STEAM_GAME": 12}
+        hidden = struct.pack("<B3xI4xH12xBB16x", 1, 3, 1, 0, 0)
+        tag = struct.pack("<BBHIIII12xI", 1, 32, 4, 1, 6, 0, 1, 42)
+        event = bytes([28]) + bytes(31)
+        error = bytes(32)
+        server.sendall(hidden + bytes([1]) + bytes(31) + hidden + tag + event + error + error + tag)
         x.geometry = lambda w: None
         calls = []
 
         def properties(win, names):
             names = tuple(names)
             calls.append((win, names))
-            return {name: [42] if win == 3 and name == "STEAM_GAME" else None for name in names}
+            self.assertEqual(x.property_value(x.reply()), [42])
+            return dict.fromkeys(names)
 
         x.properties = properties
         self.assertEqual([(w["window"], w["appId"]) for w in agent.windows(x)], [(3, 42)])
-        self.assertEqual(calls, [(2, ("STEAM_GAME",)), (3, ("STEAM_GAME",)),
-                                 (3, tuple(n for n in agent.WINDOW_PROPS if n != "STEAM_GAME"))])
+        self.assertEqual(calls, [(3, agent.WINDOW_PROPS)])
+        self.assertNotIn("STEAM_GAME", agent.WINDOW_PROPS)
+        self.assertEqual(x.next_event(), event)
+        expected = b"".join(struct.pack("<BxHIBBHIIIII", 3, 2, w, 20, 0, 6, w, 12, 0, 0, 1) for w in (2, 3, 4))
+        x.s.shutdown(socket.SHUT_WR)
+        with server.makefile("rb") as stream:
+            self.assertEqual(stream.read(), expected)
+
+    def test_window_headers_bound_batches_and_keep_untagged_viewable_windows(self):
+        x = object.__new__(agent.X)
+        x.root = 1
+        x._atoms = {"STEAM_GAME": 0}
+        x.children = lambda w: list(range(2, 67))
+        writes = []
+        x.s = type("Socket", (), {"sendall": writes.append})()
+        x.reply = lambda: struct.pack("<B3xI4xH12xBB16x", 1, 3, 2, 2, 1)
+        self.assertEqual(list(x.window_headers()), [(w, (2, 1, 2), None) for w in range(2, 67)])
+        self.assertEqual([len(data) for data in writes], [256, 256, 8])
 
     def test_a_window_without_net_wm_pid_takes_its_client_pid_from_the_server(self):
         x = object.__new__(agent.X)
@@ -333,8 +372,7 @@ class AgentTest(unittest.TestCase):
 
         x.request = request
         x.root = 1
-        x.children = lambda w: [0x600004]
-        x.attributes = lambda w: (2, 0, 1)
+        x.window_headers = lambda: [(0x600004, (2, 0, 1), None)]
         x.geometry = lambda w: (0, 0, 1280, 720)
         x.properties = lambda w, names: dict.fromkeys(names)
         self.assertEqual(18054, agent.windows(x)[0]["pid"])
