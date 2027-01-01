@@ -555,23 +555,29 @@ static int add_hex(char *b, int n, uint64_t v, int digits) {
     for (int k = (digits - 1) * 4; k >= 0; k -= 4) b[n++] = "0123456789abcdef"[(v >> k) & 15];
     return n;
 }
+static int first_site(uintptr_t pc, int trap_only) {
+    static struct site_table {
+        uintptr_t slots[256];
+        unsigned used;
+    } tables[2];
+    struct site_table *table = &tables[trap_only];
+    if (__atomic_load_n(&table->used, __ATOMIC_RELAXED) >= 256) return 0;
+    unsigned start = ((uint32_t)(pc >> 2) * 2654435769u) >> 24;
+    for (unsigned k = 0; k < 256; k++) {
+        uintptr_t *slot = &table->slots[(start + k) & 255];
+        uintptr_t site = __atomic_load_n(slot, __ATOMIC_RELAXED);
+        if (!site && __atomic_compare_exchange_n(slot, &site, pc, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {
+            __atomic_fetch_add(&table->used, 1, __ATOMIC_RELAXED);
+            return 1;
+        }
+        if (site == pc) return 0;
+    }
+    return 0;
+}
 // One line per site, patched is logged as it happens, failures are de-duplicated.
 static void logsite(const char *why, uintptr_t pc, uint32_t insn) {
     if (!logon) return;
-    static uintptr_t tables[2][256];
-    if (why[0] != 'p') {
-        uintptr_t *seen = tables[why[0] == 't'];
-        if (__atomic_load_n(&seen[255], __ATOMIC_ACQUIRE)) return;
-        int claimed = 0;
-        for (int k = 0; k < 256 && !claimed; k++) {
-            uintptr_t site = __atomic_load_n(&seen[k], __ATOMIC_ACQUIRE);
-            if (!site)
-                claimed = __atomic_compare_exchange_n(&seen[k], &site, pc, 0,
-                                                      __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
-            if (site == pc) return;
-        }
-        if (!claimed) return;
-    }
+    if (why[0] != 'p' && !first_site(pc, why[0] == 't')) return;
     char b[160]; int n = 0;
     n = add_str(b, n, "pid="); n = add_dec(b, n, (unsigned long)sc(SYS_getpid, 0, 0, 0, 0, 0, 0));
     n = add_str(b, n, " ");    n = add_str(b, n, why);
