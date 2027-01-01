@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.hardware.input.InputManager
 import android.view.InputDevice
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
 import com.droiddeck.launcher.session.SessionState
@@ -443,6 +444,227 @@ class PadBridgeQamTest {
         assertEquals(second.id, PadBridge.controllerForSlot(1))
     }
 
+    @Test fun aStickHeldWhileAControllerSettlesArrivesWithoutMovingAgain() {
+        val held = controller(id = 10)
+        bridge.controllerAdded()
+        motion(held, MotionEvent.AXIS_X, 0.4f)
+        motion(held, MotionEvent.AXIS_X, 0.8f)
+        advance(PadBridge.CONTROLLER_SETTLE_MS)
+        assertEquals(held.id, PadBridge.controllerForSlot(0))
+        assertEquals(0.8f, pad().leftX)
+    }
+
+    @Test fun aHeldStickDoesNotBecomeTheSourceOfLaterMotionAfterTouchInput() {
+        bridge.onKeyEvent(key(controller(id = 10), KeyEvent.KEYCODE_BUTTON_X))
+        val joining = controller(id = 11)
+        bridge.controllerAdded()
+        motion(joining, MotionEvent.AXIS_X, 0.8f)
+        bridge.applyTouch(Any(), InputRole.PRIMARY) { it.press(PadState.A, true) }
+        assertEquals(PadBridge.NO_CONTROLLER, PadBridge.activeControllerId())
+        advance(PadBridge.CONTROLLER_SETTLE_MS)
+        assertEquals(joining.id, PadBridge.controllerForSlot(1))
+        assertEquals(PadBridge.NO_CONTROLLER, PadBridge.activeControllerId())
+    }
+
+    @Test fun aHeldStickStaysReleasedAfterBackIsCancelled() {
+        val pad = controller(id = 10)
+        bridge.setBackQamPressed(true)
+        bridge.controllerAdded()
+        motion(pad, MotionEvent.AXIS_X, 0.8f)
+        bridge.cancelBackQam()
+        advance(PadBridge.CONTROLLER_SETTLE_MS)
+        assertEquals(0f, pad().leftX)
+    }
+
+    @Test fun aHeldStickStaysReleasedAfterHomeIsCancelled() {
+        val pad = controller(id = 10)
+        bridge.setHomeGuidePressed(true)
+        bridge.controllerAdded()
+        motion(pad, MotionEvent.AXIS_X, 0.8f)
+        bridge.cancelHomeGuide()
+        advance(PadBridge.CONTROLLER_SETTLE_MS)
+        assertEquals(0f, pad().leftX)
+    }
+
+    @Test fun aStickHeldUnderBackDoesNotArriveAfterBackIsLetGo() = heldStickStaysBehind { bridge.setBackQamPressed(it) }
+
+    @Test fun aStickHeldUnderHomeDoesNotArriveAfterHomeIsLetGo() = heldStickStaysBehind { bridge.setHomeGuidePressed(it) }
+
+    private fun heldStickStaysBehind(modifier: (Boolean) -> Unit) {
+        val pad = controller(id = 10)
+        modifier(true)
+        bridge.controllerAdded()
+        motion(pad, MotionEvent.AXIS_X, 0.8f)
+        modifier(false)
+        advance(PadBridge.CONTROLLER_SETTLE_MS)
+        assertEquals(0f, pad().leftX)
+        motion(pad, MotionEvent.AXIS_X, 0.6f)
+        assertEquals(0.6f, pad().leftX)
+    }
+
+    @Test fun aHeldStickWaitsWhileOneOfTwoModifiersIsStillHeld() {
+        val pad = controller(id = 10)
+        bridge.setHomeGuidePressed(true)
+        bridge.setBackQamPressed(true)
+        bridge.controllerAdded()
+        motion(pad, MotionEvent.AXIS_X, 0.8f)
+        bridge.setBackQamPressed(false)
+        advance(PadBridge.CONTROLLER_SETTLE_MS + 1000)
+        assertEquals(0.8f, pad().leftX)
+    }
+
+    @Test fun lettingGoOfBackKeepsTheHeldStickOfAnotherPlayer() = anotherPlayerKeepsItsStick {
+        bridge.setBackQamPressed(true)
+        it()
+        bridge.setBackQamPressed(false)
+    }
+
+    @Test fun lettingGoOfHomeKeepsTheHeldStickOfAnotherPlayer() = anotherPlayerKeepsItsStick {
+        bridge.setHomeGuidePressed(true)
+        it()
+        bridge.setHomeGuidePressed(false)
+    }
+
+    @Test fun cancellingBackKeepsTheHeldStickOfAnotherPlayer() = anotherPlayerKeepsItsStick {
+        bridge.setBackQamPressed(true)
+        it()
+        bridge.cancelBackQam()
+    }
+
+    private fun anotherPlayerKeepsItsStick(around: (() -> Unit) -> Unit) {
+        bridge.onKeyEvent(key(controller(id = 10), KeyEvent.KEYCODE_BUTTON_X))
+        val joining = controller(id = 11)
+        bridge.controllerAdded()
+        around { motion(joining, MotionEvent.AXIS_X, 0.8f) }
+        advance(PadBridge.CONTROLLER_SETTLE_MS)
+        assertEquals(joining.id, PadBridge.controllerForSlot(1))
+        assertEquals(0.8f, requireNotNull(JoyConPadTest.RecordingWriter.pads[1]).leftX)
+    }
+
+    @Test fun aReinjectedHeldStickStaysWithItsControllerWhenAnotherBecomesActive() {
+        val held = controller(id = 10)
+        bridge.controllerAdded()
+        motion(KeyCharacterMap.VIRTUAL_KEYBOARD, MotionEvent.AXIS_X to 0.8f)
+        val other = controller(id = 11)
+        bridge.onKeyEvent(key(other, KeyEvent.KEYCODE_BUTTON_X))
+        assertEquals(other.id, PadBridge.activeControllerId())
+        advance(PadBridge.CONTROLLER_SETTLE_MS)
+        val slot = (0..1).first { PadBridge.controllerForSlot(it) == held.id }
+        assertEquals(0.8f, requireNotNull(JoyConPadTest.RecordingWriter.pads[slot]).leftX)
+        assertEquals(0f, requireNotNull(JoyConPadTest.RecordingWriter.pads[1 - slot]).leftX)
+        assertEquals(other.id, PadBridge.activeControllerId())
+    }
+
+    @Test fun aReinjectedStickIsDroppedWhenAnotherControllerReinjects() {
+        controller(id = 10)
+        bridge.controllerAdded()
+        motion(KeyCharacterMap.VIRTUAL_KEYBOARD, MotionEvent.AXIS_X to 0.8f)
+        val other = controller(id = 11)
+        bridge.onKeyEvent(key(other, KeyEvent.KEYCODE_BUTTON_X))
+        motion(KeyCharacterMap.VIRTUAL_KEYBOARD, MotionEvent.AXIS_X to 0.6f)
+        advance(PadBridge.CONTROLLER_SETTLE_MS)
+        val slot = (0..1).first { PadBridge.controllerForSlot(it) == other.id }
+        assertEquals(0.6f, requireNotNull(JoyConPadTest.RecordingWriter.pads[slot]).leftX)
+        assertEquals(0f, JoyConPadTest.RecordingWriter.pads[1 - slot]?.leftX ?: 0f)
+        motion(KeyCharacterMap.VIRTUAL_KEYBOARD, MotionEvent.AXIS_X to 0f)
+        assertTrue((0..1).all { (JoyConPadTest.RecordingWriter.pads[it]?.leftX ?: 0f) == 0f })
+    }
+
+    @Test fun aReinjectedStickIsDroppedWhenALaterOneFitsNoController() {
+        controller(id = 10)
+        bridge.controllerAdded()
+        motion(KeyCharacterMap.VIRTUAL_KEYBOARD, MotionEvent.AXIS_X to 0.8f)
+        controller(id = 11)
+        motion(KeyCharacterMap.VIRTUAL_KEYBOARD, MotionEvent.AXIS_X to 0f, accepted = false)
+        advance(PadBridge.CONTROLLER_SETTLE_MS)
+        assertTrue((0..1).all { (JoyConPadTest.RecordingWriter.pads[it]?.leftX ?: 0f) == 0f })
+    }
+
+    @Test fun aDirectHeldStickStaysWhenAnotherControllerReinjects() {
+        val held = controller(id = 10)
+        bridge.controllerAdded()
+        motion(held, MotionEvent.AXIS_X, 0.8f)
+        val other = controller(id = 11)
+        bridge.onKeyEvent(key(other, KeyEvent.KEYCODE_BUTTON_X))
+        motion(KeyCharacterMap.VIRTUAL_KEYBOARD, MotionEvent.AXIS_X to 0.6f)
+        advance(PadBridge.CONTROLLER_SETTLE_MS)
+        val slot = (0..1).first { PadBridge.controllerForSlot(it) == held.id }
+        assertEquals(0.8f, requireNotNull(JoyConPadTest.RecordingWriter.pads[slot]).leftX)
+    }
+
+    @Test fun aStickLetGoWhileAControllerSettlesStaysNeutral() {
+        val pad = controller(id = 10)
+        bridge.controllerAdded()
+        motion(pad, MotionEvent.AXIS_X, 0.8f)
+        motion(pad, MotionEvent.AXIS_X, 0f)
+        advance(PadBridge.CONTROLLER_SETTLE_MS)
+        assertEquals(0f, pad().leftX)
+    }
+
+    @Test fun aPressOnASettlingControllerBringsItsHeldStick() {
+        val pad = controller(id = 10)
+        bridge.controllerAdded()
+        motion(pad, MotionEvent.AXIS_X, 0.8f)
+        assertTrue(bridge.onKeyEvent(key(pad, KeyEvent.KEYCODE_BUTTON_X)))
+        assertEquals(0.8f, pad().leftX)
+        assertTrue(pad().isDown(PadState.X))
+    }
+
+    @Test fun theDpadOfASettlingControllerReplacesItsHeldStick() {
+        val pad = controller(id = 10)
+        bridge.controllerAdded()
+        motion(pad, MotionEvent.AXIS_X, 0.8f)
+        motion(pad, MotionEvent.AXIS_X to 0.3f, MotionEvent.AXIS_HAT_X to 1f)
+        assertEquals(0.3f, pad().leftX)
+        advance(PadBridge.CONTROLLER_SETTLE_MS)
+        assertEquals(0.3f, pad().leftX)
+    }
+
+    @Test fun aStickHeldBeforeInputIsReleasedDoesNotReturn() = heldStickDoesNotReturnAfter { bridge.releaseAll() }
+
+    @Test fun aStickHeldBeforeAProfileChangeDoesNotReturn() = heldStickDoesNotReturnAfter {
+        bridge.setInputProfile(InputProfile.defaults(InputProfile.GAME)
+            .withBinding(InputRole.PHYSICAL, InputControl.A, InputAction.Keys(listOf(57))))
+    }
+
+    @Test fun aStickHeldBeforeInputIsTurnedOffDoesNotReturn() = heldStickDoesNotReturnAfter {
+        bridge.setInputEnabled(false)
+        bridge.setInputEnabled(true)
+    }
+
+    private fun heldStickDoesNotReturnAfter(cancel: () -> Unit) {
+        bridge.setInputRouter(InputRouter(InputSourceOwnershipTest.RecordingOutput()))
+        val held = controller(id = 10)
+        bridge.controllerAdded()
+        motion(held, MotionEvent.AXIS_X, 0.8f)
+        cancel()
+        advance(PadBridge.CONTROLLER_SETTLE_MS)
+        assertEquals(0f, pad().leftX)
+        motion(held, MotionEvent.AXIS_X, 0.6f)
+        assertEquals(held.id, PadBridge.controllerForSlot(0))
+        assertEquals(0.6f, pad().leftX)
+    }
+
+    @Test fun anUnchangedProfileKeepsTheHeldStickOfASettlingController() {
+        bridge.setInputRouter(InputRouter(InputSourceOwnershipTest.RecordingOutput()))
+        val held = controller(id = 10)
+        bridge.controllerAdded()
+        motion(held, MotionEvent.AXIS_X, 0.8f)
+        bridge.setInputProfile(InputProfile.defaults(InputProfile.GAME))
+        bridge.setInputEnabled(true)
+        advance(PadBridge.CONTROLLER_SETTLE_MS)
+        assertEquals(0.8f, pad().leftX)
+    }
+
+    @Test fun aHeldStickLeavesWithItsController() {
+        val gone = controller(id = 10)
+        bridge.controllerAdded()
+        motion(gone, MotionEvent.AXIS_X, 0.8f)
+        bridge.onDeviceRemoved(gone.id)
+        advance(PadBridge.CONTROLLER_SETTLE_MS)
+        assertEquals(0f, pad().leftX)
+    }
+
     @Test fun inputFromAPlayerDoesNotSeatSettlingControllersEarly() {
         val player = controller(id = 10)
         bridge.onKeyEvent(key(player, KeyEvent.KEYCODE_BUTTON_X))
@@ -814,12 +1036,14 @@ class PadBridgeQamTest {
 
     private fun motion(device: InputDevice, axis: Int, value: Float) = motion(device, axis to value)
 
-    private fun motion(device: InputDevice, vararg values: Pair<Int, Float>) {
+    private fun motion(device: InputDevice, vararg values: Pair<Int, Float>) = motion(device.id, *values)
+
+    private fun motion(deviceId: Int, vararg values: Pair<Int, Float>, accepted: Boolean = true) {
         val event = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_MOVE, 1,
             arrayOf(MotionEvent.PointerProperties().apply { id = 0 }),
             arrayOf(MotionEvent.PointerCoords().apply { for ((axis, value) in values) setAxisValue(axis, value) }),
-            0, 0, 1f, 1f, device.id, 0, InputDevice.SOURCE_JOYSTICK, 0)
-        try { assertTrue(bridge.onMotionEvent(event)) } finally { event.recycle() }
+            0, 0, 1f, 1f, deviceId, 0, InputDevice.SOURCE_JOYSTICK, 0)
+        try { assertEquals(accepted, bridge.onMotionEvent(event)) } finally { event.recycle() }
     }
 
     private fun pad() = requireNotNull(JoyConPadTest.RecordingWriter.pads[0])
