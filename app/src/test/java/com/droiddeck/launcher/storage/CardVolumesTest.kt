@@ -35,8 +35,8 @@ class CardVolumesTest {
         return CardVolume(name, root, File(root, "Android/data/app/files").apply { mkdirs() }, 100, free)
     }
 
-    private fun game(dir: File?, bytes: Long, workshop: Long = 0) =
-        GameUsage(dir.hashCode(), "Game", null, "Card", false, 0L, bytes, 0L, 0L, workshop, emptyList(), gameDir = dir)
+    private fun game(dir: File?, bytes: Long, workshop: Long = 0, workshopDir: File? = dir) =
+        GameUsage(dir.hashCode(), "Game", null, "Card", false, 0L, bytes, 0L, 0L, workshop, emptyList(), gameDir = dir, workshopDir = workshopDir)
 
     private fun tool(bytes: Long, vararg dirs: File) =
         ToolUsage("tool$bytes", "Tool", bytes, ToolState.IN_USE, ToolReason.PROTON, 0, false, emptyList(), dirs.toList())
@@ -91,6 +91,23 @@ class CardVolumesTest {
         assertFalse(CardVolumes.measured(card, report(games = listOf(game(here, -1, -1)))) { -1 })
     }
 
+    @Test fun workshopFilesCountWithoutTheirGame() {
+        val card = card("1234-5678")
+        val left = game(null, 0, 4, File(card.root, "lib/workshop/1"))
+        assertEquals(mapOf(Bucket.GAME_DATA to 4L), CardVolumes.sizes(card, report(games = listOf(left)), emptyMap()) { -1 })
+        assertFalse(CardVolumes.measured(card, report(games = listOf(game(null, 0, -1, File(card.root, "lib/workshop/1"))))) { -1 })
+    }
+
+    @Test fun aCardThatComesInDuringAMeasurementIsMeasuredToo() {
+        val first = card()
+        val second = card("USB")
+        StorageState.cardLister = { listOf(first) }
+        StorageState.cardMeasure = { StorageState.cardLister = { listOf(first, second) }; mapOf(Bucket.TOOLS to 7L) }
+        StorageState.scanner = { report() }
+        StorageState.refresh(app)
+        await { StorageState.cards.size == 2 && StorageState.cards.all { it.sizes != null } }
+    }
+
     @Test fun theFreeSpaceIsReadAgainAfterTheFilesWereMeasured() {
         val card = card()
         StorageState.cardLister = { listOf(card) }
@@ -110,12 +127,9 @@ class CardVolumesTest {
         await { StorageState.cards.singleOrNull()?.sizes != null }
         val at = StorageState.cards.single().at
         Thread.sleep(20)
-        val asked = CountDownLatch(1)
-        StorageState.cardMeasure = { asked.countDown(); null }
+        StorageState.cardMeasure = { StorageState.cardLister = { listOf(card.copy(free = 10)) }; null }
         StorageState.refresh(app, force = true)
-        await { !StorageState.scanning && asked.count == 0L }
-        Thread.sleep(50)
-        shadowOf(Looper.getMainLooper()).idle()
+        await { StorageState.cards.single().free == 10L }
         assertEquals(at, StorageState.cards.single().at)
         assertEquals(7L, StorageState.cards.single().droiddeck)
     }

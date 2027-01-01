@@ -55,18 +55,19 @@ internal object CardVolumes {
 
     private fun CardVolume.holds(folder: File?) = folder != null && File(UsbLink.storagePath(folder.invariantSeparatorsPath)).startsWith(root)
 
+    fun holds(card: CardVolume, game: GameUsage) = card.holds(game.gameDir) || card.holds(game.workshopDir)
+
     /** Whether the size of every game on [card] is known: one that is not would show as files of someone else. */
     fun measured(card: CardVolume, report: StorageReport, storeBytes: (StoreGameUsage) -> Long): Boolean =
-        report.games.none { card.holds(it.gameDir) && (it.game < 0 || it.workshop < 0) } &&
+        report.games.none { card.holds(it.gameDir) && it.game < 0 || card.holds(it.workshopDir) && it.workshop < 0 } &&
             report.storeGames.none { card.holds(it.game.folder) && storeBytes(it) < 0 }
 
     /** [moved] with the games, and with Steam's tools, that [report] has on [card]. [storeBytes] is below 0 while unknown. */
     fun sizes(card: CardVolume, report: StorageReport, moved: Map<Bucket, Long>, storeBytes: (StoreGameUsage) -> Long): Map<Bucket, Long> {
         fun here(folder: File?) = card.holds(folder)
-        val games = report.games.filter { here(it.gameDir) }
         val own = mapOf(
-            Bucket.GAMES to games.sumOf { it.game.coerceAtLeast(0) },
-            Bucket.GAME_DATA to games.sumOf { it.workshop.coerceAtLeast(0) },
+            Bucket.GAMES to report.games.filter { here(it.gameDir) }.sumOf { it.game.coerceAtLeast(0) },
+            Bucket.GAME_DATA to report.games.filter { here(it.workshopDir) }.sumOf { it.workshop.coerceAtLeast(0) },
             Bucket.STORES to report.storeGames.filter { here(it.game.folder) }.sumOf { storeBytes(it).coerceAtLeast(0) },
             Bucket.TOOLS to report.tools.filter { t -> t.dirs.isNotEmpty() && t.dirs.all(::here) }.sumOf { it.bytes },
         )
