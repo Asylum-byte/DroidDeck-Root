@@ -94,6 +94,22 @@ static void threads(void) {
   printf("fork=%d\n", WEXITSTATUS(status));
 }
 
+static long mapped(void) {
+  long pages = 0;
+  FILE *f = fopen("/proc/self/statm", "r");
+  if (!f || fscanf(f, "%ld", &pages) != 1) return -1;
+  fclose(f);
+  return pages;
+}
+
+static void links(void) {
+  struct stat st;
+  long wrong = 0, before = mapped();
+  for (int i = 0; i < 200; i++) wrong += lstat("/etc/long-link", &st) != 0;
+  long grown = mapped() - before;
+  printf("wrong=%ld kept=%d\n", wrong, before > 0 && grown < 64);
+}
+
 static int opening;
 
 static void *open_waits(void *arg) {
@@ -204,6 +220,7 @@ int main(int argc, char **argv) {
     setitimer(ITIMER_REAL, &every, NULL);
     printf("wrong=%d signals=%d\n", wrong, handled > 20);
   }
+  if (!strcmp(mode, "links")) links();
   if (!strcmp(mode, "spawn-many")) {
     int good = 0;
     for (int i = 0; i < 80; i++) {
@@ -330,6 +347,7 @@ class NativeHookStaticPathsTest(unittest.TestCase):
         (self.root / "usr/bin/sh").symlink_to("/bin/sh")
         (self.root / "etc/only-in-root").write_text("inside")
         (self.root / "etc/link").symlink_to("/etc/only-in-root")
+        (self.root / "etc/long-link").symlink_to("/etc/" + "x" * 200)
         self.ldso = self.root / "usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1"
         for name in (self.ldso, self.root / "usr/bin/bash", self.root / "usr/bin/tool"):
             name.write_text(RECORDER)
@@ -543,6 +561,11 @@ class NativeHookStaticPathsTest(unittest.TestCase):
             with self.subTest(program.name):
                 self.assertEqual(self.start(program, "exec-signals").stdout.splitlines(), ["wrong=0 signals=1"])
 
+    def test_sizes_of_links_keep_no_memory(self):
+        for program in self.each_kind():
+            with self.subTest(program.name):
+                self.assertEqual(self.start(program, "links").stdout.splitlines(), ["wrong=0 kept=1"])
+
     def test_more_programs_than_slots_can_be_spawned(self):
         for program in self.each_kind():
             with self.subTest(program.name):
@@ -699,11 +722,11 @@ class NativeHookStaticPathsTest(unittest.TestCase):
                 data = program.read_bytes()
                 trailer = struct.unpack_from("<8sIIQQQIIQQ", data, len(data) - 64)
                 self.assertEqual(trailer[0], b"CXLIBEND")
-                self.assertEqual(trailer[1], 9)
+                self.assertEqual(trailer[1], 10)
                 cave_off = trailer[3]
                 hdr_magic, hdr_ver, _, scratch_rel = struct.unpack_from("<8sIIq", data, cave_off)
                 self.assertEqual(hdr_magic, b"CXGOSYS1")
-                self.assertEqual(hdr_ver, 9)
+                self.assertEqual(hdr_ver, 10)
                 _, loads = self.load_segments(data)
                 code = next(p for _, p in loads if p[2] == cave_off)
                 rw = max((p for _, p in loads if p[1] & 2), key=lambda p: p[3] + p[6])

@@ -179,6 +179,7 @@ static char **prepare_ddnatv_env(char *const envp[], const char *real_exe, const
     int has_hostname = 0;
     int has_link_root = 0;
     int has_exec_loader = 0;
+    int has_layer = 0;
     int has_preload_list = 0;
     int has_worker = 0;
     const char *preload_value = NULL;
@@ -212,6 +213,7 @@ static char **prepare_ddnatv_env(char *const envp[], const char *real_exe, const
             else if (strncmp(e, "DDNATV_HOSTNAME=", 16) == 0) has_hostname = 1;
             else if (strncmp(e, "DDNATV_LINK_ROOT=", 17) == 0) has_link_root = 1;
             else if (strncmp(e, "DDNATV_EXEC=", 12) == 0) has_exec_loader = 1;
+            else if (strncmp(e, "DDNATV_LAYER=", 13) == 0) has_layer = 1;
             else if (strncmp(e, "DDNATV_BECOME=", 14) == 0) become = e + 14;
             else if (strncmp(e, "DDH_WORKER_PID=", 15) == 0) has_worker = 1;
             else if (strncmp(e, "DPKG_DEB_THREADS_MAX=", 21) == 0) has_threads_max = 1;
@@ -231,7 +233,7 @@ static char **prepare_ddnatv_env(char *const envp[], const char *real_exe, const
         return NULL;
     }
     const char *host_preload = lse_emu_disabled ? (filtered_host_chain ? filtered_host_chain : "") : g_preload_host;
-    char **new_env = calloc(count + 27, sizeof(char *));
+    char **new_env = calloc(count + 28, sizeof(char *));
     int dst = 0;
     // The user the program runs as (hardlinks.c): this process's, whatever the environment it passes
     // says, unless DDNATV_BECOME asks for one, or the program is set-user-ID root's (the app's files
@@ -382,6 +384,8 @@ static char **prepare_ddnatv_env(char *const envp[], const char *real_exe, const
             new_env[dst++] = str;
         }
     }
+    // for a program that a worker starts: one started here has the layer whatever its environment says
+    if (!has_layer && (g_layer || g_layer_refused)) new_env[dst++] = strdup(g_layer ? "DDNATV_LAYER=1" : "DDNATV_LAYER=0");
     if (!has_link_root && g_link_root_len) {
         char *str = malloc(17 + g_link_root_len + 1);
         if (str) {

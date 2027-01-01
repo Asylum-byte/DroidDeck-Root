@@ -257,13 +257,78 @@ static int exec_preflight(const char *path) {
     return err;
 }
 
+// Under the system call layer every program starts in libddexec.so, Android's own too: the filter would end
+// one that the kernel started. "libddexec.so linker64 linker64 <program> <args...>", with the "#!" lines
+// followed that the kernel would have followed; NULL for what the filter does not concern (32-bit programs).
+static char **layer_argv(const char *path, char *const argv[], int *err) {
+    enum { LINES = 4, LINE = 256 };
+    static const char linker[] = "/system/bin/linker64";
+    int argc = 0;
+    while (argv && argv[argc]) argc++;
+    char **out = malloc(sizeof(char *) * (size_t)(argc + 5 + 2 * LINES) + LINES * LINE);
+    if (!out) {
+        *err = ENOMEM;
+        return NULL;
+    }
+    char *text = (char *)(out + argc + 5 + 2 * LINES);
+    char *words[2 * LINES];
+    int nwords = 0;
+    const char *program = path;
+    for (int line = 0;; line++) {
+        unsigned char head[LINE];
+        int fd = (int)call_orig_syscall(SYS_openat, AT_FDCWD, (unsigned long)program, O_RDONLY | O_CLOEXEC | O_NONBLOCK, 0, 0, 0);
+        long got = fd < 0 ? -1 : syscall(SYS_read, fd, head, sizeof(head) - 1);
+        int failed = errno;
+        if (fd >= 0) syscall(SYS_close, fd);
+        if (got < 0) {
+            *err = failed;
+            break;
+        }
+        head[got] = 0;
+        if (got < 2 || head[0] != '#' || head[1] != '!') {
+            static const unsigned char elf64[] = {0x7f, 'E', 'L', 'F', ELFCLASS64};
+            if (got < 20 || memcmp(head, elf64, sizeof(elf64)) != 0 || (head[18] | head[19] << 8) != EM_AARCH64) break;
+            int n = 0;
+            out[n++] = g_exec_loader;
+            out[n++] = (char *)linker;
+            out[n++] = (char *)linker;
+            out[n++] = (char *)program;
+            for (int i = nwords - 1; i >= 0; i--) out[n++] = words[i];
+            for (int i = 1; i < argc; i++) out[n++] = argv[i];
+            out[n] = NULL;
+            return out;
+        }
+        if (line == LINES) {
+            *err = ELOOP;
+            break;
+        }
+        char *copy = text + line * LINE;
+        memcpy(copy, head + 2, (size_t)got - 1);
+        copy[strcspn(copy, "\n")] = 0;
+        char *interp = copy + strspn(copy, " \t");
+        char *arg = interp + strcspn(interp, " \t");
+        if (*arg) *arg++ = 0;
+        arg += strspn(arg, " \t");
+        for (size_t n = strlen(arg); n > 0 && (arg[n - 1] == ' ' || arg[n - 1] == '\t'); n--) arg[n - 1] = 0;
+        if (!*interp) {
+            *err = ENOEXEC;
+            break;
+        }
+        words[nwords++] = (char *)program;
+        if (*arg) words[nwords++] = arg;
+        program = interp;
+    }
+    free(out);
+    return NULL;
+}
+
 // "libddexec.so <path> <argv...>"; NULL when [path] is executed directly, as a "#!" script the
 // kernel hands to its interpreter is. *err is set when the exec would fail.
 static char **loader_argv(const char *path, char *const argv[], int *err) {
     *err = 0;
-    if (exec_directly(path)) return NULL;
+    if (exec_directly(path)) return g_layer && strcmp(path, g_exec_loader) != 0 ? layer_argv(path, argv, err) : NULL;
     int preflight = exec_preflight(path);
-    if (preflight == -1) return NULL;
+    if (preflight == -1) return g_layer ? layer_argv(path, argv, err) : NULL;
     *err = preflight;
     if (*err) return NULL;
     int argc = 0;
@@ -605,8 +670,14 @@ static int ddnatv_execve(const char *filename, char *const argv[], char *const e
             return ret;
         }
     } else {
-        // Any binary outside DDNATV_ROOT is an Android host binary (e.g. /system/bin/su, /sbin/su, /data/adb/...)
-        char **sys_env = clean_env_for_system(envp);
+        // Any binary outside DDNATV_ROOT is an Android host binary (e.g. /system/bin/su, /sbin/su, /data/adb/...),
+        // but for a file without a name, which a program of the rootfs made (execveat)
+        char **sys_env = strncmp(target, "/proc/self/fd/", 14) == 0 ? prepare_ddnatv_env(envp, target, NULL)
+                                                                     : clean_env_for_system(envp);
+        if (!sys_env) {
+            errno = ENOMEM;
+            return -1;
+        }
         int ret = run_execve(orig_execve, target, argv, sys_env);
         int saved_errno = errno;
         free_modified_env(sys_env, envp);
@@ -632,6 +703,67 @@ static int ddnatv_execve(const char *filename, char *const argv[], char *const e
 
 int execve(const char *filename, char *const argv[], char *const envp[]) {
     return ddnatv_execve(filename, argv, envp, 0);
+}
+
+// The kernel would start the program itself, so one given by a descriptor is started by its name
+int execveat(int dirfd, const char *path, char *const argv[], char *const envp[], int flags) {
+    char full[PATH_MAX], link[32], one;
+    if (flags & ~(AT_EMPTY_PATH | AT_SYMLINK_NOFOLLOW)) {
+        errno = EINVAL;
+        return -1;
+    }
+    if (!path || (!*path && !(flags & AT_EMPTY_PATH))) {
+        errno = path ? ENOENT : EFAULT;
+        return -1;
+    }
+    // A descriptor of a link is never followed
+    if (*path ? (flags & AT_SYMLINK_NOFOLLOW) && readlinkat(dirfd, path, &one, 1) > 0
+              : call_orig_syscall(SYS_readlinkat, (unsigned long)dirfd, (unsigned long)path, (unsigned long)&one, 1, 0, 0) > 0) {
+        errno = ELOOP;
+        return -1;
+    }
+    if (*path == '/' || (dirfd == AT_FDCWD && *path)) return execve(path, argv, envp);
+    if (dirfd == AT_FDCWD) { // the working directory
+        errno = EACCES;
+        return -1;
+    }
+    snprintf(link, sizeof(link), "/proc/self/fd/%d", dirfd);
+    ssize_t n = readlink(link, full, sizeof(full) - 1);
+    if (n <= 0) {
+        errno = EBADF;
+        return -1;
+    }
+    full[n] = 0;
+    if (*path) {
+        size_t len = strlen(path);
+        if ((size_t)n + len + 2 > sizeof(full)) {
+            errno = ENAMETOOLONG;
+            return -1;
+        }
+        full[n] = '/';
+        memcpy(full + n + 1, path, len + 1);
+        return execve(full, argv, envp);
+    }
+    static const char gone[] = " (deleted)";
+    size_t end = sizeof(gone) - 1;
+    if (*full == '/' && strncmp(full, "/memfd:", 7) != 0 && ((size_t)n < end || strcmp(full + n - end, gone) != 0))
+        return execve(full, argv, envp);
+    int kept = fcntl(dirfd, F_DUPFD, 0); // it has no name: a copy that stays open when the program starts
+    if (kept < 0) return -1;
+    snprintf(link, sizeof(link), "/proc/self/fd/%d", kept);
+    execve(link, argv, envp);
+    int err = errno;
+    close(kept);
+    errno = err;
+    return -1;
+}
+
+int fexecve(int fd, char *const argv[], char *const envp[]) {
+    if (fd < 0 || !argv || !envp) {
+        errno = EINVAL;
+        return -1;
+    }
+    return execveat(fd, "", argv, envp, AT_EMPTY_PATH);
 }
 
 // ---- fork() ---------------------------------------------------------------------------------
@@ -711,13 +843,9 @@ static void prepare_exec_in_parent(int level) {
     errno = saved_errno;
 }
 
-pid_t fork(void) {
-    static pid_t (*orig_fork)(void) = NULL;
-    if (!orig_fork) orig_fork = (pid_t (*)(void))dlsym(RTLD_NEXT, "fork");
-    if (!orig_fork) {
-        errno = ENOSYS;
-        return -1;
-    }
+static pid_t raw_fork(void) { return (pid_t)call_orig_syscall(SYS_clone, SIGCHLD, 0, 0, 0, 0, 0); }
+
+static pid_t hooked_fork(pid_t (*make)(void)) {
     int done = __atomic_load_n(&g_exec_prepared, __ATOMIC_ACQUIRE);
     if (done < 2) {
         static int forks = 0;
@@ -727,8 +855,9 @@ pid_t fork(void) {
     ddh_prepare();
     pid_t forker = (pid_t)syscall(SYS_gettid);
     pid_t forking = (pid_t)syscall(SYS_getpid);
-    pid_t pid = orig_fork();
+    pid_t pid = make();
     if (pid == 0) {
+        if (g_layer) g_layer->forked();
         kept_forked();
         kept_close_forked();
         ddh_drop_worker_binder();
@@ -741,6 +870,16 @@ pid_t fork(void) {
     // execve() is a real one (only read in the usual case, so no page is copied for it)
     if (pid == 0 && __atomic_load_n(&g_exec_rehearsal, __ATOMIC_RELAXED)) __atomic_store_n(&g_exec_rehearsal, 0, __ATOMIC_RELAXED);
     return pid;
+}
+
+pid_t fork(void) {
+    static pid_t (*orig_fork)(void) = NULL;
+    if (!orig_fork) orig_fork = (pid_t (*)(void))dlsym(RTLD_NEXT, "fork");
+    if (!orig_fork) {
+        errno = ENOSYS;
+        return -1;
+    }
+    return hooked_fork(orig_fork);
 }
 
 extern char **environ;
@@ -964,7 +1103,7 @@ static int spawn_script(pid_t *pid, const char *script, const char *elf_target, 
     if (by_android) {
         orig_posix_spawn_f_type orig_posix_spawn = real_posix_spawn();
         char **sys_env = clean_env_for_system(envp);
-        ret = orig_posix_spawn ? orig_posix_spawn(pid, rewritten_interp, file_actions, attrp, new_argv, sys_env) : ENOSYS;
+        ret = orig_posix_spawn ? run_spawn(orig_posix_spawn, pid, rewritten_interp, file_actions, attrp, new_argv, sys_env) : ENOSYS;
         free_modified_env(sys_env, envp);
     } else {
         ret = ddnatv_posix_spawn(pid, rewritten_interp, file_actions, attrp, new_argv, envp, depth + 1);

@@ -1090,6 +1090,8 @@ class SessionService : Service() {
             // A session that may be saved keeps reaching the exec helper after the app is reinstalled,
             // which moves its native libraries: through a link this app keeps current.
             if (snapshots) com.droiddeck.launcher.runtime.NativeGuest.stableExecLoader(this)?.let { env["DDNATV_EXEC"] = it }
+            // The saved processes have the call layer where ddsnap's own would be; each brings its own back
+            if (restoring != null) env["DDNATV_LAYER"] = "0"
         } else prootEnv
 
         // The terminal and the bottom desktop run the way the session does: without proot when it does

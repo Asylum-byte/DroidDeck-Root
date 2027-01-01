@@ -5,9 +5,13 @@ import subprocess
 import tempfile
 import unittest
 
-from tools.tests.test_ddexec_reexec import SOURCE, ndk_clang
+from tools.tests.ddexec_build import build
+from tools.tests.test_ddexec_reexec import ndk_clang
 from tools.tests.test_native_hook_go_identity import HOOK_BUILD, LAUNCHER
 from tools.tests.test_usr2_preload import runner
+
+# Stands in for the guest's ld.so where only its headers are read
+LINKER = Path("/usr/aarch64-linux-gnu/lib/ld-linux-aarch64.so.1")
 
 MAIN = r"""
 package main
@@ -67,10 +71,7 @@ class NativeHookGoExecTest(unittest.TestCase):
         cls.launcher = tmp / "launcher"
         subprocess.run([cls.cc, "-O1", "-o", str(cls.launcher), str(tmp / "launcher.c")], check=True)
         cls.built_loader = tmp / "loader-build"
-        subprocess.run([clang, "--target=aarch64-linux-android29", "-shared", "-fPIC", "-O2", "-ffreestanding",
-                        "-fno-builtin", "-fno-stack-protector", "-fno-asynchronous-unwind-tables", "-nostdlib",
-                        "-Wl,-e,_start", "-Wl,-z,noexecstack", "-Wl,--no-undefined", "-Wl,-Bsymbolic",
-                        "-Wl,-z,max-page-size=16384", "-o", str(cls.built_loader), str(SOURCE)], check=True)
+        build(clang, cls.built_loader)
         cls.root = tmp / "root"
         cls.ldso = cls.root / "usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1"
         cls.bash = cls.root / "usr/bin/bash"
@@ -116,7 +117,7 @@ class NativeHookGoExecTest(unittest.TestCase):
             recorder.replace(started)
             hidden = self.ldso.with_name("hidden")
             if linker is None and loader == "libddexec.so" and "MANY" not in extra:
-                linker = self.built_loader.read_bytes()
+                linker = LINKER.read_bytes()
             replaced = without_linker or linker is not None
             if replaced:
                 self.ldso.rename(hidden)
@@ -188,7 +189,7 @@ class NativeHookGoExecTest(unittest.TestCase):
         self.assertEqual(self.run_program(without_linker=True)[2], ["no such file or directory"])
 
     def test_a_linker_that_is_not_a_program_is_reported_to_the_program(self):
-        whole = self.built_loader.read_bytes()
+        whole = LINKER.read_bytes()
         for name, linker in (("empty", b""), ("cut", whole[:40]), ("text", b"#!/bin/sh\n" * 20), ("zeros", bytes(4096)),
                              ("another processor", whole[:18] + b"\x3e\0" + whole[20:])):
             with self.subTest(name):

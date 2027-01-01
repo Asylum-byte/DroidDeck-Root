@@ -19,6 +19,7 @@ int execve(const char *path, char *const argv[], char *const envp[]) {
   for (int i = 0; envp[i]; i++) {
     if (strncmp(envp[i], "DDNATV_USER=", 12) == 0 || strncmp(envp[i], "DDNATV_BECOME=", 14) == 0)
       printf("env\t%d\t%s\n", i, envp[i]);
+    if (strncmp(envp[i], "DDNATV_LAYER=", 13) == 0) printf("layer\t%s\n", envp[i] + 13);
   }
   printf("exec\n");
   fflush(stdout);
@@ -107,11 +108,13 @@ class NativeHookUserModeTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def run_probe(self, *args, user=None):
+    def run_probe(self, *args, user=None, layer=None):
         hook_env = {"DDNATV_ROOT": str(self.root), "LD_PRELOAD": f"{self.hook}:{self.recorder}"}
         if user:
             hook_env["DDNATV_USER"] = user
-        env = {k: v for k, v in os.environ.items() if k not in ("LD_PRELOAD", "DDNATV_ROOT", "DDNATV_USER")}
+        if layer:
+            hook_env["DDNATV_LAYER"] = layer
+        env = {k: v for k, v in os.environ.items() if k not in ("LD_PRELOAD", "DDNATV_ROOT", "DDNATV_USER", "DDNATV_LAYER")}
         if user:
             # A peer's user is the first entry of /proc/PID/environ, which under qemu is qemu's own
             env = {"DDNATV_USER": user, **env}
@@ -163,6 +166,10 @@ class NativeHookUserModeTest(unittest.TestCase):
     def test_become_reaches_a_scripts_interpreter(self):
         self.assertNotIn("env", self.run_probe("exec", "DDNATV_BECOME=root", "/bin/script", user="app"))
         self.assertEqual([["0", "DDNATV_USER=app"]], self.run_probe("exec", "DDNATV_BECOME=app", "/bin/script")["env"])
+
+    def test_a_refused_call_layer_stays_refused_in_a_cleared_environment(self):
+        self.assertEqual([["0"]], self.run_probe("exec", layer="0")["layer"])
+        self.assertNotIn("layer", self.run_probe("exec"))
 
     def test_root_never_passes_an_app_user_on(self):
         self.assertNotIn("env", self.run_probe("exec", "DDNATV_USER=app"))

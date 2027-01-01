@@ -18,18 +18,21 @@
 #include <elf.h>
 #include <linux/filter.h>
 #include <linux/seccomp.h>
+
 #include <sys/auxv.h>
+
+#include "../layer/layer_abi.h"
 
 #ifndef SYS_SECCOMP
 #define SYS_SECCOMP 1
 #endif
-#define CLOCKSHIFT_TRAP 0x44c5  // this filter's traps, told from Android's (0) and a program's own
+#define CLOCKSHIFT_TRAP DDL_CLOCK_TRAP  // this filter's traps, told from Android's (0) and a program's own
 #define CLOCKSHIFT_FILE "/tmp/.dd-clock-shift"
 
 // A trapped call made again by this library carries a mark in an argument the call does not read, and the
 // filter lets a marked call through. The mark is the same in every process, so one filter serves a program
 // and the programs it starts, whose copies of this library sit at other addresses.
-#define SHIFT_MARK 0x000044c55ca1ab1eULL
+#define SHIFT_MARK DDL_CLOCK_MARK
 
 static int64_t g_shift_mono_ns, g_shift_boot_ns;
 static int g_shift_vdso_done, g_shift_filter_done;
