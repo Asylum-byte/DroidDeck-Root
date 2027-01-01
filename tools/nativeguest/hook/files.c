@@ -344,7 +344,7 @@ int open(const char *pathname, int flags, ...) {
     if (!target) target = (opens_last_link(flags) ? rewrite_real_path : rewrite_real_path_follow)(pathname, buf, sizeof(buf));
     char reached[PATH_MAX];
     if (!opens_last_link(flags)) target = card_link_reached(AT_FDCWD, target, reached, sizeof(reached));
-    if (!target || refuses_card_link(target, flags)) return -1;
+    if (!target || refuses_card_link(target, flags) || writes_proton_on_card(AT_FDCWD, target, flags)) return -1;
     if (open_needs_mode(flags)) {
         va_list args;
         va_start(args, flags);
@@ -386,7 +386,7 @@ int openat(int dirfd, const char *pathname, int flags, ...) {
     if (!target) target = (pathname && pathname[0] == '/') ? (opens_last_link(flags) ? rewrite_real_path : rewrite_real_path_follow)(pathname, buf, sizeof(buf)) : pathname;
     char reached[PATH_MAX];
     if (!opens_last_link(flags)) target = card_link_reached(dirfd, target, reached, sizeof(reached));
-    if (!target || refuses_card_link(target, flags)) return -1;
+    if (!target || refuses_card_link(target, flags) || writes_proton_on_card(dirfd, target, flags)) return -1;
     if (open_needs_mode(flags)) {
         va_list args;
         va_start(args, flags);
@@ -582,7 +582,8 @@ int openat2(int dirfd, const char *pathname, struct ddnatv_open_how *how, size_t
         }
         target = end;
     }
-    if (how && usize >= sizeof(*how) && refuses_card_link(target, (int)how->flags)) return -1;
+    if (how && usize >= sizeof(*how) &&
+        (refuses_card_link(target, (int)how->flags) || writes_proton_on_card(dirfd, target, (int)how->flags))) return -1;
     if (orig_openat2) {
         int ret = orig_openat2(dirfd, target, how, usize);
         if (ret >= 0 || errno != ENOSYS) return openat2_or_reopen_memfd(ret, pathname, how);
@@ -647,6 +648,17 @@ static int mode_makes_new_file(const char *mode) {
     return mode && mode[0] != 'r' && mode[strcspn(mode, "x,")] == 'x';
 }
 
+static int mode_writes_proton_on_card(const char *target, const char *mode, FILE *reopened) {
+    if (!mode || (mode[0] == 'r' && mode[strcspn(mode, "+,")] != '+')) return 0;
+    char own[32];
+    int fd = !target && reopened ? fileno(reopened) : -1;
+    if (fd >= 0) {
+        snprintf(own, sizeof(own), "/proc/self/fd/%d", fd);
+        target = own;
+    }
+    return writes_proton_on_card(AT_FDCWD, target, O_RDWR | (mode[0] == 'r' ? 0 : O_CREAT) | (mode_makes_new_file(mode) ? O_EXCL : 0));
+}
+
 // Hook fopen
 FILE *fopen(const char *pathname, const char *mode) {
     static FILE *(*orig_fopen)(const char *, const char *) = NULL;
@@ -670,7 +682,7 @@ FILE *fopen(const char *pathname, const char *mode) {
     char reached[PATH_MAX];
     if (!mode_makes_new_file(mode)) target = card_link_reached(AT_FDCWD, target, reached, sizeof(reached));
     if (pathname && !target) return NULL;
-    if (!mode_makes_new_file(mode) && refuses_card_link(target, 0)) return NULL;
+    if ((!mode_makes_new_file(mode) && refuses_card_link(target, 0)) || mode_writes_proton_on_card(target, mode, NULL)) return NULL;
     return orig_fopen(target, mode);
 }
 
@@ -683,7 +695,8 @@ FILE *freopen(const char *pathname, const char *mode, FILE *stream) {
                                                    : rewrite_path_follow(pathname, buf, sizeof(buf));
     char reached[PATH_MAX];
     if (!mode_makes_new_file(mode)) target = card_link_reached(AT_FDCWD, target, reached, sizeof(reached));
-    if ((pathname && !target) || (!mode_makes_new_file(mode) && refuses_card_link(target, 0))) {
+    if ((pathname && !target) || (!mode_makes_new_file(mode) && refuses_card_link(target, 0)) ||
+        mode_writes_proton_on_card(target, mode, stream)) {
         int refused = errno;
         fclose(stream);
         errno = refused;
