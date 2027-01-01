@@ -385,7 +385,7 @@ object StorageScan {
                 com.droiddeck.launcher.frontend.SteamAppInfo.infos(
                     context,
                     unsafeIds,
-                    File(if (lib.x64) x64Root ?: steamRoot else steamRoot, "appcache/appinfo.vdf"),
+                    com.droiddeck.launcher.frontend.SteamAppInfo.appinfoFile(if (lib.x64) x64Root ?: steamRoot else steamRoot),
                 )
             }.getOrDefault(emptyMap())
             for (id in ids) {
