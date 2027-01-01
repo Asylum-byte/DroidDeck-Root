@@ -2805,6 +2805,7 @@ case $mode in
     _dd_lang=()
     [ -n "${DD_STEAM_LANGUAGE:-}" ] && _dd_lang=(-language "$DD_STEAM_LANGUAGE")
     steam_beta=$steam_root/package/beta
+    rm -f "$HOME/.cache/droiddeck/steam-import.json" "$HOME/.cache/droiddeck/steam-import.answer"
     if [ -n "${DD_ADDED_GAMES:-}" ] && [ -f "$DD_ADDED_GAMES" ]; then
       if [ "$steam_x64" = 0 ]; then
         droiddeck-steam-games watch "$steam_root" "$DD_ADDED_GAMES" &

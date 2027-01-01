@@ -21,6 +21,6 @@ object SteamImportPrompt {
         val dir = folder(root).apply { mkdirs() }
         val temp = File(dir, "steam-import.answer.tmp")
         temp.writeText(JSONObject().put("token", token).put("choice", if (now) "now" else "later").toString())
-        temp.renameTo(File(dir, "steam-import.answer"))
+        temp.renameTo(File(dir, "steam-import.answer")).also { if (it) File(dir, "steam-import.json").delete() }
     }.getOrDefault(false)
 }
