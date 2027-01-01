@@ -1203,6 +1203,24 @@ class InterruptedPrefixSetup(unittest.TestCase):
         self.assertEqual(['a.dll', 'b.dll'], self.linked())
         self.assertEqual([], list(self.system32.glob('*.dd-new')))
 
+    def test_many_files_are_linked_by_few_programs(self):
+        other = self.root / 'other'
+        other.mkdir()
+        names = [f'x{i}.dll' for i in range(450)]
+        for name in names:
+            (self.builtins / name).write_text('bionic')
+        for name in names[:150]:
+            (self.system32 / name).symlink_to(other / name)
+        for name in names[150:300]:
+            (self.system32 / name).symlink_to(self.builtins / name)
+        (other / 'x0.dll').write_text('proton')
+        count = f'ln() {{ echo >> "{self.root}/ln"; command ln "$@"; }}\nreadlink() {{ echo >> "{self.root}/ln"; }}'
+        self.assertEqual(0, self.prepare(link=count))
+        for name in names:
+            self.assertEqual(str(self.builtins / name), os.readlink(self.system32 / name))
+        self.assertEqual('proton', (other / 'x0.dll').read_text())
+        self.assertLess(len((self.root / 'ln').read_text()), 10)
+
     def test_runtime_copies_survive_an_interrupted_copy_and_are_made_once_per_tool(self):
         (self.builtins / 'msvcp140.dll').write_text('Wine builtin DLL bionic')
         (self.builtins / 'msvcp140.dll').chmod(0o444)
@@ -1274,16 +1292,15 @@ class InterruptedPrefixSetup(unittest.TestCase):
         old = self.root / 'old.dll'
         old.write_text('old tool')
         path = self.system32 / 'a.dll'
-        for step, suffix in (('ln', '.dd-new'), ('mv', '')):
+        for step, target in (('ln', '/system32/links.dd-new/'), ('mv', '/system32/')):
             for kind in ('builtin', 'link'):
                 with self.subTest(step=step, kind=kind):
                     self.stamp().unlink(missing_ok=True)
                     path.unlink(missing_ok=True)
                     path.symlink_to(old) if kind == 'link' else path.write_text('Wine builtin DLL proton')
-                    with self.broken_command(step, f'/system32/a.dll{suffix}') as broken:
+                    with self.broken_command(step, target) as broken:
                         self.assert_unfinished(broken)
                     self.assertEqual('old tool' if kind == 'link' else 'Wine builtin DLL proton', path.read_text())
-                    self.assertTrue((self.system32 / 'b.dll').is_symlink())
                     self.assert_finished()
                     self.assertEqual('bionic', path.read_text())
         self.assertEqual('old tool', old.read_text())
@@ -1293,7 +1310,8 @@ class InterruptedPrefixSetup(unittest.TestCase):
             with self.subTest(link=path.name):
                 self.stamp().unlink(missing_ok=True)
                 path.unlink(missing_ok=True)
-                with self.broken_command('ln', str(path)) as broken:
+                target = '/system32/links.dd-new/' if path.suffix else str(path)
+                with self.broken_command('ln', target) as broken:
                     self.assert_unfinished(broken)
                 self.assertFalse(path.is_symlink())
                 self.assert_finished()

@@ -15,6 +15,7 @@
 #include <sys/syscall.h>
 #include <sys/uio.h>
 #include <sys/vfs.h>
+#include <time.h>
 #include <unistd.h>
 
 #ifndef SYS_openat2
@@ -366,6 +367,52 @@ int dd_pid_syscall(long number, const long *args, long *ret) __attribute__((weak
 int dd_spill_syscall(long number, const long *args, long *ret) __attribute__((weak, visibility("hidden")));
 int dd_pac_syscall(long number, const long *args, long *ret) __attribute__((weak, visibility("hidden")));
 
+#define OWNER_FIRST_LOOK_NS 100000000L
+#define OWNER_LOOK_NS 500000000L
+#define OWNER_LONG_S 1000000000L
+
+static int64_t owner_clock(void) {
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  return (int64_t)now.tv_sec * 1000000000 + now.tv_nsec;
+}
+
+// Android does not let an app use set_robust_list(), so a lock in shared memory stays with a thread that was killed.
+// Steam waits for the locks it shares with games by itself and stood still for three minutes when a game ended with
+// one. What the kernel would have done is done here, by the thread that waits.
+static int wait_for_owner(const long *args, long *ret) {
+  uint32_t *word = (uint32_t *)args[0], held = (uint32_t)args[2];
+  const struct timespec *timeout = (const struct timespec *)args[3];
+  if ((int)args[1] != FUTEX_WAIT || !(held & FUTEX_WAITERS) || (held & FUTEX_OWNER_DIED) || !(held & FUTEX_TID_MASK)) {
+    return 0;
+  }
+  if (timeout && (timeout->tv_sec < 0 || timeout->tv_nsec < 0 || timeout->tv_nsec >= 1000000000L)) {
+    return 0;
+  }
+  if (timeout && timeout->tv_sec > OWNER_LONG_S) {
+    timeout = NULL;
+  }
+  int64_t until = timeout ? owner_clock() + (int64_t)timeout->tv_sec * 1000000000 + timeout->tv_nsec : INT64_MAX;
+  for (long look = OWNER_FIRST_LOOK_NS;; look = OWNER_LOOK_NS) {
+    int64_t left = timeout ? until - owner_clock() : look;
+    int last = left <= look;
+    struct timespec slice = {0, left < 0 ? 0 : last ? (long)left : look};
+    *ret = real_syscall(SYS_futex, args[0], args[1], args[2], (long)&slice, args[4], args[5]);
+    if (*ret != -1 || errno != ETIMEDOUT) {
+      return 1;
+    }
+    if (syscall(SYS_tkill, (long)(held & FUTEX_TID_MASK), 0L) == -1 && errno == ESRCH &&
+        __sync_bool_compare_and_swap(word, held, FUTEX_WAITERS | FUTEX_OWNER_DIED)) {
+      *ret = 0;
+      return 1;
+    }
+    if (timeout && last) {
+      errno = ETIMEDOUT;
+      return 1;
+    }
+  }
+}
+
 long syscall(long number, ...) {
   va_list ap;
   long args[6];
@@ -404,6 +451,9 @@ long syscall(long number, ...) {
     return handled;
   }
   if (dd_writewatch_syscall(number, args, real_syscall, &handled)) {
+    return handled;
+  }
+  if (number == SYS_futex && wait_for_owner(args, &handled)) {
     return handled;
   }
   if (number == SYS_openat2) {

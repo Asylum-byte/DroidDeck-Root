@@ -57,8 +57,8 @@ class InputRouter @JvmOverloads constructor(
     }
 
     @Synchronized
-    fun setProfile(next: InputProfile) {
-        if (profile == next) return
+    fun setProfile(next: InputProfile): Boolean {
+        if (profile == next) return false
         for (snapshot in snapshots) snapshot()
         for (pad in pads) pad.snapshot()
         profile = next
@@ -67,6 +67,7 @@ class InputRouter @JvmOverloads constructor(
         wheel = 0f
         horizontalWheel = 0f
         moving = false
+        return true
     }
 
     @JvmOverloads

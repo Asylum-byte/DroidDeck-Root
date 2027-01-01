@@ -69,6 +69,22 @@ static void *worker(void *arg) {
   return NULL;
 }
 
+static void *visit_sites(void *arg) {
+  for (int i = 0; i < 2; i++)
+    __asm__ volatile(".rept 288\n\tldaddal %x0, xzr, [%1]\n\t.endr"
+                     : : "r"((uint64_t)1), "r"(arg) : "memory");
+  return NULL;
+}
+
+static void check_site_log(void) {
+  pthread_t threads[4];
+  for (int i = 0; i < 4; i++)
+    check(pthread_create(&threads[i], NULL, visit_sites, &counter64) == 0, "start site worker");
+  for (int i = 0; i < 4; i++)
+    check(pthread_join(threads[i], NULL) == 0, "join site worker");
+  check(counter64 == 4 * 2 * 288, "all sites ran");
+}
+
 static volatile sig_atomic_t app_handler_ran;
 
 static void app_sigill(int sig, siginfo_t *info, void *context) {
@@ -243,6 +259,10 @@ static __attribute__((noinline)) void single_forms(void) {
 }
 
 int main(int argc, char **argv) {
+  if (argc == 2 && strcmp(argv[1], "site-log") == 0) {
+    check_site_log();
+    return 0;
+  }
   if (argc == 2 && strcmp(argv[1], "sigill-fork") == 0) {
     check_forked_actions();
     puts("sigill fork ok");

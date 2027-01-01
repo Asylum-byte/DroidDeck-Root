@@ -371,7 +371,7 @@ __attribute__((used, noreturn)) void ddexec_main(uintptr_t *sp) {
     uintptr_t page = auxv_get(auxv, AT_PAGESZ, 4096);
     struct image prog, interp;
     if (layered) {
-        layer_android = seq(base_name(path), "linker64");
+        if (seq(base_name(path), "linker64")) layer_for_android();
         layer_libc_trusted = hooked(args, envp);
         layer_describe(envp, path);
     }

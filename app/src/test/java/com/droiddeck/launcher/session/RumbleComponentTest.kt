@@ -581,6 +581,56 @@ class RumbleComponentTest {
         assertFalse(shadowOf(vibrator).isVibrating)
     }
 
+    @Test fun unaffiliatedSteamVirtualEffectDoesNotBuzzTheHandheldWhenNativeBleOwnsInput() {
+        activeController(PadBridge.NO_CONTROLLER)
+        val ble = FakeMotors()
+        rumble.nativeSteamMotors = ble
+        rumble.nativeSteamControllerActive = { true }
+        effect(slot = 16)
+        assertEquals(1, ble.played.size)
+        assertFalse(shadowOf(vibrator).isVibrating)
+        activeController(PAD_ID)
+        effect(slot = 16)
+        assertTrue(ble.vibrating)
+        activeController(PadBridge.NO_CONTROLLER)
+        rumble.nativeSteamControllerActive = { false }
+        effect(slot = 16)
+        assertFalse(ble.vibrating)
+        assertTrue(shadowOf(vibrator).isVibrating)
+    }
+
+    @Test fun theSteamControllerFollowsTheSavedMotorLimits() {
+        val sent = mutableListOf<Triple<Int, Int, Long>>()
+        rumble.nativeSteamRumble = { strong, weak, ms -> sent += Triple(strong, weak, ms) }
+        rumble.nativeSteamControllerActive = { true }
+        effect(strong = 65535, weak = 65535, slot = 16)
+        idle(200)
+        assertEquals(65535 to 65535, sent.last().let { it.first to it.second })
+        ControllerPrefs.setRumbleLeftRange(context, 0, 0)
+        ControllerPrefs.setRumbleRightRange(context, 0, 100)
+        idle(200)
+        effect(strong = 65535, weak = 65534, slot = 16)
+        idle(200)
+        assertEquals(0 to 99 * 257, sent.last().let { it.first to it.second })
+        effect(strong = 0, weak = 0, slot = 16)
+        idle(200)
+        assertEquals(Triple(0, 0, 0L), sent.last())
+    }
+
+    @Test fun nativeHoldStopsAfterAnotherControllerBecomesEligible() {
+        val ble = FakeMotors()
+        var soleNativeController = true
+        rumble.nativeSteamMotors = ble
+        rumble.nativeSteamControllerActive = { soleNativeController }
+        effect(slot = 16, ms = RumbleComponent.HOLD_MS)
+        assertTrue(ble.vibrating)
+        soleNativeController = false
+        idle(RumbleComponent.KEEPALIVE_MS + 100)
+        assertFalse(ble.vibrating)
+        assertEquals(1, ble.played.size)
+        assertFalse(shadowOf(vibrator).isVibrating)
+    }
+
     @Test fun aReseatedSteamVirtualPadRumblesTheControllerInUse() {
         val idle = FakeMotors()
         val inUse = FakeMotors()

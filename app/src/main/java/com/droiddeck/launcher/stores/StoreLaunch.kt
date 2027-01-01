@@ -109,6 +109,14 @@ object StoreLaunch {
             lines += "taskkill /f /im Origin.exe >nul 2>&1"
         } else if (sidecar.store == Store.GOG) {
             lines += "$run %*"
+        } else if (sidecar.store == Store.BATTLENET && exe.endsWith(".exe", ignoreCase = true)) {
+            val native = "%~dp0${exe.dropLast(4)}$ARM64_CLIENT"
+            lines += "if /i not \"%PROCESSOR_IDENTIFIER:~0,3%\"==\"ARM\" goto run"
+            lines += "if not exist \"$native\" goto run"
+            lines += "\"$native\"" + (if (args.isNotEmpty()) " $args" else "")
+            lines += "goto :eof"
+            lines += ":run"
+            lines += run
         } else {
             lines += run
         }
@@ -147,6 +155,7 @@ object StoreLaunch {
         return if (' ' in clean && !clean.contains('"')) "\"$clean\"" else clean
     }
 
+    private const val ARM64_CLIENT = "-arm64.exe"
     private const val CODE_VAR = "DD_X"
     private const val CLIENT_VAR = "DD_A"
     private const val PARENT_VAR = "DD_P"
@@ -197,6 +206,11 @@ object StoreLaunch {
     private val committing = Any()
 
     fun refreshLauncher(context: Context, folder: File, sidecar: StoreGameSidecar): Boolean {
+        if (sidecar.store == Store.BATTLENET) {
+            runCatching { refreshSaved(folder, sidecar) }
+                .onFailure { Log.w(TAG, "launcher not rewritten for ${sidecar.id}: ${it.javaClass.simpleName}") }
+            return true
+        }
         if (sidecar.store !in SESSION_LAUNCHERS) return true
         return synchronized(committing) {
             runCatching { refreshLauncher(folder, launching(folder, sidecar, AddedGames.pickedExe(context, folder))) }

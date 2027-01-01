@@ -41,6 +41,13 @@ runs there. That is why the stacks are 1 MB. Only the pages that were used take 
 A filter outlives `execve()` and a handler does not. A program that the kernel started itself would die at its
 first trapped call, so under the layer every 64-bit ARM program starts in `libddexec.so`, Android's own too.
 
+An Android program's calls go to the kernel as they are, so its handler stays on the stack the call was made on. Bionic
+Wine needs that: it tells by the stack whether a signal came during a system call, and ends the game when it finds a
+stack it does not know. Only starting a program uses the layer's stack there.
+
+Bionic Wine's static preloader is refused with `EACCES`, as Android does without the layer, and Wine then starts its
+loader. Started from here, the preloader maps Android's linker itself, which looks for an Android program by a guest path.
+
 ## Switches
 
 - `DDNATV_LAYER=1` turns it on for a program and everything it starts. It cannot be turned off again below that.

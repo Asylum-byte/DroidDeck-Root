@@ -148,6 +148,24 @@ def startable(root, available):
             if name not in sources or c["find_source"](root, sources[name], runnable=True)}
 
 
+def mac_program(path):
+    try:
+        with open(path, "rb") as f:
+            head = f.read(8)
+    except OSError:
+        return False
+    if len(head) != 8:
+        return False
+    universal = head[:4] in (b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf")
+    return head[:4] == b"\xcf\xfa\xed\xfe" or universal and 0 < int.from_bytes(head[4:], "big") < 32
+
+
+def mac_tool(root):
+    c = compat()
+    base = os.path.join(root, "compatibilitytools.d")
+    return (os.path.join(base, c["MAC_TOOL_DIR"]), c["MAC_LAUNCHER"]) if c["place_mac_tool"](base) else None
+
+
 def missing_proton(root):
     c = compat()
     for library in c["libraries"](root):
@@ -943,12 +961,20 @@ def main(argv):
             target = fixed(program, root, prefix, compatdata)
         else:
             target = locate(program, root)
-    available = startable(root, tools(root))
-    name, why = choose_tool(target.appid, mapping(root), available)
-    if name is None:
-        say(missing_proton(root))
-        return 69
-    folder, command = available[name]
+    if argv and attach is None and mac_program(program):
+        tool = mac_tool(root)
+        if tool is None:
+            say("%s is a macOS program, and Machlator is not installed yet" % program)
+            return 69
+        name, why = compat()["MAC_TOOL"], "a macOS program"
+        folder, command = tool
+    else:
+        available = startable(root, tools(root))
+        name, why = choose_tool(target.appid, mapping(root), available)
+        if name is None:
+            say(missing_proton(root))
+            return 69
+        folder, command = available[name]
     os.makedirs(target.compatdata, exist_ok=True)
     env = environment({**os.environ, **extra}, target, folder, root, window, game_id)
     env.update(extra)

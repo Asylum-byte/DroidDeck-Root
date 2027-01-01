@@ -136,6 +136,12 @@ static void layer_forked(void) {
     layer_pid = (uint32_t)sc(172, 0, 0, 0, 0, 0, 0);
 }
 
+// An Android program's calls go to the kernel as they are, so they are answered on the program's own stack. Bionic
+// Wine tells by the stack whether a signal came during a system call. Starting a program needs the room of ours.
+__attribute__((used)) int layer_stays(const struct layer_siginfo *si) {
+    return layer_android && si->nr != 221 /* execve */ && si->nr != 281 /* execveat */;
+}
+
 // A program may write the mask it returns to into the frame of its signal (FEX does), and with SIGSYS in it the
 // next trapped call would end the process. So rt_sigreturn is trapped too: the bit goes, and the call is made
 // again from here on the program's own frame. The handler makes its own rt_sigreturn, which must not be trapped.
@@ -172,6 +178,16 @@ __asm__(".text\n"
         "  mov w19, w0\n"
         "  mov x20, x1\n"
         "  mov x21, x2\n"
+        "  mov x0, x1\n"
+        "  bl layer_stays\n"
+        "  cbz w0, 2f\n"
+        "  mov w0, w19\n"
+        "  mov x1, x20\n"
+        "  mov x2, x21\n"
+        "  bl layer_sigsys\n"
+        "  add sp, x29, #48\n"
+        "  b layer_leave\n"
+        "2:\n"
         "  sub sp, sp, #16\n"
         "  mov x0, sp\n"
         "  bl layer_stack_get\n"
@@ -287,6 +303,10 @@ static long layer_exec_at(const char *path, char *const argv[], char *const envp
     if (got < 64 || head[0] != 127 || head[1] != 'E' || head[2] != 'L' || head[3] != 'F' || head[4] != 2 || (u8)head[18] != 183)
         return layer_exec_raw(path, argv, envp);
     const char *interp = layer_interp(head, got);
+    // Bionic Wine tries its static preloader first and its loader when Android refuses that one. Started from here, the
+    // preloader maps Android's linker itself, which then aborts because it does not find the program in /proc/self/exe.
+    if (!interp && layer_android && (layer_ends_with(path, (i64)slen(path), "/wine-preloader") || layer_ends_with(path, (i64)slen(path), "/wine64-preloader")))
+        return ERR_ACCES;
     v[k++] = layer_exe;
     int android = interp && layer_ends_with(interp, (i64)slen(interp), "/linker64");
     if (android) {
@@ -392,6 +412,11 @@ static i64 layer_execveat(u64 *a) {
     return r;
 }
 
+__attribute__((noinline)) static i64 layer_guest(i64 nr, u64 *a) {
+    struct layer_slot room;
+    return handle(&layer_hdr, &room.held, nr, a[0], a[1], a[2], a[3], a[4], a[5]);
+}
+
 static i64 layer_builtin(i64 nr, u64 *a) {
     if (nr == NR_EXECVE && layer_android) return layer_exec((const char *)a[0], (char *const *)a[1], (char *const *)a[2]);
     if (nr == 281) return layer_execveat(a);
@@ -401,8 +426,7 @@ static i64 layer_builtin(i64 nr, u64 *a) {
         if (nr == NR_EXECVE) return layer_exec((const char *)a[0], (char *const *)a[1], (char *const *)a[2]);
         return sc(nr, a[0], a[1], a[2], a[3], a[4], a[5]);
     }
-    struct layer_slot room;
-    return handle(&layer_hdr, &room.held, nr, a[0], a[1], a[2], a[3], a[4], a[5]);
+    return layer_guest(nr, a);
 }
 
 // The C library's own calls have to come from inside the window, or the hook's would be trapped again in the
@@ -777,6 +801,13 @@ static void layer_describe(char **envp, const char *program) {
     layer_as_app = user && seq(user, "app");
     n = slen(program);
     if (n < sizeof(layer_program)) mcopy(layer_program, program, n + 1);
+}
+
+// The handler of an Android program runs where the call was made, not on the program's signal stack (layer_stays).
+static void layer_for_android(void) {
+    struct layer_action act = { (uint64_t)layer_entry, 0x4 | 0x40000000, 0, 0 };
+    layer_android = 1;
+    sc(134, 31, (i64)&act, 0, 8, 0, 0);
 }
 
 // Before anything of the program is loaded. Whether the layer is on for it: DDNATV_LAYER=1 starts it, and
