@@ -1641,7 +1641,6 @@
     <string name="pip_not_ready">Gambar dalam gambar tersedia sebaik sahaja sesi sedia.</string>
     <string name="pip_permission">Benarkan gambar dalam gambar untuk DroidDeck dalam tetapan Android.</string>
     <string name="pip_unavailable">Android tidak dapat membuka gambar dalam gambar.</string>
-    <string name="game_more">Lagi</string>
     <string name="game_edit_art">Sunting seni</string>
     <string name="game_unhide">Alih keluar daripada tersembunyi</string>
     <string name="game_hide_failed">Tidak dapat menyegerak dengan Steam. Tutup Steam dan cuba lagi.</string>
@@ -4068,7 +4067,15 @@
     <string name="game_resource_steam_cloud_detail">Untuk permainan dengan simpanan pada akaun Steam anda</string>
     <string name="game_resource_search">Carian web</string>
     <string name="game_tab_addons">Addon</string>
-    <string name="game_tab_install">Pasang</string>
+    <string name="game_stat_playtime">Masa bermain</string>
+    <string name="game_deck_playable">Boleh dimainkan</string>
+    <string name="game_deck_unsupported">Tidak disokong</string>
+    <string name="game_fact_genres">Genre</string>
+    <string name="game_fact_modes">Pemain</string>
+    <string name="game_pad_full">Sokongan penuh</string>
+    <string name="game_pad_partial">Sokongan separa</string>
+    <string name="game_details_from_steam">Teks dan gambar daripada Steam</string>
+    <string name="achievements_partial">Steam hanya menyimpan sebahagian pada peranti. Semuanya dipaparkan semasa Steam berjalan.</string>
     <string name="game_install_location">Lokasi</string>
     <string name="game_install_folder">Folder</string>
     <string name="game_install_size">Saiz pada cakera</string>

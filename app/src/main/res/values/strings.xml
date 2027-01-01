@@ -2066,7 +2066,6 @@
     <string name="pip_not_ready">Picture in picture is available once the session is ready.</string>
     <string name="pip_permission">Allow picture in picture for DroidDeck in Android settings.</string>
     <string name="pip_unavailable">Android could not open picture in picture.</string>
-    <string name="game_more">More</string>
     <string name="game_edit_art">Edit art</string>
     <string name="game_unhide">Remove hidden</string>
     <string name="game_hide_failed">Couldn\'t sync with Steam. Close Steam and try again.</string>
@@ -4840,8 +4839,17 @@
     <string name="game_tab_achievements_count" translatable="false">%1$s %2$d/%3$d</string>
     <string name="game_tab_launch">Launch</string>
     <string name="game_tab_addons">Addons</string>
+    <string name="game_stat_playtime">Play time</string>
+    <string name="game_deck_playable">Playable</string>
+    <string name="game_deck_unsupported">Unsupported</string>
+    <string name="game_fact_genres">Genres</string>
+    <string name="game_fact_modes">Players</string>
+    <string name="game_pad_full">Full support</string>
+    <string name="game_pad_partial">Partial support</string>
+    <string name="game_details_from_steam">Text and pictures from Steam</string>
+    <string name="achievements_partial">Steam keeps only some of these on the device. All of them show while Steam is running.</string>
+    <string name="game_stat_deck" translatable="false">Steam Deck</string>
     <string name="game_tab_saves_cloud">Saves &amp; cloud</string>
-    <string name="game_tab_install">Install</string>
     <string name="game_launch_shortcut">Steam shortcut</string>
     <string name="game_install_location">Location</string>
     <string name="game_install_folder">Folder</string>

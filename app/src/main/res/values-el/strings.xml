@@ -1649,7 +1649,6 @@
     <string name="pip_not_ready">Η λειτουργία εικόνας εντός εικόνας είναι διαθέσιμη μόλις η συνεδρία είναι έτοιμη.</string>
     <string name="pip_permission">Επιτρέψτε την εικόνα εντός εικόνας για το DroidDeck στις ρυθμίσεις Android.</string>
     <string name="pip_unavailable">Το Android δεν μπόρεσε να ανοίξει τη λειτουργία εικόνας εντός εικόνας.</string>
-    <string name="game_more">Περισσότερα</string>
     <string name="game_edit_art">Επεξεργασία εικαστικών</string>
     <string name="game_unhide">Κατάργηση από τις κρυφές</string>
     <string name="game_hide_failed">Αποτυχία συγχρονισμού με το Steam. Κλείστε το Steam και δοκιμάστε ξανά.</string>
@@ -4095,7 +4094,15 @@
     <string name="game_resource_steam_cloud_detail">Για παιχνίδια με αποθηκεύσεις στον λογαριασμό σας Steam</string>
     <string name="game_resource_search">Αναζήτηση στον ιστό</string>
     <string name="game_tab_addons">Πρόσθετα</string>
-    <string name="game_tab_install">Εγκατάσταση</string>
+    <string name="game_stat_playtime">Χρόνος παιχνιδιού</string>
+    <string name="game_deck_playable">Παίζεται</string>
+    <string name="game_deck_unsupported">Δεν υποστηρίζεται</string>
+    <string name="game_fact_genres">Είδη</string>
+    <string name="game_fact_modes">Παίκτες</string>
+    <string name="game_pad_full">Πλήρης υποστήριξη</string>
+    <string name="game_pad_partial">Μερική υποστήριξη</string>
+    <string name="game_details_from_steam">Κείμενο και εικόνες από το Steam</string>
+    <string name="achievements_partial">Το Steam κρατά μόνο μερικά στη συσκευή. Εμφανίζονται όλα όσο εκτελείται το Steam.</string>
     <string name="game_install_location">Τοποθεσία</string>
     <string name="game_install_folder">Φάκελος</string>
     <string name="game_install_size">Μέγεθος στον δίσκο</string>

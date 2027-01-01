@@ -1641,7 +1641,6 @@
     <string name="pip_not_ready">セッションの準備ができたらピクチャーインピクチャーを使用できます。</string>
     <string name="pip_permission">Android設定でDroidDeckのピクチャーインピクチャーを許可してください。</string>
     <string name="pip_unavailable">Androidがピクチャーインピクチャーを開けませんでした。</string>
-    <string name="game_more">その他</string>
     <string name="game_edit_art">アートを編集</string>
     <string name="game_unhide">非表示を解除</string>
     <string name="game_hide_failed">Steamと同期できませんでした。Steamを終了してもう一度お試しください。</string>
@@ -4068,7 +4067,15 @@
     <string name="game_resource_steam_cloud_detail">Steamアカウントにセーブデータがあるゲーム向け</string>
     <string name="game_resource_search">ウェブ検索</string>
     <string name="game_tab_addons">アドオン</string>
-    <string name="game_tab_install">インストール</string>
+    <string name="game_stat_playtime">プレイ時間</string>
+    <string name="game_deck_playable">プレイ可能</string>
+    <string name="game_deck_unsupported">非対応</string>
+    <string name="game_fact_genres">ジャンル</string>
+    <string name="game_fact_modes">プレイヤー</string>
+    <string name="game_pad_full">完全対応</string>
+    <string name="game_pad_partial">一部対応</string>
+    <string name="game_details_from_steam">説明と画像は Steam より</string>
+    <string name="achievements_partial">Steam は一部だけを端末に保存します。Steam の実行中はすべて表示されます。</string>
     <string name="game_install_location">場所</string>
     <string name="game_install_folder">フォルダ</string>
     <string name="game_install_size">ディスク上のサイズ</string>

@@ -1641,7 +1641,6 @@
     <string name="pip_not_ready">Hình trong hình chỉ khả dụng khi phiên đã sẵn sàng.</string>
     <string name="pip_permission">Cho phép hình trong hình cho DroidDeck trong thiết lập Android.</string>
     <string name="pip_unavailable">Android không thể mở hình trong hình.</string>
-    <string name="game_more">Thêm</string>
     <string name="game_edit_art">Sửa ảnh bìa</string>
     <string name="game_unhide">Bỏ ẩn</string>
     <string name="game_hide_failed">Không thể đồng bộ với Steam. Hãy đóng Steam rồi thử lại.</string>
@@ -4068,7 +4067,15 @@
     <string name="game_resource_steam_cloud_detail">Cho game có bản lưu trong tài khoản Steam của bạn</string>
     <string name="game_resource_search">Tìm kiếm trên web</string>
     <string name="game_tab_addons">Addon</string>
-    <string name="game_tab_install">Cài đặt</string>
+    <string name="game_stat_playtime">Thời gian chơi</string>
+    <string name="game_deck_playable">Chơi được</string>
+    <string name="game_deck_unsupported">Không hỗ trợ</string>
+    <string name="game_fact_genres">Thể loại</string>
+    <string name="game_fact_modes">Người chơi</string>
+    <string name="game_pad_full">Hỗ trợ đầy đủ</string>
+    <string name="game_pad_partial">Hỗ trợ một phần</string>
+    <string name="game_details_from_steam">Nội dung và hình ảnh từ Steam</string>
+    <string name="achievements_partial">Steam chỉ giữ một số trên thiết bị. Tất cả hiện ra khi Steam đang chạy.</string>
     <string name="game_install_location">Vị trí</string>
     <string name="game_install_folder">Thư mục</string>
     <string name="game_install_size">Dung lượng trên đĩa</string>

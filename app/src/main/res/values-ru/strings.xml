@@ -1667,7 +1667,6 @@
     <string name="pip_not_ready">PiP станет доступен после готовности сессии.</string>
     <string name="pip_permission">Разрешите DroidDeck использовать PiP в настройках Android.</string>
     <string name="pip_unavailable">Android не может открыть PiP.</string>
-    <string name="game_more">Ещё</string>
     <string name="game_edit_art">Изменить обложку</string>
     <string name="game_unhide">Убрать из скрытых</string>
     <string name="game_hide_failed">Не удалось синхронизировать со Steam. Закройте Steam и повторите попытку.</string>
@@ -4170,7 +4169,15 @@
     <string name="game_resource_steam_cloud_detail">Для игр с сохранениями в аккаунте Steam</string>
     <string name="game_resource_search">Поиск в интернете</string>
     <string name="game_tab_addons">Аддоны</string>
-    <string name="game_tab_install">Установить</string>
+    <string name="game_stat_playtime">Время в игре</string>
+    <string name="game_deck_playable">Играбельно</string>
+    <string name="game_deck_unsupported">Не поддерживается</string>
+    <string name="game_fact_genres">Жанры</string>
+    <string name="game_fact_modes">Игроки</string>
+    <string name="game_pad_full">Полная поддержка</string>
+    <string name="game_pad_partial">Частичная поддержка</string>
+    <string name="game_details_from_steam">Текст и изображения из Steam</string>
+    <string name="achievements_partial">Steam хранит на устройстве только часть. Все видны, пока Steam запущен.</string>
     <string name="game_install_location">Расположение</string>
     <string name="game_install_folder">Папка</string>
     <string name="game_install_size">Размер на диске</string>

@@ -1739,7 +1739,6 @@
     <string name="pip_not_ready">会话就绪后即可使用画中画。</string>
     <string name="pip_permission">请在 Android 设置中允许 DroidDeck 的画中画。</string>
     <string name="pip_unavailable">Android 无法打开画中画。</string>
-    <string name="game_more">更多</string>
     <string name="game_edit_art">编辑封面</string>
     <string name="game_unhide">取消隐藏</string>
     <string name="game_hide_failed">无法与 Steam 同步。请关闭 Steam 后重试。</string>
@@ -4072,7 +4071,15 @@
     <string name="game_resource_steam_cloud_detail">适用于存档保存在 Steam 账户中的游戏</string>
     <string name="game_resource_search">网页搜索</string>
     <string name="game_tab_addons">插件</string>
-    <string name="game_tab_install">安装</string>
+    <string name="game_stat_playtime">游戏时间</string>
+    <string name="game_deck_playable">可玩</string>
+    <string name="game_deck_unsupported">不支持</string>
+    <string name="game_fact_genres">类型</string>
+    <string name="game_fact_modes">玩家</string>
+    <string name="game_pad_full">完全支持</string>
+    <string name="game_pad_partial">部分支持</string>
+    <string name="game_details_from_steam">文字和图片来自 Steam</string>
+    <string name="achievements_partial">Steam 只在设备上保存其中一部分。Steam 运行时会全部显示。</string>
     <string name="game_install_location">位置</string>
     <string name="game_install_folder">文件夹</string>
     <string name="game_install_size">占用空间</string>

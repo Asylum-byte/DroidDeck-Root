@@ -1641,7 +1641,6 @@
     <string name="pip_not_ready">Pencere içinde pencere, oturum hazır olduğunda kullanılabilir.</string>
     <string name="pip_permission">Android ayarlarında DroidDeck için pencere içinde pencereye izin verin.</string>
     <string name="pip_unavailable">Android, pencere içinde pencereyi açamadı.</string>
-    <string name="game_more">Diğer</string>
     <string name="game_edit_art">Görseli düzenle</string>
     <string name="game_unhide">Gizlilikten çıkar</string>
     <string name="game_hide_failed">Steam ile senkronize edilemedi. Steam\'i kapatıp tekrar deneyin.</string>
@@ -4095,7 +4094,15 @@
     <string name="game_resource_steam_cloud_detail">Kayıtları Steam hesabınızda olan oyunlar için</string>
     <string name="game_resource_search">Web\'de ara</string>
     <string name="game_tab_addons">Eklentiler</string>
-    <string name="game_tab_install">Yükle</string>
+    <string name="game_stat_playtime">Oynama süresi</string>
+    <string name="game_deck_playable">Oynanabilir</string>
+    <string name="game_deck_unsupported">Desteklenmiyor</string>
+    <string name="game_fact_genres">Türler</string>
+    <string name="game_fact_modes">Oyuncular</string>
+    <string name="game_pad_full">Tam destek</string>
+    <string name="game_pad_partial">Kısmi destek</string>
+    <string name="game_details_from_steam">Metin ve görseller Steam’den</string>
+    <string name="achievements_partial">Steam bunların yalnızca bir kısmını cihazda tutar. Steam çalışırken hepsi görünür.</string>
     <string name="game_install_location">Konum</string>
     <string name="game_install_folder">Klasör</string>
     <string name="game_install_size">Diskteki boyut</string>

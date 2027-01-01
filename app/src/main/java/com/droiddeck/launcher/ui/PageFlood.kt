@@ -204,7 +204,7 @@ private fun DrawScope.drawTile(
     else lerp(from.corner * (1f - mean), minOf(w, h) * 0.42f, sin(PI * mean).toFloat().coerceAtLeast(0f))
     val pic = art?.intrinsicSize?.takeIf { it.isSpecified && it.width > 0f && it.height > 0f }
     if (to != null && art != null && pic != null && w > 0f && h > 0f) {
-        drawHeroTile(art, toArt ?: art, left, top, w, h, corner, mean, alpha, fill, look, StoresMotion.heroDrift() * mean, StoresMotion.heroFadeTop)
+        drawHeroTile(art, toArt ?: art, left, top, w, h, corner, mean, alpha, fill, look, StoresMotion.heroDrift() * mean, StoresMotion.heroFadeTop, StoresMotion.heroTall)
         return
     }
     drawRoundRect(fill, Offset(left, top), Size(w, h), CornerRadius(corner), alpha = alpha)
@@ -224,7 +224,7 @@ private fun DrawScope.drawTile(
 // dimmed, faded in from the left and out at the bottom, so the hand-off to the real hero has nothing to jump.
 private fun DrawScope.drawHeroTile(
     card: Painter, hero: Painter, left: Float, top: Float, w: Float, h: Float, corner: Float, t: Float, alpha: Float, fill: Color, look: HeroLook?,
-    drift: Float, fadeTop: Boolean,
+    drift: Float, fadeTop: Boolean, tall: Boolean,
 ) {
     val shape = Path().apply { addRoundRect(RoundRect(left, top, left + w, top + h, CornerRadius(corner))) }
     drawContext.canvas.saveLayer(Rect(left, top, left + w, top + h), androidx.compose.ui.graphics.Paint())
@@ -244,7 +244,7 @@ private fun DrawScope.drawHeroTile(
         val keep = Color.Black
         val gone = Color.Black.copy(alpha = 1f - t)
         drawRect(
-            androidx.compose.ui.graphics.Brush.horizontalGradient(0.08f to gone, 0.55f to keep, startX = left, endX = left + w),
+            androidx.compose.ui.graphics.Brush.horizontalGradient(0.08f to Color.Black.copy(alpha = lerp(1f, heroLeftEdge(tall), t)), 0.55f to keep, startX = left, endX = left + w),
             Offset(left, top), Size(w, h), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
         )
         drawRect(

@@ -1657,7 +1657,6 @@
     <string name="pip_not_ready">O picture-in-picture fica disponível quando a sessão estiver pronta.</string>
     <string name="pip_permission">Permita o picture-in-picture para o DroidDeck nas configurações do Android.</string>
     <string name="pip_unavailable">O Android não conseguiu abrir o picture-in-picture.</string>
-    <string name="game_more">Mais</string>
     <string name="game_edit_art">Editar artes</string>
     <string name="game_unhide">Remover dos ocultos</string>
     <string name="game_hide_failed">Não foi possível sincronizar com o Steam. Feche o Steam e tente novamente.</string>
@@ -4156,7 +4155,15 @@
     <string name="game_resource_steam_cloud_detail">Para jogos com salvamentos na sua conta Steam</string>
     <string name="game_resource_search">Pesquisa na web</string>
     <string name="game_tab_addons">Addons</string>
-    <string name="game_tab_install">Instalar</string>
+    <string name="game_stat_playtime">Tempo de jogo</string>
+    <string name="game_deck_playable">Jogável</string>
+    <string name="game_deck_unsupported">Sem suporte</string>
+    <string name="game_fact_genres">Gêneros</string>
+    <string name="game_fact_modes">Jogadores</string>
+    <string name="game_pad_full">Suporte total</string>
+    <string name="game_pad_partial">Suporte parcial</string>
+    <string name="game_details_from_steam">Texto e imagens da Steam</string>
+    <string name="achievements_partial">A Steam guarda só algumas no aparelho. Todas aparecem enquanto a Steam está aberta.</string>
     <string name="game_install_location">Local</string>
     <string name="game_install_folder">Pasta</string>
     <string name="game_install_size">Tamanho em disco</string>
