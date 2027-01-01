@@ -77,6 +77,7 @@ object DualScreenPanel {
     private var ownerTask = -1
     private var ownerYielded = false
     private var ownerPaused = false
+    private var clearedDisplay = -1
 
     var typing by mutableStateOf<TypingRequest?>(null)
         private set
@@ -125,6 +126,7 @@ object DualScreenPanel {
     }
 
     fun show(context: Context, display: Int, task: Int) {
+        if (display == clearedDisplay) return
         if (shownOn == display) { ownerTask = task; return }
         hide()
         displayId = display
@@ -234,6 +236,14 @@ object DualScreenPanel {
         if (ownerTask == task || ownerTask < 0) hide()
     }
 
+    fun clear(display: Int): Boolean {
+        clearedDisplay = display
+        if (shownOn != display) return false
+        val presented = presentation != null
+        hide()
+        return presented
+    }
+
     internal fun attach(host: DualScreenActivity): Boolean {
         if (!launching && activity == null) return false
         presentation?.dismiss()
@@ -256,6 +266,7 @@ object DualScreenPanel {
     fun outsideLaunchDisplay(own: Int): Int? = own.takeIf { shownOn >= 0 && shownOn != it }
 
     fun ownerPaused(task: Int, paused: Boolean) {
+        if (!paused) clearedDisplay = -1
         if (ownerTask == task) ownerPaused = paused
     }
 
@@ -308,6 +319,7 @@ class DualScreenActivity : ComponentActivity() {
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        window.decorView.defaultFocusHighlightEnabled = false
         applyImmersiveMode()
         setContent {
             val model = DualScreenPanel.model
@@ -402,6 +414,8 @@ class DualScreenActivity : ComponentActivity() {
 
 @Composable
 internal fun DualPanelContent(model: DualPanelModel) {
+    var tiles by remember(model.title) { mutableStateOf(false) }
+    if (model.title == "files" && !tiles && com.droiddeck.launcher.files.FilesPanel { tiles = true }) return
     val colors = MaterialTheme.colorScheme
     val pal = LocalPalette.current
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -422,7 +436,7 @@ internal fun DualPanelContent(model: DualPanelModel) {
                 for (row in model.keys.chunked(columns)) {
                     Row(Modifier.fillMaxWidth().height(tileHeight), horizontalArrangement = Arrangement.spacedBy(gap)) {
                         for (key in row) PanelTile(key, key == model.selected, key in model.badges,
-                            if (key == "stores") model.storeDownloads else if (key == NavTabs.MORE) model.moreDownloads else 0, Modifier.weight(1f)) { model.onSelect(key) }
+                            if (key == "stores") model.storeDownloads else if (key == NavTabs.MORE) model.moreDownloads else 0, Modifier.weight(1f)) { if (key == "files") tiles = false; model.onSelect(key) }
                         repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }

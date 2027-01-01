@@ -6,6 +6,7 @@
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -24,6 +25,7 @@ struct entry {
   size_t key_len;
   size_t value_len;
   unsigned hash;
+  unsigned generation;
   int kind;
   int mode;
   int flags;
@@ -32,13 +34,14 @@ struct entry {
 
 static struct entry table[PATH_CACHE_SLOTS];
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static unsigned generation;
+
+static unsigned current_generation(void) { return __atomic_load_n(&generation, __ATOMIC_ACQUIRE); }
 
 static void after_fork(void) {
   pthread_mutex_init(&lock, NULL);
   memset(table, 0, sizeof table);
 }
-
-__attribute__((constructor)) static void pathcache_init(void) { pthread_atfork(NULL, NULL, after_fork); }
 
 static long long now_ns(void) {
   struct timespec t;
@@ -47,17 +50,26 @@ static long long now_ns(void) {
   return (long long)t.tv_sec * 1000000000LL + t.tv_nsec;
 }
 
+static int wants_cache(void) {
+  const char *off = getenv("DD_NO_PATH_CACHE");
+  return strcmp(program_invocation_short_name, "steam") == 0 &&
+         (strstr(program_invocation_name, "steamrtarm64") != NULL ||
+          strstr(program_invocation_name, "steamrt64") != NULL) &&
+         !(off != NULL && off[0] == '1');
+}
+
+static pthread_once_t atfork_once = PTHREAD_ONCE_INIT;
+
+static void register_atfork(void) { pthread_atfork(NULL, NULL, after_fork); }
+
 static int enabled(void) {
   static int cached = -1;
-  const char *off;
-
-  if (cached >= 0) return cached;
-  off = getenv("DD_NO_PATH_CACHE");
-  cached = strcmp(program_invocation_short_name, "steam") == 0 &&
-           (strstr(program_invocation_name, "steamrtarm64") != NULL ||
-            strstr(program_invocation_name, "steamrt64") != NULL) &&
-           !(off != NULL && off[0] == '1');
-  return cached;
+  int v = __atomic_load_n(&cached, __ATOMIC_ACQUIRE);
+  if (v >= 0) return v;
+  v = wants_cache();
+  if (v) pthread_once(&atfork_once, register_atfork);
+  __atomic_store_n(&cached, v, __ATOMIC_RELEASE);
+  return v;
 }
 
 static int prepare_key(const char *path, int kind, int mode, int flags, unsigned *hash_out, size_t *len_out) {
@@ -82,20 +94,26 @@ static struct entry *set_for(unsigned h) {
 
 static struct entry *find(const char *path, size_t key_len, int kind, int mode, int flags, unsigned h) {
   struct entry *set = set_for(h);
-  long long now = now_ns();
+  long long now = 0;
+  int have_now = 0;
+  unsigned current = current_generation();
 
   for (int i = 0; i < PATH_CACHE_WAYS; i++) {
     struct entry *e = &set[i];
-    if (e->stamp == 0 || e->hash != h || e->key_len != key_len || e->kind != kind ||
-        e->mode != mode || e->flags != flags) continue;
-    if (now - e->stamp > PATH_CACHE_TTL_NS || memcmp(e->key, path, key_len) != 0) continue;
+    if (e->stamp == 0 || e->generation != current || e->hash != h || e->key_len != key_len || e->kind != kind ||
+        e->mode != mode || e->flags != flags || memcmp(e->key, path, key_len) != 0) continue;
+    if (!have_now) {
+      now = now_ns();
+      have_now = 1;
+    }
+    if (now - e->stamp > PATH_CACHE_TTL_NS) continue;
     return e;
   }
   return NULL;
 }
 
 static void store(const char *path, size_t key_len, int kind, int mode, int flags, unsigned h,
-                  const char *value, size_t value_len) {
+                  unsigned seen, const char *value, size_t value_len) {
   struct entry *set = set_for(h);
   struct entry *victim = &set[0];
   struct entry *slot = NULL;
@@ -122,6 +140,7 @@ static void store(const char *path, size_t key_len, int kind, int mode, int flag
   slot->value = copy;
   slot->value_len = value != NULL ? value_len : 0;
   slot->hash = h;
+  slot->generation = seen;
   slot->kind = kind;
   slot->mode = mode;
   slot->flags = flags;
@@ -130,12 +149,58 @@ static void store(const char *path, size_t key_len, int kind, int mode, int flag
   slot->stamp = now;
 }
 
+// The last part of a path, or NULL when its name alone does not tell which entry it is.
+static const char *last_part(const char *path, size_t *len) {
+  size_t end = strlen(path), start;
+
+  while (end > 0 && path[end - 1] == '/') end--;
+  for (start = end; start > 0 && path[start - 1] != '/'; start--)
+    if ((unsigned char)path[start - 1] >= 0x80) return NULL;
+  *len = end - start;
+  if (*len == 0 || (path[start] == '.' && (*len == 1 || (*len == 2 && path[start + 1] == '.')))) return NULL;
+  return path + start;
+}
+
+static int has_part(const char *path, const char *part, size_t len) {
+  while (*path != 0) {
+    size_t n = strcspn(path, "/");
+    if (n == len && strncasecmp(path, part, len) == 0) return 1;
+    path += n;
+    path += strspn(path, "/");
+  }
+  return 0;
+}
+
+// One entry was taken away, or moved to another place. A location found without following a link
+// depends only on the folders it names, so it stays known unless one of them has the entry's name.
+__attribute__((visibility("hidden")))
+void dd_pathcache_changed(const char *from, const char *to) {
+  size_t from_len = 0, to_len = 0;
+  const char *old = from != NULL ? last_part(from, &from_len) : NULL;
+  const char *new = to != NULL ? last_part(to, &to_len) : NULL;
+  int told = old != NULL && (to == NULL || new != NULL);
+  unsigned before, after;
+
+  if (!enabled()) return;
+  pthread_mutex_lock(&lock);
+  before = current_generation();
+  after = __atomic_add_fetch(&generation, 1, __ATOMIC_RELEASE);
+  for (int i = 0; told && i < PATH_CACHE_SLOTS; i++) {
+    struct entry *e = &table[i];
+    if (e->stamp == 0 || e->generation != before || e->kind != KIND_REALPATH || e->value == NULL ||
+        e->value_len != e->key_len || memcmp(e->value, e->key, e->key_len) != 0) continue;
+    if (!has_part(e->key, old, from_len) && (new == NULL || !has_part(e->key, new, to_len))) e->generation = after;
+  }
+  pthread_mutex_unlock(&lock);
+}
+
 __attribute__((visibility("hidden")))
 char *dd_cached_realpath(const char *path, char *resolved, char *(*real)(const char *, char *)) {
   char out[PATH_MAX];
   unsigned h;
   size_t key_len;
   size_t out_len;
+  unsigned seen;
   struct entry *e;
 
   if (!prepare_key(path, KIND_REALPATH, 0, 0, &h, &key_len)) return real(path, resolved);
@@ -149,10 +214,11 @@ char *dd_cached_realpath(const char *path, char *resolved, char *(*real)(const c
     return result;
   }
   pthread_mutex_unlock(&lock);
+  seen = current_generation();
   if (real(path, out) == NULL) return NULL;
   out_len = strlen(out);
   pthread_mutex_lock(&lock);
-  store(path, key_len, KIND_REALPATH, 0, 0, h, out, out_len);
+  store(path, key_len, KIND_REALPATH, 0, 0, h, seen, out, out_len);
   pthread_mutex_unlock(&lock);
   if (resolved != NULL) {
     memcpy(resolved, out, out_len + 1);
@@ -166,10 +232,14 @@ char *dd_cached_realpath(const char *path, char *resolved, char *(*real)(const c
 }
 
 int dd_dircache_absent(const char *path) __attribute__((weak, visibility("hidden")));
+int dd_dircache_stat(const char *path, struct stat64 *out, int flags, int *result) __attribute__((weak, visibility("hidden")));
+int dd_dircache_access(const char *path, int mode, int flags, int (*check)(int, const char *, int, int), int *result) __attribute__((weak, visibility("hidden")));
+static int (*next_faccessat(void))(int, const char *, int, int);
 
 static int cached_access(const char *path, int mode, int flags, int (*check)(const char *, int, int)) {
   unsigned h;
   size_t key_len;
+  unsigned seen;
   int hit;
   int result;
 
@@ -182,10 +252,11 @@ static int cached_access(const char *path, int mode, int flags, int (*check)(con
     errno = ENOENT;
     return -1;
   }
-  result = check(path, mode, flags);
+  seen = current_generation();
+  if (dd_dircache_access == NULL || !dd_dircache_access(path, mode, flags, next_faccessat(), &result)) result = check(path, mode, flags);
   if (result == 0) {
     pthread_mutex_lock(&lock);
-    store(path, key_len, KIND_ACCESS, mode, flags, h, NULL, 0);
+    store(path, key_len, KIND_ACCESS, mode, flags, h, seen, NULL, 0);
     pthread_mutex_unlock(&lock);
   }
   return result;
@@ -261,13 +332,29 @@ int faccessat(int dirfd, const char *path, int mode, int flags) {
   return -1;
 }
 
-int __xstat64(int version, const char *path, struct stat64 *out) {
+int __lxstat64(int version, const char *path, struct stat64 *out) {
   static int (*real)(int, const char *, struct stat64 *);
+  int result;
 
   if (dd_dircache_absent && dd_dircache_absent(path)) {
     errno = ENOENT;
     return -1;
   }
+  if (dd_dircache_stat && dd_dircache_stat(path, out, AT_SYMLINK_NOFOLLOW, &result)) return result;
+  if (real == NULL) real = (int (*)(int, const char *, struct stat64 *))dlsym(RTLD_NEXT, "__lxstat64");
+  if (real != NULL) return real(version, path, out);
+  return lstat64(path, out);
+}
+
+int __xstat64(int version, const char *path, struct stat64 *out) {
+  static int (*real)(int, const char *, struct stat64 *);
+  int result;
+
+  if (dd_dircache_absent && dd_dircache_absent(path)) {
+    errno = ENOENT;
+    return -1;
+  }
+  if (dd_dircache_stat && dd_dircache_stat(path, out, 0, &result)) return result;
   if (real == NULL) real = (int (*)(int, const char *, struct stat64 *))dlsym(RTLD_NEXT, "__xstat64");
   if (real != NULL) return real(version, path, out);
   return stat64(path, out);

@@ -8,6 +8,7 @@ import sys
 BIN_DIR = os.path.dirname(os.path.abspath(__file__))
 LIBRARIES = (("/mnt/droiddeck-sd", os.environ.get("DD_LIBRARY_LABEL", "SD Card")),)
 MAIN_LABEL = "Internal Storage"
+OFFERED = ".droiddeck-offered.json"
 
 
 def register(steam_root, library, label):
@@ -107,13 +108,78 @@ def adoptable(library, known):
             and os.path.isdir(os.path.join(common, n)) and populated(os.path.join(common, n))]
 
 
+def holds_program(folder, programs):
+    programs = [p for p in programs if ":" not in p]
+    if not programs:
+        return True
+    for program in programs:
+        paths = [folder]
+        for part in program.split("/"):
+            found = []
+            for path in paths:
+                try:
+                    found += [os.path.join(path, n) for n in os.listdir(path) if n.lower() == part]
+                except OSError:
+                    continue
+            paths = found
+        if any(os.path.isfile(path) for path in paths):
+            return True
+    return False
+
+
+def undelivered(steamapps):
+    """Apps whose manifest lists no depot: Steam's uninstall removes such a manifest and leaves every game file."""
+    found = set()
+    for name in os.listdir(steamapps):
+        m = re.fullmatch(r"appmanifest_(\d+)\.acf", name)
+        if not m:
+            continue
+        try:
+            with open(os.path.join(steamapps, name), encoding="utf-8", errors="replace") as f:
+                if re.search(r'"InstalledDepots"\s*\{\s*"', f.read(), re.I):
+                    continue
+        except OSError:
+            pass
+        found.add(m.group(1))
+    return found
+
+
+def read_offered(steamapps):
+    try:
+        with open(os.path.join(steamapps, OFFERED), encoding="utf-8") as f:
+            return {app for app in json.load(f) if isinstance(app, str) and app.isdigit()}
+    except (OSError, ValueError, TypeError):
+        return set()
+
+
+def write_offered(steamapps, apps):
+    path = os.path.join(steamapps, OFFERED)
+    try:
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(sorted(apps, key=int), f)
+        os.replace(path + ".tmp", path)
+    except OSError as error:
+        print("droiddeck-steam-library: could not note the games of %s (%s)" % (steamapps, error))
+
+
 def adopt(steam_root, library):
+    steamapps = os.path.join(library, "steamapps")
+    before = read_offered(steamapps)
+    offered = undelivered(steamapps)
+    adopted = adopt_folders(steam_root, library, before, offered)
+    if offered != before:
+        write_offered(steamapps, offered)
+    return adopted
+
+
+def adopt_folders(steam_root, library, before, offered):
     compat = runpy.run_path(os.path.join(BIN_DIR, "steam-compatibility"))
     known = compat["libraries"](steam_root)
     folders = adoptable(library, installdirs(known + [library]))
     if not folders:
         return 0
     entries = compat["appinfo_entries"](os.path.join(steam_root, "appcache", "appinfo.vdf"))
+    offered.update(before - set(entries))
     by_dir = {}
     for app, info in entries.items():
         if app not in compat["NOT_GAMES"] and info["type"] in compat["PLAYABLE_TYPES"] and info["installdir"]:
@@ -129,11 +195,19 @@ def adopt(steam_root, library):
         if any(os.path.isfile(os.path.join(root, "steamapps", "appmanifest_%s.acf" % app))
                for root in known + [library]):
             continue
+        if app in before:
+            offered.add(app)
+            print("droiddeck-steam-library: %s was uninstalled from %s; its files are left alone" % (folder, library))
+            continue
+        if not holds_program(os.path.join(steamapps, "common", folder), info["launch"]):
+            print("droiddeck-steam-library: %s in %s holds no game program; left alone" % (folder, library))
+            continue
         try:
             with open(os.path.join(steamapps, "appmanifest_%s.acf" % app), "x", encoding="utf-8") as f:
                 f.write(compat["manifest_text"](app, info["name"] or folder, folder, True))
         except OSError:
             continue
+        offered.add(app)
         adopted += 1
         print("droiddeck-steam-library: adopted %s as app %s in %s" % (folder, app, library))
     return adopted

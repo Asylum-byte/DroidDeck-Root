@@ -7,7 +7,10 @@ import subprocess
 import tempfile
 import unittest
 
-from test_vk_terminal_callers import vulkan_include
+if __package__:
+    from .test_vk_terminal_callers import vulkan_include
+else:
+    from test_vk_terminal_callers import vulkan_include
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / 'app/src/main/cpp/waylandcomp/src'
@@ -82,7 +85,7 @@ class QueuedFramesTest(unittest.TestCase):
             if built.returncode:
                 raise AssertionError(built.stdout + built.stderr)
         cls.binary = tmp / 'queued-frames'
-        linked = subprocess.run([compiler, *objects, '-pthread', '-lm', '-ldl', '-o', str(cls.binary)],
+        linked = subprocess.run([compiler, *objects, '-I', str(SRC), str(SRC / 'dmabuf_trial.c'), '-pthread', '-lm', '-ldl', '-o', str(cls.binary)],
                                 capture_output=True, text=True)
         if linked.returncode:
             raise AssertionError(linked.stdout + linked.stderr)
@@ -100,14 +103,23 @@ class QueuedFramesTest(unittest.TestCase):
     def test_ordinary_frames_share_no_target_when_a_refresh_is_spare(self):
         self.check('ordinary-targets')
 
+    def test_a_slow_games_frame_close_behind_another_asks_for_no_time(self):
+        self.check('close-frames')
+
     def test_a_light_filter_upscales_every_picture_when_it_is_shown(self):
         self.check('upscale')
 
     def test_tier1_direct_compose_and_direct_generate_skip_redundant_blits(self):
         self.check('direct-tier1')
 
+    def test_direct_generate_lands_in_the_new_buffers_after_a_pause(self):
+        self.check('direct-after-a-pause')
+
     def test_tier2_presents_directly_with_zero_second_gpu_pass(self):
         self.check('tier2')
+
+    def test_tier2_frees_its_input_slots_when_the_npu_changes_hands(self):
+        self.check('tier2-npu-shared')
 
     def test_tier2_portrait_prerotation_preserves_zoom_crop(self):
         self.check('tier2-rot-crop')
@@ -125,6 +137,15 @@ class QueuedFramesTest(unittest.TestCase):
     def test_nothing_on_its_way_is_shown_after_frame_generation_goes_off(self):
         self.check('stopped')
 
+    def test_the_layer_counts_as_arriving_until_its_own_first_frame_completes(self):
+        self.check('arriving')
+
+    def test_a_replaced_layer_arrives_again_and_a_failed_replacement_keeps_its_state(self):
+        self.check('swapping')
+
+    def test_a_queued_frame_dropped_by_a_hide_is_not_arriving(self):
+        self.check('queued-then-hidden')
+
     def test_nothing_of_it_runs_while_no_frame_is_queued(self):
         self.check('off')
 
@@ -138,6 +159,18 @@ class QueuedFramesTest(unittest.TestCase):
     def test_nothing_is_drawn_to_the_screen_once_a_failed_wait_quarantines_the_gpu(self):
         self.check('scene-quarantine')
         self.check('framegen-resize-quarantine')
+        self.check('begin-frame-quarantine')
+        self.check('queued-begin-frame-quarantine')
+
+    def test_a_frame_sent_in_two_halves_never_keeps_the_games_image(self):
+        for how in (1, 2, 3, 4, 5):
+            with self.subTest(how=how):
+                self.check(f'split-{how}')
+        self.check('split-shm')
+
+    def test_an_unsent_pass_leaves_shared_memory_images_in_their_layout(self):
+        self.check('moved-images')
+        self.check('moved-images-abandoned')
 
     def test_invalid_queued_recording_is_not_submitted(self):
         self.check('recording-refused')

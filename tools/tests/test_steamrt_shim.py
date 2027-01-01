@@ -85,38 +85,58 @@ class SteamrtShimTest(unittest.TestCase):
 
     def test_both_clients_are_told_they_already_run_inside_the_container(self):
         guard = SESSION.index('export STEAM_STEAMRT_RECURSION_GUARD=1')
-        self.assertLess(guard, SESSION.index('"${steam_client[@]}" "${_dd_ui[@]}"'))
+        self.assertLess(guard, SESSION.index('"${steam_client[@]}" ${package_source[@]+"${package_source[@]}"} "${_dd_ui[@]}"'))
         self.assertIn('-u STEAM_STEAMRT_RECURSION_GUARD', SESSION[:guard])
         self.assertIn('export STEAM_STEAMRT_RECURSION_GUARD=1', X64)
         self.assertIn('droiddeck-steamrt-shim "$STEAM_X64/steamrt64" "$X64_HOME/steamrt-shim" || rm -rf "$X64_HOME/steamrt-shim"', X64)
 
 
 class SessionChannelTest(unittest.TestCase):
-    BLOCK = re.search(r'\n( +steam_channel=steamdeck_publicbeta\n.*?\n +fi\n)', SESSION, re.S).group(1)
+    BLOCK = re.search(r'\n( +if \[ "\$steam_x64" = 0 \]; then\n +steam_channel=.*?\n +fi\n)', SESSION, re.S).group(1)
 
-    def channel(self, x64, installer):
+    def run_block(self, package, existing=None, steam_x64='1', installer='exit 1'):
+        beta = package / 'beta'
+        if existing is not None:
+            package.mkdir(parents=True)
+            beta.write_text(existing)
         with tempfile.TemporaryDirectory() as temp:
             stub = Path(temp) / 'droiddeck-steam-install'
             stub.write_text('#!/bin/bash\n' + installer + '\n')
             stub.chmod(0o755)
-            env = dict(os.environ, steam_x64=x64, PATH=temp + os.pathsep + os.environ['PATH'])
-            result = subprocess.run(['bash', '-c', self.BLOCK + 'echo "$steam_channel"\n'], env=env,
+            env = dict(os.environ, steam_beta=str(beta), steam_channel='steamdeck_publicbeta', steam_x64=steam_x64,
+                       PATH=temp + os.pathsep + os.environ['PATH'])
+            result = subprocess.run(['bash', '-uc', self.BLOCK + 'echo "$steam_channel"\n'], env=env,
                                     capture_output=True, text=True, timeout=30)
         self.assertEqual(0, result.returncode, result.stderr)
-        return result.stdout.strip()
+        *out, channel = result.stdout.splitlines()
+        return beta, channel, '\n'.join(out)
 
-    def test_the_arm64_client_follows_the_installed_channel(self):
-        self.assertEqual('steamdeck_stable', self.channel('0', '[ "$1" = --channel ] && echo steamdeck_stable'))
-
-    def test_an_installer_without_an_answer_keeps_the_deck_beta(self):
-        self.assertEqual('steamdeck_publicbeta', self.channel('0', 'exit 1'))
+    def test_the_arm64_client_follows_the_installers_channel(self):
+        with tempfile.TemporaryDirectory() as temp:
+            package = Path(temp) / 'package'
+            self.assertEqual('picked', self.run_block(package, steam_x64='0', installer='[ "$1" = --channel ] && echo picked')[1])
+            self.assertEqual('linux_arm64_stable', self.run_block(package, steam_x64='0')[1])
 
     def test_the_x86_client_keeps_its_own_channel(self):
-        self.assertEqual('steamdeck_publicbeta', self.channel('1', 'echo steamdeck_stable'))
+        with tempfile.TemporaryDirectory() as temp:
+            beta, channel, out = self.run_block(Path(temp) / 'package', 'steamdeck_stable\n')
+            self.assertEqual('steamdeck_publicbeta', channel)
+            self.assertEqual('steamdeck_publicbeta\n', beta.read_text())
+            self.assertIn("was 'steamdeck_stable'", out)
 
-    def test_the_client_branch_on_disk_and_clientbeta_use_the_same_channel(self):
-        self.assertIn('-clientbeta "$steam_channel"', SESSION)
-        self.assertIn('echo "$steam_channel" > "$steam_beta"', SESSION)
+    def test_missing_x86_branch_file_is_left_missing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            package = Path(temp) / 'package'
+            package.mkdir()
+            beta, _, out = self.run_block(package)
+            self.assertFalse(beta.exists())
+            self.assertEqual('', out)
+
+    def test_nothing_is_created_without_a_client(self):
+        with tempfile.TemporaryDirectory() as temp:
+            beta, _, out = self.run_block(Path(temp) / 'package')
+            self.assertFalse(beta.parent.exists())
+            self.assertEqual('', out)
 
 
 if __name__ == '__main__':

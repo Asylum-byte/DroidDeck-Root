@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">ความเร็วอาจถูกจำกัด</string>
+    <string name="slow_saver_label">โหมดประหยัดแบตเตอรี่เปิดอยู่</string>
+    <string name="slow_saver_hint">โหมดประหยัดแบตเตอรี่ของ Android อาจกดความเร็วไว้ ปิดได้ในการตั้งค่าแบตเตอรี่ของ Android</string>
+    <string name="slow_game_mode_label">โหมดเกม: ประหยัดแบตเตอรี่</string>
+    <string name="slow_game_mode_hint">โหมดเกม “ประหยัดแบตเตอรี่” สำหรับ DroidDeck อาจกดความเร็วไว้ เปลี่ยนสำหรับ DroidDeck ได้ในการตั้งค่าเกมของโทรศัพท์</string>
+    <string name="slow_toast_saver">โหมดประหยัดแบตอาจทำให้เกมช้า เมนู: ประสิทธิภาพ</string>
+    <string name="slow_toast_game_mode">โหมดเกมอาจทำให้เกมช้า เมนู: ประสิทธิภาพ</string>
+    <string name="slow_toast_both">โหมดประหยัดแบตและโหมดเกมอาจทำให้ช้า เมนู: ประสิทธิภาพ</string>
+</resources>

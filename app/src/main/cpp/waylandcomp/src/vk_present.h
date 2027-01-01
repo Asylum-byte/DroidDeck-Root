@@ -48,6 +48,9 @@ struct vkp_image *vkp_image_import_dmabuf(int fd, uint32_t drm_format, uint64_t 
                                           int w, int h, uint32_t stride, uint32_t offset,
                                           int as_blit_dst);
 int vkp_image_is_dmabuf(const struct vkp_image *img);
+void vkp_image_note_commit(struct vkp_image *img);
+int vkp_image_unread(const struct vkp_image *img);
+int vkp_take_copy_retry(void);
 struct AHardwareBuffer;
 int vkp_can_import_ahb(void);
 struct vkp_image *vkp_image_import_ahb(struct AHardwareBuffer *ahb, char *info, size_t info_n);
@@ -83,6 +86,13 @@ int vkp_device_lost(void);
  * buffer references and withhold DMA-BUF releases until the app process exits.
  * This terminal state is distinct from genuine device loss. */
 int vkp_completion_unknown(void);
+/* Sends what cmd has recorded, waits for the GPU to finish it, and goes on recording into the same cmd, whose dynamic
+ * state is gone. 0 = done; otherwise the frame cannot be finished. */
+int vkp_submit_recorded(VkCommandBuffer cmd);
+int vkp_can_split_frame(void);
+/* The driver can take AHardwareBuffer memory. */
+int vkp_ahb_memory(void);
+int vkp_device_unusable(void);
 /* Only release or replace frame generation resources after confirmed completion. */
 int vkp_framegen_wait_idle(void);
 
@@ -97,6 +107,10 @@ int vkp_fifo_backdrop_size(int *width, int *height);
 int vkp_fifo_available(void);
 int vkp_render_plain(int scene_w, int scene_h);
 int vkp_base_black(int scene_w, int scene_h);
+/* Frees the screen swapchain while display layers alone show the scene; the next frame that needs it builds it again. */
+int vkp_release_idle_swapchain(void);
+/* Any thread. The display's rotation changed. */
+void vkp_display_rotated(void);
 
 struct vkp_perf {
     unsigned acquires, presents, waits;
@@ -125,7 +139,8 @@ int vkp_pass_begin_hdr(int scene_w, int scene_h, const struct vkp_draw *draws, i
 
 struct vkp_blit {
     struct vkp_image *src, *dst;
-    int wait_fd;
+    int wait_fd;  /* the destination's last use */
+    int src_fd;   /* the source's last write */
 };
 int vkp_blit_images(const struct vkp_blit *blits, int n);
 int vkp_image_readback(struct vkp_image *src, uint32_t *out, int max_px);

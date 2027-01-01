@@ -5,6 +5,8 @@ import android.os.FileObserver
 import android.util.Log
 import com.droiddeck.launcher.runtime.LinuxRuntime
 import java.io.File
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import org.json.JSONObject
 
 object StoreLaunchRequests {
@@ -13,16 +15,91 @@ object StoreLaunchRequests {
     private var observer: FileObserver? = null
 
     @Volatile var lastLaunched: Pair<Store, String>? = null
+    private data class RockstarHold(val pid: Int, val startedAt: Long, val id: String)
+
+    private val rockstarHolds = java.util.concurrent.ConcurrentHashMap.newKeySet<RockstarHold>()
+    private val rockstarPreparations = java.util.concurrent.ConcurrentHashMap.newKeySet<Any>()
+    private var rockstarPreparationsBegun = 0L
+    private val rockstarLock = ReentrantLock()
+    private val rockstarPrepared = rockstarLock.newCondition()
+
+    @Volatile private var restoredSession = false
+    internal var rockstarLauncher: (Context, String) -> JSONObject = com.droiddeck.launcher.stores.rockstar.RockstarLaunch::prepare
+
+    internal fun rockstarRunning(): Boolean = restoredSession || rockstarPreparations.isNotEmpty() || rockstarHolds.any {
+        if (it.pid == 0) lastLaunched?.first == Store.ROCKSTAR
+        else com.droiddeck.launcher.session.GuestProcesses.startedAt(it.pid) == it.startedAt
+    }
+
+    internal fun rockstarPreparing(): Boolean = rockstarPreparations.isNotEmpty()
+
+    internal fun rockstarPreparationsBegun(): Long = rockstarLock.withLock { rockstarPreparationsBegun }
+
+    internal fun wakeRockstarWaiters() = rockstarLock.withLock { rockstarPrepared.signalAll() }
+
+    internal fun awaitRockstarPrepared(until: Long, stopped: () -> Boolean): Boolean = rockstarLock.withLock {
+        while (rockstarPreparations.isNotEmpty()) {
+            val left = until - System.nanoTime()
+            if (stopped() || left <= 0L) return false
+            rockstarPrepared.awaitNanos(left)
+        }
+        !stopped()
+    }
+
+    private fun rockstarForget() = rockstarLock.withLock {
+        rockstarHolds.clear()
+        rockstarPreparations.clear()
+        rockstarPrepared.signalAll()
+    }
+
+    private fun rockstarHold(request: JSONObject): RockstarHold {
+        val pid = request.optInt("owner")
+        val started = request.optLong("started").takeIf { pid == 0 || it != 0L }
+            ?: com.droiddeck.launcher.session.GuestProcesses.startedAt(pid) ?: 0L
+        return RockstarHold(pid, started, request.optString("id"))
+    }
+
+    private fun rockstarPrepare(request: JSONObject, prepare: () -> JSONObject): JSONObject {
+        if (lastLaunched?.first != Store.ROCKSTAR) rockstarHolds.removeAll { it.pid == 0 }
+        lastLaunched = Store.ROCKSTAR to request.optString("id")
+        val hold = rockstarHold(request)
+        val preparation = Any()
+        rockstarLock.withLock {
+            rockstarPreparations.add(preparation)
+            rockstarPreparationsBegun++
+        }
+        try {
+            val reply = prepare()
+            rockstarLock.withLock {
+                if (reply.optBoolean("ok") && preparation in rockstarPreparations) {
+                    if (hold.pid == 0) rockstarHolds.removeAll { it.pid == 0 && it != hold }
+                    rockstarHolds.add(hold)
+                }
+            }
+            return reply
+        } finally {
+            rockstarLock.withLock {
+                rockstarPreparations.remove(preparation)
+                if (rockstarPreparations.isEmpty()) rockstarPrepared.signalAll()
+            }
+        }
+    }
+
+    private fun rockstarExited(request: JSONObject) {
+        rockstarHolds.remove(RockstarHold(request.optInt("owner"), request.optLong("started"), request.optString("id")))
+    }
 
     fun dir(context: Context) = File(LinuxRuntime.sessionRoot(context), "stores")
 
-    fun start(context: Context) {
+    fun start(context: Context, restored: Boolean = false) {
         val app = context.applicationContext
         synchronized(lock) {
             observer?.stopWatching()
             val root = dir(app)
             root.deleteRecursively()
             lastLaunched = null
+            rockstarForget()
+            restoredSession = restored
             val req = File(root, "req").apply { mkdirs() }
             File(root, "resp").mkdirs()
             @Suppress("DEPRECATION")
@@ -42,6 +119,8 @@ object StoreLaunchRequests {
         synchronized(lock) {
             observer?.stopWatching()
             observer = null
+            restoredSession = false
+            rockstarForget()
         }
     }
 
@@ -58,7 +137,20 @@ object StoreLaunchRequests {
             return
         }
         val claim = { taken.renameTo(writing) }
-        val reply = when (request.optString("op")) {
+        val reply = handle(app, request, claim)
+        try {
+            val tmp = File(resp, file.name + ".tmp")
+            tmp.writeText(reply.toString())
+            tmp.renameTo(File(resp, file.name))
+        } catch (e: Exception) {
+            Log.w(TAG, "could not answer ${file.name}: ${e.message}")
+        } finally {
+            taken.delete()
+            writing.delete()
+        }
+    }
+
+    internal fun handle(app: Context, request: JSONObject, claim: () -> Boolean = { true }): JSONObject = when (request.optString("op")) {
             "xbox-released" -> {
                 com.droiddeck.launcher.stores.xbox.XboxRuntime.released(request.optString("lease"))
                 JSONObject().put("ok", true)
@@ -71,6 +163,9 @@ object StoreLaunchRequests {
                 }
             "ea-prepare" -> runCatching { lastLaunched = Store.EA to request.optString("id"); com.droiddeck.launcher.stores.ea.EaLaunch.prepare(app, request) }
                 .getOrElse { JSONObject().put("ok", false).put("reason", "error-" + it.javaClass.simpleName) }
+            "ea-launcher" -> runCatching { com.droiddeck.launcher.stores.ea.EaLaunch.launcher(app, request) }
+                .getOrElse { JSONObject().put("ok", false).put("reason", "error-" + it.javaClass.simpleName) }
+            "ea-signed-in" -> JSONObject().put("ok", true).put("signedIn", com.droiddeck.launcher.stores.ea.EaAuth.signedIn(app))
             "ea-exited" -> {
                 com.droiddeck.launcher.stores.ea.EaLsx.stop(request.optString("id"))
                 JSONObject().put("ok", true)
@@ -82,13 +177,12 @@ object StoreLaunchRequests {
                 if (id.isEmpty()) JSONObject().put("ok", false).put("reason", "no-id")
                 else {
                     lastLaunched = Store.EPIC to id
-                    val code = StoreLaunch.epicCode(app, id)
+                    val code = StoreLaunch.epicCode(app, id, claim = claim)
                     JSONObject().put("ok", true).put("code", code.written).put("reason", code.reason)
                 }
             }
             "rockstar-launch" -> runCatching {
-                lastLaunched = Store.ROCKSTAR to request.optString("id")
-                com.droiddeck.launcher.stores.rockstar.RockstarLaunch.prepare(app, request.optString("id"))
+                rockstarPrepare(request) { rockstarLauncher(app, request.optString("id")) }
             }.getOrElse { JSONObject().put("ok", false).put("reason", "error-" + it.javaClass.simpleName) }
             "store-service" -> runCatching {
                 val root = com.droiddeck.launcher.runtime.LinuxRuntime.rootDir(app)
@@ -96,7 +190,7 @@ object StoreLaunchRequests {
                 else JSONObject().put("ok", false).put("reason", "service-unavailable")
             }.getOrElse { JSONObject().put("ok", false).put("reason", "error-" + it.javaClass.simpleName) }
             "rockstar-exited" -> {
-                if (lastLaunched == (Store.ROCKSTAR to request.optString("id"))) lastLaunched = null
+                rockstarExited(request)
                 JSONObject().put("ok", true)
             }
             "ubisoft-launch" -> {
@@ -141,8 +235,11 @@ object StoreLaunchRequests {
             "open-url" -> {
                 val url = request.optString("url")
                 if (!(url.startsWith("https://") || url.startsWith("http://"))) JSONObject().put("ok", false).put("reason", "not-http")
+                else if (runCatching { com.droiddeck.launcher.stores.epic.EpicClient.activate(app, url) }.getOrDefault(false)) JSONObject().put("ok", true)
                 else try {
-                    app.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    com.droiddeck.launcher.session.SessionState.openPage(android.os.SystemClock.uptimeMillis()) {
+                        app.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
                     com.droiddeck.launcher.session.SessionService.holdForBrowserHandoff(app)
                     Log.i(TAG, "open-url: " + StoreLog.redactUrl(url))
                     JSONObject().put("ok", true)
@@ -187,17 +284,6 @@ object StoreLaunchRequests {
             }
             else -> JSONObject().put("ok", false).put("reason", "unknown-op")
         }
-        try {
-            val tmp = File(resp, file.name + ".tmp")
-            tmp.writeText(reply.toString())
-            tmp.renameTo(File(resp, file.name))
-        } catch (e: Exception) {
-            Log.w(TAG, "could not answer ${file.name}: ${e.message}")
-        } finally {
-            taken.delete()
-            writing.delete()
-        }
-    }
 
     /// What the guest prints when a launch is refused.
     ///

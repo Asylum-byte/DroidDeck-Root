@@ -83,6 +83,7 @@ fun InputSettingsPage(onBack: () -> Unit, onChanged: () -> Unit = {}, embedded: 
 private fun InputSettingsContent(onBack: () -> Unit, onChanged: () -> Unit, embedded: Boolean, onSurfaceEditing: (Boolean) -> Unit) {
     val context = LocalContext.current
     val host = rememberMenuHost()
+    var cursorSizePercent by remember { mutableIntStateOf(SessionPrefs.cursorSizePercent(context)) }
     var library by remember { mutableStateOf(InputLibraries.read(context)) }
     var page by remember { mutableStateOf(InputPage.HOME) }
     var bindingsTab by remember { mutableIntStateOf(0) }
@@ -213,6 +214,17 @@ private fun InputSettingsContent(onBack: () -> Unit, onChanged: () -> Unit, embe
             onBack = ::back, showBack = !(embedded && page == InputPage.HOME), compactLayout = true) {
             when (page) {
                 InputPage.HOME -> {
+                    if (embedded && SessionPrefs.cursorSizeAvailable(context)) SettingsGroup(stringResource(R.string.drawer_section_mouse)) {
+                        ChoiceRow(
+                            host, "cursor-size", stringResource(R.string.perf_cursor_size),
+                            stringResource(R.string.perf_cursor_size_hint),
+                            listOf(100, 150, 200, 300).map { it to "$it%" }, cursorSizePercent,
+                            onPick = { percent ->
+                                SessionPrefs.setCursorSizePercent(context, percent)
+                                cursorSizePercent = percent
+                            },
+                        )
+                    }
                     if (InputLibraries.hasPendingScreenKeyMigration(context)) InputHint(stringResource(R.string.input_import_failed))
                     if (InputLibraries.hasLibraryRecovery(context)) InputHint(stringResource(R.string.input_library_recovery_saved))
                     if (library.profiles.any { it.id.startsWith("migrated.screenkeys.") }) Text(stringResource(R.string.input_imported_keys_hint),
@@ -258,6 +270,13 @@ private fun InputSettingsContent(onBack: () -> Unit, onChanged: () -> Unit, embe
                             SessionPrefs.setDrawerCornerTap(context, it)
                             onChanged()
                         }
+                        var momentum by remember { mutableStateOf(ControllerPrefs.trackpadMomentum(context)) }
+                        ToggleRow(host, "trackpad-momentum", stringResource(R.string.input_trackpad_momentum),
+                            stringResource(R.string.input_trackpad_momentum_hint), momentum) {
+                            ControllerPrefs.setTrackpadMomentum(context, it)
+                            momentum = it
+                            onChanged()
+                        }
                         var touch by remember { mutableStateOf(ControllerPrefs.read(context)) }
                         SliderRow(stringResource(R.string.flow_size_overall), null, touch.size, ControllerPrefs.sizes.first()..ControllerPrefs.sizes.last(), step = 5,
                             format = { "$it%" }) { ControllerPrefs.setSize(context, it); touch = ControllerPrefs.read(context); onChanged() }
@@ -265,7 +284,36 @@ private fun InputSettingsContent(onBack: () -> Unit, onChanged: () -> Unit, embe
                             format = { "$it%" }) { ControllerPrefs.setOnScreenOpacity(context, it); touch = ControllerPrefs.read(context); onChanged() }
                     }
                     SettingsGroup(stringResource(R.string.input_device_settings)) {
+                        ToggleRow(host, "controller-virtual-haptics", stringResource(R.string.ctrl_virtual_haptics),
+                            stringResource(R.string.ctrl_virtual_haptics_hint), controller.virtualHaptics) {
+                            ControllerPrefs.setVirtualHaptics(context, it); onChanged()
+                        }
                         ToggleRow(host, "controller-rumble", stringResource(R.string.ctrl_rumble), null, controller.rumble) { ControllerPrefs.setRumble(context, it); onChanged() }
+                        if (controller.rumble) {
+                            val offLabel = stringResource(R.string.input_haptics_off)
+                            SliderRow(stringResource(R.string.ctrl_rumble_left_min),
+                                stringResource(R.string.ctrl_rumble_min_hint, controller.rumbleLeftMin, controller.rumbleLeftMax),
+                                controller.rumbleLeftMin, 0..255, step = 5, format = { "$it" },
+                                modifier = Modifier.testTag("setting-rumble-left-min")) { v ->
+                                ControllerPrefs.setRumbleLeftRange(context, v, maxOf(v, controller.rumbleLeftMax)); onChanged()
+                            }
+                            SliderRow(stringResource(R.string.ctrl_rumble_left_max), stringResource(R.string.ctrl_rumble_max_hint),
+                                controller.rumbleLeftMax, 0..255, step = 5, format = { if (it == 0) offLabel else "$it" },
+                                modifier = Modifier.testTag("setting-rumble-left-max")) { v ->
+                                ControllerPrefs.setRumbleLeftRange(context, minOf(controller.rumbleLeftMin, v), v); onChanged()
+                            }
+                            SliderRow(stringResource(R.string.ctrl_rumble_right_min),
+                                stringResource(R.string.ctrl_rumble_min_hint, controller.rumbleRightMin, controller.rumbleRightMax),
+                                controller.rumbleRightMin, 0..255, step = 5, format = { "$it" },
+                                modifier = Modifier.testTag("setting-rumble-right-min")) { v ->
+                                ControllerPrefs.setRumbleRightRange(context, v, maxOf(v, controller.rumbleRightMax)); onChanged()
+                            }
+                            SliderRow(stringResource(R.string.ctrl_rumble_right_max), stringResource(R.string.ctrl_rumble_max_hint),
+                                controller.rumbleRightMax, 0..255, step = 5, format = { if (it == 0) offLabel else "$it" },
+                                modifier = Modifier.testTag("setting-rumble-right-max")) { v ->
+                                ControllerPrefs.setRumbleRightRange(context, minOf(controller.rumbleRightMin, v), v); onChanged()
+                            }
+                        }
                         ChoiceRow(host, "controller-dead-zone", stringResource(R.string.ctrl_dead_zone), null, ControllerPrefs.deadZones.map { it to stringResource(R.string.ctrl_percent, it) }, controller.deadZone) { ControllerPrefs.setDeadZone(context, it); onChanged() }
                         ToggleRow(host, "controller-joycon-vr", stringResource(R.string.ctrl_joycon_vr), stringResource(R.string.ctrl_joycon_vr_hint), controller.joyConVr) { ControllerPrefs.setJoyConVr(context, it); onChanged() }
                     }
@@ -346,7 +394,7 @@ private fun InputSettingsContent(onBack: () -> Unit, onChanged: () -> Unit, embe
                             exporter.launch(InputLayoutFile.fileName(layout))
                         }
                         if (layout.editable) {
-                            if (PadKit.forOverlay(context, layout).let { kit -> role != InputRole.PRIMARY || kit == null || layout.elements.any { !kit.artwork(it) } }) {
+                            if (PadKit.forOverlay(context, layout).let { kit -> role != InputRole.PRIMARY || kit == null || layout.elements.any { !kit.artwork(it) || it.stickShape == InputStickShape.DPAD } }) {
                                 InputColorRow(host, layout.style.tint) { color -> update { it.withLayout(layout.copy(style = layout.style.copy(tint = color))) } }
                             }
                             if (!library.isGameOwnedLayout(layout.id)) {

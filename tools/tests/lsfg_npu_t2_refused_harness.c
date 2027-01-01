@@ -115,6 +115,7 @@ uint32_t fge_lsfg_npu_queue_out(VkCommandBuffer c, const VkImage *i, const VkIma
     (void)c; (void)i; (void)v; (void)cap; (void)real; (void)w; (void)h; n.engine++; return 0;
 }
 void fge_lsfg_npu_queue_drop(void) { n.engine++; n.t2_other++; }
+int fge_share_npu(void) { return 0; }
 int fge_lsfg_npu_answer_fd(void) { n.engine++; return -1; }
 void fge_lsfg_npu_set_t2_callbacks(const fge_t2_callbacks *cb) { (void)cb; n.engine++; n.t2_other++; }
 void fge_lsfg_npu_set_hud_hold(int on) { (void)on; n.engine++; }
@@ -148,6 +149,7 @@ VkImageView vkp_effects_framegen_image_view(VkImage img, int w, int h, VkFormat 
 }
 void sc_layer_timeline(int64_t *present_ns, int64_t *period_ns) { *present_ns = 0; *period_ns = 0; }
 uint64_t droiddeck_game_frames(void) { return 0; }
+uint32_t droiddeck_output_refresh_mhz(void) { return 60000; }
 void droiddeck_log(const char *tag, const char *fmt, ...) {
     va_list ap;
     const size_t at = strlen(said_text);
@@ -189,8 +191,9 @@ int vkp_effects_prepare_generated(int in_w, int in_h, int out_w, int out_h) {
     (void)in_w; (void)in_h; (void)out_w; (void)out_h; return 1;
 }
 /* No source draw: the game's picture fills the scene, so the input is the scene's own size. */
-static int effects_source_draw(int scene_w, int scene_h, const struct vkp_draw *draws, int count, struct vkp_draw *out) {
-    (void)scene_w; (void)scene_h; (void)draws; (void)count; (void)out; return 0;
+static int effects_source_draw(int scene_w, int scene_h, const struct vkp_draw *draws, int count, struct vkp_draw *out,
+                               int *input_w, int *input_h) {
+    (void)scene_w; (void)scene_h; (void)draws; (void)count; (void)out; (void)input_w; (void)input_h; return 0;
 }
 #include "t2_size_source.c"
 

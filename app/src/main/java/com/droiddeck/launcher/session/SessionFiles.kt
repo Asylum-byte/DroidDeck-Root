@@ -41,6 +41,7 @@ object SessionFiles {
         "usr/local/bin/droiddeck-desktop-window-rules" to "usr/local/bin/droiddeck-desktop-window-rules",
         "usr/local/bin/droiddeck-kwin-vulkan" to "usr/local/bin/droiddeck-kwin-vulkan",
         "usr/local/bin/droiddeck-library-perms" to "usr/local/bin/droiddeck-library-perms",
+        "usr/local/bin/droiddeck-flatpak-home" to "usr/local/bin/droiddeck-flatpak-home",
         "usr/local/bin/droiddeck-ime" to "usr/local/bin/droiddeck-ime",
         "usr/local/bin/droiddeck-xwayland-redraw" to "usr/local/bin/droiddeck-xwayland-redraw",
         "usr/local/bin/droiddeck-xwayland" to "usr/local/libexec/droiddeck-kwin/Xwayland",
@@ -49,6 +50,8 @@ object SessionFiles {
         "usr/lib/firefox/defaults/pref/droiddeck.js" to "usr/lib/firefox/defaults/pref/droiddeck.js",
         "etc/xdg/autostart/droiddeck-clipboard.desktop" to "etc/xdg/autostart/droiddeck-clipboard.desktop",
         "usr/share/applications/droiddeck-return-gaming.desktop" to "usr/share/applications/droiddeck-return-gaming.desktop",
+        "usr/share/kio/servicemenus/droiddeck-add-to-steam.desktop" to "usr/share/kio/servicemenus/droiddeck-add-to-steam.desktop",
+        "usr/share/plasma/kickeractions/droiddeck-add-to-steam.desktop" to "usr/share/plasma/kickeractions/droiddeck-add-to-steam.desktop",
         "etc/xdg/fastfetch/config.jsonc" to "etc/xdg/fastfetch/config.jsonc",
     )
 
@@ -172,6 +175,7 @@ object SessionFiles {
         runCatching { MacGames.stage(context, root) }.onFailure { Log.w(TAG, "Machlator runtime not staged", it) }
         val files = arrayOf(
             "usr/local/bin/droiddeck-game-env" to "usr/local/bin/droiddeck-game-env",
+            "usr/local/bin/droiddeck-anticheat-scan" to "usr/local/bin/droiddeck-anticheat-scan",
             "usr/local/bin/droiddeck-game-debug" to "usr/local/bin/droiddeck-game-debug",
             "usr/local/bin/droiddeck-game-gpu" to "usr/local/bin/droiddeck-game-gpu",
             "usr/local/bin/droiddeck-diagnostic-inventory" to "usr/local/bin/droiddeck-diagnostic-inventory",
@@ -191,6 +195,7 @@ object SessionFiles {
             "usr/local/bin/droiddeck-session" to "usr/local/bin/droiddeck-session",
             "usr/local/bin/droiddeck-tegra-xwayland" to "usr/local/bin/droiddeck-tegra-xwayland",
             "usr/local/bin/droiddeck-fonts" to "usr/local/bin/droiddeck-fonts",
+            "usr/local/bin/droiddeck-helper" to "usr/local/bin/droiddeck-helper",
             "usr/local/bin/droiddeck-agent" to "usr/local/bin/droiddeck-agent",
             "usr/local/bin/steam-compatibility" to "usr/local/bin/steam-compatibility",
             "usr/local/bin/droiddeck-unpack-game" to "usr/local/bin/droiddeck-unpack-game",
@@ -268,8 +273,10 @@ object SessionFiles {
             "usr/local/bin/droiddeck-curseforge" to "usr/local/bin/droiddeck-curseforge",
             "usr/local/bin/droiddeck-headless" to "usr/local/bin/droiddeck-headless",
             "usr/local/bin/droiddeck-script-run" to "usr/local/bin/droiddeck-script-run",
+            "usr/local/bin/droiddeck-session-bus" to "usr/local/bin/droiddeck-session-bus",
             "usr/local/bin/droiddeck-open" to "usr/local/bin/droiddeck-open",
             "usr/local/bin/droiddeck-proton-run" to "usr/local/bin/droiddeck-proton-run",
+            "usr/local/bin/droiddeck-trainers" to "usr/local/bin/droiddeck-trainers",
             "usr/local/bin/droiddeck-innoextract" to "usr/local/bin/droiddeck-innoextract",
             "usr/local/lib/droiddeck-inno/innoextract" to "usr/local/lib/droiddeck-inno/innoextract",
             "usr/local/lib/droiddeck-inno/libboost_container.so.1.92.0" to "usr/local/lib/droiddeck-inno/libboost_container.so.1.92.0",
@@ -283,6 +290,7 @@ object SessionFiles {
             "usr/bin/steamos-update" to "usr/bin/steamos-update",
             "usr/bin/steamos-select-branch" to "usr/bin/steamos-select-branch",
             "usr/bin/steamos-session-select" to "usr/bin/steamos-session-select",
+            "usr/bin/steamos-add-to-steam" to "usr/bin/steamos-add-to-steam",
             "usr/bin/jupiter-biosupdate" to "usr/bin/jupiter-biosupdate",
             "usr/bin/steamos-polkit-helpers/steamos-priv-write" to "usr/bin/steamos-polkit-helpers/steamos-priv-write",
             "usr/bin/steamos-polkit-helpers/steamos-set-timezone" to "usr/bin/steamos-polkit-helpers/steamos-set-timezone",
@@ -361,7 +369,9 @@ object SessionFiles {
             "usr/local/share/licenses/dwarfs/LICENSE" to "usr/local/share/licenses/dwarfs/LICENSE",
             "usr/local/share/licenses/uruntime/LICENSE" to "usr/local/share/licenses/uruntime/LICENSE",
             // Session snapshots (tools/snapshot): the checkpoint tool, the Wayland relay and the Vulkan shim.
+            // ddspill moves memory Steam's web helpers do not use during a game to storage.
             "usr/local/bin/ddsnap" to "usr/local/bin/ddsnap",
+            "usr/local/bin/ddspill" to "usr/local/bin/ddspill",
             "usr/local/bin/ddwlrelay" to "usr/local/bin/ddwlrelay",
             "usr/local/lib/droiddeck-snapshot/libvkshim.so" to "usr/local/lib/droiddeck-snapshot/libvkshim.so",
             "usr/local/lib/droiddeck-snapshot/vkshim_icd.json" to "usr/local/lib/droiddeck-snapshot/vkshim_icd.json",

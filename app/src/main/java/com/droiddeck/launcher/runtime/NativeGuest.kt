@@ -118,9 +118,12 @@ object NativeGuest {
     fun command(root: File, program: String, args: List<String>, libraryPath: String = libraryPath(root)): List<String> {
         val loader = checkNotNull(loader(root)) { "no glibc loader in ${root.path}" }
         val host = hostProgram(root, program)
-        val launch = listOf(loader.path, "--library-path", libraryPath, "--argv0", host.name, host.path) + args
-        return simulator(root)?.let { it + launch } ?: (execPrefix(loader.path) + launch)
+        return started(root, loader.path, listOf("--library-path", libraryPath, "--argv0", host.name, host.path) + args)
     }
+
+    /** The command line for the loader at host path [loader] with [args]. */
+    fun started(root: File, loader: String, args: List<String>): List<String> =
+        (simulator(root) ?: execPrefix(loader)) + loader + args
 
     private fun hostProgram(root: File, program: String): File = File(root, program.removePrefix("/"))
 
@@ -168,6 +171,7 @@ object NativeGuest {
      * Rescanned when dpkg's state or a library directory changes.
      */
     fun syncLibraryDirs(root: File) {
+        includeRunpathConf(root)
         val conf = File(root, RUNPATH_CONF)
         val signature = (listOf("var/lib/dpkg/status", "usr/lib", "usr/local/lib", "usr/lib/aarch64-linux-gnu")
             .joinToString(",") { File(root, it).lastModified().toString() }) + "," + conf.parentFile.list()?.size
@@ -183,6 +187,31 @@ object NativeGuest {
         conf.writeText(kept.joinToString("\n", postfix = "\n"))
         stamp.parentFile?.mkdirs()
         stamp.writeText(signature)
+    }
+
+    private fun includeRunpathConf(root: File) {
+        val ldConf = File(root, "etc/ld.so.conf")
+        val text = if (ldConf.isFile) ldConf.readText() else ""
+        if (ldConfIncludes(text, "/$RUNPATH_CONF")) return
+        ldConf.parentFile?.mkdirs()
+        ldConf.writeText(text + (if (text.isEmpty() || text.endsWith("\n")) "" else "\n") + "include /$RUNPATH_CONF\n")
+    }
+
+    internal fun ldConfIncludes(text: String, file: String): Boolean {
+        val targetDir = java.nio.file.Paths.get(file.substringBeforeLast('/'))
+        val targetName = java.nio.file.Paths.get(file.substringAfterLast('/'))
+        return text.lineSequence().map { it.substringBefore('#').trim() }
+            .filter { it.length > 8 && it.startsWith("include") && it[7].isWhitespace() }
+            .flatMap { it.substring(8).trim().split(Regex("\\s+")).asSequence() }
+            .map { if (it.startsWith("/")) it else "/etc/$it" }
+            .any { pattern ->
+                val slash = pattern.lastIndexOf('/')
+                val dir = pattern.substring(0, slash)
+                val name = pattern.substring(slash + 1).replace("{", "\\{").replace("}", "\\}")
+                slash > 0 && dir.none { it in "*?[" } &&
+                    java.nio.file.Paths.get(dir).normalize() == targetDir &&
+                    runCatching { java.nio.file.FileSystems.getDefault().getPathMatcher("glob:$name").matches(targetName) }.getOrDefault(false)
+            }
     }
 
     /** What a rootfs needs before anything runs in it natively; cheap once done. */

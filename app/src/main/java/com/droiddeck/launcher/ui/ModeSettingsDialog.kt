@@ -1,5 +1,6 @@
 package com.droiddeck.launcher.ui
 
+import android.view.InputDevice
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -29,6 +30,9 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.droiddeck.launcher.core.FexPreset
 import com.droiddeck.launcher.gpu.FrameGen
+import com.droiddeck.launcher.input.JoyCon
+import com.droiddeck.launcher.input.PadBridge
+import com.droiddeck.launcher.input.PhysicalInputKey
 import com.droiddeck.launcher.runtime.DeckyManager
 import com.droiddeck.launcher.session.BootMovie
 import com.droiddeck.launcher.session.SessionPrefs
@@ -54,6 +58,26 @@ internal fun driverTagLabel(tag: String): String = when (tag) {
 
 class DownloadRow(val key: String, val label: String, val detail: String, val progress: Int? = null)
 
+@Composable
+internal fun SwitchProInputRow(host: MenuHost, modifier: Modifier = Modifier, onChange: () -> Unit = {}) {
+    val context = LocalContext.current
+    var selected by remember(context) { mutableStateOf(SessionPrefs.switchProInputDevice(context)) }
+    val pads = remember(host.open == "switch-pro-input") {
+        InputDevice.getDeviceIds().asList().mapNotNull { InputDevice.getDevice(it) }
+            .filter { PadBridge.isFromController(it) && JoyCon.side(it) < 0 }
+            .map { PhysicalInputKey.identity(it) to it.name }.distinctBy { it.first }
+    }
+    val options = listOf("" to stringResource(R.string.widgets_off)) + pads
+    val choices = if (options.any { it.first == selected }) options
+        else options + (selected to stringResource(R.string.spatial_disconnected))
+    ChoiceRow(host, "switch-pro-input", stringResource(R.string.switch_pro_input), stringResource(R.string.switch_pro_input_hint),
+        choices, selected, chipModifier = modifier) { device ->
+        SessionPrefs.setSwitchProInputDevice(context, device)
+        selected = device
+        onChange()
+    }
+}
+
 class ModeSettings(
     val mode: String,
     val resolution: String,
@@ -73,6 +97,9 @@ class ModeSettings(
     val pen: SessionPrefs.Pen? = null,
     val suspendPolicy: String,
     val steamDownloadsInBackground: Boolean = false,
+    val adaptiveDelay: Int = 0,
+    val adaptiveLowMemory: Boolean = true,
+    val snapshotsOn: Boolean = false,
     val diskSpill: Boolean = false,
     val pipSupported: Boolean = false,
     val pipAutoEnter: Boolean = false,
@@ -96,6 +123,8 @@ class ModeSettings(
     val integerScaling: Boolean? = null,
     val stretch16x9: Boolean? = null,
     val avoidNotch: Boolean? = null,
+    val forceSoftwareRendering: Boolean? = null,
+    val forceSoftwareRenderingConflicted: Boolean = false,
     val steamClientArch: String? = null,
     val returnAfterGame: Boolean? = null,
     val shaderPrecache: Boolean? = null,
@@ -138,8 +167,11 @@ class ModeSettingsActions(
     val onUpscaleFrameGenOrder: (Int) -> Unit = {},
     val onTouch: (String) -> Unit,
     val onPen: (key: String, value: String) -> Unit = { _, _ -> },
+    val onPenPalm: (Boolean) -> Unit = {},
     val onSuspendPolicy: (String) -> Unit,
     val onSteamDownloadsInBackground: (Boolean) -> Unit = {},
+    val onAdaptiveDelay: (Int) -> Unit = {},
+    val onAdaptiveLowMemory: (Boolean) -> Unit = {},
     val onDiskSpill: (Boolean) -> Unit = {},
     val onPipAutoEnter: (Boolean) -> Unit = {},
     val onOsc: (String) -> Unit,
@@ -163,6 +195,7 @@ class ModeSettingsActions(
     val onIntegerScaling: (Boolean) -> Unit = {},
     val onStretch16x9: (Boolean) -> Unit = {},
     val onAvoidNotch: (Boolean) -> Unit = {},
+    val onForceSoftwareRendering: (Boolean) -> Unit = {},
     val onSteamRepair: () -> Unit = {},
     val onSteamClientArch: (String) -> Unit = {},
     val onMangoapp: (Boolean) -> Unit = {},
@@ -314,8 +347,8 @@ fun ModeSheetRows(s: ModeSettings, a: ModeSettingsActions, tab: String, extras: 
                 )
             }
             ChoiceRow(
-                host, "upscaler", stringResource(R.string.display_filter), null,
-                SessionPrefs.upscalerChoices(LocalContext.current), s.upscaler,
+                host, "upscaler", stringResource(R.string.display_filter), scalingFilterHint(s.upscaler),
+                SessionPrefs.upscalerChoices(LocalContext.current, saved = s.upscaler), s.upscaler,
                 note = stringResource(R.string.display_filter_note), onPick = a.onUpscaler,
             )
             if (SessionPrefs.upscalerHasSharpness(s.upscaler)) SliderRow(
@@ -344,6 +377,23 @@ fun ModeSheetRows(s: ModeSettings, a: ModeSettingsActions, tab: String, extras: 
                 s.hdrReason?.let { stringResource(R.string.mode_hdr_unavailable, it) },
                 checked = s.hdr && s.hdrReason == null, enabled = s.hdrReason == null, onChange = a.onHdr,
             )
+        }
+        if (!steam && s.forceSoftwareRendering != null) {
+            SettingsGroup(
+                stringResource(R.string.display_desktop_compositor),
+                detail = stringResource(R.string.common_applies_next_session),
+            ) {
+                if (s.forceSoftwareRenderingConflicted) LockedToggleRow(
+                    host, "software-rendering", stringResource(R.string.display_software_rendering),
+                    stringResource(R.string.display_software_rendering_hint),
+                    checked = s.forceSoftwareRendering,
+                    note = stringResource(R.string.display_software_rendering_locked),
+                ) else ToggleRow(
+                    host, "software-rendering", stringResource(R.string.display_software_rendering),
+                    stringResource(R.string.display_software_rendering_hint),
+                    checked = s.forceSoftwareRendering, onChange = a.onForceSoftwareRendering,
+                )
+            }
         }
         extras.frameGen()
         extras.drivers(s.gpuDrivers)
@@ -378,6 +428,7 @@ fun ModeSheetRows(s: ModeSettings, a: ModeSettingsActions, tab: String, extras: 
                     SessionPrefs.CONTROLLER_STEAM to stringResource(R.string.mode_controller_steam),
                     SessionPrefs.CONTROLLER_DS4 to stringResource(R.string.mode_controller_ds4),
                     SessionPrefs.CONTROLLER_DUALSENSE to stringResource(R.string.mode_controller_dualsense),
+                    SessionPrefs.CONTROLLER_SWITCH_PRO to stringResource(R.string.mode_controller_switch_pro),
                     SessionPrefs.CONTROLLER_XBOX360 to stringResource(R.string.mode_controller_x360),
                     SessionPrefs.CONTROLLER_NONE to stringResource(R.string.second_mode_none),
                 ), s.steamController,
@@ -385,6 +436,7 @@ fun ModeSheetRows(s: ModeSettings, a: ModeSettingsActions, tab: String, extras: 
                 else stringResource(R.string.mode_controller_note),
                 onPick = a.onSteamController,
             )
+            if (steam && s.steamController == SessionPrefs.CONTROLLER_SWITCH_PRO) SwitchProInputRow(host)
             if (steam && s.unfoldedControls != null) ToggleRow(
                 host, "unfolded-controls", stringResource(R.string.unfolded_controls),
                 stringResource(R.string.unfolded_controls_hint),
@@ -411,7 +463,7 @@ fun ModeSheetRows(s: ModeSettings, a: ModeSettingsActions, tab: String, extras: 
             }
             PhysicalShortcutRows()
         }
-        s.pen?.let { PenSettingsGroup(host, it, onPick = a.onPen) }
+        s.pen?.let { PenSettingsGroup(host, it, onPick = a.onPen, onPalm = a.onPenPalm) }
     }
     if (tab == SheetTab.AUDIO && steam) {
         if (s.directAudio != null && s.mic != null) SettingsGroup(stringResource(R.string.mode_audio)) {
@@ -439,6 +491,9 @@ fun ModeSheetRows(s: ModeSettings, a: ModeSettingsActions, tab: String, extras: 
                 host, "background-downloads", stringResource(R.string.mode_background_downloads),
                 stringResource(R.string.mode_background_downloads_hint),
                 s.steamDownloadsInBackground, onChange = a.onSteamDownloadsInBackground,
+            )
+            if (steam) AdaptiveSuspendRows(
+                host, s.snapshotsOn, s.adaptiveDelay, s.adaptiveLowMemory, a.onAdaptiveDelay, a.onAdaptiveLowMemory,
             )
             if (SessionPrefs.DISK_SPILL_AVAILABLE && (s.suspendPolicy != SessionPrefs.SUSPEND_NEVER || s.diskSpill)) ToggleRow(
                 host, "disk-spill", stringResource(R.string.mode_disk_spill),
@@ -599,8 +654,16 @@ fun ModeSheetRows(s: ModeSettings, a: ModeSettingsActions, tab: String, extras: 
 internal fun ProtonOptions(
     syncBackend: String, fexPreset: String, forceSsbs: Boolean,
     onSyncBackend: (String) -> Unit, onFexPreset: (String) -> Unit, onForceSsbs: (Boolean) -> Unit,
+    protonAutoUpdates: Boolean = true,
+    onProtonAutoUpdates: (Boolean) -> Unit = {},
 ) {
     val host = rememberMenuHost()
+    ToggleRow(
+        host, "proton-auto-updates",
+        stringResource(R.string.proton_auto_updates_title),
+        stringResource(R.string.proton_auto_updates_hint),
+        protonAutoUpdates, onChange = onProtonAutoUpdates,
+    )
     SettingsRow(stringResource(R.string.sync_backend_title), stringResource(R.string.sync_backend_hint), stacked = true) {
         SegmentedTabs(
             listOf(

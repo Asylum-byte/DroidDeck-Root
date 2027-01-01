@@ -9,6 +9,12 @@ public final class WaylandCompositor {
 
     private WaylandCompositor() {}
 
+    /**
+     * Loads the library for the other classes that use it. They must not load it themselves: its JNI_OnLoad waits for
+     * this class to be initialized, and this class's initializer waits for a load already running on another thread.
+     */
+    public static void load() {}
+
     public static native boolean frameWorkerProbeEnabled();
     public static native boolean frameWorkerProbeGrant(int owner, int pid, long expires, String path, long dev, long ino, long startTicks);
     public static native void frameWorkerProbeRevoke(int owner, int pid);
@@ -29,6 +35,7 @@ public final class WaylandCompositor {
 
     public interface GameListener {
         void onGameSurface(String window, String gpuName);
+        default void onCurrentGameSurface(String window, String gpuName) { onGameSurface(window, gpuName); }
         void onGameFrame();
         default void onCompositorFrame() {}
         default void onGameProgram(int pid, String program) {}
@@ -36,14 +43,23 @@ public final class WaylandCompositor {
 
     private static volatile GameListener gameListener;
 
-    public static void setGameListener(GameListener l) { gameListener = l; }
+    private static String gameWindow;
+    private static String gameGpuName;
+
+    // The compositor reports a surface only when it changes, so a late listener gets the current one.
+    public static synchronized void setGameListener(GameListener l) {
+        gameListener = l;
+        if (l != null) l.onCurrentGameSurface(gameWindow, gameGpuName);
+    }
 
     public static synchronized void clearGameListener(GameListener l) {
         if (gameListener == l) gameListener = null;
     }
 
     @SuppressWarnings("unused")
-    static void onGameSurface(String window, String gpuName) {
+    static synchronized void onGameSurface(String window, String gpuName) {
+        gameWindow = window;
+        gameGpuName = gpuName;
         GameListener l = gameListener;
         if (l != null) l.onGameSurface(window, gpuName);
     }
@@ -273,6 +289,7 @@ public final class WaylandCompositor {
                                                      String nativeLibDir, boolean allowDriverFallback);
 
     public static native void nativeSetSurface(Surface surface);
+    public static native void nativeDisplayRotated();
     public static native boolean nativeWaitSurface(int timeoutMs);
 
     public static native void nativeSendPointer(int action, int x, int y);
@@ -313,6 +330,16 @@ public final class WaylandCompositor {
     private static native String nativeCompositorFault();
 
     private static native String nativeDisplayDriver();
+
+    private static native boolean nativeDisplayDeviceUnusable();
+
+    public static boolean displayDeviceUnusable() {
+        try {
+            return nativeDisplayDeviceUnusable();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
 
     /** Why the compositor cannot present, or "" while it can (or before the library is loaded). */
     public static String compositorFault() {
@@ -358,7 +385,10 @@ public final class WaylandCompositor {
 
     public static void setSessionLogFile(java.io.File file) {
         sessionLogFile = file;
+        nativeSetLogFile(file.getPath());
     }
+
+    private static native void nativeSetLogFile(String path);
 
     public static java.io.File currentLogFile() {
         return sessionLogFile;
@@ -428,6 +458,9 @@ public final class WaylandCompositor {
 
     public static native void nativeSetUpscaler(int mode);
 
+    /** The folder with the QNN files for the NPU scaling filter and their HTP generation; null = no NPU. */
+    public static native void nativeSetNpuUpscalerDir(String dir, String arch);
+
     public static native void nativeSetUpscaleSharpness(int sharpness);
 
     public static native void nativeSetUpscaleFrameGenOrder(int order);
@@ -439,7 +472,7 @@ public final class WaylandCompositor {
     public static native void nativeSetDeband(boolean enabled, int strength);
 
     public static native void nativeSetScreenEffects(float brightness, float contrast, float gamma, float saturation,
-                                                     int aaMode, boolean toon, boolean crt, boolean ntsc);
+                                                     int aaMode, boolean toon, int crtMode, boolean crtCurvature, boolean ntsc);
 
     public static native void nativeSetLookName(String name);
 
@@ -456,6 +489,9 @@ public final class WaylandCompositor {
 
     public static native void nativeSetFpsLimit(int fps);
 
+    /** The rate of this window's screen ticks, or 0 when the game is shown on another screen. */
+    public static native void nativeSetTickRate(float hz);
+
     public static native void nativeSetBlackFrameInsertion(boolean on);
 
     public static native void nativeSetPictureHold(boolean on);
@@ -468,7 +504,8 @@ public final class WaylandCompositor {
 
     public static native void nativeSendSceneInput(int type, int a, int b);
 
-    public static final int SCENE_BUTTON = 3, SCENE_WHEEL = 4, SCENE_POINTER_DELTA = 6, SCENE_AXIS = 11, SCENE_AXIS_FINGER = 12;
+    public static final int SCENE_BUTTON = 3, SCENE_WHEEL = 4, SCENE_POINTER_DELTA = 6, SCENE_AXIS = 11, SCENE_AXIS_FINGER = 12,
+        SCENE_POINTER_SCALED = 18;
     public static final int WHEEL_STEP_UNITS = 120, POINTER_DELTA_SCALE = 256;
 
     public static final int FG_ENGINE_LSFG = 0, FG_ENGINE_DDFG = 1, FG_ENGINE_ZEROFG = 2;

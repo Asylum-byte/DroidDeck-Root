@@ -208,21 +208,52 @@ static int read_elf_phdrs(int fd, uint16_t *machine, struct ddnatv_phdr *ph, int
     return phnum;
 }
 
-// Whether the ELF has a Go build-ID note: Go programs make their own system calls and never these.
-static int elf_is_go(int fd, const struct ddnatv_phdr *ph, int n) {
-    for (int i = 0; i < n; i++) {
-        if (ph[i].type != 4 /* PT_NOTE */ || ph[i].filesz < 16) continue;
-        for (uint64_t at = 0; at + 16 <= ph[i].filesz;) {
-            unsigned char note[16];
-            if (pread(fd, note, sizeof(note), (off_t)(ph[i].offset + at)) != (ssize_t)sizeof(note)) break;
-            uint32_t namesz = rd32(note), descsz = rd32(note + 4);
-            if (namesz == 4 && memcmp(note + 12, "Go\0\0", 4) == 0) return 1;
-            uint64_t next = at + 12 + (((uint64_t)namesz + 3) & ~3ull) + (((uint64_t)descsz + 3) & ~3ull);
-            if (next <= at || next > ph[i].filesz) break;
-            at = next;
+#define ELF_MAX_SECTIONS 4096
+#define ELF_MAX_SECTION_NAMES 65536
+
+static int elf_has_go_section(int fd) {
+    unsigned char eh[64], sh[64];
+    if (pread(fd, eh, sizeof(eh), 0) != (ssize_t)sizeof(eh) || eh[4] != 2) return 0;
+    uint64_t shoff = rd32(eh + 40) | ((uint64_t)rd32(eh + 44) << 32);
+    uint16_t shentsize = rd16(eh + 58), shnum = rd16(eh + 60), shstrndx = rd16(eh + 62);
+    if (shoff == 0 || shentsize != sizeof(sh) || shstrndx >= shnum || shnum > ELF_MAX_SECTIONS) return 0;
+    if (pread(fd, sh, sizeof(sh), (off_t)(shoff + (uint64_t)shstrndx * sizeof(sh))) != (ssize_t)sizeof(sh)) return 0;
+    uint64_t names_off = rd32(sh + 24) | ((uint64_t)rd32(sh + 28) << 32);
+    uint64_t names_len = rd32(sh + 32) | ((uint64_t)rd32(sh + 36) << 32);
+    if (names_len == 0 || names_len > ELF_MAX_SECTION_NAMES) return 0;
+    char *names = (char *)malloc(names_len);
+    if (!names) return 0;
+    static const char want[] = ".go.buildinfo";
+    int found = 0;
+    if (pread(fd, names, names_len, (off_t)names_off) == (ssize_t)names_len) {
+        for (uint16_t i = 0; i < shnum && !found; i++) {
+            if (pread(fd, sh, sizeof(sh), (off_t)(shoff + (uint64_t)i * sizeof(sh))) != (ssize_t)sizeof(sh)) break;
+            uint32_t name = rd32(sh);
+            found = name < names_len && names_len - name >= sizeof(want) && memcmp(names + name, want, sizeof(want)) == 0;
         }
     }
+    free(names);
+    return found;
+}
+
+static int elf_note_is_go(int fd, uint64_t offset, uint64_t filesz) {
+    for (uint64_t at = 0; at + 16 <= filesz;) {
+        unsigned char note[16];
+        if (pread(fd, note, sizeof(note), (off_t)(offset + at)) != (ssize_t)sizeof(note)) break;
+        uint32_t namesz = rd32(note), descsz = rd32(note + 4);
+        if (namesz == 4 && memcmp(note + 12, "Go\0\0", 4) == 0) return 1;
+        uint64_t next = at + 12 + (((uint64_t)namesz + 3) & ~3ull) + (((uint64_t)descsz + 3) & ~3ull);
+        if (next <= at || next > filesz) break;
+        at = next;
+    }
     return 0;
+}
+
+// Whether the ELF has a Go build-ID note: Go programs make their own system calls and never these.
+static int elf_is_go(int fd, const struct ddnatv_phdr *ph, int n) {
+    for (int i = 0; i < n; i++)
+        if (ph[i].type == 4 /* PT_NOTE */ && elf_note_is_go(fd, ph[i].offset, ph[i].filesz)) return 1;
+    return elf_has_go_section(fd);
 }
 
 #define DDNATV_STATIC_XATTR "user.ddnatv.seccomp"
@@ -231,48 +262,68 @@ static int elf_is_go(int fd, const struct ddnatv_phdr *ph, int n) {
 #ifdef DDNATV_HAVE_GOSYS
 static int prepare_go_program(int fd, const char *path, const struct stat *st);
 static uint32_t go_blob_fingerprint(void);
+static uint32_t go_strings_fingerprint(void);
+static int go_lock(int fd);
 static int go_disabled(void);
+static int prepare_libc_program(int fd, const char *path, const struct stat *st);
 #endif
 
 // What was done to a file is recorded with its size and time, with the rootfs (a Go program carries
 // the paths of it) and with the code Go programs are given (go_programs.c): a newer The native userland looks at
 // the programs again.
 static void static_marker(const struct stat *st, char *buf, size_t size) {
-    unsigned fingerprint = 0;
+    unsigned fingerprint = 0, strings = 0;
     const char *off = "";
 #ifdef DDNATV_HAVE_GOSYS
     fingerprint = go_blob_fingerprint();
+    strings = go_strings_fingerprint();
     if (go_disabled()) off = " off";
 #endif
-    snprintf(buf, size, "3 %lld %lld.%09ld %08x %s%s", (long long)st->st_size, (long long)st->st_mtim.tv_sec,
-             (long)st->st_mtim.tv_nsec, fingerprint, g_ddnatv_root, off);
+    snprintf(buf, size, "4 %lld %lld.%09ld %08x %08x %s%s", (long long)st->st_size, (long long)st->st_mtim.tv_sec,
+             (long)st->st_mtim.tv_nsec, fingerprint, strings, g_ddnatv_root, off);
 }
 
 // Makes a static program safe to start (see above). Runs before every start of one, so a program
 // already handled (marked by an extended attribute that holds its size and modification time) costs
 // one fstat and one getxattr; without extended attributes it is scanned again each time. Returns the
 // number of patched calls, 0 when there was nothing to do, -1 when the file could not be handled
-// (it is then started as it is).
+// (it is then started as it is), DDNATV_STATIC_UNSAFE when it was left half changed.
 // go_only: leave the file alone unless it is an AArch64 Go program. That is for a program that asks for
 // Android's linker (GOOS=android): it is started like the dynamic ones, but it makes its own system
 // calls, so it gets the code of the static Go programs (#42).
+#define DDNATV_STATIC_UNSAFE (-2)
+
+static int static_marker_matches(int fd, const char *marker) {
+    char seen[PATH_MAX + 96];
+    ssize_t len = fgetxattr(fd, DDNATV_STATIC_XATTR, seen, sizeof(seen) - 1);
+    if (len <= 0) return 0;
+    seen[len] = '\0';
+    return strcmp(seen, marker) == 0;
+}
+
+static int static_marker_removed(int fd, const struct stat *st) {
+    if (fremovexattr(fd, DDNATV_STATIC_XATTR) == 0) return 1;
+    if (errno == EACCES && fchmod(fd, (st->st_mode | S_IWUSR) & 07777) == 0) {
+        int err = fremovexattr(fd, DDNATV_STATIC_XATTR) == 0 ? ENODATA : errno;
+        fchmod(fd, st->st_mode & 07777);
+        errno = err;
+    }
+    return errno == ENODATA || errno == ENOTSUP || errno == ENOSYS;
+}
+
 static int prepare_static_program_ex(const char *path, int go_only) {
     int fd = open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) return -1;
     struct stat st;
-    char marker[PATH_MAX + 96], seen[PATH_MAX + 96];
+    char marker[PATH_MAX + 96];
     if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
         close(fd);
         return -1;
     }
     static_marker(&st, marker, sizeof(marker));
-    ssize_t seen_len = fgetxattr(fd, DDNATV_STATIC_XATTR, seen, sizeof(seen) - 1);
-    if (seen_len > 0) {
-        seen[seen_len] = '\0';
-        if (strcmp(seen, marker) == 0) {
-            close(fd);
-            return 0;
-        }
+    if (static_marker_matches(fd, marker)) {
+        close(fd);
+        return 0;
     }
 
     struct ddnatv_phdr ph[64];
@@ -282,17 +333,39 @@ static int prepare_static_program_ex(const char *path, int go_only) {
         close(fd);
         return 0;
     }
+#ifdef DDNATV_HAVE_GOSYS
+    if (n >= 0) {
+        int locked = go_lock(fd);
+        int ready = locked && fstat(fd, &st) == 0 ? 0 : -1;
+        if (!locked && machine == EM_AARCH64 && !elf_is_go(fd, ph, n)) ready = DDNATV_STATIC_UNSAFE;
+        if (ready == 0) static_marker(&st, marker, sizeof(marker));
+        if (ready < 0 || static_marker_matches(fd, marker)) {
+            flock(fd, LOCK_UN);
+            close(fd);
+            return ready;
+        }
+        n = read_elf_phdrs(fd, &machine, ph, 64);
+    }
+#endif
+    if (!static_marker_removed(fd, &st)) {
+        flock(fd, LOCK_UN);
+        close(fd);
+        return -1;
+    }
     if (n < 0 || (machine != EM_AARCH64 && machine != EM_ARM) || elf_is_go(fd, ph, n)) {
         // A Go program has no C library for the hook to be loaded into: it gets code of its own
         int go_rc = 0;
 #ifdef DDNATV_HAVE_GOSYS
-        if (n >= 0 && machine == EM_AARCH64 && elf_is_go(fd, ph, n)) go_rc = prepare_go_program(fd, path, &st);
+        if (n >= 0 && machine == EM_AARCH64 && elf_is_go(fd, ph, n)) {
+            go_rc = prepare_go_program(fd, path, &st);
+        }
 #endif
         if (n >= 0 && go_rc >= 0) {
             struct stat after;
             if (fstat(fd, &after) == 0) static_marker(&after, marker, sizeof(marker));
             fsetxattr(fd, DDNATV_STATIC_XATTR, marker, strlen(marker), 0);
         }
+        flock(fd, LOCK_UN);
         close(fd);
         return n < 0 || go_rc < 0 ? -1 : 0;
     }
@@ -337,6 +410,12 @@ static int prepare_static_program_ex(const char *path, int go_only) {
         close(wfd);
     }
     if (made_writable) fchmod(fd, st.st_mode & 07777);
+#ifdef DDNATV_HAVE_GOSYS
+    if (total >= 0 && machine == EM_AARCH64) {
+        int added = fstat(fd, &st) != 0 ? -1 : prepare_libc_program(fd, path, &st);
+        if (added < 0) total = added;
+    }
+#endif
     if (total >= 0) {
         struct stat after;
         if (fstat(fd, &after) == 0) {
@@ -344,6 +423,7 @@ static int prepare_static_program_ex(const char *path, int go_only) {
             fsetxattr(fd, DDNATV_STATIC_XATTR, marker, strlen(marker), 0);
         }
     }
+    flock(fd, LOCK_UN);
     close(fd);
     return total;
 }

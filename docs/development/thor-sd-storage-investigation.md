@@ -76,10 +76,10 @@ not a statement about their future merge status.
 
 | PR | Tested head | Behavior |
 |---|---|---|
-| [#221](https://github.com/Droid-Deck/DroidDeck/pull/221) | `7962c19283bfb0f18a5c7672e08a879814a3d5a1` | Verify a native SD content alias and handle safe case aliases in the path fast path |
-| [#229](https://github.com/Droid-Deck/DroidDeck/pull/229) | `4628ae4c92cc5813013537165a0e95886e6de904` | Use a verified truncate fallback for unsupported selected-library allocation |
-| [#233](https://github.com/Droid-Deck/DroidDeck/pull/233) | `5c6765233ae5405d7bd4c1b29f20c9e8343a1fed` | Preserve the complete fast-path binding table, including later private overrides |
-| [#225](https://github.com/Droid-Deck/DroidDeck/pull/225) | `0b5908d6d63080f625b51bab3439e2e68466631e` | Repair repeated failed Steam client starts; reviewed separately, excluded from this storage build |
+| [#221](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/221) | `7962c19283bfb0f18a5c7672e08a879814a3d5a1` | Verify a native SD content alias and handle safe case aliases in the path fast path |
+| [#229](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/229) | `4628ae4c92cc5813013537165a0e95886e6de904` | Use a verified truncate fallback for unsupported selected-library allocation |
+| [#233](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/233) | `5c6765233ae5405d7bd4c1b29f20c9e8343a1fed` | Preserve the complete fast-path binding table, including later private overrides |
+| [#225](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/225) | `0b5908d6d63080f625b51bab3439e2e68466631e` | Repair repeated failed Steam client starts; reviewed separately, excluded from this storage build |
 
 ### Native content path and case handling: #221
 
@@ -536,6 +536,17 @@ it found. The same limit applies to the Java fallback. A delayed cleanup
 releases the shared list. Session start and lookup also discard expired
 entries if device sleep delayed the callback.
 
+The path can refer to a different file by the time the trim worker opens
+it. Check the open descriptor before giving cache advice. The file must
+still be a regular file of at least 8 MiB.
+
+If a trim fails, the next scan of that root retries only failed names that
+are still eligible, in addition to newly listed files. A failed trim does
+not force a new walk. The session tracks failures without modifying the
+shared list, and compares names as raw bytes. If a refresh and a failed
+trim overlap, the worker queues each name once for the new scan. A
+successful retry clears the failure for that name only.
+
 A read-only Android test on the same library took 51.2 and 39.1 seconds for
 two native walks. Looking up the first result took 25 microseconds. Both walks
 returned identical path bytes. This measures the avoided background work, not
@@ -562,7 +573,7 @@ waits for the active download; the Android storage service waits on the same
 file while deleting app data, which is why uninstalling the app froze the
 device.
 
-The fix is in [#3313](https://github.com/Droid-Deck/DroidDeck/pull/3313),
+The fix is in [#3313](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/3313),
 which closed #3278:
 
 - A per-install probe writes and removes a small file to check whether the
@@ -572,6 +583,12 @@ which closed #3278:
   checks the cancel flag before the next write. Writes within 4 MiB of the
   current end go straight through, and concurrent writers to one file stay
   consistent.
+- Ubisoft downloads use the same bounded growth. Rockstar downloads create
+  their files empty, fetch each file's chunks from its start and grow a file
+  over a gap in 4 MiB steps that stop on cancel. Both used to
+  set every file to its full size before the first byte arrived, which made the
+  card write the whole game as zeros while the app still showed the manifest
+  stage.
 - The Steam depot writer sorts and deduplicates each file's chunks without
   guaranteeing write order, since shared chunks and concurrent fetches can
   complete out of order. Pre-sizing and finalizing use the same bounded growth. Epic and EA use the

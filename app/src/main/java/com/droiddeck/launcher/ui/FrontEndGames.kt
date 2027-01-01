@@ -48,7 +48,11 @@ internal fun GameFileFolderActions(s: FrontEndState, a: FrontEndActions, labeled
     Box {
         if (labeled) SecondaryButton(stringResource(R.string.game_frontend_files), compact = true) { open = !open }
         else HeaderIconButton(stringResource(R.string.game_frontend_files), androidx.compose.material.icons.Icons.Outlined.Sync, "frontend-files", Modifier.downToFirstTile()) { open = !open }
-        AnchoredMenu(open, onDismiss = { open = false }, title = s.gameSyncFolder ?: stringResource(R.string.game_frontend_files)) { first ->
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val skipped = remember(open) {
+            com.droiddeck.launcher.frontend.GameFileSync.run { skippedMessage(context, skipped(context)) }
+        }
+        AnchoredMenu(open, onDismiss = { open = false }, title = s.gameSyncFolder ?: stringResource(R.string.game_frontend_files), note = skipped) { first ->
             MenuItem(stringResource(R.string.game_file_sync), checked = false, focusRequester = first) {
                 open = false; a.onSyncGameFiles()
             }
@@ -108,6 +112,9 @@ internal object GamesDialogState {
     var checking by androidx.compose.runtime.mutableStateOf<String?>(null)
     var steamArt by androidx.compose.runtime.mutableStateOf<Library.SteamGame?>(null)
     var storeArt by androidx.compose.runtime.mutableStateOf<Library.SteamGame?>(null)
+    var runningOn by androidx.compose.runtime.mutableStateOf<Library.SteamGame?>(null)
+    var installer by androidx.compose.runtime.mutableStateOf<java.io.File?>(null)
+    var installed by androidx.compose.runtime.mutableStateOf<InstalledOffer?>(null)
     var behindEditor: Pair<List<com.droiddeck.launcher.frontend.AddedGames.Game>, Int>? = null
 }
 
@@ -117,7 +124,7 @@ internal fun GamesDialogs(a: FrontEndActions, games: List<Library.SteamGame>) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val st = GamesDialogState
     if (st.adding) ExePickerDialog(
-        stringResource(R.string.games_add_title),
+        stringResource(R.string.games_add_title), kind = PickKind.GAME,
         onAddAll = { dir, showHidden ->
             st.summary = emptyList<com.droiddeck.launcher.frontend.AddedGames.Game>() to 0
             st.checking = dir.name
@@ -138,6 +145,11 @@ internal fun GamesDialogs(a: FrontEndActions, games: List<Library.SteamGame>) {
         onPick = { a.onAddGameExe(it.path) },
         onDismiss = { st.adding = false },
     )
+    st.runningOn?.let { game -> RunProgramPicker(onPick = { a.onRunProgram(game, it) }, onDismiss = { st.runningOn = null }) }
+    st.installer?.let { file ->
+        InstallerDialog(file, onRun = { a.onRunProgram(null, file) }, onAdd = { a.onAddInstallerAsGame(file.path) }, onDismiss = { st.installer = null })
+    }
+    st.installed?.let { offer -> InstalledProgramsDialog(offer, onAdd = { a.onAddInstalled(offer, it) }, onDismiss = { st.installed = null }) }
     st.summary?.let { (added, already) ->
         AddedGamesSummaryDialog(added, already, checking = st.checking, onOpen = { folder, uncertain, preview ->
             st.behindEditor = added to already
@@ -223,6 +235,7 @@ internal fun playedSpan(lastPlayed: Long): String? {
 @Composable
 internal fun libraryLabel(g: Library.SteamGame): String = when {
     g.library == Library.XBOX_CLOUD -> stringResource(R.string.xbox_cloud_gaming)
+    g.library == Library.STEAM_SHORTCUT -> stringResource(R.string.library_non_steam_game)
     g.library != Library.ADDED -> if (g.library == "internal") stringResource(R.string.games_internal) else g.library
     g.source != Library.ADDED -> stringResource(R.string.games_store_storage)
     else -> ""

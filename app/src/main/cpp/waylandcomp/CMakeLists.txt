@@ -3,9 +3,13 @@ add_library(droiddeckwayland SHARED
         src/clock_domain.c
         src/vk_present.c
         src/effects_chain.c
+        src/npu_sr.c
+        src/npu_sr_graph.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../tools/upscale/layer/fsr4_qnn.c
         src/cardboard.c
         src/spatialpose.c
         src/vk_loader.c
+        src/dmabuf_trial.c
         src/sc_layer.c
         src/ahb_swapchain.c
         src/display_buffers.c
@@ -39,9 +43,11 @@ add_library(droiddeckwayland SHARED
         generated/droiddeck-ahb-v1-protocol.c
         generated/droiddeck-refresh-v1-protocol.c
         src/framegen_bridge.c
+        src/framegen_hold.c
         src/framegen_jni.c
         src/hudframes.c
         src/hudframes_jni.c
+        src/hudline.c
 )
 option(DROIDDECK_FRAME_ACQUIRE_PROBE "Build opt-in signaled producer acquire protocol support" ON)
 if (DROIDDECK_FRAME_ACQUIRE_PROBE)
@@ -56,6 +62,7 @@ target_include_directories(droiddeckwayland PRIVATE
         src
         ${CMAKE_CURRENT_SOURCE_DIR}/../shaders
         ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../tools/gpuload/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../tools/upscale/layer
 )
 
 set(DROIDDECK_FRAMEGEN_LSFG_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../framegen/lsfg)
@@ -120,9 +127,7 @@ else()
     message(STATUS "droiddeckwayland: frame-generation engines NOT built in (standalone build): stub")
     target_sources(droiddeckwayland PRIVATE src/framegen_engine_stub.c)
 endif()
-add_library(wayland-server SHARED IMPORTED)
-set_target_properties(wayland-server PROPERTIES IMPORTED_LOCATION
-        ${CMAKE_CURRENT_SOURCE_DIR}/prebuilt/lib/libwayland-server.so)
+add_subdirectory(wayland-server)
 target_link_libraries(droiddeckwayland
         wayland-server
         adrenotools
@@ -130,4 +135,5 @@ target_link_libraries(droiddeckwayland
         log
         android
         nativewindow
+        jnigraphics
 )

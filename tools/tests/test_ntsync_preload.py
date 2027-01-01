@@ -514,6 +514,63 @@ static void nested_waits(void) {
   close(other_dev);
 }
 
+static int poll_ev, reset_evs[2];
+static volatile int waiter_ready, all_woken;
+
+static void *blocking_any_waiter(void *p) {
+  int *res = (int *)p;
+  uint32_t idx = 99;
+  __atomic_store_n(&waiter_ready, 1, __ATOMIC_RELEASE);
+  *res = wait_on(NT_WAIT_ANY, &poll_ev, 1, 31, 0, mono_ns(5000), &idx) == 0 && idx == 0;
+  return NULL;
+}
+
+static void *blocking_all_waiter(void *p) {
+  (void)p;
+  uint32_t idx = 99;
+  __atomic_store_n(&waiter_ready, 1, __ATOMIC_RELEASE);
+  int ok = wait_on(NT_WAIT_ALL, reset_evs, 2, 32, 0, mono_ns(5000), &idx) == 0 && idx == 0;
+  __atomic_store_n(&all_woken, ok ? 1 : -1, __ATOMIC_RELEASE);
+  return NULL;
+}
+
+static void zero_timeout_and_reset(void) {
+  poll_ev = event(0, 0);
+  int waiter_ok = 0;
+  pthread_t t;
+  waiter_ready = 0;
+  pthread_create(&t, NULL, blocking_any_waiter, &waiter_ok);
+  while (!__atomic_load_n(&waiter_ready, __ATOMIC_ACQUIRE)) usleep(100);
+  usleep(5000);
+  for (int i = 0; i < 64; i++) {
+    CHECK("zero_timeout_contended", wait_on(NT_WAIT_ANY, &poll_ev, 1, 30, 0, 0, NULL) == ETIMEDOUT);
+  }
+  uint32_t v = 0;
+  ioctl(poll_ev, NT_EVENT_SET, &v);
+  pthread_join(t, NULL);
+  CHECK("queued_waiter_still_wakes", waiter_ok == 1);
+  close(poll_ev);
+
+  reset_evs[0] = event(1, 0);
+  reset_evs[1] = event(1, 0);
+  waiter_ready = all_woken = 0;
+  pthread_create(&t, NULL, blocking_all_waiter, NULL);
+  while (!__atomic_load_n(&waiter_ready, __ATOMIC_ACQUIRE)) usleep(100);
+  usleep(5000);
+  ioctl(reset_evs[0], NT_EVENT_SET, &v);
+  struct event_args ea;
+  CHECK("read_under_all_hint", ioctl(reset_evs[0], NT_EVENT_READ, &ea) == 0 && ea.signaled == 1);
+  CHECK("reset_under_all_hint", prev_of(reset_evs[0], NT_EVENT_RESET, 0) == 1);
+  ioctl(reset_evs[1], NT_EVENT_SET, &v);
+  usleep(5000);
+  CHECK("reset_prevented_all_wake", __atomic_load_n(&all_woken, __ATOMIC_ACQUIRE) == 0);
+  ioctl(reset_evs[0], NT_EVENT_SET, &v);
+  pthread_join(t, NULL);
+  CHECK("all_wakes_after_re_set", __atomic_load_n(&all_woken, __ATOMIC_ACQUIRE) == 1);
+  close(reset_evs[0]);
+  close(reset_evs[1]);
+}
+
 int main(void) {
   alarm(60);
   dev = open("/dev/ntsync", O_RDWR | O_CLOEXEC);
@@ -533,6 +590,7 @@ int main(void) {
   bursts();
   oneshots();
   nested_waits();
+  zero_timeout_and_reset();
   printf("done fails=%d\n", fails);
   return fails != 0;
 }
@@ -603,6 +661,8 @@ static int mock_sem = -1;
 static int mock_mtx = -1;
 static int mock_ev = -1;
 static int openat_calls;
+static int reenter;
+static int host_present = 1;
 
 static long mock_syscall(long num, ...);
 #define syscall(...) mock_syscall(__VA_ARGS__)
@@ -643,6 +703,11 @@ static long mock_syscall(long num, ...) {
     va_end(ap);
     if (path && strcmp(path, "/dev/ntsync") == 0) {
       openat_calls++;
+      if (reenter) {
+        reenter = 0;
+        return dd_ntsync_open(path, flags);
+      }
+      if (!host_present) { errno = ENOENT; return -1; }
       mock_dev = open("/dev/null", O_RDONLY | O_CLOEXEC);
       return mock_dev;
     }
@@ -733,6 +798,19 @@ static int verify_emulated(int dev) {
   return ok;
 }
 
+static int verify_shared(int dev) {
+  struct stat st;
+  if (fstat(dev, &st) != 0 || ((uint64_t)st.st_size & ~0xffffull) != NS_DEV_MAGIC) return 0;
+  struct ns_event_args ev = { 1, 1 };
+  int efd = -1;
+  if (!dd_ntsync_ioctl(dev, NS_CREATE_EVENT, &ev, &efd) || efd < 0) return 0;
+  struct itimerspec its;
+  int ok = timerfd_gettime(efd, &its) == 0;
+  uint64_t tok = (uint64_t)its.it_interval.tv_sec * 1000000000ull + (uint64_t)its.it_interval.tv_nsec;
+  close(efd);
+  return ok && ((tok >> 40) & 0xffff) == ((uint64_t)st.st_size & 0xffff);
+}
+
 int main(void) {
   setenv("DD_SYNC", "1", 1);
   unsetenv("PROTON_NO_NTSYNC");
@@ -752,6 +830,25 @@ int main(void) {
   if (dev < 0 || dev != mock_dev) { printf("FAIL passthrough dev=%d mock=%d\n", dev, mock_dev); return 1; }
   int dummy = 0;
   if (dd_ntsync_ioctl(dev, NS_CREATE_EVENT, NULL, &dummy)) { printf("FAIL passthrough tracked as emulated\n"); return 1; }
+  close(dev);
+
+  for (host_present = 0; host_present <= 1; host_present++) {
+    for (mode = 1; mode <= 3; mode++) {
+      reenter = 1;
+      mock_dev = -1;
+      dev = dd_ntsync_open("/dev/ntsync", O_RDWR | O_CLOEXEC);
+      if (dev < 0 || !verify_emulated(dev) || !verify_shared(dev)) {
+        printf("FAIL reentered open host=%d mode=%d\n", host_present, mode);
+        return 1;
+      }
+      close(dev);
+    }
+  }
+  host_present = 1;
+  mode = 4;
+  reenter = 1;
+  dev = dd_ntsync_open("/dev/ntsync", O_RDWR | O_CLOEXEC);
+  if (dev < 0 || dev != mock_dev) { printf("FAIL reentered passthrough dev=%d mock=%d\n", dev, mock_dev); return 1; }
   close(dev);
 
   /* PROTON_NO_NTSYNC=1 hides /dev/ntsync without calling host openat */

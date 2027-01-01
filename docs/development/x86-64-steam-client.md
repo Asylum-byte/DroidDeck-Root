@@ -318,6 +318,12 @@ alone would then read as an installed client.
     environment (Proton failing with `KeyError: 'PWD'` or "No compat data path"). The guest stack is
     now placed below that reserve. On a Retroid Pocket Duo, 100 nested Proton starts ran clean, 10 of
     them with the host stack at the top; without the patch 3 of 25 were corrupted.
+  - `0068-SignalDelegator-Accept-both-codes-for-a-fault-on-own-pages`: Android kernels with
+    `CONFIG_SPECULATIVE_PAGE_FAULT` report a write to a protected page as `SEGV_MAPERR` once the process has
+    a second thread. FEX protects a page of its own to be told of signals it deferred during a system call,
+    and only took `SEGV_ACCERR` for it, so such a signal could end the program without a word. On a Unisoc T618
+    (5.4.161) `tools/fex/probes/signal-during-syscall.c` ended with a segmentation fault in 11 of 12 runs, and
+    in none of 8 with this patch.
 - **Building and publishing.** Droid-Deck/DroidDeck-Components' `build-fex.yml` builds `tools/fex` from
   this repository at a chosen ref (default `main`) with host thunks, in the same Arch Linux ARM container
   with a read-only token, plus the matching Windows DLLs (`DD-FEXCore-<series>.wcp`, the series being
@@ -431,8 +437,9 @@ alone would then read as an installed client.
   games") and `shared/x86-64` for the arm64 one ("x86-64 client games"). A view holds a copy of each
   finished game's manifest and links to its `common` folder and `compatdata`, so the game shows as
   installed in both clients, runs from the same files and keeps one prefix and one set of saves.
-  Runtimes, Proton and FEX are not shared. Device: the x86 client listed the 14 arm64 games as
-  installed (13 ready to launch, Valheim fetching its shader cache) and started Stardew Valley from the
+  Runtimes, Proton and FEX are not shared, nor is a game the arm64 client runs as its macOS build
+  (Machlator): the x86 client has no tool for that build and would replace its files. Device: the x86
+  client listed the 14 arm64 games as installed (13 ready to launch, Valheim fetching its shader cache) and started Stardew Valley from the
   arm64 files with no game data downloaded; the arm64 client listed Spacewar installed only in the x86
   client.
 - **Same build in both.** A title with a Linux build ran as that in the x86 client and as the Windows

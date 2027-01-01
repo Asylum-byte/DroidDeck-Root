@@ -26,6 +26,18 @@ class UpscaleNpuCacheTest {
         assertEquals("v79_a_b_c", UpscaleNpuCache.key("v79", "a/b", "c"))
     }
 
+    @Test fun aReusedPidIsNotTheRunningPreparation() {
+        val proc = tmp.newFolder("proc")
+        File(proc, "41").mkdirs()
+        File(proc, "41/cmdline").writeText("com.droiddeck.launcher:upscale_prep\u0000\u0000")
+        File(proc, "42").mkdirs()
+        File(proc, "42/cmdline").writeText("com.droiddeck.launcher\u0000")
+        assertTrue(UpscaleNpuCache.prepRuns(41, proc))
+        assertFalse(UpscaleNpuCache.prepRuns(42, proc))
+        assertFalse(UpscaleNpuCache.prepRuns(43, proc))
+        assertFalse(UpscaleNpuCache.prepRuns(null, proc))
+    }
+
     @Test fun theArchFolderLinksToTheKeptCacheAndOldCachesMoveIn() {
         val root = tmp.newFolder("npu-cache")
         val fsr4 = tmp.newFolder("data", "fsr4")
@@ -78,6 +90,9 @@ class UpscaleNpuCacheTest {
     @Test fun aDeadPrepAndAFailureAreNotShownAsRunning() {
         val stale = mapOf("state" to "running", "graph" to "lite", "ts" to "0")
         assertNull(UpscaleNpuCache.prepState(true, emptySet(), stale, 11L * 60L * 1000L).running)
+        val died = UpscaleNpuCache.prepState(true, emptySet(), mapOf("state" to "running", "ts" to "5"), 10L, died = true)
+        assertNull(died.running)
+        assertEquals("", died.failed)
         val failed = UpscaleNpuCache.prepState(true, emptySet(), mapOf("state" to "failed", "error" to "qnn_dev_0x1", "ts" to "5"), 10L)
         assertEquals("qnn_dev_0x1", failed.failed)
         assertNull(npuPrepFill(failed))
@@ -85,6 +100,16 @@ class UpscaleNpuCacheTest {
         assertTrue(ready.allReady)
         assertEquals(1f, npuPrepFill(ready)!!, 0f)
         assertFalse(UpscaleNpuCache.prepState(false, setOf("lite", "full"), emptyMap(), 10L).allReady)
+    }
+
+    @Test fun onlyAnNpuThatDidNotAnswerOnFirmwareThatKeepsItOffIsOff() {
+        fun off(error: String, markedOff: Boolean, state: String = "failed") =
+            UpscaleNpuCache.prepState(true, emptySet(), mapOf("state" to state, "error" to error, "ts" to "5"), 10L, markedOff = markedOff).off
+        assertTrue(off("qnn_dev_0x36b1", markedOff = true))
+        assertFalse(off("qnn_dev_0x36b1", markedOff = false))
+        assertFalse(off("NPU files not downloaded", markedOff = true))
+        assertFalse(off("", markedOff = true, state = "running"))
+        assertFalse(off("", markedOff = true, state = "done"))
     }
 
     @Test fun theStatusFileParses() {

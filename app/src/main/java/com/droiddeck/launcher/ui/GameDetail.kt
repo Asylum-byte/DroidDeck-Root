@@ -108,6 +108,7 @@ import com.droiddeck.launcher.runtime.WowAddonCatalog
 import com.droiddeck.launcher.runtime.WowAddons
 import com.droiddeck.launcher.store.UserAppsState
 import com.droiddeck.launcher.session.GameSaves
+import com.droiddeck.launcher.session.NoSteamLaunch
 import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.session.SessionState
 import com.droiddeck.launcher.stores.CatalogItem
@@ -208,14 +209,18 @@ internal fun GameDetail(
         .takeUnless { it.trim().equals(title.trim(), ignoreCase = true) }.orEmpty()
     val scored = scores != null && (scores.metacritic != Lookup.None || scores.hltb != Lookup.None)
     val prefix = game?.protonPrefix?.takeIf { it.isDirectory }
+    val mac = installed?.sidecar?.isMac == true
+    // The install dialog and the maintenance menu show the macOS build from this answer.
+    if (store == Store.GOG && (item?.accessible == true || installed != null)) rememberMacBuild(id)
     val addonTargets = remember(game?.gameId, game?.gameFiles) { game?.let(WowAddons::targets).orEmpty() }
-    val storeLink = storePageLink(game, store, id, item, listed, installed)
+    val resolvedStoreUrl = rememberResolvedStoreUrl(game, store, id, item, listed, installed)
+    val storeLink = storePageLink(game, store, id, item, listed, installed, resolvedStoreUrl)
     val tabs = buildList {
         if (description.isNotBlank() || developer.isNotBlank() || publisher.isNotBlank() || releaseDate.isNotBlank() || scored || (!s.shortcutPicker && ((title.isNotBlank() && title != id) || storeLink != null))) add(GameTab.ABOUT)
         if (achievementState != null) add(GameTab.ACHIEVEMENTS)
         val cloud = game?.library == Library.XBOX_CLOUD
         if (game != null && !cloud) add(GameTab.LAUNCH)
-        if (game != null && game.library == Library.ADDED && prefix != null) add(GameTab.SAVES)
+        if (game != null && game.library == Library.ADDED && (prefix != null || mac)) add(GameTab.SAVES)
         if (addonTargets.isNotEmpty()) add(GameTab.ADDONS)
         if ((game != null && !cloud) || installed != null) add(GameTab.INSTALL)
     }
@@ -337,11 +342,12 @@ internal fun GameDetail(
                         CompositionLocalProvider(LocalRevealChecked provides false) {
                             when (tab) {
                                 GameTab.ABOUT -> AboutTab(developer, publisher, releaseDate, description, scores, stacked) {
-                                    if (!s.shortcutPicker) GameResourcesRow(title.takeUnless { it == id }.orEmpty(), game, store, id, item, listed, installed)
+                                    if (!s.shortcutPicker) GameResourcesRow(title.takeUnless { it == id }.orEmpty(), game, store, id, item, listed, installed, resolvedStoreUrl)
                                 }
                                 GameTab.ACHIEVEMENTS -> achievementState?.let { st -> AchievementsTab(StoreAchievements.forSource(store?.id)?.label.orEmpty(), st) }
                                 GameTab.LAUNCH -> if (game != null) LaunchTab(game, s, a, hopRail)
-                                GameTab.SAVES -> if (game != null && prefix != null) SavesTab(game, prefix, a)
+                                GameTab.SAVES -> if (game != null && mac) Column(Modifier.fillMaxWidth().tabPanel(), verticalArrangement = Arrangement.spacedBy(2.dp)) { CloudRows(game, mac = true) }
+                                    else if (game != null && prefix != null) SavesTab(game, prefix, a)
                                 GameTab.ADDONS -> if (game != null) AddonsTab(game, addonTargets, s.sessionRunning, a)
                                 GameTab.INSTALL -> InstallTab(game, installed, item, store)
                             }
@@ -614,6 +620,7 @@ internal fun GameActions(
                         }
                     }
                     if (store == Store.EA && installed != null) EaUpdateButton(installed, download == null && StoresState.uninstalling[installed.key] == null)
+                    if (store == Store.EPIC && installed != null) EpicUpdateButton(installed, download == null && StoresState.uninstalling[installed.key] == null)
                     if (store == Store.GOG && installed != null) GogMaintenanceActions(installed)
                     if (store == Store.XBOX && id != null) XboxInstalledStream(id, game?.name ?: item?.title.orEmpty(), item)
                     if (store == Store.XBOX && installed != null && id != null) {
@@ -785,6 +792,10 @@ internal fun FileButtons(game: Library.SteamGame, a: FrontEndActions, includeAnd
         }
     }
     game.protonPrefix?.takeIf { it.isDirectory }?.let { dir -> SecondaryButton(stringResource(R.string.games_prefix), compact = true) { a.onBrowseFiles(dir) } }
+    if (NoSteamLaunch.hasWindowsDesktop(game)) {
+        SecondaryButton(stringResource(R.string.games_windows_desktop), compact = true) { a.onWindowsDesktop(game) }
+        SecondaryButton(stringResource(R.string.games_run_program), compact = true) { GamesDialogState.runningOn = game }
+    }
 }
 
 @Composable
@@ -864,6 +875,10 @@ private fun GameMoreMenu(g: Library.SteamGame, a: FrontEndActions) {
                 }
             }
             g.protonPrefix?.takeIf { it.isDirectory }?.let { dir -> MenuItem(stringResource(R.string.games_prefix), checked = false, focusRequester = take()) { open = false; a.onBrowseFiles(dir) } }
+            if (NoSteamLaunch.hasWindowsDesktop(g)) {
+                MenuItem(stringResource(R.string.games_windows_desktop), checked = false) { open = false; a.onWindowsDesktop(g) }
+                MenuItem(stringResource(R.string.games_run_program), checked = false) { open = false; GamesDialogState.runningOn = g }
+            }
             MenuItem(stringResource(R.string.game_shortcut_add), checked = false, focusRequester = take()) { open = false; a.onGameShortcut(g) }
             MenuItem(stringResource(R.string.game_file_export), checked = false) { open = false; a.onExportGameFile(g) }
             MenuItem(stringResource(R.string.game_link_copy), checked = false) { open = false; a.onCopyGameLink(g) }
@@ -961,7 +976,8 @@ internal fun RemoveButton(title: String, game: Library.SteamGame?, installed: In
     }
     val g = game ?: return
     val kind = GameRemoval.kind(g)
-    if (kind == GameRemoval.Kind.LAUNCHER || g.gameFiles?.isDirectory != true) return
+    val leftover = remember(g) { g.gameFiles == null && GameRemoval.steamFiles(g) != null }
+    if (kind == GameRemoval.Kind.LAUNCHER || kind == GameRemoval.Kind.FOREIGN || (g.gameFiles?.isDirectory != true && !leftover)) return
     var asking by remember(g.gameId) { mutableStateOf(false) }
     val shortcut = kind == GameRemoval.Kind.SHORTCUT
     val label = stringResource(if (shortcut) R.string.edit_remove else R.string.common_uninstall)
@@ -1029,10 +1045,14 @@ private fun AboutTab(developer: String, publisher: String, releaseDate: String, 
 private val AboutHeight = 260.dp
 
 @Composable
-internal fun Modifier.tabPanel(): Modifier {
-    if (LocalGlass.current != null) return glass(RoundedCornerShape(22.dp), 0.22f).padding(horizontal = 18.dp, vertical = 14.dp)
+internal fun Modifier.tabPanel(): Modifier =
+    tabCard().padding(horizontal = if (LocalGlass.current != null) 18.dp else 16.dp, vertical = 14.dp)
+
+@Composable
+internal fun Modifier.tabCard(): Modifier {
+    if (LocalGlass.current != null) return glass(RoundedCornerShape(22.dp), 0.22f)
     val shape = RoundedCornerShape(16.dp)
-    return clip(shape).background(MaterialTheme.colorScheme.surface).border(1.dp, LocalPalette.current.line, shape).padding(horizontal = 16.dp, vertical = 14.dp)
+    return clip(shape).background(MaterialTheme.colorScheme.surface).border(1.dp, LocalPalette.current.line, shape)
 }
 
 @Composable
@@ -1073,10 +1093,17 @@ private fun LaunchTab(game: Library.SteamGame, s: FrontEndState, a: FrontEndActi
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
         LaunchSettings(s, a, host, game, hopRail ?: GameRef.key(game))
         if (canEditSteamLaunchOptions(game, s.shortcutPicker)) {
-            SteamLaunchOptionsPanel(game.appId)
+            SteamLaunchOptionsPanel(game.appId, shortcut = game.library == Library.STEAM_SHORTCUT)
             SteamInputOverridePanel(game.appId)
         }
         val folder = game.gameFiles
+        if (canEditSteamLaunchOptions(game, s.shortcutPicker) && !game.soundtrack && folder != null) {
+            if (game.library != Library.STEAM_SHORTCUT) GameProgramPanel(game, folder)
+            Column(Modifier.fillMaxWidth().tabPanel(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SectionLabel(stringResource(R.string.trainer_title))
+                TrainerRows(folder, panel = true)
+            }
+        }
         if (game.library == Library.ADDED && game.source == Library.ADDED && !s.shortcutPicker && folder != null) ShortcutFields(game, folder)
         if (game.library == Library.ADDED && Store.byId(game.source) == Store.EA && folder != null) StoreLaunchOptions(folder, a)
     }
@@ -1324,7 +1351,7 @@ private suspend fun updateAddon(
 }
 
 @Composable
-private fun CloudRows(g: Library.SteamGame, onSynced: () -> Unit = {}) {
+private fun CloudRows(g: Library.SteamGame, mac: Boolean = false, onSynced: () -> Unit = {}) {
     val store = Store.byId(g.source)?.takeIf { it != Store.AMAZON } ?: return
     val id = g.storeId ?: return
     val context = LocalContext.current.applicationContext
@@ -1340,6 +1367,7 @@ private fun CloudRows(g: Library.SteamGame, onSynced: () -> Unit = {}) {
     val st = status
     val supported = st?.supported ?: true
     val conflict = st != null && st.conflicts.isNotEmpty()
+    val none = stringResource(if (mac) R.string.cloud_mac_local else R.string.cloud_none)
     fun sync(up: Boolean, force: Boolean = false) {
         if (busy != null) return
         busy = if (up) "up" else "down"
@@ -1349,7 +1377,7 @@ private fun CloudRows(g: Library.SteamGame, onSynced: () -> Unit = {}) {
         }, "cloud-manual").start()
     }
     MenuItem(stringResource(R.string.store_cloud_saves), checked = enabled && supported, enabled = supported,
-        detail = if (!supported) stringResource(R.string.cloud_none) else null) {
+        detail = if (!supported && st?.reason == "no-cloud-saves") none else null) {
         val f = folder ?: return@MenuItem
         val next = !enabled
         Thread({
@@ -1361,7 +1389,7 @@ private fun CloudRows(g: Library.SteamGame, onSynced: () -> Unit = {}) {
     val pending = stringResource(R.string.cloud_pending)
     val summary = when {
         st == null || busy != null -> pending
-        !supported -> stringResource(R.string.cloud_none)
+        !supported -> if (mac) null else none
         !st.signedIn || st.reason == "not-signed-in" -> stringResource(R.string.cloud_signed_out)
         st.folder == null -> stringResource(R.string.cloud_not_synced)
         conflict -> stringResource(R.string.cloud_conflict_files, st.conflicts.size)
@@ -1388,6 +1416,7 @@ private fun InstallTab(game: Library.SteamGame?, installed: InstalledStoreGame?,
             add(stringResource(R.string.game_install_folder) to folder.path)
             add(stringResource(R.string.game_install_size) to (size?.let { formatBytes(it) } ?: stringResource(R.string.cloud_pending)))
         }
+        if (sidecar?.isMac == true) add(stringResource(R.string.stores_install_build) to gogBuildName(true))
         sidecar?.extra?.get(StoreLanguage.EXTRA)?.takeIf { it.isNotBlank() }?.let { add(stringResource(R.string.stores_install_language) to StoreLanguage.displayName(it)) }
         sidecar?.installVersion?.takeIf { it.isNotBlank() }?.let { add(stringResource(R.string.game_install_version) to it) }
         sidecar?.installedAt?.takeIf { it > 0 }?.let {

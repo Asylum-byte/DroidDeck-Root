@@ -93,7 +93,7 @@ int __android_log_print(int, const char *, const char *, ...);
         built = subprocess.run([cc, '-std=c11', '-Wall', '-Wextra', '-Werror',
                                 '-Wno-unused-parameter', '-Wno-missing-field-initializers', '-UNDEBUG',
                                 '-I', str(tmp), '-idirafter', str(headers), '-I', str(SOURCE.parent),
-                                str(probe), '-pthread', '-lm', '-o', str(cls.binary)],
+                                str(probe), str(SOURCE.parent / 'dmabuf_trial.c'), '-pthread', '-lm', '-o', str(cls.binary)],
                                capture_output=True, text=True)
         if built.returncode:
             raise AssertionError(built.stdout + built.stderr)
@@ -135,6 +135,9 @@ int __android_log_print(int, const char *, const char *, ...);
     def test_optional_fifo_and_return_to_child_poll_for_images(self):
         self.run_scenario('fifo-busy')
 
+    def test_backdrop_waits_until_the_layer_is_on_screen(self):
+        self.run_scenario('backdrop-wait')
+
     def test_suboptimal_acquire_cannot_mask_a_failed_present(self):
         self.run_scenario('fifo-present-error')
 
@@ -173,6 +176,9 @@ int __android_log_print(int, const char *, const char *, ...);
 
     def test_lost_device_large_swapchain_destroys_all_present_semaphores(self):
         self.run_scenario('lost-device-large-swapchain')
+
+    def test_only_a_device_that_cannot_recover_is_unusable_for_a_new_session(self):
+        self.run_scenario('device-unusable')
 
 
 if __name__ == '__main__':

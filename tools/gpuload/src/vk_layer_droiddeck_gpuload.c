@@ -169,10 +169,8 @@ static void publish(uint64_t now) {
 }
 
 // The queue to time this submit on, or NULL to pass it through.
-static struct queue *measuring(VkQueue handle) {
-    if (!g_dir) return NULL;
-    struct queue *q = queue_for(handle);
-    if (!q) return NULL;
+static struct queue *measuring(struct queue *q) {
+    if (!g_dir || !q) return NULL;
     uint64_t now = now_ns();
     if (!wanted(now)) return NULL;
     struct dev *d = q->dev;
@@ -195,35 +193,38 @@ static struct queue *measuring(VkQueue handle) {
 }
 
 static VkResult VKAPI_CALL QueueSubmit(VkQueue queue, uint32_t count, const VkSubmitInfo *infos, VkFence fence) {
-    struct dev *d = dev_for(queue);
+    struct queue *q = queue_for(queue);
+    struct dev *d = q ? q->dev : dev_for(queue);
     if (!d) return VK_ERROR_DEVICE_LOST;
-    struct queue *q = count ? measuring(queue) : NULL;
+    struct queue *active = count ? measuring(q) : NULL;
     uint32_t used = 0;
-    VkSubmitInfo *mine = q ? gpuload_ring_wrap(&q->ring, count, infos, &used) : NULL;
+    VkSubmitInfo *mine = active ? gpuload_ring_wrap(&active->ring, count, infos, &used) : NULL;
     VkResult r = d->submit(queue, count, mine ? mine : infos, fence);
-    if (mine && r != VK_SUCCESS) gpuload_ring_unwind(&q->ring, used);
+    if (mine && r != VK_SUCCESS) gpuload_ring_unwind(&active->ring, used);
     free(mine);
     return r;
 }
 
-static VkResult submit2(PFN_vkQueueSubmit2 next, VkQueue queue, uint32_t count, const VkSubmitInfo2 *infos, VkFence fence) {
-    struct queue *q = count ? measuring(queue) : NULL;
+static VkResult submit2(PFN_vkQueueSubmit2 next, struct queue *q, VkQueue queue, uint32_t count, const VkSubmitInfo2 *infos, VkFence fence) {
+    struct queue *active = count ? measuring(q) : NULL;
     uint32_t used = 0;
-    VkSubmitInfo2 *mine = q ? gpuload_ring_wrap2(&q->ring, count, infos, &used) : NULL;
+    VkSubmitInfo2 *mine = active ? gpuload_ring_wrap2(&active->ring, count, infos, &used) : NULL;
     VkResult r = next(queue, count, mine ? mine : infos, fence);
-    if (mine && r != VK_SUCCESS) gpuload_ring_unwind(&q->ring, used);
+    if (mine && r != VK_SUCCESS) gpuload_ring_unwind(&active->ring, used);
     free(mine);
     return r;
 }
 
 static VkResult VKAPI_CALL QueueSubmit2(VkQueue queue, uint32_t count, const VkSubmitInfo2 *infos, VkFence fence) {
-    struct dev *d = dev_for(queue);
-    return d ? submit2(d->submit2, queue, count, infos, fence) : VK_ERROR_DEVICE_LOST;
+    struct queue *q = queue_for(queue);
+    struct dev *d = q ? q->dev : dev_for(queue);
+    return d ? submit2(d->submit2, q, queue, count, infos, fence) : VK_ERROR_DEVICE_LOST;
 }
 
 static VkResult VKAPI_CALL QueueSubmit2KHR(VkQueue queue, uint32_t count, const VkSubmitInfo2 *infos, VkFence fence) {
-    struct dev *d = dev_for(queue);
-    return d ? submit2(d->submit2_khr, queue, count, infos, fence) : VK_ERROR_DEVICE_LOST;
+    struct queue *q = queue_for(queue);
+    struct dev *d = q ? q->dev : dev_for(queue);
+    return d ? submit2(d->submit2_khr, q, queue, count, infos, fence) : VK_ERROR_DEVICE_LOST;
 }
 
 static void VKAPI_CALL GetDeviceQueue(VkDevice device, uint32_t family, uint32_t index, VkQueue *out) {

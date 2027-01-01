@@ -5,6 +5,7 @@ import android.content.Context
 import android.util.Log
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.core.Downloader
+import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.session.SessionState
 import com.droiddeck.launcher.core.ArchivePaths
 import java.io.BufferedInputStream
@@ -57,41 +58,25 @@ object DeckyManager {
         check(staged.renameTo(file)) { "cannot write ${file.path}" }
     }
 
-    private const val FIRST_UNSUPPORTED_MAJOR = 4
+    /** Steam clients built since 2026-11-19 no longer show Decky 3, and older ones do not show Decky 4. */
+    private const val FIRST_BUILD_WITHOUT_DECKY_3 = 1_795_046_400L
+    private val BUILD = Regex("\"version\"\\s+\"(\\d+)\"")
 
-    fun supportsSteamClient(tag: String): Boolean {
-        val major = tag.removePrefix("v").substringBefore('.').toIntOrNull() ?: return true
-        return major < FIRST_UNSUPPORTED_MAJOR
+    /** Whether the installed Steam client shows this Decky. Steam installs a new client only at the start after it was downloaded. */
+    fun steamShows(context: Context, tag: String): Boolean = shows(installedSteamBuild(context), tag)
+
+    internal fun shows(steamBuild: Long, tag: String): Boolean =
+        steamBuild == 0L || (steamBuild < FIRST_BUILD_WITHOUT_DECKY_3) == tag.startsWith("v3.")
+
+    private fun installedSteamBuild(context: Context): Long {
+        val home = if (SessionPrefs.steamClientArch(context) == "x86_64") "root/.droiddeck-x64" else "root"
+        return steamBuild(File(LinuxRuntime.rootDir(context), "$home/.local/share/Steam/package"))
     }
 
-    fun shouldInstall(installed: String?, candidate: String): Boolean {
-        if (installed == null) return true
-        if (installed == candidate) return false
-        if (isUpgrade(installed, candidate)) return true
-        return !supportsSteamClient(installed)
-    }
-
-    fun isUpgrade(installed: String, candidate: String): Boolean {
-        if (installed == candidate) return false
-        val a = versionParts(installed)
-        val b = versionParts(candidate)
-        if (a.isEmpty() || b.isEmpty()) return true
-        for (i in 0 until maxOf(a.size, b.size)) {
-            val x = a.getOrElse(i) { 0 }
-            val y = b.getOrElse(i) { 0 }
-            if (x != y) return y > x
-        }
-        return preRank(candidate) > preRank(installed)
-    }
-
-    private fun preRank(tag: String): Int {
-        val pre = tag.substringAfter('-', "")
-        if (pre.isEmpty()) return Int.MAX_VALUE
-        return Regex("\\d+").find(pre)?.value?.toIntOrNull() ?: 0
-    }
-
-    private fun versionParts(tag: String): List<Int> =
-        Regex("\\d+").findAll(tag.removePrefix("v").substringBefore('-')).mapNotNull { it.value.toIntOrNull() }.toList()
+    /** When the installed client was built, in seconds since 1970, or 0. */
+    internal fun steamBuild(packages: File): Long =
+        packages.listFiles { file -> file.name.startsWith("steam_client_") && file.name.endsWith(".manifest") }.orEmpty()
+            .maxOfOrNull { manifest -> runCatching { BUILD.find(manifest.readText())?.groupValues?.get(1)?.toLong() }.getOrNull() ?: 0L } ?: 0L
 
     fun latest(channels: ReleaseChannels, branch: Int): Release? =
         if (branch == BRANCH_STABLE) channels.stable.firstOrNull() else channels.all.firstOrNull()
@@ -138,10 +123,7 @@ object DeckyManager {
 
     fun releaseChannels(context: Context): ReleaseChannels {
         val body = Downloader.downloadString(RELEASES) ?: return ReleaseChannels(emptyList(), emptyList())
-        return parseReleases(body, LinuxFex.ready(context))
-    }
-
-    internal fun parseReleases(body: String, fexReady: Boolean): ReleaseChannels {
+        val steam = installedSteamBuild(context)
         return try {
             val array = JSONArray(body)
             val stable = mutableListOf<Release>()
@@ -154,6 +136,7 @@ object DeckyManager {
                 val assets = release.optJSONArray("assets") ?: continue
                 val rows = (0 until assets.length()).map { assets.getJSONObject(it) }
                 val arm = rows.firstOrNull { it.optString("name") == "PluginLoader-arm64" }
+                val fexReady = LinuxFex.ready(context)
                 val binary = arm ?: if (fexReady) rows.firstOrNull { it.optString("name") == "PluginLoader" } else null
                 val name = binary?.optString("name") ?: continue
                 val url = binary.optString("browser_download_url").takeIf { it.startsWith("https://") } ?: continue
@@ -166,7 +149,7 @@ object DeckyManager {
                 val size = binary.optLong("size", 0)
                 if (size <= 0) continue
                 val row = Release(release.optString("tag_name", "unknown"), isPrerelease, name, url, digest, checksum, size, if (name == "PluginLoader-arm64") 183 else 62)
-                if (!row.tag.startsWith("v") || !supportsSteamClient(row.tag)) continue
+                if (!row.tag.startsWith("v") || !shows(steam, row.tag)) continue
                 all.add(row)
                 (if (isPrerelease || "-pre" in row.tag) prerelease else stable).add(row)
             }

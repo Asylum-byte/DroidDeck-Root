@@ -91,7 +91,7 @@ install is skipped. The live compat reconciler (`droiddeck-steam-compat`) reads 
 apps they put on the Linux tool in the compat state (`"linux"`): when an install switches to its Windows build, the
 shortcut returns to the default Proton, while a Linux tool the user picked for another app is left alone. A shortcut the
 running client refuses keeps its record until the client answers for it again. This is the design of [@FX192](https://github.com/FX192)'s itch.io Linux PR
-([#1589](https://github.com/Droid-Deck/DroidDeck/pull/1589)), applied to any store.
+([#1589](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/1589)), applied to any store.
 
 ## Updates
 

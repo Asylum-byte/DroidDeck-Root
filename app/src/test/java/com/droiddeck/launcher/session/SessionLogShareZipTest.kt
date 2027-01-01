@@ -194,6 +194,59 @@ class SessionLogShareZipTest {
         }
     }
 
+    @Test fun theReasonTheNpuPreparationFailedComesAlong() {
+        val session = File(LinuxRuntime.logDir(app), "2026-12-25-12-steam").apply { mkdirs() }
+        val out = File(app.getExternalFilesDir(null), "shared-logs/npu")
+        try {
+            File(session, "session.log").writeText("booted\n")
+            UpscaleNpuCache.writeStatus(app, "failed", null, "context create failed 0x3ea",
+                npu = UpscaleComponent.Npu("v73", systemLibs = false, fromDsp = true))
+
+            val zip = EnhancedSessionLogShare.createLegacy(app, session, outputDirectory = out)!!
+            ZipFile(zip).use { archive ->
+                val entry = archive.getEntry("tools/npu-prep-status")
+                val status = archive.getInputStream(entry).bufferedReader().readText()
+                assertTrue(status.contains("error=context create failed 0x3ea"))
+                assertTrue(status.contains("arch=v73\narch_from=DSP\n"))
+            }
+        } finally {
+            out.deleteRecursively()
+            session.deleteRecursively()
+            UpscaleNpuCache.statusFile(app).delete()
+        }
+    }
+
+    @Test fun theOutputOfAMacGamesLastStartComesAlong() {
+        SessionPrefs.setGameStorage(app, SessionPrefs.GAME_STORAGE_OFF, "")
+        val session = File(LinuxRuntime.logDir(app), "2026-12-25-11-steam").apply { mkdirs() }
+        val out = File(app.getExternalFilesDir(null), "shared-logs/machlator")
+        val game = File(SessionPrefs.steamRoot(app, SessionPrefs.activeSteamClientArch(app)), "steamapps/compatdata/1145360")
+        try {
+            File(session, "session.log").writeText("booted\n")
+            val logs = File(game, "machlator/logs").apply { mkdirs() }
+            File(logs, "last-run.txt").apply { writeText("an earlier start\n"); setLastModified(System.currentTimeMillis() - 60_000L) }
+            File(logs, "windows-cloud.txt").writeText("a save's name\n")
+            val last = File(game, "machlator-76561190000000000/logs").apply { mkdirs() }.resolve("last-run.txt")
+            last.writeText("unsupported load command\n")
+
+            val zip = EnhancedSessionLogShare.createLegacy(app, session, outputDirectory = out)!!
+            ZipFile(zip).use { archive ->
+                val entry = archive.entries().toList().single { it.name.startsWith("machlator/") }
+                assertEquals("machlator/1145360/library1/last-run.txt", entry.name)
+                assertTrue(archive.getInputStream(entry).bufferedReader().readText().contains("unsupported load command"))
+                val manifest = JSONObject(
+                    archive.getInputStream(archive.getEntry("diagnostics-manifest.json")).bufferedReader().readText(),
+                ).getJSONArray("entries")
+                val record = (0 until manifest.length()).map(manifest::getJSONObject).single { it.getString("entry") == entry.name }
+                assertEquals(last.lastModified(), record.getLong("modifiedAtMillis"))
+            }
+        } finally {
+            out.deleteRecursively()
+            session.deleteRecursively()
+            game.deleteRecursively()
+        }
+    }
+
     @Test fun unityPlayerLogsFromGamePrefixesComeAlong() {
         SessionPrefs.setGameStorage(app, SessionPrefs.GAME_STORAGE_OFF, "")
         val session = File(LinuxRuntime.logDir(app), "2026-12-14-16-steam").apply { mkdirs() }
@@ -401,6 +454,43 @@ class SessionLogShareZipTest {
         assertFalse(all.contains("5ca1ab1e"))
         assertFalse(all.contains("someone@example.com"))
         SessionLogShare.clear(app)
+    }
+
+    @Test fun aBattleNetAgentLogOverThePerFileLimitIsSharedWithItsTail() {
+        val session = File(LinuxRuntime.logDir(app), "2026-11-16-01-battle-net").apply { mkdirs() }
+        File(session, "session.log").writeText("droiddeck-battlenet: open (from the menu)\n")
+        val agent = File(com.droiddeck.launcher.runtime.BattleNet.prefix(app), "pfx/drive_c/ProgramData/Battle.net/Agent")
+        val switcher = File(agent, "Logs").apply { mkdirs() }
+        val now = System.currentTimeMillis()
+        for (i in 1..10) switcher.resolve("Agent-$i.log").apply {
+            writeText("switcher argument[0]: '--session=$i'\n")
+            setLastModified(now - i * 60_000L)
+        }
+        val log = File(agent, "Agent.9900/Logs").apply { mkdirs() }.resolve("Agent-11.log")
+        try {
+            log.bufferedWriter().use { out ->
+                out.write("Agent started as Administrator\n")
+                val chunk = "x".repeat(8191) + "\n"
+                repeat(1100) { out.write(chunk) }
+                out.write("Update failed with error 2113\n")
+            }
+            assertTrue(log.length() > 8L * 1024 * 1024)
+
+            val zip = SessionLogShare.zipFolder(app, session)!!
+            ZipFile(zip).use { archive ->
+                val shared = archive.getInputStream(archive.getEntry("battlenet/agent/Agent.9900/Agent-11.log")!!).bufferedReader().readText()
+                assertTrue(shared.startsWith("Agent started as Administrator"))
+                assertTrue(shared.contains("diagnostic file truncated"))
+                assertTrue(shared.trimEnd().endsWith("Update failed with error 2113"))
+                val agentEntries = archive.entries().toList().map { it.name }.filter { it.startsWith("battlenet/agent/") }
+                assertEquals(10, agentEntries.size)
+                assertEquals((1..9).map { "Agent-$it.log" }.toSet(), agentEntries.filterNot { it.contains("Agent.9900") }.map { it.substringAfterLast('/') }.toSet())
+            }
+        } finally {
+            SessionLogShare.clear(app)
+            session.deleteRecursively()
+            agent.deleteRecursively()
+        }
     }
 
     @Test fun theSharePassChangesNothingInACleanLine() {

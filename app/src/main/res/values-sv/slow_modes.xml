@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">Hastigheten kan vara begränsad</string>
+    <string name="slow_saver_label">Batterisparläget är på</string>
+    <string name="slow_saver_hint">Androids batterisparläge kan hålla nere hastigheten. Stäng av det i Androids batteriinställningar.</string>
+    <string name="slow_game_mode_label">Spelläge: spara batteri</string>
+    <string name="slow_game_mode_hint">Spelläget ”Spara batteri” för DroidDeck kan hålla nere hastigheten. Ändra det för DroidDeck i telefonens spelinställningar.</string>
+    <string name="slow_toast_saver">Batterisparläget kan sakta ned spel. Meny: Prestanda.</string>
+    <string name="slow_toast_game_mode">Spelläget kan sakta ned spel. Meny: Prestanda.</string>
+    <string name="slow_toast_both">Batterispar och spelläge kan sakta ned. Meny: Prestanda.</string>
+</resources>

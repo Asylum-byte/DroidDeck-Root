@@ -14,14 +14,24 @@ object BattleNet {
 
     const val PROGRAM = "/usr/local/bin/droiddeck-battlenet"
 
-    class Title(val uid: String, val name: String, val code: String, val steam: Int? = null, val shop: String? = null, val product: String? = null, val flavor: String? = null)
+    class Title(
+        val uid: String,
+        val name: String,
+        val code: String,
+        val steam: Int? = null,
+        val shop: String? = null,
+        val product: String? = null,
+        val flavor: String? = null,
+        val agentInstallUid: String = uid,
+    )
 
     internal val TITLES = listOf(
         Title("wow", "World of Warcraft", "WoW", shop = "world-of-warcraft-midnight", product = "wow", flavor = "_retail_"),
         Title("wow_classic", "World of Warcraft Classic", "WoWC", shop = "world-of-warcraft-burning-crusade-classic-anniversary-edition-upgrades", product = "wow_classic", flavor = "_classic_"),
         Title("wow_classic_era", "World of Warcraft Classic", "WoWC", product = "wow_classic_era", flavor = "_classic_era_"),
         Title("wow_classic_anniversary", "World of Warcraft Classic", "WoWC", product = "wow_anniversary", flavor = "_anniversary_"),
-        Title("wow_forever", "World of Warcraft: Forever", "WoWF", shop = "world-of-warcraft-forever", product = "wowf", flavor = "_forever_"),
+        // The Battle.net desktop client looks up Forever's installation under wowf.
+        Title("wow_forever", "World of Warcraft: Forever", "WoWF", shop = "world-of-warcraft-forever", product = "wowf", flavor = "_forever_", agentInstallUid = "wowf"),
         Title("diablo3", "Diablo III", "D3", shop = "diablo-iii", product = "d3"),
         Title("d3cn", "Diablo III", "D3CN", shop = "diablo-iii"),
         Title("s2", "StarCraft II", "S2", shop = "starcraft-ii", product = "s2"),
@@ -151,17 +161,17 @@ object BattleNet {
         }.getOrNull()
     }
 
-    fun launcherEntry(installed: Boolean, art: File? = null): com.droiddeck.launcher.frontend.Library.SteamGame? =
+    fun launcherEntry(installed: Boolean, art: File? = null, prefix: File? = null): com.droiddeck.launcher.frontend.Library.SteamGame? =
         if (!installed) null
         else com.droiddeck.launcher.frontend.Library.SteamGame(
             appId = APP_ID.toInt(), name = com.droiddeck.launcher.stores.Store.BATTLENET.label, art = art,
             library = com.droiddeck.launcher.frontend.Library.BATTLENET_LAUNCHER, gameId = APP_ID,
-            source = com.droiddeck.launcher.stores.Store.BATTLENET.id,
+            source = com.droiddeck.launcher.stores.Store.BATTLENET.id, protonPrefix = prefix,
         )
 
     internal fun title(uid: String): Title? {
         val id = uid.lowercase()
-        TITLES.firstOrNull { it.uid == id }?.let { return it }
+        TITLES.firstOrNull { it.uid == id || it.agentInstallUid == id }?.let { return it }
         CN_UIDS[id]?.let { alias -> TITLES.firstOrNull { it.uid == alias }?.let { return it } }
         val base = id.substringBeforeLast('_', "")
         if (base.isEmpty() || id.substringAfterLast('_') !in LOCALES) return null

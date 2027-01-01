@@ -6,9 +6,12 @@ import com.droiddeck.launcher.stores.CatalogItem
 import com.droiddeck.launcher.stores.Store
 import com.droiddeck.launcher.stores.StoreExe
 import com.droiddeck.launcher.stores.StoreGameSidecar
+import com.droiddeck.launcher.stores.StoreInstallRoot
 import com.droiddeck.launcher.stores.StoreInstalls
+import com.droiddeck.launcher.stores.StoreJobFolder
 import com.droiddeck.launcher.stores.download.DownloadQueue
 import com.droiddeck.launcher.stores.download.DownloadStage
+import com.droiddeck.launcher.stores.formatBytes
 import org.w3c.dom.Element
 import java.io.File
 import java.io.RandomAccessFile
@@ -16,6 +19,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.file.Files
 import java.security.MessageDigest
+import java.util.concurrent.CancellationException
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -98,19 +102,146 @@ internal object RockstarManifest {
         return out
     }
 
+    fun inOrder(pending: List<Pair<RockstarFile, RockstarChunk>>): List<RockstarChunk> =
+        pending.map { it.second }.groupBy { it.fileEntryId }.values.flatMap { chunks -> chunks.sortedBy { it.offset } }
+
+    fun bytesToAdd(folder: File, files: List<RockstarFile>, unit: Long): Long =
+        files.sumOf { (occupied(it.size, unit) - occupied(inside(folder, it.path).length(), unit)).coerceAtLeast(0L) }
+
+    private fun occupied(size: Long, unit: Long): Long = (size + unit - 1L) / unit * unit
+
+    fun bytesToCut(folder: File, files: List<RockstarFile>, unit: Long): Long =
+        files.sumOf { f -> (inside(folder, f.path).length() - f.size).takeIf { it > 0L }?.plus(unit - 1L) ?: 0L }
+
+    fun prepare(folder: File, id: String, files: List<RockstarFile>, cancelled: () -> Boolean): Map<String, RockstarGrowth>? {
+        val change = RockstarChange(folder, id)
+        val growths = HashMap<String, RockstarGrowth>()
+        for (f in files) {
+            if (cancelled()) return null
+            val target = inside(folder, f.path)
+            open(target, f, change)
+            growths[f.entryId] = RockstarGrowth(target, change, cancelled)
+        }
+        return growths
+    }
+
+    fun open(target: File, file: RockstarFile, change: RockstarChange) =
+        RandomAccessFile(target, "rw").use {
+            if (it.length() > file.size) {
+                change.begin()
+                it.setLength(file.size)
+            }
+        }
+
     fun key(file: RockstarFile, chunk: RockstarChunk) = "${file.versionId}:${chunk.chunkId}"
+}
+
+internal class RockstarChange(private val folder: File, private val id: String) {
+    private var begun = false
+
+    @Synchronized fun begin() {
+        if (begun) return
+        StoreInstalls.markOwnUpdating(folder, Store.ROCKSTAR, id)
+        begun = true
+    }
+}
+
+internal class RockstarGrowth(target: File, private val change: RockstarChange, private val cancelled: () -> Boolean) {
+    @Volatile private var size = target.length()
+
+    fun write(out: RandomAccessFile, offset: Long, data: ByteArray, count: Int): Boolean {
+        val end = offset + count
+        if (end <= size) {
+            put(out, offset, data, count)
+            return true
+        }
+        synchronized(this) {
+            if (!grow(out, offset)) return false
+            put(out, offset, data, count)
+            size = maxOf(size, end)
+        }
+        return true
+    }
+
+    @Synchronized fun grow(out: RandomAccessFile, to: Long): Boolean {
+        while (size < to) {
+            if (cancelled()) return false
+            val next = minOf(size + STEP, to)
+            put(out, next - 1, ZERO, 1)
+            size = next
+        }
+        return true
+    }
+
+    private fun put(out: RandomAccessFile, offset: Long, data: ByteArray, count: Int) {
+        change.begin()
+        out.seek(offset)
+        out.write(data, 0, count)
+    }
+
+    internal companion object {
+        const val STEP = 4L * 1024 * 1024
+        private val ZERO = ByteArray(1)
+    }
+}
+
+internal class RockstarAccess(val ticket: String, val branchToken: String, val expiresAt: Long = Long.MAX_VALUE)
+
+internal class RockstarSession(first: RockstarAccess, private val renew: (refusedTicket: String?) -> RockstarAccess?) {
+    private var current = first
+    private var refused: RockstarAccess? = null
+    private var failure: Throwable? = null
+
+    fun <T> use(request: (RockstarAccess) -> T): T {
+        val used = synchronized(this) { current }
+        return try {
+            request(used)
+        } catch (e: RockstarRos.RosException) {
+            if (!e.code.startsWith("Expired")) throw e
+            request(renewed(used, e.code.contains("Ticket")) ?: throw e)
+        }
+    }
+
+    @Synchronized private fun renewed(used: RockstarAccess, freshTicket: Boolean): RockstarAccess? {
+        val expired = current.expiresAt <= System.currentTimeMillis()
+        if (!expired && current !== used && !(freshTicket && current.ticket == used.ticket)) return current
+        val stale = current
+        if (refused === stale) failure?.let { throw it } ?: return null
+        refused = stale
+        failure = null
+        val next = try {
+            renew(if (freshTicket || expired) stale.ticket else null)
+        } catch (e: Exception) {
+            failure = e
+            throw e
+        } ?: return null
+        current = next
+        return next
+    }
+}
+
+internal fun <T> askWithTicket(first: RockstarAuth.Ticket, renew: (refused: String) -> RockstarAuth.Ticket?, request: (RockstarAuth.Ticket) -> T): Pair<RockstarAuth.Ticket, T> = try {
+    first to request(first)
+} catch (e: RockstarRos.RosException) {
+    if (!e.code.startsWith("Expired") || !e.code.contains("Ticket")) throw e
+    val next = renew(first.ticket) ?: throw e
+    next to request(next)
 }
 
 internal class RockstarInstaller(
     private val app: Context,
     private val item: CatalogItem,
-    private val folder: File,
+    private val place: StoreJobFolder,
 ) : DownloadQueue.DownloadJob {
-    private val cancelled = AtomicBoolean(false)
+    internal val cancelled = AtomicBoolean(false)
 
-    override fun run(handle: DownloadQueue.JobHandle): String? {
+    override fun run(handle: DownloadQueue.JobHandle): String? = place.whileWriting { install(handle) }
+
+    private fun install(handle: DownloadQueue.JobHandle): String? {
+        if (cancelled.get() || handle.isCancelled) return null
         handle.stage(DownloadStage.MANIFEST, app.getString(R.string.stores_sync_sign_in))
-        val ticket = RockstarAuth.ticket(app)?.ticket ?: throw IllegalStateException("Not signed in to Rockstar Games")
+        val signedIn = RockstarAuth.ticket(app) ?: throw IllegalStateException("Not signed in to Rockstar Games")
+        val ticket = signedIn.ticket
         val title = RockstarTitles.byId(item.id) ?: throw IllegalStateException("Rockstar has no PC build of ${item.title}")
         val account = RockstarApps.fetch(ticket) { handle.log(it) }
         if (title !in RockstarLibrary.owned(account)) throw IllegalStateException("${item.title} is not in this Rockstar account's library")
@@ -120,10 +251,11 @@ internal class RockstarInstaller(
         handle.log("rockstar: ${owned.name} branch ${branch.name} build ${branch.buildId}")
         val build = RockstarManifest.parse(RockstarRos.result("app.asmx/GetBuildManifestFull", listOf("ticket" to ticket, "branchAccessToken" to branch.accessToken)))
         if (build.preload) throw IllegalStateException("${item.title} is a preload Rockstar has not unlocked yet")
+        val session = RockstarSession(RockstarAccess(ticket, branch.accessToken, signedIn.expiresAt)) { refused -> renewAccess(signedIn.signedInAt, title, owned, branch, refused, handle) }
         handle.log("rockstar: build ${build.buildId} ${build.version}, ${build.files.size} files, ${build.bytes} bytes")
         handle.diskSize(build.bytes)
         val cover = item.tallImageUrl ?: item.imageUrl
-        StoreInstalls.begin(folder, Store.ROCKSTAR, item.id, item.title, cover, item.imageUrl)
+        val folder = place.claim { cancelled.get() || handle.isCancelled } ?: return null
         if (cancelled.get()) return null
 
         val ledger = RockstarManifest.inside(folder, LEDGER)
@@ -138,16 +270,18 @@ internal class RockstarInstaller(
                 if (cancelled.get()) return null
                 if (RockstarManifest.key(f, c) in done && RockstarManifest.verified(target, c, cancelled::get)) have += c.size else pending += f to c
             }
-            if (cancelled.get()) return null
-            RandomAccessFile(target, "rw").use { if (it.length() != f.size) it.setLength(f.size) }
         }
+        if (cancelled.get()) return null
+        requireSpace(folder, build, RockstarManifest.bytesToCut(folder, build.files, StoreInstallRoot.allocationUnit(folder)))
+        val growths = RockstarManifest.prepare(folder, item.id, build.files, cancelled::get) ?: return null
+        requireSpace(folder, build, 0L)
         val fileOf = pending.associate { (f, c) -> "${c.fileEntryId}:${c.chunkId}" to f }
         val total = build.bytes
         val progress = AtomicLong(have)
         handle.stage(DownloadStage.DOWNLOAD)
         handle.progress(have, total, "Downloading (${build.files.size} files)")
 
-        val queue = ConcurrentLinkedQueue(RockstarManifest.batches(pending.map { it.second }))
+        val queue = ConcurrentLinkedQueue(RockstarManifest.batches(RockstarManifest.inOrder(pending)))
         val failure = AtomicReference<Throwable?>(null)
         val pool = Executors.newFixedThreadPool(WORKERS, DownloadQueue.workerFactory("rockstar-dl"))
         val ledgerLock = Any()
@@ -156,11 +290,11 @@ internal class RockstarInstaller(
                 while (!cancelled.get() && failure.get() == null) {
                     val batch = queue.poll() ?: break
                     try {
-                        val urls = chunkUrls(ticket, branch.accessToken, batch)
+                        val urls = chunkUrls(session, batch)
                         for (c in batch) {
                             if (cancelled.get()) break
                             val f = fileOf.getValue("${c.fileEntryId}:${c.chunkId}")
-                            fetch({ retry -> (if (retry) null else urls[c.chunkId]) ?: chunkUrls(ticket, branch.accessToken, listOf(c)).getValue(c.chunkId) }, RockstarManifest.inside(folder, f.path), c, progress) {
+                            fetch({ retry -> (if (retry) null else urls[c.chunkId]) ?: chunkUrls(session, listOf(c)).getValue(c.chunkId) }, RockstarManifest.inside(folder, f.path), growths.getValue(f.entryId), c, progress) {
                                 handle.progress(progress.get(), total, "Downloading (${build.files.size} files)")
                             }
                             synchronized(ledgerLock) { ledger.appendText(RockstarManifest.key(f, c) + "\n") }
@@ -175,6 +309,10 @@ internal class RockstarInstaller(
         while (!pool.awaitTermination(250, TimeUnit.MILLISECONDS)) Unit
         if (cancelled.get()) return null
         failure.get()?.let { throw it }
+        for (f in build.files) {
+            if (cancelled.get()) return null
+            if (!RandomAccessFile(RockstarManifest.inside(folder, f.path), "rw").use { growths.getValue(f.entryId).grow(it, f.size) }) return null
+        }
 
         handle.interruptible(false)
         handle.stage(DownloadStage.INSTALL, app.getString(R.string.stores_registering))
@@ -191,13 +329,38 @@ internal class RockstarInstaller(
         return folder.path
     }
 
-    private fun chunkUrls(ticket: String, branchToken: String, batch: List<RockstarChunk>): Map<String, String> {
+    private fun requireSpace(folder: File, build: RockstarBuild, released: Long) {
+        val needed = RockstarManifest.bytesToAdd(folder, build.files, StoreInstallRoot.allocationUnit(folder))
+        val free = StoreInstallRoot.availableBytes(folder)
+        if (StoreInstallRoot.insufficientSpace(needed - released, free)) {
+            throw IllegalStateException(app.getString(R.string.stores_storage_insufficient, formatBytes(needed), formatBytes(free)))
+        }
+    }
+
+    private fun renewAccess(signedInAt: Long, title: RockstarTitle, owned: RockstarApp, branch: RockstarBranch, refused: String?, handle: DownloadQueue.JobHandle): RockstarAccess? {
+        if (cancelled.get()) return null
+        val first = RockstarAuth.renewed(app, signedInAt, refused, cancelled::get) ?: return null
+        if (cancelled.get()) return null
+        val (renewed, apps) = askWithTicket(first, { if (cancelled.get()) null else RockstarAuth.renewed(app, signedInAt, it, cancelled::get) }) { ticket ->
+            if (cancelled.get()) throw CancellationException()
+            RockstarApps.fetch(ticket.ticket) { handle.log(it) }
+        }
+        val token = RockstarApps.accessToken(apps, title, owned, branch) ?: return null
+        if (cancelled.get() || !RockstarAuth.signedInAs(app, signedInAt, cancelled::get)) return null
+        handle.log("rockstar: download access renewed")
+        return RockstarAccess(renewed.ticket, token, renewed.expiresAt)
+    }
+
+    private fun chunkUrls(session: RockstarSession, batch: List<RockstarChunk>): Map<String, String> {
         val csv = batch.joinToString(",") { "${it.fileEntryId}:${it.chunkId}" }
-        val root = RockstarRos.result("app.asmx/RetrieveFileChunkMulti", listOf("ticket" to ticket, "branchAccessToken" to branchToken, "fileEntryAndChunkIdCsv" to csv))
+        val root = session.use {
+            if (cancelled.get()) throw CancellationException()
+            RockstarRos.result("app.asmx/RetrieveFileChunkMulti", listOf("ticket" to it.ticket, "branchAccessToken" to it.branchToken, "fileEntryAndChunkIdCsv" to csv))
+        }
         return RockstarRos.all(root, "Chunk").mapNotNull { c -> RockstarRos.text(c, "RedirectUrl")?.let { c.getAttribute("FileChunkId") to it } }.toMap()
     }
 
-    private fun fetch(url: (Boolean) -> String, target: File, chunk: RockstarChunk, progress: AtomicLong, report: () -> Unit) {
+    private fun fetch(url: (Boolean) -> String, target: File, growth: RockstarGrowth, chunk: RockstarChunk, progress: AtomicLong, report: () -> Unit) {
         var lastError: Exception? = null
         for (attempt in 0 until 3) {
             if (cancelled.get()) return
@@ -210,7 +373,6 @@ internal class RockstarInstaller(
                     if (c.responseCode != 200) throw java.io.IOException("chunk ${chunk.chunkId}: HTTP ${c.responseCode}")
                     val digest = MessageDigest.getInstance("SHA-256")
                     RandomAccessFile(target, "rw").use { out ->
-                        out.seek(chunk.offset)
                         c.inputStream.use { input ->
                             val buf = ByteArray(256 * 1024)
                             var last = 0L
@@ -219,7 +381,7 @@ internal class RockstarInstaller(
                                 val n = input.read(buf)
                                 if (n < 0) break
                                 if (written.get() + n > chunk.size) throw java.io.IOException("chunk ${chunk.chunkId} is longer than the manifest says")
-                                out.write(buf, 0, n)
+                                if (!growth.write(out, chunk.offset + written.get(), buf, n)) { progress.addAndGet(-written.get()); return }
                                 digest.update(buf, 0, n)
                                 written.addAndGet(n.toLong())
                                 progress.addAndGet(n.toLong())
@@ -245,7 +407,8 @@ internal class RockstarInstaller(
 
     override fun cancel(deleteFiles: Boolean) {
         cancelled.set(true)
-        if (deleteFiles) StoreInstalls.discard(app, folder, emptyList())
+        com.droiddeck.launcher.stores.StoreLaunchRequests.wakeRockstarWaiters()
+        if (deleteFiles) place.discard()
     }
 
     internal companion object {

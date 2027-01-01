@@ -38,6 +38,9 @@ VkImage vkp_effects_run_before_generated(VkCommandBuffer cmd, VkImage scene, int
 VkImage vkp_effects_run_generated(VkCommandBuffer cmd, VkImage scene, int scene_w, int scene_h,
                                   int out_w, int out_h, int slot, int *res_w, int *res_h);
 
+/* At the start of a frame, before anything of it is recorded. */
+void vkp_effects_begin_frame(void);
+
 void vkp_effects_destroy(void);
 
 void vkp_effects_forget_image(VkImage img);
@@ -52,7 +55,7 @@ void vkp_effects_set_cas(int enabled, int pct);
 void vkp_effects_set_hdr(int enabled);
 void vkp_effects_set_deband(int enabled, int pct);
 void vkp_effects_set_screen(float brightness, float contrast, float gamma, float saturation,
-                            int aa_mode, int toon, int crt, int ntsc);
+                            int aa_mode, int toon, int crt, int crt_curvature, int ntsc);
 void vkp_effects_set_look(const char *name);
 
 #endif

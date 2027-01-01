@@ -26,7 +26,7 @@ class SettingsResetTest {
     private val session get() = prefs("session")
 
     @Before fun clear() {
-        listOf("session", "controller", "input-profiles", "input-surfaces", "app-ui", "frame_gen", "steam_touch", "agent").forEach {
+        listOf("session", "controller", "input-profiles", "input-surfaces", "app-ui", "frame_gen", "steam_touch", "agent", "storage-cleanup").forEach {
             prefs(it).edit().clear().commit()
         }
     }
@@ -35,11 +35,15 @@ class SettingsResetTest {
         SessionPrefs.setTheme(app, "ocean")
         SessionPrefs.setBackDoubleTapMs(app, 100)
         SessionPrefs.setDiskSpill(app, true)
+        SessionPrefs.setAdaptiveSuspendDelaySeconds(app, 300)
+        SessionPrefs.setAdaptiveSuspendOnLowMemory(app, false)
         SessionPrefs.setPenSetting(app, "pen", SessionPrefs.PEN_TOUCH)
         SessionPrefs.setPenSetting(app, "penButton", SessionPrefs.PEN_BUTTON_OFF)
+        SessionPrefs.setPenPalm(app, false)
         SessionPrefs.setPenSeen(app)
         SessionPrefs.setUnfoldedControlsWithController(app, true)
         SessionPrefs.setNoXalia(app, false)
+        SessionPrefs.setProtonAutoUpdates(app, false)
         session.edit().putInt("fpsLimit.steam", 30).commit()
         SessionPrefs.setHdr(app, SessionService.MODE_DESKTOP, true)
         SessionPrefs.setResolutionChoice(app, SessionService.MODE_STEAM, "1280x800")
@@ -54,18 +58,26 @@ class SettingsResetTest {
         SessionPrefs.setDroidDeckHudPosition(app, 120f, 40f)
         ControllerPrefs.setOpacity(app, 40)
         AppUiPrefs.setScale(app, 150)
+        AppUiPrefs.setAndroidAppDisplay(app, AppUiPrefs.ANDROID_APP_DISPLAY_SECONDARY)
         FrameGen.set(app, FrameGen.Mode(FrameGen.ENGINE_DDFG, 3))
         prefs("steam_touch").edit().putBoolean("gyro", false).commit()
+        com.droiddeck.launcher.storage.StorageState.setKeepGameFiles(app, false)
 
         assertTrue(SettingsReset.resetAll(app, gameProfiles = false))
+
+        assertTrue(com.droiddeck.launcher.storage.StorageState.keepGameFiles)
+        assertTrue(prefs("storage-cleanup").getBoolean("keepGameFiles", false))
 
         assertEquals("graphite", SessionPrefs.theme(app))
         assertEquals(500, SessionPrefs.backDoubleTapMs(app))
         assertFalse(SessionPrefs.diskSpill(app))
+        assertEquals(0, SessionPrefs.adaptiveSuspendDelaySeconds(app))
+        assertTrue(SessionPrefs.adaptiveSuspendOnLowMemory(app))
         assertEquals(SessionPrefs.Pen(), SessionPrefs.pen(app))
         assertTrue(SessionPrefs.penSeen(app))
         assertFalse(SessionPrefs.unfoldedControlsWithController(app))
         assertTrue(SessionPrefs.noXalia(app))
+        assertTrue(SessionPrefs.protonAutoUpdates(app))
         assertFalse(session.contains("fpsLimit.steam"))
         assertFalse(SessionPrefs.hdr(app, SessionService.MODE_DESKTOP))
         assertFalse(SessionPrefs.resolutionChosen(app, SessionService.MODE_STEAM))
@@ -83,6 +95,7 @@ class SettingsResetTest {
         assertNull(SessionPrefs.droidDeckHudPosition(app))
         assertEquals(100, ControllerPrefs.read(app).opacity)
         assertEquals(AppUiPrefs.DEFAULT_SCALE, AppUiPrefs.scale(app))
+        assertEquals(AppUiPrefs.ANDROID_APP_DISPLAY_ASK, AppUiPrefs.androidAppDisplay(app))
         assertEquals(FrameGen.Mode.OFF.engine, FrameGen.engine(app))
         assertFalse(prefs("steam_touch").contains("gyro"))
     }

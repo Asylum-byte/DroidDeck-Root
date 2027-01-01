@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">La velocità potrebbe essere limitata</string>
+    <string name="slow_saver_label">Il risparmio energetico è attivo</string>
+    <string name="slow_saver_hint">Il risparmio energetico di Android può ridurre la velocità. Disattivalo nelle impostazioni della batteria di Android.</string>
+    <string name="slow_game_mode_label">Modalità di gioco: risparmio batteria</string>
+    <string name="slow_game_mode_hint">La modalità di gioco “Risparmio batteria” per DroidDeck può ridurre la velocità. Cambiala per DroidDeck nelle impostazioni di gioco del telefono.</string>
+    <string name="slow_toast_saver">Il risparmio energetico può rallentare. Menu: Prestazioni.</string>
+    <string name="slow_toast_game_mode">La modalità di gioco può rallentare. Menu: Prestazioni.</string>
+    <string name="slow_toast_both">Risparmio e modalità gioco possono rallentare. Menu: Prestazioni.</string>
+</resources>

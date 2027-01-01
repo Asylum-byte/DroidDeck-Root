@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">Hastigheten kan være begrenset</string>
+    <string name="slow_saver_label">Batterisparing er på</string>
+    <string name="slow_saver_hint">Batterisparing i Android kan holde hastigheten nede. Slå det av i batteriinnstillingene i Android.</string>
+    <string name="slow_game_mode_label">Spillmodus: batterisparing</string>
+    <string name="slow_game_mode_hint">Spillmodusen «Batterisparing» for DroidDeck kan holde hastigheten nede. Endre den for DroidDeck i telefonens spillinnstillinger.</string>
+    <string name="slow_toast_saver">Batterisparing kan gjøre spill tregere. Meny: Ytelse.</string>
+    <string name="slow_toast_game_mode">Spillmodus kan gjøre spill tregere. Meny: Ytelse.</string>
+    <string name="slow_toast_both">Batterisparing og spillmodus kan sinke spill. Meny: Ytelse.</string>
+</resources>

@@ -44,7 +44,8 @@ object DependencyDetector {
         "dotnet48" to ".NET Framework 4.8", "dotnet35" to ".NET Framework 3.5",
         "dotnetcoredesktop3" to ".NET Desktop 3", "dotnet50" to ".NET 5",
         "dotnetcoredesktop6" to ".NET Desktop 6", "dotnetcoredesktop7" to ".NET Desktop 7",
-        "dotnetcoredesktop8" to ".NET Desktop 8",
+        "dotnetcoredesktop8" to ".NET Desktop 8", "dotnetcoredesktop9" to ".NET Desktop 9",
+        "dotnetcoredesktop10" to ".NET Desktop 10",
     )
 
     private val INSTALL_ORDER = listOf(
@@ -52,12 +53,16 @@ object DependencyDetector {
         "vcredist2015", "vcredist2019", "vcredist2022",
         "dotnet35", "dotnet40", "dotnet45", "dotnet452", "dotnet46", "dotnet472", "dotnet48",
         "dotnetcoredesktop3", "dotnet50", "dotnetcoredesktop6", "dotnetcoredesktop7", "dotnetcoredesktop8",
+        "dotnetcoredesktop9", "dotnetcoredesktop10",
         "d3dx9", "d3dx11", "xact", "xact_x64", "xna31", "xna40", "physx", "oalinst", "XLiveRedist",
     )
 
     fun detect(gameDir: File): List<Recommendation> {
         if (!gameDir.isDirectory) return emptyList()
         val hits = LinkedHashMap<String, Recommendation>()
+        val dotnetFolders = HashMap<String, MutableSet<File>>()
+        val dotnetFiles = HashSet<String>()
+        val ownVersion = HashSet<File>()
         var visited = 0
 
         fun consider(f: File, isDir: Boolean, insideRedist: Boolean) {
@@ -66,6 +71,18 @@ object DependencyDetector {
             val kind = if (insideRedist || isDir || name.endsWith(".exe") || name.endsWith(".msi") || name.endsWith(".cab"))
                 Kind.BUNDLED else Kind.SHIPPED
             for (comp in classify(path, name, isDir)) {
+                if (comp.startsWith("dotnet")) {
+                    val folder = when {
+                        isDir -> f
+                        !isInstaller(name) && dotnetComponent(name) != comp && dotnetComponent(path.substringBeforeLast('/', "")) == comp -> f.parentFile
+                        else -> null
+                    }
+                    if (folder != null) dotnetFolders.getOrPut(comp) { mutableSetOf() } += versionFolder(gameDir, folder, comp)
+                    else dotnetFiles += comp
+                    if (!isDir && isInstaller(name) && dotnetComponent(name) != null) {
+                        ownVersion += generateSequence(f.parentFile) { it.parentFile }.takeWhile { it != gameDir }
+                    }
+                }
                 val existing = hits[comp]
                 if (existing == null) {
                     hits[comp] = Recommendation(comp, LABELS[comp] ?: comp, relativeReason(gameDir, f), kind)
@@ -96,6 +113,7 @@ object DependencyDetector {
 
         return try {
             walk(gameDir, 0, false)
+            for ((comp, folders) in dotnetFolders) if (comp !in dotnetFiles && folders.all { it in ownVersion }) hits.remove(comp)
             resolveLooseVcredist(hits)
             hits.values.sortedBy { INSTALL_ORDER.indexOf(it.componentName).let { i -> if (i < 0) 999 else i } }
         } catch (_: Throwable) {
@@ -108,6 +126,10 @@ object DependencyDetector {
         return classify(p, p.substringAfterLast('/'), isDir = false).map { if (it == VCREDIST_LOOSE) "vcredist2022" else it }
     }
 
+    private val EXCLUDED_PATHS = listOf("d3d12", "agility", "battleye", "anticheat", "easyanticheat")
+
+    fun excludedPath(path: String): Boolean = path.replace('\\', '/').lowercase(Locale.US).let { p -> EXCLUDED_PATHS.any { p.contains(it) } }
+
     fun label(name: String): String = LABELS[name] ?: name
 
     private fun resolveLooseVcredist(hits: LinkedHashMap<String, Recommendation>) {
@@ -116,6 +138,11 @@ object DependencyDetector {
         if (!hasSpecific) hits["vcredist2022"] = loose.copy(componentName = "vcredist2022", label = LABELS["vcredist2022"]!!)
     }
 
+    private fun versionFolder(gameDir: File, folder: File, comp: String): File =
+        generateSequence(folder) { it.parentFile }
+            .takeWhile { it != gameDir && dotnetComponent(relativeReason(gameDir, it).lowercase(Locale.US)) == comp }
+            .lastOrNull() ?: folder
+
     private fun relativeReason(gameDir: File, f: File): String {
         val g = gameDir.path.replace('\\', '/')
         val p = f.path.replace('\\', '/')
@@ -123,14 +150,24 @@ object DependencyDetector {
     }
 
     private fun classify(path: String, name: String, isDir: Boolean): List<String> {
-        if (path.contains("d3d12") || path.contains("agility") ||
-            path.contains("battleye") || path.contains("anticheat") || path.contains("easyanticheat") ||
+        if (EXCLUDED_PATHS.any { path.contains(it) } ||
             name.contains("socialclub") || name.contains("social-club") ||
             name.contains("rockstar") || name == "setup.exe"
         ) return emptyList()
+        if (D3DX11_RE.matches(name)) return listOf("d3dx11")
+        if (name.startsWith("dxsetup") || name.startsWith("dxwebsetup") || D3DX9_RE.matches(name) || D3DCOMPILER_RE.matches(name)) {
+            return listOf("d3dx9")
+        }
 
-        if (path.contains("vcredist") || path.contains("vc_redist") || name.startsWith("vcredist") || name.startsWith("vc_redist")) {
-            val year = YEAR_TO_VCREDIST.keys.firstOrNull { path.contains(it) }
+        val vcName = name.startsWith("vcredist") || name.startsWith("vc_redist")
+        val folders = path.substringBeforeLast('/', "")
+        val vcFolder = maxOf(folders.lastIndexOf("vcredist"), folders.lastIndexOf("vc_redist"))
+        val vcInstaller = VC_INSTALLER.containsMatchIn(name)
+        if (!vcInstaller && vcFolder >= 0 && folders.lastIndexOf("directx") > vcFolder && name.endsWith(".exe")) return listOf("d3dx9")
+        if (path.contains("vcredist") || path.contains("vc_redist") || vcName ||
+            (vcInstaller && name.endsWith(".exe") && YEAR_TO_VCREDIST.keys.any { name.contains(it) })
+        ) {
+            val year = path.split('/').asReversed().firstNotNullOfOrNull { part -> YEAR_TO_VCREDIST.keys.firstOrNull { part.contains(it) } }
             return when {
                 year != null -> listOf(YEAR_TO_VCREDIST.getValue(year))
                 isDir -> emptyList()
@@ -141,23 +178,19 @@ object DependencyDetector {
         if (path.contains("openal") || name.startsWith("oalinst") || name == "openal32.dll" || name == "wrap_oal.dll") return listOf("oalinst")
         if (path.contains("physx") || name.startsWith("physx")) return listOf("physx")
         if (path.contains("xact") || name.startsWith("xactengine") || name.startsWith("x3daudio")) return listOf("xact", "xact_x64")
-        if (path.contains("xliveredist") || name.contains("xlive") || name.startsWith("gfwl") || name.startsWith("dbxlive")) {
+        if (path.contains("xliveredist") || (name.contains("xlive") && !name.contains("xboxlive")) || name.startsWith("gfwl") || name.startsWith("dbxlive")) {
             return listOf("XLiveRedist")
         }
         if (path.contains("xna")) return listOf(if (path.contains("3.1") || path.contains("3_1") || path.contains("v31")) "xna31" else "xna40")
         if (path.contains("dotnet") || path.contains(".net") || name.startsWith("ndp") || name.startsWith("dotnetfx") || name.contains("windowsdesktop-runtime")) {
-            val comp = dotnetComponent("$path $name")
+            val comp = dotnetComponent(if (isInstaller(name)) name else if (isDir) path else folders) ?: dotnetComponent(path)
             return when {
                 comp != null -> listOf(comp)
                 isDir || CORE_RUNTIME.containsMatchIn(path) -> emptyList()
                 else -> listOf("dotnet48")
             }
         }
-        if (D3DX11_RE.matches(name)) return listOf("d3dx11")
-        if (name.startsWith("dxsetup") || name.startsWith("dxwebsetup") ||
-            D3DX9_RE.matches(name) || D3DCOMPILER_RE.matches(name) ||
-            (path.contains("directx") && name.endsWith(".exe"))
-        ) return listOf("d3dx9")
+        if (path.contains("directx") && name.endsWith(".exe")) return listOf("d3dx9")
         return emptyList()
     }
 
@@ -169,6 +202,7 @@ object DependencyDetector {
         "msvcp90" to "vcredist2008", "msvcr90" to "vcredist2008",
         "msvcp80" to "vcredist2005", "msvcr80" to "vcredist2005",
     )
+    private val VC_INSTALLER = Regex("""(?<![a-z])(?:ms)?vc(?:_?redist|run|(?![a-z]))""")
     private val D3DX9_RE = Regex("""d3dx9_\d+\.dll""")
     private val D3DX11_RE = Regex("""d3dx11_\d+\.dll""")
     private val D3DCOMPILER_RE = Regex("""d3dcompiler_\d+\.dll""")
@@ -176,7 +210,10 @@ object DependencyDetector {
     private val CORE_RUNTIME = Regex("""(?:windowsdesktop|dotnet)-runtime-(\d+)\.""")
     private val CORE_RUNTIMES = mapOf(
         "3" to "dotnetcoredesktop3", "5" to "dotnet50", "6" to "dotnetcoredesktop6", "7" to "dotnetcoredesktop7", "8" to "dotnetcoredesktop8",
+        "9" to "dotnetcoredesktop9", "10" to "dotnetcoredesktop10",
     )
+
+    private fun isInstaller(name: String): Boolean = name.endsWith(".exe") || name.endsWith(".msi")
 
     private fun dotnetComponent(s: String): String? {
         CORE_RUNTIME.find(s)?.let { return CORE_RUNTIMES[it.groupValues[1]] }
@@ -190,7 +227,7 @@ object DependencyDetector {
         s.contains("ndp48") || s.contains("fx48") || s.contains("4.8") -> "dotnet48"
         s.contains("ndp472") || s.contains("4.7.2") -> "dotnet472"
         s.contains("ndp46") || s.contains("4.6") -> "dotnet46"
-        s.contains("ndp452") || s.contains("4.5.2") -> "dotnet452"
+        s.contains("fx451") || s.contains("ndp451") || s.contains("4.5.1") || s.contains("fx452") || s.contains("ndp452") || s.contains("4.5.2") -> "dotnet452"
         s.contains("dotnetfx45") || s.contains("ndp45") || s.contains("4.5") -> "dotnet45"
         s.contains("dotnetfx40") || s.contains("ndp40") || s.contains("4.0") -> "dotnet40"
         s.contains("dotnetfx35") || s.contains("3.5") -> "dotnet35"

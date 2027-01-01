@@ -85,6 +85,13 @@ class TextEditorLogicTest {
     }
 
     @Test
+    fun lineCountTreatsCarriageReturnAsLineBreak() {
+        assertEquals(3, lineCountOf("a\rb\rc"))
+        assertEquals(2, lineCountOf("a\r\nb"))
+        assertEquals(2, lineCountOf("a\rb"))
+    }
+
+    @Test
     fun offsetMapsToZeroBasedLineAndOneBasedColumn() {
         val text = "ab\ncd"
         assertEquals(0, lineIndexOfOffset(text, 0))

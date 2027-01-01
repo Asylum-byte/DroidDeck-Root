@@ -52,7 +52,8 @@ Work this code builds on, as credited upstream:
 | `fsr411_full_gpu.c/.h` | FSR 4.1.1 Full INT8 on the GPU |
 | `fsr3_gpu.c/.h` | FSR 3.1 on the GPU, also the fallback for every other backend |
 | `sgsr2_gpu.c/.h` | Snapdragon Game Super Resolution 2 on the GPU (passes from `shaders/sgsr2_spv.h`) |
-| `fsr4_qnn.c/.h` | QNN/FastRPC/AHardwareBuffer runtime; stubs only in glibc builds |
+| `fsr4_qnn.c/.h` | QNN/FastRPC/AHardwareBuffer runtime; stubs only in glibc builds. The app's compositor compiles it too, for the [NPU scaling filter](../../../docs/development/npu-scaling-filter.md) |
+| `fsr4_wpack.h` | The `.wpack` graph format: header, tensors, ops |
 | `fsr4_seam_proto.h` | Shared protocol with the Windows bridge DLLs; same file as `../bridges/fsr4_seam_proto.h`, changes stay compatible with version 3 bridges |
 | `fsr_gpu_timer.h` | GPU timestamp helper for the status file |
 | `dd_upscale_compat.h` | DroidDeck env lookup and logging (logcat, or stderr in glibc builds) |
@@ -208,7 +209,8 @@ used `v81/`.
 - Host libraries: `libQnnSystem.so`, `libQnnHtp.so`, `libQnnHtpV79Stub.so`, `libQnnHtpV81Stub.so`,
   `libQnnHtpPrepare.so` (on-device graph compile). Searched in this order (`fsr4_qnn.c:303`):
   `<DIR>/jni/arm64-v8a/`, `<DIR>/`, `<NATIVELIB_DIR>/`, each `LD_LIBRARY_PATH` entry, then the bare
-  name (Android `sphal` namespace first, then the default one).
+  name (Android `sphal` namespace first, then the default one). From Android 12 the bare name only
+  reaches a library the app's manifest lists as `<uses-native-library>`.
 - `libQnnHtp.so` opens the arch stub by name itself. The layer loads `libQnnHtpV<arch>Stub.so`
   (both stubs when the arch is unknown) from the same search list first (`fsr4_qnn.c:364`), so
   `NATIVELIB_DIR` alone is enough; `LD_LIBRARY_PATH` does not have to name the folder.

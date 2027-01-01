@@ -1,24 +1,46 @@
 package com.droiddeck.launcher.session
 
+import com.droiddeck.launcher.agent.AgentGuest
+import com.droiddeck.launcher.core.ProcBytes
+import com.droiddeck.launcher.core.ReadBuffer
 import org.json.JSONObject
 import java.io.File
 
 object SteamGameProcess {
-    fun matches(cmdline: ByteArray): Boolean {
-        val args = String(cmdline).split('\u0000')
-        return args.indices.any { i ->
-            args[i] == "waitforexitandrun" ||
-                (args[i] == "SteamLaunch" &&
-                    args.getOrNull(i + 1)?.startsWith("AppId=") == true)
+    private val waitForExit = "waitforexitandrun".toByteArray()
+    private val steamLaunch = "SteamLaunch".toByteArray()
+    private val appIdKey = "AppId=".toByteArray()
+
+    @Volatile private var lastRunning: File? = null
+
+    fun matches(cmdline: ByteArray, size: Int = cmdline.size): Boolean {
+        var start = 0
+        var afterLaunch = false
+        for (i in 0..size) {
+            if (i < size && cmdline[i] != 0.toByte()) continue
+            if (afterLaunch && ProcBytes.startsWith(cmdline, start, i, appIdKey)) return true
+            if (isArg(cmdline, start, i, waitForExit)) return true
+            afterLaunch = isArg(cmdline, start, i, steamLaunch)
+            start = i + 1
         }
+        return false
     }
 
-    fun running(): Boolean =
-        File("/proc").listFiles()?.any { p ->
-            p.name.all(Char::isDigit) &&
-                runCatching { File(p, "cmdline").readBytes() }
-                    .getOrNull()?.let(::matches) == true
-        } == true
+    private fun isArg(cmdline: ByteArray, start: Int, end: Int, arg: ByteArray) =
+        end - start == arg.size && ProcBytes.startsWith(cmdline, start, end, arg)
+
+    fun running(proc: File = File("/proc")): Boolean {
+        val buffer = ReadBuffer()
+        fun matching(process: File): Boolean {
+            val size = buffer.read(File(process, "cmdline"))
+            return size >= 0 && matches(buffer.bytes, size)
+        }
+        // The launcher found last time answers without reading every command line again.
+        lastRunning?.let { if (it.parentFile == proc && matching(it)) return true }
+        val found = proc.list()?.firstOrNull { name -> name.all(Char::isDigit) && matching(File(proc, name)) }
+        lastRunning = found?.let { File(proc, it) }
+        return found != null
+    }
     fun playing(cmdline: ByteArray): Boolean {
         val args = String(cmdline).split('\u0000')
         return args.indices.any { i ->
@@ -84,10 +106,12 @@ object SteamGameProcess {
     fun windowOpen(gameId: String, focus: JSONObject?, proc: File = File("/proc")): Boolean {
         val appId = steamAppIdForGameId(gameId)?.toLongOrNull() ?: return false
         val windows = focus?.optJSONArray("focusableWindows") ?: return false
+        val aliases = AgentGuest.appAliases(focus)
         return (0 until windows.length()).any { i ->
             val w = windows.optJSONObject(i) ?: return@any false
             val pid = w.optLong("pid")
-            w.optLong("appId") == appId && pid > 0 && File(proc, pid.toString()).isDirectory
+            val windowApp = w.optLong("appId")
+            (windowApp == appId || aliases[windowApp] == appId) && pid > 0 && File(proc, pid.toString()).isDirectory
         }
     }
 

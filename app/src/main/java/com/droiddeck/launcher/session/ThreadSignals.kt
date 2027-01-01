@@ -14,4 +14,7 @@ internal object ThreadSignals {
     @JvmStatic external fun getAffinity(pid: Int): ByteArray?
 
     @JvmStatic external fun setAffinity(mask: ByteArray): Int
+
+    /** Sends a waiting worker (libddworker.so) at socket [to] the bytes of a [launch] and the [fds] it names. 0, or the errno. */
+    @JvmStatic external fun sendLaunch(to: Int, launch: ByteArray, fds: IntArray): Int
 }

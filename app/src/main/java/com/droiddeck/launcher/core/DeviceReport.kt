@@ -107,6 +107,16 @@ object DeviceReport {
     /** The background behavior a running session took at its start, which a later edit to the saved choice does not change. */
     data class ActiveSuspend(val policy: String, val keepDownloads: Boolean)
 
+    private const val BOOT_NUMBER = "Boot number"
+
+    fun bootNumber(context: Context): Int? = runCatching {
+        android.provider.Settings.Global.getInt(context.contentResolver, android.provider.Settings.Global.BOOT_COUNT)
+    }.getOrNull()?.takeIf { it > 0 }
+
+    fun bootNumber(report: File): Int? = runCatching {
+        report.useLines { lines -> lines.firstOrNull { it.startsWith("$BOOT_NUMBER ") }?.removePrefix(BOOT_NUMBER)?.trim()?.toIntOrNull() }
+    }.getOrNull()
+
     fun build(context: Context, mode: String, active: ActiveSuspend? = null): String {
         val b = StringBuilder()
         fun h(title: String) {
@@ -145,6 +155,7 @@ object DeviceReport {
         k("Fingerprint", Build.FINGERPRINT)
         k("Kernel", System.getProperty("os.version"))
         k("ABIs", Build.SUPPORTED_ABIS.joinToString(", "))
+        k(BOOT_NUMBER, bootNumber(context))
         k("Memory page size", runCatching { android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE) }.getOrNull()?.let { "$it bytes" })
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -242,6 +253,7 @@ object DeviceReport {
         k("Driver mode", SessionPrefs.gpuDriverMode(context) +
             (com.droiddeck.launcher.gpu.DriverPairs.recommendedKey(gpu, com.droiddeck.launcher.gpu.DriverPairs.from(
                 com.droiddeck.launcher.gpu.TurnipReleases.cached(context)))?.let { " (recommended pair: $it)" } ?: ""))
+        com.droiddeck.launcher.DriverMenus.autoNote?.let { k("  automatic pair", it) }
         val turnip = TurnipDriver(context)
         val androidChoice = SessionPrefs.androidDriver(context)
         val displayId = androidChoice.ifEmpty { turnip.autoId() }
@@ -328,6 +340,7 @@ object DeviceReport {
         k("Touch mode", SessionPrefs.touchMode(context))
         k("Pen mode", SessionPrefs.penMode(context))
         k("Pen side button", SessionPrefs.penButton(context))
+        k("Pen palm rejection", SessionPrefs.penPalm(context))
         k("Performance HUD", SessionPrefs.hudEnabled(context))
         k("Game storage", when (val g = SessionPrefs.gameStorage(context)) {
             "" -> "automatic (" + (com.droiddeck.launcher.session.GameStorage.effective(context)?.path ?: "no card present") + ")"
@@ -336,7 +349,8 @@ object DeviceReport {
         })
 
         h("Android process limits")
-        k("Phantom proc monitor", PhantomProcessLimit.reportValue(PhantomProcessLimit.read(context)))
+        k("Phantom proc monitor at start", PhantomProcessLimit.reportValue(PhantomProcessLimit.read(context)))
+        k("Phantom proc setting", PhantomProcessLimit.rawValues(context))
 
         h("Device switch files")
         SessionService.envSwitchFile(context)?.takeIf { it.isFile }?.let { f ->

@@ -7,13 +7,18 @@ import com.droiddeck.launcher.core.SessionPart
 import com.droiddeck.launcher.runtime.LinuxRuntime
 import java.io.File
 import java.io.RandomAccessFile
+import java.util.Locale
 
 class HwmonComponent(val dir: File, private val root: File) : SessionPart() {
     @Volatile private var running = false
+    @Volatile private var paused = false
     private var thread: Thread? = null
     private var fanSource: String? = null
     private val fanFile = File(dir, "hwmon1/fan1_input")
     private val valveFanFile = File(dir, "hwmon2/fan1_input")
+    private val readBuf = ByteArray(32)
+    internal var diskWrites = 0
+        private set
     private var lastRpm = 0L
     private var lastRpmAt = 0L
 
@@ -45,9 +50,13 @@ class HwmonComponent(val dir: File, private val root: File) : SessionPart() {
         thread = Thread({
             while (running) {
                 try { Thread.sleep(FAN_PERIOD_MS) } catch (e: InterruptedException) { break }
-                if (running && OverlayShown.check(root)) writeFan(sampleFan())
+                if (running && !paused && OverlayShown.check(root)) writeFan(sampleFan())
             }
         }, "hwmon-fan").apply { isDaemon = true; start() }
+    }
+
+    fun setPaused(paused: Boolean) {
+        this.paused = paused
     }
 
     override fun stop() {
@@ -68,12 +77,22 @@ class HwmonComponent(val dir: File, private val root: File) : SessionPart() {
         return lastRpm
     }
 
-    private fun writeFan(rpm: Long) {
-        for ((file, value) in listOf(fanFile to rpm, valveFanFile to rpm * 2)) {
-            try {
-                RandomAccessFile(file, "rw").use { it.seek(0); it.write(String.format("%6d\n", value).toByteArray()) }
-            } catch (e: Exception) {
+    internal fun writeFan(rpm: Long) {
+        writeFanFile(fanFile, rpm)
+        writeFanFile(valveFanFile, rpm * 2)
+    }
+
+    private fun writeFanFile(file: File, value: Long) {
+        try {
+            val bytes = String.format(Locale.ROOT, "%6d\n", value).toByteArray(Charsets.UTF_8)
+            if (GpuStatsComponent.fileMatches(file, bytes, readBuf)) return
+            RandomAccessFile(file, "rw").use { raf ->
+                raf.seek(0)
+                raf.write(bytes)
+                if (raf.length() != bytes.size.toLong()) raf.setLength(bytes.size.toLong())
             }
+            diskWrites++
+        } catch (e: Exception) {
         }
     }
 
@@ -96,11 +115,12 @@ class HwmonComponent(val dir: File, private val root: File) : SessionPart() {
         private const val TAG = "SessionService"
         private const val FAN_PERIOD_MS = 3_000L
         private const val FAN_HOLD_MS = 10_000L
+        private val FAN_INPUT_FILE = Regex("fan\\d+_input")
 
         private val FAN_SOURCES = {
             val sources = mutableListOf("/sys/class/gpio5_pwm2/speed", "/sys/class/gpio5_pwm/speed")
             File("/sys/class/hwmon").listFiles()?.sortedBy { it.name }?.forEach { hwmon ->
-                hwmon.listFiles { f -> f.name.matches(Regex("fan\\d+_input")) }?.sortedBy { it.name }
+                hwmon.listFiles { f -> FAN_INPUT_FILE.matches(f.name) }?.sortedBy { it.name }
                     ?.forEach { sources.add(it.path) }
             }
             sources

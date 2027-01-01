@@ -44,6 +44,9 @@ class SteamTouchControls(
     private var lastJolt = 0L
     private var jolts = 0
     private var lastShake = 0L
+    private val shakeToggle = Runnable {
+        if (isActive()) toggleShaken()
+    }
     private val shakeListener = object : android.hardware.SensorEventListener {
         override fun onSensorChanged(event: android.hardware.SensorEvent) {
             val (ax, ay, az) = event.values
@@ -55,15 +58,23 @@ class SteamTouchControls(
             if (jolts >= 3 && now - lastShake > 1000) {
                 lastShake = now
                 jolts = 0
-                handler.post { toggleShaken() }
+                handler.post(shakeToggle)
             }
         }
         override fun onAccuracyChanged(sensor: android.hardware.Sensor?, accuracy: Int) = Unit
     }
 
+    private var active = false
+    private var windowVisible = false
+    private var revalidateOnPoll = false
+
+    private fun isActive(): Boolean = isAttachedToWindow && windowVisible && isShown
+
     private fun updateShake() {
         sensors.unregisterListener(shakeListener)
-        if (shakeToHide && isAttachedToWindow) sensors.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER)?.let {
+        jolts = 0
+        lastJolt = 0L
+        if (shakeToHide && active) sensors.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER)?.let {
             sensors.registerListener(shakeListener, it, android.hardware.SensorManager.SENSOR_DELAY_GAME)
         }
         if (!shakeToHide && shakenAway) toggleShaken()
@@ -72,6 +83,7 @@ class SteamTouchControls(
     private fun toggleShaken() {
         if (editing || menuOpen) return
         shakenAway = !shakenAway
+        Log.i(TAG, "steam touch: controls " + if (shakenAway) "hidden by shake" else "restored by shake")
         releaseAll()
         if (feedback) performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         invalidate()
@@ -124,6 +136,7 @@ class SteamTouchControls(
 
     private val poll = object : Runnable {
         override fun run() {
+            if (!active) return
             refreshState()
             refreshFrame()
             val fade = autoFade && !editing && fingers.isEmpty() &&
@@ -133,17 +146,55 @@ class SteamTouchControls(
         }
     }
 
+    private fun syncActive(nowActive: Boolean = isActive()) {
+        if (nowActive == active) return
+        active = nowActive
+        if (active) {
+            var redraw = false
+            if (shakenAway) {
+                shakenAway = false
+                redraw = true
+            }
+            lastTouchMs = android.os.SystemClock.uptimeMillis()
+            if (faded) {
+                faded = false
+                redraw = true
+            }
+            if (redraw) invalidate()
+            updateShake()
+            if (configApp != -1) revalidateOnPoll = true
+            handler.removeCallbacks(poll)
+            handler.post(poll)
+        } else {
+            handler.removeCallbacks(poll)
+            handler.removeCallbacks(shakeToggle)
+            moveRedraw.cancel()
+            sensors.unregisterListener(shakeListener)
+            jolts = 0
+            lastJolt = 0L
+            releaseAll()
+        }
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        handler.post(poll)
-        updateShake()
+        windowVisible = windowVisibility == VISIBLE
+        syncActive()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        windowVisible = visibility == VISIBLE
+        if (isAttachedToWindow) syncActive()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (isAttachedToWindow) syncActive()
     }
 
     override fun onDetachedFromWindow() {
-        handler.removeCallbacks(poll)
-        moveRedraw.cancel()
-        sensors.unregisterListener(shakeListener)
-        releaseAll()
+        syncActive(false)
         super.onDetachedFromWindow()
     }
 
@@ -151,10 +202,13 @@ class SteamTouchControls(
         val state = device.state()
         val app = if (state.appId == 0) BIG_PICTURE else state.appId
         val reconnected = state.opened > 0 && opened == 0
+        val revalidate = revalidateOnPoll
+        revalidateOnPoll = false
         opened = state.opened
-        if (app != configApp || reconnected) {
+        val appChanged = app != configApp
+        if (appChanged || reconnected || revalidate) {
             configApp = app
-            reload(app)
+            reload(app, keepHeld = !appChanged && !reconnected && revalidate)
         }
         if (state.actionSeq != actionSeq) {
             actionSeq = state.actionSeq
@@ -165,14 +219,14 @@ class SteamTouchControls(
         }
     }
 
-    private fun reload(app: Int) {
+    private fun reload(app: Int, keepHeld: Boolean = false) {
         loader.execute {
             val loaded = SteamTouchConfig.load(context, app)
             handler.post {
                 if (app != configApp) return@post
                 config = loaded
                 appId = app
-                rebuild()
+                rebuild(keepHeld = keepHeld)
             }
         }
     }
@@ -251,8 +305,8 @@ class SteamTouchControls(
         else -> 30f
     }
 
-    private fun cx(e: Element) = SteamTouchFrame.toX(frameBox, e.x)
-    private fun cy(e: Element) = SteamTouchFrame.toY(frameBox, e.y)
+    private fun cx(e: Element) = SteamTouchFrame.placeX(frameBox, e.x, width.toFloat())
+    private fun cy(e: Element) = SteamTouchFrame.placeY(frameBox, e.y, height.toFloat())
 
     private fun reach(e: Element, x: Float, y: Float) = hypot((x - cx(e)) / radius(e), (y - cy(e)) / radiusY(e))
 
@@ -687,7 +741,8 @@ class SteamTouchControls(
                 val f = fingers.remove(id)
                 if (event.actionMasked == MotionEvent.ACTION_CANCEL) fingers.clear()
                 val e = f?.element
-                if (event.actionMasked != MotionEvent.ACTION_CANCEL && e != null && reach(e, event.getX(index), event.getY(index)) <= 1.3f) {
+                val cancelled = event.actionMasked == MotionEvent.ACTION_CANCEL || event.flags and MotionEvent.FLAG_CANCELED != 0
+                if (!cancelled && e != null && reach(e, event.getX(index), event.getY(index)) <= 1.3f) {
                     when (e.type) {
                         SteamTouchConfig.THUMB -> { cancelForwarded(event); openMenu() }
                         SteamTouchConfig.KEYBOARD -> onKeyboard()
@@ -783,6 +838,7 @@ class SteamTouchControls(
 
     private fun stopEditing() {
         editing = false
+        shakenAway = false
         onEditingChanged?.invoke(false)
         trayOpen = false
         trayDrag = null
@@ -834,8 +890,8 @@ class SteamTouchControls(
                     editElements[selected] = e.copy(xScale = (pinchScales.first * fx).coerceIn(0.4f, 3f),
                         yScale = (pinchScales.second * fy).coerceIn(0.4f, 3f))
                 } else if (event.pointerCount == 1) {
-                    val nx = SteamTouchFrame.normalizeX(frameBox, event.getX(0) - dragOffset.first).coerceIn(0f, 1f)
-                    val ny = SteamTouchFrame.normalizeY(frameBox, event.getY(0) - dragOffset.second).coerceIn(0f, 1f)
+                    val nx = SteamTouchFrame.dragX(frameBox, event.getX(0) - dragOffset.first, width.toFloat())
+                    val ny = SteamTouchFrame.dragY(frameBox, event.getY(0) - dragOffset.second, height.toFloat())
                     editElements[selected] = e.copy(x = nx, y = ny)
                 }
                 invalidate()
@@ -1229,12 +1285,11 @@ class SteamTouchControls(
         val base = if (existing >= 0) editElements.removeAt(existing) else
             (hidden.firstOrNull { it.type == type } ?: SteamTouchConfig.defaultElement(type, available) ?: Element(type, true, 0.5f, 0.5f))
         hidden.removeAll { it.type == type }
-        val preview = base.copy(visible = true, x = SteamTouchFrame.normalizeX(frameBox, x), y = SteamTouchFrame.normalizeY(frameBox, y))
-        val placed = preview.copy(x = preview.x.coerceIn(0f, 1f), y = preview.y.coerceIn(0f, 1f))
+        val placed = base.copy(visible = true, x = SteamTouchFrame.dragX(frameBox, x, width.toFloat()), y = SteamTouchFrame.dragY(frameBox, y, height.toFloat()))
         editElements += placed
         selected = editElements.size - 1
         dragOffset = 0f to 0f
-        trayDrag = preview
+        trayDrag = placed
         trayOpen = false
         invalidate()
     }
