@@ -146,6 +146,38 @@ class PowerGovernorTest {
         assertEquals(1, g.ceilings.indices.count { g.ceilings[it] < intArrayOf(10, 10, 8)[it] })
     }
 
+    @Test fun slowFramesDoNotUndoAHotChipCutUntilItCools() {
+        for (bias in Bias.entries) {
+            val g = AutoGovernor(intArrayOf(10), intArrayOf(7), thermalGuardC = 82.0)
+            val hot = AutoSample(40.0, 0.4, doubleArrayOf(1.0), 82.0)
+            repeat(AutoGovernor.THERMAL_HOLD_S * 4) { tick ->
+                g.tick(hot, 60, bias)
+                assertEquals(maxOf(7, 10 - (tick + 1) / AutoGovernor.THERMAL_HOLD_S), g.ceilings.single())
+            }
+            assertEquals(AutoStatus.THERMAL, g.status)
+            assertTrue(g.tick(slow(), 60, bias))
+            assertEquals(AutoStatus.RAISING, g.status)
+        }
+    }
+
+    @Test fun aBriefChipSpikeDoesNotBlockFrameRecovery() {
+        val g = AutoGovernor(intArrayOf(10), intArrayOf(6), initial = intArrayOf(7))
+        assertTrue(g.tick(AutoSample(40.0, 0.4, doubleArrayOf(1.0), 92.0), 60, Bias.MAX))
+        assertEquals(9, g.ceilings.single())
+        assertTrue(g.tick(slow(), 60, Bias.MAX))
+        assertEquals(10, g.ceilings.single())
+    }
+
+    @Test fun holdingPaceAfterCoolingClearsTheThermalStatus() {
+        val g = governor()
+        repeat(AutoGovernor.THERMAL_HOLD_S) {
+            g.tick(AutoSample(60.0, 0.0, doubleArrayOf(0.5, 0.5, 0.5), 92.0), 60, Bias.COOL)
+        }
+        assertEquals(AutoStatus.THERMAL, g.status)
+        g.tick(ok(), 60, Bias.COOL)
+        assertEquals(AutoStatus.HOLDING, g.status)
+    }
+
     @Test fun aWarmBatteryLowersClocksAndBlocksRaising() {
         val g = AutoGovernor(intArrayOf(10, 10), intArrayOf(0, 0), initial = intArrayOf(6, 6))
         var moved = false
