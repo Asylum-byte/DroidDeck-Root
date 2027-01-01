@@ -3,6 +3,8 @@
     <string name="shortcuts_title">Pintasan tombol fisik</string>
     <string name="shortcuts_dd_menu">Menu DroidDeck</string>
     <string name="input_corner_tap">Ketuk dua kali sudut kanan atas untuk membuka menu dalam game</string>
+    <string name="input_steam_menu_swipes">Geser dari sisi layar untuk membuka menu Steam</string>
+    <string name="input_steam_menu_swipes_hint">Sisi kiri untuk menu Steam, sisi kanan untuk akses cepat. Sepertiga atas tiap sisi membuka menu DroidDeck. Menggantikan gestur Kembali Android selama Steam terbuka.</string>
     <string name="input_trackpad_momentum">Momentum trackpad</string>
     <string name="input_trackpad_momentum_hint">Jentikan cepat membuat penunjuk terus bergerak setelah jari diangkat</string>
     <string name="shortcuts_capture">Tetapkan: %1$s</string>
