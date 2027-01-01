@@ -3479,7 +3479,7 @@
     <string name="storage_card_steam_art">Запазване на графиките на игрите в Steam на SD картата</string>
     <string name="storage_card_steam_art_hint">Steam стартира също толкова бързо. Без картата Steam изтегля графиките отново.</string>
     <string name="storage_card_steam_tools">Съхраняване на Linux средите и инсталаторите на Steam на SD картата</string>
-    <string name="storage_card_steam_tools_hint">Игрите стартират също толкова бързо, но на някои им е нужно повече време еднократно. Без картата на нова игра може да липсват части, които Steam инсталира при първото ѝ стартиране.</string>
+    <string name="storage_card_steam_tools_hint">Игрите стартират също толкова бързо, но на някои им е нужно повече време еднократно. Без картата някои игри може да не стартират.</string>
     <string name="storage_card_frees">Освобождава %1$s.</string>
     <string name="storage_card_moving">Преместване на файлове… %1$d%%</string>
     <string name="storage_card_no_space">Няма достатъчно свободно място: преместването на тези файлове изисква около %1$s</string>

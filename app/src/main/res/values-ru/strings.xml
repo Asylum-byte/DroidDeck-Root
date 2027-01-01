@@ -3536,7 +3536,7 @@
     <string name="storage_card_steam_art">Хранить обложки игр Steam на SD-карте</string>
     <string name="storage_card_steam_art_hint">Steam запускается так же быстро. Без карты Steam скачает обложки снова.</string>
     <string name="storage_card_steam_tools">Хранить среды Linux и установщики Steam на SD-карте</string>
-    <string name="storage_card_steam_tools_hint">Игры запускаются так же быстро, но некоторым один раз потребуется больше времени. Без карты новой игре может не хватать компонентов, которые Steam устанавливает при первом запуске.</string>
+    <string name="storage_card_steam_tools_hint">Игры запускаются так же быстро, но некоторым один раз потребуется больше времени. Без карты некоторые игры могут не запуститься.</string>
     <string name="storage_card_frees">Освободит %1$s.</string>
     <string name="storage_card_moving">Перенос файлов… %1$d%%</string>
     <string name="storage_card_no_space">Недостаточно свободного места: для переноса этих файлов нужно около %1$s</string>

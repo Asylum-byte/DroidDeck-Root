@@ -3507,7 +3507,7 @@
     <string name="storage_card_steam_art">Păstrează imaginile jocurilor din Steam pe cardul SD</string>
     <string name="storage_card_steam_art_hint">Steam pornește la fel de repede. Fără card, Steam descarcă din nou imaginile.</string>
     <string name="storage_card_steam_tools">Păstrează mediile Linux și programele de instalare Steam pe cardul SD</string>
-    <string name="storage_card_steam_tools_hint">Jocurile pornesc la fel de repede, dar câteva durează mai mult o singură dată. Fără card, unui joc nou îi pot lipsi părți pe care Steam le instalează la prima pornire.</string>
+    <string name="storage_card_steam_tools_hint">Jocurile pornesc la fel de repede, dar câteva durează mai mult o singură dată. Fără card, este posibil ca unele jocuri să nu pornească.</string>
     <string name="storage_card_frees">Eliberează %1$s.</string>
     <string name="storage_card_moving">Se mută fișierele… %1$d%%</string>
     <string name="storage_card_no_space">Spațiu liber insuficient: mutarea acestor fișiere necesită aproximativ %1$s</string>

@@ -3506,7 +3506,7 @@
     <string name="storage_card_steam_art">Mantieni le immagini dei giochi di Steam sulla scheda SD</string>
     <string name="storage_card_steam_art_hint">Steam si avvia con la stessa velocità. Senza la scheda, Steam scarica di nuovo le immagini.</string>
     <string name="storage_card_steam_tools">Tieni gli ambienti Linux e i programmi di installazione di Steam sulla scheda SD</string>
-    <string name="storage_card_steam_tools_hint">I giochi si avviano altrettanto velocemente, ma alcuni impiegano di più una sola volta. Senza la scheda, a un nuovo gioco possono mancare parti che Steam installa al primo avvio.</string>
+    <string name="storage_card_steam_tools_hint">I giochi si avviano altrettanto velocemente, ma alcuni impiegano di più una sola volta. Senza la scheda, alcuni giochi potrebbero non avviarsi.</string>
     <string name="storage_card_frees">Libera %1$s.</string>
     <string name="storage_card_moving">Spostamento dei file… %1$d%%</string>
     <string name="storage_card_no_space">Spazio libero insufficiente: spostare questi file richiede circa %1$s</string>

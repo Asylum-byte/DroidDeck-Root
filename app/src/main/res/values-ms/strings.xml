@@ -3452,7 +3452,7 @@
     <string name="storage_card_steam_art">Kekalkan gambar permainan Steam pada kad SD</string>
     <string name="storage_card_steam_art_hint">Steam bermula sama pantas. Tanpa kad, Steam memuat turun gambar itu semula.</string>
     <string name="storage_card_steam_tools">Simpan masa jalan Linux dan pemasang Steam pada kad SD</string>
-    <string name="storage_card_steam_tools_hint">Permainan bermula sama pantas, tetapi beberapa mengambil masa lebih lama sekali sahaja. Tanpa kad, permainan baharu mungkin kekurangan bahagian yang dipasang oleh Steam semasa permulaan pertamanya.</string>
+    <string name="storage_card_steam_tools_hint">Permainan bermula sama pantas, tetapi beberapa mengambil masa lebih lama sekali sahaja. Tanpa kad, sesetengah permainan mungkin tidak dapat bermula.</string>
     <string name="storage_card_frees">Mengosongkan %1$s.</string>
     <string name="storage_card_moving">Mengalih fail… %1$d%%</string>
     <string name="storage_card_no_space">Ruang kosong tidak mencukupi: mengalih fail ini memerlukan kira-kira %1$s</string>

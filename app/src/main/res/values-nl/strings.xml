@@ -3479,7 +3479,7 @@
     <string name="storage_card_steam_art">Gameafbeeldingen van Steam op de SD-kaart houden</string>
     <string name="storage_card_steam_art_hint">Steam start even snel. Zonder de kaart downloadt Steam de afbeeldingen opnieuw.</string>
     <string name="storage_card_steam_tools">Linux-omgevingen en installatieprogramma\'s van Steam op de SD-kaart bewaren</string>
-    <string name="storage_card_steam_tools_hint">Games starten net zo snel, maar enkele hebben eenmalig meer tijd nodig. Zonder de kaart kan een nieuwe game onderdelen missen die Steam bij de eerste start installeert.</string>
+    <string name="storage_card_steam_tools_hint">Games starten net zo snel, maar enkele hebben eenmalig meer tijd nodig. Zonder de kaart starten sommige games mogelijk niet.</string>
     <string name="storage_card_frees">Maakt %1$s vrij.</string>
     <string name="storage_card_moving">Bestanden verplaatsen… %1$d%%</string>
     <string name="storage_card_no_space">Te weinig vrije ruimte: deze bestanden verplaatsen vereist ongeveer %1$s</string>
