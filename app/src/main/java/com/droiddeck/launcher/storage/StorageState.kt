@@ -387,6 +387,7 @@ object StorageState {
         appContext = app
         cleaning = true
         lastError = null
+        cardProblem = null
         try {
             loadKeepGameFiles(app)
             val wanted = items.filterNot(::kept)
@@ -424,6 +425,7 @@ object StorageState {
         val app = context.applicationContext
         cleaning = true
         lastError = null
+        cardProblem = null
         try {
             Thread({
                 var freed: Long? = null
@@ -462,6 +464,7 @@ object StorageState {
         appContext = app
         cleaning = true
         lastError = null
+        cardProblem = null
         try {
             Thread({
                 var freed: Long? = null
@@ -506,10 +509,8 @@ object StorageState {
         private set
 
     private fun cardAct(context: Context, tag: String, on: Boolean, action: (Context) -> Boolean, onDone: (Long?) -> Unit) {
-        if (!busy) {
-            cardProblem = null
-            cardMove = CardMove(tag, on)
-        }
+        if (busy || SessionState.running) { onDone(null); return }
+        cardMove = CardMove(tag, on)
         act(context, "card-$tag", { app, _ -> action(app) }, { freed ->
             if (lastError != null) cardProblem = tag
             cardMove = null

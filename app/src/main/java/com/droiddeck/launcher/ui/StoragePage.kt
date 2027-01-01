@@ -925,7 +925,7 @@ private fun CardGroup(sessionRunning: Boolean) {
     if (!card && states.values.none { it }) return
     val inside by produceState(emptyMap<CardSwitch, Long>(), changes) {
         value = withContext(Dispatchers.IO) {
-            states.keys.associateWith { runCatching { if (it.kind == null) ProtonOnCard.inside(ctx) else CardCaches.inside(ctx, it.kind) }.getOrDefault(0L) }
+            states.filterValues { !it }.keys.associateWith { runCatching { if (it.kind == null) ProtonOnCard.inside(ctx) else CardCaches.inside(ctx, it.kind) }.getOrDefault(0L) }
         }
     }
     val labels = states.keys.map { stringResource(it.label) }
@@ -1041,6 +1041,8 @@ internal fun LowSpaceDialog(free: Long, warn: Boolean, onWarnChange: (Boolean) -
 
 @Composable
 private fun ActionStatus() {
+    // The switch that moves something to a card says so itself
+    if (StorageState.cardMove != null || StorageState.cardProblem != null) return
     val pal = LocalPalette.current
     val colors = MaterialTheme.colorScheme
     when {
