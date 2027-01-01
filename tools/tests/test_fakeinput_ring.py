@@ -1275,6 +1275,49 @@ int main() {
     touch[17] = 3;
     assert(!zero_bytes(touch, 28));
     assert(sends(fingers, touch, sizeof(touch), zero_bytes(touch, 28), now, now + 2000000) == 500);
+
+    QuietReports triton(33, 33, 39, 45, 16);
+    DeckExtras e;
+    uint8_t state[TRITON_STATE_BYTES];
+    int32_t sticks[8] = {};
+    uint32_t sent = 0;
+    auto emit = [&](uint32_t buttons, int32_t signal = 1) {
+        now += 4000;
+        build_triton_report(state, sent + 1, now, buttons, sticks, e);
+        if (!triton.skip(state, sizeof(state), signal >= 0 && triton_pad_at_rest(state), now)) ++sent;
+    };
+    for (int i = 0; i < 500; ++i) emit(0);
+    assert(sent == 260);
+    assert(state[0] == static_cast<uint8_t>(sent));
+    emit(0);
+    assert(sent == 260);
+    assert(state[0] == static_cast<uint8_t>(sent + 1));
+    for (int i = 0; i < 500; ++i) emit(1);
+    assert(sent == 760);
+    emit(0);
+    assert(sent == 761 && triton_pad_at_rest(state));
+    for (int i = 0; i < 8; ++i) {
+        sticks[i] = 10;
+        emit(0);
+        assert(!triton_pad_at_rest(state));
+        sticks[i] = 0;
+    }
+    e.pads[3] = -1;
+    emit(0);
+    assert(!triton_pad_at_rest(state));
+    e.pads[3] = 0;
+    e.controls = DECK_EXTRA_LPAD_TOUCH;
+    emit(0);
+    assert(!triton_pad_at_rest(state));
+    e.controls = 0;
+    for (int i = 0; i < 500; ++i) emit(0);
+    auto before = sent;
+    e.gyro[1] = 100;
+    emit(0);
+    assert(sent == before + 1);
+    e.gyro[1] = 0;
+    for (int i = 0; i < 500; ++i) emit(0, -1);
+    assert(sent == before + 501);
 }
 """)
         binary = self.tmp / "quiet"
