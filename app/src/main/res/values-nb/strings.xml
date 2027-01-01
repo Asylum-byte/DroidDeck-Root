@@ -355,7 +355,7 @@
     <string name="mode_suspend_note">Auto setter på pause i bakgrunnen og gjenopptar når den vises. Manuell venter på Gjenoppta. Aldri lar den fortsette å kjøre.</string>
     <string name="mode_startup">Oppstart</string>
     <string name="mode_startup_session">Åpne ved oppstart</string>
-    <string name="mode_startup_session_hint">Starter denne økten når DroidDeck starter.</string>
+    <string name="mode_startup_session_hint">Åpner denne skjermen eller økten når DroidDeck starter.</string>
     <string name="mode_decky_checking">Ser etter utgivelser…</string>
     <string name="mode_decky_ready">Klar til å installere %1$s.</string>
     <string name="mode_decky_none">Ingen kompatibel build funnet. Prøv igjen senere.</string>
@@ -2815,6 +2815,7 @@
     <string name="stores_itch_tag_add">Legg til en tagg</string>
     <string name="stores_itch_tag_title">Filtrer etter tagg</string>
     <string name="stores_itch_browse_failed">Kunne ikke laste spill fra itch.io</string>
+    <string name="stores_itch_full_search">Åpne fullt søk på itch.io</string>
     <string name="stores_itch_archive">%1$s-arkiver støttes ikke</string>
     <string name="stores_itch_download_failed">itch.io svarte HTTP %1$d</string>
     <string name="stores_itch_pick_title">Velg en versjon</string>
@@ -4674,6 +4675,7 @@
     <string name="settings_place_settings">Innstillinger</string>
     <string name="settings_place_drawer">Meny i spillet</string>
     <string name="settings_place_sheet">Alternativer for Steam eller skrivebordet (sveip opp)</string>
+    <string name="settings_place_steam_sheet">Alternativer for Steam (sveip opp)</string>
     <string name="settings_place_steam_qam">Steams hurtigmeny (•••)</string>
     <string name="dev_group_diagnostics">Diagnostikk</string>
     <string name="dev_group_previews">Forhåndsvisninger av grensesnittet</string>

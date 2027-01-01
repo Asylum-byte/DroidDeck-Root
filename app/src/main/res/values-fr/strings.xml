@@ -355,7 +355,7 @@
     <string name="mode_suspend_note">Le mode automatique met en pause en arrière-plan et reprend à l\'affichage. Le mode manuel nécessite d\'appuyer sur « Reprendre ». Ne reste jamais en cours d\'exécution.</string>
     <string name="mode_startup">Démarrage</string>
     <string name="mode_startup_session">Ouvrir au démarrage</string>
-    <string name="mode_startup_session_hint">Lance cette session au démarrage de DroidDeck.</string>
+    <string name="mode_startup_session_hint">Ouvre cet écran ou cette session au démarrage de DroidDeck.</string>
     <string name="mode_decky_checking">Vérification des versions…</string>
     <string name="mode_decky_ready">Prêt à installer %1$s.</string>
     <string name="mode_decky_none">Aucune version compatible trouvée. Veuillez réessayer plus tard.</string>
@@ -2838,6 +2838,7 @@
     <string name="stores_itch_tag_add">Ajouter un tag</string>
     <string name="stores_itch_tag_title">Filtrer par tag</string>
     <string name="stores_itch_browse_failed">Impossible de charger les jeux d\'itch.io</string>
+    <string name="stores_itch_full_search">Ouvrir la recherche complète sur itch.io</string>
     <string name="stores_itch_archive">Les archives %1$s ne sont pas prises en charge</string>
     <string name="stores_itch_download_failed">itch.io a répondu HTTP %1$d</string>
     <string name="stores_itch_pick_title">Choisissez une version</string>
@@ -4710,6 +4711,7 @@
     <string name="settings_place_settings">Paramètres</string>
     <string name="settings_place_drawer">Menu en jeu</string>
     <string name="settings_place_sheet">Options Steam ou Bureau (balayez vers le haut)</string>
+    <string name="settings_place_steam_sheet">Options Steam (balayez vers le haut)</string>
     <string name="settings_place_steam_qam">Menu d\'accès rapide Steam (•••)</string>
     <string name="dev_group_diagnostics">Diagnostics</string>
     <string name="dev_group_previews">Aperçus d\'interface</string>

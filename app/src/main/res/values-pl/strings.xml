@@ -355,7 +355,7 @@
     <string name="mode_suspend_note">„Auto” wstrzymuje w tle i wznawia po powrocie. „Ręcznie” czeka na „Wznów”. „Nigdy” nie przerywa działania.</string>
     <string name="mode_startup">Uruchamianie</string>
     <string name="mode_startup_session">Otwórz przy uruchomieniu</string>
-    <string name="mode_startup_session_hint">Uruchamia tę sesję po uruchomieniu DroidDeck.</string>
+    <string name="mode_startup_session_hint">Otwiera ten ekran lub sesję po uruchomieniu DroidDeck.</string>
     <string name="mode_decky_checking">Sprawdzanie wydań…</string>
     <string name="mode_decky_ready">Gotowe do instalacji: %1$s.</string>
     <string name="mode_decky_none">Nie znaleziono zgodnej wersji. Spróbuj ponownie później.</string>
@@ -2863,6 +2863,7 @@
     <string name="stores_itch_tag_add">Dodaj tag</string>
     <string name="stores_itch_tag_title">Filtruj według tagu</string>
     <string name="stores_itch_browse_failed">Nie udało się wczytać gier z itch.io</string>
+    <string name="stores_itch_full_search">Otwórz pełne wyszukiwanie na itch.io</string>
     <string name="stores_itch_archive">Archiwa %1$s nie są obsługiwane</string>
     <string name="stores_itch_download_failed">itch.io odpowiedziało HTTP %1$d</string>
     <string name="stores_itch_pick_title">Wybierz wersję</string>
@@ -4750,6 +4751,7 @@
     <string name="settings_place_settings">Ustawienia</string>
     <string name="settings_place_drawer">Menu w grze</string>
     <string name="settings_place_sheet">Opcje Steam lub pulpitu (przesuń w górę)</string>
+    <string name="settings_place_steam_sheet">Opcje Steam (przesuń w górę)</string>
     <string name="settings_place_steam_qam">Szybkie menu Steam (•••)</string>
     <string name="dev_group_diagnostics">Diagnostyka</string>
     <string name="dev_group_previews">Podglądy interfejsu</string>

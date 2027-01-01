@@ -355,7 +355,7 @@
     <string name="mode_suspend_note">Automaattinen keskeyttää taustalla ja jatkaa, kun sovellus tulee näkyviin. Manuaalinen odottaa Jatka-painiketta. Ei koskaan pitää sovelluksen aina käynnissä.</string>
     <string name="mode_startup">Käynnistys</string>
     <string name="mode_startup_session">Avaa käynnistyksessä</string>
-    <string name="mode_startup_session_hint">Käynnistää tämän istunnon, kun DroidDeck avataan.</string>
+    <string name="mode_startup_session_hint">Avaa tämän näytön tai istunnon, kun DroidDeck avataan.</string>
     <string name="mode_decky_checking">Tarkistetaan julkaisuja…</string>
     <string name="mode_decky_ready">Valmiina asentamaan %1$s.</string>
     <string name="mode_decky_none">Yhteensopivaa versiota ei löytynyt. Yritä myöhemmin uudelleen.</string>
@@ -2815,6 +2815,7 @@
     <string name="stores_itch_tag_add">Lisää tunniste</string>
     <string name="stores_itch_tag_title">Suodata tunnisteella</string>
     <string name="stores_itch_browse_failed">Pelien lataaminen itch.io:sta epäonnistui</string>
+    <string name="stores_itch_full_search">Avaa täysi haku itch.iossa</string>
     <string name="stores_itch_archive">%1$s-arkistot eivät ole tuettuja</string>
     <string name="stores_itch_download_failed">itch.io vastasi HTTP %1$d</string>
     <string name="stores_itch_pick_title">Valitse versio</string>
@@ -4674,6 +4675,7 @@
     <string name="settings_place_settings">Asetukset</string>
     <string name="settings_place_drawer">Pelin sisäinen valikko</string>
     <string name="settings_place_sheet">Steam- tai työpöytävalinnat (pyyhkäise ylös)</string>
+    <string name="settings_place_steam_sheet">Steam-valinnat (pyyhkäise ylös)</string>
     <string name="settings_place_steam_qam">Steamin pikavalikko (•••)</string>
     <string name="dev_group_diagnostics">Diagnostiikka</string>
     <string name="dev_group_previews">Käyttöliittymän esikatselut</string>

@@ -355,7 +355,7 @@
     <string name="mode_suspend_note">Automatisch pauzeert op de achtergrond en hervat zodra de app weer zichtbaar is. Handmatig wacht op Hervatten. Nooit laat alles doorlopen.</string>
     <string name="mode_startup">Opstarten</string>
     <string name="mode_startup_session">Openen bij start</string>
-    <string name="mode_startup_session_hint">Start deze sessie wanneer DroidDeck start.</string>
+    <string name="mode_startup_session_hint">Opent dit scherm of deze sessie wanneer DroidDeck start.</string>
     <string name="mode_decky_checking">Zoeken naar releases…</string>
     <string name="mode_decky_ready">Klaar om %1$s te installeren.</string>
     <string name="mode_decky_none">Geen compatibele build gevonden. Probeer het later opnieuw.</string>
@@ -2815,6 +2815,7 @@
     <string name="stores_itch_tag_add">Tag toevoegen</string>
     <string name="stores_itch_tag_title">Filteren op tag</string>
     <string name="stores_itch_browse_failed">Games van itch.io konden niet worden geladen</string>
+    <string name="stores_itch_full_search">Volledige zoekfunctie openen op itch.io</string>
     <string name="stores_itch_archive">%1$s-archieven worden niet ondersteund</string>
     <string name="stores_itch_download_failed">itch.io antwoordde HTTP %1$d</string>
     <string name="stores_itch_pick_title">Kies een versie</string>
@@ -4674,6 +4675,7 @@
     <string name="settings_place_settings">Instellingen</string>
     <string name="settings_place_drawer">Sessiemenu</string>
     <string name="settings_place_sheet">Steam- of desktopopties (veeg omhoog)</string>
+    <string name="settings_place_steam_sheet">Steam-opties (veeg omhoog)</string>
     <string name="settings_place_steam_qam">Steam-snelmenu (•••)</string>
     <string name="dev_group_diagnostics">Diagnostiek</string>
     <string name="dev_group_previews">UI-previews</string>

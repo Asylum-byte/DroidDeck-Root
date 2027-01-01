@@ -355,7 +355,7 @@
     <string name="mode_suspend_note">Auto menjeda di latar belakang dan menyambung semula apabila dipaparkan. Manual menunggu Sambung. Jangan sekali-kali terus berjalan.</string>
     <string name="mode_startup">Permulaan</string>
     <string name="mode_startup_session">Buka semasa pelancaran</string>
-    <string name="mode_startup_session_hint">Memulakan sesi ini apabila DroidDeck dilancarkan.</string>
+    <string name="mode_startup_session_hint">Membuka skrin atau sesi ini apabila DroidDeck dilancarkan.</string>
     <string name="mode_decky_checking">Menyemak keluaran…</string>
     <string name="mode_decky_ready">Sedia untuk memasang %1$s.</string>
     <string name="mode_decky_none">Tiada binaan serasi ditemui. Cuba lagi kemudian.</string>
@@ -2792,6 +2792,7 @@
     <string name="stores_itch_tag_add">Tambah tag</string>
     <string name="stores_itch_tag_title">Tapis mengikut tag</string>
     <string name="stores_itch_browse_failed">Tidak dapat memuatkan permainan daripada itch.io</string>
+    <string name="stores_itch_full_search">Buka carian penuh di itch.io</string>
     <string name="stores_itch_archive">Arkib %1$s tidak disokong</string>
     <string name="stores_itch_download_failed">itch.io menjawab HTTP %1$d</string>
     <string name="stores_itch_pick_title">Pilih versi</string>
@@ -4646,6 +4647,7 @@
     <string name="settings_place_settings">Tetapan</string>
     <string name="settings_place_drawer">Menu dalam permainan</string>
     <string name="settings_place_sheet">Pilihan Steam atau Desktop (leret ke atas)</string>
+    <string name="settings_place_steam_sheet">Pilihan Steam (leret ke atas)</string>
     <string name="settings_place_steam_qam">Menu pantas Steam (•••)</string>
     <string name="dev_group_diagnostics">Diagnostik</string>
     <string name="dev_group_previews">Pratonton UI</string>

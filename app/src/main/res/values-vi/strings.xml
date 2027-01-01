@@ -355,7 +355,7 @@
     <string name="mode_suspend_note">Tự động tạm dừng ở nền và tiếp tục khi hiển thị lại. Thủ công chờ nhấn Tiếp tục. Không bao giờ giữ nó luôn chạy.</string>
     <string name="mode_startup">Khởi động</string>
     <string name="mode_startup_session">Mở khi khởi chạy</string>
-    <string name="mode_startup_session_hint">Bắt đầu phiên này khi DroidDeck khởi chạy.</string>
+    <string name="mode_startup_session_hint">Mở màn hình hoặc phiên này khi DroidDeck khởi chạy.</string>
     <string name="mode_decky_checking">Đang kiểm tra bản phát hành…</string>
     <string name="mode_decky_ready">Sẵn sàng cài %1$s.</string>
     <string name="mode_decky_none">Không tìm thấy bản build tương thích. Hãy thử lại sau.</string>
@@ -2792,6 +2792,7 @@
     <string name="stores_itch_tag_add">Thêm thẻ</string>
     <string name="stores_itch_tag_title">Lọc theo thẻ</string>
     <string name="stores_itch_browse_failed">Không tải được game từ itch.io</string>
+    <string name="stores_itch_full_search">Mở tìm kiếm đầy đủ trên itch.io</string>
     <string name="stores_itch_archive">Không hỗ trợ tệp %1$s</string>
     <string name="stores_itch_download_failed">itch.io trả về HTTP %1$d</string>
     <string name="stores_itch_pick_title">Chọn phiên bản</string>
@@ -4646,6 +4647,7 @@
     <string name="settings_place_settings">Cài đặt</string>
     <string name="settings_place_drawer">Menu trong trò chơi</string>
     <string name="settings_place_sheet">Tùy chọn Steam hoặc Desktop (vuốt lên)</string>
+    <string name="settings_place_steam_sheet">Tùy chọn Steam (vuốt lên)</string>
     <string name="settings_place_steam_qam">Menu nhanh của Steam (•••)</string>
     <string name="dev_group_diagnostics">Chẩn đoán</string>
     <string name="dev_group_previews">Xem trước giao diện</string>

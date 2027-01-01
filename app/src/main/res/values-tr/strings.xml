@@ -355,7 +355,7 @@
     <string name="mode_suspend_note">Otomatik: arka planda duraklatır, gösterilince devam eder. Manuel: Devam et\'i bekler. Asla: çalışmaya devam eder.</string>
     <string name="mode_startup">Başlangıç</string>
     <string name="mode_startup_session">Açılışta başlat</string>
-    <string name="mode_startup_session_hint">DroidDeck açıldığında bu oturumu başlatır.</string>
+    <string name="mode_startup_session_hint">DroidDeck açıldığında bu ekranı veya oturumu açar.</string>
     <string name="mode_decky_checking">Sürümler kontrol ediliyor…</string>
     <string name="mode_decky_ready">%1$s yüklenmeye hazır.</string>
     <string name="mode_decky_none">Uyumlu derleme bulunamadı. Daha sonra tekrar deneyin.</string>
@@ -2807,6 +2807,7 @@
     <string name="stores_itch_tag_add">Etiket ekle</string>
     <string name="stores_itch_tag_title">Etikete göre filtrele</string>
     <string name="stores_itch_browse_failed">itch.io oyunları yüklenemedi</string>
+    <string name="stores_itch_full_search">itch.io’da tam aramayı aç</string>
     <string name="stores_itch_archive">%1$s arşivleri desteklenmiyor</string>
     <string name="stores_itch_download_failed">itch.io HTTP %1$d yanıtı verdi</string>
     <string name="stores_itch_pick_title">Bir sürüm seçin</string>
@@ -4674,6 +4675,7 @@
     <string name="settings_place_settings">Ayarlar</string>
     <string name="settings_place_drawer">Oyun içi menü</string>
     <string name="settings_place_sheet">Steam veya Masaüstü seçenekleri (yukarı kaydırın)</string>
+    <string name="settings_place_steam_sheet">Steam seçenekleri (yukarı kaydırın)</string>
     <string name="settings_place_steam_qam">Steam hızlı menüsü (•••)</string>
     <string name="dev_group_diagnostics">Tanılama</string>
     <string name="dev_group_previews">Arayüz önizlemeleri</string>

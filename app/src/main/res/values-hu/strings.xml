@@ -355,7 +355,7 @@
     <string name="mode_suspend_note">Az Automatikus szüneteltet a háttérben, és megjelenéskor folytatja. A Manuális megvárja a Folytatást. A Soha mindig futva tartja.</string>
     <string name="mode_startup">Indítás</string>
     <string name="mode_startup_session">Megnyitás indításkor</string>
-    <string name="mode_startup_session_hint">A DroidDeck indulásakor elindítja ezt a munkamenetet.</string>
+    <string name="mode_startup_session_hint">A DroidDeck indulásakor megnyitja ezt a képernyőt vagy munkamenetet.</string>
     <string name="mode_decky_checking">Kiadások keresése…</string>
     <string name="mode_decky_ready">Készen áll a %1$s telepítésére.</string>
     <string name="mode_decky_none">Nem található kompatibilis build. Próbálja újra később.</string>
@@ -2815,6 +2815,7 @@
     <string name="stores_itch_tag_add">Címke hozzáadása</string>
     <string name="stores_itch_tag_title">Szűrés címke szerint</string>
     <string name="stores_itch_browse_failed">Nem sikerült betölteni a játékokat az itch.io-ról</string>
+    <string name="stores_itch_full_search">Teljes keresés megnyitása az itch.io oldalon</string>
     <string name="stores_itch_archive">A(z) %1$s archívumok nem támogatottak</string>
     <string name="stores_itch_download_failed">Az itch.io HTTP %1$d választ adott</string>
     <string name="stores_itch_pick_title">Válassz verziót</string>
@@ -4674,6 +4675,7 @@
     <string name="settings_place_settings">Beállítások</string>
     <string name="settings_place_drawer">Játékon belüli menü</string>
     <string name="settings_place_sheet">Steam- vagy asztali beállítások (csúsztassa fel)</string>
+    <string name="settings_place_steam_sheet">Steam-beállítások (csúsztassa fel)</string>
     <string name="settings_place_steam_qam">Steam gyorsmenü (•••)</string>
     <string name="dev_group_diagnostics">Diagnosztika</string>
     <string name="dev_group_previews">UI-előnézetek</string>

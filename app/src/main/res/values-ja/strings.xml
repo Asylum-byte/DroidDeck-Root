@@ -355,7 +355,7 @@
     <string name="mode_suspend_note">自動ではバックグラウンドで一時停止し、表示すると再開します。手動では「再開」をタップするまで待機します。「しない」では実行し続けます。</string>
     <string name="mode_startup">起動</string>
     <string name="mode_startup_session">起動時に開く</string>
-    <string name="mode_startup_session_hint">DroidDeck の起動時にこのセッションを開始します。</string>
+    <string name="mode_startup_session_hint">DroidDeck の起動時にこの画面またはセッションを開きます。</string>
     <string name="mode_decky_checking">リリースを確認中…</string>
     <string name="mode_decky_ready">%1$sをインストールする準備ができました。</string>
     <string name="mode_decky_none">互換性のあるバージョンが見つかりません。後でもう一度お試しください。</string>
@@ -2792,6 +2792,7 @@
     <string name="stores_itch_tag_add">タグを追加</string>
     <string name="stores_itch_tag_title">タグで絞り込む</string>
     <string name="stores_itch_browse_failed">itch.io のゲームを読み込めませんでした</string>
+    <string name="stores_itch_full_search">itch.io で詳細検索を開く</string>
     <string name="stores_itch_archive">%1$s 形式のアーカイブには対応していません</string>
     <string name="stores_itch_download_failed">itch.io が HTTP %1$d を返しました</string>
     <string name="stores_itch_pick_title">バージョンを選択</string>
@@ -4646,6 +4647,7 @@
     <string name="settings_place_settings">設定</string>
     <string name="settings_place_drawer">ゲーム内メニュー</string>
     <string name="settings_place_sheet">Steamまたはデスクトップのオプション（上にスワイプ）</string>
+    <string name="settings_place_steam_sheet">Steamのオプション（上にスワイプ）</string>
     <string name="settings_place_steam_qam">Steamクイックメニュー（•••）</string>
     <string name="dev_group_diagnostics">診断</string>
     <string name="dev_group_previews">UIプレビュー</string>

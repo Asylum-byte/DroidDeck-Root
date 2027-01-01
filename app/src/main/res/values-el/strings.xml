@@ -355,7 +355,7 @@
     <string name="mode_suspend_note">Το Αυτόματο θέτει σε παύση στο παρασκήνιο και συνεχίζει όταν εμφανίζεται. Το Μη αυτόματο περιμένει το Συνέχιση. Το Ποτέ συνεχίζει να εκτελείται.</string>
     <string name="mode_startup">Εκκίνηση</string>
     <string name="mode_startup_session">Άνοιγμα κατά την εκκίνηση</string>
-    <string name="mode_startup_session_hint">Ξεκινά αυτή τη συνεδρία όταν ανοίγει το DroidDeck.</string>
+    <string name="mode_startup_session_hint">Ανοίγει αυτή την οθόνη ή συνεδρία όταν ανοίγει το DroidDeck.</string>
     <string name="mode_decky_checking">Έλεγχος για εκδόσεις…</string>
     <string name="mode_decky_ready">Έτοιμο για εγκατάσταση %1$s.</string>
     <string name="mode_decky_none">Δεν βρέθηκε συμβατό build. Δοκιμάστε ξανά αργότερα.</string>
@@ -2815,6 +2815,7 @@
     <string name="stores_itch_tag_add">Προσθήκη ετικέτας</string>
     <string name="stores_itch_tag_title">Φιλτράρισμα ανά ετικέτα</string>
     <string name="stores_itch_browse_failed">Δεν ήταν δυνατή η φόρτωση παιχνιδιών από το itch.io</string>
+    <string name="stores_itch_full_search">Άνοιγμα πλήρους αναζήτησης στο itch.io</string>
     <string name="stores_itch_archive">Τα αρχεία %1$s δεν υποστηρίζονται</string>
     <string name="stores_itch_download_failed">Το itch.io απάντησε HTTP %1$d</string>
     <string name="stores_itch_pick_title">Επιλέξτε έκδοση</string>
@@ -4674,6 +4675,7 @@
     <string name="settings_place_settings">Ρυθμίσεις</string>
     <string name="settings_place_drawer">Μενού εντός παιχνιδιού</string>
     <string name="settings_place_sheet">Επιλογές Steam ή Επιφάνειας εργασίας (σύρετε προς τα πάνω)</string>
+    <string name="settings_place_steam_sheet">Επιλογές Steam (σύρετε προς τα πάνω)</string>
     <string name="settings_place_steam_qam">Γρήγορο μενού Steam (•••)</string>
     <string name="dev_group_diagnostics">Διαγνωστικά</string>
     <string name="dev_group_previews">Προεπισκοπήσεις διεπαφής</string>

@@ -355,7 +355,7 @@
     <string name="mode_suspend_note">Otomatis menjeda di latar belakang dan melanjutkan saat ditampilkan. Manual menunggu Lanjutkan. Tidak pernah terus berjalan.</string>
     <string name="mode_startup">Mulai</string>
     <string name="mode_startup_session">Buka saat peluncuran</string>
-    <string name="mode_startup_session_hint">Memulai sesi ini saat DroidDeck diluncurkan.</string>
+    <string name="mode_startup_session_hint">Membuka layar atau sesi ini saat DroidDeck diluncurkan.</string>
     <string name="mode_decky_checking">Memeriksa rilis…</string>
     <string name="mode_decky_ready">Siap menginstal %1$s.</string>
     <string name="mode_decky_none">Tidak ditemukan build yang kompatibel. Coba lagi nanti.</string>
@@ -2793,6 +2793,7 @@
     <string name="stores_itch_tag_add">Tambah tag</string>
     <string name="stores_itch_tag_title">Filter berdasarkan tag</string>
     <string name="stores_itch_browse_failed">Tidak dapat memuat game dari itch.io</string>
+    <string name="stores_itch_full_search">Buka pencarian lengkap di itch.io</string>
     <string name="stores_itch_archive">Arsip %1$s tidak didukung</string>
     <string name="stores_itch_download_failed">itch.io menjawab HTTP %1$d</string>
     <string name="stores_itch_pick_title">Pilih versi</string>
@@ -4647,6 +4648,7 @@
     <string name="settings_place_settings">Setelan</string>
     <string name="settings_place_drawer">Menu dalam gim</string>
     <string name="settings_place_sheet">Opsi Steam atau Desktop (geser ke atas)</string>
+    <string name="settings_place_steam_sheet">Opsi Steam (geser ke atas)</string>
     <string name="settings_place_steam_qam">Menu Akses Cepat Steam (•••)</string>
     <string name="dev_group_diagnostics">Diagnostik</string>
     <string name="dev_group_previews">Pratinjau UI</string>

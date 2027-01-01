@@ -355,7 +355,7 @@
     <string name="mode_suspend_note">Auto pausar i bakgrunden och återupptar när den visas. Manuell väntar på Återuppta. Aldrig fortsätter köra.</string>
     <string name="mode_startup">Uppstart</string>
     <string name="mode_startup_session">Öppna vid start</string>
-    <string name="mode_startup_session_hint">Startar den här sessionen när DroidDeck startar.</string>
+    <string name="mode_startup_session_hint">Öppnar den här skärmen eller sessionen när DroidDeck startar.</string>
     <string name="mode_decky_checking">Söker efter utgåvor…</string>
     <string name="mode_decky_ready">Redo att installera %1$s.</string>
     <string name="mode_decky_none">Inget kompatibelt bygge hittades. Försök igen senare.</string>
@@ -2815,6 +2815,7 @@
     <string name="stores_itch_tag_add">Lägg till en tagg</string>
     <string name="stores_itch_tag_title">Filtrera efter tagg</string>
     <string name="stores_itch_browse_failed">Det gick inte att läsa in spel från itch.io</string>
+    <string name="stores_itch_full_search">Öppna fullständig sökning på itch.io</string>
     <string name="stores_itch_archive">%1$s-arkiv stöds inte</string>
     <string name="stores_itch_download_failed">itch.io svarade HTTP %1$d</string>
     <string name="stores_itch_pick_title">Välj en version</string>
@@ -4674,6 +4675,7 @@
     <string name="settings_place_settings">Inställningar</string>
     <string name="settings_place_drawer">Meny i spelet</string>
     <string name="settings_place_sheet">Alternativ för Steam eller skrivbordet (svep uppåt)</string>
+    <string name="settings_place_steam_sheet">Alternativ för Steam (svep uppåt)</string>
     <string name="settings_place_steam_qam">Steams snabbåtkomstmeny (•••)</string>
     <string name="dev_group_diagnostics">Diagnostik</string>
     <string name="dev_group_previews">UI-förhandsvisningar</string>

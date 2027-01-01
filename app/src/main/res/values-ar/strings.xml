@@ -355,7 +355,7 @@
     <string name="mode_suspend_note">«تلقائي» يوقف مؤقتًا في الخلفية ويستأنف عند الظهور. «يدوي» ينتظر الضغط على «استئناف». «أبدًا» يُبقيه قيد التشغيل.</string>
     <string name="mode_startup">بدء التشغيل</string>
     <string name="mode_startup_session">الفتح عند التشغيل</string>
-    <string name="mode_startup_session_hint">يبدأ هذه الجلسة عند تشغيل DroidDeck.</string>
+    <string name="mode_startup_session_hint">يفتح هذه الشاشة أو الجلسة عند تشغيل DroidDeck.</string>
     <string name="mode_decky_checking">جارٍ البحث عن إصدارات…</string>
     <string name="mode_decky_ready">جاهز لتثبيت %1$s.</string>
     <string name="mode_decky_none">لم يتم العثور على إصدار متوافق. حاول مرة أخرى لاحقًا.</string>
@@ -2911,6 +2911,7 @@
     <string name="stores_itch_tag_add">إضافة وسم</string>
     <string name="stores_itch_tag_title">التصفية حسب الوسم</string>
     <string name="stores_itch_browse_failed">تعذّر تحميل الألعاب من itch.io</string>
+    <string name="stores_itch_full_search">فتح البحث الكامل على itch.io</string>
     <string name="stores_itch_archive">أرشيفات %1$s غير مدعومة</string>
     <string name="stores_itch_download_failed">استجاب itch.io بـ HTTP %1$d</string>
     <string name="stores_itch_pick_title">اختر إصدارًا</string>
@@ -4826,6 +4827,7 @@
     <string name="settings_place_settings">الإعدادات</string>
     <string name="settings_place_drawer">القائمة داخل اللعبة</string>
     <string name="settings_place_sheet">خيارات Steam أو سطح المكتب (اسحب للأعلى)</string>
+    <string name="settings_place_steam_sheet">خيارات Steam (اسحب للأعلى)</string>
     <string name="settings_place_steam_qam">قائمة الوصول السريع لـ Steam (•••)</string>
     <string name="dev_group_diagnostics">التشخيصات</string>
     <string name="dev_group_previews">معاينات الواجهة</string>

@@ -355,7 +355,7 @@
     <string name="mode_suspend_note">Авто: пауза в фоне и возобновление при показе. Вручную: ждет нажатия «Продолжить». Никогда: сессия продолжает работать.</string>
     <string name="mode_startup">Запуск</string>
     <string name="mode_startup_session">Открывать при запуске</string>
-    <string name="mode_startup_session_hint">Запускает этот сеанс при запуске DroidDeck.</string>
+    <string name="mode_startup_session_hint">Открывает этот экран или сеанс при запуске DroidDeck.</string>
     <string name="mode_decky_checking">Проверка выпусков…</string>
     <string name="mode_decky_ready">Готово к установке %1$s.</string>
     <string name="mode_decky_none">Совместимая версия не найдена. Повторите попытку позже.</string>
@@ -2864,6 +2864,7 @@
     <string name="stores_itch_tag_add">Добавить тег</string>
     <string name="stores_itch_tag_title">Фильтр по тегу</string>
     <string name="stores_itch_browse_failed">Не удалось загрузить игры с itch.io</string>
+    <string name="stores_itch_full_search">Открыть полный поиск на itch.io</string>
     <string name="stores_itch_archive">Архивы %1$s не поддерживаются</string>
     <string name="stores_itch_download_failed">itch.io ответил HTTP %1$d</string>
     <string name="stores_itch_pick_title">Выберите версию</string>
@@ -4750,6 +4751,7 @@
     <string name="settings_place_settings">Настройки</string>
     <string name="settings_place_drawer">Внутриигровое меню</string>
     <string name="settings_place_sheet">Параметры Steam или рабочего стола (смахните вверх)</string>
+    <string name="settings_place_steam_sheet">Параметры Steam (смахните вверх)</string>
     <string name="settings_place_steam_qam">Быстрое меню Steam (•••)</string>
     <string name="dev_group_diagnostics">Диагностика</string>
     <string name="dev_group_previews">Предпросмотры интерфейса</string>

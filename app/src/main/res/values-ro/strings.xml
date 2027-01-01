@@ -355,7 +355,7 @@
     <string name="mode_suspend_note">Automat pune pe pauză în fundal și reia atunci când este afișată. Manual așteaptă Reluare. Niciodată continuă să ruleze.</string>
     <string name="mode_startup">Pornire</string>
     <string name="mode_startup_session">Deschide la pornire</string>
-    <string name="mode_startup_session_hint">Pornește această sesiune când se lansează DroidDeck.</string>
+    <string name="mode_startup_session_hint">Deschide acest ecran sau această sesiune când se lansează DroidDeck.</string>
     <string name="mode_decky_checking">Se verifică versiunile…</string>
     <string name="mode_decky_ready">Pregătit pentru instalarea %1$s.</string>
     <string name="mode_decky_none">Nu s-a găsit o versiune compatibilă. Încearcă din nou mai târziu.</string>
@@ -2839,6 +2839,7 @@
     <string name="stores_itch_tag_add">Adaugă o etichetă</string>
     <string name="stores_itch_tag_title">Filtrează după etichetă</string>
     <string name="stores_itch_browse_failed">Nu s-au putut încărca jocurile de pe itch.io</string>
+    <string name="stores_itch_full_search">Deschide căutarea completă pe itch.io</string>
     <string name="stores_itch_archive">Arhivele %1$s nu sunt acceptate</string>
     <string name="stores_itch_download_failed">itch.io a răspuns HTTP %1$d</string>
     <string name="stores_itch_pick_title">Alege o versiune</string>
@@ -4712,6 +4713,7 @@
     <string name="settings_place_settings">Setări</string>
     <string name="settings_place_drawer">Meniul din joc</string>
     <string name="settings_place_sheet">Opțiuni Steam sau Desktop (glisează în sus)</string>
+    <string name="settings_place_steam_sheet">Opțiuni Steam (glisează în sus)</string>
     <string name="settings_place_steam_qam">Meniul rapid Steam (•••)</string>
     <string name="dev_group_diagnostics">Diagnosticare</string>
     <string name="dev_group_previews">Previzualizări de interfață</string>

@@ -355,7 +355,7 @@
     <string name="mode_suspend_note">ऑटो बैकग्राउंड में रुकता है और दिखने पर फिर से शुरू होता है। मैनुअल फिर से शुरू करें का इंतज़ार करता है। कभी नहीं वाला चलता रहता है।</string>
     <string name="mode_startup">स्टार्टअप</string>
     <string name="mode_startup_session">लॉन्च पर खोलें</string>
-    <string name="mode_startup_session_hint">DroidDeck खुलने पर यह सेशन शुरू करता है।</string>
+    <string name="mode_startup_session_hint">DroidDeck खुलने पर यह स्क्रीन या सेशन खोलता है।</string>
     <string name="mode_decky_checking">रिलीज़ देखी जा रही हैं…</string>
     <string name="mode_decky_ready">%1$s इंस्टॉल करने के लिए तैयार।</string>
     <string name="mode_decky_none">कोई कम्पैटिबल बिल्ड नहीं मिला। बाद में फिर कोशिश करें।</string>
@@ -2815,6 +2815,7 @@
     <string name="stores_itch_tag_add">टैग जोड़ें</string>
     <string name="stores_itch_tag_title">टैग के अनुसार फ़िल्टर करें</string>
     <string name="stores_itch_browse_failed">itch.io से गेम लोड नहीं हो सके</string>
+    <string name="stores_itch_full_search">itch.io पर पूरी खोज खोलें</string>
     <string name="stores_itch_archive">%1$s आर्काइव समर्थित नहीं हैं</string>
     <string name="stores_itch_download_failed">itch.io ने HTTP %1$d लौटाया</string>
     <string name="stores_itch_pick_title">संस्करण चुनें</string>
@@ -4674,6 +4675,7 @@
     <string name="settings_place_settings">सेटिंग</string>
     <string name="settings_place_drawer">इन-गेम मेनू</string>
     <string name="settings_place_sheet">Steam या Desktop विकल्प (ऊपर स्वाइप)</string>
+    <string name="settings_place_steam_sheet">Steam विकल्प (ऊपर स्वाइप)</string>
     <string name="settings_place_steam_qam">Steam क्विक मेनू (•••)</string>
     <string name="dev_group_diagnostics">डायग्नॉस्टिक्स</string>
     <string name="dev_group_previews">UI प्रीव्यू</string>

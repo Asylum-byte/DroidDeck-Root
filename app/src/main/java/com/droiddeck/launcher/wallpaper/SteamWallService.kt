@@ -243,6 +243,8 @@ class SteamWallService : WallpaperService() {
     }
 
     private companion object {
+        const val SLACK_NANOS = 2_000_000L
+        const val WAKE_EARLY_MS = 8L
         const val MAX_COVERS = 48
         const val TILT = 13f
         const val DRIFT_MS = 50_000L

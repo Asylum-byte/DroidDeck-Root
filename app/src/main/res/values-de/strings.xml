@@ -355,7 +355,7 @@
     <string name="mode_suspend_note">Auto pausiert im Hintergrund und setzt fort, sobald die App wieder sichtbar ist. Manuell wartet auf „Fortsetzen“. Nie lässt alles weiterlaufen.</string>
     <string name="mode_startup">Start</string>
     <string name="mode_startup_session">Beim Start öffnen</string>
-    <string name="mode_startup_session_hint">Startet diese Sitzung, wenn DroidDeck startet.</string>
+    <string name="mode_startup_session_hint">Öffnet diesen Bildschirm oder diese Sitzung, wenn DroidDeck startet.</string>
     <string name="mode_decky_checking">Suche nach Releases…</string>
     <string name="mode_decky_ready">Bereit zur Installation von %1$s.</string>
     <string name="mode_decky_none">Kein kompatibler Build gefunden. Versuch es später noch einmal.</string>
@@ -2807,6 +2807,7 @@
     <string name="stores_itch_tag_add">Tag hinzufügen</string>
     <string name="stores_itch_tag_title">Nach Tag filtern</string>
     <string name="stores_itch_browse_failed">Spiele von itch.io konnten nicht geladen werden</string>
+    <string name="stores_itch_full_search">Vollständige Suche auf itch.io öffnen</string>
     <string name="stores_itch_archive">%1$s-Archive werden nicht unterstützt</string>
     <string name="stores_itch_download_failed">itch.io antwortete mit HTTP %1$d</string>
     <string name="stores_itch_pick_title">Version auswählen</string>
@@ -4674,6 +4675,7 @@
     <string name="settings_place_settings">Einstellungen</string>
     <string name="settings_place_drawer">In-Game-Menü</string>
     <string name="settings_place_sheet">Steam- oder Desktop-Optionen (nach oben wischen)</string>
+    <string name="settings_place_steam_sheet">Steam-Optionen (nach oben wischen)</string>
     <string name="settings_place_steam_qam">Steam-Schnellzugriffsmenü (•••)</string>
     <string name="dev_group_diagnostics">Diagnose</string>
     <string name="dev_group_previews">UI-Vorschauen</string>

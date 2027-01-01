@@ -355,7 +355,7 @@
     <string name="mode_suspend_note">อัตโนมัติจะหยุดชั่วคราวเมื่ออยู่ในพื้นหลังและดำเนินการต่อเมื่อแสดงผล กำหนดเองรอการกดดำเนินการต่อ ไม่มีวันทำงานต่อเนื่องตลอด</string>
     <string name="mode_startup">การเริ่มทำงาน</string>
     <string name="mode_startup_session">เปิดเมื่อเริ่มต้น</string>
-    <string name="mode_startup_session_hint">เริ่มเซสชันนี้เมื่อเปิด DroidDeck</string>
+    <string name="mode_startup_session_hint">เปิดหน้าจอหรือเซสชันนี้เมื่อเปิด DroidDeck</string>
     <string name="mode_decky_checking">กำลังค้นหารุ่นที่เผยแพร่…</string>
     <string name="mode_decky_ready">พร้อมติดตั้ง %1$s</string>
     <string name="mode_decky_none">ไม่พบบิลด์ที่เข้ากันได้ ลองใหม่อีกครั้งในหลัง</string>
@@ -2792,6 +2792,7 @@
     <string name="stores_itch_tag_add">เพิ่มแท็ก</string>
     <string name="stores_itch_tag_title">กรองตามแท็ก</string>
     <string name="stores_itch_browse_failed">โหลดเกมจาก itch.io ไม่ได้</string>
+    <string name="stores_itch_full_search">เปิดการค้นหาแบบเต็มบน itch.io</string>
     <string name="stores_itch_archive">ไม่รองรับไฟล์ %1$s</string>
     <string name="stores_itch_download_failed">itch.io ตอบกลับ HTTP %1$d</string>
     <string name="stores_itch_pick_title">เลือกเวอร์ชัน</string>
@@ -4646,6 +4647,7 @@
     <string name="settings_place_settings">การตั้งค่า</string>
     <string name="settings_place_drawer">เมนูในเกม</string>
     <string name="settings_place_sheet">ตัวเลือก Steam หรือเดสก์ท็อป (ปัดขึ้น)</string>
+    <string name="settings_place_steam_sheet">ตัวเลือก Steam (ปัดขึ้น)</string>
     <string name="settings_place_steam_qam">เมนูด่วนของ Steam (•••)</string>
     <string name="dev_group_diagnostics">การวินิจฉัย</string>
     <string name="dev_group_previews">ตัวอย่าง UI</string>

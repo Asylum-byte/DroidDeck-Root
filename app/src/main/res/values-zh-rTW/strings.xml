@@ -355,7 +355,7 @@
     <string name="mode_suspend_note">「自動」會在背景時暫停，並在重新顯示時繼續。「手動」會等你點擊「繼續」。「從不」則會持續執行。</string>
     <string name="mode_startup">啟動</string>
     <string name="mode_startup_session">啟動時開啟</string>
-    <string name="mode_startup_session_hint">DroidDeck 啟動時開始此工作階段。</string>
+    <string name="mode_startup_session_hint">DroidDeck 啟動時開啟此畫面或工作階段。</string>
     <string name="mode_decky_checking">正在檢查發行版本…</string>
     <string name="mode_decky_ready">已準備好安裝 %1$s。</string>
     <string name="mode_decky_none">未找到相容版本。請稍後再試。</string>
@@ -2785,6 +2785,7 @@
     <string name="stores_itch_tag_add">新增標籤</string>
     <string name="stores_itch_tag_title">依標籤篩選</string>
     <string name="stores_itch_browse_failed">無法從 itch.io 載入遊戲</string>
+    <string name="stores_itch_full_search">在 itch.io 開啟完整搜尋</string>
     <string name="stores_itch_archive">不支援 %1$s 壓縮檔</string>
     <string name="stores_itch_download_failed">itch.io 回應 HTTP %1$d</string>
     <string name="stores_itch_pick_title">選擇版本</string>
@@ -4650,6 +4651,7 @@
     <string name="settings_place_settings">設定</string>
     <string name="settings_place_drawer">遊戲內選單</string>
     <string name="settings_place_sheet">Steam 或桌面選項（上滑）</string>
+    <string name="settings_place_steam_sheet">Steam 選項（上滑）</string>
     <string name="settings_place_steam_qam">Steam 快速選單（•••）</string>
     <string name="dev_group_diagnostics">診斷</string>
     <string name="dev_group_previews">介面預覽</string>

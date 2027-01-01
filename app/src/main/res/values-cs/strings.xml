@@ -355,7 +355,7 @@
     <string name="mode_suspend_note">Automaticky pozastaví na pozadí a obnoví při zobrazení. Manuálně čeká na Obnovit. Nikdy běh nezastavuje.</string>
     <string name="mode_startup">Spouštění</string>
     <string name="mode_startup_session">Otevřít při spuštění</string>
-    <string name="mode_startup_session_hint">Spustí tuto relaci při spuštění DroidDeck.</string>
+    <string name="mode_startup_session_hint">Otevře tuto obrazovku nebo relaci při spuštění DroidDeck.</string>
     <string name="mode_decky_checking">Hledání vydání…</string>
     <string name="mode_decky_ready">Připraveno k instalaci %1$s.</string>
     <string name="mode_decky_none">Nenalezeno žádné kompatibilní sestavení. Zkuste to později.</string>
@@ -2863,6 +2863,7 @@
     <string name="stores_itch_tag_add">Přidat štítek</string>
     <string name="stores_itch_tag_title">Filtrovat podle štítku</string>
     <string name="stores_itch_browse_failed">Hry z itch.io se nepodařilo načíst</string>
+    <string name="stores_itch_full_search">Otevřít úplné vyhledávání na itch.io</string>
     <string name="stores_itch_archive">Archivy %1$s nejsou podporovány</string>
     <string name="stores_itch_download_failed">itch.io odpovědělo HTTP %1$d</string>
     <string name="stores_itch_pick_title">Vyberte verzi</string>
@@ -4750,6 +4751,7 @@
     <string name="settings_place_settings">Nastavení</string>
     <string name="settings_place_drawer">Nabídka ve hře</string>
     <string name="settings_place_sheet">Možnosti Steamu a Plochy (přejetím nahoru)</string>
+    <string name="settings_place_steam_sheet">Možnosti Steamu (přejetím nahoru)</string>
     <string name="settings_place_steam_qam">Nabídka Rychlý přístup Steamu (•••)</string>
     <string name="dev_group_diagnostics">Diagnostika</string>
     <string name="dev_group_previews">Náhledy rozhraní</string>
