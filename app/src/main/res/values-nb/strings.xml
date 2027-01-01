@@ -994,7 +994,7 @@
     <string name="settings_restore_title">Gjenopprette innstillingene dine?</string>
     <string name="settings_import_body">Lagret på %1$s med DroidDeck %2$s (%3$s). De erstatter innstillingene du har nå, og DroidDeck starter på nytt.</string>
     <string name="settings_import_count">Innstillinger i filen: %1$d</string>
-    <string name="settings_import_skipped">Utelatt, for en annen enhet eller versjon: %1$d</string>
+    <string name="settings_import_skipped">Utelatt: %1$d</string>
     <string name="settings_import_invalid">Dette er ikke en DroidDeck-innstillingsfil</string>
     <string name="settings_import_too_new">Denne filen krever en nyere DroidDeck</string>
     <string name="settings_import_blocked">Stopp økten og vent på nedlastinger og installasjoner først.</string>

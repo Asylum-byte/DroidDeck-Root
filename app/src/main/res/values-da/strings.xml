@@ -994,7 +994,7 @@
     <string name="settings_restore_title">Gendan dine indstillinger?</string>
     <string name="settings_import_body">Gemt på %1$s med DroidDeck %2$s (%3$s). De erstatter dine nuværende indstillinger, og DroidDeck genstarter.</string>
     <string name="settings_import_count">Indstillinger i filen: %1$d</string>
-    <string name="settings_import_skipped">Udeladt, til en anden enhed eller version: %1$d</string>
+    <string name="settings_import_skipped">Udeladt: %1$d</string>
     <string name="settings_import_invalid">Dette er ikke en DroidDeck-indstillingsfil</string>
     <string name="settings_import_too_new">Denne fil kræver en nyere DroidDeck</string>
     <string name="settings_import_blocked">Stop sessionen, og vent på downloads og installationer først.</string>

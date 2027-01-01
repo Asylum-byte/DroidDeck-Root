@@ -1,5 +1,6 @@
 package com.droiddeck.launcher.settings
 
+import com.droiddeck.launcher.session.SettingsReset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,10 +44,11 @@ class SettingsCatalogTest {
     private fun constants(text: String) =
         (constant.findAll(text) + javaConstant.findAll(text)).associate { it.groupValues[1] to it.groupValues[2] }
 
-    /** The preference files a source opens by name. */
+    /** The preference files a source opens, by name or through [ACCESSORS]. */
     private fun opened(text: String): Set<String> {
         val constants = constants(text)
-        return (literal.findAll(text).map { it.groupValues[1] } + named.findAll(text).mapNotNull { constants[it.groupValues[1]] }).toSet()
+        return (literal.findAll(text).map { it.groupValues[1] } + named.findAll(text).mapNotNull { constants[it.groupValues[1]] } +
+            ACCESSORS.filterKeys { it in text }.values).toSet()
     }
 
     private fun check(file: String, groups: List<SettingsGroupRules>, local: Set<String>) {
@@ -62,6 +64,20 @@ class SettingsCatalogTest {
 
     @Test fun everySessionSettingIsDecided() = listOf("SessionPrefs.kt", "BuildWatermarkSetting.kt", "OfflineMode.kt").forEach {
         check(it, listOf(requireNotNull(SettingsCatalog.group("session"))), LOCAL_SESSION)
+    }
+
+    /** `penSetting(context, "pen", ...)` and `fun hudKey(...) = if (...) "hudDeck" else "hud"` hide their keys from [keys]. */
+    @Test fun sessionSettingsBehindHelpersAreDecided() {
+        val text = sources.getValue("SessionPrefs.kt")
+        val passed = Regex("""\b(?!fun )\w+\(context, "([\w.]+)"""").findAll(text).map { it.groupValues[1] }
+        val chosen = Regex("""(?:fun \w*Key\([^=]*=|get\w+\(if \(\w+\))[^\n]*\n?[^\n]*""").findAll(text)
+            .flatMap { Regex(""""([A-Za-z][\w.]+)"""").findAll(it.value) }.map { it.groupValues[1] }
+        val reset = SettingsReset.SESSION_KEYS + SettingsReset.SESSION_PREFIXES.map { it + "1" }
+        val found = (passed + chosen + reset).toSortedSet()
+        assertTrue("the source scan found too little: $found", found.containsAll(listOf("pen", "steamUiLite", "hudDeck", "gamepadLeft", "picturePosition.portrait")))
+        val rules = requireNotNull(SettingsCatalog.group("session"))
+        val undecided = found.filter { rules.rule(it) == null && it !in LOCAL_SESSION && it !in RETIRED_SESSION }
+        assertTrue("put these in SettingsCatalog, or in this test when they belong to the device: $undecided", undecided.isEmpty())
     }
 
     @Test fun everySettingInAnExportedFileIsDecided() {
@@ -87,12 +103,21 @@ class SettingsCatalogTest {
     }
 
     private companion object {
+        /** Calls that open an exported preference file for another source. */
+        val ACCESSORS = mapOf("ControllerPrefs.prefs(" to "controller")
+
+        /** Still cleared by a reset, but no longer read. */
+        val RETIRED_SESSION = setOf(
+            "bottomStripTabs", "hudColor", "nativeUserland", "performanceMode.1", "prootFastPath", "prootNoSeccomp", "questDefaultsV1", "storesOpenTab",
+        )
+
         /** By source file: kept on the device, or only a field inside a stored JSON value. */
         val LOCAL_KEYS = mapOf(
             "ExplorerState.kt" to "lastFilePickerDir index",
             "FilePickerActivity.kt" to "lastFilePickerDir",
             "GameSpaceFan.kt" to "heldComponents",
             "Glasses.kt" to "permissionDenied sbsFailed",
+            "HandTracking.kt" to "handCameraAsked",
             "HomeFolders.kt" to "id name",
             "HomeIcons.kt" to "icon_overrides",
             "HomeWidgets.kt" to "widgets id w h",

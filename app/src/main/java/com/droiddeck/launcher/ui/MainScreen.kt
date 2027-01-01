@@ -121,8 +121,8 @@ internal fun SettingsFileDialog(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.settings_import_body, content.device, content.app,
                     android.text.format.DateFormat.getDateFormat(context).format(java.util.Date(content.savedAt))))
-                Text(stringResource(R.string.settings_import_count, content.size))
                 val skipped = content.notUsable + content.otherDevice
+                Text(stringResource(R.string.settings_import_count, content.size + skipped))
                 if (skipped > 0) Text(stringResource(R.string.settings_import_skipped, skipped))
             }
         },

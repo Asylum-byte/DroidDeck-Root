@@ -66,8 +66,10 @@ internal object SettingsCopy {
         val kept = prefs(context)
         // The usual case: neither the settings nor the file changed, so the file need not be read.
         if (file.exists() && kept.getString(STATE, null) == state(file) && kept.getString(SETTINGS, null) == fingerprint(settings(now))) return null
+        var seen: String? = null
         if (file.exists()) {
             val text = if (file.length() <= SettingsFile.MAX_BYTES) file.readText() else ""
+            seen = text
             when (val found = SettingsTransfer.read(context, text)) {
                 is SettingsRead.Ready -> {
                     if (found.content.install != install) return found.content
@@ -79,7 +81,7 @@ internal object SettingsCopy {
                 SettingsRead.NotSettings -> setAside(file)
             }
         }
-        write(context, file, now)
+        write(context, file, now, seen)
         return null
     }
 
@@ -95,8 +97,10 @@ internal object SettingsCopy {
     private fun state(file: File) = "${file.length()} ${file.lastModified()}"
 
     private fun setAside(file: File) {
-        move(file, File(file.parentFile, "settings.previous.json"))
+        move(file, previous(file))
     }
+
+    private fun previous(file: File) = File(file.parentFile, "settings.previous.json")
 
     private fun fingerprint(text: String): String =
         MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
@@ -105,17 +109,24 @@ internal object SettingsCopy {
         prefs(context).edit().putString(WRITTEN, fingerprint(text)).putString(SETTINGS, fingerprint(settings(content))).putString(STATE, state(file)).commit()
     }
 
-    private fun write(context: Context, file: File, settings: JSONObject) {
+    /** An edit made since the file was [seen] is kept as the previous file. */
+    private fun write(context: Context, file: File, settings: JSONObject, seen: String? = null) {
         val folder = requireNotNull(file.parentFile)
         if (!folder.isDirectory && !folder.mkdirs()) throw IOException("Could not create $folder")
         val pending = File(folder, "${file.name}.new")
+        val replaced = File(folder, "${file.name}.old")
         try {
             val text = settings.toString(2) + "\n"
             pending.writeText(text)
+            if (file.exists()) {
+                move(file, replaced)
+                if (replaced.readText() != seen) move(replaced, previous(file))
+            }
             move(pending, file)
             remember(context, file, text, settings)
         } finally {
             pending.delete()
+            replaced.delete()
         }
     }
 

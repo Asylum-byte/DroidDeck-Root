@@ -994,7 +994,7 @@
     <string name="settings_restore_title">Återställa dina inställningar?</string>
     <string name="settings_import_body">Sparade på %1$s med DroidDeck %2$s (%3$s). De ersätter dina nuvarande inställningar och DroidDeck startas om.</string>
     <string name="settings_import_count">Inställningar i filen: %1$d</string>
-    <string name="settings_import_skipped">Utelämnade, för en annan enhet eller version: %1$d</string>
+    <string name="settings_import_skipped">Utelämnade: %1$d</string>
     <string name="settings_import_invalid">Det här är inte en DroidDeck-inställningsfil</string>
     <string name="settings_import_too_new">Den här filen kräver en nyare DroidDeck</string>
     <string name="settings_import_blocked">Stoppa sessionen och vänta på hämtningar och installationer först.</string>

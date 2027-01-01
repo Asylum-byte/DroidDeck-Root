@@ -994,7 +994,7 @@
     <string name="settings_restore_title">Palautetaanko asetuksesi?</string>
     <string name="settings_import_body">Tallennettu laitteella %1$s, DroidDeck %2$s (%3$s). Ne korvaavat nykyiset asetuksesi, ja DroidDeck käynnistyy uudelleen.</string>
     <string name="settings_import_count">Asetuksia tiedostossa: %1$d</string>
-    <string name="settings_import_skipped">Jätetty pois, toiselle laitteelle tai versiolle: %1$d</string>
+    <string name="settings_import_skipped">Jätetty pois: %1$d</string>
     <string name="settings_import_invalid">Tämä ei ole DroidDeckin asetustiedosto</string>
     <string name="settings_import_too_new">Tämä tiedosto vaatii uudemman DroidDeckin</string>
     <string name="settings_import_blocked">Lopeta ensin istunto ja odota lataukset ja asennukset loppuun.</string>

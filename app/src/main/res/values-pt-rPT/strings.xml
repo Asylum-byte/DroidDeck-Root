@@ -3504,7 +3504,7 @@
     <string name="settings_restore_title">Restaurar as suas definições?</string>
     <string name="settings_import_body">Guardadas em %1$s com o DroidDeck %2$s (%3$s). Substituem as definições atuais e o DroidDeck reinicia.</string>
     <string name="settings_import_count">Definições no ficheiro: %1$d</string>
-    <string name="settings_import_skipped">Ignoradas, de outro dispositivo ou versão: %1$d</string>
+    <string name="settings_import_skipped">Ignoradas: %1$d</string>
     <string name="settings_import_invalid">Este não é um ficheiro de definições do DroidDeck</string>
     <string name="settings_import_too_new">Este ficheiro precisa de um DroidDeck mais recente</string>
     <string name="settings_import_blocked">Primeiro pare a sessão e aguarde as transferências e instalações.</string>

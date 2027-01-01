@@ -3491,7 +3491,7 @@
     <string name="settings_restore_title">Ripristinare le tue impostazioni?</string>
     <string name="settings_import_body">Salvate su %1$s con DroidDeck %2$s (%3$s). Sostituiscono le impostazioni attuali e DroidDeck si riavvia.</string>
     <string name="settings_import_count">Impostazioni nel file: %1$d</string>
-    <string name="settings_import_skipped">Escluse, per un altro dispositivo o versione: %1$d</string>
+    <string name="settings_import_skipped">Escluse: %1$d</string>
     <string name="settings_import_invalid">Questo non è un file di impostazioni di DroidDeck</string>
     <string name="settings_import_too_new">Questo file richiede un DroidDeck più recente</string>
     <string name="settings_import_blocked">Prima chiudi la sessione e attendi download e installazioni.</string>

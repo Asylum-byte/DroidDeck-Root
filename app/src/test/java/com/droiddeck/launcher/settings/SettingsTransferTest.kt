@@ -269,6 +269,12 @@ class SettingsTransferTest {
         assertNull(SettingsCopy.refresh(app, copy))
     }
 
+    @Test fun theDialogCountsAddUp() {
+        val content = ready(file("""{"session":{"hud":true,"hudDeck":false,"steamUiLite":"on","theme":4}}"""))
+        assertEquals(3, content.size)
+        assertEquals(1, content.notUsable)
+    }
+
     @Test fun aCopyFromALaterVersionIsLeftAlone() {
         val later = """{"format":"droiddeck-settings","version":9,"readableFrom":9,"settings":{}}"""
         val copy = File(folder.root, "DroidDeck/settings.json").apply { parentFile!!.mkdirs(); writeText(later) }

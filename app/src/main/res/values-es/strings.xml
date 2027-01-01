@@ -997,7 +997,7 @@
     <string name="settings_restore_title">¿Restaurar tus ajustes?</string>
     <string name="settings_import_body">Guardados en %1$s con DroidDeck %2$s (%3$s). Sustituyen a los ajustes que tienes ahora y DroidDeck se reinicia.</string>
     <string name="settings_import_count">Ajustes en el archivo: %1$d</string>
-    <string name="settings_import_skipped">Omitidos, de otro dispositivo o versión: %1$d</string>
+    <string name="settings_import_skipped">Omitidos: %1$d</string>
     <string name="settings_import_invalid">Esto no es un archivo de ajustes de DroidDeck</string>
     <string name="settings_import_too_new">Este archivo necesita un DroidDeck más reciente</string>
     <string name="settings_import_blocked">Detén antes la sesión y espera a que acaben las descargas e instalaciones.</string>

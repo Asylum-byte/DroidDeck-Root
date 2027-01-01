@@ -997,7 +997,7 @@
     <string name="settings_restore_title">Restaurezi setările tale?</string>
     <string name="settings_import_body">Salvate pe %1$s cu DroidDeck %2$s (%3$s). Înlocuiesc setările actuale, iar DroidDeck repornește.</string>
     <string name="settings_import_count">Setări în fișier: %1$d</string>
-    <string name="settings_import_skipped">Omise, pentru alt dispozitiv sau altă versiune: %1$d</string>
+    <string name="settings_import_skipped">Omise: %1$d</string>
     <string name="settings_import_invalid">Acesta nu este un fișier de setări DroidDeck</string>
     <string name="settings_import_too_new">Acest fișier necesită un DroidDeck mai nou</string>
     <string name="settings_import_blocked">Mai întâi oprește sesiunea și așteaptă descărcările și instalările.</string>

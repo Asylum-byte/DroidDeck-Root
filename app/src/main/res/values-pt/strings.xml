@@ -3516,7 +3516,7 @@
     <string name="settings_restore_title">Restaurar suas configurações?</string>
     <string name="settings_import_body">Salvas em %1$s com o DroidDeck %2$s (%3$s). Elas substituem as configurações atuais e o DroidDeck reinicia.</string>
     <string name="settings_import_count">Configurações no arquivo: %1$d</string>
-    <string name="settings_import_skipped">Ignoradas, de outro dispositivo ou versão: %1$d</string>
+    <string name="settings_import_skipped">Ignoradas: %1$d</string>
     <string name="settings_import_invalid">Este não é um arquivo de configurações do DroidDeck</string>
     <string name="settings_import_too_new">Este arquivo precisa de um DroidDeck mais novo</string>
     <string name="settings_import_blocked">Primeiro pare a sessão e aguarde os downloads e instalações.</string>

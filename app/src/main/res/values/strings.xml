@@ -1223,7 +1223,7 @@
     <string name="settings_restore_title">Restore your settings?</string>
     <string name="settings_import_body">Saved on %1$s with DroidDeck %2$s (%3$s). They replace the settings you have now, and DroidDeck restarts.</string>
     <string name="settings_import_count">Settings in the file: %1$d</string>
-    <string name="settings_import_skipped">Left out, for another device or version: %1$d</string>
+    <string name="settings_import_skipped">Left out: %1$d</string>
     <string name="settings_import_invalid">This is not a DroidDeck settings file</string>
     <string name="settings_import_too_new">This file needs a newer DroidDeck</string>
     <string name="settings_import_blocked">Stop the session and wait for downloads and installs first.</string>

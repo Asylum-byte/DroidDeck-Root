@@ -991,7 +991,7 @@
     <string name="settings_restore_title">Khôi phục cài đặt của bạn?</string>
     <string name="settings_import_body">Đã lưu trên %1$s bằng DroidDeck %2$s (%3$s). Chúng thay thế cài đặt hiện tại và DroidDeck sẽ khởi động lại.</string>
     <string name="settings_import_count">Số cài đặt trong tệp: %1$d</string>
-    <string name="settings_import_skipped">Bỏ qua, dành cho thiết bị hoặc phiên bản khác: %1$d</string>
+    <string name="settings_import_skipped">Bỏ qua: %1$d</string>
     <string name="settings_import_invalid">Đây không phải tệp cài đặt của DroidDeck</string>
     <string name="settings_import_too_new">Tệp này cần DroidDeck mới hơn</string>
     <string name="settings_import_blocked">Hãy dừng phiên và chờ tải xuống và cài đặt xong trước.</string>

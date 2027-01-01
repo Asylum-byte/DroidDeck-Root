@@ -994,7 +994,7 @@
     <string name="settings_restore_title">अपनी सेटिंग्स वापस लाएँ?</string>
     <string name="settings_import_body">%1$s पर DroidDeck %2$s से सहेजी गईं (%3$s)। ये आपकी मौजूदा सेटिंग्स की जगह लेंगी और DroidDeck रीस्टार्ट होगा।</string>
     <string name="settings_import_count">फ़ाइल में सेटिंग्स: %1$d</string>
-    <string name="settings_import_skipped">छोड़ी गईं, दूसरे डिवाइस या वर्शन के लिए: %1$d</string>
+    <string name="settings_import_skipped">छोड़ी गईं: %1$d</string>
     <string name="settings_import_invalid">यह DroidDeck की सेटिंग्स फ़ाइल नहीं है</string>
     <string name="settings_import_too_new">इस फ़ाइल के लिए नया DroidDeck चाहिए</string>
     <string name="settings_import_blocked">पहले सेशन रोकें और डाउनलोड व इंस्टॉल पूरे होने दें।</string>

@@ -986,7 +986,7 @@
     <string name="settings_restore_title">還原你的設定？</string>
     <string name="settings_import_body">由 %1$s 上的 DroidDeck %2$s 儲存（%3$s）。它們會取代你目前的設定，DroidDeck 將重新啟動。</string>
     <string name="settings_import_count">檔案中的設定：%1$d</string>
-    <string name="settings_import_skipped">已略過，屬於其他裝置或版本：%1$d</string>
+    <string name="settings_import_skipped">已略過：%1$d</string>
     <string name="settings_import_invalid">這不是 DroidDeck 設定檔案</string>
     <string name="settings_import_too_new">此檔案需要較新版本的 DroidDeck</string>
     <string name="settings_import_blocked">請先停止工作階段，並等待下載和安裝完成。</string>

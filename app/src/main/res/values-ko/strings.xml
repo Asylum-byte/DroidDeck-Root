@@ -991,7 +991,7 @@
     <string name="settings_restore_title">내 설정을 복원할까요?</string>
     <string name="settings_import_body">%1$s의 DroidDeck %2$s에서 저장됨(%3$s). 현재 설정을 대체하고 DroidDeck이 다시 시작됩니다.</string>
     <string name="settings_import_count">파일의 설정: %1$d</string>
-    <string name="settings_import_skipped">다른 기기 또는 버전용이라 제외됨: %1$d</string>
+    <string name="settings_import_skipped">제외됨: %1$d</string>
     <string name="settings_import_invalid">DroidDeck 설정 파일이 아닙니다</string>
     <string name="settings_import_too_new">이 파일에는 더 새로운 DroidDeck이 필요합니다</string>
     <string name="settings_import_blocked">먼저 세션을 중지하고 다운로드와 설치가 끝나기를 기다리세요.</string>

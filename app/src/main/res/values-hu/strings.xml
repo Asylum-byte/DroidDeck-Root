@@ -994,7 +994,7 @@
     <string name="settings_restore_title">Visszaállítod a beállításaidat?</string>
     <string name="settings_import_body">Mentve ezen: %1$s, DroidDeck %2$s (%3$s). Lecserélik a mostani beállításaidat, és a DroidDeck újraindul.</string>
     <string name="settings_import_count">Beállítások a fájlban: %1$d</string>
-    <string name="settings_import_skipped">Kihagyva, más eszközhöz vagy verzióhoz: %1$d</string>
+    <string name="settings_import_skipped">Kihagyva: %1$d</string>
     <string name="settings_import_invalid">Ez nem DroidDeck-beállításfájl</string>
     <string name="settings_import_too_new">Ehhez a fájlhoz újabb DroidDeck kell</string>
     <string name="settings_import_blocked">Előbb állítsd le a munkamenetet, és várd meg a letöltéseket és telepítéseket.</string>

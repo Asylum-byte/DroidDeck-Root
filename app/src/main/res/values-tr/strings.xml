@@ -3464,7 +3464,7 @@
     <string name="settings_restore_title">Ayarların geri yüklensin mi?</string>
     <string name="settings_import_body">%1$s üzerinde DroidDeck %2$s ile kaydedildi (%3$s). Şimdiki ayarlarının yerini alır ve DroidDeck yeniden başlar.</string>
     <string name="settings_import_count">Dosyadaki ayarlar: %1$d</string>
-    <string name="settings_import_skipped">Başka bir cihaz veya sürüm için olduğundan atlanan: %1$d</string>
+    <string name="settings_import_skipped">Atlanan: %1$d</string>
     <string name="settings_import_invalid">Bu bir DroidDeck ayar dosyası değil</string>
     <string name="settings_import_too_new">Bu dosya daha yeni bir DroidDeck gerektiriyor</string>
     <string name="settings_import_blocked">Önce oturumu durdur, indirmelerin ve kurulumların bitmesini bekle.</string>

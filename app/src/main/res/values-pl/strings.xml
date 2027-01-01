@@ -1000,7 +1000,7 @@
     <string name="settings_restore_title">Przywrócić Twoje ustawienia?</string>
     <string name="settings_import_body">Zapisane na %1$s w DroidDeck %2$s (%3$s). Zastąpią obecne ustawienia, a DroidDeck uruchomi się ponownie.</string>
     <string name="settings_import_count">Ustawienia w pliku: %1$d</string>
-    <string name="settings_import_skipped">Pominięte, dla innego urządzenia lub wersji: %1$d</string>
+    <string name="settings_import_skipped">Pominięte: %1$d</string>
     <string name="settings_import_invalid">To nie jest plik ustawień DroidDeck</string>
     <string name="settings_import_too_new">Ten plik wymaga nowszego DroidDeck</string>
     <string name="settings_import_blocked">Najpierw zatrzymaj sesję i poczekaj na pobieranie i instalacje.</string>

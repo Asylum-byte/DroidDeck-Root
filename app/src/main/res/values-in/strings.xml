@@ -991,7 +991,7 @@
     <string name="settings_restore_title">Pulihkan pengaturan Anda?</string>
     <string name="settings_import_body">Disimpan di %1$s dengan DroidDeck %2$s (%3$s). Pengaturan ini menggantikan yang sekarang, lalu DroidDeck dimulai ulang.</string>
     <string name="settings_import_count">Pengaturan dalam file: %1$d</string>
-    <string name="settings_import_skipped">Dilewati, untuk perangkat atau versi lain: %1$d</string>
+    <string name="settings_import_skipped">Dilewati: %1$d</string>
     <string name="settings_import_invalid">Ini bukan file pengaturan DroidDeck</string>
     <string name="settings_import_too_new">File ini memerlukan DroidDeck yang lebih baru</string>
     <string name="settings_import_blocked">Hentikan sesi dan tunggu unduhan serta instalasi selesai dahulu.</string>

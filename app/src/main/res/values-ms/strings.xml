@@ -991,7 +991,7 @@
     <string name="settings_restore_title">Pulihkan tetapan anda?</string>
     <string name="settings_import_body">Disimpan pada %1$s dengan DroidDeck %2$s (%3$s). Ia menggantikan tetapan anda sekarang, dan DroidDeck dimulakan semula.</string>
     <string name="settings_import_count">Tetapan dalam fail: %1$d</string>
-    <string name="settings_import_skipped">Ditinggalkan, untuk peranti atau versi lain: %1$d</string>
+    <string name="settings_import_skipped">Ditinggalkan: %1$d</string>
     <string name="settings_import_invalid">Ini bukan fail tetapan DroidDeck</string>
     <string name="settings_import_too_new">Fail ini memerlukan DroidDeck yang lebih baharu</string>
     <string name="settings_import_blocked">Hentikan sesi dan tunggu muat turun serta pemasangan dahulu.</string>

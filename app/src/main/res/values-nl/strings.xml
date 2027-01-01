@@ -994,7 +994,7 @@
     <string name="settings_restore_title">Je instellingen herstellen?</string>
     <string name="settings_import_body">Opgeslagen op %1$s met DroidDeck %2$s (%3$s). Ze vervangen je huidige instellingen en DroidDeck start opnieuw.</string>
     <string name="settings_import_count">Instellingen in het bestand: %1$d</string>
-    <string name="settings_import_skipped">Weggelaten, voor een ander apparaat of andere versie: %1$d</string>
+    <string name="settings_import_skipped">Weggelaten: %1$d</string>
     <string name="settings_import_invalid">Dit is geen DroidDeck-instellingenbestand</string>
     <string name="settings_import_too_new">Dit bestand heeft een nieuwere DroidDeck nodig</string>
     <string name="settings_import_blocked">Stop eerst de sessie en wacht op downloads en installaties.</string>

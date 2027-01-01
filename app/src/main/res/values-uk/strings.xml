@@ -1000,7 +1000,7 @@
     <string name="settings_restore_title">Відновити ваші налаштування?</string>
     <string name="settings_import_body">Збережено на %1$s у DroidDeck %2$s (%3$s). Вони замінять поточні налаштування, і DroidDeck перезапуститься.</string>
     <string name="settings_import_count">Налаштувань у файлі: %1$d</string>
-    <string name="settings_import_skipped">Пропущено, для іншого пристрою або версії: %1$d</string>
+    <string name="settings_import_skipped">Пропущено: %1$d</string>
     <string name="settings_import_invalid">Це не файл налаштувань DroidDeck</string>
     <string name="settings_import_too_new">Для цього файлу потрібен новіший DroidDeck</string>
     <string name="settings_import_blocked">Спочатку зупиніть сеанс і дочекайтеся завантажень та встановлень.</string>

@@ -991,7 +991,7 @@
     <string name="settings_restore_title">設定を復元しますか？</string>
     <string name="settings_import_body">%1$s の DroidDeck %2$s で保存（%3$s）。現在の設定を置き換え、DroidDeck を再起動します。</string>
     <string name="settings_import_count">ファイル内の設定: %1$d</string>
-    <string name="settings_import_skipped">別のデバイスまたはバージョン用のため除外: %1$d</string>
+    <string name="settings_import_skipped">除外: %1$d</string>
     <string name="settings_import_invalid">DroidDeck の設定ファイルではありません</string>
     <string name="settings_import_too_new">このファイルには新しい DroidDeck が必要です</string>
     <string name="settings_import_blocked">先にセッションを停止し、ダウンロードとインストールの完了を待ってください。</string>

@@ -991,7 +991,7 @@
     <string name="settings_restore_title">กู้คืนการตั้งค่าของคุณหรือไม่</string>
     <string name="settings_import_body">บันทึกบน %1$s ด้วย DroidDeck %2$s (%3$s) จะแทนที่การตั้งค่าปัจจุบัน และ DroidDeck จะเริ่มใหม่</string>
     <string name="settings_import_count">การตั้งค่าในไฟล์: %1$d</string>
-    <string name="settings_import_skipped">ข้ามไป เพราะเป็นของอุปกรณ์หรือเวอร์ชันอื่น: %1$d</string>
+    <string name="settings_import_skipped">ข้ามไป: %1$d</string>
     <string name="settings_import_invalid">นี่ไม่ใช่ไฟล์การตั้งค่าของ DroidDeck</string>
     <string name="settings_import_too_new">ไฟล์นี้ต้องใช้ DroidDeck ที่ใหม่กว่า</string>
     <string name="settings_import_blocked">หยุดเซสชันและรอการดาวน์โหลดและการติดตั้งให้เสร็จก่อน</string>

@@ -994,7 +994,7 @@
     <string name="settings_restore_title">Επαναφορά των ρυθμίσεών σου;</string>
     <string name="settings_import_body">Αποθηκεύτηκαν στο %1$s με DroidDeck %2$s (%3$s). Αντικαθιστούν τις τωρινές ρυθμίσεις και το DroidDeck επανεκκινείται.</string>
     <string name="settings_import_count">Ρυθμίσεις στο αρχείο: %1$d</string>
-    <string name="settings_import_skipped">Παραλείφθηκαν, για άλλη συσκευή ή έκδοση: %1$d</string>
+    <string name="settings_import_skipped">Παραλείφθηκαν: %1$d</string>
     <string name="settings_import_invalid">Αυτό δεν είναι αρχείο ρυθμίσεων του DroidDeck</string>
     <string name="settings_import_too_new">Αυτό το αρχείο χρειάζεται νεότερο DroidDeck</string>
     <string name="settings_import_blocked">Σταμάτησε πρώτα τη συνεδρία και περίμενε τις λήψεις και τις εγκαταστάσεις.</string>

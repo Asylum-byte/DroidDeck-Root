@@ -68,7 +68,7 @@ internal object SettingsCatalog {
                 storesTabOrderCustomized railLabels developerTools moreTabRows customThemeRgb gradientFromSystem
                 libraryShowHidden libraryShowNonSteamGames libraryShowRatings libraryShowSize libraryShowStoreNames
                 libraryShowTitle libraryShowUninstalled showGlassesShortcut previewShortcuts buildWatermark
-                hudFps hudBattery hudGraph hudOnlyDuringGame bottomHud telemetryAuto memoryKillNotice slowUsbWarningOff
+                hud hudDeck hudFps hudBattery hudGraph hudOnlyDuringGame bottomHud telemetryAuto memoryKillNotice slowUsbWarningOff
                 backHold backActionsInverted dockedMenuController drawerCornerTap steamMenuSwipes penPalm pipAutoEnter
                 unfoldedControls unfoldedControlsWithController oscRearButtons oscTrackpads directCursor evdevMouse
                 stretch16x9 avoidNotch integerScaling blackFrameInsertion bottomDesktopDirectTouch monitorPhoneOff
@@ -94,12 +94,12 @@ internal object SettingsCatalog {
                 navTabShelved navTabHidden libraryTabPlaces libraryTabsHidden storesTabOrder storesTabHidden storesSort
                 storesView storesEpicMode storesInstallLanguage gameStoresSpeedTier portsSort drawerPageOrder
                 drawerPageHidden drawerSections dualScreenMode dualScreenSessionMode secondScreenPanel
-                secondScreenPanel.desktop secondScreenPanel.app.* bottomPage.app.* bottomQamLayout bottomStripMetrics
+                secondScreenPanel.desktop secondScreenPanel.game secondScreenPanel.app.* bottomPage.app.* bottomQamLayout bottomStripMetrics
                 deckPanel statsStrip statsHud statsDash statsSpeedUnit __KEEP_droidDeckHud__ touch pen penButton osc shape
                 steamController desktopKeyboard pcKeyboardHiddenKeys wowChatInput picturePosition
                 picturePosition.portrait picturePosition.landscape screenEffects screenEffects.profiles
                 screenEffects.activeProfile upscaler.gameOverrides textureLodBias gameTextureFiltering suspendPolicy.*
-                componentMode.* fexPreset guestHostname
+                componentMode.* fexPreset guestHostname steamUiLite steamDownloadPause gamepadLeft gamepadRight
                 """,
             )
             lists("libraryFavorites libraryHidden telemetryOff")
@@ -136,12 +136,12 @@ internal object SettingsCatalog {
             flags(
                 """
                 adaptiveSticks joyConVr keyboardButton qamButton rumble selectSteam snap steamButton stickClick
-                trackpadMomentum virtualHaptics
+                trackpadMomentum virtualHaptics handCamera
                 """,
             )
             ints("deadZone editorGrid onScreenOpacity opacity size tint rumbleLeftMin rumbleLeftMax rumbleRightMin rumbleRightMax")
             texts("map.*")
-            onSameDevice { texts("physicalShortcuts layout.*") }
+            onSameDevice { texts("physicalShortcuts layout.* handCameraSide") }
         },
         group("gestures", "touch_gestures") { texts("default game.*") },
         group("steamTouch", "steam_touch") { flags("autoFade feedback gyro shake") },

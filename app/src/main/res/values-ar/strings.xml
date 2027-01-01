@@ -1006,7 +1006,7 @@
     <string name="settings_restore_title">هل تريد استعادة إعداداتك؟</string>
     <string name="settings_import_body">حُفظت على %1$s باستخدام DroidDeck %2$s ‏(%3$s). ستحل محل إعداداتك الحالية، وسيُعاد تشغيل DroidDeck.</string>
     <string name="settings_import_count">عدد الإعدادات في الملف: %1$d</string>
-    <string name="settings_import_skipped">مستبعدة لأنها لجهاز أو إصدار آخر: %1$d</string>
+    <string name="settings_import_skipped">المستبعدة: %1$d</string>
     <string name="settings_import_invalid">هذا ليس ملف إعدادات DroidDeck</string>
     <string name="settings_import_too_new">يتطلب هذا الملف إصدارًا أحدث من DroidDeck</string>
     <string name="settings_import_blocked">أوقف الجلسة وانتظر انتهاء التنزيلات وعمليات التثبيت أولًا.</string>

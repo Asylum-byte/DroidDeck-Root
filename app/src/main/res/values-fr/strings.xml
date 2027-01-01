@@ -997,7 +997,7 @@
     <string name="settings_restore_title">Restaurer vos paramètres ?</string>
     <string name="settings_import_body">Enregistrés sur %1$s avec DroidDeck %2$s (%3$s). Ils remplacent vos paramètres actuels et DroidDeck redémarre.</string>
     <string name="settings_import_count">Paramètres dans le fichier : %1$d</string>
-    <string name="settings_import_skipped">Ignorés, pour un autre appareil ou une autre version : %1$d</string>
+    <string name="settings_import_skipped">Ignorés : %1$d</string>
     <string name="settings_import_invalid">Ce n\'est pas un fichier de paramètres DroidDeck</string>
     <string name="settings_import_too_new">Ce fichier nécessite une version plus récente de DroidDeck</string>
     <string name="settings_import_blocked">Arrêtez d\'abord la session et attendez la fin des téléchargements et installations.</string>

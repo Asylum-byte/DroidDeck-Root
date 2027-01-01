@@ -1000,7 +1000,7 @@
     <string name="settings_restore_title">Obnovit vaše nastavení?</string>
     <string name="settings_import_body">Uloženo na %1$s v DroidDeck %2$s (%3$s). Nahradí vaše současné nastavení a DroidDeck se restartuje.</string>
     <string name="settings_import_count">Nastavení v souboru: %1$d</string>
-    <string name="settings_import_skipped">Vynecháno, pro jiné zařízení nebo verzi: %1$d</string>
+    <string name="settings_import_skipped">Vynecháno: %1$d</string>
     <string name="settings_import_invalid">Toto není soubor nastavení DroidDeck</string>
     <string name="settings_import_too_new">Tento soubor vyžaduje novější DroidDeck</string>
     <string name="settings_import_blocked">Nejprve ukončete relaci a počkejte na stahování a instalace.</string>
