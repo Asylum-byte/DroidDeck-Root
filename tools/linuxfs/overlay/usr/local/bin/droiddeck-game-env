@@ -2746,6 +2746,12 @@ def prefix_system_dlls(prefix, proton, env=None, *, backups_only=False):
                 yield folder, name, windows / folder / name, builtins / builtin_name, machines, builtins, backups.get(name, ())
 
 
+def comes_with_proton(path, name, builtins):
+    """Whether a library needs no copy: Wine's own, or DXVK's and vkd3d-proton's, which Proton writes at every start."""
+    return (any((builtins.parent / part / builtins.name / name.lower()).is_file() for part in ("dxvk", "vkd3d-proton"))
+            or PE["wine_builtin_image"](path))
+
+
 def newest_foreign_backup(backups):
     return backups[-1][1] if backups else None
 
@@ -2754,6 +2760,12 @@ def restore_compatible_system_dlls(prefix, proton, env=None, program=None):
     restored = []
     game = PE["game_root"](env, program)
     for folder, name, path, source, machines, builtins, backups in prefix_system_dlls(prefix, proton, env, backups_only=True):
+        for entry in [entry for entry in backups if comes_with_proton(entry[1], name, builtins)]:
+            try:
+                entry[1].unlink()
+                backups.remove(entry)
+            except OSError:
+                pass
         if not path.is_symlink() or not path.is_file():
             continue
         try:
@@ -2762,7 +2774,7 @@ def restore_compatible_system_dlls(prefix, proton, env=None, program=None):
         except OSError:
             continue
         backup = newest_foreign_backup(backups)
-        if backup is None or backup.is_symlink() or not backup.is_file():
+        if backup is None or not backup.is_file():
             continue
         machine = pe_machine(backup)
         if machine is None or not PE["machine_compatible"](backup, machines, machine, builtins, name, game):
@@ -2834,7 +2846,7 @@ def repair_foreign_system_dlls(prefix, proton, env=None, program=None):
             # Wine under FEX opens files through raw syscalls, which resolve a relative link from a mounted
             # library's real folder at another depth; the native guest hook stores an absolute target as its real path.
             os.symlink(os.path.abspath(source), link)
-            if not path.is_symlink():
+            if not path.is_symlink() and not comes_with_proton(path, name, builtins):
                 # A copy, so the DLL's name never goes missing if the launch stops before the swap; created
                 # exclusively, so a repair only ever removes a backup it made.
                 private = lambda name, flags: os.open(name, flags, 0o600)

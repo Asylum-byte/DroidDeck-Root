@@ -6649,6 +6649,45 @@ class ForeignSystemDllTest(unittest.TestCase):
             self.assertEqual([], restore(str(compat), str(proton)))
             self.assertEqual([], self.run_repair(compat, proton))
 
+    def test_no_copies_are_kept_of_what_comes_with_proton(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proton, compat, windows = self.prefix(tmp)
+            wine = proton.parent / "files/lib/wine"
+            shutil.rmtree(wine / "aarch64-unix")
+            for folder in ("x86_64-unix", "x86_64-windows"):
+                (wine / folder).mkdir(exist_ok=True)
+            (wine / "x86_64-windows/ucrtbase.dll").write_bytes(pe_image(0x8664))
+            for part, name in (("dxvk", "d3d11.dll"), ("vkd3d-proton", "d3d12core.dll")):
+                (wine / part / "x86_64-windows").mkdir(parents=True)
+                for library in (wine / part / "x86_64-windows" / name, wine / "x86_64-windows" / name):
+                    library.write_bytes(pe_image(0x8664))
+                (windows / "system32" / name).write_bytes(arm64ec_pe_image())
+            system32 = windows / "system32"
+            (system32 / "ucrtbase.dll").write_bytes(pe_image(0xAA64))
+            (wine / "x86_64-windows/d3dx9_43.dll").write_bytes(pe_image(0x8664))
+            for name in ("d3dx9_43.dll", "d3dx9_43.dll.foreign-arch"):
+                (system32 / name).write_bytes(pe_image(0xAA64) + b"Wine builtin DLL")
+            (system32 / "d3d11.dll.foreign-arch").write_bytes(pe_image(0x8664))
+            (system32 / "d3d11.dll.foreign-arch.1").symlink_to("/card/is/out")
+            self.assertEqual([], MODULE["restore_compatible_system_dlls"](str(compat), str(proton)))
+            self.assertEqual(4, len(self.run_repair(compat, proton)))
+            self.assertEqual(["ucrtbase.dll.foreign-arch"], [p.name for p in system32.glob("*.foreign-arch*")])
+            self.assertTrue((system32 / "d3d11.dll").is_symlink())
+
+    def test_a_copy_that_moved_to_the_card_comes_back_as_its_link(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proton, compat, windows = self.prefix(tmp)
+            builtin = proton.parent / "files/lib/wine/aarch64-windows/saved.dll"
+            builtin.write_bytes(pe_image(0xAA64))
+            card = Path(tmp) / "on-the-card"
+            card.write_bytes(pe_image(0xAA64) + b"native")
+            saved = windows / "system32/saved.dll"
+            saved.symlink_to(builtin)
+            (windows / "system32/saved.dll.foreign-arch").symlink_to(card)
+            self.assertEqual(["system32/saved.dll (machine 0xaa64)"],
+                             MODULE["restore_compatible_system_dlls"](str(compat), str(proton)))
+            self.assertEqual(str(card), os.readlink(saved))
+
     def test_restore_does_not_stat_dlls_without_a_backup(self):
       with tempfile.TemporaryDirectory() as root:
         proton, compat, windows = self.prefix(root)
