@@ -1999,14 +1999,16 @@ static const char *rewrite_path(const char *path, char *buffer, size_t bufsize);
 // file itself is asked about. NULL when [host] leads to no file there. The caller tries the whole path after a failure.
 static const char *near_card_file(const char *host, char near[PATH_MAX]) {
 #if defined(__aarch64__)
-    char at[PATH_MAX];
-    if (!g_card_any || !host || host[0] != '/') return NULL;
-    for (int links = 0; links < 4; links++) {
-        long n = raw_readlinkat(AT_FDCWD, host, at, sizeof(at) - 1);
-        if (n <= 0 || at[0] != '/') return NULL;
-        at[n] = '\0';
-        host = at;
-        if (strncmp(at, g_card_any->src, g_card_files_len) != 0 || at[g_card_files_len] != '/') continue;
+    char at[PATH_MAX], next[PATH_MAX];
+    if (!g_card_any || !host || host[0] != '/' || ddnatv_copy_cstr(at, sizeof(at), host) >= sizeof(at) - 1) return NULL;
+    for (int links = 0; links < 5; links++) {
+        if (strncmp(at, g_card_any->src, g_card_files_len) != 0 || at[g_card_files_len] != '/') {
+            long n = raw_readlinkat(AT_FDCWD, at, next, sizeof(next) - 1);
+            if (n <= 0 || next[0] != '/') return NULL;
+            next[n] = '\0';
+            strcpy(at, next);
+            continue;
+        }
         char *name = strrchr(at, '/');
         *name++ = '\0';
         static char list[PATH_MAX]; // the same for every thread that gets here first

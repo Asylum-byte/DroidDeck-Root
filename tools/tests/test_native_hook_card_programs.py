@@ -1,6 +1,7 @@
 import os
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -55,6 +56,26 @@ int main(int argc, char **argv) {
 """
 
 
+READS = r"""
+#include <fcntl.h>
+#include <stdio.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+int main(int argc, char **argv) {
+  for (int i = 1; i < argc; i++) {
+    char text[16] = "";
+    struct stat st;
+    int fd = open(argv[i], O_RDONLY);
+    if (fd < 0 || read(fd, text, sizeof(text) - 1) < 0) snprintf(text, sizeof(text), "fails");
+    printf("%s %ld\n", text, stat(argv[i], &st) ? -1L : (long)st.st_size);
+  }
+  return 0;
+}
+"""
+LOG_WRITER = HOOK_BUILD.parents[1] / "linuxfs/log-writer/log_writer.c"
+
+
 class NativeHookCardProgramsTest(unittest.TestCase):
     """A large file whose contents the app keeps on a card is a link inside, and a file to every program."""
 
@@ -70,6 +91,9 @@ class NativeHookCardProgramsTest(unittest.TestCase):
         (tmp / "probe.c").write_text(PROBE)
         cls.probe = tmp / "probe"
         subprocess.run([cls.cc, "-O1", "-o", str(cls.probe), str(tmp / "probe.c")], check=True)
+        (tmp / "reads.c").write_text(READS)
+        for name, source in (("reads", tmp / "reads.c"), ("writer", LOG_WRITER)):
+            subprocess.run([cls.cc, "-O1", "-o", str(tmp / name), str(source)], check=True)
 
     @classmethod
     def tearDownClass(cls):
@@ -102,6 +126,46 @@ class NativeHookCardProgramsTest(unittest.TestCase):
                 name, _, how = what.partition(" ")
                 said.setdefault(name, {})[how] = result
             return said, str(card)
+
+    def test_files_open_through_the_folder_that_the_log_writer_keeps_open(self):
+        with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
+            tmp = Path(os.path.realpath(tmp))
+            root, files = tmp / "root", tmp / "storage/1234-ABCD/Android/data/com.example/files"
+            for folder in (root / "lib", root / "run/droiddeck", files / "programs", files / "proton/Some Proton"):
+                folder.mkdir(parents=True)
+            (files / "programs/1a-big").write_text("program")
+            (files / "proton/Some Proton/2b-big.dll").write_text("library")
+            (root / "lib/big").symlink_to(files / "programs/1a-big")
+            (root / "lib/big.dll").symlink_to(files / "proton/Some Proton/2b-big.dll")
+            (root / "lib/link.dll").symlink_to(root / "lib/big.dll")
+            hook_env = {"DDNATV_ROOT": str(root), "LD_PRELOAD": str(self.hook),
+                        "DDNATV_BINDS": "|".join(f"{files / f}:{files / f}" for f in ("programs", "proton"))}
+            env = {k: v for k, v in os.environ.items() if k not in hook_env}
+            wrap = []
+            if self.prefix:
+                wrap = [*self.prefix, *(arg for key, value in hook_env.items() for arg in ("-E", f"{key}={value}"))]
+            else:
+                env.update(hook_env)
+
+            def read():
+                command = [*wrap, str(Path(self.tmp.name) / "reads"), "/lib/big", "/lib/big.dll", "/lib/link.dll"]
+                return subprocess.run(command, env=env, capture_output=True, text=True, timeout=120, check=True).stdout.splitlines()
+
+            there, gone = ["program 7", "library 7", "library 7"], ["fails -1"] * 3
+            self.assertEqual(there, read())
+            with subprocess.Popen([*wrap, str(Path(self.tmp.name) / "writer"), "/lib/log", "99"], env=env, stdin=subprocess.PIPE) as writer:
+                listed = root / "run/droiddeck/card"
+                deadline = time.monotonic() + 60
+                while time.monotonic() < deadline and not (listed.is_dir() and len(os.listdir(listed)) == 2):
+                    time.sleep(0.05)
+                self.assertEqual(there, read())
+                files.rename(tmp / "elsewhere")
+                self.assertEqual(there, read())
+                writer.stdin.close()
+                writer.wait(timeout=60)
+            self.assertEqual(gone, read())
+            (tmp / "elsewhere").rename(files)
+            self.assertEqual(there, read())
 
     def test_a_file_on_the_card_is_an_ordinary_file(self):
         said, _ = self.seen("storage/1234-ABCD/Android/data/com.example/files/programs")
