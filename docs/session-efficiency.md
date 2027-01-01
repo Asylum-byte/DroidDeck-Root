@@ -94,9 +94,17 @@ another fifty seconds for startup and transport.
   both endpoints. A gap over 500 ms, no advancing surface or a switch between surfaces invalidates
   the frame count. A switch can be normal compositor behavior. Inspect the session log before
   treating a rejected capture as a stall. Very short transient layers can evade endpoint checks.
+- **Frame pacing** uses complete intervals between consecutive presentations inside the window.
+  `p95_ms` and `p99_ms` give inclusive percentiles in milliseconds. `low_1pct_fps` is 1,000
+  divided by the mean duration in milliseconds of the slowest 1% of intervals, rounding the count
+  up. On short captures a single interval can determine this number. Compare like scenes and
+  report generated frames separately from native rendering.
 - **USB input joules** integrate voltage in µV times current in µA at 16 Hz using the actual
   monotonic sample timestamps. The frame window starts at the first power reading and excludes
   the final timestamp. The ratio includes the screens, radio, OS, conversion losses and probe.
+  `usb_mj_per_frame` is 1,000 times the integrated joules divided by the displayed frame count.
+  Lower is better at matched frame rates and quality. It has the same validity checks as
+  `frames_per_usb_j`.
   Verify that the device reports measured input current and voltage in these units. Some devices
   report a negotiated limit or a different scale. A zero battery current reading alone cannot
   establish sensor accuracy. Any nonzero battery current or missing power input blocks the ratio.
