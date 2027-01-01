@@ -4739,6 +4739,7 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
         vkp_framegen_engine_kind() == VKP_FG_ENGINE_ZEROFG && n == 1 && draws &&
         draws[0].img && !draws[0].blend && draws[0].img->dmabuf && !draws[0].img->blit_dst &&
         !draws[0].img->staged && !draws[0].img->linear_buf && draws[0].img->sampled &&
+        draws[0].img->source_modifier == VKP_MOD_QCOM_COMPRESSED &&
         draws[0].img->fmt == SCENE_FMT && draws[0].img->w == input_w && draws[0].img->h == input_h) {
         VkImageBlit full;
         if (draw_to_scene_blit(&draws[0], input_w, input_h, &full) &&

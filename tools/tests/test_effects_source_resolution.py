@@ -206,6 +206,7 @@ typedef struct {
 #define VKP_FX_FG_ORDER_AFTER 2
 #define VKP_FG_MAX_GENERATIONS 3
 #define VKP_FG_ENGINE_ZEROFG 2
+#define VKP_MOD_QCOM_COMPRESSED 0x0500000000000001ULL
 #define HDRC_OUT_PQ 1
 #define HDRC_OUT_SDR 2
 #define droiddeck_log(...) ((void)0)
@@ -268,7 +269,8 @@ static struct { float kx, ky, off_x, off_y; int rx, ry, rw, rh; } g_map;
 static struct { VkImage img; int w, h; } g_scene;
 struct vkp_img_slot { VkImage img; int w, h; };
 static struct vkp_img_slot g_hdrscene, g_fgscene;
-static struct { int active, rw, rh, ow, oh, post_upscale, ngen, from_queue, queueable, direct_gens, outputs_safe_to_release; VkImage result; VkImage gens[VKP_FG_MAX_GENERATIONS]; VkImage direct_dst[VKP_FG_MAX_GENERATIONS]; struct vkp_image *direct_input; } g_pass;
+static unsigned g_device_generation;
+static struct { int active, rw, rh, ow, oh, post_upscale, ngen, from_queue, queueable, direct_gens, outputs_safe_to_release; unsigned device_generation; VkImage result; VkImage gens[VKP_FG_MAX_GENERATIONS]; VkImage direct_dst[VKP_FG_MAX_GENERATIONS]; struct vkp_image *direct_input; } g_pass;
 #define VKP_FX_QUEUED_SLOT (VKP_FG_MAX_GENERATIONS + 1)
 static struct queued_upscale { int w, h, ow, oh; } g_queued_upscale;
 static struct { int64_t present_ns, present_max_ns; unsigned presents; } g_perf;
@@ -567,7 +569,8 @@ static void check_direct_input(void) {
     reset();
     effects_active = 0; framegen = 1; extra_images = 1; generations = 1;
     image = (struct vkp_image){.image = 10, .w = 1920, .h = 1080, .dmabuf = 1,
-                               .fmt = SCENE_FMT, .sampled = 1};
+                               .fmt = SCENE_FMT, .sampled = 1,
+                               .source_modifier = VKP_MOD_QCOM_COMPRESSED};
     struct vkp_draw draw = fullscreen();
     struct vkp_image dst = {.image = 30, .w = 1920, .h = 1080, .blit_dst = 1,
                             .storage_ok = 1, .fmt = SCENE_FMT};
@@ -583,7 +586,8 @@ static void check_direct_input(void) {
     reset();
     effects_active = 0; framegen = 1; extra_images = 1; generations = 1;
     image = (struct vkp_image){.image = 10, .w = 1920, .h = 1080, .dmabuf = 1,
-                               .fmt = SCENE_FMT, .sampled = 1};
+                               .fmt = SCENE_FMT, .sampled = 1,
+                               .source_modifier = VKP_MOD_QCOM_COMPRESSED};
     draw = fullscreen();
     assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, NULL, 0, &rw, &rh) == 0);
     assert(direct_calls == 0 && g_pass.direct_input == &image);

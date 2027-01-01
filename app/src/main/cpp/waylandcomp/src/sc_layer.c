@@ -2,6 +2,7 @@
 #include "sc_layer.h"
 #include "ahb_swapchain.h"
 #include "droiddeck_color.h"
+#include "effects_chain.h"
 #include "vk_present.h"
 #include "framegen_bridge.h"
 #include <android/hardware_buffer.h>
@@ -239,6 +240,7 @@ static void coverage_text(const struct layer *l, char *out, size_t n);
 static int overlay_slot(struct layer *l, struct vkp_image *src, int *idx, int *wait_fd);
 static int overlay_shown(struct layer *l, int idx, const int geo[8], int translucent);
 static void queue_drop(struct layer *l);
+static void direct_pending_release(struct layer *l);
 static void t2_flush_retired(void);
 static void t2_in_release(struct layer *l, int force_all);
 static int g_layers_ready;
@@ -782,6 +784,7 @@ static void drain_and_free_pools(void) {
             s->release_fd = -1;
             s->dmabuf_fd = -1;
         }
+        if (i == SC_LAYER_GAME) g_direct_pending_n = 0;
         l->first_logged = 0;
         l->logged_w = l->logged_h = 0;
         pthread_mutex_unlock(&g_lock);
@@ -1342,6 +1345,7 @@ int sc_layer_present_ahb(AHardwareBuffer *ahb, int w, int h, int acquire_fd, voi
                          const struct vkp_draw *draw,
                          const struct droiddeck_color *color, uint32_t ahb_format) {
     struct layer *l = layer_of(SC_LAYER_GAME);
+    direct_pending_release(l);
     int r[8];
     queue_drop(l);
     if (!ahb || !token || ensure_sc(l) != 0) goto unavailable;
@@ -1421,6 +1425,7 @@ static int64_t fence_signalled_ns(int fd) {
 int sc_layer_present(struct vkp_image *src, int src_fence, int scene_w, int scene_h, const struct vkp_draw *draw,
                      const struct droiddeck_color *color, const struct vkp_draw *over, int *over_shown) {
     struct layer *l = layer_of(SC_LAYER_GAME);
+    direct_pending_release(l);
     *over_shown = 0;
     g_copy_ns = -1;
     queue_drop(l);
@@ -2418,7 +2423,7 @@ int sc_layer_present_generated(const struct vkp_draw *draws, int n_draws, const 
     }
 
     if (!hf && !vkp_effects_active() && vkp_framegen_active() &&
-        vkp_framegen_engine_kind() == VKP_FG_ENGINE_ZEROFG) {
+        vkp_framegen_engine_kind() == VKP_FG_ENGINE_ZEROFG && !vkp_framegen_pacer_needs_pass()) {
         int dw = 0, dh = 0;
         int reserved = vkp_framegen_extra_images();
         if (reserved > VKP_FG_MAX_GENERATIONS) reserved = VKP_FG_MAX_GENERATIONS;
