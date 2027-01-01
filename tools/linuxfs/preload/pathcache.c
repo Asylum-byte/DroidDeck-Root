@@ -6,6 +6,7 @@
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -34,9 +35,6 @@ struct entry {
 static struct entry table[PATH_CACHE_SLOTS];
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static unsigned generation;
-
-__attribute__((visibility("hidden")))
-void dd_pathcache_changed(void) { __atomic_add_fetch(&generation, 1, __ATOMIC_RELEASE); }
 
 static unsigned current_generation(void) { return __atomic_load_n(&generation, __ATOMIC_ACQUIRE); }
 
@@ -149,6 +147,51 @@ static void store(const char *path, size_t key_len, int kind, int mode, int flag
   slot->key_len = key_len;
   memcpy(slot->key, path, key_len + 1);
   slot->stamp = now;
+}
+
+// The last part of a path, or NULL when its name alone does not tell which entry it is.
+static const char *last_part(const char *path, size_t *len) {
+  size_t end = strlen(path), start;
+
+  while (end > 0 && path[end - 1] == '/') end--;
+  for (start = end; start > 0 && path[start - 1] != '/'; start--)
+    if ((unsigned char)path[start - 1] >= 0x80) return NULL;
+  *len = end - start;
+  if (*len == 0 || (path[start] == '.' && (*len == 1 || (*len == 2 && path[start + 1] == '.')))) return NULL;
+  return path + start;
+}
+
+static int has_part(const char *path, const char *part, size_t len) {
+  while (*path != 0) {
+    size_t n = strcspn(path, "/");
+    if (n == len && strncasecmp(path, part, len) == 0) return 1;
+    path += n;
+    path += strspn(path, "/");
+  }
+  return 0;
+}
+
+// One entry was taken away, or moved to another place. A location found without following a link
+// depends only on the folders it names, so it stays known unless one of them has the entry's name.
+__attribute__((visibility("hidden")))
+void dd_pathcache_changed(const char *from, const char *to) {
+  size_t from_len = 0, to_len = 0;
+  const char *old = from != NULL ? last_part(from, &from_len) : NULL;
+  const char *new = to != NULL ? last_part(to, &to_len) : NULL;
+  int told = old != NULL && (to == NULL || new != NULL);
+  unsigned before, after;
+
+  if (!enabled()) return;
+  pthread_mutex_lock(&lock);
+  before = current_generation();
+  after = __atomic_add_fetch(&generation, 1, __ATOMIC_RELEASE);
+  for (int i = 0; told && i < PATH_CACHE_SLOTS; i++) {
+    struct entry *e = &table[i];
+    if (e->stamp == 0 || e->generation != before || e->kind != KIND_REALPATH || e->value == NULL ||
+        e->value_len != e->key_len || memcmp(e->value, e->key, e->key_len) != 0) continue;
+    if (!has_part(e->key, old, from_len) && (new == NULL || !has_part(e->key, new, to_len))) e->generation = after;
+  }
+  pthread_mutex_unlock(&lock);
 }
 
 __attribute__((visibility("hidden")))

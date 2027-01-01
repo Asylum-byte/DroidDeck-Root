@@ -65,6 +65,19 @@ static char *fake_realpath(const char *path, char *out) {
   return out;
 }
 
+static char *plain_realpath(const char *path, char *out) {
+  real_calls++;
+  strcpy(out, path);
+  return out;
+}
+
+static int asks_again(const char *path, char *(*real)(const char *, char *)) {
+  char out[PATH_MAX];
+  int before = real_calls;
+  assert(dd_cached_realpath(path, out, real) == out);
+  return real_calls != before;
+}
+
 static int fake_access_calls = 0;
 static int fake_access_rc = 0;
 static int fake_check(const char *path, int mode, int flags) {
@@ -176,6 +189,28 @@ int main(void) {
   }
   int status = 0;
   assert(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+
+  /* 7. Moving or deleting an entry forgets only the locations that can depend on it. */
+  fake_access_rc = 0;
+  const char *folder = "/sd/steamapps/common/Game/sound";
+  assert(asks_again(folder, plain_realpath) && !asks_again(folder, plain_realpath));
+  assert(asks_again("/linked/Game", fake_realpath) && !asks_again("/linked/Game", fake_realpath));
+  assert(cached_access(folder, F_OK, 0, fake_check) == 0);
+  before = fake_access_calls;
+  dd_pathcache_changed("/sd/steamapps/downloading/550/sound/a.wav", "/sd/steamapps/common/Game/sound/a.wav");
+  assert(!asks_again(folder, plain_realpath));
+  assert(asks_again("/linked/Game", fake_realpath));
+  assert(cached_access(folder, F_OK, 0, fake_check) == 0 && fake_access_calls == before + 1);
+  dd_pathcache_changed("/sd/steamapps/common/Game/sound/b.wav", NULL);
+  assert(!asks_again(folder, plain_realpath));
+  const char *gone[][2] = {{"/sd/steamapps/common/Game/sound", NULL}, {"/sd/steamapps/common/game/", NULL},
+                           {"/other/steamapps/COMMON", "/other/old"}, {"/sd/new", "/sd/steamapps/common/Game"},
+                           {"/sd/steamapps/common/Game/sound/..", NULL}, {"/sd/a", "/sd/."},
+                           {"/sd/caf\xc3\xa9", NULL}, {"/", NULL}};
+  for (size_t i = 0; i < sizeof(gone) / sizeof(gone[0]); i++) {
+    dd_pathcache_changed(gone[i][0], gone[i][1]);
+    assert(asks_again(folder, plain_realpath) && !asks_again(folder, plain_realpath));
+  }
 
   /* Clean up heap allocations for LeakSanitizer. */
   for (int i = 0; i < PATH_CACHE_SLOTS; i++) {

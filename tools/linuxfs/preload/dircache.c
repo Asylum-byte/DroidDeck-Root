@@ -1281,18 +1281,20 @@ int dd_descriptor_remove(const char *path, int (*real)(const char *)) __attribut
 int dd_descriptor_rename(const char *from, const char *to, int (*real)(const char *, const char *))
     __attribute__((visibility("hidden")));
 
-void dd_pathcache_changed(void) __attribute__((weak, visibility("hidden")));
+void dd_pathcache_changed(const char *from, const char *to) __attribute__((weak, visibility("hidden")));
 
-static int took_away(int result) {
-  if (result == 0 && dd_pathcache_changed) dd_pathcache_changed();
+static int took_away(int result, const char *from, const char *to) {
+  if (result == 0 && dd_pathcache_changed) dd_pathcache_changed(from, to);
   return result;
 }
 
-static int moved(const char *from, const char *to) { return took_away(dd_descriptor_rename(from, to, next_rename)); }
+static int moved(const char *from, const char *to) {
+  return took_away(dd_descriptor_rename(from, to, next_rename), from, to);
+}
 
-ONE_PATH(rmdir, REMOVED, IN_DELETE, took_away(dd_descriptor_rmdir(path, next_rmdir)))
-ONE_PATH(unlink, REMOVED, IN_DELETE, took_away(dd_descriptor_unlink(path, next_unlink)))
-ONE_PATH(remove, REMOVED, IN_DELETE, took_away(dd_descriptor_remove(path, next_remove)))
+ONE_PATH(rmdir, REMOVED, IN_DELETE, took_away(dd_descriptor_rmdir(path, next_rmdir), path, NULL))
+ONE_PATH(unlink, REMOVED, IN_DELETE, took_away(dd_descriptor_unlink(path, next_unlink), path, NULL))
+ONE_PATH(remove, REMOVED, IN_DELETE, took_away(dd_descriptor_remove(path, next_remove), path, NULL))
 
 #define TWO_PATHS(name, gone, event, call) \
   int name(const char *from, const char *to) { \
