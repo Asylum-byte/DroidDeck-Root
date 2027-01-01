@@ -3514,7 +3514,7 @@
     <string name="display_preserve">Keep proportions</string>
     <string name="display_stretch">Stretch to display</string>
     <string name="display_image_scaling">Image scaling</string>
-    <string name="game_zoom_hint">Adjust game magnification from 100% to 300%</string>
+    <string name="game_zoom_hint" formatted="false">Adjust game magnification from 100% to 300%</string>
     <string name="game_zoom_title">Game zoom</string>
     <string name="game_zoom_value">%1$d%%</string>
     <string name="frame_gen_engine">Engine</string>
@@ -3525,7 +3525,7 @@
     <string name="display_filter">Scaling filter</string>
     <string name="display_filter_hint">Shared by Steam and Desktop.</string>
     <string name="display_filter_live">Applies live. Shared by Steam and Desktop.</string>
-    <string name="display_filter_note">FSR, GSR and NIS apply when enlarging the session image. Sharpen only also works without enlargement.</string>
+    <string name="display_filter_note">FSR, GSR, NIS and NPU super resolution apply when enlarging the session image. They do not generate frames. Sharpen only also works without enlargement.</string>
     <string name="display_filter_game_profile">Using %1$s profile: %2$s</string>
     <string name="display_filter_default_profile">Using Default profile: %1$s</string>
     <string name="display_sharpness">Filter sharpness</string>
@@ -5719,4 +5719,5 @@
     <string name="tasks_switch_failed">Could not switch to that window</string>
     <string name="perf_cursor_size">Mouse cursor size</string>
     <string name="perf_cursor_size_hint">Scale the Gamescope cursor in Steam sessions. Desktop mode uses Plasma\'s cursor size. Applies to new sessions.</string>
+    <string name="sprefs_upscaler_npu">NPU super resolution (QuickSRNet)</string>
 </resources>
