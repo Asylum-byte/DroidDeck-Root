@@ -3509,6 +3509,7 @@
     <string name="storage_droiddeck_uses">DroidDeck занимает %1$s. Измерено %2$s.</string>
     <string name="storage_rescanning">повторное измерение…</string>
     <string name="storage_other_apps">Другие приложения Android</string>
+    <string name="storage_other_files">Другие файлы</string>
     <string name="storage_safe_now">Можно освободить сейчас</string>
     <string name="storage_safe_hint">Неиспользуемые среды выполнения, остатки, старые журналы</string>
     <string name="storage_safe_hint_protected">Оценка не включает защищённые оставшиеся префиксы игр; окно очистки показывает, что можно освободить при включённой защите.</string>

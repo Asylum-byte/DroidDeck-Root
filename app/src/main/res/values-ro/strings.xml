@@ -3480,6 +3480,7 @@
     <string name="storage_droiddeck_uses">DroidDeck folosește %1$s. Măsurat pe %2$s.</string>
     <string name="storage_rescanning">se rescannează…</string>
     <string name="storage_other_apps">Alte aplicații Android</string>
+    <string name="storage_other_files">Alte fișiere</string>
     <string name="storage_safe_now">Se poate elibera acum</string>
     <string name="storage_safe_hint">Medii de execuție nefolosite, resturi, jurnale vechi</string>
     <string name="storage_safe_hint_protected">Estimarea exclude prefixele de joc rămase protejate; fereastra de curățare arată ce poate fi eliberat cu protecția activată.</string>

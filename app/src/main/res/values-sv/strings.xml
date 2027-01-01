@@ -3452,6 +3452,7 @@
     <string name="storage_droiddeck_uses">DroidDeck använder %1$s. Mätt %2$s.</string>
     <string name="storage_rescanning">mäter igen…</string>
     <string name="storage_other_apps">Andra Android-appar</string>
+    <string name="storage_other_files">Andra filer</string>
     <string name="storage_safe_now">Kan frigöras nu</string>
     <string name="storage_safe_hint">Oanvända körmiljöer, rester, gamla loggar</string>
     <string name="storage_safe_hint_protected">Uppskattningen exkluderar skyddade kvarvarande spelprefix; rensningsdialogen visar vad som kan frigöras när skyddet är aktiverat.</string>
