@@ -2675,13 +2675,20 @@ static int draw_to_scene_blit(const struct vkp_draw *d, int scene_w, int scene_h
 }
 
 static int find_opaque_cover(const struct vkp_draw *draws, int n, int scene_w, int scene_h,
-                             int to_scene, VkImageBlit *blit) {
+                             int to_scene, VkImageBlit *blit, int *first_draw) {
+    if (first_draw) *first_draw = 0;
     for (int i = n - 1; i >= 0; i--) {
         const struct vkp_draw *d = &draws[i];
         if (!d->img || d->blend || d->dx > 0 || d->dy > 0 || d->dx + d->dw < scene_w ||
             d->dy + d->dh < scene_h) continue;
-        if (to_scene ? draw_to_scene_blit(d, scene_w, scene_h, blit) : draw_to_blit(d, blit))
-            return 1;
+        if (!(to_scene ? draw_to_scene_blit(d, scene_w, scene_h, blit) : draw_to_blit(d, blit))) continue;
+        /* Only a single opaque write to the entire target hides every earlier draw.
+         * A cover of the logical scene may still leave pixels visible in the margins. */
+        if (first_draw && i && blit->dstOffsets[0].x == 0 && blit->dstOffsets[0].y == 0 &&
+            blit->dstOffsets[1].x == (to_scene ? scene_w : (int)g_extent.width) &&
+            blit->dstOffsets[1].y == (to_scene ? scene_h : (int)g_extent.height))
+            *first_draw = i;
+        return 1;
     }
 
     enum { COVER_MAX_DRAWS = 64 };
@@ -2797,7 +2804,7 @@ int vkp_ahb_memory(void) { return g_ahb_import && g_vk.GetAndroidHardwareBufferP
 
 static int scene_fully_replaced(const struct vkp_draw *draws, int n, int w, int h) {
     VkImageBlit blit;
-    return find_opaque_cover(draws, n, w, h, 1, &blit) &&
+    return find_opaque_cover(draws, n, w, h, 1, &blit, NULL) &&
            blit.dstOffsets[0].x == 0 && blit.dstOffsets[0].y == 0 &&
            blit.dstOffsets[1].x == w && blit.dstOffsets[1].y == h;
 }
@@ -3520,11 +3527,12 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
         hdr_unconverted = 1;
     }
 
+    int first_draw = 0;
     if (!hdr_how) {
         VkImageBlit cover_blit;
         const int covered = !(hf && pass) &&
             find_opaque_cover(pass ? pass_draws : draws, draw_n,
-                              pass ? input_w : scene_w, pass ? input_h : scene_h, pass, &cover_blit);
+                              pass ? input_w : scene_w, pass ? input_h : scene_h, pass, &cover_blit, &first_draw);
         const int cleared = covered && (pass || record_bars_clear(cmd, target, &cover_blit));
         if (!cleared) {
             VkClearColorValue black = {.float32 = {0.0f, 0.0f, 0.0f, 1.0f}};
@@ -3538,7 +3546,7 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
                                     0, 1, &mb, 0, NULL, 0, NULL);
         }
     }
-    for (int i = 0; i < draw_n && !hdr_how; i++) {
+    for (int i = first_draw; i < draw_n && !hdr_how; i++) {
         VkImageBlit blit;
         const struct vkp_draw *d = pass ? &pass_draws[i] : &draws[i];
         if (!d->img) continue;
@@ -4537,7 +4545,8 @@ int vkp_pass_begin_generate_t2(int scene_w, int scene_h, const struct vkp_draw *
     free(bars);
 
     VkImageBlit cover_blit;
-    if (!find_opaque_cover(pass_draws, pass_n, input_w, input_h, 1, &cover_blit)) {
+    int first_draw;
+    if (!find_opaque_cover(pass_draws, pass_n, input_w, input_h, 1, &cover_blit, &first_draw)) {
         VkClearColorValue black = {.float32 = {0.0f, 0.0f, 0.0f, 1.0f}};
         g_vk.CmdClearColorImage(cmd, compose_dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &range);
         VkMemoryBarrier mb = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
@@ -4546,7 +4555,7 @@ int vkp_pass_begin_generate_t2(int scene_w, int scene_h, const struct vkp_draw *
         g_vk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
                                 0, 1, &mb, 0, NULL, 0, NULL);
     }
-    for (int i = 0; i < pass_n; i++) {
+    for (int i = first_draw; i < pass_n; i++) {
         VkImageBlit blit;
         if (!pass_draws[i].img || !draw_to_scene_blit(&pass_draws[i], input_w, input_h, &blit)) continue;
         record_draw(cmd, &pass_draws[i], &blit, compose_dst, SCENE_FMT, input_w, input_h, VK_FILTER_LINEAR);
@@ -4748,7 +4757,8 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
         if (vkp_effects_active()) vkp_effects_set_formats(scene_fmt, scene_fmt, !hf->tonemap);
     } else {
         VkImageBlit cover_blit;
-        if (!find_opaque_cover(pass_draws, pass_n, input_w, input_h, 1, &cover_blit)) {
+        int first_draw;
+        if (!find_opaque_cover(pass_draws, pass_n, input_w, input_h, 1, &cover_blit, &first_draw)) {
             VkClearColorValue black = {.float32 = {0.0f, 0.0f, 0.0f, 1.0f}};
             g_vk.CmdClearColorImage(cmd, scene_img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &range);
             VkMemoryBarrier mb = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
@@ -4757,7 +4767,7 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
             g_vk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
                                     0, 1, &mb, 0, NULL, 0, NULL);
         }
-        for (int i = 0; i < pass_n; i++) {
+        for (int i = first_draw; i < pass_n; i++) {
             VkImageBlit blit;
             if (!pass_draws[i].img || !draw_to_scene_blit(&pass_draws[i], input_w, input_h, &blit)) continue;
             record_draw(cmd, &pass_draws[i], &blit, scene_img, SCENE_FMT, input_w, input_h,
