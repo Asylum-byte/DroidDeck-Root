@@ -928,6 +928,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private var monitorResolution by mutableStateOf<String?>(null)
     private var monitorPanelSize by mutableStateOf<Pair<Int, Int>?>(null)
     private var restoreAfterMonitor = false
+    private var monitorGameSizesPublished = false
+    private var publishedMonitorGameSizes: String? = null
     private var gameOnBottom by mutableStateOf(SessionState.gameOnBottom)
     private var bottomSwapAvailable by mutableStateOf(false)
     private var selectedDisplayLabel: String? = null
@@ -3978,16 +3980,28 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     }
 
     private fun publishMonitorGameSizes() {
+        val sizes = monitorPanelSize?.let {
+            val phone = SessionDisplay.resolveOutput(
+                SessionDisplay.panelSize(this), resolutionChoice(portrait = false), portrait = false,
+            ).size
+            SessionDisplay.monitorGameSizes(phone, it)
+        }
+        if (monitorGameSizesPublished && sizes == publishedMonitorGameSizes) return
         val file = File(LinuxRuntime.sessionRoot(this), "monitor-game-size")
-        val sizes = monitorPanelSize?.let { SessionDisplay.monitorGameSizes(SessionDisplay.panelSize(this), it) }
         runCatching {
-            if (sizes == null) file.delete()
-            else {
+            if (sizes == null) {
+                if (file.exists() && !file.delete()) error("could not delete ${file.path}")
+            } else {
                 file.parentFile?.mkdirs()
                 val tmp = File(file.path + ".tmp")
                 tmp.writeText(sizes + "\n")
-                if (!tmp.renameTo(file)) tmp.delete()
+                if (!tmp.renameTo(file)) {
+                    tmp.delete()
+                    error("could not replace ${file.path}")
+                }
             }
+            monitorGameSizesPublished = true
+            publishedMonitorGameSizes = sizes
         }.onFailure { Log.w(TAG, "could not publish the monitor's game size", it) }
     }
 
@@ -6490,7 +6504,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     }
 
     private fun selectedExternalMonitor(): Boolean = ::displayManager.isInitialized &&
-        dualScreenSessionMode != com.droiddeck.launcher.input.DualScreen.MODE_OFF &&
+        SessionPrefs.dualScreenSessionMode(this) != com.droiddeck.launcher.input.DualScreen.MODE_OFF &&
         secondScreenDisplays.any { it.id == selectedSecondScreenDisplay } &&
         displayManager.getDisplay(selectedSecondScreenDisplay)?.let {
             it.isValid && it.displayId != sessionActivityDisplayId && !com.droiddeck.launcher.input.DualScreen.builtIn(it)

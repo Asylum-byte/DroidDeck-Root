@@ -163,6 +163,25 @@ class SessionFieldKeyboardTest {
         }
     }
 
+    @Config(sdk = [34])
+    @Test fun externalMonitorKeyboardRouteReadsCurrentDualScreenPref() {
+        val displayId = ShadowDisplayManager.addDisplay("w1920dp-h1080dp",
+            ReflectionHelpers.getStaticField<Int>(Display::class.java, "TYPE_EXTERNAL"))
+        try {
+            ReflectionHelpers.setField(activity, "displayManager", activity.getSystemService(DisplayManager::class.java))
+            ReflectionHelpers.callInstanceMethod<Any?>(activity, "setSecondScreenDisplays",
+                ReflectionHelpers.ClassParameter.from(List::class.java, listOf(SecondScreenDisplay(displayId, "External"))))
+            setFlag("setGameOnBottom", false)
+            selectDisplay(displayId)
+            com.droiddeck.launcher.session.SessionPrefs.setDualScreenSessionMode(activity, DualScreen.MODE_OFF)
+            assertFalse(ReflectionHelpers.callInstanceMethod<Boolean>(activity, "keyboardBelongsOnPrimary",
+                ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true)))
+        } finally {
+            com.droiddeck.launcher.session.SessionPrefs.setDualScreenSessionMode(activity, DualScreen.MODE_AUTO)
+            ShadowDisplayManager.removeDisplay(displayId)
+        }
+    }
+
     private fun requestFieldKeyboard() {
         setFlag("setGameOnBottom", true)
         selectDisplay(2)
