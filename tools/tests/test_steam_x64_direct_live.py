@@ -7,6 +7,8 @@ import unittest
 
 SOURCE = (Path(__file__).resolve().parents[1] / "linuxfs/overlay/usr/local/bin/droiddeck-steam-x64").read_text()
 SCRIPT = SOURCE.split("\nx64_map_direct() {", 1)[1].split("<<'PY'", 1)[1].split("\n", 1)[1].split("\nPY\n", 1)[0]
+SCRIPT = SCRIPT.replace("/usr/local/bin/steam-compatibility", str(
+    Path(__file__).resolve().parents[1] / "linuxfs/overlay/usr/local/bin/steam-compatibility"))
 
 CONFIG = '"InstallConfigStore"\n{\n\t"Software"\n\t{\n\t\t"Valve"\n\t\t{\n\t\t\t"Steam"\n\t\t\t{\n\t\t\t}\n\t\t}\n\t}\n}\n'
 

@@ -24,6 +24,9 @@ object SteamAppInfo {
     private const val SCAN_BUFFER_BYTES = 64 * 1024
     private const val MAX_ENTRY_BYTES = 64L * 1024 * 1024
     private const val MAX_STRING_TABLE_BYTES = 128L * 1024 * 1024
+    private const val SHARD_MAGIC = 0x0756442A
+    private const val SHARD_HEADER = 44
+    private const val SHA1_BYTES = 20
     const val SHARED_APP = "228980"
 
     class Info(val name: String, val sharedDepots: List<String>)
@@ -59,7 +62,14 @@ object SteamAppInfo {
         if (cacheGeneration.get() != generation) cached = null
     }
 
-    fun appinfoFile(context: Context) = File(com.droiddeck.launcher.session.SessionPrefs.activeSteamRoot(context), "appcache/appinfo.vdf")
+    fun appinfoFile(context: Context) = appinfoFile(com.droiddeck.launcher.session.SessionPrefs.activeSteamRoot(context))
+
+    /** The client's appinfo.vdf, or the folder of shards that clients from December 2026 write instead. */
+    fun appinfoFile(steamRoot: File): File {
+        val single = File(steamRoot, "appcache/appinfo.vdf")
+        val shards = File(steamRoot, "appcache/appinfo")
+        return if (File(shards, "appinfo_00.vdf").isFile && shards.lastModified() >= single.lastModified()) shards else single
+    }
 
     fun info(context: Context, appId: Int, appinfo: File = appinfoFile(context)): Info? =
         infos(context, listOf(appId), appinfo)[appId]
@@ -233,6 +243,7 @@ object SteamAppInfo {
 
     private fun scanAll(file: File, appIds: Set<Int>, bodies: Boolean = true): ScanResult {
         val wanted = appIds.filterTo(HashSet(appIds.size)) { it > 0 }
+        if (wanted.isNotEmpty() && file.isDirectory) return scanShards(file, wanted, bodies)
         if (wanted.isEmpty() || !file.isFile) return ScanResult(emptyMap(), complete = true)
         return try {
             FileChannel.open(file.toPath(), StandardOpenOption.READ).use { channel ->
@@ -304,6 +315,45 @@ object SteamAppInfo {
         } catch (e: Exception) {
             Log.w(TAG, "appinfo: ${e.javaClass.simpleName}")
             ScanResult(emptyMap(), complete = false)
+        }
+    }
+
+    private fun scanShards(folder: File, wanted: Set<Int>, bodies: Boolean): ScanResult {
+        val shards = folder.listFiles { f -> f.name.startsWith("appinfo_") && f.name.endsWith(".vdf") }
+            ?: return ScanResult(emptyMap(), complete = false)
+        val seen = HashSet<Int>(wanted.size)
+        val out = LinkedHashMap<Int, Info>(wanted.size)
+        var complete = true
+        for (shard in shards) {
+            if (seen.size == wanted.size) break
+            try {
+                readShard(shard.readBytes(), wanted, seen, if (bodies) out else null)
+            } catch (e: Exception) {
+                Log.w(TAG, "${shard.name}: ${e.javaClass.simpleName}")
+                complete = false
+            }
+        }
+        return ScanResult(out, complete = complete, present = seen)
+    }
+
+    private fun readShard(bytes: ByteArray, wanted: Set<Int>, seen: MutableSet<Int>, out: MutableMap<Int, Info>?) {
+        val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        require(b.getInt(0) == SHARD_MAGIC)
+        val count = b.getInt(16)
+        if (count == 0) return
+        val stringsAt = SHARD_HEADER + b.getInt(20)
+        val dataAt = stringsAt + b.getInt(28)
+        val record = b.getInt(20) / count
+        var table: StringTable? = null
+        for (i in 0 until count) {
+            val at = SHARD_HEADER + i * record
+            val id = b.getInt(at)
+            if (id !in wanted || !seen.add(id) || out == null) continue
+            val keys = table ?: stringTable(bytes.copyOfRange(stringsAt, dataAt), b.getInt(24)).also { table = it }
+            val kv = ByteBuffer.wrap(bytes, dataAt + b.getInt(at + 4) + SHA1_BYTES, b.getInt(at + 8) - SHA1_BYTES).order(ByteOrder.LITTLE_ENDIAN)
+            val tree = readMapWithKeys(kv, keys::get)
+            @Suppress("UNCHECKED_CAST")
+            out[id] = infoOf((tree["appinfo"] as? Map<String, Any>) ?: tree)
         }
     }
 
@@ -412,6 +462,10 @@ object SteamAppInfo {
         while (restBuf.hasRemaining()) {
             if (channel.read(restBuf) < 0) throw EOFException()
         }
+        return stringTable(rest, count)
+    }
+
+    private fun stringTable(rest: ByteArray, count: Int): StringTable {
         val maxCount = minOf(count, rest.size)
         val offsets = IntArray(maxCount + 1)
         var found = 0
