@@ -124,7 +124,10 @@ object StorageState {
                 } finally {
                     main.post {
                         measuringMoved = false
-                        now?.let(::showCards)
+                        now?.let { found ->
+                            showCards(found)
+                            if (found.any { card -> wanted.none { it.root == card.root } }) movedAgain = true
+                        }
                         if (movedAgain) measureMoved(app) else fillCardUse()
                     }
                 }
@@ -140,6 +143,7 @@ object StorageState {
         val current = report ?: return
         if (measuringMoved || measuringCards || measuringStores) return
         cards = cards.map { card ->
+            if (current.games.any { g -> cardFailures[g.sizeKey ?: return@any false] == cardGeneration && CardVolumes.holds(card, g) }) return@map card
             val moved = cardMoved[card.root.path]?.takeIf { CardVolumes.measured(card, current, ::storeBytes) } ?: return@map card
             card.copy(sizes = CardVolumes.sizes(card, current, moved, ::storeBytes), at = System.currentTimeMillis())
         }
