@@ -916,6 +916,9 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private var glassesOutputActive by mutableStateOf(false)
     private var bottomGame: com.droiddeck.launcher.ui.BottomGameScreen? = null
     private var bottomOutputActive by mutableStateOf(false)
+    // SessionState.running/mode are not snapshot state; recomposition follows loading.visible flips.
+    private val terminalOutputActive: Boolean
+        get() = SessionState.running && activeSessionMode() == SessionService.MODE_TERMINAL
     private var phoneOffRequested by mutableStateOf(false)
     private var phoneOff by mutableStateOf(false)
     private var phonePeeking = false
@@ -1556,7 +1559,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                 onDispose { com.droiddeck.launcher.glasses.GlassesMenuMirror.setSessionMenuVisible(this@SessionActivity, false) }
             }
             com.droiddeck.launcher.ui.ReleaseIdleGraphics(idle = !loading.visible && !drawerOpen && !pcKeyboardOpen && !achievementsOpen && !pipUi)
-            androidx.compose.runtime.LaunchedEffect(drawerOpen, pcKeyboardOpen, achievementsOpen, inputSettingsOpen, pipUi, bottomOutputActive, secondScreenMode, wowChatOnTop) { updatePointerCapture() }
+            androidx.compose.runtime.LaunchedEffect(drawerOpen, pcKeyboardOpen, achievementsOpen, inputSettingsOpen, pipUi, bottomOutputActive, secondScreenMode, wowChatOnTop, terminalOutputActive) { updatePointerCapture() }
             androidx.compose.runtime.LaunchedEffect(bottomOutputActive) { hud.setHidden(pipUi || bottomOutputActive) }
             androidx.compose.runtime.LaunchedEffect(drawerOpen, bottomOutputActive, phoneOffRequested) { updatePhoneScreen() }
             androidx.compose.runtime.LaunchedEffect(pipUi) {
@@ -1604,6 +1607,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                     cursorImage, cursorHotX, cursorHotY, cursorImageScale)
 
                 if (bottomOutputActive && !loading.visible) SwappedTopPanel()
+                if (terminalOutputActive && !loading.visible) TerminalTopPanel()
                 val phonePanel = glassesOutputActive && !loading.visible && !drawerOpen && !pcKeyboardOpen
                 if (phonePanel) GlassesPhonePanel(glasses, steamVrStatus == SteamVr.Status.RUNNING, headTracking)
                 if (trackingRecovery != null && !drawerOpen && !pcKeyboardOpen && !loading.visible) {
@@ -3357,6 +3361,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
 
     private fun pausedTitle(): String = when (SessionState.mode) {
         SessionService.MODE_DESKTOP -> getString(R.string.session_desktop_paused)
+        SessionService.MODE_TERMINAL -> getString(R.string.session_terminal_paused)
         SessionService.MODE_RUN -> com.droiddeck.launcher.frontend.Library.nameForProgram(SessionState.program)
             ?.let { getString(R.string.session_named_paused, it) } ?: getString(R.string.session_program_paused)
         else -> getString(R.string.load_steam_paused)
@@ -3364,6 +3369,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
 
     private fun loadingTitle(): String = when (activeSessionMode()) {
         SessionService.MODE_DESKTOP -> getString(R.string.session_starting_desktop)
+        SessionService.MODE_TERMINAL -> getString(R.string.session_starting_terminal)
         SessionService.MODE_RUN -> {
             val program = if (SessionState.running) SessionState.program else intent.getStringExtra(SessionService.EXTRA_PROGRAM)
             com.droiddeck.launcher.frontend.Library.nameForProgram(program)?.let { getString(R.string.session_starting_named, it) }
@@ -4453,6 +4459,11 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                     finish()
                     return
                 }
+                if (loading.visible && !loading.ended && SessionState.running &&
+                    SessionState.mode == SessionService.MODE_TERMINAL && SessionState.guestPid > 1) {
+                    loading.visible = false
+                    hud.start()
+                }
                 if (loading.visible && !loading.ended) {
                     if (!installingRuntime) loading.update(this@SessionActivity, SessionState.logFile)
                     if (ticks++ % 2 == 0) loading.tick()
@@ -4513,6 +4524,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             SessionService.MODE_RUN -> com.droiddeck.launcher.frontend.Library.nameForProgram(SessionState.program)
                 ?.let { getString(R.string.session_ended_named, it) } ?: getString(R.string.session_ended_program)
             SessionService.MODE_DESKTOP -> getString(R.string.session_ended_desktop)
+            SessionService.MODE_TERMINAL -> getString(R.string.session_ended_terminal)
             else -> getString(R.string.session_ended_named, "Steam")
         }
         repairOffered = hint?.repair == true
@@ -7180,7 +7192,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         applyKeyboardCapture()
         applyPlatformPointer(phonePointerShown())
         val view = window.decorView
-        val want = (pointerLocked || relativeMouseAttached()) && sessionOwnsInput() && hasWindowFocus() && pointerAttached()
+        val want = !terminalOutputActive && (pointerLocked || relativeMouseAttached()) && sessionOwnsInput() && hasWindowFocus() && pointerAttached()
         if (want != pointerCaptureWanted) {
             pointerCaptureWanted = want
             Log.i(TAG, "pointer capture " + (if (want) "wanted" else "not wanted") + ": locked=$pointerLocked " +
@@ -8806,6 +8818,28 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                     }
                 }
                 else -> com.droiddeck.launcher.ui.BottomScreenBar(bar(null))
+            }
+        }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun TerminalTopPanel() {
+        val openMenu = { drawerOpen = true }
+        androidx.compose.foundation.layout.Box(
+            Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)
+                .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
+        ) {
+            androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+                var terminal by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.droiddeck.launcher.ui.SessionTerminalPanel?>(null) }
+                com.droiddeck.launcher.ui.BottomScreenBar(com.droiddeck.launcher.ui.BottomBarModel(
+                    getString(R.string.rail_terminal), openMenu, openMenu, null, null,
+                    listOf(com.droiddeck.launcher.ui.BarExtra(getString(R.string.second_show_keyboard),
+                        icon = R.drawable.ic_bottom_keyboard) { terminal?.showKeyboard() }),
+                ))
+                androidx.compose.ui.viewinterop.AndroidView(
+                    factory = { context -> com.droiddeck.launcher.ui.SessionTerminalPanel(context).also { terminal = it } },
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                )
             }
         }
     }

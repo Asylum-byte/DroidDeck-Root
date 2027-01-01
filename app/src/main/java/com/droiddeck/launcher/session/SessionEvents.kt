@@ -116,7 +116,9 @@ object SessionEvents {
     }
 
     fun markReadyIfPossible() {
-        if (!SessionState.running || SessionState.guestPid <= 1 || !SessionState.firstFrameSeen || SessionState.suspended) return
+        if (!SessionState.running || SessionState.guestPid <= 1 || SessionState.suspended) return
+        // A terminal session shows no frames; the guest process is all it needs to be ready.
+        if (!SessionState.firstFrameSeen && SessionState.mode != SessionService.MODE_TERMINAL) return
         if (SessionState.phase != SessionPhase.READY) {
             transition(SessionPhase.READY, "session.ready")
             Thread({ com.droiddeck.launcher.gpu.AutoDriverTrial.sessionReady() }, "gpu-driver-trial").start()
@@ -125,6 +127,7 @@ object SessionEvents {
 
     fun resumePhase(): SessionPhase = when {
         SessionState.firstFrameSeen && SessionState.guestPid > 1 -> SessionPhase.READY
+        SessionState.mode == SessionService.MODE_TERMINAL && SessionState.guestPid > 1 -> SessionPhase.READY
         SessionState.mode == SessionService.MODE_STEAM && SessionState.guestPid > 1 -> SessionPhase.STARTING_STEAM
         else -> SessionPhase.STARTING_GUEST
     }

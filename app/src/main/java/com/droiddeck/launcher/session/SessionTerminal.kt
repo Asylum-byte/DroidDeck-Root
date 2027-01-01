@@ -13,6 +13,9 @@ object SessionTerminal {
     )
 
     @Volatile private var launch: Launch? = null
+    @Volatile private var shell: Int = -1
+
+    fun shellPid(): Int = shell
 
     private class Kept(val session: TerminalSession, val generation: Int)
 
@@ -35,7 +38,10 @@ object SessionTerminal {
         return TerminalSession(
             current.command.first(), current.workingDirectory, current.command,
             current.hostEnvironment, 3000, client,
-        ).also { it.mSessionName = "DroidDeck Linux shell" }
+        ).also {
+            it.mSessionName = "DroidDeck Linux shell"
+            if (it.pid > 1) shell = it.pid
+        }
     }
 
     fun reuse(client: TerminalSessionClient): TerminalSession? {
@@ -45,6 +51,7 @@ object SessionTerminal {
             return null
         }
         current.session.updateTerminalSessionClient(client)
+        if (current.session.pid > 1) shell = current.session.pid
         return current.session
     }
 
@@ -61,6 +68,7 @@ object SessionTerminal {
         val current = launch ?: return
         if (generation == null || current.generation == generation) {
             launch = null
+            shell = -1
             kept?.session?.takeIf { it.pid > 0 }?.finishIfRunning()
             kept = null
         }
@@ -73,6 +81,7 @@ object SessionTerminal {
         launch = null
         val pid = kept?.session?.takeIf { it.isRunning && it.pid > 0 }?.pid
         kept = null
+        shell = -1
         return pid
     }
 }
