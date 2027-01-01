@@ -31,7 +31,7 @@ games by name, so a game you have not installed can be browsed too. GameBanana i
 Thunderstore's community list and ModWorkshop's game list are searched on the device. A game you pick joins the chips
 until DroidDeck restarts.
 
-Mods are listed in the order picked under the game chips: **Most downloaded**, the default, **Newest** or **Recently
+Mods are listed in the order picked under the game chips, which scroll away with the list: **Most downloaded**, the default, **Newest** or **Recently
 updated**. A search uses the site's own search; GameBanana's lists its best matches first whatever is picked, and the
 section says so. Opening a mod lists its files with **Install** and **Download**, and **Open on** the site. When the files cannot be
 fetched, the page says so and has **Try again**. A mod's page keeps the game it was opened for, also when that game
@@ -102,7 +102,8 @@ game. A file that is in the game has an **Installed** mark there instead. After 
   where the installer has them: the Data folder and plugin list of Bethesda games, the Mods folder of SMAPI for Stardew
   Valley, and the choices of a FOMOD installer. Some games are told by their folder or the archive, listed or not:
   - Unreal Engine games get `.pak`, `.utoc` and `.ucas` files in `<project>/Content/Paks/~mods`, and an archive that is
-    already laid out from the project keeps its layout.
+    already laid out from the project keeps its layout. A folder with a `.uplugin` goes in `<project>/Mods`, and `.asi`
+    files go in `<project>/Binaries/Win64/plugins`, where ASI loaders look.
   - PAYDAY 2 gets script mods, which have a `mod.txt`, in `mods` and other mods in `assets/mod_overrides`.
   - A mod with a `mod.ini`, as the mod loaders of the PC Sonic games read them, goes in `mods` under its own folder
     name. The game's mod manager turns it on, and the result says so.
@@ -114,9 +115,9 @@ game. A file that is in the game has an **Installed** mark there instead. After 
   Nexus Mods section lists them under the game too, marked with the site and without **Open**.
 - Installing a file of the same name from the same mod again replaces the earlier install. The name is the file's name
   on its site, so a download saved as `mod (2).zip` beside an earlier `mod.zip` still replaces the install of `mod.zip`.
-- Above the list of mods, **Install**, the game list and the installer's progress and FOMOD
-  choices scroll in at most 40% of the screen's height. The choices and **Cancel** of an install that waits for them
-  stay there, and in **Settings**, while other files download.
+  The record also keeps the file's address, so of several versions with one name only the one in the game is marked.
+- The installer's progress and FOMOD choices are at the top of the list and of the mod's page, and scroll with them. The
+  choices and **Cancel** of an install that waits for them stay there, and in **Settings**, while other files download.
 
 ## Settings
 

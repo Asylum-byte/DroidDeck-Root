@@ -10,11 +10,15 @@ import time
 RUN = "/usr/local/bin/droiddeck-appimage-run"
 STEAM = "/usr/local/bin/droiddeck-steam-shim"
 PKILL = "/usr/bin/pkill"
+# The Python DroidDeck installs with Jackify. Jackify takes python3 from PATH and its packages need 3.10 or later; the
+# x86-64 system files FEX uses have 3.9.
+PYTHON = Path("/opt/jackify-python/python/bin/python3.12")
 DESKTOP_KEYS = ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "DD_DESKTOP", "DD_LAUNCH_DIR")
 # Jackify gives each `pkill` 15 s (subprocess.run timeout) and kills it after that, so the guard answers well within it.
 STEAM_WAIT = 12
-# A runner that ends this soon failed to start (droiddeck-fex answers 126 when FEX or its rootfs is missing).
-EARLY_EXIT = 5
+# A runner that ends this soon failed to start (droiddeck-fex answers 126 when FEX or its rootfs is missing; a Python
+# error in Jackify comes about 6 s in on a Snapdragon 8 Elite Gen 5).
+EARLY_EXIT = 10
 
 
 def cache():
@@ -43,14 +47,18 @@ def desktop_environment(base, proc=Path("/proc"), wait=45):
         time.sleep(1)
 
 
-def shims(home):
+def shims(home, python=None):
+    python = python or PYTHON
     folder = home / "jackify-bin"
     folder.mkdir(parents=True, exist_ok=True)
-    link = folder / "pkill"
-    target = str(Path(__file__).resolve())
-    if not link.is_symlink() or os.readlink(link) != target:
+    links = {"pkill": str(Path(__file__).resolve()), "python3": str(python) if python.is_file() else None}
+    for name, target in links.items():
+        link = folder / name
+        if link.is_symlink() and os.readlink(link) == target:
+            continue
         link.unlink(missing_ok=True)
-        link.symlink_to(target)
+        if target:
+            link.symlink_to(target)
     return folder
 
 

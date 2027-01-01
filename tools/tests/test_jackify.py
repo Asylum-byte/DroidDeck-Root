@@ -54,6 +54,18 @@ class Jackify(unittest.TestCase):
         with mock.patch.dict(os.environ, {"XDG_CACHE_HOME": str(self.root / "cache")}):
             return J["start"](app, env={"PATH": "/usr/bin"}, popen=popen, proc=self.root / "proc", early=0)
 
+    def test_jackify_gets_the_python_installed_with_it(self):
+        home = self.root / "home"
+        python = self.root / "python3.12"
+        link = J["shims"](home, python) / "python3"
+        self.assertFalse(link.is_symlink())
+        python.write_text("")
+        J["shims"](home, python)
+        self.assertEqual(str(python), os.readlink(link))
+        python.unlink()
+        J["shims"](home, python)
+        self.assertFalse(link.is_symlink())
+
     def test_start_runs_the_image_with_the_steam_guard_first_on_path(self):
         app = self.image()
         calls = []

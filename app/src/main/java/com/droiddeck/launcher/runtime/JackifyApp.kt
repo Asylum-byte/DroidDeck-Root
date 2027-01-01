@@ -53,7 +53,7 @@ object JackifyApp {
     fun find(apps: List<UserApps.App>): UserApps.App? =
         apps.firstOrNull { it.kind == UserApps.Kind.APPIMAGE && it.repo.equals(REPO, ignoreCase = true) }
 
-    fun request(): UserApps.Request = UserApps.Request(UserApps.Source.GitHub(REPO), NAME, null)
+    fun request(): UserApps.Request = UserApps.Request(UserApps.Source.GitHub(REPO), NAME, null, before = JackifyPython::ensure)
 
     internal fun startArgv(app: UserApps.App): List<String>? =
         app.args.firstOrNull()?.takeIf { it.startsWith("/") }?.let { listOf(HELPER, "start", it) }
@@ -113,6 +113,7 @@ object JackifyApp {
      */
     fun start(context: Context, app: UserApps.App, opened: Shown.Opened): String? {
         val argv = startArgv(app) ?: return context.getString(R.string.jackify_broken)
+        JackifyPython.ensure(context)?.let { return it }
         val deadline = System.currentTimeMillis() + READY_MS
         var target: Long? = null
         while (System.currentTimeMillis() < deadline) {

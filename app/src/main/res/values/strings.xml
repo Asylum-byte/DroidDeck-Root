@@ -2923,8 +2923,8 @@
     <string name="mods_settings_nsfw">Show NSFW mods</string>
     <string name="mods_settings_nsfw_hint">Off: mods a site marks as adult or NSFW stay hidden. On: they are listed and marked with the rating of the site. This is the same switch as Show adult mods in the Nexus Mods section.</string>
     <string name="jackify_about">Jackify installs Wabbajack modlists: complete, tested mod setups for Skyrim Special Edition, Fallout 4, Fallout New Vegas, Oblivion, Starfield and Enderal. It opens on the Linux desktop, and finished modlists appear in your Library.</string>
-    <string name="jackify_third_party">Jackify is made by Omni-guides, not by DroidDeck, and is early software. Running it on an Android handheld is not tested yet.</string>
-    <string name="jackify_install_detail">The newest release from github.com/Omni-guides/Jackify, about 260 MB</string>
+    <string name="jackify_third_party">Jackify is made by Omni-guides, not by DroidDeck, and is early software.</string>
+    <string name="jackify_install_detail">The newest release from github.com/Omni-guides/Jackify and the Python it runs on, about 290 MB</string>
     <string name="jackify_opening">Opening the Linux desktop…</string>
     <string name="jackify_broken">Jackify is not installed correctly. Remove it and install it again.</string>
     <string name="jackify_close_session">Jackify opens on the Linux desktop. Close the running session first.</string>
@@ -2932,6 +2932,7 @@
     <string name="jackify_desktop_closed">The Linux desktop closed before Jackify started, so Jackify was not opened.</string>
     <string name="jackify_desktop_refused">The Linux desktop did not open for Jackify, so Jackify was not started. Open Jackify again once the desktop can start.</string>
     <string name="jackify_start_failed">Jackify did not start. Its log is ~/.cache/droiddeck/jackify.log on the Linux desktop.</string>
+    <string name="jackify_python_failed">The Python that Jackify runs on could not be unpacked. Check the free space and try again.</string>
     <string name="jackify_remove_note">This removes Jackify only. Modlists it installed, and their downloads, stay where you put them.</string>
     <string name="jackify_proton_missing">Jackify needs an x86-64 Proton, and none is installed. It looks for files/bin/wine, which DroidDeck\'s ARM64 Proton builds keep in files/bin-arm64.</string>
     <string name="jackify_proton_open">Install an x86-64 Proton</string>

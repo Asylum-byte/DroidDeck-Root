@@ -37,6 +37,26 @@ class JackifyAppTest {
         assertNull(source.asset)
     }
 
+    @Test fun unpacksThePythonJackifyRunsOnInPlaceOfAnEarlierOne() {
+        val root = java.nio.file.Files.createTempDirectory("python").toFile()
+        val dir = java.io.File(root, "jackify-python").apply { java.io.File(this, "old").mkdirs() }
+        fun archive(entry: String) = java.io.File(root, "python.tar.gz").also { out ->
+            org.apache.commons.compress.archivers.tar.TarArchiveOutputStream(java.util.zip.GZIPOutputStream(out.outputStream())).use { tar ->
+                val body = "elf".toByteArray()
+                tar.putArchiveEntry(org.apache.commons.compress.archivers.tar.TarArchiveEntry(entry).apply { size = body.size.toLong(); mode = 493 })
+                tar.write(body)
+                tar.closeArchiveEntry()
+            }
+        }
+        assertFalse(JackifyPython.unpack(archive("python/README"), dir))
+        assertFalse(JackifyPython.ready(dir))
+        assertTrue(java.io.File(dir, "old").isDirectory)
+        assertTrue(JackifyPython.unpack(archive("python/bin/python3.12"), dir))
+        assertTrue(JackifyPython.ready(dir))
+        assertFalse(java.io.File(dir, "old").exists())
+        root.deleteRecursively()
+    }
+
     @Test fun startsThroughTheHelperWithTheImportedFolder() {
         assertEquals(listOf(JackifyApp.HELPER, "start", "/opt/appimages/user/jackify"), JackifyApp.startArgv(image(JackifyApp.REPO)))
         assertNull(JackifyApp.startArgv(image(JackifyApp.REPO, dir = "relative")))

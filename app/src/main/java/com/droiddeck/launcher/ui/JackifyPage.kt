@@ -80,7 +80,7 @@ internal fun JackifyPage(modifier: Modifier) {
             MenuItem(
                 stringResource(R.string.content_install_named, name), checked = false, enabled = idle && !SessionState.running,
                 detail = stringResource(R.string.jackify_install_detail),
-            ) { UserAppsState.add(ctx, JackifyApp.request(), name) }
+            ) { problem = null; UserAppsState.add(ctx, JackifyApp.request(), name) }
         } else {
             var checked by remember { mutableStateOf<String?>(null) }
             val checkKey = app.key + "@" + app.version
@@ -122,7 +122,7 @@ internal fun JackifyPage(modifier: Modifier) {
                 title = stringResource(R.string.flathub_remove_title, name),
                 text = stringResource(R.string.jackify_remove_note),
                 confirm = stringResource(R.string.user_apps_remove),
-                onConfirm = { asking = false; UserAppsState.remove(ctx, app) },
+                onConfirm = { asking = false; problem = null; UserAppsState.remove(ctx, app) },
                 onDismiss = { asking = false },
             )
         }

@@ -45,14 +45,19 @@ the desktop's application menu runs `droiddeck-jackify start` too, so the guard 
 the desktop. An entry written by an older DroidDeck is rewritten when Jackify is updated and when the user apps are
 listed, also for a Jackify already on its newest release.
 
-Opening Jackify while it is already open starts no second copy. If the runner ends within 5 s (for example when FEX is
+Opening Jackify while it is already open starts no second copy. If the runner ends within 10 s (for example when FEX is
 missing), the section reports that Jackify couldn't start.
 
 Jackify's output is in `~/.cache/droiddeck/jackify.log`.
 
-## Not tested yet
+Jackify's AppImage carries its Python packages but not Python, and takes `python3` from the PATH. The packages need 3.10
+or later, and the x86-64 system files FEX uses have 3.9, so **Install** also fetches an x86-64 Python 3.12 from
+[python-build-standalone](https://github.com/astral-sh/python-build-standalone), a fixed release checked against its
+SHA-256, into `/opt/jackify-python`. **Open** fetches it again when it is missing, and removing Jackify removes it.
 
-None of this has run on a device. Open points:
+## Tested and not tested yet
+
+Installing, opening and removing Jackify 0.8.2 works on a RedMagic (Snapdragon 8 Elite Gen 5). Open points:
 
 - Whether Jackify installs a modlist with DroidDeck-Proton x86-64 under FEX. It does not find DroidDeck's ARM64 builds,
   which keep Wine in `files/bin-arm64` (see above).
