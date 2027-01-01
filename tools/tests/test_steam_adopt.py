@@ -21,8 +21,9 @@ def load(name):
 library = load("droiddeck-steam-library")
 
 
-def record(kind, installdir, name):
-    return {"common": {"type": kind, "name": name}, "config": {"installdir": installdir}}
+def record(kind, installdir, name, programs=()):
+    launch = {"launch": {str(i): {"executable": p} for i, p in enumerate(programs)}} if programs else {}
+    return {"common": {"type": kind, "name": name}, "config": {"installdir": installdir, **launch}}
 
 
 class AdoptTest(unittest.TestCase):
@@ -189,6 +190,63 @@ class AdoptTest(unittest.TestCase):
         self.assertEqual(self.adopt(), 1)
         self.assertTrue(self.manifest(70).exists())
         self.assertTrue(self.manifest(71).exists())
+
+    def test_what_an_uninstall_leaves_is_not_a_game(self):
+        self.write_info({10: record("Game", "Alpha", "Alpha", ("bin\\Alpha.exe", "bin/alpha.x86_64"))})
+        self.folder("Alpha", ("stderr.txt",))
+        self.assertEqual(self.adopt(), 0)
+        self.assertFalse(self.manifest(10).exists())
+        (self.common / "Alpha/Bin").mkdir()
+        (self.common / "Alpha/Bin/alpha.EXE").write_text("x")
+        self.assertEqual(self.adopt(), 1)
+
+    def test_a_game_steam_only_opens_by_link_needs_no_program(self):
+        self.write_info({10: record("Game", "Alpha", "Alpha", ("link2ea://launchgame/10",))})
+        self.folder("Alpha")
+        self.assertEqual(self.adopt(), 1)
+
+    def test_an_adopted_game_stays_uninstalled(self):
+        self.folder("Alpha")
+        self.assertEqual(self.adopt(), 1)
+        self.manifest(10).unlink()
+        for _ in range(3):
+            self.assertEqual(self.adopt(), 0)
+        self.assertFalse(self.manifest(10).exists())
+
+    def test_a_game_adopted_before_the_record_existed_stays_uninstalled(self):
+        self.folder("Alpha")
+        self.manifest(10).write_text('"AppState"\n{\n\t"appid"\t"10"\n\t"installdir"\t"Alpha"\n\t"InstalledDepots"\n\t{\n\t}\n}\n')
+        self.assertEqual(self.adopt(), 0)
+        self.manifest(10).unlink()
+        self.assertEqual(self.adopt(), 0)
+
+    def test_files_put_back_after_the_folder_went_are_adopted(self):
+        self.folder("Alpha")
+        self.adopt()
+        self.manifest(10).unlink()
+        (self.common / "Alpha/data.bin").unlink()
+        self.assertEqual(self.adopt(), 0)
+        self.folder("Alpha")
+        self.assertEqual(self.adopt(), 1)
+
+    def test_a_game_steam_took_over_is_adopted_again_when_copied_back(self):
+        self.folder("Alpha")
+        self.adopt()
+        self.manifest(10).write_text('"AppState"\n{\n\t"appid"\t"10"\n\t"installdir"\t"Alpha"\n\t"InstalledDepots"\n\t{\n\t\t"11"\n\t\t{\n\t\t}\n\t}\n}\n')
+        self.adopt()
+        self.manifest(10).unlink()
+        self.assertEqual(self.adopt(), 1)
+
+    def test_an_uninstalled_game_is_kept_out_while_appinfo_is_missing(self):
+        self.folder("Alpha")
+        self.adopt()
+        self.manifest(10).unlink()
+        info = self.steam / "appcache/appinfo.vdf"
+        kept = info.read_bytes()
+        info.unlink()
+        self.assertEqual(self.adopt(), 0)
+        info.write_bytes(kept)
+        self.assertEqual(self.adopt(), 0)
 
     def test_main_adopts_every_registered_library(self):
         self.folder("Beta")
