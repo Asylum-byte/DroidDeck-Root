@@ -307,7 +307,14 @@ static void coverage_reference(void) {
         for (int pass = 0; pass <= 1; pass++) {
             VkImageBlit old, now;
             int a = legacy_cover(d, i % 4, 8, 6, pass, &old);
-            int b = find_opaque_cover(d, i % 4, 8, 6, pass, &now);
+            int first = -1;
+            int b = find_opaque_cover(d, i % 4, 8, 6, pass, &now, &first);
+            assert(first >= 0 && (first == 0 || first < i % 4));
+            if (first) {
+                assert(b && !d[first].blend && d[first].img);
+                assert(now.dstOffsets[0].x == 0 && now.dstOffsets[0].y == 0);
+                assert(now.dstOffsets[1].x == (pass ? 8 : 24) && now.dstOffsets[1].y == (pass ? 6 : 20));
+            }
             if (!pass) {
                 assert(a == b);
             } else {
@@ -349,13 +356,28 @@ static void coverage_reference(void) {
     };
     VkImageBlit cover;
     assert(!legacy_cover(halves, 2, 8, 6, 1, &cover));
-    assert(find_opaque_cover(halves, 2, 8, 6, 1, &cover));
+    int first = -1;
+    assert(find_opaque_cover(halves, 2, 8, 6, 1, &cover, &first) && first == 0);
     assert(cover.dstOffsets[0].x == 0 && cover.dstOffsets[0].y == 0 &&
            cover.dstOffsets[1].x == 8 && cover.dstOffsets[1].y == 6);
     halves[1].dx = 5; halves[1].dw = 3;
-    assert(!find_opaque_cover(halves, 2, 8, 6, 1, &cover));
+    assert(!find_opaque_cover(halves, 2, 8, 6, 1, &cover, &first) && first == 0);
     halves[1].dx = 4; halves[1].dw = 4; halves[1].blend = 1;
-    assert(!find_opaque_cover(halves, 2, 8, 6, 1, &cover));
+    assert(!find_opaque_cover(halves, 2, 8, 6, 1, &cover, &first) && first == 0);
+
+    struct vkp_draw stack[] = {
+        {.img = &inputs[0], .sw = 8, .sh = 6, .dw = 8, .dh = 6},
+        {.img = &inputs[1], .sw = 8, .sh = 6, .dw = 8, .dh = 6},
+        {.img = &inputs[2], .sw = 8, .sh = 6, .dw = 8, .dh = 6, .blend = 1},
+    };
+    assert(find_opaque_cover(stack, 3, 8, 6, 0, &cover, &first) && first == 1);
+    g_map.off_x = 1;
+    assert(find_opaque_cover(stack, 3, 8, 6, 0, &cover, &first) && first == 0);
+    assert(find_opaque_cover(stack, 3, 8, 6, 1, &cover, &first) && first == 1);
+    stack[1].sx = 8;
+    assert(find_opaque_cover(stack, 3, 8, 6, 1, &cover, &first) && first == 0);
+    stack[1].sx = 0; stack[1].dw--;
+    assert(find_opaque_cover(stack, 3, 8, 6, 1, &cover, &first) && first == 0);
 }
 #endif
 

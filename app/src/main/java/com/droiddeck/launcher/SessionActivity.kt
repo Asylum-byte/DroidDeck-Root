@@ -1179,18 +1179,21 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         if (com.droiddeck.launcher.runtime.LinuxRuntimeInstaller.isRemoving() ||
             com.droiddeck.launcher.runtime.LinuxRuntimeInstaller.isMaintaining()) {
             runtimeRemovalBlocked = true
+            SessionState.refusedRequest = intent.getStringExtra(SessionService.EXTRA_OPEN_REQUEST)
             android.widget.Toast.makeText(this, R.string.session_wait_removal, android.widget.Toast.LENGTH_SHORT).show()
             finish()
             return
         }
         if (savedInstanceState == null && SessionState.installing != null && !SessionState.running) {
             runtimeRemovalBlocked = true
+            SessionState.refusedRequest = intent.getStringExtra(SessionService.EXTRA_OPEN_REQUEST)
             android.widget.Toast.makeText(this, R.string.main_wait_desktop_install, android.widget.Toast.LENGTH_SHORT).show()
             finish()
             return
         }
         if (!SessionState.running && com.droiddeck.launcher.stores.steam.SteamStore.blocksSession(intent)) {
             runtimeRemovalBlocked = true
+            SessionState.refusedRequest = intent.getStringExtra(SessionService.EXTRA_OPEN_REQUEST)
             com.droiddeck.launcher.stores.steam.SteamStore.pauseWaiting()
             android.widget.Toast.makeText(this, R.string.steam_store_session_wait, android.widget.Toast.LENGTH_SHORT).show()
             finish()
@@ -1203,6 +1206,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         if (!SessionState.running && SessionState.phase in setOf(SessionPhase.IDLE, SessionPhase.FAILED)) {
             val mode = intent.getStringExtra(SessionService.EXTRA_MODE) ?: SessionService.MODE_STEAM
             SessionState.programArgs = intent.getStringArrayExtra(SessionService.EXTRA_PROGRAM_ARGS)?.toList().orEmpty()
+            // Before the new id, so whoever reads the id after it changes also reads which request started it.
+            SessionState.openRequest = intent.getStringExtra(SessionService.EXTRA_OPEN_REQUEST)
             SessionEvents.begin(this, mode, SessionPaths.label(mode, intent.getStringExtra(SessionService.EXTRA_PROGRAM)))
             SessionState.secondScreenAutoOpened = false
             SessionState.bottomMenu = false

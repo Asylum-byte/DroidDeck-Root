@@ -5,6 +5,7 @@ import java.io.File
 import java.nio.file.Files
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -22,6 +23,38 @@ class AppImageManagerTest {
         if (magic) { b[8] = 'A'.code.toByte(); b[9] = 'I'.code.toByte(); b[10] = type.toByte() }
         b[18] = (machine and 0xff).toByte(); b[19] = (machine shr 8).toByte()
         return File(dir, "x.AppImage").apply { writeBytes(b) }
+    }
+
+    @Test fun jackifysMenuEntryStartsItThroughItsGuard() {
+        val app = File(dir, "jackify").apply { mkdirs() }
+        File(app, "name").writeText("Jackify\n")
+        File(app, UserApps.GITHUB_REPO).writeText("omni-guides/jackify\n")
+        val entry = AppImageManager.menuText(app)
+        assertTrue(entry, entry.contains("\nExec=${JackifyApp.HELPER} start ${AppImageManager.GUEST_DIR}/jackify\n"))
+        File(app, UserApps.GITHUB_REPO).writeText("someone/else\n")
+        assertTrue(AppImageManager.menuText(app).contains("\nExec=${AppImageManager.LAUNCHER} ${AppImageManager.GUEST_DIR}/jackify %U\n"))
+        File(app, UserApps.GITHUB_REPO).delete()
+        assertTrue(AppImageManager.menuText(app).contains("\nExec=${AppImageManager.LAUNCHER} ${AppImageManager.GUEST_DIR}/jackify %U\n"))
+    }
+
+    @Test fun anOlderJackifyMenuEntryIsRewrittenAndOthersAreLeft() {
+        val app = File(dir, "jackify").apply { File(this, "app").mkdirs() }
+        File(app, "name").writeText("Jackify\n")
+        File(app, UserApps.GITHUB_REPO).writeText("Omni-guides/Jackify\n")
+        val entry = File(dir, "droiddeck-appimage-jackify.desktop")
+        val old = "[Desktop Entry]\nExec=${AppImageManager.LAUNCHER} ${AppImageManager.GUEST_DIR}/jackify %U\n"
+        entry.writeText(old)
+        assertTrue(AppImageManager.refreshJackifyMenu(entry, app))
+        assertEquals(AppImageManager.menuText(app), entry.readText())
+        assertFalse(AppImageManager.refreshJackifyMenu(entry, app))
+        File(app, UserApps.GITHUB_REPO).writeText("someone/else\n")
+        entry.writeText(old)
+        assertFalse(AppImageManager.refreshJackifyMenu(entry, app))
+        assertEquals(old, entry.readText())
+        entry.delete()
+        File(app, UserApps.GITHUB_REPO).writeText("Omni-guides/Jackify\n")
+        assertFalse(AppImageManager.refreshJackifyMenu(entry, app))
+        assertFalse(entry.exists())
     }
 
     @Test fun acceptsAnArm64TypeTwoImage() = assertNull(AppImageManager.problem(image(183)))

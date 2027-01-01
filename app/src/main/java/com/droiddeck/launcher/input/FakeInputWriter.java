@@ -461,7 +461,7 @@ public class FakeInputWriter {
             nativeStoreFence();
             ring.putLong(RING_WRITE_SEQ_OFFSET, writeSeq);
             nativeWake(ring, RING_WRITE_SEQ_OFFSET);
-            if (slot == 0 && ReportSignal.deck(ring.getInt(PAD_TYPE_OFFSET))) signalReport(ring);
+            if (slot == 0 && ReportSignal.needsWake(ring.getInt(PAD_TYPE_OFFSET))) signalReport(ring);
         }
         return true;
     }
@@ -493,8 +493,9 @@ public class FakeInputWriter {
     }
 
     static final class ReportSignal {
-        static boolean deck(int type) {
-            return (type & PAD_TYPE_SET) == 0 || (type & 0xff) == PAD_TYPE_DECK;
+        static boolean needsWake(int type) {
+            int pad = type & 0xff;
+            return (type & PAD_TYPE_SET) == 0 || pad == PAD_TYPE_DECK || pad == PAD_TYPE_STEAM;
         }
 
         // Zero excludes other slots and older rings. A streaming sensor keeps readers on the active cadence.

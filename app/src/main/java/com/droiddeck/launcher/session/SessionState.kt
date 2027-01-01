@@ -45,6 +45,13 @@ object SessionState {
     @Volatile
     var sessionIdListener: (() -> Unit)? = null
 
+    /**
+     * Counts the sessions [SessionEvents.begin] started. Unlike [sessionId], a log folder's name, it never repeats, so
+     * it tells one session from the next even when logs are off and a folder's name is used again.
+     */
+    @Volatile
+    var started = 0L
+
     @Volatile
     var lastTransitionAt = 0L
 
@@ -68,6 +75,14 @@ object SessionState {
 
     @Volatile
     var installing: String? = null
+
+    /** The [SessionService.EXTRA_OPEN_REQUEST] of the intent that started the current session, if it had one. */
+    @Volatile
+    var openRequest: String? = null
+
+    /** The [SessionService.EXTRA_OPEN_REQUEST] of the last intent turned down before a session could start. */
+    @Volatile
+    var refusedRequest: String? = null
 
     @Volatile
     var installCancellation: com.droiddeck.launcher.core.Downloader.Cancellation? = null

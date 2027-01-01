@@ -34,6 +34,7 @@ object UserAppsState {
         val app = context.applicationContext
         val seq = ++listing
         Thread({
+            runCatching { com.droiddeck.launcher.runtime.AppImageManager.refreshJackifyMenus(app) }
             val list = runCatching { UserApps.list(app) }.getOrDefault(emptyList())
             main.post { if (seq == listing) items = list }
         }, "user-apps-list").start()

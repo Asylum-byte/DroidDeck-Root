@@ -17,12 +17,18 @@ CAPACITY = 4096
 DESCRIPTION = 1824
 
 GAME = r"""
+#include <errno.h>
 #include <fcntl.h>
 #include <linux/input.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+static int play(int fd, int id, int value) {
+  struct input_event play = { .type = EV_FF, .code = id, .value = value };
+  return write(fd, &play, sizeof(play)) == sizeof(play) ? 0 : -1;
+}
 
 static int rumble(int fd, unsigned short strong) {
   struct ff_effect effect;
@@ -32,18 +38,60 @@ static int rumble(int fd, unsigned short strong) {
   effect.u.rumble.strong_magnitude = strong;
   effect.u.rumble.weak_magnitude = 20000;
   if (ioctl(fd, EVIOCSFF, &effect) < 0) return -1;
-  struct input_event play;
-  memset(&play, 0, sizeof(play));
-  play.type = EV_FF;
-  play.code = effect.id;
-  play.value = 1;
-  if (write(fd, &play, sizeof(play)) != sizeof(play)) return -1;
+  if (play(fd, effect.id, 1) < 0) return -1;
   return effect.id;
 }
 
 int main(int argc, char **argv) {
   int fd = open("/dev/input/event16", O_RDWR | O_NONBLOCK);
   if (fd < 0) return 1;
+  if (argv[1][0] == 'l') {
+    int limit = 0;
+    if (ioctl(fd, EVIOCGEFFECTS, &limit) || limit != 16) return 3;
+    struct ff_effect effect = { .type = FF_RUMBLE };
+    for (int i = 0; i < limit; i++) {
+      effect.id = -1;
+      if (ioctl(fd, EVIOCSFF, &effect) || effect.id != i) return 4;
+    }
+    effect.id = -1;
+    if (ioctl(fd, EVIOCSFF, &effect) != -1 || errno != ENOSPC) return 5;
+    effect.id = 3;
+    if (ioctl(fd, EVIOCSFF, &effect) || ioctl(fd, EVIOCRMFF, effect.id)) return 6;
+    if (ioctl(fd, EVIOCSFF, &effect) != -1 || errno != EINVAL) return 7;
+    if (ioctl(fd, EVIOCRMFF, limit) != -1 || errno != EINVAL) return 8;
+    effect.id = -1;
+    if (ioctl(fd, EVIOCSFF, &effect) || effect.id != 3) return 9;
+    return 0;
+  }
+  if (argv[1][0] == 'u' || argv[1][0] == 'a') {
+    int id = rumble(fd, 40000);
+    if (id < 0) return 2;
+    struct ff_effect effect = { .type = FF_RUMBLE, .id = argv[1][0] == 'u' ? -1 : id };
+    effect.u.rumble.strong_magnitude = 12345;
+    if (ioctl(fd, EVIOCSFF, &effect)) return 3;
+    return play(fd, id, 0);
+  }
+  if (argv[1][0] == 'i') {
+    int id = rumble(fd, 40000);
+    if (id < 0) return 2;
+    pid_t child = fork();
+    if (child == 0) _exit(play(fd, id, 0) != 0);
+    int status;
+    return child < 0 || waitpid(child, &status, 0) != child || !WIFEXITED(status) || WEXITSTATUS(status);
+  }
+  if (argv[1][0] == 'r') {
+    int id = rumble(fd, 40000);
+    if (id < 0) return 2;
+    close(fd);
+    fd = open("/dev/input/event16", O_RDWR | O_NONBLOCK);
+    return fd < 0 || play(fd, id, 1);
+  }
+  if (argv[1][0] == 's') {
+    int id = rumble(fd, 40000);
+    int other = open("/dev/input/event16", O_RDWR | O_NONBLOCK);
+    if (id < 0 || other < 0 || rumble(other, 30000) < 0) return 2;
+    return play(fd, id, 0);
+  }
   if (argv[1][0] == 'p') {
     int other = open("/dev/input/event16", O_RDWR | O_NONBLOCK);
     if (other < 0 || rumble(fd, 40000) < 0 || rumble(other, 30000) < 0) return 2;
@@ -125,6 +173,15 @@ class FakeinputRumbleStopTest(unittest.TestCase):
     def test_closing_the_controller_stops_its_held_rumble(self):
         self.assertEqual(self.packets("close")[-1], (0, 0, 0))
 
+    def test_uploading_an_inactive_effect_leaves_the_playing_effect_in_control(self):
+        self.assertEqual(self.packets("upload"), [(40000, 20000, 0xffff), (0, 0, 0)])
+
+    def test_updating_the_playing_effect_changes_the_vibration(self):
+        self.assertEqual(self.packets("active"), [(40000, 20000, 0xffff), (12345, 0, 0xffff), (0, 0, 0)])
+
+    def test_a_child_can_explicitly_stop_the_inherited_effect(self):
+        self.assertEqual(self.packets("inherited")[-1], (0, 0, 0))
+
     def test_erasing_the_playing_effect_stops_it(self):
         self.assertEqual(self.packets("erase")[-1], (0, 0, 0))
 
@@ -136,6 +193,16 @@ class FakeinputRumbleStopTest(unittest.TestCase):
 
     def test_closing_an_older_handle_leaves_the_newer_rumble_on_the_slot(self):
         self.assertEqual(self.packets("pair")[-1], (30000, 20000, 0xffff))
+
+    def test_the_advertised_effect_limit_is_enforced_and_an_erased_slot_is_reused(self):
+        env = dict(os.environ, LD_PRELOAD=str(self.library), FAKE_EVDEV_DIR=str(self.hooks), FAKE_EVDEV_VIBRATION="0")
+        subprocess.run([str(self.game), "limit"], env=env, check=True, timeout=10)
+
+    def test_a_reopened_controller_cannot_replay_an_effect_from_its_previous_handle(self):
+        self.assertEqual(self.packets("reopen")[-1], (0, 0, 0))
+
+    def test_stopping_an_old_effect_leaves_another_handles_rumble_alone(self):
+        self.assertEqual(self.packets("stop")[-1], (30000, 20000, 0xffff))
 
     def test_a_held_effect_still_plays_until_then(self):
         self.assertIn((40000, 20000, 0xffff), self.packets("keep"))

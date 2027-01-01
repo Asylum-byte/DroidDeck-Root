@@ -52,11 +52,15 @@ object NexusLayout {
     private val PLUGIN = Regex(".*\\.(esp|esm|esl)", RegexOption.IGNORE_CASE)
     private val DATA_FILE = Regex(".*\\.(esp|esm|esl|bsa|ba2)", RegexOption.IGNORE_CASE)
     private val ROOT_FILE = Regex(".*\\.(exe|dll|asi)", RegexOption.IGNORE_CASE)
-    private val ROOT_DIRS = setOf("data", "bepinex", "mods", "bin", "archive", "r6", "red4ext", "engine", "plugins", "reshade-shaders", "scripts")
+    private val ROOT_DIRS = setOf(
+        "data", "bepinex", "mods", "bin", "archive", "r6", "red4ext", "engine", "plugins", "reshade-shaders", "scripts", "natives", "reframework",
+    )
+    private val PAK = Regex(".*\\.(pak|utoc|ucas|sig)", RegexOption.IGNORE_CASE)
+    private val CODE = Regex(".*\\.(exe|dll|asi|lua)", RegexOption.IGNORE_CASE)
 
     sealed class Plan {
         /** [files] maps each archive path to its path in the game folder. */
-        data class Files(val files: Map<String, String>) : Plan() {
+        data class Files(val files: Map<String, String>, val loader: Boolean = false) : Plan() {
             fun plugins(data: String = "Data"): List<String> = files.values.filter { it.count { c -> c == '/' } == 1 && it.startsWith("$data/", true) && PLUGIN.matches(it) }
                 .map { it.substringAfter('/') }
         }
@@ -65,12 +69,19 @@ object NexusLayout {
         object Choices : Plan()
     }
 
-    fun plan(domain: String, paths: List<String>, archiveName: String): Plan {
+    /** [dir] is the game folder, which tells an Unreal Engine game or PAYDAY 2 by what is in it. */
+    fun plan(domain: String, paths: List<String>, archiveName: String, dir: java.io.File? = null): Plan {
         val all = paths.map { it.replace('\\', '/').trim('/') }.filter { it.isNotEmpty() && !it.endsWith("/") }
         val files = all.filterNot { p -> p.split('/').any { it.equals("__MACOSX", true) } || p.substringAfterLast('/').equals(".DS_Store", true) }
         if (files.any { it.split('/').any { part -> part.equals("fomod", true) } && it.endsWith("ModuleConfig.xml", true) }) return Plan.Choices
-        if (domain == "stardewvalley") smapi(files, archiveName)?.let { return Plan.Files(it) }
-        val (prefix, inner) = unwrap(files, bethesda(domain) != null)
+        if (domain == "stardewvalley") folders(files, { it.equals("manifest.json", true) }, "Mods", archiveName)?.let { return Plan.Files(it) }
+        if (dir != null) {
+            unreal(files, dir, archiveName)?.let { return Plan.Files(it) }
+            if (java.io.File(dir, "payday2_win32_release.exe").isFile) return Plan.Files(payday2(files, archiveName))
+        }
+        // Mod loaders of the PC Sonic games read a folder per mod, with a mod.ini, from mods.
+        if (bethesda(domain) == null) folders(files, { it.equals("mod.ini", true) }, "mods", archiveName)?.let { return Plan.Files(it, loader = true) }
+        val (prefix, inner) = unwrap(files, bethesda(domain) != null, dir)
         val bethesda = bethesda(domain)
         val placed = if (bethesda == null) inner else {
             val tops = inner.map { it.substringBefore('/') }.toSet()
@@ -93,31 +104,91 @@ object NexusLayout {
     }
 
     /** Takes off folders that only wrap the mod, like `ModName-1.2/`. Returns the removed prefix and the paths without it. */
-    private fun unwrap(files: List<String>, bethesda: Boolean): Pair<String, List<String>> {
+    private fun unwrap(files: List<String>, bethesda: Boolean, dir: java.io.File? = null): Pair<String, List<String>> {
+        val own = dir?.listFiles()?.filter { it.isDirectory }?.map { it.name.lowercase() }?.toSet().orEmpty()
         var prefix = ""
         var inner = files
         while (inner.isNotEmpty() && inner.all { '/' in it }) {
             val top = inner.first().substringBefore('/')
             if (inner.any { it.substringBefore('/') != top }) break
             val lower = top.lowercase()
-            if (lower in ROOT_DIRS || (bethesda && lower in DATA_ENTRIES)) break
+            if (lower in ROOT_DIRS || lower in own || (bethesda && lower in DATA_ENTRIES)) break
             prefix += "$top/"
             inner = inner.map { it.substringAfter('/') }
         }
         return prefix to inner
     }
 
-    /** SMAPI mods are folders with a manifest.json, each going in Mods under its own name. */
-    private fun smapi(files: List<String>, archiveName: String): Map<String, String>? {
-        val manifests = files.filter { it.substringAfterLast('/').equals("manifest.json", true) }
+    /** The Content/Paks folder of an Unreal Engine game, as a path in [dir]. */
+    private fun paks(dir: java.io.File): String? = dir.walkTopDown().maxDepth(4)
+        .onEnter { it == dir || (!it.name.startsWith(".") && it.name != "Engine") }
+        .filter { it.name == "Paks" && it.parentFile?.name == "Content" && it.isDirectory }
+        .minByOrNull { it.path.length }?.relativeTo(dir)?.invariantSeparatorsPath
+
+    /**
+     * Unreal Engine loads paks from any folder in Content/Paks, with ~mods after the game's own. An archive laid out from
+     * the game or project folder keeps its layout. A folder with a .uplugin goes in the project's Mods, and an .asi in
+     * the plugins folder ASI loaders read. Null for an archive with other code whose place this cannot tell.
+     */
+    private fun unreal(files: List<String>, dir: java.io.File, archiveName: String): Map<String, String>? {
+        val known = Regex("(^|/)(Content/Paks|Binaries/Win64|Binaries/WinGDK|~mods|LogicMods)/", RegexOption.IGNORE_CASE)
+        if (files.none { PAK.matches(it) || known.containsMatchIn(it) || it.endsWith(".uplugin", true) }) return null
+        val paks = paks(dir) ?: return null
+        val project = paks.removeSuffix("Content/Paks")
+        val plugins = folders(files, { it.endsWith(".uplugin", true) }, "${project}Mods", archiveName).orEmpty()
+        val asi = files.filter { it.endsWith(".asi", true) }.map { it.substringBeforeLast('.') }.toSet()
+        val loose = files.filter { it !in plugins && PAK.matches(it) && !known.containsMatchIn(it) }
+        val wrap = if (loose.isEmpty()) "" else loose.map { it.substringBeforeLast('/', "") }.reduce { a, b ->
+            a.split('/').zip(b.split('/')).takeWhile { (x, y) -> x == y }.joinToString("/") { it.first }
+        }
+        val placed = LinkedHashMap<String, String>()
+        for (path in files) {
+            val at = known.find(path)
+            val rest = at?.let { path.substring(it.range.last + 1) }
+            placed[path] = when {
+                path in plugins -> plugins.getValue(path)
+                at != null -> when (val folder = at.groupValues[2].lowercase()) {
+                    "content/paks" -> "$paks/$rest"
+                    "~mods" -> "$paks/~mods/$rest"
+                    "logicmods" -> "$paks/LogicMods/$rest"
+                    else -> "${project}Binaries/" + (if (folder.endsWith("gdk")) "WinGDK" else "Win64") + "/$rest"
+                }
+                PAK.matches(path) -> "$paks/~mods/" + path.removePrefix(wrap).trimStart('/')
+                path.substringBeforeLast('.') in asi -> "${project}Binaries/Win64/plugins/" + path.substringAfterLast('/')
+                CODE.matches(path) -> return null
+                else -> continue
+            }
+        }
+        return placed
+    }
+
+    /** PAYDAY 2 loads script mods, which have a mod.txt, from mods and replaced game files from assets/mod_overrides. */
+    private fun payday2(files: List<String>, archiveName: String): Map<String, String> {
+        folders(files, { it.equals("mod.txt", true) }, "mods", archiveName)?.let { return it }
+        val top = files.map { it.substringBefore('/', "") }.toSet().singleOrNull().orEmpty()
+        return files.associateWith { path ->
+            when {
+                top.lowercase() in setOf("assets", "mods") -> path
+                top.equals("mod_overrides", true) -> "assets/$path"
+                top.isNotEmpty() -> "assets/mod_overrides/$path"
+                else -> "assets/mod_overrides/${folderName(archiveName)}/$path"
+            }
+        }
+    }
+
+    private fun folderName(archiveName: String) = archiveName.substringBeforeLast('.').substringBefore('-').trim().ifEmpty { "Mod" }
+
+    /** Mods that are folders with a [marker] file, such as SMAPI's manifest.json, each going in [parent] under its own name. */
+    private fun folders(files: List<String>, marker: (String) -> Boolean, parent: String, archiveName: String): Map<String, String>? {
+        val manifests = files.filter { marker(it.substringAfterLast('/')) }
         if (manifests.isEmpty()) return null
         // A folder with a manifest inside another mod's folder is part of that mod (content packs bundled with it).
         val roots = manifests.map { it.substringBeforeLast('/', "") }.sortedBy { it.length }
             .fold(emptyList<String>()) { kept, dir -> if (kept.any { it.isEmpty() || dir.startsWith("$it/") }) kept else kept + dir }
         return files.mapNotNull { path ->
             val root = roots.firstOrNull { it.isEmpty() || path.startsWith("$it/") } ?: return@mapNotNull null
-            val name = if (root.isEmpty()) archiveName.substringBeforeLast('.').substringBefore('-').trim().ifEmpty { "Mod" } else root.substringAfterLast('/')
-            path to "Mods/$name/" + if (root.isEmpty()) path else path.removePrefix("$root/")
+            val name = if (root.isEmpty()) folderName(archiveName) else root.substringAfterLast('/')
+            path to "$parent/$name/" + if (root.isEmpty()) path else path.removePrefix("$root/")
         }.toMap()
     }
 
