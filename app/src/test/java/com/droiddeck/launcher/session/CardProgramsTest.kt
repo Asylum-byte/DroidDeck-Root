@@ -73,13 +73,17 @@ class CardProgramsTest {
         file(File(steam, "steamrtarm64/steam"), 300_000, program)
         file(File(steam, "userdata/1/save"), 100_000)
         file(File(steam, "config/htmlcache/data_1"), 100_000)
+        val common = File(steam, "steamapps/common")
+        file(File(common, "SteamLinuxRuntime_4/.droiddeck-in-place"), 0)
+        file(File(common, "SteamLinuxRuntime_4/files/libSDL3.so"), 300_000, library)
+        file(File(common, "SteamLinuxRuntime_sniper/files/libSDL3.so"), 300_000, library)
         val proton = File(steam, "compatibilitytools.d/Proton")
         file(File(proton, "files/lib/wine/aarch64-unix/ntdll.so"), 300_000, library)
         file(File(proton, "files/lib/wine/aarch64-windows/d3dx9.dll"), 300_000, "MZ".toByteArray())
         assertEquals(
             setOf(
                 "usr/lib/aarch64-linux-gnu/libLLVM.so.20.1", "usr/lib/locale/aa_DJ.utf8/LC_CTYPE", "usr/share/icons/theme.cache",
-                "usr/lib/i386-linux-gnu/libX11.so.6.4.0",
+                "usr/lib/i386-linux-gnu/libX11.so.6.4.0", "root/.local/share/Steam/steamapps/common/SteamLinuxRuntime_4/files/libSDL3.so",
                 "root/.local/share/Steam/steamrtarm64/steamui.so", "root/.local/share/Steam/compatibilitytools.d/Proton/files/lib/wine/aarch64-unix/ntdll.so",
             ),
             names(CardPrograms.files(root, listOf(steam), listOf(proton)), root),

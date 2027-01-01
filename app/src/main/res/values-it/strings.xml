@@ -3490,6 +3490,12 @@
     <string name="storage_default_hint">Le nuove installazioni dai negozi vanno nella posizione selezionata. I giochi esistenti restano dove sono. Le librerie di Steam mantengono la propria impostazione.</string>
     <string name="storage_shared_mount">Memoria del telefono in Linux</string>
     <string name="storage_shared_mount_hint">Monta la memoria interna del telefono in /root/Storage. Se disattivato, vengono montate solo le cartelle dei giochi che hai aggiunto da lì. Le schede SD non sono interessate. Si applica dalla prossima sessione.</string>
+    <string name="storage_card_all">Tieni il più possibile sulla scheda SD</string>
+    <string name="storage_card_all_hint">Steam, Proton e i dati dei giochi passano sulla scheda e i nuovi file li seguono. I salvataggi restano nel dispositivo. Steam e i giochi impiegano un po\' di più ad avviarsi e hanno bisogno della scheda.</string>
+    <string name="storage_card_choose">Scegli cosa va sulla scheda</string>
+    <string name="storage_card_insert">Inserisci la scheda SD per modificare questa opzione.</string>
+    <string name="storage_card_format">Questa scheda SD non può contenere Steam e il sistema Linux. Formattala in exFAT per spostarli lì.</string>
+    <string name="storage_card_held">Una sessione salvata usa ancora questi file. Verranno spostati quando non esisterà più.</string>
     <string name="storage_proton_card">Mantieni Proton sulla scheda SD</string>
     <string name="storage_proton_card_hint">Sposta i file Windows di Proton sulla scheda, circa 1,5 GB per versione. I giochi si avviano alcuni secondi più lentamente e richiedono che la scheda sia inserita.</string>
     <string name="storage_proton_card_moving">Spostamento di Proton… %1$d%%</string>

@@ -3575,6 +3575,12 @@
     <string name="storage_default_hint">تُثبَّت ألعاب المتاجر الجديدة في الموقع المحدد. تبقى الألعاب الحالية في مكانها. تحتفظ مكتبات Steam بإعدادها الخاص.</string>
     <string name="storage_shared_mount">مساحة تخزين الهاتف في Linux</string>
     <string name="storage_shared_mount_hint">يربط مساحة التخزين الداخلية لهاتفك في /root/Storage. عند إيقافه، تُربط فقط مجلدات الألعاب التي أضفتها منها. لا تتأثر بطاقات SD. يُطبَّق في الجلسة التالية.</string>
+    <string name="storage_card_all">الاحتفاظ بأكبر قدر ممكن على بطاقة SD</string>
+    <string name="storage_card_all_hint">ينتقل Steam وProton وبيانات الألعاب إلى البطاقة، وتتبعها الملفات الجديدة. تبقى ملفات الحفظ في الداخل. يستغرق بدء تشغيل Steam والألعاب وقتًا أطول قليلًا ويحتاج إلى البطاقة.</string>
+    <string name="storage_card_choose">اختر ما يوضع على البطاقة</string>
+    <string name="storage_card_insert">أدخل بطاقة SD لتغيير هذا الإعداد.</string>
+    <string name="storage_card_format">لا يمكن لبطاقة SD هذه حفظ Steam ونظام Linux. هيّئها بتنسيق exFAT لنقلهما إليها.</string>
+    <string name="storage_card_held">لا تزال جلسة محفوظة تستخدم هذه الملفات. ستُنقل بعد زوالها.</string>
     <string name="storage_proton_card">إبقاء Proton على بطاقة SD</string>
     <string name="storage_proton_card_hint">ينقل ملفات Proton الخاصة بنظام Windows إلى البطاقة، بحجم نحو 1.5 غيغابايت لكل إصدار. تبدأ الألعاب بعد بضع ثوانٍ أبطأ، وتحتاج إلى إدخال البطاقة.</string>
     <string name="storage_proton_card_moving">جارٍ نقل Proton… %1$d%%</string>

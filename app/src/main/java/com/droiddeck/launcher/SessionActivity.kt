@@ -1654,6 +1654,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                     endedDetail = loading.endedDetail,
                     onRetry = { retrySession() },
                     onRepair = if (repairOffered) ({ repairRuntime() }) else null,
+                    retryFirst = cardMissing(),
                     onAppInfo = if (appInfoOffered) ({ openAppInfo() }) else null,
                     onShareLogs = { shareCurrentSessionLogs() },
                     onClose = { finish() },
@@ -4597,7 +4598,11 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
 
     private class EndHint(val text: String, val evenOnSuccess: Boolean = false, val repair: Boolean = false, val appInfo: Boolean = false)
 
+    private fun cardMissing() = SessionState.failureCode == com.droiddeck.launcher.session.CardPrograms.FAILURE_CODE
+
     private fun runtimeDamageHint(): EndHint? {
+        // Its libraries are on the card: putting that back repairs it
+        if (cardMissing()) return startFailureHint()
         val broken = runCatching { com.droiddeck.launcher.runtime.RuntimeHealth.brokenLibraryLinks(this) }.getOrDefault(emptyList())
         if (broken.isEmpty()) return null
         Log.w(TAG, "runtime has ${broken.size} broken library link(s): ${broken.take(8).joinToString()}")

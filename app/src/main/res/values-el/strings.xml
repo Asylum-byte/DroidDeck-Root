@@ -3463,6 +3463,12 @@
     <string name="storage_default_hint">Οι νέες εγκαταστάσεις από καταστήματα πηγαίνουν στην επιλεγμένη τοποθεσία. Τα υπάρχοντα παιχνίδια μένουν όπου είναι. Οι βιβλιοθήκες Steam διατηρούν τη δική τους ρύθμιση.</string>
     <string name="storage_shared_mount">Αποθηκευτικός χώρος τηλεφώνου στο Linux</string>
     <string name="storage_shared_mount_hint">Προσαρτά τον εσωτερικό χώρο αποθήκευσης του τηλεφώνου σας στο /root/Storage. Όταν είναι απενεργοποιημένο, προσαρτώνται μόνο οι φάκελοι παιχνιδιών που προσθέσατε από αυτόν. Οι κάρτες SD δεν επηρεάζονται. Ισχύει από την επόμενη συνεδρία.</string>
+    <string name="storage_card_all">Διατήρηση όσο το δυνατόν περισσότερων στην κάρτα SD</string>
+    <string name="storage_card_all_hint">Το Steam, το Proton και τα δεδομένα παιχνιδιών μεταφέρονται στην κάρτα και τα νέα αρχεία ακολουθούν. Οι αποθηκεύσεις μένουν στη συσκευή. Το Steam και τα παιχνίδια ξεκινούν λίγο πιο αργά και χρειάζονται την κάρτα.</string>
+    <string name="storage_card_choose">Επιλογή του τι μπαίνει στην κάρτα</string>
+    <string name="storage_card_insert">Τοποθετήστε την κάρτα SD για να το αλλάξετε.</string>
+    <string name="storage_card_format">Αυτή η κάρτα SD δεν μπορεί να χωρέσει το Steam και το σύστημα Linux. Διαμορφώστε την ως exFAT για να μεταφερθούν εκεί.</string>
+    <string name="storage_card_held">Μια αποθηκευμένη συνεδρία χρησιμοποιεί ακόμη αυτά τα αρχεία. Θα μεταφερθούν όταν πάψει να υπάρχει.</string>
     <string name="storage_proton_card">Διατήρηση του Proton στην κάρτα SD</string>
     <string name="storage_proton_card_hint">Μετακινεί τα αρχεία των Windows του Proton στην κάρτα, περίπου 1,5 GB ανά έκδοση. Τα παιχνίδια ξεκινούν λίγα δευτερόλεπτα πιο αργά και χρειάζονται την κάρτα τοποθετημένη.</string>
     <string name="storage_proton_card_moving">Μετακίνηση του Proton… %1$d%%</string>

@@ -1397,13 +1397,26 @@ object SessionPrefs {
     @JvmStatic
     fun mountSharedStorage(context: Context): Boolean = prefs(context).getBoolean("mountSharedStorage", true)
 
-    fun protonOnCard(context: Context): Boolean = prefs(context).getBoolean("protonOnCard", false)
+    /** Every card switch that was not set by itself follows this one, and so does each that a later version adds. */
+    fun allOnCard(context: Context): Boolean = prefs(context).getBoolean("allOnCard", false)
+
+    fun setAllOnCard(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("allOnCard", on).remove("protonOnCard")
+            .apply { CardCaches.Kind.entries.forEach { remove("cacheOnCard.${it.key}") } }.apply()
+    }
+
+    /** A new install with a card in it starts on the card. Whoever had a choice keeps it. */
+    fun startOnCard(context: Context) {
+        if (!prefs(context).contains("allOnCard") && CardFolders.root(context) != null) setAllOnCard(context, true)
+    }
+
+    fun protonOnCard(context: Context): Boolean = prefs(context).getBoolean("protonOnCard", allOnCard(context))
 
     fun setProtonOnCard(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean("protonOnCard", on).apply()
     }
 
-    fun cacheOnCard(context: Context, kind: CardCaches.Kind): Boolean = prefs(context).getBoolean("cacheOnCard.${kind.key}", false)
+    fun cacheOnCard(context: Context, kind: CardCaches.Kind): Boolean = prefs(context).getBoolean("cacheOnCard.${kind.key}", allOnCard(context))
 
     fun setCacheOnCard(context: Context, kind: CardCaches.Kind, on: Boolean) {
         prefs(context).edit().putBoolean("cacheOnCard.${kind.key}", on).apply()

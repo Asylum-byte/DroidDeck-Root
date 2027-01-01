@@ -290,6 +290,7 @@ object DeviceReport {
         val broken = runCatching { com.droiddeck.launcher.runtime.RuntimeHealth.brokenLibraryLinks(context) }.getOrDefault(emptyList())
         k("Broken library links", if (broken.isEmpty()) "none" else "${broken.size}: ${broken.take(8).joinToString()}")
         k("Runtime root", LinuxRuntime.rootDir(context).path)
+        if (com.droiddeck.launcher.session.CardPrograms.missing(context.filesDir)) k("SD card with the runtime's files", "NOT INSERTED")
 
         h("Settings in effect")
         k("Client core override", SessionPrefs.clientCpusOverride(context))

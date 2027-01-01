@@ -30,6 +30,11 @@ internal object CardFolders {
 
     class NoSpace(val needed: Long) : IOException("needs $needed bytes free")
 
+    /** A saved session opens its files again by their paths. */
+    class Held : IOException("a saved session holds these files")
+
+    class WrongFormat : IOException("the card does not keep file times")
+
     /** The app's folder on a removable card, or null while none is mounted. */
     fun root(context: Context): File? {
         val primary = context.getExternalFilesDir(null)?.absolutePath
@@ -48,7 +53,6 @@ internal object CardFolders {
 
     private class Scan(var clean: Boolean = true)
 
-    /** Bytes of a file or of a folder's files, links not followed. */
     /** Bytes of [f] that are inside. A link has none: a walk that starts at one would ask the card about it. */
     fun size(f: File, cancelled: () -> Boolean = { false }): Long = if (link(f) != null) 0 else
         f.walkTopDown().onEnter { link(it) == null }.onEach { stopIf(cancelled) }.filter { link(it) == null && it.isFile }.sumOf { it.length() }

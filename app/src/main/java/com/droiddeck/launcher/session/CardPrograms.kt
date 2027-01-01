@@ -66,6 +66,7 @@ internal object CardPrograms {
     fun files(system: File, clients: List<File>, protons: List<File>, moved: Boolean = false): List<File> =
         listOf("usr", "opt/droiddeck", "var/lib/droiddeck", FEX_TREE).flatMap { below(File(system, it), moved = moved) } +
             clients.flatMap { client -> CLIENT.flatMap { below(File(client, it), moved = moved) } } +
+            clients.flatMap(CardCaches::inPlace).flatMap { below(it, moved = moved) } +
             protons.flatMap { libraries(it, moved) }
 
     // The Windows files of a Proton build have a switch of their own (ProtonOnCard)

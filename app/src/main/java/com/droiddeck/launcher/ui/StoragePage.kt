@@ -58,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -897,42 +898,64 @@ private fun ToolsView(report: StorageReport, sessionRunning: Boolean, onBack: ()
     )
 }
 
+private class CardSwitch(val kind: CardCaches.Kind?, val label: Int, val hint: Int) {
+    val tag get() = kind?.key ?: "proton"
+}
+
+private val CARD_SWITCHES = listOf(
+    CardSwitch(null, R.string.storage_proton_card, R.string.storage_proton_card_hint),
+    CardSwitch(CardCaches.Kind.SHADERS, R.string.storage_card_shaders, R.string.storage_card_shaders_hint),
+    CardSwitch(CardCaches.Kind.GAME_CODE, R.string.storage_card_game_code, R.string.storage_card_game_code_hint),
+    CardSwitch(CardCaches.Kind.WINDOWS, R.string.storage_card_windows, R.string.storage_card_windows_hint),
+    CardSwitch(CardCaches.Kind.STEAM_UPDATES, R.string.storage_card_steam_updates, R.string.storage_card_steam_updates_hint),
+    CardSwitch(CardCaches.Kind.STEAM_ART, R.string.storage_card_steam_art, R.string.storage_card_steam_art_hint),
+    CardSwitch(CardCaches.Kind.STEAM_TOOLS, R.string.storage_card_steam_tools, R.string.storage_card_steam_tools_hint),
+    CardSwitch(CardCaches.Kind.PROGRAMS, R.string.storage_card_programs, R.string.storage_card_programs_hint),
+)
+
 @Composable
 private fun CardGroup(sessionRunning: Boolean) {
     val ctx = LocalContext.current
     var changes by remember { mutableIntStateOf(0) }
-    val card = remember(changes) { ProtonOnCard.card(ctx) }
-    val proton = remember(changes) { SessionPrefs.protonOnCard(ctx) }
-    val caches = remember(changes) { CardCaches.Kind.entries.associateWith { SessionPrefs.cacheOnCard(ctx, it) } }
-    if (card == null && !proton && caches.values.none { it }) return
-    val inside by produceState(emptyMap<CardCaches.Kind, Long>(), changes) {
-        value = withContext(Dispatchers.IO) { CardCaches.Kind.entries.associateWith { CardCaches.inside(ctx, it) } }
+    val card = remember(changes) { ProtonOnCard.card(ctx) } != null || StorageState.cards.isNotEmpty()
+    val states = remember(changes) {
+        CARD_SWITCHES.associateWith { s -> if (s.kind == null) SessionPrefs.protonOnCard(ctx) else SessionPrefs.cacheOnCard(ctx, s.kind) }
+            .filter { (s, on) -> s.kind != CardCaches.Kind.PROGRAMS || on || CardPrograms.offered(ctx) }
     }
+    if (!card && states.values.none { it }) return
+    val inside by produceState(emptyMap<CardSwitch, Long>(), changes) {
+        value = withContext(Dispatchers.IO) {
+            states.keys.associateWith { runCatching { if (it.kind == null) ProtonOnCard.inside(ctx) else CardCaches.inside(ctx, it.kind) }.getOrDefault(0L) }
+        }
+    }
+    val labels = states.keys.map { stringResource(it.label) }
+    val jump = SettingsJump.target?.label
+    var open by remember { mutableStateOf(false) }
+    if (jump != null && jump in labels) SideEffect { open = true }
 
     @Composable
     fun row(label: Int, hint: Int, tag: String, on: Boolean, frees: Long, move: (Boolean, (Long?) -> Unit) -> Unit) {
-        val size = if (!on && frees >= ONE_MB) " " + stringResource(R.string.storage_card_frees, gb(frees)) else ""
-        SettingsRow(stringResource(label), stringResource(hint) + size) {
+        val size = if (frees >= ONE_MB) " " + stringResource(R.string.storage_card_frees, gb(frees)) else ""
+        SettingsRow(stringResource(label), stringResource(if (card) hint else R.string.storage_card_insert) + if (card) size else "") {
             ToggleSwitch(
-                on, enabled = !sessionRunning && !StorageState.busy && card != null,
+                on, enabled = !sessionRunning && !StorageState.busy && card,
                 label = stringResource(label), modifier = Modifier.testTag("setting-$tag-card"),
             ) { move(it) { changes++ } }
         }
     }
     SettingsGroup(stringResource(R.string.gstore_sd_card)) {
-        row(R.string.storage_proton_card, R.string.storage_proton_card_hint, "proton", proton, 0) { on, done -> StorageState.protonOnCard(ctx, on, done) }
-        for ((kind, on) in caches) {
-            if (kind == CardCaches.Kind.PROGRAMS && !on && !CardPrograms.offered(ctx)) continue
-            val (label, hint) = when (kind) {
-                CardCaches.Kind.SHADERS -> R.string.storage_card_shaders to R.string.storage_card_shaders_hint
-                CardCaches.Kind.GAME_CODE -> R.string.storage_card_game_code to R.string.storage_card_game_code_hint
-                CardCaches.Kind.WINDOWS -> R.string.storage_card_windows to R.string.storage_card_windows_hint
-                CardCaches.Kind.STEAM_UPDATES -> R.string.storage_card_steam_updates to R.string.storage_card_steam_updates_hint
-                CardCaches.Kind.STEAM_ART -> R.string.storage_card_steam_art to R.string.storage_card_steam_art_hint
-                CardCaches.Kind.STEAM_TOOLS -> R.string.storage_card_steam_tools to R.string.storage_card_steam_tools_hint
-                CardCaches.Kind.PROGRAMS -> R.string.storage_card_programs to R.string.storage_card_programs_hint
-            }
-            row(label, hint, kind.key, on, inside[kind] ?: 0) { to, done -> StorageState.cacheOnCard(ctx, kind, to, done) }
+        row(
+            R.string.storage_card_all, R.string.storage_card_all_hint, "all", states.values.all { it },
+            states.filterValues { !it }.keys.sumOf { inside[it] ?: 0L },
+        ) { on, done -> StorageState.allOnCard(ctx, on, done) }
+        SettingsRow(stringResource(R.string.storage_card_choose), null) {
+            SecondaryButton(
+                stringResource(if (open) R.string.common_hide else R.string.setup_details), compact = true,
+                modifier = Modifier.testTag("card-choose"),
+            ) { open = !open }
+        }
+        if (open) for ((s, on) in states) row(s.label, s.hint, s.tag, on, if (on) 0L else inside[s] ?: 0L) { to, done ->
+            if (s.kind == null) StorageState.protonOnCard(ctx, to, done) else StorageState.cacheOnCard(ctx, s.kind, to, done)
         }
     }
 }

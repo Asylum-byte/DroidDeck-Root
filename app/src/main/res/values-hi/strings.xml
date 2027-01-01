@@ -3463,6 +3463,12 @@
     <string name="storage_default_hint">स्टोर से नए इंस्टॉल चुनी गई जगह पर जाते हैं। मौजूदा गेम जहां हैं वहीं रहते हैं। Steam लाइब्रेरी अपनी सेटिंग रखती हैं।</string>
     <string name="storage_shared_mount">Linux में फ़ोन स्टोरेज</string>
     <string name="storage_shared_mount_hint">आपके फ़ोन का इंटरनल स्टोरेज /root/Storage पर माउंट करता है। बंद होने पर केवल वही गेम फ़ोल्डर माउंट होते हैं जो आपने उसमें से जोड़े हैं। SD कार्ड पर असर नहीं पड़ता। अगले सत्र से लागू होता है।</string>
+    <string name="storage_card_all">जितना हो सके SD कार्ड पर रखें</string>
+    <string name="storage_card_all_hint">Steam, Proton और गेम का डेटा कार्ड पर चला जाता है और नई फ़ाइलें भी वहीं जाती हैं। सेव डिवाइस में ही रहते हैं। Steam और गेम शुरू होने में थोड़ा ज़्यादा समय लेते हैं और उन्हें कार्ड चाहिए।</string>
+    <string name="storage_card_choose">चुनें कि कार्ड पर क्या जाए</string>
+    <string name="storage_card_insert">इसे बदलने के लिए SD कार्ड लगाएँ।</string>
+    <string name="storage_card_format">यह SD कार्ड Steam और Linux सिस्टम नहीं रख सकता। उन्हें वहाँ ले जाने के लिए इसे exFAT में फ़ॉर्मैट करें।</string>
+    <string name="storage_card_held">एक सेव किया गया सेशन अब भी इन फ़ाइलों का इस्तेमाल कर रहा है। उसके हटने पर ये चली जाएँगी।</string>
     <string name="storage_proton_card">Proton को SD कार्ड पर रखें</string>
     <string name="storage_proton_card_hint">Proton की Windows फ़ाइलों को कार्ड पर ले जाता है, प्रति संस्करण लगभग 1.5 GB। गेम कुछ सेकंड धीरे शुरू होते हैं और कार्ड लगा होना ज़रूरी है।</string>
     <string name="storage_proton_card_moving">Proton ले जाया जा रहा है… %1$d%%</string>

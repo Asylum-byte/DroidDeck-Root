@@ -75,6 +75,9 @@ object ProtonOnCard {
             if (sample.isEmpty()) card(context)?.isDirectory != true else !File(sample).exists()
         }
 
+    /** Bytes that are inside now and can move. */
+    fun inside(context: Context): Long = ProtonExtras.glibcBuildDirs(context).sumOf { b -> movable(b).sumOf { File(b, it).length() } }
+
     fun anyMoved(context: Context): Boolean = ProtonExtras.glibcBuildDirs(context).any { moved(it).isNotEmpty() }
 
     /** Finishes or undoes a move that was cut short inside [build], so each file is either inside or a link again. */
@@ -123,7 +126,7 @@ object ProtonOnCard {
      * [IOException] that says what stopped it.
      */
     fun apply(context: Context, on: Boolean, cancelled: () -> Boolean = { false }, onProgress: (Int) -> Unit = {}): Long = synchronized(CardFolders.lock) {
-        if (ProtonExtras.heldBySave(context)) throw IOException("a saved session holds Proton's files")
+        if (ProtonExtras.heldBySave(context)) throw CardFolders.Held()
         val builds = ProtonExtras.glibcBuildDirs(context)
         builds.forEach(::recover)
         val total = builds.sumOf { b ->
@@ -162,7 +165,7 @@ object ProtonOnCard {
         if (!SessionPrefs.protonOnCard(context) || SessionState.running) return
         runCatching {
             val builds = ProtonExtras.glibcBuildDirs(context)
-            val cancelled = { SessionState.running }
+            val cancelled = { SessionState.running || CardCaches.makeWay }
             // Without this, every session would end with a question to the card about each file on it.
             val more = builds.any { movable(it).isNotEmpty() || !File(it, SPLIT).exists() }
             synchronized(CardFolders.lock) {

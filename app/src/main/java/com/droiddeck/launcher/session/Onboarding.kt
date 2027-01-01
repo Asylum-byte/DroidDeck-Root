@@ -64,6 +64,7 @@ object Onboarding {
             done = true
             prefs.edit().putBoolean(KEY_FIRST_RUN_DONE, true).apply()
         }
+        if (!done && runCatching { !LinuxRuntime.isInstalled(context) }.getOrDefault(false)) SessionPrefs.startOnCard(context)
         firstRun.value = !done
     }
 
@@ -81,7 +82,10 @@ object Onboarding {
         val live = firstRun.value && worked
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_FIRST_RUN_DONE, true).apply()
         firstRun.value = false
-        if (live) onFirstRunReady?.invoke()
+        if (live) {
+            Thread({ CardCaches.follow(context) }, "first-card-move").start()
+            onFirstRunReady?.invoke()
+        }
     }
 
     /** Keeps the process in the foreground, with one notification, from the first step until the last one is done or no longer retried. */

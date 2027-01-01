@@ -3504,6 +3504,12 @@
     <string name="storage_default_hint">As novas instalações das lojas vão para o local selecionado. Os jogos existentes ficam onde estão. As bibliotecas do Steam mantêm a sua própria definição.</string>
     <string name="storage_shared_mount">Armazenamento do telemóvel no Linux</string>
     <string name="storage_shared_mount_hint">Monta o armazenamento interno do telemóvel em /root/Storage. Desativado, só são montadas as pastas de jogos que adicionou a partir dele. Os cartões SD não são afetados. Aplica-se na próxima sessão.</string>
+    <string name="storage_card_all">Manter o máximo possível no cartão SD</string>
+    <string name="storage_card_all_hint">O Steam, o Proton e os dados dos jogos passam para o cartão, e os novos ficheiros também. Os jogos guardados ficam no dispositivo. O Steam e os jogos demoram um pouco mais a iniciar e precisam do cartão.</string>
+    <string name="storage_card_choose">Escolher o que vai para o cartão</string>
+    <string name="storage_card_insert">Insira o cartão SD para alterar isto.</string>
+    <string name="storage_card_format">Este cartão SD não pode guardar o Steam e o sistema Linux. Formate-o como exFAT para os mover para lá.</string>
+    <string name="storage_card_held">Uma sessão guardada ainda usa estes ficheiros. Serão movidos quando deixar de existir.</string>
     <string name="storage_proton_card">Manter o Proton no cartão SD</string>
     <string name="storage_proton_card_hint">Move os ficheiros Windows do Proton para o cartão, cerca de 1,5 GB por versão. Os jogos arrancam uns segundos mais devagar e precisam de o cartão estar inserido.</string>
     <string name="storage_proton_card_moving">A mover o Proton… %1$d%%</string>

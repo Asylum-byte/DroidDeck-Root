@@ -3436,6 +3436,12 @@
     <string name="storage_default_hint">Pemasangan kedai baharu pergi ke lokasi yang dipilih. Permainan sedia ada kekal di tempatnya. Pustaka Steam mengekalkan tetapan sendiri.</string>
     <string name="storage_shared_mount">Storan telefon dalam Linux</string>
     <string name="storage_shared_mount_hint">Melekapkan storan dalaman telefon anda di /root/Storage. Apabila dimatikan, hanya folder permainan yang anda tambah dari situ dilekapkan. Kad SD tidak terjejas. Berkuat kuasa pada sesi seterusnya.</string>
+    <string name="storage_card_all">Simpan sebanyak mungkin pada kad SD</string>
+    <string name="storage_card_all_hint">Steam, Proton dan data permainan berpindah ke kad, dan fail baharu menyusul. Simpanan permainan kekal dalam peranti. Steam dan permainan mengambil masa lebih lama sedikit untuk bermula dan memerlukan kad itu.</string>
+    <string name="storage_card_choose">Pilih apa yang disimpan pada kad</string>
+    <string name="storage_card_insert">Masukkan kad SD untuk menukar ini.</string>
+    <string name="storage_card_format">Kad SD ini tidak dapat menyimpan Steam dan sistem Linux. Formatkannya sebagai exFAT untuk memindahkannya ke sana.</string>
+    <string name="storage_card_held">Sesi yang disimpan masih menggunakan fail ini. Fail dipindahkan setelah sesi itu tiada.</string>
     <string name="storage_proton_card">Kekalkan Proton pada kad SD</string>
     <string name="storage_proton_card_hint">Mengalihkan fail Windows Proton ke kad, kira-kira 1.5 GB setiap versi. Permainan bermula beberapa saat lebih perlahan dan memerlukan kad dimasukkan.</string>
     <string name="storage_proton_card_moving">Mengalih Proton… %1$d%%</string>

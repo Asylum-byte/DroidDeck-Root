@@ -56,7 +56,11 @@ object StorageState {
     private var movedAgain = false
     internal var scanner: (Context) -> StorageReport = { scan(it) }
 
-    private fun errorMessage(t: Throwable): String = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
+    private fun errorMessage(t: Throwable): String = when (t) {
+        is CardFolders.Held -> appContext?.getString(R.string.storage_card_held)
+        is CardFolders.WrongFormat -> appContext?.getString(R.string.storage_card_format)
+        else -> null
+    } ?: t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
 
     internal fun resetForTest() {
         report = null
@@ -483,40 +487,78 @@ object StorageState {
         }
     }
 
-    fun protonOnCard(context: Context, on: Boolean, onDone: (Long?) -> Unit) = act(context, "proton-card", { app, _ ->
+    fun protonOnCard(context: Context, on: Boolean, onDone: (Long?) -> Unit) = onCard(context, null, on, onDone)
+
+    fun cacheOnCard(context: Context, kind: CardCaches.Kind, on: Boolean, onDone: (Long?) -> Unit) = onCard(context, kind, on, onDone)
+
+    private fun prefer(app: Context, kind: CardCaches.Kind?, on: Boolean) =
+        if (kind == null) SessionPrefs.setProtonOnCard(app, on) else SessionPrefs.setCacheOnCard(app, kind, on)
+
+    private fun move(app: Context, kind: CardCaches.Kind?, on: Boolean, tidy: Boolean = true, shown: (Int) -> Unit) =
+        if (kind == null) ProtonOnCard.apply(app, on, { SessionState.running }, shown)
+        else CardCaches.apply(app, kind, on, { SessionState.running }, tidy, shown)
+
+    /** Runs [move] once the one that a session's end started has made way. */
+    private fun <T> nextMove(move: () -> T): T {
+        CardCaches.makeWay = true
+        return synchronized(CardFolders.lock) {
+            CardCaches.makeWay = false
+            move()
+        }
+    }
+
+    /** One switch: [kind], or Proton's files for null. */
+    private fun onCard(context: Context, kind: CardCaches.Kind?, on: Boolean, onDone: (Long?) -> Unit) = act(context, "card-${kind?.key ?: "proton"}", { app, _ ->
         try {
             // Set first: a move that is cut short goes on after the next session.
-            if (on) SessionPrefs.setProtonOnCard(app, true)
-            synchronized(CardFolders.lock) {
-                ProtonOnCard.apply(app, on, { SessionState.running }) { pct ->
-                    main.post { progress = app.getString(R.string.storage_proton_card_moving, pct) }
+            if (on) prefer(app, kind, true)
+            nextMove {
+                move(app, kind, on) { pct ->
+                    main.post { progress = app.getString(if (kind == null) R.string.storage_proton_card_moving else R.string.storage_card_moving, pct) }
                 }
-                SessionPrefs.setProtonOnCard(app, on)
+                prefer(app, kind, on)
             }
             // Bringing the files back frees nothing worth reporting.
             on
         } catch (e: CardFolders.NoSpace) {
-            if (on) SessionPrefs.setProtonOnCard(app, ProtonOnCard.anyMoved(app))
-            main.post { lastError = app.getString(R.string.storage_proton_card_no_space, format(e.needed)) }
+            if (on) prefer(app, kind, kind == null && ProtonOnCard.anyMoved(app))
+            main.post { lastError = app.getString(if (kind == null) R.string.storage_proton_card_no_space else R.string.storage_card_no_space, format(e.needed)) }
             false
+        } catch (e: CardFolders.WrongFormat) {
+            prefer(app, kind, false)
+            throw e
         }
     }, onDone)
 
-    fun cacheOnCard(context: Context, kind: CardCaches.Kind, on: Boolean, onDone: (Long?) -> Unit) = act(context, "card-${kind.key}", { app, _ ->
-        try {
-            if (on) SessionPrefs.setCacheOnCard(app, kind, true)
-            synchronized(CardFolders.lock) {
-                CardCaches.apply(app, kind, on, { SessionState.running }) { pct ->
-                    main.post { progress = app.getString(R.string.storage_card_moving, pct) }
+    /** All the switches at once. One that finds no room, or the wrong card, is left as it was; the others go on. */
+    fun allOnCard(context: Context, on: Boolean, onDone: (Long?) -> Unit) = act(context, "card-all", { app, _ ->
+        val kinds = listOf<CardCaches.Kind?>(null) + CardCaches.offered(app)
+        val was = kinds.filter { if (it == null) SessionPrefs.protonOnCard(app) else SessionPrefs.cacheOnCard(app, it) }
+        if (on) SessionPrefs.setAllOnCard(app, true)
+        nextMove {
+            val sizes = kinds.map { kind -> if (!on) 1L else (if (kind == null) ProtonOnCard.inside(app) else CardCaches.inside(app, kind)).coerceAtLeast(1) }
+            val left = LinkedHashMap<CardCaches.Kind?, Exception>()
+            var before = 0L
+            kinds.forEachIndexed { i, kind ->
+                try {
+                    move(app, kind, on, tidy = i == kinds.lastIndex) { pct ->
+                        val all = ((before * 100 + sizes[i] * pct) / sizes.sum()).toInt()
+                        main.post { progress = app.getString(R.string.storage_card_moving, all) }
+                    }
+                } catch (e: CardFolders.NoSpace) {
+                    left[kind] = e
+                } catch (e: CardFolders.WrongFormat) {
+                    left[kind] = e
                 }
-                SessionPrefs.setCacheOnCard(app, kind, on)
+                before += sizes[i]
             }
-            on
-        } catch (e: CardFolders.NoSpace) {
-            if (on) SessionPrefs.setCacheOnCard(app, kind, false)
-            main.post { lastError = app.getString(R.string.storage_card_no_space, format(e.needed)) }
-            false
+            if (!on) SessionPrefs.setAllOnCard(app, false)
+            left.keys.forEach { prefer(app, it, it in was) }
+            left.values.firstOrNull()?.let { e ->
+                main.post { lastError = if (e is CardFolders.NoSpace) app.getString(R.string.storage_card_no_space, format(e.needed)) else errorMessage(e) }
+            }
         }
+        on
     }, onDone)
 
     /**

@@ -134,6 +134,7 @@ internal object SettingsIndex {
         SettingsEntry(SettingsPlace.TAB, R.string.fm_rail_title, tab = "files", words = listOf("file manager", "explorer", "folder", "zip", "extract", "copy", "trash")),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_storage, tab = "storage", words = listOf("sd card", "space", "uninstall", "disk")),
         SettingsEntry(SettingsPlace.TAB, R.string.storage_proton_card, tab = "storage", words = listOf("sdcard", "wine", "space")),
+        SettingsEntry(SettingsPlace.TAB, R.string.storage_card_all, tab = "storage", words = listOf("sdcard", "move", "external", "everything", "space")),
         SettingsEntry(SettingsPlace.TAB, R.string.storage_card_shaders, tab = "storage", words = listOf("sdcard", "cache", "space")),
         SettingsEntry(SettingsPlace.TAB, R.string.storage_card_game_code, tab = "storage", words = listOf("sdcard", "fex", "cache", "space")),
         SettingsEntry(SettingsPlace.TAB, R.string.storage_card_windows, tab = "storage", words = listOf("sdcard", "prefix", "wine", "space")),

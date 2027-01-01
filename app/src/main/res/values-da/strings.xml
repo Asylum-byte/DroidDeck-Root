@@ -3463,6 +3463,12 @@
     <string name="storage_default_hint">Nye butiksinstallationer går til den valgte placering. Eksisterende spil bliver, hvor de er. Steam-biblioteker har deres egen indstilling.</string>
     <string name="storage_shared_mount">Telefonens lager i Linux</string>
     <string name="storage_shared_mount_hint">Monterer telefonens interne lager på /root/Storage. Når det er slået fra, monteres kun de spilmapper, du har tilføjet derfra. SD-kort påvirkes ikke. Træder i kraft ved næste session.</string>
+    <string name="storage_card_all">Behold så meget som muligt på SD-kortet</string>
+    <string name="storage_card_all_hint">Steam, Proton og spildata flyttes til kortet, og nye filer følger med. Gemte spil bliver på enheden. Steam og spil er lidt længere om at starte og skal bruge kortet.</string>
+    <string name="storage_card_choose">Vælg, hvad der ligger på kortet</string>
+    <string name="storage_card_insert">Sæt SD-kortet i for at ændre dette.</string>
+    <string name="storage_card_format">Dette SD-kort kan ikke rumme Steam og Linux-systemet. Formatér det som exFAT for at flytte dem dertil.</string>
+    <string name="storage_card_held">En gemt session bruger stadig disse filer. De flyttes, når den er væk.</string>
     <string name="storage_proton_card">Behold Proton på SD-kortet</string>
     <string name="storage_proton_card_hint">Flytter Protons Windows-filer til kortet, ca. 1,5 GB pr. version. Spil starter nogle sekunder langsommere og kræver, at kortet er isat.</string>
     <string name="storage_proton_card_moving">Flytter Proton… %1$d%%</string>

@@ -3463,6 +3463,12 @@
     <string name="storage_default_hint">Yeni mağaza yüklemeleri seçilen konuma gider. Mevcut oyunlar yerinde kalır. Steam kütüphaneleri kendi ayarlarını korur.</string>
     <string name="storage_shared_mount">Linux\'ta telefon depolaması</string>
     <string name="storage_shared_mount_hint">Telefonunuzun dahili depolamasını /root/Storage konumuna bağlar. Kapalıyken yalnızca oradan eklediğiniz oyun klasörleri bağlanır. SD kartlar etkilenmez. Sonraki oturumda uygulanır.</string>
+    <string name="storage_card_all">SD kartta mümkün olduğunca çok şey tut</string>
+    <string name="storage_card_all_hint">Steam, Proton ve oyun verileri karta taşınır, yeni dosyalar da onları izler. Kayıtlar cihazda kalır. Steam ve oyunlar biraz daha geç başlar ve karta ihtiyaç duyar.</string>
+    <string name="storage_card_choose">Kartta nelerin duracağını seç</string>
+    <string name="storage_card_insert">Bunu değiştirmek için SD kartı takın.</string>
+    <string name="storage_card_format">Bu SD kart Steam\'i ve Linux sistemini barındıramaz. Oraya taşımak için kartı exFAT olarak biçimlendirin.</string>
+    <string name="storage_card_held">Kayıtlı bir oturum bu dosyaları hâlâ kullanıyor. Oturum ortadan kalkınca taşınırlar.</string>
     <string name="storage_proton_card">Proton\'u SD kartta tut</string>
     <string name="storage_proton_card_hint">Proton\'un Windows dosyalarını karta taşır, sürüm başına yaklaşık 1,5 GB. Oyunlar birkaç saniye daha yavaş başlar ve kartın takılı olmasını gerektirir.</string>
     <string name="storage_proton_card_moving">Proton taşınıyor… %1$d%%</string>
