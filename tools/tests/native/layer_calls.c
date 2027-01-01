@@ -203,6 +203,19 @@ int main(int argc, char **argv) {
     char cwd[4096];
     check("getcwd is what the C library's is", r > 0 && getcwd(cwd, sizeof(cwd)) && strcmp(b, cwd) == 0 && r == (long)strlen(b) + 1, r);
 
+    char shown[256];
+    R(SYS_unlinkat, AT_FDCWD, "/tmp/layer-link", 0);
+    R(SYS_symlinkat, "/etc/os-release", AT_FDCWD, "/tmp/layer-link");
+    long n = R(SYS_readlinkat, AT_FDCWD, "/tmp/layer-link", shown, sizeof(shown));
+    r = R(SYS_newfstatat, AT_FDCWD, "/tmp/layer-link", &st, AT_SYMLINK_NOFOLLOW);
+    check("a link is as long as its target", r == 0 && n == 15 && st.st_size == n, st.st_size);
+    memset(&sx, 0, sizeof(sx));
+    r = R(SYS_statx, AT_FDCWD, "/tmp/layer-link", AT_SYMLINK_NOFOLLOW, STATX_BASIC_STATS, &sx);
+    check("for statx too", r == 0 && (long)sx.stx_size == n, r);
+    R(SYS_unlinkat, AT_FDCWD, "/tmp/layer-link", 0);
+    r = R(SYS_newfstatat, AT_FDCWD, "/tmp", &st, 0);
+    check("files belong to the program's user", r == 0 && (long)st.st_uid == R(SYS_getuid), st.st_uid);
+
     r = R(SYS_getcwd, 0, 4096);
     check("getcwd without a buffer is EFAULT", r == -EFAULT, r);
     r = R(SYS_newfstatat, AT_FDCWD, "/etc/os-release", &st, AT_EMPTY_PATH);
@@ -219,6 +232,9 @@ int main(int argc, char **argv) {
     memset(page + 4090, 'x', 6);
     r = R(SYS_openat, AT_FDCWD, page + 4090, O_RDONLY);
     check("a path that runs off its page is EFAULT", r == -EFAULT, r);
+    char *no_env[] = { NULL };
+    r = R(SYS_execve, "/system/bin/sh", 8, no_env);
+    check("a bad argument list is EFAULT", r == -EFAULT, r);
     munmap(page, 8192);
 
     r = R(SYS_mkdirat, AT_FDCWD, "/tmp/layer", 0755);

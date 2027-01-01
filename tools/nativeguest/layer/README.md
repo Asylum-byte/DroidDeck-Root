@@ -47,6 +47,12 @@ first trapped call, so under the layer every 64-bit ARM program starts in `libdd
 - `DDNATV_LAYER=0` makes the loader unmap itself before it jumps to the program. `ddsnap restore` runs this way:
   the memory it puts back has a layer in the same place.
 
+## Why a filter with a handler
+
+- `PR_SET_SYSCALL_USER_DISPATCH`, which Wine uses on x86, is not in Android's arm64 kernels (`EINVAL` on 5.4 and 6.6). It is also set per thread and ends at `execve()`.
+- `SECCOMP_RET_USER_NOTIF` hands each call to another process, as `ptrace` does for proot. That process cannot make
+  `execve()`, `fork()` or `chdir()` for the program.
+
 ## Session snapshots
 
 A saved process keeps the layer's memory, but a filter cannot be saved. `ddsnap` calls `ddl_shared.install`

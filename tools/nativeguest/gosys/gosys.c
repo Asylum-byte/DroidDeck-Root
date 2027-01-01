@@ -993,10 +993,24 @@ static i64 with_paths(const struct gosys_hdr *h, u64 *held, i64 nr, i64 *a, int 
 }
 
 // The program is root here, so what belongs to the app and what is on shared storage is root's
-// (hook/hardlinks.c present_owner_as_root).
-static i64 owned_by_root(i64 nr, const i64 *a, i64 r) {
+// (hook/hardlinks.c present_owner_as_root). A link is as long as the target that readlink() shows.
+static i64 with_metadata(const struct gosys_hdr *h, u64 *held, i64 nr, i64 *a) {
+    i64 r = with_paths(h, held, nr, a, 1, -1);
     if (r) return r;
-    u32 *owner = nr == NR_STATX ? (u32 *)(a[4] + 20) : (u32 *)(a[2] + 24); // the user, then the group
+    char *at = (char *)(nr == NR_STATX ? a[4] : a[2]);
+    u32 mode = nr == NR_STATX ? rd(at + 28, 2) : rd(at + 16, 4);
+    u64 *size = (u64 *)(at + (nr == NR_STATX ? 40 : 48));
+    if ((mode & 0170000) == 0120000 && *size > h->root_len) {
+        char *slot = take_slot(h, held);
+        if (!slot) return ERR_AGAIN;
+        char *target = slot + SLOT_PATH_B;
+        i64 n = sc(NR_READLINKAT, a[0], a[1], (i64)target, SLOT_PATH_CAP, 0, 0);
+        if (n > 0) *size = (u64)unmap_prefix(h, target, n, SLOT_PATH_CAP, 0);
+    }
+#ifdef DDL_LAYER
+    if (layer_as_app) return r;
+#endif
+    u32 *owner = (u32 *)(at + (nr == NR_STATX ? 20 : 24)); // the user, then the group
     if (owner[0] == (u32)sc(NR_GETUID, 0, 0, 0, 0, 0, 0) || owner[1] == 1023 /* media_rw */) owner[0] = 0;
     if (owner[1] == (u32)sc(NR_GETGID, 0, 0, 0, 0, 0, 0)) owner[1] = 0;
     return r;
@@ -1030,7 +1044,7 @@ static i64 handle(const struct gosys_hdr *h, u64 *held, i64 nr, i64 a0, i64 a1, 
     case NR_INOTIFY_ADD_WATCH:
         return with_paths(h, held, nr, a, 1, -1);
     case NR_NEWFSTATAT: case NR_STATX:
-        return owned_by_root(nr, a, with_paths(h, held, nr, a, 1, -1));
+        return with_metadata(h, held, nr, a);
     case NR_UNLINKAT: {
         const char *p = (const char *)a1;
         u64 hash = 0;

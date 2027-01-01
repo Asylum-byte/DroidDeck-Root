@@ -1071,6 +1071,12 @@ int statx(int dirfd, const char *pathname, int flags, unsigned int mask, struct 
     int ret = with_card_error(orig_statx ? orig_statx(dirfd, target, flags, mask, statxbuf) : -1);
     if (ret == 0 && statxbuf && (flags & AT_SYMLINK_NOFOLLOW)) {
         struct stat st = { .st_mode = statxbuf->stx_mode, .st_size = (off_t)statxbuf->stx_size };
+        if (S_ISLNK(st.st_mode) && g_ddnatv_root[0] != '\0' && readlink_result_may_change(pathname, (long long)st.st_size)) {
+            char link_buf[PATH_MAX];
+            ssize_t n = call_orig_syscall(SYS_readlinkat, (unsigned long)dirfd, (unsigned long)target, (unsigned long)link_buf, sizeof(link_buf) - 1, 0, 0);
+            if (n > 0) n = postprocess_readlink(pathname, link_buf, n, sizeof(link_buf));
+            if (n > 0) st.st_size = n;
+        }
         ret = present_card_link(target, &st);
         statxbuf->stx_mode = (uint16_t)st.st_mode;
         statxbuf->stx_size = (uint64_t)st.st_size;
