@@ -46,10 +46,11 @@ class RumbleComponent : SessionPart() {
     }
 
     internal var controllerMotors: (Int) -> Motors? = ::lookupController
+    internal var nativeSteamRumble: (Int, Int, Long) -> Unit = SteamControllerBle::virtualRumble
     internal var nativeSteamMotors: Motors = object : Motors {
         override val name = "the paired Steam Controller"
-        override fun play(strong: Int, weak: Int, ms: Long) = SteamControllerBle.virtualRumble(strong, weak, ms)
-        override fun cancel() = SteamControllerBle.virtualRumble(0, 0, 0)
+        override fun play(strong: Int, weak: Int, ms: Long) = nativeSteamRumble(leftAmplitude(strong) * 257, rightAmplitude(weak) * 257, ms)
+        override fun cancel() = nativeSteamRumble(0, 0, 0)
     }
     internal var nativeSteamControllerActive: () -> Boolean = {
         PadBridge.nativeSteamControllerPrimary() && SteamControllerBle.activeModel == SteamControllerModel.TRITON_2025 && !PadBridge.anyGuestControllerConnected()

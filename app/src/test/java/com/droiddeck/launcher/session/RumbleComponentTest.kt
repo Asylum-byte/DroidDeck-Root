@@ -600,6 +600,24 @@ class RumbleComponentTest {
         assertTrue(shadowOf(vibrator).isVibrating)
     }
 
+    @Test fun theSteamControllerFollowsTheSavedMotorLimits() {
+        val sent = mutableListOf<Triple<Int, Int, Long>>()
+        rumble.nativeSteamRumble = { strong, weak, ms -> sent += Triple(strong, weak, ms) }
+        rumble.nativeSteamControllerActive = { true }
+        effect(strong = 65535, weak = 65535, slot = 16)
+        idle(200)
+        assertEquals(65535 to 65535, sent.last().let { it.first to it.second })
+        ControllerPrefs.setRumbleLeftRange(context, 0, 0)
+        ControllerPrefs.setRumbleRightRange(context, 0, 100)
+        idle(200)
+        effect(strong = 65535, weak = 65534, slot = 16)
+        idle(200)
+        assertEquals(0 to 99 * 257, sent.last().let { it.first to it.second })
+        effect(strong = 0, weak = 0, slot = 16)
+        idle(200)
+        assertEquals(Triple(0, 0, 0L), sent.last())
+    }
+
     @Test fun nativeHoldStopsAfterAnotherControllerBecomesEligible() {
         val ble = FakeMotors()
         var soleNativeController = true
