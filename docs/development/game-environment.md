@@ -10,6 +10,15 @@ Changes apply on the next game launch, including when Steam is already running.
 A running game must be restarted. Native Linux games and Steam itself are outside
 this editor's scope.
 
+On supported Adreno devices, add `DROIDDECK_GPU_TOP_CLOCK` to a game profile.
+Choose `1` to hold the GPU at its top clock or `0` to let it slow down.
+The game inherits the shared profile unless you override it. With the variable
+unset, **Hold the GPU at its top clock** in Performance sets the default.
+DroidDeck reads this setting when a game starts directly or becomes active
+in Steam. Returning to Steam restores the default. Opening the in-game menu
+can still boost the GPU temporarily, and Power takes priority while it manages
+clocks.
+
 Opening **Components** from a game's launch settings selects that game's profile.
 Opening Components from the navigation rail selects **Default profile**. Use the
 **Configuration** dropdown to switch profiles explicitly. **Default profile** owns the

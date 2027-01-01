@@ -261,11 +261,14 @@ fun PerformancePage(
 }
 
 @Composable
-internal fun GpuClockGroup(host: MenuHost, on: Boolean, chipModifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
+internal fun GpuClockGroup(
+    host: MenuHost, on: Boolean, chipModifier: Modifier = Modifier,
+    gameOverride: Boolean? = GpuClockPin.gameOverride, onChange: (Boolean) -> Unit,
+) {
     SettingsGroup(stringResource(R.string.perf_gpu), key = "performance-gpu") {
         ToggleRow(
             host, "gpuclock", stringResource(R.string.perf_gpuclock),
-            null,
+            gameOverride?.let { stringResource(if (it) R.string.perf_gpuclock_override_on else R.string.perf_gpuclock_override_off) },
             on, chipModifier = chipModifier, onChange = onChange,
         )
     }

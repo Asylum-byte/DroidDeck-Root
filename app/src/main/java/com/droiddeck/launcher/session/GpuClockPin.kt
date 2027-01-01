@@ -2,6 +2,10 @@ package com.droiddeck.launcher.session
 
 import android.content.Context
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.droiddeck.launcher.core.GameEnvironment
 import com.droiddeck.launcher.wayland.WaylandCompositor
 import java.io.File
 
@@ -25,10 +29,19 @@ object GpuClockPin {
 
     private var live = false
 
+    var gameOverride by mutableStateOf<Boolean?>(null)
+        private set
+
     @Volatile
     private var boosted = false
 
-    private fun wanted(context: Context) = boosted || SessionPrefs.gpuClockPin(context)
+    private fun wanted(context: Context) = boosted || (gameOverride ?: SessionPrefs.gpuClockPin(context))
+
+    private fun overrideFor(context: Context, game: String?): Boolean? {
+        if (!supported || game.isNullOrEmpty()) return null
+        return runCatching { GameEnvironment.gameGpuTopClock(GameEnvironmentStore.read(context), game) }
+            .onFailure { Log.w(TAG, "could not read the game's clock setting", it) }.getOrNull()
+    }
 
     fun boost(on: Boolean): Boolean {
         if (boosted == on) return false
@@ -37,14 +50,27 @@ object GpuClockPin {
     }
 
     @Synchronized
-    fun start(context: Context): String {
+    fun start(context: Context, game: String? = null): String {
         live = true
+        gameOverride = overrideFor(context, game)
         return hold(context)
+    }
+
+    @Synchronized
+    fun switchGame(context: Context, game: String?): String? {
+        if (!live) return null
+        val next = overrideFor(context, game)
+        if (gameOverride == next) return null
+        gameOverride = next
+        return sync(context)
     }
 
     private fun hold(context: Context): String {
         failed = false
-        if (!wanted(context)) return "gpu clock: governed"
+        if (!wanted(context)) {
+            if (pinned) clear(context)
+            return "gpu clock: governed"
+        }
         if (!supported) return "gpu clock: no $KGSL_NODE, left governed"
         return try {
             File(context.filesDir, MARKER).createNewFile()
@@ -62,13 +88,13 @@ object GpuClockPin {
     @Synchronized
     fun sync(context: Context): String? {
         if (!live) return null
-        if (!wanted(context) && pinned) clear(context)
         return hold(context)
     }
 
     @Synchronized
     fun stop(context: Context) {
         live = false
+        gameOverride = null
         boosted = false
         if (pinned) clear(context)
     }

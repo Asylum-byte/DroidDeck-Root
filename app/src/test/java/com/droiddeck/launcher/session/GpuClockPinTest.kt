@@ -1,5 +1,6 @@
 package com.droiddeck.launcher.session
 
+import com.droiddeck.launcher.core.GameEnvironment
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,6 +31,64 @@ class GpuClockPinTest {
     private fun fakeGpu() {
         GpuClockPin.supported = true
         GpuClockPin.turbo = { calls += it }
+    }
+
+    private fun saveProfiles() {
+        GameEnvironmentStore.save(context, GameEnvironment.Config()
+            .withEntries("42", mapOf(GameEnvironment.GPU_TOP_CLOCK to "1"))
+            .withEntries("43", mapOf(GameEnvironment.GPU_TOP_CLOCK to "0")))
+    }
+
+    @Test fun aDirectLaunchHoldsTheClockWithoutChangingTheDefaultOrTheNextSession() {
+        fakeGpu()
+        saveProfiles()
+        assertEquals("gpu clock: held at its top", GpuClockPin.start(context, "42"))
+        assertFalse(SessionPrefs.gpuClockPin(context))
+        GpuClockPin.stop(context)
+        assertNull(GpuClockPin.gameOverride)
+        assertNull(GpuClockPin.switchGame(context, "42"))
+        assertEquals("gpu clock: governed", GpuClockPin.start(context))
+        assertEquals(listOf(true, false), calls)
+    }
+
+    @Test fun aGameCanReleaseAGlobalHoldAndStillGetATemporaryMenuBoost() {
+        fakeGpu()
+        saveProfiles()
+        SessionPrefs.setGpuClockPin(context, true)
+        assertEquals("gpu clock: governed", GpuClockPin.start(context, "43"))
+        GpuClockPin.boost(true)
+        assertEquals("gpu clock: held at its top", GpuClockPin.sync(context))
+        GpuClockPin.boost(false)
+        assertEquals("gpu clock: governed", GpuClockPin.sync(context))
+        assertEquals("gpu clock: held at its top", GpuClockPin.switchGame(context, null))
+        assertTrue(SessionPrefs.gpuClockPin(context))
+        assertEquals(listOf(true, false, true), calls)
+    }
+
+    @Test fun changingSteamGamesAndReturningToSteamUseTheCurrentDefault() {
+        fakeGpu()
+        saveProfiles()
+        GpuClockPin.start(context)
+        assertEquals("gpu clock: held at its top", GpuClockPin.switchGame(context, "42"))
+        assertNull(GpuClockPin.switchGame(context, "42"))
+        assertEquals("gpu clock: governed", GpuClockPin.switchGame(context, "43"))
+        SessionPrefs.setGpuClockPin(context, true)
+        assertEquals("gpu clock: governed", GpuClockPin.sync(context))
+        assertEquals("gpu clock: held at its top", GpuClockPin.switchGame(context, "44"))
+        assertNull(GpuClockPin.gameOverride)
+        assertNull(GpuClockPin.switchGame(context, null))
+        assertEquals(listOf(true, false, true), calls)
+    }
+
+    @Test fun aProfileCannotStartTheHoldWhilePowerIsManagingClocks() {
+        fakeGpu()
+        saveProfiles()
+        GpuClockPin.start(context, "43")
+        GpuClockPin.stop(context)
+        assertNull(GpuClockPin.switchGame(context, "42"))
+        assertTrue(calls.isEmpty())
+        assertEquals("gpu clock: held at its top", GpuClockPin.start(context, "42"))
+        assertEquals(listOf(true), calls)
     }
 
     @Test fun aToggleOutsideASessionSaysNothing() {

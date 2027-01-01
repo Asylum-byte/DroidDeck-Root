@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.droiddeck.launcher.hud.MangoReadings
 import com.droiddeck.launcher.runtime.LinuxRuntime
+import com.droiddeck.launcher.session.GpuClockPin
 import com.droiddeck.launcher.session.SessionService
 import com.droiddeck.launcher.session.SessionState
 import com.droiddeck.launcher.wayland.WaylandCompositor
@@ -167,6 +168,11 @@ object PowerManager {
     fun setSteamGame(id: String?) {
         steamGame = id
         appContext?.let { GameSpaceFan.update(it, gameRunning()) }
+        post {
+            if (sessionActive && SessionState.mode == SessionService.MODE_STEAM) {
+                appContext?.let { GpuClockPin.switchGame(it, steamGame) }?.let { Log.i(TAG, it) }
+            }
+        }
     }
 
     fun syncGameSpaceFan(context: Context) {
@@ -705,7 +711,7 @@ object PowerManager {
     private fun pauseOwnBoosts(context: Context) {
         pausedBoosts = true
         runCatching { com.droiddeck.launcher.session.GameThreadHints.stop() }
-        runCatching { com.droiddeck.launcher.session.GpuClockPin.stop(context) }
+        runCatching { GpuClockPin.stop(context) }
     }
 
     private fun resumeOwnBoosts(context: Context) {
@@ -713,7 +719,7 @@ object PowerManager {
         pausedBoosts = false
         if (!SessionState.running) return
         runCatching { com.droiddeck.launcher.session.GameThreadHints.start(context) }
-        runCatching { com.droiddeck.launcher.session.GpuClockPin.start(context) }
+        runCatching { GpuClockPin.start(context, currentGame()) }
     }
 
     private fun merge(old: Limits, ceilings: Limits): Limits = Limits(
