@@ -3418,6 +3418,7 @@
     <string name="storage_droiddeck_uses">DroidDeck 使用 %1$s。統計時間 %2$s。</string>
     <string name="storage_rescanning">正在重新統計…</string>
     <string name="storage_other_apps">其他 Android 應用程式</string>
+    <string name="storage_other_files">其他檔案</string>
     <string name="storage_safe_now">現在可安全釋放</string>
     <string name="storage_safe_hint">未使用的執行環境、殘留、舊日誌</string>
     <string name="storage_safe_hint_protected">此估算不包含受保護的殘留遊戲前綴；開啟保護時，可在清理對話框中查看可釋出的空間。</string>

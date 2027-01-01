@@ -3425,6 +3425,7 @@
     <string name="storage_droiddeck_uses">DroidDeck menggunakan %1$s. Diukur pada %2$s.</string>
     <string name="storage_rescanning">mengimbas semula…</string>
     <string name="storage_other_apps">Aplikasi Android lain</string>
+    <string name="storage_other_files">Fail lain</string>
     <string name="storage_safe_now">Boleh dikosongkan sekarang</string>
     <string name="storage_safe_hint">Runtime tidak digunakan, sisa, log lama</string>
     <string name="storage_safe_hint_protected">Anggaran tidak termasuk awalan permainan tertinggal yang dilindungi; dialog pembersihan menunjukkan ruang yang boleh dibebaskan apabila perlindungan dihidupkan.</string>

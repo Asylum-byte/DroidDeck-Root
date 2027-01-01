@@ -91,6 +91,7 @@ import com.droiddeck.launcher.session.CardPrograms
 import com.droiddeck.launcher.session.ProtonOnCard
 import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.storage.Bucket
+import com.droiddeck.launcher.storage.CardVolume
 import com.droiddeck.launcher.storage.CleanItem
 import com.droiddeck.launcher.storage.ComponentUsage
 import com.droiddeck.launcher.storage.GameUsage
@@ -128,6 +129,7 @@ private val Shape22 = RoundedCornerShape(18.dp)
 
 private fun gb(bytes: Long) = StorageState.format(bytes)
 private const val ONE_MB = 1024L * 1024
+private const val ONE_GB = 1024 * ONE_MB
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -377,18 +379,14 @@ private fun OverviewContent(
     val summary = Modifier.fillMaxWidth().padding(top = 8.dp).clip(Shape14).background(colors.surface).border(1.dp, pal.line, Shape14)
         .padding(horizontal = 18.dp, vertical = 14.dp)
     val usage: @Composable (Modifier) -> Unit = { m -> Column(m) {
-            FlowRow(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.storage_internal), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = colors.onBackground)
-                Text(stringResource(R.string.storage_used_of, gb(used), gb(report.total)), fontSize = 15.sp, color = colors.onSurfaceVariant)
-                Pill(stringResource(R.string.storage_free, gb(report.free)), if (low) AttentionAmber else pal.good)
-            }
+            VolumeTitle(stringResource(R.string.storage_internal), used, report.total, report.free, low)
             val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(report.at))
             Text(
                 stringResource(R.string.storage_droiddeck_uses, gb(report.droiddeck), time) +
                     if (StorageState.scanning) " · " + stringResource(R.string.storage_rescanning) else "",
                 fontSize = 13.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp),
             )
-            UsageBar(report, Modifier.padding(top = 12.dp, bottom = 10.dp))
+            UsageBar(report.buckets, report.total, report.free, Modifier.padding(top = 12.dp, bottom = 10.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Bucket.entries.forEach { Legend(BucketColors.getValue(it), bucketLabel(it)) }
                 Legend(OtherApps, stringResource(R.string.storage_other_apps))
@@ -415,6 +413,7 @@ private fun OverviewContent(
         Box(Modifier.fillMaxWidth().height(1.dp).background(pal.line))
         freeable(Modifier.fillMaxWidth())
     }
+    StorageState.cards.forEach { CardUsage(it, summary) }
     if (sessionRunning) {
         Spacer(Modifier.height(8.dp))
         Note(stringResource(R.string.storage_session_running))
@@ -499,17 +498,47 @@ private fun bucketLabel(bucket: Bucket) = stringResource(when (bucket) {
     Bucket.DROIDDECK -> R.string.storage_legend_app
 })
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun UsageBar(report: StorageSummary, modifier: Modifier) {
-    val total = report.total.coerceAtLeast(1).toFloat()
-    val other = (report.total - report.free - report.droiddeck).coerceAtLeast(0)
+private fun VolumeTitle(name: String, used: Long, total: Long, free: Long, low: Boolean) {
+    FlowRow(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(name, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+        Text(stringResource(R.string.storage_used_of, gb(used), gb(total)), fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Pill(stringResource(R.string.storage_free, gb(free)), if (low) AttentionAmber else LocalPalette.current.good)
+    }
+}
+
+/** An SD card or a USB drive. What is on it shows once it is measured, which takes a while on a slow card. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CardUsage(card: CardVolume, modifier: Modifier) {
+    val sizes = card.sizes
+    Column(modifier.testTag("storage-card-usage")) {
+        VolumeTitle(card.name, card.used, card.total, card.free, card.free < ONE_GB)
+        val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(card.at))
+        Text(
+            if (sizes == null) stringResource(R.string.storage_measuring) else stringResource(R.string.storage_droiddeck_uses, gb(card.droiddeck), time),
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp),
+        )
+        UsageBar(sizes.orEmpty(), card.total, card.free, Modifier.padding(top = 12.dp, bottom = if (sizes == null) 0.dp else 10.dp))
+        if (sizes != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Bucket.entries.filter { it in sizes }.forEach { Legend(BucketColors.getValue(it), bucketLabel(it)) }
+            if (card.used > card.droiddeck) Legend(OtherApps, stringResource(R.string.storage_other_files))
+        }
+    }
+}
+
+@Composable
+private fun UsageBar(buckets: Map<Bucket, Long>, size: Long, free: Long, modifier: Modifier) {
+    val total = size.coerceAtLeast(1).toFloat()
+    val other = (size - free - buckets.values.sum()).coerceAtLeast(0)
     Row(modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp)).background(Color(0xFF0A0C0F))) {
         Bucket.entries.forEach { b ->
-            val v = report.buckets.getValue(b)
+            val v = buckets[b] ?: 0L
             if (v > 0) Box(Modifier.weight(v / total).fillMaxHeight().background(BucketColors.getValue(b)))
         }
         if (other > 0) Box(Modifier.weight(other / total).fillMaxHeight().background(OtherApps))
-        if (report.free > 0) Spacer(Modifier.weight(report.free / total))
+        if (free > 0) Spacer(Modifier.weight(free / total))
     }
 }
 

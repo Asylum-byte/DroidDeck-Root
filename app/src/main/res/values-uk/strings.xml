@@ -3508,6 +3508,7 @@
     <string name="storage_droiddeck_uses">DroidDeck використовує %1$s. Виміряно на %2$s.</string>
     <string name="storage_rescanning">повторне сканування…</string>
     <string name="storage_other_apps">Інші застосунки Android</string>
+    <string name="storage_other_files">Інші файли</string>
     <string name="storage_safe_now">Можна звільнити зараз</string>
     <string name="storage_safe_hint">Невикористані середовища виконання, залишки, старі журнали</string>
     <string name="storage_safe_hint_protected">Оцінка не враховує захищені залишкові префікси ігор; вікно очищення показує, що можна звільнити, коли захист увімкнено.</string>

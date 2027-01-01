@@ -3,6 +3,7 @@ package com.droiddeck.launcher.session
 import android.content.Context
 import android.util.Log
 import com.droiddeck.launcher.runtime.LinuxRuntime
+import com.droiddeck.launcher.storage.Bucket
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -117,6 +118,13 @@ object CardCaches {
             SYSTEM in path -> File(card, "windows-${path.substringBefore(SYSTEM).substringAfterLast('/')}/$hash")
             else -> File(card, "${File(folder).name}-$hash")
         }
+    }
+
+    /** What a folder that [place] made on the card belongs to on the Storage page. */
+    internal fun bucket(name: String): Bucket = when {
+        name == TOOLS -> Bucket.TOOLS
+        name == ART || ".zip." in name -> Bucket.SYSTEM
+        else -> Bucket.GAME_DATA
     }
 
     private fun onCard(folder: File): File? = CardFolders.link(folder)?.toFile()?.takeIf { it.isAbsolute && "/$FOLDER/" in it.invariantSeparatorsPath }

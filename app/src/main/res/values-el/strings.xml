@@ -3452,6 +3452,7 @@
     <string name="storage_droiddeck_uses">Το DroidDeck χρησιμοποιεί %1$s. Μετρήθηκε στις %2$s.</string>
     <string name="storage_rescanning">νέα μέτρηση…</string>
     <string name="storage_other_apps">Άλλες εφαρμογές Android</string>
+    <string name="storage_other_files">Άλλα αρχεία</string>
     <string name="storage_safe_now">Μπορούν να ελευθερωθούν τώρα</string>
     <string name="storage_safe_hint">Αχρησιμοποίητα περιβάλλοντα, υπολείμματα, παλιά αρχεία καταγραφής</string>
     <string name="storage_safe_hint_protected">Η εκτίμηση εξαιρεί τα προστατευμένα υπόλοιπα προθέματα παιχνιδιών· το παράθυρο καθαρισμού δείχνει τι μπορεί να ελευθερωθεί με ενεργή την προστασία.</string>

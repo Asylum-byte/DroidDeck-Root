@@ -3452,6 +3452,7 @@
     <string name="storage_droiddeck_uses">DroidDeck %1$s kullanıyor. %2$s saatinde ölçüldü.</string>
     <string name="storage_rescanning">yeniden ölçülüyor…</string>
     <string name="storage_other_apps">Diğer Android uygulamaları</string>
+    <string name="storage_other_files">Diğer dosyalar</string>
     <string name="storage_safe_now">Şimdi güvenle boşaltılabilir</string>
     <string name="storage_safe_hint">Kullanılmayan çalışma zamanları, artıklar, eski günlükler</string>
     <string name="storage_safe_hint_protected">Tahmin, korunan kalan oyun öneklerini içermez; temizlik penceresi koruma açıkken nelerin boşaltılabileceğini gösterir.</string>
