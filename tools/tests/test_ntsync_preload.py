@@ -868,6 +868,7 @@ static int verify_shared(int dev) {
 int main(void) {
   setenv("DD_SYNC", "1", 1);
   unsetenv("PROTON_NO_NTSYNC");
+  unsetenv("DD_SNAPSHOTS");
   int stdin_was_open = fcntl(0, F_GETFD) >= 0;
 
   /* Modes 1..3: ENOTTY on CREATE_SEM, legacy RFC return 0, partial backport missing CREATE_EVENT */
@@ -905,8 +906,23 @@ int main(void) {
   if (dev < 0 || dev != mock_dev) { printf("FAIL reentered passthrough dev=%d mock=%d\n", dev, mock_dev); return 1; }
   close(dev);
 
-  /* PROTON_NO_NTSYNC=1 hides /dev/ntsync without calling host openat */
+  /* A session with save states never opens the kernel's device: a save cannot carry its objects */
   int before = openat_calls;
+  setenv("DD_SNAPSHOTS", "1", 1);
+  dev = dd_ntsync_open("/dev/ntsync", O_RDWR | O_CLOEXEC);
+  if (dev < 0 || !verify_emulated(dev) || openat_calls != before) {
+    printf("FAIL save states dev=%d calls=%d/%d\n", dev, openat_calls, before);
+    return 1;
+  }
+  close(dev);
+  ns_state = 0;
+  errno = 0;
+  dev = dd_ntsync_open("/dev/ntsync", O_RDWR | O_CLOEXEC);
+  if (dev != -1 || errno != ENOENT) { printf("FAIL save states without DD_SYNC dev=%d errno=%d\n", dev, errno); return 1; }
+  ns_state = 1;
+  unsetenv("DD_SNAPSHOTS");
+
+  /* PROTON_NO_NTSYNC=1 hides /dev/ntsync without calling host openat */
   setenv("PROTON_NO_NTSYNC", "1", 1);
   errno = 0;
   dev = dd_ntsync_open("/dev/ntsync", O_RDWR | O_CLOEXEC);
