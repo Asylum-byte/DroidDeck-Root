@@ -71,6 +71,23 @@ int main() {
     p.Commit();
     assert(p.commits == 7);
     assert(children[0].commits == 1);
+
+    // A pending buffer must still be cleared if a later present cancels it.
+    Plane cancelled;
+    cancelled.frame(std::nullopt);
+    cancelled.Present(1);
+    cancelled.Present(std::nullopt);
+    cancelled.Commit();
+    assert(cancelled.attaches == 1 && cancelled.detaches == 2 && cancelled.commits == 2);
+    cancelled.frame(std::nullopt);
+    assert(cancelled.detaches == 2 && cancelled.commits == 2);
+    cancelled.Present(2);
+    cancelled.Present(std::nullopt);
+    cancelled.Present(3);
+    cancelled.Commit();
+    assert(cancelled.attaches == 3 && cancelled.detaches == 3 && cancelled.commits == 3);
+    cancelled.frame(std::nullopt);
+    assert(cancelled.detaches == 4 && cancelled.commits == 4);
 }
 """.replace("FIELDS", fields).replace("PRESENT", present).replace("COMMIT", commit)
         with tempfile.TemporaryDirectory() as folder:
