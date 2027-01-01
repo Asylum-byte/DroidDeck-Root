@@ -4626,6 +4626,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         if (com.droiddeck.launcher.session.SessionSnapshots.any(this)) return
         if (installed != null) com.droiddeck.launcher.runtime.RuntimeAutoUpdate.seed(this)
         if (release.version == installed) return
+        if (installed != null && com.droiddeck.launcher.frontend.AutoComponents.metered(this)) return
         if (installed == null && (OfflineMode.enabled(this) || !com.droiddeck.launcher.core.DeviceSupport.canDraw(this) ||
                 !com.droiddeck.launcher.frontend.AutoComponents.online(this) || com.droiddeck.launcher.frontend.AutoComponents.firstRunHeldBack(this))) return
         if (com.droiddeck.launcher.runtime.RuntimeAutoUpdate.claim(this, installed, release.version, downloadGapMs = if (again) 0L else com.droiddeck.launcher.runtime.RuntimeAutoUpdate.DOWNLOAD_RETRY_MS)) {

@@ -115,15 +115,7 @@ internal fun DeeDee(state: PetState, modifier: Modifier, crop: Rect = Rect(35f, 
             return@produceState
         }
         val start = withFrameNanos { it }
-        var last = 0L
-        while (true) {
-            withFrameNanos { now ->
-                if (now - last >= 33_000_000L) {
-                    last = now
-                    value = (now - start) / 1_000_000_000f
-                }
-            }
-        }
+        while (true) withFrameNanos { value = (it - start) / 1_000_000_000f }
     }
     val text = rememberTextMeasurer()
     Canvas(modifier) {

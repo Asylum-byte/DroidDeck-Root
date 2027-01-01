@@ -992,7 +992,7 @@ static long resolve_as(int dirfd, const char *path, int how, int libc, struct re
     if (b == -ENOTDIR) return b;
     if (b < 0 || guest_name(h, 0, base) < 0) return FP_SLOW;
     rs = resolve_in(base, path, follow, r);
-    if (rs != FP_SLOW && !under(h, root, rootlen) && guest_name(h, 1, base) == 0) {
+    if (rs != FP_SLOW && guest_name(h, 1, base) == 0) {
       r->named = 0;
       rs = same_from_other_names(h, path, follow, rs, r);
     }

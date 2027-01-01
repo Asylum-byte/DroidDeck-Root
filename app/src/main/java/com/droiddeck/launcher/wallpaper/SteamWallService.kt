@@ -40,79 +40,29 @@ class SteamWallService : WallpaperService() {
         private var lastFrame = 0L
         private var phase = 0f
         private var choreographer: Choreographer? = null
-        private var nextFrameUptimeMs = 0L
-        private val cappedTick = Runnable { onCappedTick() }
-
-        private fun onCappedTick() {
-            if (!visible || !synchronized(lock) { surfaceLive && !destroyed }) return
-            val fps = framesPerSecond()
-            if (fps == WallPrefs.MATCH_SCREEN) {
-                nextFrameUptimeMs = 0L
-                startTicking()
-                return
-            }
-            val startMs = SystemClock.uptimeMillis()
-            val intervalMs = (1_000L / fps.coerceAtLeast(1)).coerceAtLeast(1L)
-            nextFrameUptimeMs = if (nextFrameUptimeMs == 0L || startMs - nextFrameUptimeMs >= intervalMs) {
-                startMs + intervalMs
-            } else {
-                nextFrameUptimeMs + intervalMs
-            }
-            runCatching { draw() }
-            val nowMs = SystemClock.uptimeMillis()
-            if (nextFrameUptimeMs <= nowMs) {
-                val skipped = (nowMs - nextFrameUptimeMs) / intervalMs + 1
-                nextFrameUptimeMs += skipped * intervalMs
-            }
-            if (visible && synchronized(lock) { surfaceLive && !destroyed }) {
-                handler.removeCallbacks(cappedTick)
-                handler.postAtTime(cappedTick, nextFrameUptimeMs)
-            }
-        }
+        private var lastDrawNanos = 0L
         private val tick = object : Choreographer.FrameCallback {
             override fun doFrame(frameTimeNanos: Long) {
                 if (!visible || !synchronized(lock) { surfaceLive && !destroyed }) return
                 val fps = framesPerSecond()
-                if (fps != WallPrefs.MATCH_SCREEN) {
-                    scheduleNext(fps)
-                    return
+                val interval = if (fps == WallPrefs.MATCH_SCREEN) 0L else 1_000_000_000L / fps.coerceAtLeast(1)
+                if (frameTimeNanos - lastDrawNanos >= interval - SLACK_NANOS) {
+                    lastDrawNanos = frameTimeNanos
+                    runCatching { draw() }
                 }
-                runCatching { draw() }
-                if (synchronized(lock) { surfaceLive && !destroyed }) {
-                    choreographer?.postFrameCallback(this)
-                }
-            }
-        }
-
-        private fun scheduleNext(fps: Int) {
-            if (!visible || !synchronized(lock) { surfaceLive && !destroyed }) return
-            if (fps == WallPrefs.MATCH_SCREEN) {
-                nextFrameUptimeMs = 0L
-                val c = choreographer ?: Choreographer.getInstance().also { choreographer = it }
-                c.removeFrameCallback(tick)
-                c.postFrameCallback(tick)
-            } else {
-                val intervalMs = (1_000L / fps.coerceAtLeast(1)).coerceAtLeast(1L)
-                nextFrameUptimeMs = SystemClock.uptimeMillis() + intervalMs
-                handler.removeCallbacks(cappedTick)
-                handler.postAtTime(cappedTick, nextFrameUptimeMs)
+                val sleep = (interval - (System.nanoTime() - lastDrawNanos)) / 1_000_000L - WAKE_EARLY_MS
+                if (sleep > 0) choreographer?.postFrameCallbackDelayed(this, sleep) else choreographer?.postFrameCallback(this)
             }
         }
 
         private fun startTicking() {
-            stopTicking()
-            val fps = framesPerSecond()
-            if (fps == WallPrefs.MATCH_SCREEN) {
-                scheduleNext(fps)
-            } else {
-                handler.post(cappedTick)
-            }
+            val c = choreographer ?: Choreographer.getInstance().also { choreographer = it }
+            c.removeFrameCallback(tick)
+            c.postFrameCallback(tick)
         }
 
         private fun stopTicking() {
-            nextFrameUptimeMs = 0L
             choreographer?.removeFrameCallback(tick)
-            handler.removeCallbacks(cappedTick)
         }
 
         private fun recycleCovers() {
@@ -195,7 +145,6 @@ class SteamWallService : WallpaperService() {
         override fun onSurfaceDestroyed(holder: SurfaceHolder) {
             synchronized(lock) { surfaceLive = false }
             handler.removeCallbacks(redraw)
-            handler.removeCallbacks(cappedTick)
             handler.post { stopTicking() }
         }
 
@@ -205,7 +154,6 @@ class SteamWallService : WallpaperService() {
                 destroyed = true
             }
             handler.removeCallbacks(redraw)
-            handler.removeCallbacks(cappedTick)
             handler.post {
                 visible = false
                 stopTicking()
