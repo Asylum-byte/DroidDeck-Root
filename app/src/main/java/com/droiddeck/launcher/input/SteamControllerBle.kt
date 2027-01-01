@@ -241,14 +241,18 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         }
 
         override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+            if (g !== gatt || descriptor.uuid != CCCD || descriptor.characteristic.uuid != input) return
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                retryConnection("notification subscription failed (status $status)")
+                return
+            }
             withSlot {
-                if (g !== gatt || descriptor.characteristic.uuid != input) return
-                if (connected && status == BluetoothGatt.GATT_SUCCESS) return
+                if (connected) return
                 handler.removeCallbacks(outputPollTask)
                 Log.i(TAG, "subscribed to $model report 0x%02x (status %d)".format(reportId, status))
-                connected = status == BluetoothGatt.GATT_SUCCESS
-                activeModel = if (connected) model else null
-                FakeInputWriter.setTritonConnected(SLOT, connected)
+                connected = true
+                activeModel = model
+                FakeInputWriter.setTritonConnected(SLOT, true)
             }
             listener?.invoke()
             if (connected) {
@@ -317,7 +321,7 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
     }
 
     private fun subscribe(g: BluetoothGatt) {
-        if (stopped || slotOwner !== this) return
+        if (stopped || slotOwner !== this || g !== gatt || input != null) return
         val service = g.getService(SERVICE)
         if (service == null) {
             Log.w(TAG, "no Valve service on \"${g.device.name}\" (attempt ${discoveries + 1}); services: " +
@@ -366,7 +370,7 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
             Log.i(TAG, "detected Steam Controller (2015 BLE) on characteristic ${chr.uuid.toString().take(8)}")
         }
         input = chr.uuid
-        g.setCharacteristicNotification(chr, true)
+        if (!g.setCharacteristicNotification(chr, true)) return retryConnection("Bluetooth refused notifications")
         val cccd = chr.getDescriptor(CCCD) ?: return retryConnection("state report cannot notify")
         val useIndicate = chr.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY == 0 &&
             chr.properties and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0
@@ -377,7 +381,7 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
             BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
         }
         @Suppress("DEPRECATION")
-        g.writeDescriptor(cccd)
+        if (!g.writeDescriptor(cccd)) retryConnection("Bluetooth refused notification subscription")
     }
 
     private fun refreshCache(g: BluetoothGatt) {

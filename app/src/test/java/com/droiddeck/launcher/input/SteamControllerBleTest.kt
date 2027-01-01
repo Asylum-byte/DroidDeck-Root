@@ -194,6 +194,41 @@ class SteamControllerBleTest {
         assertTrue(handler.hasCallbacks(ReflectionHelpers.getField<Runnable>(controller, "connectTask")))
     }
 
+    @Test fun failedSubscriptionClosesOnlyTheCurrentLinkAndRetries() {
+        val device = BluetoothAdapter.getDefaultAdapter().getRemoteDevice("00:11:22:33:44:66")
+        val gatt = ShadowBluetoothGatt.newInstance(device)
+        val input = BluetoothGattCharacteristic(SteamControllerUuids.INPUT_0X45, BluetoothGattCharacteristic.PROPERTY_NOTIFY, 0)
+        val descriptor = BluetoothGattDescriptor(SteamControllerUuids.CCCD, 0)
+        input.addDescriptor(descriptor)
+        ReflectionHelpers.setField(controller, "gatt", gatt)
+        ReflectionHelpers.setField(controller, "running", true)
+        ReflectionHelpers.setField(controller, "input", input.uuid)
+        val callback = ReflectionHelpers.getField<BluetoothGattCallback>(controller, "callback")
+        callback.onDescriptorWrite(gatt, descriptor, BluetoothGatt.GATT_FAILURE)
+        assertNull(ReflectionHelpers.getField<BluetoothGatt?>(controller, "gatt"))
+        assertTrue(handler.hasCallbacks(ReflectionHelpers.getField<Runnable>(controller, "connectTask")))
+        subscribe(controller)
+        callback.onDescriptorWrite(gatt, descriptor, BluetoothGatt.GATT_FAILURE)
+        assertTrue(SteamControllerBle.connected)
+    }
+
+    @Test fun refusedLocalNotificationsTriggerReconnection() {
+        val device = BluetoothAdapter.getDefaultAdapter().getRemoteDevice("00:11:22:33:44:66")
+        val gatt = ShadowBluetoothGatt.newInstance(device)
+        val service = BluetoothGattService(SteamControllerUuids.SERVICE, BluetoothGattService.SERVICE_TYPE_PRIMARY)
+        val input = BluetoothGattCharacteristic(SteamControllerUuids.INPUT_2015, BluetoothGattCharacteristic.PROPERTY_NOTIFY, 0)
+        input.addDescriptor(BluetoothGattDescriptor(SteamControllerUuids.CCCD, 0))
+        service.addCharacteristic(input)
+        shadowOf(gatt).addDiscoverableService(service)
+        shadowOf(gatt).setGattCallback(object : BluetoothGattCallback() {})
+        gatt.discoverServices()
+        ReflectionHelpers.setField(controller, "gatt", gatt)
+        ReflectionHelpers.setField(controller, "running", true)
+        ReflectionHelpers.getField<BluetoothGattCallback>(controller, "callback").onMtuChanged(gatt, 517, BluetoothGatt.GATT_SUCCESS)
+        assertNull(ReflectionHelpers.getField<BluetoothGatt?>(controller, "gatt"))
+        assertTrue(handler.hasCallbacks(ReflectionHelpers.getField<Runnable>(controller, "connectTask")))
+    }
+
     @Test fun repeatedSubscriptionAcknowledgementsKeepOneOutputPollLoop() {
         var polls = 0
         Writer.tritonOutputProvider = { polls++; null }
@@ -396,6 +431,7 @@ class SteamControllerBleTest {
         val cccd = BluetoothGattDescriptor(SteamControllerUuids.CCCD, 0)
         input.addDescriptor(cccd)
         service.addCharacteristic(input)
+        shadowOf(gatt).allowCharacteristicNotification(input)
         shadowOf(gatt).addDiscoverableService(service)
         shadowOf(gatt).setGattCallback(object : BluetoothGattCallback() {})
         gatt.discoverServices()
@@ -418,6 +454,7 @@ class SteamControllerBleTest {
         val input2015 = BluetoothGattCharacteristic(SteamControllerUuids.INPUT_2015, BluetoothGattCharacteristic.PROPERTY_NOTIFY, 0)
         input2015.addDescriptor(BluetoothGattDescriptor(SteamControllerUuids.CCCD, 0))
         service.addCharacteristic(input2015)
+        shadowOf(gatt).allowCharacteristicNotification(triton)
         shadowOf(gatt).addDiscoverableService(service)
         shadowOf(gatt).setGattCallback(object : BluetoothGattCallback() {})
         gatt.discoverServices()
