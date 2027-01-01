@@ -54,12 +54,13 @@ class BottomIdleHomeTest {
     @Test
     fun shouldReloadArtBacksOffUntilRefreshOrChange() {
         val loadedAt = 10_000L
-        assertFalse(shouldReloadArt(running = null, loadedAppId = 123, shown = 123L, loadedFor = 123L, rescanned = false, loadedAt, loadedAt + ART_STATS_REFRESH_MS - 1))
-        assertTrue(shouldReloadArt(running = null, loadedAppId = 123, shown = 123L, loadedFor = 123L, rescanned = false, loadedAt, loadedAt + ART_STATS_REFRESH_MS))
-        assertTrue(shouldReloadArt(running = null, loadedAppId = null, shown = 123L, loadedFor = 123L, rescanned = false, loadedAt, loadedAt + 1_000L))
-        assertTrue(shouldReloadArt(running = null, loadedAppId = 123, shown = 456L, loadedFor = 123L, rescanned = false, loadedAt, loadedAt + 1_000L))
-        assertTrue(shouldReloadArt(running = null, loadedAppId = 123, shown = 123L, loadedFor = 123L, rescanned = true, loadedAt, loadedAt + 1_000L))
-        assertTrue(shouldReloadArt(running = 456L, loadedAppId = 123, shown = 456L, loadedFor = 456L, rescanned = false, loadedAt, loadedAt + 1_000L))
-        assertFalse(shouldReloadArt(running = 0xFFFFFFFFL, loadedAppId = -1, shown = 0xFFFFFFFFL, loadedFor = 0xFFFFFFFFL, rescanned = false, loadedAt, loadedAt + 1_000L))
+        assertFalse(shouldReloadArt(loadedAppId = 123, shown = 123L, loadedFor = 123L, rescanned = false, loadedAt, loadedAt + ART_STATS_REFRESH_MS - 1))
+        assertTrue(shouldReloadArt(loadedAppId = 123, shown = 123L, loadedFor = 123L, rescanned = false, loadedAt, loadedAt + ART_STATS_REFRESH_MS))
+        assertTrue(shouldReloadArt(loadedAppId = null, shown = 123L, loadedFor = 123L, rescanned = false, loadedAt, loadedAt + 1_000L))
+        assertTrue(shouldReloadArt(loadedAppId = 123, shown = 456L, loadedFor = 123L, rescanned = false, loadedAt, loadedAt + 1_000L))
+        assertTrue(shouldReloadArt(loadedAppId = 123, shown = 123L, loadedFor = 123L, rescanned = true, loadedAt, loadedAt + 1_000L))
+        assertTrue(shouldReloadArt(loadedAppId = 123, shown = 456L, loadedFor = 456L, rescanned = false, loadedAt, loadedAt + 1_000L))
+        assertFalse(shouldReloadArt(loadedAppId = 123, shown = null, loadedFor = null, rescanned = false, loadedAt, loadedAt + 1_000L))
+        assertFalse(shouldReloadArt(loadedAppId = -1, shown = 0xFFFFFFFFL, loadedFor = 0xFFFFFFFFL, rescanned = false, loadedAt, loadedAt + 1_000L))
     }
 }
