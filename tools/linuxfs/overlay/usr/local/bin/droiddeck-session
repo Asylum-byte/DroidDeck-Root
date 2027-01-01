@@ -793,16 +793,13 @@ export FLATPAK_BWRAP=/usr/local/bin/droiddeck-bwrap
 export XDG_DATA_DIRS=$XDG_DATA_HOME/flatpak/exports/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}
 
 client_single_core_matches() {
-  local wanted=$1 task key cpus
+  local wanted=$1 task status
   shift
   [[ $wanted =~ ^[0-9]+$ ]] || return 0
   for task in "$@"; do
-    [ -r "$task/status" ] || continue
-    while read -r key cpus; do
-      [ "$key" = Cpus_allowed_list: ] || continue
-      [ "$cpus" = "$wanted" ] || return 1
-      break
-    done < "$task/status" 2>/dev/null
+    { status=$(< "$task/status"); } 2>/dev/null || continue
+    [[ $status =~ (^|$'\n')Cpus_allowed_list:[[:blank:]]*([^[:space:]]*) ]] || continue
+    [ "${BASH_REMATCH[2]}" = "$wanted" ] || return 1
   done
   return 0
 }
@@ -814,16 +811,18 @@ program_cores() {
   [ "$mode" = run ] && return 0
   local root=${DD_CPU_SYSFS:-/sys/devices/system/cpu}
   local f n max min= list=
+  local -a speeds=()
   for f in "$root"/cpu[0-9]*/cpufreq/cpuinfo_max_freq; do
-    max=$(cat "$f" 2>/dev/null) || continue
+    { max=$(< "$f"); } 2>/dev/null || continue
+    n=${f#"$root"/cpu}; n=${n%%/*}
+    [[ $n =~ ^[0-9]+$ && $max =~ ^[0-9]+$ ]] || continue
+    speeds[10#$n]=$max
     [ -z "$min" ] || [ "$max" -lt "$min" ] && min=$max
   done
   # A slowest cluster at 3 GHz or more is not an efficiency cluster (6+2 Oryon).
   [ -n "$min" ] && [ "$min" -lt 3000000 ] || return 0
-  for f in "$root"/cpu[0-9]*/cpufreq/cpuinfo_max_freq; do
-    max=$(cat "$f" 2>/dev/null) || continue
-    n=${f#"$root"/cpu}; n=${n%%/*}
-    [ "$max" -gt "$min" ] && list="$list${list:+,}$n"
+  for n in "${!speeds[@]}"; do
+    [ "${speeds[n]}" -gt "$min" ] && list="$list${list:+,}$n"
   done
   echo "$list"
 }
