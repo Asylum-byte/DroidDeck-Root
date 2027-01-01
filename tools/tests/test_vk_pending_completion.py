@@ -73,7 +73,7 @@ static struct {
     void (*UnmapMemory)(uintptr_t, uintptr_t);
     void (*DestroyImage)(uintptr_t, uintptr_t, void *);
     void (*DestroyImageView)(uintptr_t, uintptr_t, void *);
-    void (*FreeMemory(uintptr_t, uintptr_t, void *);
+    void (*FreeMemory)(uintptr_t, uintptr_t, void *);
     void (*DestroyBuffer)(uintptr_t, uintptr_t, void *);
 } g_vk = {wait_fn, unmap_fn, destroy_fn, destroy_image_view_fn, free_fn, destroy_buffer_fn};
 typedef struct AHardwareBuffer AHardwareBuffer;

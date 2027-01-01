@@ -270,6 +270,7 @@ static struct { VkImage img; int w, h; } g_scene;
 struct vkp_img_slot { VkImage img; int w, h; };
 static struct vkp_img_slot g_hdrscene, g_fgscene;
 static unsigned g_device_generation;
+static int g_effects_cmd_ended;
 static struct { int active, rw, rh, ow, oh, post_upscale, ngen, from_queue, queueable, direct_gens, outputs_safe_to_release; unsigned device_generation; VkImage result; VkImage gens[VKP_FG_MAX_GENERATIONS]; VkImage direct_dst[VKP_FG_MAX_GENERATIONS]; struct vkp_image *direct_input; } g_pass;
 #define VKP_FX_QUEUED_SLOT (VKP_FG_MAX_GENERATIONS + 1)
 static struct queued_upscale { int w, h, ow, oh; } g_queued_upscale;
