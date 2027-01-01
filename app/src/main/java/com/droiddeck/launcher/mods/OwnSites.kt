@@ -61,6 +61,9 @@ object OwnSites {
 
     private fun siteHost(address: String): String = host(address).removePrefix("www.")
 
+    /** Whether [a] and [b] are the same site, with or without "www.". */
+    internal fun sameSite(a: String, b: String): Boolean = siteHost(a) == siteHost(b)
+
     /**
      * Adds the site at [typed], or returns the one already added for the same host. That one becomes NSFW when it is
      * added again from the NSFW page, and an NSFW one stays NSFW. Null when [typed] is not a web address.

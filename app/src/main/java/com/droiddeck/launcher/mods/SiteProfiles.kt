@@ -45,9 +45,13 @@ object SiteProfiles {
             if (site.id in pending(context)) runCatching { clearProfile(name(site.id)) }
         } else {
             val hosts = others.mapNotNull { runCatching { URI(it).host?.lowercase()?.removeSuffix(".") }.getOrNull() }
-            for (home in (site.before + site.home).distinct()) clearShared(home, hosts)
+            for (home in addresses(site, others)) clearShared(home, hosts)
         }
     }
+
+    /** [site]'s addresses to clear: an earlier one another of the user's sites ([others]) is now at is that site's. */
+    internal fun addresses(site: OwnSite, others: List<String>): List<String> =
+        (site.before + site.home).distinct().filter { a -> others.none { OwnSites.sameSite(it, a) } }
 
     /** Deletes the profiles of removed sites. */
     fun retry(context: Context) {

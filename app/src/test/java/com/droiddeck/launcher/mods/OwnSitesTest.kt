@@ -195,6 +195,13 @@ class OwnSitesTest {
         assertEquals(back.before, OwnSites.edit(context, back, "Renamed", "example.com", nsfwShown = false)!!.before)
     }
 
+    @Test fun removeLeavesAnEarlierAddressAnotherSiteIsNowAt() {
+        val moved = OwnSites.edit(context, OwnSites.add(context, "A", "old.example.com")!!, "A", "new.example.org", nsfwShown = false)!!
+        val beside = OwnSites.add(context, "B", "www.old.example.com")!!
+        assertEquals(listOf("https://old.example.com", "https://new.example.org"), SiteProfiles.addresses(moved, emptyList()))
+        assertEquals(listOf("https://new.example.org"), SiteProfiles.addresses(moved, listOf(beside.home)))
+    }
+
     @Test fun aHostEndingInTheRootDotIsTheSameHost() {
         assertTrue(OwnSites.knownNsfw("https://www.loverslab.com./"))
         OwnSites.add(context, "Example", "example.com")

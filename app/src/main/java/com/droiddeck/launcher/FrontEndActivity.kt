@@ -871,25 +871,25 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         val checkBusy = intent?.component?.className == SessionActivity::class.java.name &&
             SessionLaunchGate.shouldCheckBusyState(intent, SessionState.running)
         if (checkBusy) {
-            if (compatLaunch != null) return
+            if (compatLaunch != null) return turnDown(intent)
             when {
                 busy || LinuxRuntimeInstaller.isBusy() || saveBusy != null -> {
                     android.widget.Toast.makeText(this, R.string.main_wait_runtime, android.widget.Toast.LENGTH_SHORT).show()
-                    return
+                    return turnDown(intent)
                 }
                 SessionState.installing != null && !SessionState.running -> {
                     android.widget.Toast.makeText(this, R.string.main_wait_desktop_install, android.widget.Toast.LENGTH_SHORT).show()
-                    return
+                    return turnDown(intent)
                 }
                 compat -> Unit
                 pkgStage != null -> {
                     android.widget.Toast.makeText(this, R.string.main_wait_desktop_install, android.widget.Toast.LENGTH_SHORT).show()
-                    return
+                    return turnDown(intent)
                 }
             }
         }
         if (intent?.component?.className == SessionActivity::class.java.name) {
-            if (flood != null) return
+            if (flood != null) return turnDown(intent)
             val from = com.droiddeck.launcher.ui.LaunchOrigin.take()
             if (from != null && !SessionState.running && com.droiddeck.launcher.ui.Motion.scale != 0f) {
                 flood = PendingFlood(from, intent)
@@ -910,6 +910,18 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         }
     }
 
+    /** Records that [intent] will not start a session, so an Open Jackify waiting on its request ends at once. */
+    private fun turnDown(intent: Intent?) {
+        intent?.getStringExtra(SessionService.EXTRA_OPEN_REQUEST)?.let { SessionState.refusedRequest = it }
+    }
+
+    /** Records the launches still waiting as turned down, where they are dropped for good rather than handed on. */
+    private fun turnDownWaiting() {
+        turnDown(pendingSwitch)
+        turnDown(flood?.intent)
+        turnDown(compatLaunch?.intent)
+    }
+
     private fun launchFlooded(f: PendingFlood) {
         if (flood !== f) return
         if (busy || LinuxRuntimeInstaller.isBusy() || (SessionState.installing != null && !SessionState.running) ||
@@ -922,7 +934,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                 (protons.protonBusyId != null || ProtonExtras.installInProgress)) {
                 compatFlood = com.droiddeck.launcher.ui.Themes.byId(theme).signal
                 waitForCompat(f.intent)
-            }
+            } else turnDown(f.intent)
             return
         }
         val signal = com.droiddeck.launcher.ui.Themes.byId(theme).signal
@@ -931,7 +943,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     }
 
     private fun waitForCompat(next: Intent, menuInstall: Boolean = protons.protonBusyId != null) {
-        if (compatLaunch != null) return
+        if (compatLaunch != null) return turnDown(next)
         protons.yieldToLaunch(desktop = next.getStringExtra(SessionService.EXTRA_MODE) == SessionService.MODE_DESKTOP)
         com.droiddeck.launcher.ui.LaunchOrigin.take()
         com.droiddeck.launcher.ui.LaunchOrigin.flooding = null
@@ -962,7 +974,10 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                     return
                 }
                 compatLaunchPoll = null
-                if (problem != null) waiting.loading.showEnded(problem)
+                if (problem != null) {
+                    turnDown(waiting.intent)
+                    waiting.loading.showEnded(problem)
+                }
                 else {
                     compatLaunch = null
                     startActivity(waiting.intent)
@@ -2392,7 +2407,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                         com.droiddeck.launcher.ui.LaunchOrigin.flooding = null
                     }
                 }
-                androidx.activity.compose.BackHandler(compatLaunch != null) { cancelCompatLaunch() }
+                androidx.activity.compose.BackHandler(compatLaunch != null) { turnDown(compatLaunch?.intent); cancelCompatLaunch() }
                 compatLaunch?.loading?.let { loading ->
                     if (!loading.ended) com.droiddeck.launcher.ui.VeilRing()
                     com.droiddeck.launcher.ui.LoadingOverlay(
@@ -2466,6 +2481,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     private fun supersedeUncommittedLaunch() {
         launchCoordinator.cancelAll()
         if (intent.action == SteamIntegration.ACTION_SETUP || GameLaunchIntent.accepts(intent.action)) {
+            turnDownWaiting()
             clearUndispatchedLaunch()
         } else {
             thawFlight?.let { it.ticket = launchCoordinator.beginLaunch() }
@@ -2475,6 +2491,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     private fun clearUncommittedUiLaunch() {
         queuedLaunch.clear()
         showPhantomGate = false
+        turnDownWaiting()
         clearUndispatchedLaunch()
     }
 
@@ -2677,7 +2694,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         if (com.droiddeck.launcher.ui.AgentPet.handleBack(this, event)) return true
         if (compatLaunch != null) {
             if (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_BUTTON_B) {
-                if (event.action == KeyEvent.ACTION_UP) cancelCompatLaunch()
+                if (event.action == KeyEvent.ACTION_UP) { turnDown(compatLaunch?.intent); cancelCompatLaunch() }
                 return true
             }
             if (!compatLaunch!!.loading.ended && event.keyCode !in listOf(
