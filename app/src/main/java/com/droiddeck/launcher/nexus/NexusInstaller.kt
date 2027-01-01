@@ -15,6 +15,9 @@ import androidx.compose.runtime.setValue
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.companion.CompanionGameFiles
 import com.droiddeck.launcher.companion.GameFolderLock
+import com.droiddeck.launcher.mods.ModHttp
+import com.droiddeck.launcher.mods.Stopped
+import com.droiddeck.launcher.mods.ThunderstoreRules
 import com.droiddeck.launcher.stores.StoreArchiveUnpacker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +52,12 @@ object NexusInstaller {
         /** Masters its plugins name that are not in the game's Data folder. */
         val missing: List<String> = emptyList(),
         internal val layer: String = "",
+        /** The Mods tab site a file came from ([com.droiddeck.launcher.mods.ModSite.key] or an added site's key); empty for Nexus Mods. */
+        val site: String = "",
+        /** The mod's id on [site], which [modId] (0) cannot hold. */
+        val siteMod: String = "",
+        /** The address of the file on [site], as the versions of a mod can all have one file name. */
+        val siteFile: String = "",
     )
 
     /** The `key` and `expires` of a link from the site's mod manager download button, which lets a free account download. */
@@ -99,7 +108,8 @@ object NexusInstaller {
         val m = layer.mod
         fun list(name: String) = m.optJSONArray(name)?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
         return Installed(key, m.getString("domain"), m.getInt("gameId"), m.getInt("modId"), m.getInt("fileId"), m.getString("modName"),
-            m.optString("fileName"), m.optString("version"), list("plugins"), layer.files.size, m.optLong("at"), layer.complete, list("missing"), layer.id)
+            m.optString("fileName"), m.optString("version"), list("plugins"), layer.files.size, m.optLong("at"), layer.complete, list("missing"), layer.id,
+            m.optString("site"), m.optString("siteMod"), m.optString("siteFile"))
     }
 
     /** The paths, lowercased, that Nexus mods wrote into game [key]'s folder, each with the mod's name. */
@@ -163,9 +173,15 @@ object NexusInstaller {
     /**
      * Installs [source], an archive the user downloaded from the site themselves, as [modName], mod [modId] of [domain].
      * Asks Nexus Mods nothing, so it works without the app's own access to its API. [source] is copied, as unpacking
-     * deletes its archive and the user's download stays theirs.
+     * deletes its archive and the user's download stays theirs. A file from another mod site has [modId] 0 and names
+     * the site and its mod in [site] and [siteMod]; [domain] still picks how the game lays out mods. [fileName] is the
+     * file's name on its site, which says which earlier install of the mod it replaces, when [source] was saved under
+     * another, as `mod (2).zip` beside an earlier `mod.zip`.
      */
-    fun installFile(context: Context, target: Target, domain: String, modId: Int, modName: String, source: File): Boolean {
+    fun installFile(
+        context: Context, target: Target, domain: String, modId: Int, modName: String, source: File, site: String = "", siteMod: String = "",
+        fileName: String = source.name, siteFile: String = "",
+    ): Boolean {
         val app = context.applicationContext
         return job(app, target.key) {
             if (!source.isFile) throw java.io.FileNotFoundException(source.path)
@@ -181,15 +197,66 @@ object NexusInstaller {
                 cancellable = true
                 copyIn(source, archive, size)
                 progress = -1f
-                val mod = Installed(target.key, domain, 0, modId, 0, modName, name, "", emptyList(), 0, 0)
+                val mod = Installed(target.key, domain, 0, modId, 0, modName, fileName, "", emptyList(), 0, 0, site = site, siteMod = siteMod, siteFile = siteFile)
                 installArchive(app, target, mod, archive, File(work, "files"))
-                app.getString(R.string.nexus_installed, modName, target.name)
             } catch (e: Choosing) {
                 app.getString(R.string.nexus_fomod_choose, modName)
             } finally {
                 if (choosing?.staged?.startsWith(work) != true) StoreArchiveUnpacker.deleteTree(work)
             }
         }
+    }
+
+    /** A package [installPackages] downloads from [url]; [mod] is its record and [plan] lays out the paths it unpacks to. */
+    class Package(val mod: Installed, val url: String, val plan: (List<String>) -> ThunderstoreRules.Plan)
+
+    /**
+     * Installs [name] and what it needs into [target], each package a record of its own. [packages] gets what is already
+     * installed there and gives the rest, in order. Nothing goes into the game until every package is downloaded.
+     */
+    fun installPackages(context: Context, target: Target, name: String, packages: (List<Installed>) -> List<Package>): Boolean {
+        val app = context.applicationContext
+        return job(app, target.key) {
+            val list = packages(installed(app).filter { it.key == target.key })
+            StoreArchiveUnpacker.deleteTree(File(app.cacheDir, "nexus"))
+            val work = File(app.cacheDir, "nexus/packages-${System.currentTimeMillis()}")
+            work.mkdirs()
+            try {
+                cancellable = true
+                for ((i, p) in list.withIndex()) {
+                    busy = app.getString(R.string.nexus_downloading, p.mod.modName)
+                    val archive = File(work, "$i.zip")
+                    try {
+                        ModHttp.download(p.url, archive, { progress = it }, stop = stop::get)
+                    } catch (e: Stopped) {
+                        throw Cancelled()
+                    }
+                    roomFor(app, target, p.mod.modName, archive.length())
+                }
+                for ((i, p) in list.withIndex()) {
+                    busy = app.getString(R.string.nexus_unpacking, p.mod.modName)
+                    cancellable = true
+                    progress = -1f
+                    placePackage(app, target, p, File(work, "$i.zip"), File(work, "$i"))
+                }
+                app.getString(R.string.nexus_installed, name, target.name)
+            } finally {
+                StoreArchiveUnpacker.deleteTree(work)
+            }
+        }
+    }
+
+    internal fun placePackage(context: Context, target: Target, p: Package, archive: File, staged: File) {
+        val paths = unpack(context, archive, staged, "Mods")
+        val plan = p.plan(paths)
+        check(plan.files.isNotEmpty()) { context.getString(R.string.nexus_empty, p.mod.modName) }
+        // An update, or a package installed again, keeps the settings the user made for the mod.
+        val names = HashMap<String, String>()
+        for (path in plan.settings) {
+            val now = File(target.dir, matchCase(target.dir, plan.files.getValue(path), names))
+            if (now.isFile) now.copyTo(File(staged, path), overwrite = true)
+        }
+        place(context, target, p.mod.copy(key = target.key), staged, plan.files.toList(), emptyList())
     }
 
     private fun copyIn(source: File, archive: File, size: Long) {
@@ -294,8 +361,7 @@ object NexusInstaller {
             busy = context.getString(R.string.nexus_unpacking, detail.mod.name)
             progress = -1f
             val mod = Installed(target.key, game.domain, game.id, modId, fileId, detail.mod.name, file.name, file.version, emptyList(), 0, 0)
-            installArchive(context, target, mod, archive, File(work, "files"))
-            return context.getString(R.string.nexus_installed, detail.mod.name, target.name)
+            return installArchive(context, target, mod, archive, File(work, "files"))
         } catch (e: Choosing) {
             return context.getString(R.string.nexus_fomod_choose, detail.mod.name)
         } finally {
@@ -317,21 +383,30 @@ object NexusInstaller {
         throw IllegalStateException(context.getString(R.string.nexus_no_space, name, Formatter.formatShortFileSize(context, short)))
     }
 
-    /** Unpacks a downloaded [archive] into [staged] and puts its files in the game, as [mod]. */
-    internal fun installArchive(context: Context, target: Target, mod: Installed, archive: File, staged: File) {
+    /** Unpacks [archive] into [staged], deletes it and gives the paths of its files; from then on the job cannot be cancelled. */
+    private fun unpack(context: Context, archive: File, staged: File, source: String): List<String> {
         staged.mkdirs()
-        StoreArchiveUnpacker(context, stop, "Nexus Mods", R.string.stores_itch_archive, R.string.stores_itch_extract_failed, "nexus-unpack")
+        StoreArchiveUnpacker(context, stop, source, R.string.stores_itch_archive, R.string.stores_itch_extract_failed, "nexus-unpack")
             .apply { this.work = staged }
             .unpack(archive, archive.name, { done, total -> if (total > 0) progress = done.toFloat() / total }, { Log.i(TAG, it) })
         if (stop.get()) throw Cancelled()
         cancellable = false
         archive.delete()
-        val paths = staged.walkTopDown().filter { it.isFile }.map { it.relativeTo(staged).invariantSeparatorsPath }.toList()
-        val plan = NexusLayout.plan(mod.domain, paths, archive.name)
-        if (plan is NexusLayout.Plan.Choices) return offerChoices(context, target, mod, staged, paths)
+        return staged.walkTopDown().filter { it.isFile }.map { it.relativeTo(staged).invariantSeparatorsPath }.toList()
+    }
+
+    /** Unpacks a downloaded [archive] into [staged] and puts its files in the game, as [mod]. */
+    internal fun installArchive(context: Context, target: Target, mod: Installed, archive: File, staged: File): String {
+        val paths = unpack(context, archive, staged, "Nexus Mods")
+        val plan = NexusLayout.plan(mod.domain, paths, archive.name, target.dir)
+        if (plan is NexusLayout.Plan.Choices) {
+            offerChoices(context, target, mod, staged, paths)
+            return context.getString(R.string.nexus_installed, mod.modName, target.name)
+        }
         plan as NexusLayout.Plan.Files
         check(plan.files.isNotEmpty()) { context.getString(R.string.nexus_empty, archive.name) }
         place(context, target, mod, staged, plan.files.toList(), plan.plugins(NexusLayout.bethesda(mod.domain)?.data ?: "Data"))
+        return context.getString(if (plan.loader) R.string.nexus_installed_loader else R.string.nexus_installed, mod.modName, target.name)
     }
 
     /** A FOMOD installer that waits for the user's picks, with its unpacked files. */
@@ -447,13 +522,14 @@ object NexusInstaller {
             }
             // A newer file of the same name replaces the one installed before it, and a retry replaces an install cut short.
             // A file the user picked has no Nexus file id (0), so only its name says which earlier install it replaces.
-            ledger.layers.filter { it.mod.optInt("modId") == mod.modId &&
+            ledger.layers.filter { it.mod.optInt("modId") == mod.modId && it.mod.optString("site") == mod.site && it.mod.optString("siteMod") == mod.siteMod &&
                 ((mod.fileId != 0 && it.mod.optInt("fileId") == mod.fileId) || it.mod.optString("fileName") == mod.fileName) }
                 .forEach { takeOut(ledger, it) }
             val at = System.currentTimeMillis()
             val json = JSONObject().put("domain", mod.domain).put("gameId", mod.gameId).put("modId", mod.modId).put("fileId", mod.fileId)
                 .put("modName", mod.modName).put("fileName", mod.fileName).put("version", mod.version).put("at", at)
                 .put("plugins", JSONArray(plugins)).put("list", list?.path ?: "")
+            if (mod.site.isNotEmpty()) json.put("site", mod.site).put("siteMod", mod.siteMod).put("siteFile", mod.siteFile)
             val layer = ledger.begin("${mod.modId}-${mod.fileId}-$at", json)
             // An installer can put one archive file in several places; only its last use may move it.
             val lastUse = placed.withIndex().associate { it.value.first to it.index }

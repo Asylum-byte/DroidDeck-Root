@@ -55,9 +55,13 @@ object NexusGames {
         cache[appId] = Cached(found, now)
         saved.put(appId.toString(), (if (found == null) JSONObject().put("missed", now)
             else JSONObject().put("id", found.id).put("domain", found.domain).put("name", found.name)).putOpt("asked", KNOWN[appId]))
-        file(context).also { it.parentFile?.mkdirs() }.writeText(saved.toString())
+        keep(context, saved)
         return Lookup(found)
     }
+
+    /** Writes the games found to disk; when that fails (a full disk), they are looked up again after a restart. */
+    internal fun keep(context: Context, saved: JSONObject): Boolean =
+        runCatching { file(context).also { it.parentFile?.mkdirs() }.writeText(saved.toString()) }.isSuccess
 
     internal fun agreesWithTable(appId: Long, saved: JSONObject): Boolean =
         KNOWN[appId]?.let { it == saved.optString("asked", saved.optString("domain")) } ?: true

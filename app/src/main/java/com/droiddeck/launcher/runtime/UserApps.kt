@@ -33,7 +33,7 @@ object UserApps {
     private const val ICON_FILE_LIMIT = 2L shl 20
     private val ICON_TYPES = setOf("png", "jpg", "jpeg", "webp")
     private val IGNORED_DIRS = Regex("(^|/)(node_modules|vendor|third[_-]?party|external|tests?|docs?/screenshots)/", RegexOption.IGNORE_CASE)
-    private const val GITHUB_REPO = "github-repo"
+    internal const val GITHUB_REPO = "github-repo"
     private const val GITHUB_TAG = "github-tag"
     private const val GITHUB_PUBLISHED = "github-published"
     private const val GITHUB_ASSET = "github-asset"
@@ -70,7 +70,11 @@ object UserApps {
         class FlatpakBundle(val file: File) : Source()
     }
 
-    class Request(val source: Source, val name: String?, val icon: String?, val meta: Map<String, String> = emptyMap())
+    /** [before] installs what the app needs beside it, ahead of the app; the problem it returns stops the install. */
+    class Request(
+        val source: Source, val name: String?, val icon: String?, val meta: Map<String, String> = emptyMap(),
+        val before: ((Context, (String, Int) -> Unit) -> String?)? = null,
+    )
 
     class ScriptPlan(val folder: File, val copy: Boolean, val bytes: Long)
 
@@ -118,6 +122,7 @@ object UserApps {
 
     fun add(context: Context, request: Request, onProgress: (String, Int) -> Unit): String? {
         if (!LinuxRuntime.isInstalled(context)) return context.getString(R.string.user_apps_runtime_required)
+        request.before?.invoke(context, onProgress)?.let { return it }
         val name = request.name?.trim()?.takeIf { it.isNotEmpty() }
         return withIcon(context, request.icon) { icon ->
             when (val s = request.source) {
@@ -176,7 +181,11 @@ object UserApps {
                 menuEntry(context, id).delete()
                 null
             }
-            Kind.APPIMAGE -> { AppImageManager.remove(context, id); null }
+            Kind.APPIMAGE -> {
+                AppImageManager.remove(context, id)
+                if (app.repo.equals(JackifyApp.REPO, ignoreCase = true)) JackifyPython.remove(context)
+                null
+            }
             Kind.FLATPAK -> FlatpakManager.uninstall(context, id, onProgress).also {
                 if (it == null) FileUtils.delete(overrides(context, id))
             }

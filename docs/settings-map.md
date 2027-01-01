@@ -103,7 +103,10 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | Syncthing | Tabs › Syncthing | syncthing, saves |
 | Decky | Tabs › Decky | plugins, plugin store, homebrew, loader |
 | Companions | Tabs › Companions | dual screen, bottom screen, companion, ddcompanion, mods |
-| Nexus Mods | Tabs › Nexus Mods | nexus, nexusmods, mods, mod manager, skse, smapi, plugins |
+| Mods | Tabs › Mods | mods, mod, modding, mod manager, gamebanana, thunderstore, modworkshop, bepinex, mod site |
+| Mods settings | Tabs › Mods | mods settings, download folder, mod downloads, download location, nsfw, adult, mature |
+| Nexus Mods | Tabs › Mods | nexus, nexusmods, mods, mod manager, skse, smapi, plugins |
+| Jackify | Tabs › Mods | jackify, wabbajack, modlist, modlists, mod organizer, skyrim, fallout |
 | Boot movies | Tabs › Boot movies | startup movie, boot video, animation, steamdeckrepo |
 | Download speed tier | Tabs › Downloads | download, speed, bandwidth, slow |
 | Downloads at a time | Tabs › Downloads | download, parallel, queue, at once |
