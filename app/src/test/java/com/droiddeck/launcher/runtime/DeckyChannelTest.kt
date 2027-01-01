@@ -25,6 +25,16 @@ class DeckyChannelTest {
         assertEquals("v3.3.0", DeckyManager.latest(channels, DeckyManager.BRANCH_PRERELEASE)?.tag)
     }
 
+    @Test fun eachSteamClientGetsTheDeckyItShows() {
+        val november = 1793740892L
+        val december = 1798075442L
+        assertEquals(true, DeckyManager.shows(november, "v3.3.1"))
+        assertEquals(false, DeckyManager.shows(november, "v4.0.0"))
+        assertEquals(false, DeckyManager.shows(december, "v3.3.1"))
+        assertEquals(true, DeckyManager.shows(december, "v4.0.1-pre1"))
+        assertEquals(true, DeckyManager.shows(0L, "v4.0.0"))
+    }
+
     @Test fun theSteamBuildIsTheNewestInstalledClient() {
         val packages = java.nio.file.Files.createTempDirectory("steam-package").toFile()
         try {
