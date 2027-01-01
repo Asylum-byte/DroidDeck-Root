@@ -138,6 +138,7 @@ internal object SettingsIndex {
         SettingsEntry(SettingsPlace.TAB, R.string.storage_card_windows, tab = "storage", words = listOf("sdcard", "prefix", "wine", "space")),
         SettingsEntry(SettingsPlace.TAB, R.string.storage_card_steam_updates, tab = "storage", words = listOf("sdcard", "package", "space")),
         SettingsEntry(SettingsPlace.TAB, R.string.storage_card_steam_art, tab = "storage", words = listOf("sdcard", "library", "covers", "space")),
+        SettingsEntry(SettingsPlace.TAB, R.string.storage_card_steam_tools, tab = "storage", words = listOf("sdcard", "linux", "runtime", "redistributables", "space")),
         SettingsEntry(SettingsPlace.TAB, R.string.storage_shared_mount, tab = "storage", words = listOf("sdcard", "mount", "privacy", "files")),
         SettingsEntry(SettingsPlace.TAB, R.string.proton_auto_updates_title, tab = "components", subtab = PROTON_TAB, words = listOf("proton", "update", "updates", "automatic", "manual", "download", "stop")),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_sync, tab = "sync", words = listOf("syncthing", "saves")),

@@ -3530,6 +3530,8 @@
     <string name="storage_card_steam_updates_hint">O Steam inicia com a mesma rapidez. Sem o cartão, o Steam os baixa de novo ao se atualizar.</string>
     <string name="storage_card_steam_art">Manter as imagens de jogos do Steam no cartão SD</string>
     <string name="storage_card_steam_art_hint">O Steam inicia com a mesma rapidez. Sem o cartão, o Steam baixa as imagens de novo.</string>
+    <string name="storage_card_steam_tools">Manter os ambientes Linux e os instaladores do Steam no cartão SD</string>
+    <string name="storage_card_steam_tools_hint">Até 2 GB. Os jogos iniciam com a mesma rapidez. Sem o cartão, um jogo novo pode ficar sem partes que o Steam instala na primeira inicialização.</string>
     <string name="storage_card_frees">Libera %1$s.</string>
     <string name="storage_card_moving">Movendo arquivos… %1$d%%</string>
     <string name="storage_card_no_space">Espaço livre insuficiente: mover esses arquivos precisa de cerca de %1$s</string>

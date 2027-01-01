@@ -14,8 +14,8 @@ import java.security.MessageDigest
 import java.util.Locale
 
 /**
- * Keeps cached files on the SD card, one kind at a time. Everything here can be made again, so a session without the
- * card runs on empty folders inside, and goes back to the card's when it returns.
+ * Keeps files that are rarely read or can be made again on the SD card, one kind at a time. A session without the card
+ * runs on empty folders inside, and goes back to the card's when it returns.
  */
 object CardCaches {
     private const val TAG = "CardCaches"
@@ -25,14 +25,20 @@ object CardCaches {
     // Mostly the wide banners, shown one at a time: 70% of the bytes. The covers that fill a screen stay inside.
     private const val MIN_FILE_BYTES = 128L shl 10
     private const val SYSTEM = "/pfx/drive_c/windows/"
+    private const val RUNTIME = "SteamLinuxRuntime"
+    private const val INSTALLERS = "Steamworks Shared"
+    private const val TOOLS = "tools"
+    private val X86 = setOf(3, 62)
     private val BUILTIN = "Wine builtin DLL".toByteArray()
     /** Marks a folder that stands in for the card's while the card is out. */
     private const val STAND_IN = ".dd-card-away"
 
     // Not .image-cache of a prefix: its files are mapped as programs, which a noexec card refuses.
-    // [files]: its files move one by one. Without the card their links go, and Steam or Proton puts new files there.
-    enum class Kind(val key: String, val files: Boolean = false) {
-        SHADERS("shaders"), GAME_CODE("gameCode"), WINDOWS("windows", true), STEAM_UPDATES("steamUpdates", true), STEAM_ART("steamArt", true)
+    // [files]: its files move one by one. Without the card their links go, and Steam or Proton puts new files there,
+    // unless they are [kept]: nothing makes those again, and a session runs without them.
+    enum class Kind(val key: String, val files: Boolean = false, val kept: Boolean = false) {
+        SHADERS("shaders"), GAME_CODE("gameCode"), WINDOWS("windows", true), STEAM_UPDATES("steamUpdates", true), STEAM_ART("steamArt", true),
+        STEAM_TOOLS("steamTools", true, true)
     }
 
     /** The folders, or the files, of [kind] below the Steam clients in [clients] and the data of the added libraries in [libraries]. */
@@ -43,6 +49,12 @@ object CardCaches {
         // Only the downloads: what else is in there says which client is installed.
         Kind.STEAM_UPDATES -> clients.flatMap { File(it, "package").listFiles().orEmpty().filter { f -> ".zip." in f.name }.sortedBy(File::getName) }
         Kind.STEAM_ART -> clients.flatMap { below(File(it, "appcache/librarycache")) }
+        // droiddeck-fex runs Linux games from a copy that it makes of the runtimes, and the installers run once per game.
+        Kind.STEAM_TOOLS -> clients.flatMap { client ->
+            val common = File(client, "steamapps/common")
+            common.list().orEmpty().filter { it.startsWith(RUNTIME) }.sorted().flatMap { below(File(common, it), ::x86Library) } +
+                below(File(common, INSTALLERS), { !CardFolders.elf(it) })
+        }
     }.filter { it.parentFile?.isDirectory == true }
 
     private fun prefixes(roots: List<File>) =
@@ -55,6 +67,14 @@ object CardCaches {
     private fun protonsCopy(file: File) = file.name.lowercase(Locale.ROOT) !in ProtonHotFiles.names && runCatching {
         RandomAccessFile(file, "r").use { it.seek(0x40); ByteArray(BUILTIN.size).apply(it::readFully).contentEquals(BUILTIN) }
     }.getOrDefault(false)
+
+    /**
+     * FEX only reads these, so a noexec card will do. Not the programs: a card cannot mark them as such. A name that ends
+     * in .bin is that of a library's contents, which its own name links to.
+     */
+    private fun x86Library(file: File) = (".so" in file.name || file.name.endsWith(".bin")) && runCatching {
+        RandomAccessFile(file, "r").use { it.seek(18); it.read() } in X86
+    }.getOrDefault(false) && CardFolders.elf(file)
 
     /** The big files below [dir] that [moves] takes, and those on the card, or only the [first] of these. Asks the card nothing. */
     private fun below(dir: File, moves: (File) -> Boolean = { true }, first: Boolean = false): List<File> {
@@ -86,6 +106,7 @@ object CardCaches {
         val path = File(folder).invariantSeparatorsPath
         return when {
             "/librarycache/" in path -> File(card, "$ART/$hash")
+            "/steamapps/common/" in path -> File(card, "$TOOLS/$hash")
             SYSTEM in path -> File(card, "windows-${path.substringBefore(SYSTEM).substringAfterLast('/')}/$hash")
             else -> File(card, "${File(folder).name}-$hash")
         }
@@ -113,13 +134,16 @@ object CardCaches {
         }
         if (on) {
             card ?: throw IOException("no SD card")
-            val inside = all.filter { CardFolders.stopIf(cancelled); CardFolders.size(it) > 0 && CardFolders.canMove(it) }.map { it.relativeTo(files).path }
+            val inside = all.filter { CardFolders.stopIf(cancelled); CardFolders.size(it) > 0 && (kind.kept || CardFolders.canMove(it)) }.map { it.relativeTo(files).path }
             val moved = CardFolders.moveOut(files, inside, card, { place(card, it) }, cancelled, counted)
             if (tidy) prune(card, Kind.entries.flatMap { folders(context, it) }, files, cancelled)
             return@synchronized moved
         }
         val links = all.mapNotNull { folder -> onCard(folder)?.let { folder.relativeTo(files).path to it } }.toMap()
-        CardFolders.bringBack(files, links, cancelled, counted).also { all.forEach { File(it, STAND_IN).delete() } }
+        CardFolders.bringBack(files, links, cancelled, counted).also {
+            if (!kind.files) all.forEach { File(it, STAND_IN).delete() }
+            if (kind.kept) links.keys.map { File(files, it) }.filter(CardFolders::elf).forEach { it.setExecutable(true, false) }
+        }
     }
 
     /** Removes what the card holds of games and prefixes that are gone. A folder that has a stand-in is still wanted. */
@@ -136,7 +160,7 @@ object CardCaches {
         for (kind in Kind.entries) {
             val on = SessionPrefs.cacheOnCard(context, kind)
             if (kind.files) {
-                if (on) runCatching { dropDeadLinks(context, kind) }.onFailure { Log.w(TAG, "$kind: $it") }
+                if (on && !kind.kept) runCatching { dropDeadLinks(context, kind) }.onFailure { Log.w(TAG, "$kind: $it") }
             } else for (folder in folders(context, kind)) runCatching {
                 CardFolders.settle(folder)
                 if (onCard(folder)?.exists() == false) standIn(folder)

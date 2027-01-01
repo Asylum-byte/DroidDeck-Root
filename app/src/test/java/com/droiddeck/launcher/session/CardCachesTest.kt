@@ -81,6 +81,25 @@ class CardCachesTest {
         assertTrue(pictures.all { CardFolders.link(it) != null && it.length() == 200_000L })
     }
 
+    @Test fun runtimesLeaveOnlyTheirX86Libraries() {
+        val steam = tmp.newFolder("tools-steam")
+        val common = File(steam, "steamapps/common")
+        fun elf(name: String, machine: Int) = file(File(common, name), 200_000).apply {
+            writeBytes(readBytes().also { byteArrayOf(0x7f, 'E'.code.toByte(), 'L'.code.toByte(), 'F'.code.toByte()).copyInto(it); it[18] = machine.toByte() })
+        }
+        elf("SteamLinuxRuntime_sniper/files/lib/libLLVM.so.15", 62)
+        elf("SteamLinuxRuntime_sniper/files/lib/libc-2.31.so", 3)
+        elf("SteamLinuxRuntime_sniper/files/ab/cdef.bin", 62)
+        elf("SteamLinuxRuntime_sniper/files/bin/bash", 62)
+        elf("SteamLinuxRuntime_sniper/pressure-vessel-arm64/lib/libc.so.6", 183)
+        file(File(common, "SteamLinuxRuntime_sniper/usr-mtree.txt.gz"), 200_000)
+        file(File(common, "Steamworks Shared/_CommonRedist/vcredist/2022/VC_redist.x64.exe"), 200_000)
+        elf("A Game/libgame.so", 62)
+        val found = CardCaches.folders(CardCaches.Kind.STEAM_TOOLS, listOf(steam), emptyList())
+        assertEquals(setOf("libLLVM.so.15", "libc-2.31.so", "cdef.bin", "VC_redist.x64.exe"), found.map { it.name }.toSet())
+        assertEquals(setOf("tools"), found.map { CardCaches.place(File("/card"), it.path).parentFile!!.name }.toSet())
+    }
+
     @Test fun anEmptyFolderStandsInUntilTheCardReturns() {
         assumeTrue(symlinks())
         val files = tmp.newFolder("files")

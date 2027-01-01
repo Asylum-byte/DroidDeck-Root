@@ -4233,6 +4233,8 @@
     <string name="storage_card_steam_updates_hint">Steam starts just as fast. Without the card, Steam downloads them again when it updates.</string>
     <string name="storage_card_steam_art">Keep Steam\'s game art on the SD card</string>
     <string name="storage_card_steam_art_hint">Steam starts just as fast. Without the card, Steam downloads the art again.</string>
+    <string name="storage_card_steam_tools">Keep Steam\'s Linux runtimes and installers on the SD card</string>
+    <string name="storage_card_steam_tools_hint">Up to 2 GB. Games start just as fast. Without the card, a new game may miss parts that Steam installs at its first start.</string>
     <string name="storage_card_frees">Frees %1$s.</string>
     <string name="storage_card_moving">Moving files… %1$d%%</string>
     <string name="storage_card_no_space">Not enough free space: moving these files needs about %1$s</string>

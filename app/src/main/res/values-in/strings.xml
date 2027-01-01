@@ -3452,6 +3452,8 @@
     <string name="storage_card_steam_updates_hint">Steam mulai sama cepatnya. Tanpa kartu, Steam mengunduhnya lagi saat memperbarui diri.</string>
     <string name="storage_card_steam_art">Simpan gambar game Steam di kartu SD</string>
     <string name="storage_card_steam_art_hint">Steam mulai sama cepatnya. Tanpa kartu, Steam mengunduh gambarnya lagi.</string>
+    <string name="storage_card_steam_tools">Simpan runtime Linux dan penginstal Steam di kartu SD</string>
+    <string name="storage_card_steam_tools_hint">Hingga 2 GB. Game dimulai sama cepatnya. Tanpa kartu, game baru mungkin kekurangan bagian yang dipasang Steam saat pertama kali dimulai.</string>
     <string name="storage_card_frees">Mengosongkan %1$s.</string>
     <string name="storage_card_moving">Memindahkan file… %1$d%%</string>
     <string name="storage_card_no_space">Ruang kosong tidak cukup: memindahkan file ini membutuhkan sekitar %1$s</string>

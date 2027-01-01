@@ -3451,6 +3451,8 @@
     <string name="storage_card_steam_updates_hint">Steam เริ่มได้เร็วเท่าเดิม หากไม่มีการ์ด Steam จะดาวน์โหลดใหม่เมื่ออัปเดต</string>
     <string name="storage_card_steam_art">เก็บภาพปกเกมของ Steam ไว้ในการ์ด SD</string>
     <string name="storage_card_steam_art_hint">Steam เริ่มได้เร็วเท่าเดิม หากไม่มีการ์ด Steam จะดาวน์โหลดภาพใหม่</string>
+    <string name="storage_card_steam_tools">เก็บรันไทม์ Linux และตัวติดตั้งของ Steam ไว้ใน SD การ์ด</string>
+    <string name="storage_card_steam_tools_hint">สูงสุด 2 GB เกมเริ่มได้เร็วเท่าเดิม หากไม่มีการ์ด เกมใหม่อาจขาดส่วนที่ Steam ติดตั้งเมื่อเริ่มเกมครั้งแรก</string>
     <string name="storage_card_frees">เพิ่มพื้นที่ว่าง %1$s</string>
     <string name="storage_card_moving">กำลังย้ายไฟล์… %1$d%%</string>
     <string name="storage_card_no_space">พื้นที่ว่างไม่พอ การย้ายไฟล์เหล่านี้ต้องใช้ประมาณ %1$s</string>

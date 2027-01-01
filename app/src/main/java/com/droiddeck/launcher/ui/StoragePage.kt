@@ -898,6 +898,7 @@ private fun CardGroup(sessionRunning: Boolean) {
                 CardCaches.Kind.WINDOWS -> R.string.storage_card_windows to R.string.storage_card_windows_hint
                 CardCaches.Kind.STEAM_UPDATES -> R.string.storage_card_steam_updates to R.string.storage_card_steam_updates_hint
                 CardCaches.Kind.STEAM_ART -> R.string.storage_card_steam_art to R.string.storage_card_steam_art_hint
+                CardCaches.Kind.STEAM_TOOLS -> R.string.storage_card_steam_tools to R.string.storage_card_steam_tools_hint
             }
             row(label, hint, kind.key, on, inside[kind] ?: 0) { to, done -> StorageState.cacheOnCard(ctx, kind, to, done) }
         }

@@ -3478,6 +3478,8 @@
     <string name="storage_card_steam_updates_hint">Steam startar lika snabbt. Utan kortet laddar Steam ned dem igen vid uppdatering.</string>
     <string name="storage_card_steam_art">Behåll Steams spelbilder på SD-kortet</string>
     <string name="storage_card_steam_art_hint">Steam startar lika snabbt. Utan kortet laddar Steam ned bilderna igen.</string>
+    <string name="storage_card_steam_tools">Behåll Steams Linux-miljöer och installationsprogram på SD-kortet</string>
+    <string name="storage_card_steam_tools_hint">Upp till 2 GB. Spel startar lika snabbt. Utan kortet kan ett nytt spel sakna delar som Steam installerar första gången det startas.</string>
     <string name="storage_card_frees">Frigör %1$s.</string>
     <string name="storage_card_moving">Flyttar filer… %1$d%%</string>
     <string name="storage_card_no_space">Inte tillräckligt med ledigt utrymme: att flytta de här filerna kräver ca %1$s</string>

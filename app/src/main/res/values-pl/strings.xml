@@ -3534,6 +3534,8 @@
     <string name="storage_card_steam_updates_hint">Steam uruchamia się tak samo szybko. Bez karty Steam pobiera je ponownie podczas aktualizacji.</string>
     <string name="storage_card_steam_art">Zachowaj grafiki gier ze Steam na karcie SD</string>
     <string name="storage_card_steam_art_hint">Steam uruchamia się tak samo szybko. Bez karty Steam pobiera grafiki ponownie.</string>
+    <string name="storage_card_steam_tools">Przechowuj środowiska Linux i instalatory Steam na karcie SD</string>
+    <string name="storage_card_steam_tools_hint">Do 2 GB. Gry uruchamiają się równie szybko. Bez karty nowej grze może brakować elementów, które Steam instaluje przy pierwszym uruchomieniu.</string>
     <string name="storage_card_frees">Zwalnia %1$s.</string>
     <string name="storage_card_moving">Przenoszenie plików… %1$d%%</string>
     <string name="storage_card_no_space">Za mało wolnego miejsca: przeniesienie tych plików wymaga około %1$s</string>

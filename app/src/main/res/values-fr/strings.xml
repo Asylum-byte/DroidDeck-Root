@@ -3505,6 +3505,8 @@
     <string name="storage_card_steam_updates_hint">Steam démarre aussi vite. Sans la carte, Steam les télécharge à nouveau lors de ses mises à jour.</string>
     <string name="storage_card_steam_art">Garder les visuels de jeux de Steam sur la carte SD</string>
     <string name="storage_card_steam_art_hint">Steam démarre aussi vite. Sans la carte, Steam télécharge à nouveau les visuels.</string>
+    <string name="storage_card_steam_tools">Garder les environnements Linux et les installateurs de Steam sur la carte SD</string>
+    <string name="storage_card_steam_tools_hint">Jusqu\'à 2 Go. Les jeux démarrent aussi vite. Sans la carte, il peut manquer à un nouveau jeu des éléments que Steam installe à son premier démarrage.</string>
     <string name="storage_card_frees">Libère %1$s.</string>
     <string name="storage_card_moving">Déplacement des fichiers… %1$d%%</string>
     <string name="storage_card_no_space">Espace libre insuffisant : le déplacement de ces fichiers nécessite environ %1$s</string>
