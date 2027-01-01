@@ -5,6 +5,7 @@ import android.content.Context
 import android.util.Log
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.core.Downloader
+import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.session.SessionState
 import com.droiddeck.launcher.core.ArchivePaths
 import java.io.BufferedInputStream
@@ -56,6 +57,21 @@ object DeckyManager {
         staged.writeText(settings.toString(4))
         check(staged.renameTo(file)) { "cannot write ${file.path}" }
     }
+
+    /** Steam clients built since 2026-11-19 no longer show Decky 3, and older ones do not show Decky 4. */
+    private const val FIRST_BUILD_WITHOUT_DECKY_3 = 1_795_046_400L
+    private val BUILD = Regex("\"version\"\\s+\"(\\d+)\"")
+
+    /** The installed Steam client hides Decky 3. Steam installs a new client only at the start after it was downloaded. */
+    fun steamHidesDecky3(context: Context): Boolean {
+        val home = if (SessionPrefs.steamClientArch(context) == "x86_64") "root/.droiddeck-x64" else "root"
+        return steamBuild(File(LinuxRuntime.rootDir(context), "$home/.local/share/Steam/package")) >= FIRST_BUILD_WITHOUT_DECKY_3
+    }
+
+    /** When the installed client was built, in seconds since 1970, or 0. */
+    internal fun steamBuild(packages: File): Long =
+        packages.listFiles { file -> file.name.startsWith("steam_client_") && file.name.endsWith(".manifest") }.orEmpty()
+            .maxOfOrNull { manifest -> runCatching { BUILD.find(manifest.readText())?.groupValues?.get(1)?.toLong() }.getOrNull() ?: 0L } ?: 0L
 
     fun latest(channels: ReleaseChannels, branch: Int): Release? =
         if (branch == BRANCH_STABLE) channels.stable.firstOrNull() else channels.all.firstOrNull()
