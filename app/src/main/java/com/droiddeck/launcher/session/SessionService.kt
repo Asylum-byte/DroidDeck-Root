@@ -781,12 +781,11 @@ class SessionService : Service() {
         runCatching { sessionLog.appendText(prootLine + "\n") }
             .onFailure { Log.w(TAG, "could not write the proot line to ${sessionLog.path}", it) }
 
-        Log.i(TAG, SessionEvents.step("gpu-clock-pin") {
-            GpuClockPin.start(this, SessionState.gameId.takeIf { SessionState.mode == MODE_RUN })
-        })
+        val directGame = GpuClockPin.directGame(this, SessionState.mode, SessionState.gameId, SessionState.program, SessionState.programArgs)
+        Log.i(TAG, SessionEvents.step("gpu-clock-pin") { GpuClockPin.start(this, directGame) })
         Log.i(TAG, SessionEvents.step("thread-hints") { GameThreadHints.start(this) })
         com.droiddeck.launcher.power.PowerManager.sessionShown = { hasVisibleSurface }
-        runCatching { com.droiddeck.launcher.power.PowerManager.onSessionStart(this) }.onFailure { Log.w(TAG, "power", it) }
+        runCatching { com.droiddeck.launcher.power.PowerManager.onSessionStart(this, directGame) }.onFailure { Log.w(TAG, "power", it) }
 
         val output = SessionState.output
         val size = output.size

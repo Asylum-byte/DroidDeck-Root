@@ -37,6 +37,14 @@ object GpuClockPin {
 
     private fun wanted(context: Context) = boosted || (gameOverride ?: SessionPrefs.gpuClockPin(context))
 
+    internal fun directGame(context: Context, mode: String, gameId: String?, program: String?, args: List<String>): String? {
+        if (mode != SessionService.MODE_RUN) return null
+        return gameId?.takeIf { it.isNotBlank() } ?: NoSteamLaunch.scopeOf(program, args) { code ->
+            runCatching { NoSteamLaunch.battleNetTitleScope(context, code) }
+                .onFailure { Log.w(TAG, "could not identify the Battle.net title", it) }.getOrNull()
+        }
+    }
+
     private fun overrideFor(context: Context, game: String?): Boolean? {
         if (!supported || game.isNullOrEmpty()) return null
         return runCatching { GameEnvironment.gameGpuTopClock(GameEnvironmentStore.read(context), game) }

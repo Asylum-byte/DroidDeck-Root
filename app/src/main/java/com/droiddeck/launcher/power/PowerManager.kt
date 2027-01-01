@@ -104,6 +104,7 @@ object PowerManager {
     @Volatile private var frameTask: ScheduledFuture<*>? = null
     @Volatile internal var appContext: Context? = null
     @Volatile private var steamGame: String? = null
+    @Volatile private var directGame: String? = null
     private var lastScene = PowerScene.NONE
     private var sleepApplied = false
     private var ownershipLost = false
@@ -184,7 +185,7 @@ object PowerManager {
         SessionState.running && (SessionState.mode != SessionService.MODE_STEAM || steamGame != null)
 
     private fun currentGame(): String? =
-        if (SessionState.mode == SessionService.MODE_RUN) SessionState.gameId else steamGame
+        if (SessionState.mode == SessionService.MODE_RUN) directGame else steamGame
 
     internal enum class LiveReadMode { NONE, THERMAL_ONLY, FULL }
 
@@ -244,8 +245,9 @@ object PowerManager {
         }
     }
 
-    fun onSessionStart(context: Context) {
+    fun onSessionStart(context: Context, directGame: String? = SessionState.gameId) {
         appContext = context.applicationContext
+        this.directGame = directGame
         steamGame = null
         synchronized(scheduleLock) {
             sessionActive = true
@@ -270,6 +272,7 @@ object PowerManager {
 
     /** Puts everything back before the session goes; waits a few seconds at most for the device service. */
     fun onSessionStop(context: Context) {
+        directGame = null
         steamGame = null
         sessionShown = { true }
         GameSpaceFan.update(context, gameRunning = false, now = true)

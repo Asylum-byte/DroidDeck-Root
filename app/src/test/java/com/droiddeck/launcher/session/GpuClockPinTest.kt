@@ -80,6 +80,20 @@ class GpuClockPinTest {
         assertEquals(listOf(true, false, true), calls)
     }
 
+    @Test fun aDirectProtonCommandUsesItsAppOrPrefixUnlessTheLauncherProvidesAnId() {
+        fakeGpu()
+        saveProfiles()
+        val run = SessionService.MODE_RUN
+        val args = listOf("--app", "42")
+        val scope = GpuClockPin.directGame(context, run, null, NoSteamLaunch.PROTON_RUN, args)
+        assertEquals("42", scope)
+        assertEquals("gpu clock: held at its top", GpuClockPin.start(context, scope))
+        assertEquals("43", GpuClockPin.directGame(context, run, "", NoSteamLaunch.PROTON_RUN, listOf("--prefix", "43")))
+        assertEquals("44", GpuClockPin.directGame(context, run, "44", NoSteamLaunch.PROTON_RUN, args))
+        assertNull(GpuClockPin.directGame(context, run, null, "/bin/echo", args))
+        assertNull(GpuClockPin.directGame(context, SessionService.MODE_STEAM, "42", NoSteamLaunch.PROTON_RUN, args))
+    }
+
     @Test fun aProfileCannotStartTheHoldWhilePowerIsManagingClocks() {
         fakeGpu()
         saveProfiles()
