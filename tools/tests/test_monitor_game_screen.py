@@ -42,8 +42,9 @@ class MonitorGameScreenTest(unittest.TestCase):
                        STEAM_GAME_DISPLAY_0=game_display,
                        PATH=os.pathsep.join((directory, str(BIN), os.environ['PATH'])))
             result = subprocess.run(['bash', '-c', source[start:end] + f'dd_monitor_game_screen "{root}/Steam"\n'],
-                                    env=env, capture_output=True, text=True, timeout=5)
+                                    cwd=directory, env=env, capture_output=True, text=True, timeout=5)
             self.assertEqual('', result.stderr)
+            self.assertFalse((root / '--account').exists())
             return log.read_text().splitlines() if log.exists() else []
 
     def set_to(self, size):

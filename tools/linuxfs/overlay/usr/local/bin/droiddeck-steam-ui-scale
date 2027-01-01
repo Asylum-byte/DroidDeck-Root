@@ -303,14 +303,17 @@ def initialize_game_resolution(steam_root, width, height):
 
 
 if __name__ == '__main__':
-    status = 0
-    try:
-        if len(sys.argv) == 3 and sys.argv[1] == '--account':
+    if len(sys.argv) == 3 and sys.argv[1] == '--account':
+        try:
             account = account_dir(sys.argv[2])
             if account is not None:
                 print(account)
-        else:
-            initialize(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]))
+        except (OSError, ValueError, RecursionError):
+            sys.exit(1)
+        sys.exit(0)
+    status = 0
+    try:
+        initialize(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]))
     except (OSError, ValueError, RecursionError) as error:
         print('== steam: left UI scale unchanged: ' + str(error), file=sys.stderr)
         status = 1
