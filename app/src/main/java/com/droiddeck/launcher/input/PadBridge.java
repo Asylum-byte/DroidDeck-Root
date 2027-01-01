@@ -285,7 +285,9 @@ public final class PadBridge {
     public static boolean nativeSteamControllerPrimary() { return nativeSteamControllerPrimary; }
 
     public static boolean anyGuestControllerConnected() {
+        PadBridge bridge = SessionState.INSTANCE.getPadBridge();
         for (int id : InputDevice.getDeviceIds()) {
+            if (bridge != null && bridge.excluded.test(id)) continue;
             if (acceptsGuestController(InputDevice.getDevice(id))) return true;
         }
         return false;

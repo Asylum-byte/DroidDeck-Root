@@ -426,8 +426,7 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
             outputSequence = ByteBuffer.wrap(output, 0, 8).order(ByteOrder.LITTLE_ENDIAN).long
             val report = output.copyOfRange(9, output.size)
             val feature = output[8] != 0.toByte()
-            val kind = if (!feature && report.firstOrNull() == RUMBLE_REPORT.toByte()) OutputKind.NATIVE_RUMBLE else OutputKind.OTHER
-            sendOutputReport(feature, report, kind)
+            sendOutputReport(feature, report, nativeOutputKind(feature, report))
         }
     }
 
@@ -569,6 +568,14 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         private const val RUMBLE_REPORT = 0x80
         private const val RUMBLE_RESEND_MS = 40L
         private const val RUMBLE_TIMEOUT_MS = 50L
+
+        private val HAPTIC_FEATURES = setOf(0x8f, 0xea, 0xeb)
+
+        internal fun nativeOutputKind(feature: Boolean, report: ByteArray): OutputKind {
+            val haptic = if (feature) report.size > 1 && (report[1].toInt() and 0xff) in HAPTIC_FEATURES
+                else report.firstOrNull() == RUMBLE_REPORT.toByte()
+            return if (haptic) OutputKind.NATIVE_RUMBLE else OutputKind.OTHER
+        }
 
         internal fun rumblePacket(strong: Int, weak: Int): ByteArray =
             ByteBuffer.allocate(10).order(ByteOrder.LITTLE_ENDIAN).apply {

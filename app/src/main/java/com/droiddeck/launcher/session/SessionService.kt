@@ -883,16 +883,26 @@ class SessionService : Service() {
 
         val fakeInputDir = File(sessionRoot, "dev/input").apply { mkdirs() }
         val controllersOn = !File(Environment.getExternalStorageDirectory(), NO_PAD_SWITCH).exists()
-        synchronized(stopLock) {
-            if (gen != sessionGen || !SessionState.running) return
-            SessionState.deckPad = false
-            com.droiddeck.launcher.input.PadBridge.setNativeSteamControllerPrimary(false)
-            deckBinds = emptyList()
-            inputSysfs = null
+        val current = synchronized(stopLock) {
+            (gen == sessionGen && SessionState.running).also {
+                if (it) {
+                    SessionState.deckPad = false
+                    com.droiddeck.launcher.input.PadBridge.setNativeSteamControllerPrimary(false)
+                    deckBinds = emptyList()
+                    inputSysfs = null
+                }
+            }
+        }
+        if (!current) {
+            abandonStart(gen, sessionDir)
+            return
         }
         if (controllersOn) {
             if (!SessionEvents.step("controller-environment") { addControllerEnvironment(gen, guest, fakeInputDir, sessionDir) }) {
-                if (!stillStarting()) return
+                if (!stillStarting()) {
+                    abandonStart(gen, sessionDir)
+                    return
+                }
                 // the slot stays: a thaw that never came up keeps what it was thawed from
                 failSession(gen, "SNAPSHOT_INPUT_FAILED", "The frozen session's controllers could not be put back", -1)
                 stopSession(-1, gen)

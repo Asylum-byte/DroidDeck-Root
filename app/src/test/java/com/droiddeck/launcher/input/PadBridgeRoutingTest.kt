@@ -133,6 +133,20 @@ class PadBridgeRoutingTest {
         assertTrue(PadBridge.acceptsGuestController(sameModel))
     }
 
+    @Test fun aControllerReservedElsewhereIsNoGuestController() {
+        val reserved = device(InputDevice.SOURCE_GAMEPAD, InputDevice.KEYBOARD_TYPE_NON_ALPHABETIC)
+        val bridge = PadBridge(java.io.File(RuntimeEnvironment.getApplication().cacheDir, "reserved-route"))
+        val before = com.droiddeck.launcher.session.SessionState.padBridge
+        try {
+            com.droiddeck.launcher.session.SessionState.padBridge = bridge
+            assertTrue(PadBridge.anyGuestControllerConnected())
+            bridge.setExcluded { it == reserved.id }
+            assertFalse(PadBridge.anyGuestControllerConnected())
+        } finally {
+            com.droiddeck.launcher.session.SessionState.padBridge = before
+        }
+    }
+
     @Test fun existingStartupOwnerMovesOutOfReservedSlotZero() {
         val bridge = PadBridge(java.io.File(RuntimeEnvironment.getApplication().cacheDir, "startup-native-route"))
         bridge.setBuiltinPad(false)

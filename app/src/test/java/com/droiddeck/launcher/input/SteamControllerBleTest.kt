@@ -92,6 +92,17 @@ class SteamControllerBleTest {
         assertTrue(SteamControllerBle.OutputKind.OTHER.retry)
     }
 
+    @Test fun nativeHapticFeatureCommandsHoldBackFallbackRumble() {
+        for (command in listOf(0x8f, 0xea, 0xeb))
+            assertEquals(SteamControllerBle.OutputKind.NATIVE_RUMBLE,
+                SteamControllerBle.nativeOutputKind(true, byteArrayOf(1, command.toByte())))
+        assertEquals(SteamControllerBle.OutputKind.NATIVE_RUMBLE,
+            SteamControllerBle.nativeOutputKind(false, byteArrayOf(0x80.toByte(), 0)))
+        assertEquals(SteamControllerBle.OutputKind.OTHER,
+            SteamControllerBle.nativeOutputKind(true, byteArrayOf(1, 0x87.toByte())))
+        assertEquals(SteamControllerBle.OutputKind.OTHER, SteamControllerBle.nativeOutputKind(true, byteArrayOf(1)))
+    }
+
     @Test fun stopReleasesAndDetachesInputBeforeQueuedCallbacksCanPublish() {
         state(ByteArray(45).apply { this[1] = 1 })
         assertEquals(listOf(57 to true), keys)
