@@ -302,6 +302,12 @@ def card_is_out(files):
     return False
 
 
+def copy_without_card(base, provider):
+    """Whether the copy made before has to do because the card with the runtimes is out."""
+    return os.path.exists(os.path.join(STATE, "rootfs", MARKER)) and any(
+        card_is_out(os.path.join(runtime, "files")) for runtime in (base, provider))
+
+
 def use_in_place(platform, used):
     """FEX follows links inside its root only, so a runtime that is the root gets its libraries back from the SD card."""
     marker = os.path.join(os.path.dirname(platform), IN_PLACE)
@@ -457,17 +463,17 @@ def build_rootfs(base, provider):
                 path = os.path.join(provider_files, top, arch, name)
                 try:
                     info = os.stat(path)
-                    stamp += "\n%s %s %d %d %d %d" % (path, os.path.realpath(path), info.st_ino, info.st_size,
-                                                        info.st_mtime_ns, info.st_ctime_ns)
+                    real = os.path.realpath(path)
+                    # exFAT makes up an inode number and a change time whenever it reads a file's entry again.
+                    stamp += "\n%s %s %d" % (path, real, info.st_size) if real.startswith(CARDS) else "\n%s %s %d %d %d %d" % (
+                        path, real, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
                 except OSError:
                     stamp += "\n%s missing" % path
     if read_text(os.path.join(rootfs, MARKER)) == stamp:
         return False
-    if card_is_out(base_files) or card_is_out(provider_files):
-        if os.path.exists(os.path.join(rootfs, MARKER)):
-            say("the SD card with Steam's Linux runtime is out: using the copy made before")
-            return False
-        raise OSError("the SD card with Steam's Linux runtime is out")
+    if copy_without_card(base, provider):
+        say("the SD card with Steam's Linux runtime is out: using the copy made before")
+        return False
     for entry in os.listdir(STATE):
         if entry.startswith("rootfs."):
             remove_tree(os.path.join(STATE, entry))
@@ -681,7 +687,7 @@ def prepare(app=SNIPER_APPID):
             if not provider:
                 say("Steam Linux Runtime 4.0 (Steam app %s) is not installed yet; x86 games may not find their graphics drivers"
                     % SLR4_APPID)
-            elif not provides_newer(platform, provider):
+            elif not provides_newer(platform, provider) and not copy_without_card(platform, provider):
                 say("%s has no newer C and C++ libraries than %s" % (os.path.basename(provider), os.path.basename(platform)))
                 provider = None
             else:

@@ -603,6 +603,13 @@ class PrepareTest(FexTestCase):
         self.assertFalse((x86 / "libfoo.so.1.2").is_symlink())
         self.assertEqual((x86 / "libSDL2-2.0.so.0").stat().st_mode & 0o777, 0o755)
         self.assertTrue((sniper / "files/lib/x86_64-linux-gnu/libfoo.so.1.2").is_symlink())
+        self.to_card(provider, "libc.so.6")
+        self.assertIn("built", self.quiet(FEX["prepare"])[1])
+        again = card / "again"
+        for moved in list(card.iterdir()):
+            shutil.copyfile(moved, again)
+            again.replace(moved)
+        self.assertNotIn("built", self.quiet(FEX["prepare"])[1])
         card.rename(card.parent / "out")
         os.utime(provider / "usr-mtree.txt.gz", ns=(1, 1))
         again, said = self.quiet(FEX["prepare"])
