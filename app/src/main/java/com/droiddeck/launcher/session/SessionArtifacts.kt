@@ -916,6 +916,7 @@ object SessionArtifacts {
                     SessionLogCapture.dumpCrashBuffer(crashLog)
                 }
                 if (cancelled() || !dir.isDirectory) continue
+                if (newest) saveNotRespondingTrace(context, dir)
                 val memoryLog = File(dir, "memory-pressure.log")
                 if (newest && !memoryLog.exists()) {
                     SessionLogCapture.dumpMemoryPressure(memoryLog, context)
@@ -991,6 +992,42 @@ object SessionArtifacts {
             }
         }.getOrDefault("")
     }
+
+    /** Android's stacks of the "not responding" kill that ended the session in [dir], which the crash buffer never has. */
+    private fun saveNotRespondingTrace(context: Context, dir: File) {
+        if (android.os.Build.VERSION.SDK_INT < 30) return
+        val target = File(dir, "not-responding.txt")
+        if (target.exists()) return
+        runCatching {
+            val started = startOf(File(dir, "events.jsonl")) ?: return
+            val record = context.getSystemService(android.app.ActivityManager::class.java)
+                .getHistoricalProcessExitReasons(context.packageName, 0, 0)
+                .firstOrNull {
+                    it.reason == android.app.ApplicationExitInfo.REASON_ANR && it.processName == context.packageName &&
+                        it.timestamp >= started
+                } ?: return
+            record.traceInputStream?.use { saveTrace(it, target) }
+        }.onFailure { Log.w(TAG, "could not save the not-responding trace", it) }
+    }
+
+    /** When the session that wrote [events] began. */
+    internal fun startOf(events: File): Long? = runCatching {
+        events.useLines { lines -> lines.firstOrNull()?.let { org.json.JSONObject(it).getLong("t") } }
+    }.getOrNull()
+
+    internal fun saveTrace(trace: java.io.InputStream, target: File, limit: Int = TRACE_LIMIT) {
+        val bytes = ByteArray(limit)
+        var size = 0
+        while (size < limit) {
+            val read = trace.read(bytes, size, limit - size)
+            if (read < 0) break
+            size += read
+        }
+        if (size > 0) target.outputStream().use { it.write(bytes, 0, size) }
+    }
+
+    // The main thread comes first among the stacks; the rest of a long trace is other threads.
+    private const val TRACE_LIMIT = 1024 * 1024
 
     private fun reasonName(reason: Int): String = when (reason) {
         android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "LOW_MEMORY (killed for memory)"
