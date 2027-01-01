@@ -164,6 +164,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.droiddeck.launcher.ui.DrawerActions
 import com.droiddeck.launcher.ui.rememberDrawerCornerTap
+import com.droiddeck.launcher.ui.keyboardPadding
 import com.droiddeck.launcher.ui.LoadingOverlay
 import com.droiddeck.launcher.ui.SessionDrawer
 import com.droiddeck.launcher.ui.SessionPausedOverlay
@@ -4970,6 +4971,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         if (event.keyCode != KeyEvent.KEYCODE_BACK && padBridge?.onKeyEvent(event) == true) return true
         val keyboardKey = event.keyCode != KeyEvent.KEYCODE_BACK ||
             com.droiddeck.launcher.input.GuestKeys.isKeyboardEscape(event.keyCode, event.scanCode)
+        if (terminalOutputActive && currentFocus is com.termux.view.TerminalView) return super.dispatchKeyEvent(event)
         if (CompositorHost.isStarted && keyboardKey && !fromController) {
             if (!orderedImeKey && event.deviceId > 0 && routeHardwareKey(event)) return true
             val down = event.action == KeyEvent.ACTION_DOWN
@@ -7145,7 +7147,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             !pipUi && !panelOwnsInput() && !touchEditorOpen && !wowChatOnTop
 
     private fun systemKeysToGuest(): Boolean =
-        hasWindowFocus() && sessionOwnsInput() && !glassesOutputActive && !topDesktopFocused() && CompositorHost.isStarted
+        hasWindowFocus() && sessionOwnsInput() && !glassesOutputActive && !topDesktopFocused() &&
+            !(terminalOutputActive && currentFocus is com.termux.view.TerminalView) && CompositorHost.isStarted
 
     private fun gameOnMonitor(): Boolean =
         bottomOutputActive && bottomGame?.display?.let(com.droiddeck.launcher.input.DualScreen::builtIn) == false
@@ -8829,7 +8832,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)
                 .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
         ) {
-            androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+            androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().keyboardPadding()) {
                 var terminal by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.droiddeck.launcher.ui.SessionTerminalPanel?>(null) }
                 com.droiddeck.launcher.ui.BottomScreenBar(com.droiddeck.launcher.ui.BottomBarModel(
                     getString(R.string.rail_terminal), openMenu, openMenu, null, null,

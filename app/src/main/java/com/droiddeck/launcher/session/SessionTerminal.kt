@@ -17,6 +17,11 @@ object SessionTerminal {
 
     fun shellPid(): Int = shell
 
+    // The pid is only live after TerminalView lays out and the emulator forks it.
+    fun publishShellPid(pid: Int) {
+        if (pid > 1) shell = pid
+    }
+
     private class Kept(val session: TerminalSession, val generation: Int)
 
     // The bottom screen's presentation is dismissed whenever another app covers that display
@@ -40,7 +45,6 @@ object SessionTerminal {
             current.hostEnvironment, 3000, client,
         ).also {
             it.mSessionName = "DroidDeck Linux shell"
-            if (it.pid > 1) shell = it.pid
         }
     }
 
@@ -51,7 +55,6 @@ object SessionTerminal {
             return null
         }
         current.session.updateTerminalSessionClient(client)
-        if (current.session.pid > 1) shell = current.session.pid
         return current.session
     }
 

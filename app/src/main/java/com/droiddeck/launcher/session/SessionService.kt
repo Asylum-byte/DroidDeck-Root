@@ -1274,7 +1274,9 @@ class SessionService : Service() {
                 helperRoots = {
                     components.mapNotNull { it.suspendPid().takeIf { pid -> pid > 1 } } +
                         listOfNotNull(BottomDesktop.suspendPid.takeIf { it > 1 }) +
-                        (if (workers > 0) com.droiddeck.launcher.runtime.GuestWorkers.guestPids(workers) else emptyList())
+                        (if (workers > 0) com.droiddeck.launcher.runtime.GuestWorkers.guestPids(workers) else emptyList()) +
+                        // The terminal's shell is forked by the app, outside the session tree.
+                        (if (SessionState.mode == MODE_TERMINAL) listOfNotNull(SessionTerminal.shellPid().takeIf { it > 1 }) else emptyList())
                 },
                 suspendAudio = {
                     val relay = components.firstNotNullOfOrNull { it as? DirectAudioRelayComponent }

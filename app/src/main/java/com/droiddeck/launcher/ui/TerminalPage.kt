@@ -17,7 +17,7 @@ internal fun TerminalPage(s: FrontEndState, a: FrontEndActions, modifier: Modifi
         PageHeader(stringResource(R.string.rail_terminal))
         SettingsGroup(stringResource(R.string.rail_terminal)) {
             ActionRow(stringResource(R.string.terminal_session), stringResource(R.string.terminal_hint),
-                stringResource(R.string.content_open_terminal), { a.onTerminal() }, enabled = !s.busy)
+                stringResource(R.string.content_open_terminal), { a.onTerminal() }, enabled = !s.busy, main = true)
         }
     }
 }

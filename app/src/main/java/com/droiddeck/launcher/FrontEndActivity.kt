@@ -2536,8 +2536,13 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
 
     private fun startTerminalSession(): Boolean {
         beginUiLaunch()
-        return startSession(Intent(this, SessionActivity::class.java)
-            .putExtra(SessionService.EXTRA_MODE, SessionService.MODE_TERMINAL))
+        val next = Intent(this, SessionActivity::class.java)
+            .putExtra(SessionService.EXTRA_MODE, SessionService.MODE_TERMINAL)
+        if (SessionState.running && !SessionState.closing) {
+            pendingSwitch = next
+            return true
+        }
+        return startSession(next)
     }
 
     private fun startSteamSession(steamVr: Boolean = false) {
