@@ -200,6 +200,39 @@ class SteamToolManifestSeedTest(unittest.TestCase):
         self.assertIn('steam-compatibility "$steam_root" --seed-arm64-tools', arm64)
         self.assertNotIn("--seed-arm64-tools", x64)
 
+    def overrides(self, account, apps):
+        path = self.steam / "userdata" / account / "config/compat.vdf"
+        path.parent.mkdir(parents=True)
+        path.write_text('"platform_overrides"\n{\n%s}\n' % "".join(
+            '\t"%s"\n\t{\n\t\t"dest"\t\t"linux"\n\t\t"src"\t\t"windows"\n\t}\n' % app for app in apps))
+        return path
+
+    def test_linux_tools_recorded_as_windows_titles_are_dropped_and_games_kept(self):
+        broken = self.overrides("1", ["413150", "1628350", "3127680", "4183110", "870780"])
+        expected = self.overrides("2", ["413150", "870780"])
+        stamp = expected.stat().st_mtime_ns
+        self.assertEqual(COMPAT["drop_tool_platform_overrides"](str(self.steam)), ["1628350", "3127680", "4183110"])
+        self.assertEqual(broken.read_text(), expected.read_text())
+        self.assertEqual(expected.stat().st_mtime_ns, stamp)
+        self.assertEqual(COMPAT["drop_tool_platform_overrides"](str(self.steam)), [])
+
+    def test_a_running_client_keeps_its_overrides(self):
+        path = self.overrides("1", ["4183110"])
+        with mock.patch("sys.argv", ["steam-compatibility", str(self.steam), "--seed-arm64-tools"]):
+            with mock.patch.dict(COMPAT["main"].__globals__, {"steam_running": lambda: True}):
+                COMPAT["main"]()
+            self.assertIn("4183110", path.read_text())
+            with mock.patch.dict(COMPAT["main"].__globals__, {"steam_running": lambda: False}):
+                COMPAT["main"]()
+            self.assertNotIn("4183110", path.read_text())
+
+    def test_a_tool_whose_depots_were_removed_is_updated(self):
+        text = '"AppState"\n{\n"appid" "4183110"\n"StateFlags" "4"\n"InstalledDepots"\n{\n%s}\n}\n'
+        self.manifest("4183110").write_text(text % "")
+        self.assertIn(("4183110", "update"), COMPAT["tool_downloads"](str(self.steam), False))
+        self.manifest("4183110").write_text(text % '"4183111"\n{\n"manifest" "1"\n}\n')
+        self.assertNotIn("4183110", [app for app, _ in COMPAT["tool_downloads"](str(self.steam), False)])
+
     def proton(self, name, x86_64=True):
         folder = self.steam / "compatibilitytools.d" / name
         (folder / ("files/lib/wine/x86_64-unix" if x86_64 else "files/bin-arm64")).mkdir(parents=True)

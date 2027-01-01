@@ -1,5 +1,6 @@
 #!/usr/bin/python3
 import contextlib
+import glob
 import hashlib
 import io
 import json
@@ -35,6 +36,10 @@ REQUIRED_TOOLS = (PROTON_ARM64_APPID,) + FEX_DEPENDENCIES
 ARM64_TOOL_DEPENDENCIES = (("1826330", "Proton EasyAntiCheat Runtime"),
                            ("1070560", "Steam Linux Runtime 1.0 (scout)"))
 ANTICHEAT_RUNTIMES = (("1826330", "easyanticheat_x64.so"), ("1161040", "beclient_x64.so"))
+# Valve's Linux-only tools. A client that starts without a readable appinfo.vdf (an older client cannot
+# read a newer one's) records them in compat.vdf as Windows titles, then deletes their Linux depots.
+LINUX_ONLY_TOOLS = REQUIRED_TOOLS + tuple(app for app, _ in ARM64_TOOL_DEPENDENCIES + ANTICHEAT_RUNTIMES) + (
+    "1391110", "4185400", "4628740")
 # "0" = the app's "Valve Proton only when needed": Valve's ARM64 Proton is fetched only for a title or
 # default set to a tool built from it, or while no own Proton build is installed.
 VALVE_PROTON_ENV = "DD_VALVE_PROTON"
@@ -1974,6 +1979,11 @@ def manifest_flags(tokens):
     return manifest_number(tokens, "StateFlags")
 
 
+def depots_removed(tokens):
+    lowered = [token.lower() for token in tokens]
+    return any(lowered[i:i + 3] == ['"installeddepots"', "{", "}"] for i in range(len(lowered)))
+
+
 def installed_manifest(path):
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
@@ -2025,6 +2035,27 @@ def seed_unavailable_arm64_tools(steam_root):
     return seeded
 
 
+def drop_tool_platform_overrides(steam_root):
+    entry = re.compile(r'[ \t]*"(%s)"\s*\{[^{}]*\}[ \t]*\r?\n?' % "|".join(LINUX_ONLY_TOOLS))
+    dropped = set()
+    for path in glob.glob(os.path.join(glob.escape(steam_root), "userdata", "*", "config", "compat.vdf")):
+        try:
+            with open(path, encoding="utf-8", errors="surrogateescape", newline="") as f:
+                text = f.read()
+            apps = [m.group(1) for m in entry.finditer(text)]
+            if not apps:
+                continue
+            tmp = path + ".droiddeck"
+            with open(tmp, "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
+                f.write(entry.sub("", text))
+            os.replace(tmp, path)
+        except OSError as e:
+            print("steam-compatibility: could not repair %s (%s)" % (path, e))
+            continue
+        dropped.update(apps)
+    return sorted(dropped)
+
+
 def valve_proton_on_demand():
     return os.environ.get(VALVE_PROTON_ENV) == "0"
 
@@ -2053,7 +2084,8 @@ def tool_downloads(steam_root, valve_needed=None):
                     valve_proton_needed(steam_root) if valve_needed is None else valve_needed):
                 continue
             wanted.append((app, "install"))
-        elif not manifest_flags(tokens) & FULLY_INSTALLED or manifest_flags(tokens) & UPDATE_REQUIRED:
+        elif (not manifest_flags(tokens) & FULLY_INSTALLED or manifest_flags(tokens) & UPDATE_REQUIRED
+              or depots_removed(tokens)):
             wanted.append((app, "update"))
     return wanted + anticheat_runtime_downloads(steam_root)
 
@@ -2984,6 +3016,9 @@ def main():
         seeded = seed_unavailable_arm64_tools(steam_root)
         if seeded:
             print("steam-compatibility: marked unavailable ARM64 tool(s) installed: %s" % ", ".join(seeded))
+        dropped = [] if steam_running() else drop_tool_platform_overrides(steam_root)
+        if dropped:
+            print("steam-compatibility: Steam had Linux tool(s) down as Windows titles: %s" % ", ".join(dropped))
         return
     if "--x64" in sys.argv[2:]:
         x64_repoint(steam_root, os.environ.get("DD_COMPAT_TOOL"), "--live" in sys.argv[2:])
