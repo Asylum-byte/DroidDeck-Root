@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/ipc.h>
@@ -9,6 +10,23 @@
 #include <unistd.h>
 
 struct note { long mtype; char text[32]; };
+
+static _Atomic int owner_lookups;
+pid_t __real_getpid(void);
+pid_t __wrap_getpid(void) {
+    owner_lookups++;
+    return __real_getpid();
+}
+
+static int poll_miss(int q, long type) {
+    struct note n;
+    if (msgrcv(q, &n, sizeof(n.text), type, IPC_NOWAIT) != -1 || errno != ENOMSG) return 0;
+    int before = owner_lookups;
+    for (int i = 0; i < 100; i++) {
+        if (msgrcv(q, &n, sizeof(n.text), type, IPC_NOWAIT | MSG_NOERROR) != -1 || errno != ENOMSG) return 0;
+    }
+    return owner_lookups == before;
+}
 
 static int count_lines(const char *path) {
     FILE *f = fopen(path, "r");
@@ -29,7 +47,7 @@ int main(void) {
     int q = msgget(0x5eed0002, IPC_CREAT | IPC_EXCL | 0600);
     if (q < 0) { perror("msgget"); return 1; }
     struct note n;
-    if (msgrcv(q, &n, sizeof(n.text), 0, IPC_NOWAIT) != -1 || errno != ENOMSG) { printf("FAIL: empty queue\n"); return 1; }
+    if (!poll_miss(q, 0)) { printf("FAIL: empty poll took the shared lock\n"); return 1; }
     pid_t child = fork();
     if (child == 0) {
         struct note a = {2, "second"}, b = {1, "first"};
@@ -38,8 +56,13 @@ int main(void) {
     int status;
     waitpid(child, &status, 0);
     if (!WIFEXITED(status) || WEXITSTATUS(status)) { printf("FAIL: child send\n"); return 1; }
-    if (msgrcv(q, &n, sizeof(n.text), 1, 0) < 0 || n.mtype != 1 || strcmp(n.text, "first")) { printf("FAIL: typed receive\n"); return 1; }
+    if (!poll_miss(q, 3)) { printf("FAIL: repeated typed miss\n"); return 1; }
+    if (msgrcv(q, &n, sizeof(n.text), 1, IPC_NOWAIT) < 0 || n.mtype != 1 || strcmp(n.text, "first")) { printf("FAIL: typed receive\n"); return 1; }
     if (msgrcv(q, &n, sizeof(n.text), 0, 0) < 0 || n.mtype != 2 || strcmp(n.text, "second")) { printf("FAIL: any receive\n"); return 1; }
+    if (!poll_miss(q, 1)) { printf("FAIL: drained queue\n"); return 1; }
+    struct note later = {1, "later"};
+    if (msgsnd(q, &later, sizeof(later.text), 0) || msgrcv(q, &n, sizeof(n.text), 1, IPC_NOWAIT) < 0 ||
+        strcmp(n.text, "later")) { printf("FAIL: miss survived send\n"); return 1; }
     int maps = count_lines("/proc/self/maps");
     for (int i = 0; i < 2000; i++) {
         struct note p = {3, "poll"};
@@ -54,6 +77,7 @@ int main(void) {
     void *woken;
     pthread_join(waiter, &woken);
     if (!woken) { printf("FAIL: waiter not told the queue was removed\n"); return 1; }
+    if (msgrcv(q, &n, sizeof(n.text), 0, IPC_NOWAIT) != -1 || errno == ENOMSG) { printf("FAIL: stale miss after removal\n"); return 1; }
     if (msgsnd(q, &n, sizeof(n.text), IPC_NOWAIT) != -1) { printf("FAIL: send to a removed queue\n"); return 1; }
     int again = msgget(0x5eed0002, IPC_CREAT | 0600);
     struct note r = {4, "again"};
