@@ -77,6 +77,35 @@ class SteamControllerBleTest {
         drain(handler.looper)
     }
 
+    @Test fun tritonRumbleUsesTwoLittleEndianMotorSpeeds() {
+        assertArrayEquals(byteArrayOf(0x80.toByte(), 0, 0, 0, 0x34, 0x12, 0, 0xcd.toByte(), 0xab.toByte(), 0),
+            SteamControllerBle.rumblePacket(0x1234, 0xabcd))
+    }
+
+    @Test fun fallbackRespectsNativeSubmissionAndEffectExpiry() {
+        assertFalse(SteamControllerBle.fallbackRumbleAllowed(168, 300, 140, 160))
+        assertTrue(SteamControllerBle.fallbackRumbleAllowed(210, 300, 140, 160))
+        assertFalse(SteamControllerBle.fallbackRumbleAllowed(300, 300, 140, 160))
+        assertFalse(SteamControllerBle.fallbackRumbleAllowed(210, 0, 140, 160))
+        assertFalse(SteamControllerBle.OutputKind.FALLBACK_RUMBLE.retry)
+        assertTrue(SteamControllerBle.OutputKind.NATIVE_RUMBLE.retry)
+        assertTrue(SteamControllerBle.OutputKind.OTHER.retry)
+    }
+
+    @Test fun nativeHapticFeatureCommandsHoldBackFallbackRumble() {
+        for (command in listOf(0x8f, 0xea, 0xeb))
+            assertEquals(SteamControllerBle.OutputKind.NATIVE_RUMBLE,
+                SteamControllerBle.nativeOutputKind(true, byteArrayOf(1, command.toByte())))
+        for (id in 0x80..0x85)
+            assertEquals(SteamControllerBle.OutputKind.NATIVE_RUMBLE,
+                SteamControllerBle.nativeOutputKind(false, byteArrayOf(id.toByte(), 0)))
+        assertEquals(SteamControllerBle.OutputKind.OTHER,
+            SteamControllerBle.nativeOutputKind(false, byteArrayOf(0x86.toByte(), 0)))
+        assertEquals(SteamControllerBle.OutputKind.OTHER,
+            SteamControllerBle.nativeOutputKind(true, byteArrayOf(1, 0x87.toByte())))
+        assertEquals(SteamControllerBle.OutputKind.OTHER, SteamControllerBle.nativeOutputKind(true, byteArrayOf(1)))
+    }
+
     @Test fun stopReleasesAndDetachesInputBeforeQueuedCallbacksCanPublish() {
         state(ByteArray(45).apply { this[1] = 1 })
         assertEquals(listOf(57 to true), keys)
@@ -253,11 +282,13 @@ class SteamControllerBleTest {
         ReflectionHelpers.setField(controller, "model", SteamControllerModel.ORIGINAL_2015)
         ReflectionHelpers.callInstanceMethod<Unit>(controller, "sendOutputReport",
             ReflectionHelpers.ClassParameter.from(Boolean::class.java, false),
-            ReflectionHelpers.ClassParameter.from(ByteArray::class.java, byteArrayOf(0x80.toByte(), 0x01, 0x02)))
+            ReflectionHelpers.ClassParameter.from(ByteArray::class.java, byteArrayOf(0x80.toByte(), 0x01, 0x02)),
+            ReflectionHelpers.ClassParameter.from(SteamControllerBle.OutputKind::class.java, SteamControllerBle.OutputKind.OTHER))
         assertTrue(ReflectionHelpers.getField<ArrayDeque<*>>(controller, "queuedWrites").isEmpty())
         ReflectionHelpers.callInstanceMethod<Unit>(controller, "sendOutputReport",
             ReflectionHelpers.ClassParameter.from(Boolean::class.java, true),
-            ReflectionHelpers.ClassParameter.from(ByteArray::class.java, byteArrayOf(0x00, 0x87.toByte(), 0x06, 0x08, 0x07, 0x00, 0x30, 0x18, 0x00)))
+            ReflectionHelpers.ClassParameter.from(ByteArray::class.java, byteArrayOf(0x00, 0x87.toByte(), 0x06, 0x08, 0x07, 0x00, 0x30, 0x18, 0x00)),
+            ReflectionHelpers.ClassParameter.from(SteamControllerBle.OutputKind::class.java, SteamControllerBle.OutputKind.OTHER))
         assertEquals(0x87, ReflectionHelpers.getField<Int>(controller, "pendingFeatureCmd2015"))
         assertArrayEquals(byteArrayOf(0xC0.toByte(), 0x87.toByte(), 0x03, 0x30, 0x18, 0x00),
             ReflectionHelpers.getField<ByteArray>(controller, "lastImuModeCmd2015"))
@@ -348,7 +379,8 @@ class SteamControllerBleTest {
         // An unrelated IMU command write completing before the retry must not mark ValveMode done.
         ReflectionHelpers.callInstanceMethod<Unit>(controller, "sendOutputReport",
             ReflectionHelpers.ClassParameter.from(Boolean::class.java, true),
-            ReflectionHelpers.ClassParameter.from(ByteArray::class.java, byteArrayOf(0x00, 0x87.toByte(), 0x06, 0x08, 0x07, 0x00, 0x30, 0x18, 0x00)))
+            ReflectionHelpers.ClassParameter.from(ByteArray::class.java, byteArrayOf(0x00, 0x87.toByte(), 0x06, 0x08, 0x07, 0x00, 0x30, 0x18, 0x00)),
+            ReflectionHelpers.ClassParameter.from(SteamControllerBle.OutputKind::class.java, SteamControllerBle.OutputKind.OTHER))
         val imuWrite = byteArrayOf(0xC0.toByte(), 0x87.toByte(), 0x03, 0x30, 0x18, 0x00)
         assertArrayEquals(imuWrite, report.value)
         callback.onCharacteristicWrite(gatt, report, BluetoothGatt.GATT_SUCCESS)

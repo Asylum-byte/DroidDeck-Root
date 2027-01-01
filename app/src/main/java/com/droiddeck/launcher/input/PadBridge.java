@@ -276,6 +276,29 @@ public final class PadBridge {
     }
 
     private static volatile int firstSlot;
+    private static volatile boolean nativeSteamControllerPrimary;
+
+    public static void setNativeSteamControllerPrimary(boolean on) {
+        nativeSteamControllerPrimary = on;
+    }
+
+    public static boolean nativeSteamControllerPrimary() { return nativeSteamControllerPrimary; }
+
+    public static boolean anyGuestControllerConnected() {
+        PadBridge bridge = SessionState.INSTANCE.getPadBridge();
+        for (int id : InputDevice.getDeviceIds()) {
+            if (bridge != null && bridge.excluded.test(id)) continue;
+            if (acceptsGuestController(InputDevice.getDevice(id))) return true;
+        }
+        return false;
+    }
+
+    public static boolean acceptsGuestController(InputDevice device) {
+        if (!isFromController(device)) return false;
+        if (!nativeSteamControllerPrimary || !SteamControllerBle.getConnected()) return true;
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || device.isExternal();
+    }
+
 
     public static void setFirstSlot(int slot) {
         firstSlot = slot;
@@ -596,9 +619,10 @@ public final class PadBridge {
     }
 
     public synchronized void syncConnectedControllers(java.util.function.Predicate<InputDevice> accepts) {
+        reconcileGuestControllers();
         for (int deviceId : InputDevice.getDeviceIds()) {
             InputDevice device = InputDevice.getDevice(deviceId);
-            if (!isFromController(device) || excluded.test(deviceId) || !accepts.test(device)) continue;
+            if (!acceptsGuestController(device) || excluded.test(deviceId) || !accepts.test(device)) continue;
             int slot = slotFor(device);
             if (slot >= 0) publish(slot);
         }
@@ -644,6 +668,7 @@ public final class PadBridge {
     public synchronized boolean onKeyEvent(KeyEvent event) {
         InputDevice device = event.getDevice();
         if (!isControllerKeyEvent(event, device) || excluded.test(event.getDeviceId())) return false;
+        if (nativeSteamControllerPrimary && !acceptsGuestController(device)) return true;
         int slot = inputSlotFor(device);
         if (slot < 0) return false;
         int side = JoyCon.side(device);
@@ -904,6 +929,7 @@ public final class PadBridge {
             }
             return false;
         }
+        if (nativeSteamControllerPrimary && !acceptsGuestController(device)) return true;
         if (event.getAction() != MotionEvent.ACTION_MOVE) return false;
         if (controllersSettling && playerSlot(device.getId()) < 0 && !pressesHat(event)) return true;
         int slot = inputSlotFor(device);
@@ -1543,7 +1569,34 @@ public final class PadBridge {
         publish();
     }
 
+    public synchronized void reconcileGuestControllers() {
+        if (!nativeSteamControllerPrimary) return;
+        int reservedOwner = NO_CONTROLLER, reservedPartner = NO_CONTROLLER;
+        for (int slot = 0; slot < SLOTS; slot++) {
+            if (slot < firstPlayerSlot()) {
+                reservedOwner = owners[slot];
+                reservedPartner = partners[slot];
+                if (reservedOwner != NO_CONTROLLER) {
+                    clearBackQamWrites();
+                    releaseBackPaddles();
+                    free(slot);
+                }
+                continue;
+            }
+            int partner = partners[slot], owner = owners[slot];
+            if (partner != NO_CONTROLLER && !acceptsGuestController(InputDevice.getDevice(partner))) leave(slot, partner);
+            if (owner != NO_CONTROLLER && !acceptsGuestController(InputDevice.getDevice(owner))) leave(slot, owner);
+        }
+        for (int id : new int[] {reservedOwner, reservedPartner}) {
+            InputDevice device = InputDevice.getDevice(id);
+            if (acceptsGuestController(device) && !excluded.test(id)) slotFor(device);
+        }
+        if (!acceptsGuestController(InputDevice.getDevice(activeControllerId))) activeControllerId = NO_CONTROLLER;
+    }
+
     private int slotFor(InputDevice device) {
+        if (nativeSteamControllerPrimary && firstPlayerSlot() > 0 && owners[0] != NO_CONTROLLER)
+            reconcileGuestControllers();
         int id = device.getId();
         if (owners[0] == id || partners[0] == id) return 0;
         for (int slot = 1; slot < SLOTS; slot++) {
