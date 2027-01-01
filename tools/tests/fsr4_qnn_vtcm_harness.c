@@ -8,10 +8,11 @@ int __android_log_print(int prio, const char *tag, const char *fmt, ...) {
     (void)prio; (void)tag; (void)fmt;
     return 0;
 }
+static const char *soc_model;
 int __system_property_get(const char *name, char *value) {
-    (void)name;
     value[0] = 0;
-    return 0;
+    if (!soc_model || strcmp(name, "ro.soc.model")) return 0;
+    return snprintf(value, PROP_VALUE_MAX, "%s", soc_model);
 }
 void *android_dlopen_ext(const char *name, int flags, const android_dlextinfo *info) {
     (void)name; (void)flags; (void)info;
@@ -117,6 +118,22 @@ static void dsp_folders(void) {
     assert(!strncmp(dsp_path(NULL), "/data/guest/fsr4/adsp;/vendor/", 30));
 }
 
+static void chosen_generation_wins(void) {
+    soc_model = "SM8735";
+    g_htp_arch[0] = 0;
+    g_htp_soc_checked = 0;
+    assert(!strcmp(htp_arch_for_dir(NULL), "v75"));
+    g_htp_arch[0] = 0;
+    g_htp_soc_checked = 0;
+    wl_fsr4_qnn_set_arch(NULL);
+    wl_fsr4_qnn_set_arch("sun");
+    assert(!g_htp_arch[0]);
+    wl_fsr4_qnn_set_arch("v73");
+    assert(!strcmp(htp_arch_for_dir(NULL), "v73"));
+    wl_fsr4_qnn_set_arch(NULL);
+    assert(!strcmp(htp_arch_for_dir(NULL), "v73"));
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     dir = argv[1];
@@ -169,6 +186,7 @@ int main(int argc, char **argv) {
     uint8_t *read = read_bin_file(path, &size);
     assert(read && size == 3 && !memcmp(read, "abc", 3));
     free(read);
+    chosen_generation_wins();
     puts("PASS");
     return 0;
 }

@@ -183,6 +183,12 @@ static int htp_arch_valid(const char *a) {
     return 1;
 }
 
+void wl_fsr4_qnn_set_arch(const char *arch) {
+    pthread_mutex_lock(&g_htp_arch_mu);
+    if (!g_htp_arch[0] && htp_arch_valid(arch)) snprintf(g_htp_arch, sizeof g_htp_arch, "%s", arch);
+    pthread_mutex_unlock(&g_htp_arch_mu);
+}
+
 static const char *htp_arch_from_soc(void) {
     // SoCs whose HTP skel the app downloads (adsp/libQnnHtpV<NN>Skel.so). The app passes the arch it picked as
     // HTP_ARCH, so this table only matters without it.

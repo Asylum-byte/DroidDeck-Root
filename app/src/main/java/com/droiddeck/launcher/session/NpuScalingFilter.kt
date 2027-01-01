@@ -2,6 +2,9 @@ package com.droiddeck.launcher.session
 
 import android.content.Context
 import com.droiddeck.launcher.wayland.WaylandCompositor
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /**
  * The NPU scaling filter ([SessionPrefs.UPSCALER_NPU], waylandcomp/src/npu_sr.c). It works on the finished picture, so
@@ -11,10 +14,13 @@ import com.droiddeck.launcher.wayland.WaylandCompositor
 internal object NpuScalingFilter {
     private val NPU_FILES = setOf(UpscaleComponent.Group.NPU)
     private val folder = NpuFilterFolder(WaylandCompositor::nativeSetNpuUpscalerDir)
+    private val worker = ThreadPoolExecutor(1, 1, 1, TimeUnit.SECONDS, LinkedBlockingQueue()) { Thread(it, "npu-filter").apply { isDaemon = true } }
+        .apply { allowCoreThreadTimeOut(true) }
 
     /** Hands the compositor its scaling filter, and the NPU's files with the NPU filter. */
     fun setUpscaler(context: Context, mode: Int) {
-        if (mode == SessionPrefs.UPSCALER_NPU) prepare(context.applicationContext) else folder.withdraw()
+        val app = context.applicationContext
+        worker.execute { if (mode == SessionPrefs.UPSCALER_NPU) prepare(app) else folder.withdraw() }
         WaylandCompositor.nativeSetUpscaler(mode)
     }
 
@@ -41,7 +47,7 @@ internal object NpuScalingFilter {
  * chosen now. Only the latest request decides; the same one made again (any change to the effects) keeps the folder
  * in place while it is checked.
  */
-internal class NpuFilterFolder(private val set: (String?) -> Unit) {
+internal class NpuFilterFolder(private val set: (dir: String?, arch: String?) -> Unit) {
     private var latest = 0
     private var given: Pair<String, UpscaleComponent.Npu>? = null
 
@@ -62,11 +68,11 @@ internal class NpuFilterFolder(private val set: (String?) -> Unit) {
         if (request != latest) return
         if (!ok) return clear()
         given = wanted
-        set(wanted.first)
+        set(wanted.first, wanted.second.arch)
     }
 
     private fun clear() {
-        if (given != null) set(null)
+        if (given != null) set(null, null)
         given = null
     }
 }

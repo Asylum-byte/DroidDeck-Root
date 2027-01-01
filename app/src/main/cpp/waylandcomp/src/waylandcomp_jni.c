@@ -18,6 +18,7 @@
 #include "sc_layer.h"
 #include "effects_chain.h"
 #include "npu_sr.h"
+#include "fsr4_qnn.h"
 #include "cardboard.h"
 #include "droiddeck_color.h"
 #include "gpu_clock_pin.h"
@@ -594,7 +595,10 @@ Java_com_droiddeck_launcher_wayland_WaylandCompositor_nativeSetUpscaler(JNIEnv *
 }
 
 JNIEXPORT void JNICALL
-Java_com_droiddeck_launcher_wayland_WaylandCompositor_nativeSetNpuUpscalerDir(JNIEnv *env, jclass clazz, jstring dir) {
+Java_com_droiddeck_launcher_wayland_WaylandCompositor_nativeSetNpuUpscalerDir(JNIEnv *env, jclass clazz, jstring dir, jstring arch) {
+    const char *generation = arch ? (*env)->GetStringUTFChars(env, arch, NULL) : NULL;
+    wl_fsr4_qnn_set_arch(generation);
+    if (generation) (*env)->ReleaseStringUTFChars(env, arch, generation);
     const char *path = dir ? (*env)->GetStringUTFChars(env, dir, NULL) : NULL;
     npu_sr_set_dir(path);
     if (path) (*env)->ReleaseStringUTFChars(env, dir, path);

@@ -452,8 +452,8 @@ public final class WaylandCompositor {
 
     public static native void nativeSetUpscaler(int mode);
 
-    /** The folder with the QNN files for the NPU scaling filter; null = no NPU. */
-    public static native void nativeSetNpuUpscalerDir(String dir);
+    /** The folder with the QNN files for the NPU scaling filter and their HTP generation; null = no NPU. */
+    public static native void nativeSetNpuUpscalerDir(String dir, String arch);
 
     public static native void nativeSetUpscaleSharpness(int sharpness);
 

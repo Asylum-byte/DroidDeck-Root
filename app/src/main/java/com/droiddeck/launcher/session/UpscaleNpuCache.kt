@@ -53,6 +53,11 @@ internal object UpscaleNpuCache {
     /** Holds the prep process's pid while it is in Qualcomm's libraries; still there afterwards = it died in them. */
     fun guardFile(context: Context) = File(context.filesDir, "upscale/npu-prep-guard")
 
+    private fun prepPid(context: Context): Int? = runCatching { guardFile(context).readText().toInt() }.getOrNull()
+
+    internal fun prepRuns(pid: Int?, proc: File = File("/proc")): Boolean = pid != null &&
+        runCatching { File(proc, "$pid/cmdline").readText().substringBefore('\u0000').endsWith(":upscale_prep") }.getOrDefault(false)
+
     /** The pinned upscaler data the graphs are built from ([UpscaleComponent.UPSTREAM_COMMIT]). */
     val dataVersion: String get() = "neuralscale-" + UpscaleComponent.UPSTREAM_COMMIT.take(8)
 
@@ -132,17 +137,18 @@ internal object UpscaleNpuCache {
         val app = context.applicationContext
         Thread({
             runCatching {
+                if (prepRuns(prepPid(app))) return@runCatching
                 val npu = UpscaleComponent.npu() ?: return@runCatching
                 val key = currentKey(app, npu) ?: return@runCatching
                 val dir = link(root(app), fsr4Dir(app), npu.arch, key) ?: return@runCatching
                 seed(app, dir, key)
-                if (prep && !guardFile(app).exists() && npuFilesReady(app, npu) && GRAPHS.any { cached(root(app), key, it) == null }) prepare(app)
+                if (prep && !guardFile(app).exists() && npuFilesReady(app, npu) && GRAPHS.any { cached(root(app), key, it) == null }) startPrep(app, emptyList(), npu)
             }.onFailure { Log.w(TAG, "NPU cache setup failed", it) }
         }, "upscale-npu-cache").start()
     }
 
     fun npuFilesReady(context: Context, npu: UpscaleComponent.Npu): Boolean =
-        npu.systemLibs || UpscaleComponent.filesReady(context, setOf(UpscaleComponent.Group.NPU))
+        npu.systemLibs || UpscaleComponent.filesReady(context, setOf(UpscaleComponent.Group.NPU), npu.arch)
 
     // ── Prep (UpscaleNpuPrepService) ──────────────────────────────────────────────────────────────────
 
@@ -161,8 +167,8 @@ internal object UpscaleNpuCache {
     fun state(context: Context, nowMs: Long = System.currentTimeMillis()): PrepState {
         val key = runCatching { currentKey(context) }.getOrNull()
         val ready = if (key == null) emptySet() else GRAPHS.filter { cached(root(context), key, it) != null }.map { it.id }.toSet()
-        val pid = runCatching { guardFile(context).readText().toInt() }.getOrNull()
-        return prepState(key != null, ready, readStatus(context), nowMs, died = pid != null && !File("/proc/$pid").exists(),
+        val pid = prepPid(context)
+        return prepState(key != null, ready, readStatus(context), nowMs, died = pid != null && !prepRuns(pid),
             markedOff = UpscaleComponent.npuMarkedOff())
     }
 
@@ -194,14 +200,15 @@ internal object UpscaleNpuCache {
 
     /** [index] of [total] graphs this run builds; [expectMs] = that graph's last build time on this device. */
     fun writeStatus(context: Context, state: String, graph: String?, error: String? = null,
-                    index: Int = 0, total: Int = 1, expectMs: Long = 0L) {
+                    index: Int = 0, total: Int = 1, expectMs: Long = 0L, npu: UpscaleComponent.Npu? = null) {
         runCatching {
             val file = statusFile(context)
             file.parentFile?.mkdirs()
             val tmp = File(file.parentFile, file.name + ".tmp")
             val now = System.currentTimeMillis()
             tmp.writeText("state=$state\ngraph=${graph.orEmpty()}\nerror=${error.orEmpty()}\nts=$now\n" +
-                "index=$index\ntotal=$total\nsince=$now\nexpect=$expectMs\n")
+                "index=$index\ntotal=$total\nsince=$now\nexpect=$expectMs\n" +
+                (npu?.let { "arch=${it.arch}\narch_from=${it.archSource}\n" } ?: ""))
             tmp.renameTo(file)
         }
     }
@@ -223,13 +230,20 @@ internal object UpscaleNpuCache {
 
     /**
      * Builds the missing graphs in [UpscaleNpuPrepService]'s own process ([ids]: "lite", "full", in that order; empty =
-     * both). Never throws; false when the service could not be started (a game then compiles what it needs, as before).
+     * both). Never throws; without the service a game compiles what it needs, as before.
      */
-    fun prepare(context: Context, ids: List<String> = emptyList()): Boolean = runCatching {
-        val i = Intent(context, UpscaleNpuPrepService::class.java)
-            .putExtra(UpscaleNpuPrepService.EXTRA_GRAPHS, ids.ifEmpty { GRAPHS.map { it.id } }.toTypedArray())
-        context.applicationContext.startService(i) != null
-    }.onFailure { Log.w(TAG, "NPU prep not started", it) }.getOrDefault(false)
+    fun prepare(context: Context, ids: List<String> = emptyList()) {
+        val app = context.applicationContext
+        Thread({ startPrep(app, ids, UpscaleComponent.npu()) }, "upscale-npu-start").start()
+    }
+
+    private fun startPrep(app: Context, ids: List<String>, npu: UpscaleComponent.Npu?) {
+        runCatching {
+            app.startService(Intent(app, UpscaleNpuPrepService::class.java)
+                .putExtra(UpscaleNpuPrepService.EXTRA_GRAPHS, ids.ifEmpty { GRAPHS.map { it.id } }.toTypedArray())
+                .putExtra(UpscaleNpuPrepService.EXTRA_NPU, npu))
+        }.onFailure { Log.w(TAG, "NPU prep not started", it) }
+    }
 
     private fun digest8(text: String): String =
         MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).take(4).joinToString("") { "%02x".format(it) }
