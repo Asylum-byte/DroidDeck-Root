@@ -660,7 +660,7 @@ class VkLinearDmabufTest(unittest.TestCase):
     def test_a_frame_that_was_not_read_is_not_reported_as_shown(self):
         body = function((SRC / "compositor.c").read_text(), "render_scene")
         self.assertRegex(body, r"if \(s->drawn && vkp_image_unread\(surface_image\(s\)\)\) continue;\s*"
-                               r"if \(s->drawn\) feedback_present_all\(&s->feedback, t\);")
+                               r"if \(s->drawn\) feedback_present_all\(&s->feedback, t, s == uncopied\);")
 
     def test_a_failed_read_is_tried_again(self):
         body = function((SRC / "compositor.c").read_text(), "render_scene")
