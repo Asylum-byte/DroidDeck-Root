@@ -66,15 +66,18 @@ class AutoGovernor(
         val batteryHot = batteryLimitC != null && sample.batteryC != null && sample.batteryC >= batteryLimitC
         if (sample.tempC >= thermalGuardC || batteryHot) {
             hotFor++
-            if (hotFor >= THERMAL_HOLD_S && cutHottest()) {
+            if (hotFor >= THERMAL_HOLD_S) {
                 hotFor = 0
                 status = AutoStatus.THERMAL
-                return true
+                return cutHottest()
             }
-        } else hotFor = 0
-        if (batteryHot) {
-            status = AutoStatus.THERMAL
-            return false
+            if (batteryHot || status == AutoStatus.THERMAL) {
+                status = AutoStatus.THERMAL
+                return false
+            }
+        } else {
+            hotFor = 0
+            if (status == AutoStatus.THERMAL) status = AutoStatus.HOLDING
         }
 
         val behind = sample.fps < targetFps * (1 - FPS_TOLERANCE) || sample.lateFraction > bias.lateTolerance
