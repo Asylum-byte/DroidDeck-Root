@@ -38,18 +38,31 @@ class SessionEfficiencyTest(unittest.TestCase):
         result = meter.analyze(sample())
         self.assertEqual(result["flags"], [])
         self.assertEqual(result["frames"], 10)
+        self.assertEqual(result["p95_ms"], 100)
         self.assertEqual(result["p99_ms"], 100)
+        self.assertEqual(result["low_1pct_fps"], 10)
         self.assertAlmostEqual(result["usb_j"], 5)
         self.assertAlmostEqual(result["frames_per_usb_j"], 2)
+        self.assertAlmostEqual(result["usb_mj_per_frame"], 500)
         self.assertAlmostEqual(result["outside_core_pct"], 20)
         self.assertEqual(result["outside_dispatch_s"], 32)
         self.assertEqual(result["groups"]["display"]["core_pct"], 4)
         self.assertEqual(result["services"]["system_server"]["core_pct"], 7)
 
+    def test_tail_uses_complete_intervals_and_rounds_the_slowest_percent_up(self):
+        stamps = [1, 10, 30, 60] + list(range(70, 1080, 10))
+        lines = ["L 0", *(f"1 {t * 10**6} 3" for t in stamps)]
+        result = meter.display(lines * 2, 1, 10 * 10**6, 1070 * 10**6)
+        self.assertEqual(result["frames"], 103)
+        self.assertEqual(result["p95_ms"], 10)
+        self.assertAlmostEqual(result["p99_ms"], 19.9)
+        self.assertAlmostEqual(result["low_1pct_fps"], 40)
+
     def test_integrates_samples_not_mean_voltage_times_mean_current(self):
         record = sample()
         record["trace"] = record["trace"].replace("1000000000 5000000 1000000", "1000000000 4000000 2000000")
         self.assertAlmostEqual(meter.analyze(record)["usb_j"], 5 + 3 / 32)
+        self.assertAlmostEqual(meter.analyze(record)["usb_mj_per_frame"], 509.375)
 
     def test_phase_sensitivity_preserves_full_rate_result(self):
         record = sample()
@@ -81,6 +94,7 @@ class SessionEfficiencyTest(unittest.TestCase):
             record["trace"] = record["trace"].replace(old, new, 1 if old.startswith("P") else -1)
             result = meter.analyze(record)
             self.assertTrue(result["flags"], old)
+            self.assertIsNone(result["usb_mj_per_frame"])
             self.assertIsNone(result["usb_w_4hz_by_phase"])
             self.assertIsNone(result["frames_per_usb_j"])
             self.assertEqual(result["frames"], 10)
@@ -157,6 +171,9 @@ class SessionEfficiencyTest(unittest.TestCase):
         self.assertEqual(record["trace"], trace)
         result = meter.analyze(json.loads(json.dumps(record)))
         self.assertIn("session endpoint unverified", result["flags"])
+        self.assertIsNone(result["low_1pct_fps"])
+        self.assertIsNone(result["p95_ms"])
+        self.assertIsNone(result["usb_mj_per_frame"])
         self.assertIsNone(result["frames"])
         self.assertIsNone(result["frames_per_usb_j"])
 
