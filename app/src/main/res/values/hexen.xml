@@ -10,7 +10,7 @@
     <string name="hexen_split">Original left · Enhanced right</string>
     <string name="hexen_full">Full screen</string>
     <string name="hexen_start">Starting HexEn…</string>
-    <string name="hexen_missing">Choose nvngx_dlssnr.dll under More → NPU first.</string>
+    <string name="hexen_missing">Quit to the DroidDeck main screen and choose nvngx_dlssnr.dll under More → NPU first.</string>
     <string name="hexen_error">Could not start the NPU. Check CDSP access and retry setup.</string>
     <string name="hexen_timeout">No response. Check NPU access and try again.</string>
     <string name="hexen_capture">Game capture failed. Wait for the game to appear and retry.</string>
