@@ -220,6 +220,15 @@ class ProgramImportsTest(unittest.TestCase):
                 store.write_text(broken)
                 self.assertEqual(look(builds[1]), (names, 2), broken)
 
+    def test_a_program_that_cannot_be_read_is_tried_once_in_a_launch(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"HOME": tmp}):
+            wine_pe = runpy.run_path(str(BIN / "droiddeck-wine-pe"))
+            scope, reads = wine_pe["program_imports"].__globals__, []
+            (Path(tmp) / "explorer.exe").write_bytes(program_image(0xAA64, ["shell32.dll"]))
+            with mock.patch.dict(scope, {"pe_imports": lambda path: reads.append(path)}):
+                self.assertEqual([wine_pe["program_imports"](Path(tmp)) for _ in range(2)], [None, None])
+            self.assertEqual(len(reads), 1)
+
 
 @unittest.skipIf(os.name == "nt", "needs fork")
 class UpscalerScanTest(unittest.TestCase):

@@ -333,8 +333,9 @@ def saved_program_imports(builtins, found=None):
 
 def program_imports(builtins):
     key = str(builtins)
-    if key not in PROGRAM_IMPORTS:
-        PROGRAM_IMPORTS[key] = saved_program_imports(builtins)
+    if key in PROGRAM_IMPORTS:
+        return PROGRAM_IMPORTS[key]
+    PROGRAM_IMPORTS[key] = saved_program_imports(builtins)
     if PROGRAM_IMPORTS[key] is None:
         try:
             files = {name.lower(): Path(builtins) / name for name in os.listdir(builtins)}
