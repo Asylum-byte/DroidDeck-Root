@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">Dokunmatik yüzey</string>
     <string name="mode_touch_direct">Doğrudan</string>
     <string name="mode_touch_note">Otomatik: Masaüstünde dokunmatik yüzey, Steam\'de doğrudan.</string>
+    <string name="mode_touchpad_clicks">Dokunmatik yüzey tıklamaları</string>
+    <string name="mode_touchpad_clicks_hint">Dokunmatik yüzey modunda tıklamak için dokunun, çift dokunun veya basılı tutun. İmleci tıklamadan hareket ettirmek için kapatın.</string>
     <string name="mode_pen">Kalem</string>
     <string name="mode_pen_mouse">Fare</string>
     <string name="mode_pen_touch">Dokunma</string>
@@ -1116,6 +1118,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">Güncelle%1$s</string>
     <string name="upd_install_button">Yükle%1$s</string>
     <string name="upd_install_anyway">Yine de Kararlı %1$s\'i yükle</string>
@@ -1467,6 +1470,9 @@
     <string name="content_also_in">%1$s\'de de var</string>
     <string name="content_page_gone">Bu sayfa artık yok. Soldan bir bölüm seçin.</string>
     <string name="content_open_desktop">Masaüstünü aç</string>
+    <string name="content_open_terminal">Terminali aç</string>
+    <string name="terminal_session">Terminal oturumu</string>
+    <string name="terminal_hint">Linux oturumunda bir kabuk; masaüstü veya Steam girişi gerekmez.</string>
     <string name="content_install_open_desktop">Masaüstünü yükle ve aç</string>
     <string name="desktop_remove_title">Masaüstünü kaldır</string>
     <string name="desktop_remove_text">Masaüstünü ve birlikte gelen uygulamaları kaldırır. Oyunlar, eklenen uygulamalar, ayarlar ve paylaşılan kitaplıklar saklanır.</string>
@@ -1569,6 +1575,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">Kütüphane</string>
     <string name="rail_desktop">Masaüstü</string>
+    <string name="rail_terminal">Terminal</string>
     <string name="rail_store">Mağaza</string>
     <string name="rail_components">Bileşenler</string>
     <string name="rail_apps">Uygulamalar</string>
@@ -1757,6 +1764,7 @@
     <string name="upd_no_download">Bu sürümde DroidDeck\'in bu kopyası için indirme yok</string>
     <string name="upd_stop_first">Önce çalışan oturumu durdurun, ardından güncelleyin</string>
     <string name="upd_stage_downloading">İndiriliyor</string>
+    <string name="upd_stage_paused">İndirme duraklatıldı</string>
     <string name="upd_stage_installing">Yükleniyor</string>
     <string name="upd_stage_confirm">Onayınız bekleniyor</string>
     <string name="epic_copy_code">authorizationCode sonrasındaki harf ve rakamlara basılı tutun, kopyalayın, sonra buraya dönün</string>
@@ -1828,9 +1836,11 @@
     <string name="session_swap_failed">Değiştirme başarısız oldu: %1$s</string>
     <string name="session_profile_save_failed">Profil kaydedilemedi: %1$s</string>
     <string name="session_desktop_paused">Masaüstü duraklatıldı</string>
+    <string name="session_terminal_paused">Terminal duraklatıldı</string>
     <string name="session_named_paused">%1$s duraklatıldı</string>
     <string name="session_program_paused">Program duraklatıldı</string>
     <string name="session_starting_desktop">Masaüstü başlatılıyor</string>
+    <string name="session_starting_terminal">Terminal başlatılıyor</string>
     <string name="session_starting_named">%1$s başlatılıyor</string>
     <string name="session_starting_program">Program başlatılıyor</string>
     <string name="session_no_logs">Bu oturum için günlük yok.</string>
@@ -1860,6 +1870,7 @@
     <string name="session_ended_named">%1$s beklenmedik şekilde durdu. Günlükleri bir hata raporuyla paylaşın veya yeniden deneyin.</string>
     <string name="session_ended_program">Program beklenmedik şekilde durdu. Günlükleri bir hata raporuyla paylaşın veya yeniden deneyin.</string>
     <string name="session_ended_desktop">Masaüstü beklenmedik şekilde durdu. Günlükleri bir hata raporuyla paylaşın veya yeniden deneyin.</string>
+    <string name="session_ended_terminal">Terminal beklenmedik şekilde durdu. Günlükleri bir hata raporuyla paylaşın veya yeniden deneyin.</string>
     <string name="session_ended_detail">Çıkış durumu %1$d · %2$s</string>
     <string name="session_ended_no_log">günlük yok</string>
     <plurals name="session_hint_enosys">
@@ -2886,6 +2897,7 @@
     <string name="cloud_up_to_date">Zaten güncel</string>
     <string name="cloud_signed_out">Kayıtları eşitlemek için mağazada oturum açın</string>
     <string name="cloud_not_synced">Kayıtlar eşitlenmedi</string>
+    <string name="cloud_manifest_mode">Epic bulut kayıtları eşitlenmiyor. İlerleme bu cihazda kalır.</string>
     <string name="stores_eyebrow_installed">yüklü</string>
     <string name="stores_eyebrow_library">kütüphanenizde</string>
     <string name="stores_eyebrow_store">mağaza</string>

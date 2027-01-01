@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">触控板</string>
     <string name="mode_touch_direct">直接</string>
     <string name="mode_touch_note">自动：桌面用触控板，Steam 中用直接触摸。</string>
+    <string name="mode_touchpad_clicks">触控板点击</string>
+    <string name="mode_touchpad_clicks_hint">在触控板模式下，通过轻触、双击和长按进行点击。关闭后可只移动指针而不点击。</string>
     <string name="mode_pen">手写笔</string>
     <string name="mode_pen_mouse">鼠标</string>
     <string name="mode_pen_touch">触摸</string>
@@ -1219,6 +1221,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">更新%1$s</string>
     <string name="upd_install_button">安装%1$s</string>
     <string name="upd_install_anyway">仍要安装稳定版 %1$s</string>
@@ -1566,6 +1569,9 @@
     <string name="content_also_in">也在 %1$s 中</string>
     <string name="content_page_gone">该页面已不存在。请在左侧选择一个分区。</string>
     <string name="content_open_desktop">打开桌面</string>
+    <string name="content_open_terminal">打开终端</string>
+    <string name="terminal_session">终端会话</string>
+    <string name="terminal_hint">Linux 会话中的命令行，无需桌面或登录 Steam。</string>
     <string name="content_install_open_desktop">安装并打开桌面</string>
     <string name="desktop_remove_title">卸载桌面</string>
     <string name="desktop_remove_text">移除桌面及其自带应用。游戏、已添加的应用、设置和共享库会保留。</string>
@@ -1667,6 +1673,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">库</string>
     <string name="rail_desktop">桌面</string>
+    <string name="rail_terminal">终端</string>
     <string name="rail_store">商店</string>
     <string name="rail_components">组件</string>
     <string name="rail_apps">应用</string>
@@ -1850,6 +1857,7 @@
     <string name="upd_no_download">此构建没有适用于此 DroidDeck 副本的下载</string>
     <string name="upd_stop_first">请先停止正在运行的会话，再进行更新</string>
     <string name="upd_stage_downloading">正在下载</string>
+    <string name="upd_stage_paused">下载已暂停</string>
     <string name="upd_stage_installing">正在安装</string>
     <string name="upd_stage_confirm">等待你确认</string>
     <string name="epic_copy_code">长按 authorizationCode 后面的字母和数字并复制，然后返回这里</string>
@@ -1910,9 +1918,11 @@
     <string name="session_swap_failed">替换失败：%1$s</string>
     <string name="session_profile_save_failed">配置档案保存失败：%1$s</string>
     <string name="session_desktop_paused">桌面已暂停</string>
+    <string name="session_terminal_paused">终端已暂停</string>
     <string name="session_named_paused">%1$s 已暂停</string>
     <string name="session_program_paused">程序已暂停</string>
     <string name="session_starting_desktop">正在启动桌面</string>
+    <string name="session_starting_terminal">正在启动终端</string>
     <string name="session_starting_named">正在启动 %1$s</string>
     <string name="session_starting_program">正在启动程序</string>
     <string name="session_no_logs">此会话没有日志。</string>
@@ -1941,6 +1951,7 @@
     <string name="session_ended_named">%1$s 意外停止。请将日志随错误报告一起分享，或重试。</string>
     <string name="session_ended_program">程序意外停止。请将日志随错误报告一起分享，或重试。</string>
     <string name="session_ended_desktop">桌面意外停止。请将日志随错误报告一起分享，或重试。</string>
+    <string name="session_ended_terminal">终端意外停止。请将日志随错误报告一起分享，或重试。</string>
     <string name="session_ended_detail">退出状态 %1$d · %2$s</string>
     <string name="session_ended_no_log">无日志</string>
     <plurals name="session_hint_enosys">
@@ -2961,6 +2972,7 @@
     <string name="cloud_up_to_date">已是最新</string>
     <string name="cloud_signed_out">登录商店以同步存档</string>
     <string name="cloud_not_synced">存档未同步</string>
+    <string name="cloud_manifest_mode">Epic 云存档未在同步。进度保留在此设备上。</string>
     <string name="stores_eyebrow_installed">已安装</string>
     <string name="stores_eyebrow_library">在你的库中</string>
     <string name="stores_eyebrow_store">商店</string>

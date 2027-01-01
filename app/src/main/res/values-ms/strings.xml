@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">Pad sentuh</string>
     <string name="mode_touch_direct">Terus</string>
     <string name="mode_touch_note">Auto: pad sentuh pada Desktop, terus dalam Steam.</string>
+    <string name="mode_touchpad_clicks">Klik pad sentuh</string>
+    <string name="mode_touchpad_clicks_hint">Ketik, ketik dua kali dan tahan untuk mengklik dalam mod pad sentuh. Matikan untuk menggerakkan penuding tanpa mengklik.</string>
     <string name="mode_pen">Pen</string>
     <string name="mode_pen_mouse">Tetikus</string>
     <string name="mode_pen_touch">Sentuhan</string>
@@ -1121,6 +1123,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">Kemas kini%1$s</string>
     <string name="upd_install_button">Pasang%1$s</string>
     <string name="upd_install_anyway">Pasang Stable %1$s juga</string>
@@ -1468,6 +1471,9 @@
     <string name="content_also_in">Juga dalam %1$s</string>
     <string name="content_page_gone">Halaman itu telah hilang. Pilih bahagian di sebelah kiri.</string>
     <string name="content_open_desktop">Buka desktop</string>
+    <string name="content_open_terminal">Buka terminal</string>
+    <string name="terminal_session">Sesi terminal</string>
+    <string name="terminal_hint">Shell dalam sesi Linux, tanpa memerlukan desktop atau log masuk Steam.</string>
     <string name="content_install_open_desktop">Pasang &amp; buka desktop</string>
     <string name="desktop_remove_title">Nyahpasang desktop</string>
     <string name="desktop_remove_text">Alih keluar desktop dan apl terbundlenya. Kekalkan permainan, apl ditambah, tetapan dan pustaka kongsi.</string>
@@ -1569,6 +1575,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">Pustaka</string>
     <string name="rail_desktop">Desktop</string>
+    <string name="rail_terminal">Terminal</string>
     <string name="rail_store">Kedai</string>
     <string name="rail_components">Komponen</string>
     <string name="rail_apps">Apl</string>
@@ -1752,6 +1759,7 @@
     <string name="upd_no_download">Binaan ini tidak mempunyai muat turun untuk salinan DroidDeck ini</string>
     <string name="upd_stop_first">Hentikan sesi yang berjalan dahulu, kemudian kemas kini</string>
     <string name="upd_stage_downloading">Memuat turun</string>
+    <string name="upd_stage_paused">Muat turun dijeda</string>
     <string name="upd_stage_installing">Memasang</string>
     <string name="upd_stage_confirm">Menunggu pengesahan anda</string>
     <string name="epic_copy_code">Tekan lama huruf dan nombor selepas authorizationCode, salin, kemudian kembali ke sini</string>
@@ -1820,9 +1828,11 @@
     <string name="session_swap_failed">Penukaran gagal: %1$s</string>
     <string name="session_profile_save_failed">Penyimpanan profil gagal: %1$s</string>
     <string name="session_desktop_paused">Desktop dijeda</string>
+    <string name="session_terminal_paused">Terminal dijeda</string>
     <string name="session_named_paused">%1$s dijeda</string>
     <string name="session_program_paused">Program dijeda</string>
     <string name="session_starting_desktop">Memulakan desktop</string>
+    <string name="session_starting_terminal">Memulakan terminal</string>
     <string name="session_starting_named">Memulakan %1$s</string>
     <string name="session_starting_program">Memulakan program</string>
     <string name="session_no_logs">Tiada log untuk sesi ini.</string>
@@ -1851,6 +1861,7 @@
     <string name="session_ended_named">%1$s terhenti secara tidak dijangka. Kongsi log dengan laporan pepijat, atau cuba lagi.</string>
     <string name="session_ended_program">Program terhenti secara tidak dijangka. Kongsi log dengan laporan pepijat, atau cuba lagi.</string>
     <string name="session_ended_desktop">Desktop terhenti secara tidak dijangka. Kongsi log dengan laporan pepijat, atau cuba lagi.</string>
+    <string name="session_ended_terminal">Terminal terhenti secara tidak dijangka. Kongsi log dengan laporan pepijat, atau cuba lagi.</string>
     <string name="session_ended_detail">Status keluar %1$d · %2$s</string>
     <string name="session_ended_no_log">tiada log</string>
     <plurals name="session_hint_enosys">
@@ -2871,6 +2882,7 @@
     <string name="cloud_up_to_date">Sudah terkini</string>
     <string name="cloud_signed_out">Log masuk ke kedai untuk menyegerakkan simpanan</string>
     <string name="cloud_not_synced">Simpanan tidak disegerakkan</string>
+    <string name="cloud_manifest_mode">Simpanan awan Epic tidak disegerakkan. Kemajuan kekal pada peranti ini.</string>
     <string name="stores_eyebrow_installed">dipasang</string>
     <string name="stores_eyebrow_library">dalam pustaka anda</string>
     <string name="stores_eyebrow_store">kedai</string>

@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">Touchpad</string>
     <string name="mode_touch_direct">Diretto</string>
     <string name="mode_touch_note">Auto: touchpad sul Desktop, diretto in Steam.</string>
+    <string name="mode_touchpad_clicks">Clic del touchpad</string>
+    <string name="mode_touchpad_clicks_hint">Tocca, tocca due volte e tieni premuto per fare clic in modalità touchpad. Disattiva per spostare il puntatore senza fare clic.</string>
     <string name="mode_pen">Penna</string>
     <string name="mode_pen_mouse">Mouse</string>
     <string name="mode_pen_touch">Tocco</string>
@@ -1119,6 +1121,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">Aggiorna%1$s</string>
     <string name="upd_install_button">Installa%1$s</string>
     <string name="upd_install_anyway">Installa comunque Stable %1$s</string>
@@ -1474,6 +1477,9 @@
     <string name="content_also_in">Anche in %1$s</string>
     <string name="content_page_gone">Quella pagina non esiste più. Scegli una sezione a sinistra.</string>
     <string name="content_open_desktop">Apri desktop</string>
+    <string name="content_open_terminal">Apri terminale</string>
+    <string name="terminal_session">Sessione terminale</string>
+    <string name="terminal_hint">Una shell nella sessione Linux, senza bisogno del desktop o dell’accesso a Steam.</string>
     <string name="content_install_open_desktop">Installa e apri desktop</string>
     <string name="desktop_remove_title">Disinstalla desktop</string>
     <string name="desktop_remove_text">Rimuove il desktop e le sue app incluse. Mantiene giochi, app aggiunte, impostazioni e librerie condivise.</string>
@@ -1577,6 +1583,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">Libreria</string>
     <string name="rail_desktop">Desktop</string>
+    <string name="rail_terminal">Terminale</string>
     <string name="rail_store">Negozio</string>
     <string name="rail_components">Componenti</string>
     <string name="rail_apps">App</string>
@@ -1770,6 +1777,7 @@
     <string name="upd_no_download">Questa build non ha un download per questa copia di DroidDeck</string>
     <string name="upd_stop_first">Interrompi prima la sessione in corso, poi aggiorna</string>
     <string name="upd_stage_downloading">Download</string>
+    <string name="upd_stage_paused">Download in pausa</string>
     <string name="upd_stage_installing">Installazione</string>
     <string name="upd_stage_confirm">In attesa della tua conferma</string>
     <string name="epic_copy_code">Tieni premute le lettere e i numeri dopo authorizationCode, copiali, poi torna qui</string>
@@ -1844,9 +1852,11 @@
     <string name="session_swap_failed">Sostituzione non riuscita: %1$s</string>
     <string name="session_profile_save_failed">Salvataggio del profilo non riuscito: %1$s</string>
     <string name="session_desktop_paused">Il desktop è in pausa</string>
+    <string name="session_terminal_paused">Il terminale è in pausa</string>
     <string name="session_named_paused">%1$s è in pausa</string>
     <string name="session_program_paused">Il programma è in pausa</string>
     <string name="session_starting_desktop">Avvio del desktop</string>
+    <string name="session_starting_terminal">Avvio del terminale</string>
     <string name="session_starting_named">Avvio di %1$s</string>
     <string name="session_starting_program">Avvio del programma</string>
     <string name="session_no_logs">Nessun log per questa sessione.</string>
@@ -1877,6 +1887,7 @@
     <string name="session_ended_named">%1$s si è interrotto in modo imprevisto. Condividi i log in una segnalazione di bug o riprova.</string>
     <string name="session_ended_program">Il programma si è interrotto in modo imprevisto. Condividi i log in una segnalazione di bug o riprova.</string>
     <string name="session_ended_desktop">Il desktop si è interrotto in modo imprevisto. Condividi i log in una segnalazione di bug o riprova.</string>
+    <string name="session_ended_terminal">Il terminale si è interrotto in modo imprevisto. Condividi i log in una segnalazione di bug o riprova.</string>
     <string name="session_ended_detail">Stato di uscita %1$d · %2$s</string>
     <string name="session_ended_no_log">nessun log</string>
     <plurals name="session_hint_enosys">
@@ -2909,6 +2920,7 @@
     <string name="cloud_up_to_date">Già aggiornato</string>
     <string name="cloud_signed_out">Accedi allo store per sincronizzare i salvataggi</string>
     <string name="cloud_not_synced">I salvataggi non sono stati sincronizzati</string>
+    <string name="cloud_manifest_mode">I salvataggi cloud di Epic non si stanno sincronizzando. I progressi restano su questo dispositivo.</string>
     <string name="stores_eyebrow_installed">installato</string>
     <string name="stores_eyebrow_library">nella tua libreria</string>
     <string name="stores_eyebrow_store">negozio</string>

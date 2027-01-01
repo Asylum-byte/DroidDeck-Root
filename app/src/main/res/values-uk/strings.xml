@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">Сенсорна панель</string>
     <string name="mode_touch_direct">Пряме</string>
     <string name="mode_touch_note">«Авто»: сенсорна панель на робочому столі, пряме введення в Steam.</string>
+    <string name="mode_touchpad_clicks">Кліки тачпадом</string>
+    <string name="mode_touchpad_clicks_hint">У режимі тачпада дотик, подвійний дотик і утримання виконують клік. Вимкніть, щоб переміщувати вказівник без кліків.</string>
     <string name="mode_pen">Перо</string>
     <string name="mode_pen_mouse">Миша</string>
     <string name="mode_pen_touch">Сенсорне введення</string>
@@ -1130,6 +1132,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">Оновити%1$s</string>
     <string name="upd_install_button">Установити%1$s</string>
     <string name="upd_install_anyway">Усе одно встановити стабільну %1$s</string>
@@ -1491,6 +1494,9 @@
     <string name="content_also_in">Також у %1$s</string>
     <string name="content_page_gone">Цієї сторінки більше немає. Виберіть розділ зліва.</string>
     <string name="content_open_desktop">Відкрити робочий стіл</string>
+    <string name="content_open_terminal">Відкрити термінал</string>
+    <string name="terminal_session">Сеанс термінала</string>
+    <string name="terminal_hint">Командна оболонка в сеансі Linux без робочого столу та входу в Steam.</string>
     <string name="content_install_open_desktop">Установити й відкрити робочий стіл</string>
     <string name="desktop_remove_title">Видалити робочий стіл</string>
     <string name="desktop_remove_text">Видаляє робочий стіл та вбудовані в нього додатки. Ігри, додані додатки, налаштування та спільні бібліотеки залишаються.</string>
@@ -1595,6 +1601,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">Бібліотека</string>
     <string name="rail_desktop">Робочий стіл</string>
+    <string name="rail_terminal">Термінал</string>
     <string name="rail_store">Магазин</string>
     <string name="rail_components">Компоненти</string>
     <string name="rail_apps">Додатки</string>
@@ -1793,6 +1800,7 @@
     <string name="upd_no_download">У цій збірці немає завантаження для вашої копії DroidDeck</string>
     <string name="upd_stop_first">Спершу зупиніть поточний сеанс, потім оновлюйте</string>
     <string name="upd_stage_downloading">Завантаження</string>
+    <string name="upd_stage_paused">Завантаження призупинено</string>
     <string name="upd_stage_installing">Встановлення</string>
     <string name="upd_stage_confirm">Очікування вашого підтвердження</string>
     <string name="epic_copy_code">Утримуйте літери й цифри після authorizationCode, скопіюйте їх і поверніться сюди</string>
@@ -1870,9 +1878,11 @@
     <string name="session_swap_failed">Не вдалося замінити: %1$s</string>
     <string name="session_profile_save_failed">Не вдалося зберегти профіль: %1$s</string>
     <string name="session_desktop_paused">Робочий стіл призупинено</string>
+    <string name="session_terminal_paused">Термінал призупинено</string>
     <string name="session_named_paused">%1$s призупинено</string>
     <string name="session_program_paused">Програму призупинено</string>
     <string name="session_starting_desktop">Запуск робочого столу</string>
+    <string name="session_starting_terminal">Запуск термінала</string>
     <string name="session_starting_named">Запуск %1$s</string>
     <string name="session_starting_program">Запуск програми</string>
     <string name="session_no_logs">Для цього сеансу немає журналів.</string>
@@ -1904,6 +1914,7 @@
     <string name="session_ended_named">Роботу %1$s несподівано завершено. Додайте журнали до звіту про помилку або спробуйте ще раз.</string>
     <string name="session_ended_program">Програма несподівано зупинилася. Додайте журнали до звіту про помилку або спробуйте ще раз.</string>
     <string name="session_ended_desktop">Робочий стіл несподівано зупинився. Додайте журнали до звіту про помилку або спробуйте ще раз.</string>
+    <string name="session_ended_terminal">Термінал несподівано зупинився. Додайте журнали до звіту про помилку або спробуйте ще раз.</string>
     <string name="session_ended_detail">Код завершення %1$d · %2$s</string>
     <string name="session_ended_no_log">немає журналу</string>
     <plurals name="session_hint_enosys">
@@ -2942,6 +2953,7 @@
     <string name="cloud_up_to_date">Уже актуально</string>
     <string name="cloud_signed_out">Увійдіть у магазин, щоб синхронізувати збереження</string>
     <string name="cloud_not_synced">Збереження не синхронізовано</string>
+    <string name="cloud_manifest_mode">Хмарні збереження Epic не синхронізуються. Прогрес залишається на цьому пристрої.</string>
     <string name="stores_eyebrow_installed">встановлено</string>
     <string name="stores_eyebrow_library">у вашій бібліотеці</string>
     <string name="stores_eyebrow_store">магазин</string>

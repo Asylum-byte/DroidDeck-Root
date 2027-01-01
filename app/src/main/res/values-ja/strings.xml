@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">トラックパッド</string>
     <string name="mode_touch_direct">ダイレクト</string>
     <string name="mode_touch_note">自動：デスクトップではトラックパッド、Steamではダイレクトタッチを使用します。</string>
+    <string name="mode_touchpad_clicks">トラックパッドのクリック</string>
+    <string name="mode_touchpad_clicks_hint">トラックパッドモードでは、タップ、ダブルタップ、長押しでクリックします。オフにすると、クリックせずにポインターを動かせます。</string>
     <string name="mode_pen">ペン</string>
     <string name="mode_pen_mouse">マウス</string>
     <string name="mode_pen_touch">タッチ</string>
@@ -1121,6 +1123,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">更新%1$s</string>
     <string name="upd_install_button">インストール%1$s</string>
     <string name="upd_install_anyway">それでも安定版 %1$sをインストール</string>
@@ -1468,6 +1471,9 @@
     <string name="content_also_in">%1$sにもあります</string>
     <string name="content_page_gone">このページは存在しません。左側からセクションを選択してください。</string>
     <string name="content_open_desktop">デスクトップを開く</string>
+    <string name="content_open_terminal">ターミナルを開く</string>
+    <string name="terminal_session">ターミナルセッション</string>
+    <string name="terminal_hint">Linuxセッション内のシェルです。デスクトップや Steam へのログインは不要です。</string>
     <string name="content_install_open_desktop">インストールしてデスクトップを開く</string>
     <string name="desktop_remove_title">デスクトップをアンインストール</string>
     <string name="desktop_remove_text">デスクトップと同梱のアプリを削除します。ゲーム、追加したアプリ、設定、共有ライブラリは保持されます。</string>
@@ -1569,6 +1575,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">ライブラリ</string>
     <string name="rail_desktop">デスクトップ</string>
+    <string name="rail_terminal">ターミナル</string>
     <string name="rail_store">ストア</string>
     <string name="rail_components">コンポーネント</string>
     <string name="rail_apps">アプリ</string>
@@ -1752,6 +1759,7 @@
     <string name="upd_no_download">このビルドには、このDroidDeckコピー用のダウンロードがありません</string>
     <string name="upd_stop_first">実行中のセッションを停止してから更新してください</string>
     <string name="upd_stage_downloading">ダウンロード中</string>
+    <string name="upd_stage_paused">ダウンロード一時停止中</string>
     <string name="upd_stage_installing">インストール中</string>
     <string name="upd_stage_confirm">確認を待機中</string>
     <string name="epic_copy_code">authorizationCode の後の英数字を長押ししてコピーし、ここに戻ってください</string>
@@ -1820,9 +1828,11 @@
     <string name="session_swap_failed">置き換えに失敗しました：%1$s</string>
     <string name="session_profile_save_failed">プロファイルの保存に失敗しました：%1$s</string>
     <string name="session_desktop_paused">デスクトップは一時停止中です</string>
+    <string name="session_terminal_paused">ターミナルは一時停止中です</string>
     <string name="session_named_paused">%1$sは一時停止中です</string>
     <string name="session_program_paused">プログラムは一時停止中です</string>
     <string name="session_starting_desktop">デスクトップを起動中</string>
+    <string name="session_starting_terminal">ターミナルを起動中</string>
     <string name="session_starting_named">%1$sを起動中</string>
     <string name="session_starting_program">プログラムを起動中</string>
     <string name="session_no_logs">このセッションのログはありません。</string>
@@ -1851,6 +1861,7 @@
     <string name="session_ended_named">%1$sが予期せず停止しました。バグレポートにログを添付して共有するか、もう一度お試しください。</string>
     <string name="session_ended_program">プログラムが予期せず停止しました。バグレポートにログを添付して共有するか、もう一度お試しください。</string>
     <string name="session_ended_desktop">デスクトップが予期せず停止しました。バグレポートにログを添付して共有するか、もう一度お試しください。</string>
+    <string name="session_ended_terminal">ターミナルが予期せず停止しました。バグレポートにログを添付して共有するか、もう一度お試しください。</string>
     <string name="session_ended_detail">終了ステータス %1$d · %2$s</string>
     <string name="session_ended_no_log">ログなし</string>
     <plurals name="session_hint_enosys">
@@ -2871,6 +2882,7 @@
     <string name="cloud_up_to_date">すでに最新です</string>
     <string name="cloud_signed_out">セーブを同期するにはストアにサインインしてください</string>
     <string name="cloud_not_synced">セーブは同期されませんでした</string>
+    <string name="cloud_manifest_mode">Epic のクラウドセーブは同期されていません。進行状況はこの端末に残ります。</string>
     <string name="stores_eyebrow_installed">インストール済み</string>
     <string name="stores_eyebrow_library">ライブラリ内</string>
     <string name="stores_eyebrow_store">ストア</string>

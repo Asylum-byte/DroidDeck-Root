@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">Πινακίδα αφής</string>
     <string name="mode_touch_direct">Απευθείας</string>
     <string name="mode_touch_note">Αυτόματο: πινακίδα αφής στην Επιφάνεια εργασίας, απευθείας στο Steam.</string>
+    <string name="mode_touchpad_clicks">Κλικ με την επιφάνεια αφής</string>
+    <string name="mode_touchpad_clicks_hint">Πατήστε, πατήστε δύο φορές και κρατήστε πατημένο για κλικ στη λειτουργία επιφάνειας αφής. Απενεργοποιήστε το για να μετακινείτε τον δείκτη χωρίς κλικ.</string>
     <string name="mode_pen">Γραφίδα</string>
     <string name="mode_pen_mouse">Ποντίκι</string>
     <string name="mode_pen_touch">Αφή</string>
@@ -1124,6 +1126,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">Ενημέρωση%1$s</string>
     <string name="upd_install_button">Εγκατάσταση%1$s</string>
     <string name="upd_install_anyway">Εγκατάσταση Stable %1$s παρόλα αυτά</string>
@@ -1475,6 +1478,9 @@
     <string name="content_also_in">Επίσης σε %1$s</string>
     <string name="content_page_gone">Αυτή η σελίδα δεν υπάρχει πια. Επιλέξτε μια ενότητα αριστερά.</string>
     <string name="content_open_desktop">Άνοιγμα επιφάνειας εργασίας</string>
+    <string name="content_open_terminal">Άνοιγμα τερματικού</string>
+    <string name="terminal_session">Συνεδρία τερματικού</string>
+    <string name="terminal_hint">Ένα κέλυφος στη συνεδρία Linux, χωρίς να χρειάζεται επιφάνεια εργασίας ή σύνδεση στο Steam.</string>
     <string name="content_install_open_desktop">Εγκατάσταση &amp; άνοιγμα επιφάνειας εργασίας</string>
     <string name="desktop_remove_title">Απεγκατάσταση επιφάνειας εργασίας</string>
     <string name="desktop_remove_text">Αφαιρεί την επιφάνεια εργασίας και τις ενσωματωμένες εφαρμογές της. Διατηρεί παιχνίδια, προστιθέμενες εφαρμογές, ρυθμίσεις και κοινές βιβλιοθήκες.</string>
@@ -1577,6 +1583,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">Βιβλιοθήκη</string>
     <string name="rail_desktop">Επιφάνεια</string>
+    <string name="rail_terminal">Τερματικό</string>
     <string name="rail_store">Κατάστημα</string>
     <string name="rail_components">Στοιχεία</string>
     <string name="rail_apps">Εφαρμογές</string>
@@ -1765,6 +1772,7 @@
     <string name="upd_no_download">Αυτή η έκδοση δεν έχει λήψη για αυτό το αντίγραφο του DroidDeck</string>
     <string name="upd_stop_first">Διακόψτε πρώτα την τρέχουσα συνεδρία και μετά ενημερώστε</string>
     <string name="upd_stage_downloading">Λήψη</string>
+    <string name="upd_stage_paused">Η λήψη είναι σε παύση</string>
     <string name="upd_stage_installing">Εγκατάσταση</string>
     <string name="upd_stage_confirm">Περιμένει να επιβεβαιώσετε</string>
     <string name="epic_copy_code">Πατήστε παρατεταμένα τα γράμματα και τους αριθμούς μετά το authorizationCode, αντιγράψτε τα και επιστρέψτε εδώ</string>
@@ -1836,9 +1844,11 @@
     <string name="session_swap_failed">Η εναλλαγή απέτυχε: %1$s</string>
     <string name="session_profile_save_failed">Η αποθήκευση προφίλ απέτυχε: %1$s</string>
     <string name="session_desktop_paused">Η επιφάνεια εργασίας είναι σε παύση</string>
+    <string name="session_terminal_paused">Το τερματικό είναι σε παύση</string>
     <string name="session_named_paused">%1$s είναι σε παύση</string>
     <string name="session_program_paused">Το πρόγραμμα είναι σε παύση</string>
     <string name="session_starting_desktop">Εκκίνηση της επιφάνειας εργασίας</string>
+    <string name="session_starting_terminal">Εκκίνηση του τερματικού</string>
     <string name="session_starting_named">Εκκίνηση %1$s</string>
     <string name="session_starting_program">Εκκίνηση του προγράμματος</string>
     <string name="session_no_logs">Δεν υπάρχουν αρχεία καταγραφής για αυτή τη συνεδρία.</string>
@@ -1868,6 +1878,7 @@
     <string name="session_ended_named">%1$s διακόπηκε αναπάντεχα. Κοινοποιήστε τα αρχεία καταγραφής με μια αναφορά σφάλματος, ή δοκιμάστε ξανά.</string>
     <string name="session_ended_program">Το πρόγραμμα διακόπηκε αναπάντεχα. Κοινοποιήστε τα αρχεία καταγραφής με μια αναφορά σφάλματος, ή δοκιμάστε ξανά.</string>
     <string name="session_ended_desktop">Η επιφάνεια εργασίας διακόπηκε αναπάντεχα. Κοινοποιήστε τα αρχεία καταγραφής με μια αναφορά σφάλματος, ή δοκιμάστε ξανά.</string>
+    <string name="session_ended_terminal">Το τερματικό διακόπηκε αναπάντεχα. Κοινοποιήστε τα αρχεία καταγραφής με μια αναφορά σφάλματος, ή δοκιμάστε ξανά.</string>
     <string name="session_ended_detail">Κατάσταση εξόδου %1$d · %2$s</string>
     <string name="session_ended_no_log">χωρίς αρχείο καταγραφής</string>
     <plurals name="session_hint_enosys">
@@ -2894,6 +2905,7 @@
     <string name="cloud_up_to_date">Ήδη ενημερωμένο</string>
     <string name="cloud_signed_out">Συνδεθείτε στο κατάστημα για συγχρονισμό αποθηκεύσεων</string>
     <string name="cloud_not_synced">Οι αποθηκεύσεις δεν συγχρονίστηκαν</string>
+    <string name="cloud_manifest_mode">Τα αποθηκευμένα παιχνίδια cloud του Epic δεν συγχρονίζονται. Η πρόοδος παραμένει σε αυτή τη συσκευή.</string>
     <string name="stores_eyebrow_installed">εγκατεστημένο</string>
     <string name="stores_eyebrow_library">στη βιβλιοθήκη σας</string>
     <string name="stores_eyebrow_store">κατάστημα</string>

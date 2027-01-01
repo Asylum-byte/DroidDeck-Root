@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">Touchpad</string>
     <string name="mode_touch_direct">Trực tiếp</string>
     <string name="mode_touch_note">Tự động: touchpad ở Desktop, trực tiếp ở Steam.</string>
+    <string name="mode_touchpad_clicks">Nhấp bằng touchpad</string>
+    <string name="mode_touchpad_clicks_hint">Chạm, chạm hai lần và giữ để nhấp ở chế độ touchpad. Tắt để di chuyển con trỏ mà không nhấp.</string>
     <string name="mode_pen">Bút</string>
     <string name="mode_pen_mouse">Chuột</string>
     <string name="mode_pen_touch">Chạm</string>
@@ -1121,6 +1123,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">Cập nhật%1$s</string>
     <string name="upd_install_button">Cài%1$s</string>
     <string name="upd_install_anyway">Vẫn cài Stable %1$s</string>
@@ -1468,6 +1471,9 @@
     <string name="content_also_in">Cũng có trong %1$s</string>
     <string name="content_page_gone">Trang đó không còn nữa. Chọn một mục ở bên trái.</string>
     <string name="content_open_desktop">Mở desktop</string>
+    <string name="content_open_terminal">Mở terminal</string>
+    <string name="terminal_session">Phiên terminal</string>
+    <string name="terminal_hint">Một shell trong phiên Linux, không cần desktop hay đăng nhập Steam.</string>
     <string name="content_install_open_desktop">Cài &amp; mở desktop</string>
     <string name="desktop_remove_title">Gỡ cài đặt desktop</string>
     <string name="desktop_remove_text">Gỡ desktop và các ứng dụng đi kèm. Giữ lại game, ứng dụng đã thêm, thiết lập và thư viện dùng chung.</string>
@@ -1569,6 +1575,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">Thư viện</string>
     <string name="rail_desktop">Desktop</string>
+    <string name="rail_terminal">Terminal</string>
     <string name="rail_store">Cửa hàng</string>
     <string name="rail_components">Thành phần</string>
     <string name="rail_apps">Ứng dụng</string>
@@ -1752,6 +1759,7 @@
     <string name="upd_no_download">Bản build này không có tệp tải cho bản DroidDeck này</string>
     <string name="upd_stop_first">Dừng phiên đang chạy trước, rồi cập nhật</string>
     <string name="upd_stage_downloading">Đang tải</string>
+    <string name="upd_stage_paused">Đã tạm dừng tải xuống</string>
     <string name="upd_stage_installing">Đang cài</string>
     <string name="upd_stage_confirm">Đang chờ bạn xác nhận</string>
     <string name="epic_copy_code">Nhấn giữ các chữ và số sau authorizationCode, sao chép rồi quay lại đây</string>
@@ -1820,9 +1828,11 @@
     <string name="session_swap_failed">Thay thất bại: %1$s</string>
     <string name="session_profile_save_failed">Lưu hồ sơ thất bại: %1$s</string>
     <string name="session_desktop_paused">Desktop đang tạm dừng</string>
+    <string name="session_terminal_paused">Terminal đang tạm dừng</string>
     <string name="session_named_paused">%1$s đang tạm dừng</string>
     <string name="session_program_paused">Chương trình đang tạm dừng</string>
     <string name="session_starting_desktop">Đang khởi động desktop</string>
+    <string name="session_starting_terminal">Đang khởi động terminal</string>
     <string name="session_starting_named">Đang khởi động %1$s</string>
     <string name="session_starting_program">Đang khởi động chương trình</string>
     <string name="session_no_logs">Không có log cho phiên này.</string>
@@ -1851,6 +1861,7 @@
     <string name="session_ended_named">%1$s đã dừng ngoài ý muốn. Hãy chia sẻ log cùng báo cáo lỗi, hoặc thử lại.</string>
     <string name="session_ended_program">Chương trình đã dừng ngoài ý muốn. Hãy chia sẻ log cùng báo cáo lỗi, hoặc thử lại.</string>
     <string name="session_ended_desktop">Desktop đã dừng ngoài ý muốn. Hãy chia sẻ log cùng báo cáo lỗi, hoặc thử lại.</string>
+    <string name="session_ended_terminal">Terminal đã dừng ngoài ý muốn. Hãy chia sẻ log cùng báo cáo lỗi, hoặc thử lại.</string>
     <string name="session_ended_detail">Mã thoát %1$d · %2$s</string>
     <string name="session_ended_no_log">không có log</string>
     <plurals name="session_hint_enosys">
@@ -2871,6 +2882,7 @@
     <string name="cloud_up_to_date">Đã cập nhật</string>
     <string name="cloud_signed_out">Đăng nhập cửa hàng để đồng bộ bản lưu</string>
     <string name="cloud_not_synced">Bản lưu chưa được đồng bộ</string>
+    <string name="cloud_manifest_mode">Bản lưu đám mây của Epic không được đồng bộ. Tiến trình vẫn ở trên thiết bị này.</string>
     <string name="stores_eyebrow_installed">đã cài</string>
     <string name="stores_eyebrow_library">trong thư viện của bạn</string>
     <string name="stores_eyebrow_store">cửa hàng</string>

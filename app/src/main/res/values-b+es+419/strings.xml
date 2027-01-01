@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">Touchpad</string>
     <string name="mode_touch_direct">Directo</string>
     <string name="mode_touch_note">Auto: touchpad en Escritorio, directo en Steam.</string>
+    <string name="mode_touchpad_clicks">Clics del touchpad</string>
+    <string name="mode_touchpad_clicks_hint">Toca, toca dos veces y mantén presionado para hacer clic en el modo touchpad. Desactívalo para mover el puntero sin hacer clic.</string>
     <string name="mode_pen">Lápiz</string>
     <string name="mode_pen_mouse">Ratón</string>
     <string name="mode_pen_touch">Táctil</string>
@@ -1153,6 +1155,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">Actualizar%1$s</string>
     <string name="upd_install_button">Instalar%1$s</string>
     <string name="upd_install_anyway">Instalar Estable %1$s de todos modos</string>
@@ -1552,6 +1555,9 @@
     <string name="content_also_in">También en %1$s</string>
     <string name="content_page_gone">Esa página ya no existe. Elige una sección a la izquierda.</string>
     <string name="content_open_desktop">Abrir escritorio</string>
+    <string name="content_open_terminal">Abrir terminal</string>
+    <string name="terminal_session">Sesión de terminal</string>
+    <string name="terminal_hint">Una shell en la sesión de Linux, sin necesidad del escritorio ni de iniciar sesión en Steam.</string>
     <string name="content_install_open_desktop">Instalar y abrir escritorio</string>
     <string name="desktop_remove_title">Desinstalar escritorio</string>
     <string name="desktop_remove_text">Elimina el escritorio y sus apps incluidas. Se conservan los juegos, las apps agregadas, los ajustes y las bibliotecas compartidas.</string>
@@ -1655,6 +1661,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">Biblioteca</string>
     <string name="rail_desktop">Escritorio</string>
+    <string name="rail_terminal">Terminal</string>
     <string name="rail_store">Tienda</string>
     <string name="rail_components">Componentes</string>
     <string name="rail_apps">Apps</string>
@@ -1848,6 +1855,7 @@
     <string name="upd_no_download">Esta versión no tiene descarga para esta copia de DroidDeck</string>
     <string name="upd_stop_first">Detén primero la sesión en ejecución y después actualiza</string>
     <string name="upd_stage_downloading">Descargando</string>
+    <string name="upd_stage_paused">Descarga en pausa</string>
     <string name="upd_stage_installing">Instalando</string>
     <string name="upd_stage_confirm">Esperando tu confirmación</string>
     <string name="epic_copy_code">Mantén presionadas las letras y números después de authorizationCode, cópialos y vuelve aquí</string>
@@ -1922,9 +1930,11 @@
     <string name="session_swap_failed">El reemplazo falló: %1$s</string>
     <string name="session_profile_save_failed">No se pudo guardar el perfil: %1$s</string>
     <string name="session_desktop_paused">El escritorio está en pausa</string>
+    <string name="session_terminal_paused">La terminal está en pausa</string>
     <string name="session_named_paused">%1$s está en pausa</string>
     <string name="session_program_paused">El programa está en pausa</string>
     <string name="session_starting_desktop">Iniciando el escritorio</string>
+    <string name="session_starting_terminal">Iniciando la terminal</string>
     <string name="session_starting_named">Iniciando %1$s</string>
     <string name="session_starting_program">Iniciando el programa</string>
     <string name="session_no_logs">No hay registros de esta sesión.</string>
@@ -1955,6 +1965,7 @@
     <string name="session_ended_named">%1$s se detuvo inesperadamente. Comparte los registros en un informe de error o inténtalo de nuevo.</string>
     <string name="session_ended_program">El programa se detuvo inesperadamente. Comparte los registros en un informe de error o inténtalo de nuevo.</string>
     <string name="session_ended_desktop">El escritorio se detuvo inesperadamente. Comparte los registros en un informe de error o inténtalo de nuevo.</string>
+    <string name="session_ended_terminal">La terminal se detuvo inesperadamente. Comparte los registros en un informe de error o inténtalo de nuevo.</string>
     <string name="session_ended_detail">Código de salida %1$d · %2$s</string>
     <string name="session_ended_no_log">sin registro</string>
     <plurals name="session_hint_enosys">
@@ -2952,6 +2963,7 @@
     <string name="cloud_up_to_date">Ya está al día</string>
     <string name="cloud_signed_out">Inicia sesión en la tienda para sincronizar las partidas</string>
     <string name="cloud_not_synced">No se sincronizaron las partidas</string>
+    <string name="cloud_manifest_mode">Los guardados en la nube de Epic no se están sincronizando. El progreso queda en este dispositivo.</string>
     <string name="stores_eyebrow_installed">instalado</string>
     <string name="stores_eyebrow_library">en tu biblioteca</string>
     <string name="stores_eyebrow_store">tienda</string>

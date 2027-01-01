@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">Touchpad</string>
     <string name="mode_touch_direct">Direto</string>
     <string name="mode_touch_note">Automático: touchpad na Área de trabalho, direto na Steam.</string>
+    <string name="mode_touchpad_clicks">Cliques do touchpad</string>
+    <string name="mode_touchpad_clicks_hint">Toque, toque duas vezes e segure para clicar no modo touchpad. Desative para mover o ponteiro sem clicar.</string>
     <string name="mode_pen">Caneta</string>
     <string name="mode_pen_mouse">Mouse</string>
     <string name="mode_pen_touch">Toque</string>
@@ -1126,6 +1128,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">Atualizar%1$s</string>
     <string name="upd_install_button">Instalar%1$s</string>
     <string name="upd_install_anyway">Instalar a Estável %1$s mesmo assim</string>
@@ -1482,6 +1485,9 @@
     <string name="content_also_in">Também em %1$s</string>
     <string name="content_page_gone">Essa página não existe mais. Escolha uma seção à esquerda.</string>
     <string name="content_open_desktop">Abrir área de trabalho</string>
+    <string name="content_open_terminal">Abrir terminal</string>
+    <string name="terminal_session">Sessão de terminal</string>
+    <string name="terminal_hint">Um shell na sessão Linux, sem precisar da área de trabalho nem de login na Steam.</string>
     <string name="content_install_open_desktop">Instalar e abrir área de trabalho</string>
     <string name="desktop_remove_title">Desinstalar área de trabalho</string>
     <string name="desktop_remove_text">Remove a área de trabalho e os apps incluídos nela. Mantém jogos, apps adicionados, configurações e bibliotecas compartilhadas.</string>
@@ -1585,6 +1591,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">Biblioteca</string>
     <string name="rail_desktop">Área de trabalho</string>
+    <string name="rail_terminal">Terminal</string>
     <string name="rail_store">Loja</string>
     <string name="rail_components">Componentes</string>
     <string name="rail_apps">Apps</string>
@@ -1778,6 +1785,7 @@
     <string name="upd_no_download">Esta versão não tem download para esta cópia do DroidDeck</string>
     <string name="upd_stop_first">Pare a sessão em execução primeiro e depois atualize</string>
     <string name="upd_stage_downloading">Baixando</string>
+    <string name="upd_stage_paused">Download pausado</string>
     <string name="upd_stage_installing">Instalando</string>
     <string name="upd_stage_confirm">Aguardando sua confirmação</string>
     <string name="epic_copy_code">Toque e segure as letras e números depois de authorizationCode, copie e volte aqui</string>
@@ -1852,9 +1860,11 @@
     <string name="session_swap_failed">Falha na troca: %1$s</string>
     <string name="session_profile_save_failed">Falha ao salvar o perfil: %1$s</string>
     <string name="session_desktop_paused">A área de trabalho está pausada</string>
+    <string name="session_terminal_paused">O terminal está pausado</string>
     <string name="session_named_paused">%1$s está pausado</string>
     <string name="session_program_paused">O programa está pausado</string>
     <string name="session_starting_desktop">Iniciando a área de trabalho</string>
+    <string name="session_starting_terminal">Iniciando o terminal</string>
     <string name="session_starting_named">Iniciando %1$s</string>
     <string name="session_starting_program">Iniciando o programa</string>
     <string name="session_no_logs">Não há logs desta sessão.</string>
@@ -1885,6 +1895,7 @@
     <string name="session_ended_named">%1$s parou inesperadamente. Compartilhe os logs em um relatório de bug ou tente de novo.</string>
     <string name="session_ended_program">O programa parou inesperadamente. Compartilhe os logs em um relatório de bug ou tente de novo.</string>
     <string name="session_ended_desktop">A área de trabalho parou inesperadamente. Compartilhe os logs em um relatório de bug ou tente de novo.</string>
+    <string name="session_ended_terminal">O terminal parou inesperadamente. Compartilhe os logs em um relatório de bug ou tente de novo.</string>
     <string name="session_ended_detail">Código de saída %1$d · %2$s</string>
     <string name="session_ended_no_log">sem log</string>
     <plurals name="session_hint_enosys">
@@ -2934,6 +2945,7 @@
     <string name="cloud_up_to_date">Já está atualizado</string>
     <string name="cloud_signed_out">Entre na loja para sincronizar os saves</string>
     <string name="cloud_not_synced">Os saves não foram sincronizados</string>
+    <string name="cloud_manifest_mode">Os saves na nuvem da Epic não estão sincronizando. O progresso fica neste dispositivo.</string>
     <string name="stores_eyebrow_installed">instalado</string>
     <string name="stores_eyebrow_library">na sua biblioteca</string>
     <string name="stores_eyebrow_store">loja</string>

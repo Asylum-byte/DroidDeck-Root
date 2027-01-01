@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">Touchpad</string>
     <string name="mode_touch_direct">Bezpośredni</string>
     <string name="mode_touch_note">Auto: touchpad na pulpicie, bezpośredni w Steam.</string>
+    <string name="mode_touchpad_clicks">Kliknięcia touchpadem</string>
+    <string name="mode_touchpad_clicks_hint">W trybie touchpada stuknij, stuknij dwukrotnie lub przytrzymaj, aby kliknąć. Wyłącz, aby przesuwać wskaźnik bez klikania.</string>
     <string name="mode_pen">Rysik</string>
     <string name="mode_pen_mouse">Mysz</string>
     <string name="mode_pen_touch">Dotyk</string>
@@ -1130,6 +1132,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">Aktualizuj%1$s</string>
     <string name="upd_install_button">Instaluj%1$s</string>
     <string name="upd_install_anyway">Zainstaluj Stable %1$s mimo to</string>
@@ -1491,6 +1494,9 @@
     <string name="content_also_in">Także w %1$s</string>
     <string name="content_page_gone">Ta strona nie istnieje. Wybierz sekcję po lewej.</string>
     <string name="content_open_desktop">Otwórz pulpit</string>
+    <string name="content_open_terminal">Otwórz terminal</string>
+    <string name="terminal_session">Sesja terminala</string>
+    <string name="terminal_hint">Powłoka w sesji Linux, bez potrzeby pulpitu ani logowania do Steam.</string>
     <string name="content_install_open_desktop">Zainstaluj i otwórz pulpit</string>
     <string name="desktop_remove_title">Odinstaluj pulpit</string>
     <string name="desktop_remove_text">Usuwa pulpit i jego dołączone aplikacje. Zachowuje gry, dodane aplikacje, ustawienia i współdzielone biblioteki.</string>
@@ -1595,6 +1601,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">Biblioteka</string>
     <string name="rail_desktop">Pulpit</string>
+    <string name="rail_terminal">Terminal</string>
     <string name="rail_store">Sklep</string>
     <string name="rail_components">Komponenty</string>
     <string name="rail_apps">Aplikacje</string>
@@ -1793,6 +1800,7 @@
     <string name="upd_no_download">Ta wersja nie ma pliku do pobrania dla tej kopii DroidDeck</string>
     <string name="upd_stop_first">Najpierw zatrzymaj działającą sesję, a potem zaktualizuj</string>
     <string name="upd_stage_downloading">Pobieranie</string>
+    <string name="upd_stage_paused">Pobieranie wstrzymane</string>
     <string name="upd_stage_installing">Instalowanie</string>
     <string name="upd_stage_confirm">Oczekiwanie na Twoje potwierdzenie</string>
     <string name="epic_copy_code">Przytrzymaj litery i cyfry po authorizationCode, skopiuj je, a potem wróć tutaj</string>
@@ -1870,9 +1878,11 @@
     <string name="session_swap_failed">Zamiana nie powiodła się: %1$s</string>
     <string name="session_profile_save_failed">Zapis profilu nie powiódł się: %1$s</string>
     <string name="session_desktop_paused">Pulpit jest wstrzymany</string>
+    <string name="session_terminal_paused">Terminal jest wstrzymany</string>
     <string name="session_named_paused">%1$s – wstrzymano</string>
     <string name="session_program_paused">Program jest wstrzymany</string>
     <string name="session_starting_desktop">Uruchamianie pulpitu</string>
+    <string name="session_starting_terminal">Uruchamianie terminala</string>
     <string name="session_starting_named">Uruchamianie %1$s</string>
     <string name="session_starting_program">Uruchamianie programu</string>
     <string name="session_no_logs">Brak logów dla tej sesji.</string>
@@ -1904,6 +1914,7 @@
     <string name="session_ended_named">%1$s – nieoczekiwane zatrzymanie. Udostępnij logi w zgłoszeniu błędu lub spróbuj ponownie.</string>
     <string name="session_ended_program">Program nieoczekiwanie się zatrzymał. Udostępnij logi w zgłoszeniu błędu lub spróbuj ponownie.</string>
     <string name="session_ended_desktop">Pulpit nieoczekiwanie się zatrzymał. Udostępnij logi w zgłoszeniu błędu lub spróbuj ponownie.</string>
+    <string name="session_ended_terminal">Terminal nieoczekiwanie się zatrzymał. Udostępnij logi w zgłoszeniu błędu lub spróbuj ponownie.</string>
     <string name="session_ended_detail">Kod wyjścia %1$d · %2$s</string>
     <string name="session_ended_no_log">brak logu</string>
     <plurals name="session_hint_enosys">
@@ -2942,6 +2953,7 @@
     <string name="cloud_up_to_date">Już aktualne</string>
     <string name="cloud_signed_out">Zaloguj się do sklepu, aby synchronizować zapisy</string>
     <string name="cloud_not_synced">Zapisy nie zostały zsynchronizowane</string>
+    <string name="cloud_manifest_mode">Zapisy w chmurze Epic nie są synchronizowane. Postępy zostają na tym urządzeniu.</string>
     <string name="stores_eyebrow_installed">zainstalowana</string>
     <string name="stores_eyebrow_library">w Twojej bibliotece</string>
     <string name="stores_eyebrow_store">sklep</string>

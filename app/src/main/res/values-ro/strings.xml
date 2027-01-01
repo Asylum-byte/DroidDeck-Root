@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">Touchpad</string>
     <string name="mode_touch_direct">Direct</string>
     <string name="mode_touch_note">Automat: touchpad pe Desktop, direct în Steam.</string>
+    <string name="mode_touchpad_clicks">Clicuri cu touchpadul</string>
+    <string name="mode_touchpad_clicks_hint">Atinge, atinge de două ori și ține apăsat pentru clic în modul touchpad. Dezactivează pentru a muta cursorul fără clic.</string>
     <string name="mode_pen">Stilou</string>
     <string name="mode_pen_mouse">Mouse</string>
     <string name="mode_pen_touch">Atingere</string>
@@ -1127,6 +1129,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">Actualizează%1$s</string>
     <string name="upd_install_button">Instalează%1$s</string>
     <string name="upd_install_anyway">Instalează Stabilă %1$s oricum</string>
@@ -1483,6 +1486,9 @@
     <string name="content_also_in">De asemenea în %1$s</string>
     <string name="content_page_gone">Acea pagină nu mai există. Alege o secțiune din stânga.</string>
     <string name="content_open_desktop">Deschide desktopul</string>
+    <string name="content_open_terminal">Deschide terminalul</string>
+    <string name="terminal_session">Sesiune de terminal</string>
+    <string name="terminal_hint">Un shell în sesiunea Linux, fără desktop sau autentificare în Steam.</string>
     <string name="content_install_open_desktop">Instalează și deschide desktopul</string>
     <string name="desktop_remove_title">Dezinstalează desktopul</string>
     <string name="desktop_remove_text">Elimină desktopul și aplicațiile sale incluse. Păstrează jocurile, aplicațiile adăugate, setările și bibliotecile partajate.</string>
@@ -1586,6 +1592,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">Bibliotecă</string>
     <string name="rail_desktop">Desktop</string>
+    <string name="rail_terminal">Terminal</string>
     <string name="rail_store">Magazin</string>
     <string name="rail_components">Componente</string>
     <string name="rail_apps">Aplicații</string>
@@ -1779,6 +1786,7 @@
     <string name="upd_no_download">Această versiune nu are o descărcare pentru această copie de DroidDeck</string>
     <string name="upd_stop_first">Oprește mai întâi sesiunea în curs, apoi actualizează</string>
     <string name="upd_stage_downloading">Se descarcă</string>
+    <string name="upd_stage_paused">Descărcare în pauză</string>
     <string name="upd_stage_installing">Se instalează</string>
     <string name="upd_stage_confirm">Se așteaptă confirmarea ta</string>
     <string name="epic_copy_code">Apasă lung pe literele și cifrele de după authorizationCode, copiază-le, apoi revino aici</string>
@@ -1853,9 +1861,11 @@
     <string name="session_swap_failed">Comutarea a eșuat: %1$s</string>
     <string name="session_profile_save_failed">Salvarea profilului a eșuat: %1$s</string>
     <string name="session_desktop_paused">Desktopul este pus pe pauză</string>
+    <string name="session_terminal_paused">Terminalul este pus pe pauză</string>
     <string name="session_named_paused">%1$s este pus pe pauză</string>
     <string name="session_program_paused">Programul este pus pe pauză</string>
     <string name="session_starting_desktop">Se pornește desktopul</string>
+    <string name="session_starting_terminal">Se pornește terminalul</string>
     <string name="session_starting_named">Se pornește %1$s</string>
     <string name="session_starting_program">Se pornește programul</string>
     <string name="session_no_logs">Niciun jurnal pentru această sesiune.</string>
@@ -1886,6 +1896,7 @@
     <string name="session_ended_named">%1$s s-a oprit neașteptat. Partajează jurnalele cu un raport de eroare, sau încearcă din nou.</string>
     <string name="session_ended_program">Programul s-a oprit neașteptat. Partajează jurnalele cu un raport de eroare, sau încearcă din nou.</string>
     <string name="session_ended_desktop">Desktopul s-a oprit neașteptat. Partajează jurnalele cu un raport de eroare, sau încearcă din nou.</string>
+    <string name="session_ended_terminal">Terminalul s-a oprit neașteptat. Partajează jurnalele cu un raport de eroare, sau încearcă din nou.</string>
     <string name="session_ended_detail">Stare de ieșire %1$d · %2$s</string>
     <string name="session_ended_no_log">niciun jurnal</string>
     <plurals name="session_hint_enosys">
@@ -2918,6 +2929,7 @@
     <string name="cloud_up_to_date">Deja actualizat</string>
     <string name="cloud_signed_out">Conectează-te la magazin pentru a sincroniza salvările</string>
     <string name="cloud_not_synced">Salvările nu au fost sincronizate</string>
+    <string name="cloud_manifest_mode">Salvările în cloud Epic nu se sincronizează. Progresul rămâne pe acest dispozitiv.</string>
     <string name="stores_eyebrow_installed">instalat</string>
     <string name="stores_eyebrow_library">în biblioteca ta</string>
     <string name="stores_eyebrow_store">magazin</string>

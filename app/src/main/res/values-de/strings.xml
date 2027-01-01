@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">Touchpad</string>
     <string name="mode_touch_direct">Direkt</string>
     <string name="mode_touch_note">Auto: Touchpad auf dem Desktop, direkt in Steam.</string>
+    <string name="mode_touchpad_clicks">Touchpad-Klicks</string>
+    <string name="mode_touchpad_clicks_hint">Im Touchpad-Modus durch Tippen, Doppeltippen und Halten klicken. Deaktivieren, um den Zeiger ohne Klicken zu bewegen.</string>
     <string name="mode_pen">Stift</string>
     <string name="mode_pen_mouse">Maus</string>
     <string name="mode_pen_touch">Touch</string>
@@ -1116,6 +1118,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d %%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d %%</string>
     <string name="upd_update_button">Aktualisieren%1$s</string>
     <string name="upd_install_button">Installieren%1$s</string>
     <string name="upd_install_anyway">Stabil %1$s trotzdem installieren</string>
@@ -1467,6 +1470,9 @@
     <string name="content_also_in">Auch in %1$s</string>
     <string name="content_page_gone">Diese Seite gibt es nicht mehr. Wähle links einen Bereich.</string>
     <string name="content_open_desktop">Desktop öffnen</string>
+    <string name="content_open_terminal">Terminal öffnen</string>
+    <string name="terminal_session">Terminalsitzung</string>
+    <string name="terminal_hint">Eine Shell in der Linux-Sitzung, ganz ohne Desktop oder Steam-Anmeldung.</string>
     <string name="content_install_open_desktop">Desktop installieren &amp; öffnen</string>
     <string name="desktop_remove_title">Desktop deinstallieren</string>
     <string name="desktop_remove_text">Entfernt den Desktop und seine mitgelieferten Apps. Spiele, hinzugefügte Apps, Einstellungen und gemeinsame Bibliotheken bleiben erhalten.</string>
@@ -1569,6 +1575,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">Bibliothek</string>
     <string name="rail_desktop">Desktop</string>
+    <string name="rail_terminal">Terminal</string>
     <string name="rail_store">Store</string>
     <string name="rail_components">Komponenten</string>
     <string name="rail_apps">Apps</string>
@@ -1757,6 +1764,7 @@
     <string name="upd_no_download">Dieser Build hat keinen Download für diese DroidDeck-Installation</string>
     <string name="upd_stop_first">Beende zuerst die laufende Sitzung und aktualisiere dann</string>
     <string name="upd_stage_downloading">Herunterladen</string>
+    <string name="upd_stage_paused">Download pausiert</string>
     <string name="upd_stage_installing">Installieren</string>
     <string name="upd_stage_confirm">Warte auf deine Bestätigung</string>
     <string name="epic_copy_code">Halte die Buchstaben und Zahlen nach authorizationCode gedrückt, kopiere sie und komm dann hierher zurück</string>
@@ -1828,9 +1836,11 @@
     <string name="session_swap_failed">Austausch fehlgeschlagen: %1$s</string>
     <string name="session_profile_save_failed">Profil konnte nicht gespeichert werden: %1$s</string>
     <string name="session_desktop_paused">Der Desktop ist pausiert</string>
+    <string name="session_terminal_paused">Das Terminal ist pausiert</string>
     <string name="session_named_paused">%1$s ist pausiert</string>
     <string name="session_program_paused">Das Programm ist pausiert</string>
     <string name="session_starting_desktop">Desktop wird gestartet</string>
+    <string name="session_starting_terminal">Terminal wird gestartet</string>
     <string name="session_starting_named">%1$s wird gestartet</string>
     <string name="session_starting_program">Programm wird gestartet</string>
     <string name="session_no_logs">Keine Protokolle für diese Sitzung.</string>
@@ -1860,6 +1870,7 @@
     <string name="session_ended_named">%1$s wurde unerwartet beendet. Teile die Protokolle mit einem Fehlerbericht oder versuche es erneut.</string>
     <string name="session_ended_program">Das Programm wurde unerwartet beendet. Teile die Protokolle mit einem Fehlerbericht oder versuche es erneut.</string>
     <string name="session_ended_desktop">Der Desktop wurde unerwartet beendet. Teile die Protokolle mit einem Fehlerbericht oder versuche es erneut.</string>
+    <string name="session_ended_terminal">Das Terminal wurde unerwartet beendet. Teile die Protokolle mit einem Fehlerbericht oder versuche es erneut.</string>
     <string name="session_ended_detail">Exit-Status %1$d · %2$s</string>
     <string name="session_ended_no_log">kein Protokoll</string>
     <plurals name="session_hint_enosys">
@@ -2886,6 +2897,7 @@
     <string name="cloud_up_to_date">Bereits aktuell</string>
     <string name="cloud_signed_out">Im Store anmelden, um Spielstände zu synchronisieren</string>
     <string name="cloud_not_synced">Spielstände wurden nicht synchronisiert</string>
+    <string name="cloud_manifest_mode">Epic-Cloud-Spielstände werden nicht synchronisiert. Der Fortschritt bleibt auf diesem Gerät.</string>
     <string name="stores_eyebrow_installed">installiert</string>
     <string name="stores_eyebrow_library">in deiner Bibliothek</string>
     <string name="stores_eyebrow_store">Store</string>

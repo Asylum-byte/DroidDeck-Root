@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">टचपैड</string>
     <string name="mode_touch_direct">डायरेक्ट</string>
     <string name="mode_touch_note">ऑटो: डेस्कटॉप पर टचपैड, Steam में डायरेक्ट।</string>
+    <string name="mode_touchpad_clicks">टचपैड क्लिक</string>
+    <string name="mode_touchpad_clicks_hint">टचपैड मोड में क्लिक करने के लिए टैप, डबल-टैप और दबाकर रखें। बिना क्लिक किए पॉइंटर चलाने के लिए इसे बंद करें।</string>
     <string name="mode_pen">पेन</string>
     <string name="mode_pen_mouse">माउस</string>
     <string name="mode_pen_touch">टच</string>
@@ -1124,6 +1126,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">अपडेट%1$s</string>
     <string name="upd_install_button">इंस्टॉल%1$s</string>
     <string name="upd_install_anyway">फिर भी स्टेबल %1$s इंस्टॉल करें</string>
@@ -1475,6 +1478,9 @@
     <string name="content_also_in">%1$s में भी</string>
     <string name="content_page_gone">वह पेज अब नहीं है। बाईं तरफ़ से कोई सेक्शन चुनें।</string>
     <string name="content_open_desktop">डेस्कटॉप खोलें</string>
+    <string name="content_open_terminal">टर्मिनल खोलें</string>
+    <string name="terminal_session">टर्मिनल सेशन</string>
+    <string name="terminal_hint">Linux सेशन में एक शेल, जिसके लिए डेस्कटॉप या Steam लॉगिन की ज़रूरत नहीं।</string>
     <string name="content_install_open_desktop">डेस्कटॉप इंस्टॉल करें और खोलें</string>
     <string name="desktop_remove_title">डेस्कटॉप अनइंस्टॉल करें</string>
     <string name="desktop_remove_text">डेस्कटॉप और इसके साथ आए ऐप हटाएं। गेम, जोड़े गए ऐप, सेटिंग और शेयर्ड लाइब्रेरी बनी रहेंगी।</string>
@@ -1577,6 +1583,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">लाइब्रेरी</string>
     <string name="rail_desktop">डेस्कटॉप</string>
+    <string name="rail_terminal">टर्मिनल</string>
     <string name="rail_store">स्टोर</string>
     <string name="rail_components">कॉम्पोनेंट</string>
     <string name="rail_apps">ऐप</string>
@@ -1765,6 +1772,7 @@
     <string name="upd_no_download">इस बिल्ड में DroidDeck की इस कॉपी के लिए कोई डाउनलोड नहीं है</string>
     <string name="upd_stop_first">पहले चल रहा सेशन बंद करें, फिर अपडेट करें</string>
     <string name="upd_stage_downloading">डाउनलोड हो रहा है</string>
+    <string name="upd_stage_paused">डाउनलोड रुका हुआ है</string>
     <string name="upd_stage_installing">इंस्टॉल हो रहा है</string>
     <string name="upd_stage_confirm">आपकी पुष्टि का इंतज़ार हो रहा है</string>
     <string name="epic_copy_code">authorizationCode के बाद के अक्षरों और अंकों को देर तक दबाएँ, कॉपी करें, फिर यहाँ लौटें</string>
@@ -1836,9 +1844,11 @@
     <string name="session_swap_failed">स्वैप विफल: %1$s</string>
     <string name="session_profile_save_failed">प्रोफ़ाइल सेव विफल: %1$s</string>
     <string name="session_desktop_paused">डेस्कटॉप रुका हुआ है</string>
+    <string name="session_terminal_paused">टर्मिनल रुका हुआ है</string>
     <string name="session_named_paused">%1$s रुका हुआ है</string>
     <string name="session_program_paused">प्रोग्राम रुका हुआ है</string>
     <string name="session_starting_desktop">डेस्कटॉप शुरू हो रहा है</string>
+    <string name="session_starting_terminal">टर्मिनल शुरू हो रहा है</string>
     <string name="session_starting_named">%1$s शुरू हो रहा है</string>
     <string name="session_starting_program">प्रोग्राम शुरू हो रहा है</string>
     <string name="session_no_logs">इस सेशन के लिए कोई लॉग नहीं है।</string>
@@ -1868,6 +1878,7 @@
     <string name="session_ended_named">%1$s अचानक बंद हो गया। बग रिपोर्ट के साथ लॉग शेयर करें, या फिर कोशिश करें।</string>
     <string name="session_ended_program">प्रोग्राम अचानक बंद हो गया। बग रिपोर्ट के साथ लॉग शेयर करें, या फिर कोशिश करें।</string>
     <string name="session_ended_desktop">डेस्कटॉप अचानक बंद हो गया। बग रिपोर्ट के साथ लॉग शेयर करें, या फिर कोशिश करें।</string>
+    <string name="session_ended_terminal">टर्मिनल अचानक बंद हो गया। बग रिपोर्ट के साथ लॉग शेयर करें, या फिर कोशिश करें।</string>
     <string name="session_ended_detail">एग्ज़िट स्टेटस %1$d · %2$s</string>
     <string name="session_ended_no_log">कोई लॉग नहीं</string>
     <plurals name="session_hint_enosys">
@@ -2894,6 +2905,7 @@
     <string name="cloud_up_to_date">पहले से अप टू डेट</string>
     <string name="cloud_signed_out">सेव सिंक करने के लिए स्टोर में साइन इन करें</string>
     <string name="cloud_not_synced">सेव सिंक नहीं हुए</string>
+    <string name="cloud_manifest_mode">Epic क्लाउड सेव सिंक नहीं हो रहे हैं। प्रगति इसी डिवाइस पर रहती है।</string>
     <string name="stores_eyebrow_installed">इंस्टॉल है</string>
     <string name="stores_eyebrow_library">आपकी लाइब्रेरी में</string>
     <string name="stores_eyebrow_store">स्टोर</string>

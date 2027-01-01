@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">Touchpad</string>
     <string name="mode_touch_direct">Langsung</string>
     <string name="mode_touch_note">Otomatis: touchpad di Desktop, langsung di Steam.</string>
+    <string name="mode_touchpad_clicks">Klik touchpad</string>
+    <string name="mode_touchpad_clicks_hint">Ketuk, ketuk dua kali, dan tahan untuk mengeklik dalam mode touchpad. Nonaktifkan untuk menggerakkan penunjuk tanpa mengeklik.</string>
     <string name="mode_pen">Pena</string>
     <string name="mode_pen_mouse">Mouse</string>
     <string name="mode_pen_touch">Sentuhan</string>
@@ -1121,6 +1123,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">Perbarui%1$s</string>
     <string name="upd_install_button">Instal%1$s</string>
     <string name="upd_install_anyway">Tetap instal Stable %1$s</string>
@@ -1469,6 +1472,9 @@
     <string name="content_also_in">Juga di %1$s</string>
     <string name="content_page_gone">Halaman tersebut sudah tidak ada. Pilih bagian di sebelah kiri.</string>
     <string name="content_open_desktop">Buka desktop</string>
+    <string name="content_open_terminal">Buka terminal</string>
+    <string name="terminal_session">Sesi terminal</string>
+    <string name="terminal_hint">Shell dalam sesi Linux, tanpa perlu desktop atau login Steam.</string>
     <string name="content_install_open_desktop">Instal &amp; buka desktop</string>
     <string name="desktop_remove_title">Hapus instalasi desktop</string>
     <string name="desktop_remove_text">Hapus desktop dan aplikasi bawaannya. Simpan gim, aplikasi yang ditambahkan, setelan, dan pustaka bersama.</string>
@@ -1570,6 +1576,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">Pustaka</string>
     <string name="rail_desktop">Desktop</string>
+    <string name="rail_terminal">Terminal</string>
     <string name="rail_store">Toko</string>
     <string name="rail_components">Komponen</string>
     <string name="rail_apps">Aplikasi</string>
@@ -1753,6 +1760,7 @@
     <string name="upd_no_download">Build ini tidak memiliki unduhan untuk salinan DroidDeck ini</string>
     <string name="upd_stop_first">Hentikan sesi yang berjalan dulu, baru perbarui</string>
     <string name="upd_stage_downloading">Mengunduh</string>
+    <string name="upd_stage_paused">Unduhan dijeda</string>
     <string name="upd_stage_installing">Menginstal</string>
     <string name="upd_stage_confirm">Menunggu konfirmasi Anda</string>
     <string name="epic_copy_code">Tekan lama huruf dan angka setelah authorizationCode, salin, lalu kembali ke sini</string>
@@ -1821,9 +1829,11 @@
     <string name="session_swap_failed">Pergantian gagal: %1$s</string>
     <string name="session_profile_save_failed">Penyimpanan profil gagal: %1$s</string>
     <string name="session_desktop_paused">Desktop dijeda</string>
+    <string name="session_terminal_paused">Terminal dijeda</string>
     <string name="session_named_paused">%1$s dijeda</string>
     <string name="session_program_paused">Program dijeda</string>
     <string name="session_starting_desktop">Memulai desktop</string>
+    <string name="session_starting_terminal">Memulai terminal</string>
     <string name="session_starting_named">Memulai %1$s</string>
     <string name="session_starting_program">Memulai program</string>
     <string name="session_no_logs">Tidak ada log untuk sesi ini.</string>
@@ -1852,6 +1862,7 @@
     <string name="session_ended_named">%1$s berhenti secara tak terduga. Bagikan log bersama laporan bug, atau coba lagi.</string>
     <string name="session_ended_program">Program berhenti secara tak terduga. Bagikan log bersama laporan bug, atau coba lagi.</string>
     <string name="session_ended_desktop">Desktop berhenti secara tak terduga. Bagikan log bersama laporan bug, atau coba lagi.</string>
+    <string name="session_ended_terminal">Terminal berhenti secara tak terduga. Bagikan log bersama laporan bug, atau coba lagi.</string>
     <string name="session_ended_detail">Status keluar %1$d · %2$s</string>
     <string name="session_ended_no_log">tidak ada log</string>
     <plurals name="session_hint_enosys">
@@ -2872,6 +2883,7 @@
     <string name="cloud_up_to_date">Sudah terbaru</string>
     <string name="cloud_signed_out">Masuk ke toko untuk menyinkronkan simpanan</string>
     <string name="cloud_not_synced">Simpanan tidak disinkronkan</string>
+    <string name="cloud_manifest_mode">Simpanan cloud Epic tidak disinkronkan. Progres tetap di perangkat ini.</string>
     <string name="stores_eyebrow_installed">terinstal</string>
     <string name="stores_eyebrow_library">dalam pustaka Anda</string>
     <string name="stores_eyebrow_store">toko</string>

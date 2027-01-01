@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">Touchpad</string>
     <string name="mode_touch_direct">Direct</string>
     <string name="mode_touch_note">Automatisch: touchpad op Desktop, direct in Steam.</string>
+    <string name="mode_touchpad_clicks">Klikken met touchpad</string>
+    <string name="mode_touchpad_clicks_hint">Tik, dubbeltik en houd vast om te klikken in touchpadmodus. Schakel uit om de aanwijzer te verplaatsen zonder te klikken.</string>
     <string name="mode_pen">Pen</string>
     <string name="mode_pen_mouse">Muis</string>
     <string name="mode_pen_touch">Aanraken</string>
@@ -1124,6 +1126,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">Updaten%1$s</string>
     <string name="upd_install_button">Installeren%1$s</string>
     <string name="upd_install_anyway">Stabiel %1$s toch installeren</string>
@@ -1475,6 +1478,9 @@
     <string name="content_also_in">Ook in %1$s</string>
     <string name="content_page_gone">Die pagina bestaat niet meer. Kies een onderdeel aan de linkerkant.</string>
     <string name="content_open_desktop">Desktop openen</string>
+    <string name="content_open_terminal">Terminal openen</string>
+    <string name="terminal_session">Terminalsessie</string>
+    <string name="terminal_hint">Een shell in de Linux-sessie, zonder desktop of Steam-aanmelding.</string>
     <string name="content_install_open_desktop">Installeren &amp; desktop openen</string>
     <string name="desktop_remove_title">Desktop verwijderen</string>
     <string name="desktop_remove_text">Verwijdert de desktop en de meegeleverde apps. Games, toegevoegde apps, instellingen en gedeelde bibliotheken blijven behouden.</string>
@@ -1577,6 +1583,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">Bibliotheek</string>
     <string name="rail_desktop">Desktop</string>
+    <string name="rail_terminal">Terminal</string>
     <string name="rail_store">Winkel</string>
     <string name="rail_components">Componenten</string>
     <string name="rail_apps">Apps</string>
@@ -1765,6 +1772,7 @@
     <string name="upd_no_download">Deze build heeft geen download voor deze versie van DroidDeck</string>
     <string name="upd_stop_first">Stop eerst de actieve sessie en update daarna</string>
     <string name="upd_stage_downloading">Downloaden</string>
+    <string name="upd_stage_paused">Download gepauzeerd</string>
     <string name="upd_stage_installing">Installeren</string>
     <string name="upd_stage_confirm">Wachten op je bevestiging</string>
     <string name="epic_copy_code">Houd de letters en cijfers na authorizationCode ingedrukt, kopieer ze en kom dan hier terug</string>
@@ -1836,9 +1844,11 @@
     <string name="session_swap_failed">Wisselen mislukt: %1$s</string>
     <string name="session_profile_save_failed">Profiel opslaan mislukt: %1$s</string>
     <string name="session_desktop_paused">De desktop is gepauzeerd</string>
+    <string name="session_terminal_paused">De terminal is gepauzeerd</string>
     <string name="session_named_paused">%1$s is gepauzeerd</string>
     <string name="session_program_paused">Het programma is gepauzeerd</string>
     <string name="session_starting_desktop">Desktop wordt gestart</string>
+    <string name="session_starting_terminal">Terminal wordt gestart</string>
     <string name="session_starting_named">%1$s wordt gestart</string>
     <string name="session_starting_program">Programma wordt gestart</string>
     <string name="session_no_logs">Geen logs voor deze sessie.</string>
@@ -1868,6 +1878,7 @@
     <string name="session_ended_named">%1$s is onverwacht gestopt. Deel de logs in een bugrapport of probeer het opnieuw.</string>
     <string name="session_ended_program">Het programma is onverwacht gestopt. Deel de logs in een bugrapport of probeer het opnieuw.</string>
     <string name="session_ended_desktop">De desktop is onverwacht gestopt. Deel de logs in een bugrapport of probeer het opnieuw.</string>
+    <string name="session_ended_terminal">De terminal is onverwacht gestopt. Deel de logs in een bugrapport of probeer het opnieuw.</string>
     <string name="session_ended_detail">Afsluitstatus %1$d · %2$s</string>
     <string name="session_ended_no_log">geen log</string>
     <plurals name="session_hint_enosys">
@@ -2894,6 +2905,7 @@
     <string name="cloud_up_to_date">Al up-to-date</string>
     <string name="cloud_signed_out">Log in bij de winkel om opslagbestanden te synchroniseren</string>
     <string name="cloud_not_synced">Opslagbestanden zijn niet gesynchroniseerd</string>
+    <string name="cloud_manifest_mode">Epic-cloudsaves worden niet gesynchroniseerd. De voortgang blijft op dit apparaat.</string>
     <string name="stores_eyebrow_installed">geïnstalleerd</string>
     <string name="stores_eyebrow_library">in je bibliotheek</string>
     <string name="stores_eyebrow_store">winkel</string>

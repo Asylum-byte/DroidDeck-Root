@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">Touchpad</string>
     <string name="mode_touch_direct">Přímé</string>
     <string name="mode_touch_note">Automaticky: touchpad na Ploše, přímo ve Steamu.</string>
+    <string name="mode_touchpad_clicks">Klikání touchpadem</string>
+    <string name="mode_touchpad_clicks_hint">V režimu touchpadu klikáte klepnutím, dvojitým klepnutím a podržením. Vypnutím budete posouvat ukazatel bez klikání.</string>
     <string name="mode_pen">Pero</string>
     <string name="mode_pen_mouse">Myš</string>
     <string name="mode_pen_touch">Dotyk</string>
@@ -1130,6 +1132,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">Aktualizovat%1$s</string>
     <string name="upd_install_button">Instalovat%1$s</string>
     <string name="upd_install_anyway">Přesto instalovat Stable %1$s</string>
@@ -1491,6 +1494,9 @@
     <string name="content_also_in">Také v %1$s</string>
     <string name="content_page_gone">Tato stránka už neexistuje. Vyberte sekci vlevo.</string>
     <string name="content_open_desktop">Otevřít desktop</string>
+    <string name="content_open_terminal">Otevřít terminál</string>
+    <string name="terminal_session">Relace terminálu</string>
+    <string name="terminal_hint">Shell v linuxové relaci, bez nutnosti plochy nebo přihlášení do Steamu.</string>
     <string name="content_install_open_desktop">Instalovat a otevřít desktop</string>
     <string name="desktop_remove_title">Odinstalovat desktop?</string>
     <string name="desktop_remove_text">Odstraní desktop a jeho vestavěné aplikace. Hry, přidané aplikace, nastavení a sdílené knihovny zůstanou.</string>
@@ -1595,6 +1601,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">Knihovna</string>
     <string name="rail_desktop">Plocha</string>
+    <string name="rail_terminal">Terminál</string>
     <string name="rail_store">Obchod</string>
     <string name="rail_components">Komponenty</string>
     <string name="rail_apps">Aplikace</string>
@@ -1793,6 +1800,7 @@
     <string name="upd_no_download">Toto sestavení nemá stažení pro tuto kopii DroidDecku</string>
     <string name="upd_stop_first">Nejprve zastavte běžící relaci, pak aktualizujte</string>
     <string name="upd_stage_downloading">Stahování</string>
+    <string name="upd_stage_paused">Stahování pozastaveno</string>
     <string name="upd_stage_installing">Instalování</string>
     <string name="upd_stage_confirm">Čeká na vaše potvrzení</string>
     <string name="epic_copy_code">Podržte písmena a čísla za authorizationCode, zkopírujte je a vraťte se sem</string>
@@ -1870,9 +1878,11 @@
     <string name="session_swap_failed">Přepnutí se nezdařilo: %1$s</string>
     <string name="session_profile_save_failed">Uložení profilu se nezdařilo: %1$s</string>
     <string name="session_desktop_paused">Plocha je na pauze</string>
+    <string name="session_terminal_paused">Terminál je na pauze</string>
     <string name="session_named_paused">%1$s je na pauze</string>
     <string name="session_program_paused">Program je na pauze</string>
     <string name="session_starting_desktop">Spouštění plochy</string>
+    <string name="session_starting_terminal">Spouštění terminálu</string>
     <string name="session_starting_named">Spouštění %1$s</string>
     <string name="session_starting_program">Spouštění programu</string>
     <string name="session_no_logs">Pro tuto relaci nejsou žádné logy.</string>
@@ -1904,6 +1914,7 @@
     <string name="session_ended_named">Došlo k neočekávanému zastavení %1$s. Přiložte logy k hlášení chyby, nebo zkuste znovu.</string>
     <string name="session_ended_program">Program neočekávaně skončil. Přiložte logy k hlášení chyby, nebo zkuste znovu.</string>
     <string name="session_ended_desktop">Plocha neočekávaně skončila. Přiložte logy k hlášení chyby, nebo zkuste znovu.</string>
+    <string name="session_ended_terminal">Terminál neočekávaně skončil. Přiložte logy k hlášení chyby, nebo zkuste znovu.</string>
     <string name="session_ended_detail">Návratový kód %1$d · %2$s</string>
     <string name="session_ended_no_log">žádný log</string>
     <plurals name="session_hint_enosys">
@@ -2942,6 +2953,7 @@
     <string name="cloud_up_to_date">Už je aktuální</string>
     <string name="cloud_signed_out">Pro synchronizaci uložených pozic se přihlaste do obchodu</string>
     <string name="cloud_not_synced">Uložené pozice nebyly synchronizovány</string>
+    <string name="cloud_manifest_mode">Cloudové uložené pozice Epic se nesynchronizují. Postup zůstává v tomto zařízení.</string>
     <string name="stores_eyebrow_installed">nainstalováno</string>
     <string name="stores_eyebrow_library">ve vaší knihovně</string>
     <string name="stores_eyebrow_store">obchod</string>

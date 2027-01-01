@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">لوحة اللمس</string>
     <string name="mode_touch_direct">مباشر</string>
     <string name="mode_touch_note">تلقائي: لوحة لمس على سطح المكتب، ولمس مباشر في Steam.</string>
+    <string name="mode_touchpad_clicks">نقرات لوحة اللمس</string>
+    <string name="mode_touchpad_clicks_hint">النقر والنقر المزدوج والضغط المطوّل للنقر في وضع لوحة اللمس. أوقِف الخيار لتحريك المؤشر دون نقر.</string>
     <string name="mode_pen">القلم</string>
     <string name="mode_pen_mouse">الفأرة</string>
     <string name="mode_pen_touch">اللمس</string>
@@ -1136,6 +1138,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">تحديث%1$s</string>
     <string name="upd_install_button">تثبيت%1$s</string>
     <string name="upd_install_anyway">تثبيت الإصدار المستقر %1$s رغم ذلك</string>
@@ -1507,6 +1510,9 @@
     <string name="content_also_in">أيضًا في %1$s</string>
     <string name="content_page_gone">لم تعد هذه الصفحة موجودة. اختر قسمًا من القائمة على اليسار.</string>
     <string name="content_open_desktop">فتح سطح المكتب</string>
+    <string name="content_open_terminal">فتح الطرفية</string>
+    <string name="terminal_session">جلسة الطرفية</string>
+    <string name="terminal_hint">صدفة أوامر في جلسة Linux، دون الحاجة إلى سطح المكتب أو تسجيل الدخول إلى Steam.</string>
     <string name="content_install_open_desktop">تثبيت وفتح سطح المكتب</string>
     <string name="desktop_remove_title">إلغاء تثبيت سطح المكتب</string>
     <string name="desktop_remove_text">إزالة سطح المكتب والتطبيقات المرفقة به. الاحتفاظ بالألعاب والتطبيقات المُضافة والإعدادات والمكتبات المشتركة.</string>
@@ -1613,6 +1619,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">المكتبة</string>
     <string name="rail_desktop">سطح المكتب</string>
+    <string name="rail_terminal">الطرفية</string>
     <string name="rail_store">المتجر</string>
     <string name="rail_components">المكوّنات</string>
     <string name="rail_apps">التطبيقات</string>
@@ -1821,6 +1828,7 @@
     <string name="upd_no_download">لا يتوفّر لهذا الإصدار ملف تنزيل لهذه النسخة من DroidDeck</string>
     <string name="upd_stop_first">أوقِف الجلسة الجارية أولاً، ثم حدِّث</string>
     <string name="upd_stage_downloading">جارٍ التنزيل</string>
+    <string name="upd_stage_paused">التنزيل متوقف مؤقتًا</string>
     <string name="upd_stage_installing">جارٍ التثبيت</string>
     <string name="upd_stage_confirm">في انتظار تأكيدك</string>
     <string name="epic_copy_code">اضغط مطولًا على الحروف والأرقام بعد authorizationCode وانسخها، ثم عد إلى هنا</string>
@@ -1904,9 +1912,11 @@
     <string name="session_swap_failed">فشل التبديل: %1$s</string>
     <string name="session_profile_save_failed">فشل حفظ ملف التعريف: %1$s</string>
     <string name="session_desktop_paused">تم إيقاف سطح المكتب مؤقتًا</string>
+    <string name="session_terminal_paused">تم إيقاف الطرفية مؤقتًا</string>
     <string name="session_named_paused">تم إيقاف %1$s مؤقتًا</string>
     <string name="session_program_paused">تم إيقاف البرنامج مؤقتًا</string>
     <string name="session_starting_desktop">جارٍ تشغيل سطح المكتب</string>
+    <string name="session_starting_terminal">جارٍ تشغيل الطرفية</string>
     <string name="session_starting_named">جارٍ تشغيل %1$s</string>
     <string name="session_starting_program">جارٍ تشغيل البرنامج</string>
     <string name="session_no_logs">لا توجد سجلات لهذه الجلسة.</string>
@@ -1940,6 +1950,7 @@
     <string name="session_ended_named">توقّف %1$s بشكل غير متوقَّع. شارِك السجلات مع بلاغ عن الخطأ، أو حاوِل مرة أخرى.</string>
     <string name="session_ended_program">توقّف البرنامج بشكل غير متوقَّع. شارِك السجلات مع بلاغ عن الخطأ، أو حاوِل مرة أخرى.</string>
     <string name="session_ended_desktop">توقّف سطح المكتب بشكل غير متوقَّع. شارِك السجلات مع بلاغ عن الخطأ، أو حاوِل مرة أخرى.</string>
+    <string name="session_ended_terminal">توقّفت الطرفية بشكل غير متوقَّع. شارِك السجلات مع بلاغ عن الخطأ، أو حاوِل مرة أخرى.</string>
     <string name="session_ended_detail">حالة الخروج %1$d · %2$s</string>
     <string name="session_ended_no_log">لا يوجد سجل</string>
     <plurals name="session_hint_enosys">
@@ -2990,6 +3001,7 @@
     <string name="cloud_up_to_date">محدَّث بالفعل</string>
     <string name="cloud_signed_out">سجّل الدخول إلى المتجر لمزامنة الحفظ</string>
     <string name="cloud_not_synced">لم تتم مزامنة الحفظ</string>
+    <string name="cloud_manifest_mode">عمليات الحفظ السحابية في Epic لا تتم مزامنتها. يبقى التقدم على هذا الجهاز.</string>
     <string name="stores_eyebrow_installed">مثبَّتة</string>
     <string name="stores_eyebrow_library">في مكتبتك</string>
     <string name="stores_eyebrow_store">متجر</string>

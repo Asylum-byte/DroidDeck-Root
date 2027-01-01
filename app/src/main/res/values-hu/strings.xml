@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">Érintőpad</string>
     <string name="mode_touch_direct">Közvetlen</string>
     <string name="mode_touch_note">Automatikus: érintőpad az Asztalon, közvetlen a Steamben.</string>
+    <string name="mode_touchpad_clicks">Érintőpad-kattintások</string>
+    <string name="mode_touchpad_clicks_hint">Érintőpad módban koppintással, dupla koppintással és nyomva tartással kattinthat. Kapcsolja ki, ha kattintás nélkül szeretné mozgatni a mutatót.</string>
     <string name="mode_pen">Toll</string>
     <string name="mode_pen_mouse">Egér</string>
     <string name="mode_pen_touch">Érintés</string>
@@ -1124,6 +1126,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">Frissítés%1$s</string>
     <string name="upd_install_button">Telepítés%1$s</string>
     <string name="upd_install_anyway">A Stable %1$s telepítése mindenképpen</string>
@@ -1475,6 +1478,9 @@
     <string name="content_also_in">Ebben is: %1$s</string>
     <string name="content_page_gone">Ez az oldal már nincs meg. Válasszon egy szakaszt a bal oldalon.</string>
     <string name="content_open_desktop">Asztal megnyitása</string>
+    <string name="content_open_terminal">Terminál megnyitása</string>
+    <string name="terminal_session">Terminál-munkamenet</string>
+    <string name="terminal_hint">Parancsértelmező a Linux-munkamenetben, asztal és Steam-bejelentkezés nélkül.</string>
     <string name="content_install_open_desktop">Asztal telepítése és megnyitása</string>
     <string name="desktop_remove_title">Asztal eltávolítása</string>
     <string name="desktop_remove_text">Eltávolítja az asztalt és a hozzá tartozó alkalmazásokat. A játékok, a hozzáadott alkalmazások, a beállítások és a megosztott könyvtárak megmaradnak.</string>
@@ -1577,6 +1583,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">Könyvtár</string>
     <string name="rail_desktop">Asztal</string>
+    <string name="rail_terminal">Terminál</string>
     <string name="rail_store">Áruház</string>
     <string name="rail_components">Összetevők</string>
     <string name="rail_apps">Alkalmazások</string>
@@ -1765,6 +1772,7 @@
     <string name="upd_no_download">Ez a build nem rendelkezik letöltéssel a DroidDeck ezen másolatához</string>
     <string name="upd_stop_first">Előbb állítsa le a futó munkamenetet, majd frissítsen</string>
     <string name="upd_stage_downloading">Letöltés</string>
+    <string name="upd_stage_paused">A letöltés szünetel</string>
     <string name="upd_stage_installing">Telepítés</string>
     <string name="upd_stage_confirm">Megerősítésre várakozás</string>
     <string name="epic_copy_code">Nyomd hosszan az authorizationCode utáni betűket és számokat, másold ki, majd térj vissza ide</string>
@@ -1836,9 +1844,11 @@
     <string name="session_swap_failed">A csere sikertelen: %1$s</string>
     <string name="session_profile_save_failed">A profil mentése sikertelen: %1$s</string>
     <string name="session_desktop_paused">Az asztal szünetel</string>
+    <string name="session_terminal_paused">A terminál szünetel</string>
     <string name="session_named_paused">%1$s szünetel</string>
     <string name="session_program_paused">A program szünetel</string>
     <string name="session_starting_desktop">Az asztal indítása</string>
+    <string name="session_starting_terminal">A terminál indítása</string>
     <string name="session_starting_named">%1$s indítása</string>
     <string name="session_starting_program">A program indítása</string>
     <string name="session_no_logs">Nincs napló ehhez a munkamenethez.</string>
@@ -1868,6 +1878,7 @@
     <string name="session_ended_named">%1$s váratlanul leállt. Ossza meg a naplókat egy hibajelentésben, vagy próbálja újra.</string>
     <string name="session_ended_program">A program váratlanul leállt. Ossza meg a naplókat egy hibajelentésben, vagy próbálja újra.</string>
     <string name="session_ended_desktop">Az asztal váratlanul leállt. Ossza meg a naplókat egy hibajelentésben, vagy próbálja újra.</string>
+    <string name="session_ended_terminal">A terminál váratlanul leállt. Ossza meg a naplókat egy hibajelentésben, vagy próbálja újra.</string>
     <string name="session_ended_detail">Kilépési állapot: %1$d · %2$s</string>
     <string name="session_ended_no_log">nincs napló</string>
     <plurals name="session_hint_enosys">
@@ -2894,6 +2905,7 @@
     <string name="cloud_up_to_date">Már naprakész</string>
     <string name="cloud_signed_out">Jelentkezz be az áruházba a mentések szinkronizálásához</string>
     <string name="cloud_not_synced">A mentések nem lettek szinkronizálva</string>
+    <string name="cloud_manifest_mode">Az Epic felhőmentései nem szinkronizálódnak. A haladás ezen az eszközön marad.</string>
     <string name="stores_eyebrow_installed">telepítve</string>
     <string name="stores_eyebrow_library">a könyvtárában</string>
     <string name="stores_eyebrow_store">áruház</string>

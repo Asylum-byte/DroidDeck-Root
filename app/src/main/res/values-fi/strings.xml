@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">Kosketuslevy</string>
     <string name="mode_touch_direct">Suora</string>
     <string name="mode_touch_note">Automaattinen: kosketuslevy Työpöydällä, suora Steamissa.</string>
+    <string name="mode_touchpad_clicks">Kosketuslevyn napsautukset</string>
+    <string name="mode_touchpad_clicks_hint">Napsauta kosketuslevytilassa napauttamalla, kaksoisnapauttamalla ja pitämällä painettuna. Poista käytöstä, jos haluat siirtää osoitinta napsauttamatta.</string>
     <string name="mode_pen">Kynä</string>
     <string name="mode_pen_mouse">Hiiri</string>
     <string name="mode_pen_touch">Kosketus</string>
@@ -1124,6 +1126,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d %%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d %%</string>
     <string name="upd_update_button">Päivitä%1$s</string>
     <string name="upd_install_button">Asenna%1$s</string>
     <string name="upd_install_anyway">Asenna Stable %1$s silti</string>
@@ -1475,6 +1478,9 @@
     <string name="content_also_in">Myös kohteessa %1$s</string>
     <string name="content_page_gone">Tätä sivua ei ole enää. Valitse osio vasemmalta.</string>
     <string name="content_open_desktop">Avaa työpöytä</string>
+    <string name="content_open_terminal">Avaa pääte</string>
+    <string name="terminal_session">Pääteistunto</string>
+    <string name="terminal_hint">Komentotulkki Linux-istunnossa ilman työpöytää tai Steam-kirjautumista.</string>
     <string name="content_install_open_desktop">Asenna ja avaa työpöytä</string>
     <string name="desktop_remove_title">Poista työpöytä</string>
     <string name="desktop_remove_text">Poistaa työpöydän ja siihen kuuluvat sovellukset. Säilyttää pelit, lisätyt sovellukset, asetukset ja jaetut kirjastot.</string>
@@ -1577,6 +1583,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">Kirjasto</string>
     <string name="rail_desktop">Työpöytä</string>
+    <string name="rail_terminal">Pääte</string>
     <string name="rail_store">Kauppa</string>
     <string name="rail_components">Komponentit</string>
     <string name="rail_apps">Sovellukset</string>
@@ -1765,6 +1772,7 @@
     <string name="upd_no_download">Tälle versiolle ei ole latausta tähän DroidDeck-kopioon</string>
     <string name="upd_stop_first">Pysäytä käynnissä oleva istunto ennen päivitystä</string>
     <string name="upd_stage_downloading">Latausta</string>
+    <string name="upd_stage_paused">Lataus keskeytetty</string>
     <string name="upd_stage_installing">Asennusta</string>
     <string name="upd_stage_confirm">Odotetaan vahvistustasi</string>
     <string name="epic_copy_code">Paina pitkään kirjaimia ja numeroita kohdan authorizationCode jälkeen, kopioi ne ja palaa tänne</string>
@@ -1836,9 +1844,11 @@
     <string name="session_swap_failed">Vaihto epäonnistui: %1$s</string>
     <string name="session_profile_save_failed">Profiilin tallennus epäonnistui: %1$s</string>
     <string name="session_desktop_paused">Työpöytä on keskeytetty</string>
+    <string name="session_terminal_paused">Pääte on keskeytetty</string>
     <string name="session_named_paused">%1$s on keskeytetty</string>
     <string name="session_program_paused">Ohjelma on keskeytetty</string>
     <string name="session_starting_desktop">Käynnistetään työpöytää</string>
+    <string name="session_starting_terminal">Käynnistetään päätettä</string>
     <string name="session_starting_named">Käynnistetään %1$s</string>
     <string name="session_starting_program">Käynnistetään ohjelmaa</string>
     <string name="session_no_logs">Ei lokeja tälle istunnolle.</string>
@@ -1868,6 +1878,7 @@
     <string name="session_ended_named">%1$s pysähtyi odottamatta. Jaa lokit virheraportin mukana, tai yritä uudelleen.</string>
     <string name="session_ended_program">Ohjelma pysähtyi odottamatta. Jaa lokit virheraportin mukana, tai yritä uudelleen.</string>
     <string name="session_ended_desktop">Työpöytä pysähtyi odottamatta. Jaa lokit virheraportin mukana, tai yritä uudelleen.</string>
+    <string name="session_ended_terminal">Pääte pysähtyi odottamatta. Jaa lokit virheraportin mukana, tai yritä uudelleen.</string>
     <string name="session_ended_detail">Poistumistila %1$d · %2$s</string>
     <string name="session_ended_no_log">ei lokia</string>
     <plurals name="session_hint_enosys">
@@ -2894,6 +2905,7 @@
     <string name="cloud_up_to_date">Jo ajan tasalla</string>
     <string name="cloud_signed_out">Kirjaudu kauppaan synkronoidaksesi tallennukset</string>
     <string name="cloud_not_synced">Tallennuksia ei synkronoitu</string>
+    <string name="cloud_manifest_mode">Epicin pilvitallennukset eivät synkronoidu. Edistyminen pysyy tällä laitteella.</string>
     <string name="stores_eyebrow_installed">asennettu</string>
     <string name="stores_eyebrow_library">kirjastossasi</string>
     <string name="stores_eyebrow_store">kauppa</string>
