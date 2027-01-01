@@ -171,9 +171,9 @@ and Android's back action, go back a page while the site has one to go back to.
   expires each cookie the site's home page is sent, at every path from `/` to the home page's, for the host and for
   each domain above it, where a site can keep a sign-in for all its subdomains, and deletes the data the site stored.
   It does the same for each address the site had before an **Edit**, except one another of your sites is now at, whose
-  sign-in and data are that site's. Of the domains above the host, one that another of your sites is under is left
-  alone, so removing a site does not sign you out of a site beside it; a sign-in kept there, or for another path of the
-  site, can stay.
+  sign-in and data are that site's. Of the host and the domains above it, one that another of your sites is under is
+  left alone (for the host, only cookies kept for the host alone are expired), so removing a site does not sign you out
+  of a site beside or under it; a sign-in kept there, or for another path of the site, can stay.
 - **Edit** changes the name and the address. The site keeps its sign-in; an NSFW site stays NSFW and a known NSFW
   address makes it one; an address another of your sites has is refused, and so is an NSFW address while the switch is
   off. Downloads after a new name go to the new name's folder, and files already saved stay where they are.

@@ -183,6 +183,13 @@ class OwnSitesTest {
         assertTrue(beside.contains("sid=; Max-Age=0; Path=/; Secure; Domain=mods.example.com"))
     }
 
+    @Test fun removeWithoutProfilesLeavesTheSignInOfASiteUnderTheRemovedOne() {
+        val lines = SiteProfiles.expiredShared("sid=1", "https://example.com/", listOf("mods.example.com"))
+        assertTrue(lines.contains("sid=; Max-Age=0; Path=/; Secure"))
+        assertFalse(lines.any { "Domain=" in it })
+        assertEquals(emptyList<String>(), SiteProfiles.expiredShared("sid=1", "https://example.com/", listOf("example.com")))
+    }
+
     @Test fun anEditKeepsTheEarlierAddressesForRemove() {
         val site = OwnSites.add(context, "Example", "example.com")!!
         val once = OwnSites.edit(context, site, "Example", "mods.example.org", nsfwShown = false)!!

@@ -185,7 +185,8 @@ internal object ModHttp {
     /** Throws [NoSpace] unless [dir] has room for [size] bytes and [SPARE] more. */
     fun room(dir: File, size: Long) {
         val free = usable(dir)
-        if (size > 0 && free < size + SPARE) throw NoSpace(size, free)
+        // size + SPARE would overflow for a size near Long.MAX_VALUE, which a server can claim.
+        if (size > 0 && size > free - SPARE) throw NoSpace(size, free)
     }
 
     /**

@@ -7,6 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class JackifyAppTest {
     private fun image(repo: String?, dir: String = "/opt/appimages/user/jackify") =
@@ -104,5 +105,18 @@ class JackifyAppTest {
         assertTrue(JackifyApp.lost(opened, 7L, startedFor = null, refused = "request-5"))
         assertFalse(JackifyApp.lost(opened, 7L, startedFor = null, refused = "request-6"))
         assertFalse(JackifyApp.lost(opened, 7L, startedFor = "request-5", refused = null))
+    }
+
+    @Test fun aRequestIsHandedOverOnlyWhileItsSessionIsStillTheOne() {
+        val dir = java.nio.file.Files.createTempDirectory("agent").toFile().apply { deleteOnExit() }
+        val staged = File(dir, "one.json.tmp").apply { writeText("{}") }
+        val published = File(dir, "one.json")
+        val refused = runCatching { com.droiddeck.launcher.agent.AgentGuest.handOver(staged, published) { false } }.exceptionOrNull()
+        assertEquals("SESSION_CHANGED", (refused as com.droiddeck.launcher.agent.AgentException).code)
+        assertFalse(staged.exists())
+        assertFalse(published.exists())
+        staged.writeText("{}")
+        com.droiddeck.launcher.agent.AgentGuest.handOver(staged, published) { true }
+        assertTrue(published.isFile)
     }
 }

@@ -13,10 +13,13 @@ complete mod setups for Skyrim Special Edition, Fallout 4, Fallout New Vegas, Ob
   closed first: Jackify needs the desktop's `steam` command, browser and `jackify://` sign-in link handler. While
   DroidDeck is installing or removing the runtime or a desktop app, or a Steam download keeps a session from starting,
   it says why and opens no desktop, and Open ends at once, whether DroidDeck's front end or the session screen turns it
-  down. So does cancelling an Open that waits for a Proton install, or starting something else while it waits. Jackify
-  starts only in the desktop Open brought back, or the one its own request started (the request is named in the intent
-  and kept with the session it starts): if that desktop is closed or cancelled first, or another session starts
-  instead, Open says so, and a desktop started another way gets no Jackify.
+  down. So does cancelling an Open that waits for a Proton install, by button, tap or Back, or starting something else
+  while it waits. When an earlier desktop ended and its screen is still open, Open closes that screen first, as the
+  launcher does for its own sessions. Jackify starts only in the desktop Open brought back, or the one its own request
+  started (the request is named in the intent and kept with the session it starts): if that desktop is closed or
+  cancelled first, or another session starts instead, Open says so, and a desktop started another way gets no Jackify.
+  That is checked again as the request is handed to the guest agent, so a session that takes the desktop's place at
+  that moment runs nothing.
 - **Update** and **Remove** work as for other user apps. Removing Jackify leaves installed modlists and downloads alone.
 - When no Proton Jackify can use is installed, the section says so and offers **Install an x86-64 Proton**, which opens
   Components at Proton. Jackify takes only a Proton with `files/bin/wine` (`wine_utils_proton.py`), in

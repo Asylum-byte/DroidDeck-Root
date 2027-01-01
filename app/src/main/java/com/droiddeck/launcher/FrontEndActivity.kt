@@ -867,6 +867,13 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     private var gameSpaceOffered = false
 
     override fun startActivity(intent: Intent?) {
+        // Open Jackify asks for a desktop itself; an ended session screen still open would take the intent and start none.
+        if (intent?.component?.className == SessionActivity::class.java.name && intent.hasExtra(SessionService.EXTRA_OPEN_REQUEST) &&
+            !SessionState.running && (SessionState.closing || SessionState.phase == SessionPhase.STOPPING ||
+                (SessionState.phase in SESSION_ENDED && SessionState.closeEndedScreen != null))) {
+            awaitSessionEnd(intent, android.os.SystemClock.uptimeMillis() + SESSION_CLOSE_WAIT_MS)
+            return
+        }
         val compat = protons.protonBusyId != null || ProtonExtras.installInProgress
         val checkBusy = intent?.component?.className == SessionActivity::class.java.name &&
             SessionLaunchGate.shouldCheckBusyState(intent, SessionState.running)
@@ -986,6 +993,12 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         }
         compatLaunchPoll = poll
         poll.run()
+    }
+
+    /** The user ends the launch waiting on its runtime: it is turned down, then dropped. */
+    private fun abandonCompatLaunch() {
+        turnDown(compatLaunch?.intent)
+        cancelCompatLaunch()
     }
 
     private fun cancelCompatLaunch() {
@@ -1603,6 +1616,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                     } else {
                         switchPoll = null
                         switchingTo = null
+                        turnDown(next)
                         android.widget.Toast.makeText(this@FrontEndActivity, R.string.game_link_session_busy, android.widget.Toast.LENGTH_LONG).show()
                     }
                     return
@@ -1610,7 +1624,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                 switchPoll = null
                 switchingTo = null
                 if (com.droiddeck.launcher.stores.epic.EpicClient.uninstalling && opensEpicLauncher(next)) return
-                startSessionOrWait(next)
+                if (!startSessionOrWait(next)) turnDown(next)
             }
         }
         switchPoll = poll
@@ -2407,13 +2421,13 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                         com.droiddeck.launcher.ui.LaunchOrigin.flooding = null
                     }
                 }
-                androidx.activity.compose.BackHandler(compatLaunch != null) { turnDown(compatLaunch?.intent); cancelCompatLaunch() }
+                androidx.activity.compose.BackHandler(compatLaunch != null, ::abandonCompatLaunch)
                 compatLaunch?.loading?.let { loading ->
                     if (!loading.ended) com.droiddeck.launcher.ui.VeilRing()
                     com.droiddeck.launcher.ui.LoadingOverlay(
                         loading.step, loading.percent, loading.elapsed, getString(R.string.load_compat_hint), loading.ended,
                         loading.topic, loading.readable, title = getString(R.string.load_compat_title),
-                        onCancel = ::cancelCompatLaunch, onClose = ::cancelCompatLaunch,
+                        onCancel = ::abandonCompatLaunch, onClose = ::abandonCompatLaunch,
                         flood = compatFlood, onFlooded = { compatFlood = null },
                     )
                 }
@@ -2694,7 +2708,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         if (com.droiddeck.launcher.ui.AgentPet.handleBack(this, event)) return true
         if (compatLaunch != null) {
             if (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_BUTTON_B) {
-                if (event.action == KeyEvent.ACTION_UP) { turnDown(compatLaunch?.intent); cancelCompatLaunch() }
+                if (event.action == KeyEvent.ACTION_UP) abandonCompatLaunch()
                 return true
             }
             if (!compatLaunch!!.loading.ended && event.keyCode !in listOf(

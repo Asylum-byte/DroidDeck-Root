@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.SessionActivity
+import com.droiddeck.launcher.agent.AgentException
 import com.droiddeck.launcher.agent.AgentGuest
 import com.droiddeck.launcher.session.SessionPhase
 import com.droiddeck.launcher.session.SessionService
@@ -125,7 +126,11 @@ object JackifyApp {
         // Jackify only starts in a desktop session.
         if (!SessionState.running || SessionState.mode != SessionService.MODE_DESKTOP) return context.getString(R.string.jackify_desktop_not_ready)
         val request = JSONObject().put("kind", "exec").put("timeout", 60).put("argv", JSONArray(argv))
-        val answer = runCatching { AgentGuest.call(context, request, 70_000, trusted = true) }.getOrNull()
+        // Checked again as the request is handed over, so a session that takes this one's place in between runs nothing.
+        val still = { SessionState.started == target && SessionState.running && SessionState.mode == SessionService.MODE_DESKTOP }
+        val call = runCatching { AgentGuest.call(context, request, 70_000, trusted = true, publishIf = still) }
+        if ((call.exceptionOrNull() as? AgentException)?.code == "SESSION_CHANGED") return context.getString(R.string.jackify_desktop_closed)
+        val answer = call.getOrNull()
         return if (answer?.optBoolean("ok") == true && answer.optInt("exitCode", -1) == 0) null
         else context.getString(R.string.jackify_start_failed)
     }

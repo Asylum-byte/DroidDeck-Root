@@ -122,6 +122,7 @@ class ModDownloadsTest {
         val refused = runCatching { ModHttp.room(dir, size) }.exceptionOrNull()
         assertTrue(refused is NoSpace)
         assertEquals(size, (refused as NoSpace).need)
+        assertTrue(runCatching { ModHttp.room(dir, Long.MAX_VALUE) }.exceptionOrNull() is NoSpace)
     }
 
     @Test fun aStoppedDownloadLeavesNoPartFileBehind() {

@@ -97,13 +97,17 @@ object SiteProfiles {
      * and path, so each is set at every path from `/` to [url]'s, with and without the closing slash, for the host and for
      * each domain above it, where a site's sign-in may be kept for all its subdomains. That also ends such a sign-in for
      * the domain's other subdomains, so a domain one of [others], the hosts of the user's other sites, is under is left
-     * alone. The web view refuses a cookie for a public suffix such as `co.uk`, so those lines change nothing.
+     * alone, the host's own included: only its host-only cookies, which no other host is sent, are then expired. The web
+     * view refuses a cookie for a public suffix such as `co.uk`, so those lines change nothing.
      */
     internal fun expiredShared(header: String?, url: String, others: List<String> = emptyList()): List<String> {
         val host = URI(url).host?.lowercase()?.removeSuffix(".") ?: return emptyList()
+        if (host in others) return emptyList()
         val paths = WebCookies.scopes(url, listOf("/")).flatMap { if (it == "/") listOf(it) else listOf(it, "$it/") }
+        val shared = others.none { it.endsWith(".$host") }
+        val own = WebCookies.expired(header, host, paths).filter { shared || "; Domain=" !in it }
         val above = parents(host).filter { d -> others.none { it == d || it.endsWith(".$d") } }
-        return (listOf(host) + above).flatMap { WebCookies.expired(header, it, paths) }.distinct()
+        return (own + above.flatMap { WebCookies.expired(header, it, paths) }).distinct()
     }
 
     /** The domains above [host] with at least two labels, none for an IP address. */
