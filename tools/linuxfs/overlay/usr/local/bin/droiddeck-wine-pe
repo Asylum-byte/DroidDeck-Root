@@ -1,4 +1,5 @@
 #!/usr/bin/python3
+import json
 import os
 import re
 import stat
@@ -302,9 +303,40 @@ GAME_DEPTH = 4
 FOREIGN_SUFFIX = ".foreign-arch"
 
 
+def saved_program_imports(builtins, found=None):
+    """What program_imports() found for this Proton build in an earlier launch, or saves [found]: it reads 100 files."""
+    try:
+        folder = os.stat(builtins)
+        stamp = [folder.st_ino, folder.st_mtime_ns, folder.st_ctime_ns]
+        store = os.path.join(os.environ.get("HOME") or "/root", ".cache/droiddeck/program-imports.json")
+        try:
+            with open(store, encoding="utf-8") as source:
+                builds = json.load(source)
+        except (OSError, ValueError):
+            builds = {}
+        builds = builds if isinstance(builds, dict) else {}
+        if found is None:
+            known = builds.get(str(builtins))
+            names = known.get("names") if isinstance(known, dict) and known.get("stamp") == stamp else None
+            return frozenset(names) if isinstance(names, list) and all(isinstance(name, str) for name in names) else None
+        builds = {path: build for path, build in builds.items() if os.path.isdir(path)}
+        builds[str(builtins)] = {"stamp": stamp, "names": sorted(found)}
+        os.makedirs(os.path.dirname(store), exist_ok=True)
+        staged = "%s.%d" % (store, os.getpid())
+        with open(staged, "w", encoding="utf-8") as out:
+            json.dump(builds, out)
+        os.replace(staged, store)
+    except OSError:
+        pass
+    return None
+
+
 def program_imports(builtins):
     key = str(builtins)
-    if key not in PROGRAM_IMPORTS:
+    if key in PROGRAM_IMPORTS:
+        return PROGRAM_IMPORTS[key]
+    PROGRAM_IMPORTS[key] = saved_program_imports(builtins)
+    if PROGRAM_IMPORTS[key] is None:
         try:
             files = {name.lower(): Path(builtins) / name for name in os.listdir(builtins)}
         except OSError:
@@ -322,7 +354,9 @@ def program_imports(builtins):
                     files = None
                 else:
                     pending.extend(imports)
-        PROGRAM_IMPORTS[key] = None if files is None else frozenset(name for name in seen if name.endswith(".dll"))
+        if files is not None:
+            PROGRAM_IMPORTS[key] = frozenset(name for name in seen if name.endswith(".dll"))
+            saved_program_imports(builtins, PROGRAM_IMPORTS[key])
     return PROGRAM_IMPORTS[key]
 
 
