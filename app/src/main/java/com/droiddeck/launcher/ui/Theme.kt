@@ -16,7 +16,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
@@ -299,7 +299,7 @@ private fun AnimatedThemeHue(speed: Int, label: String): Float = key(speed) {
             ((animatedHue % 360f) / Themes.RGB_HUE_STEP).toInt() * Themes.RGB_HUE_STEP
         }
     }
-    SideEffect { Themes.moveRgbHue(steppedHue) }
+    LaunchedEffect(steppedHue) { Themes.moveRgbHue(steppedHue) }
     steppedHue
 }
 
@@ -350,19 +350,4 @@ private val ContentDirected = Typography().run {
         bodyLarge.byContent(), bodyMedium.byContent(), bodySmall.byContent(),
         labelLarge.byContent(), labelMedium.byContent(), labelSmall.byContent(),
     )
-}
-
-@Composable
-private fun InnerGamerHue(speed: Int) {
-    key(speed) { InnerGamerCycle(speed) }
-}
-
-@Composable
-private fun InnerGamerCycle(speed: Int) {
-    val start = remember { Themes.rgbHue }
-    val hue by rememberInfiniteTransition(label = "innerGamer").animateFloat(
-        start, start + 360f, infiniteRepeatable(tween(Themes.rgbCycleMillis(speed).coerceAtLeast(1), easing = LinearEasing), RepeatMode.Restart), label = "hue",
-    )
-    val stepped = ((hue % 360f) / Themes.RGB_HUE_STEP).toInt() * Themes.RGB_HUE_STEP
-    SideEffect { Themes.moveRgbHue(stepped) }
 }

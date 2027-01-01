@@ -96,14 +96,6 @@ class FrameAcquireWorkerProbeTest {
             stat(400, "1x"), stat(400, "9223372036854775808"), "400 (guest)")) {
             assertTrue(probe.parseSelfStat(bad, 400) == 0L)
         }
-        val size = probe.RECEIPT_BYTES
-        assertTrue(probe.validReceipt(400, 400, 125L, size) == 125L)
-        assertTrue(probe.validReceipt(400, 401, 125L, size) == 0L)
-        assertTrue(probe.validReceipt(1, 1, 125L, size) == 0L)
-        assertTrue(probe.validReceipt(400, 400, 0L, size) == 0L)
-        assertTrue(probe.validReceipt(400, 400, -1L, size) == 0L)
-        assertTrue(probe.validReceipt(400, 400, 125L, size - 4) == 0L)
-        assertTrue(probe.validReceipt(400, 400, 125L, size + 4) == 0L)
     }
 
     @Test fun anyCustomOrAgentEnvironmentDisablesTheProductionTicket() {

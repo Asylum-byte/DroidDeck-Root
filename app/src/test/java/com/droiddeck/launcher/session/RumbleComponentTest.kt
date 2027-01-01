@@ -121,6 +121,21 @@ class RumbleComponentTest {
         assertFalse(pad.vibrating)
     }
 
+    @Test fun playersPastTheMouseFeelTheirOwnEffects() {
+        val pads = mapOf(PAD_ID to FakeMotors(), SECOND_PAD_ID to FakeMotors(), THIRD_PAD_ID to FakeMotors())
+        rumble.controllerMotors = { pads[it] }
+        activeController(PAD_ID, slot = 3)
+        activeController(SECOND_PAD_ID, slot = 4)
+        activeController(THIRD_PAD_ID, slot = PadBridge.SLOTS - 1)
+        effect(slot = 5)
+        assertEquals(listOf(false, true, false), pads.values.map { it.vibrating })
+        effect(slot = 5, strong = 0, weak = 0)
+        effect(slot = PadBridge.SLOTS)
+        assertEquals(listOf(false, false, true), pads.values.map { it.vibrating })
+        effect(slot = 3)
+        assertEquals(listOf(true, false, true), pads.values.map { it.vibrating })
+    }
+
     @Test fun aHeldEffectStopsWhenTheProcessThatStartedItIsGone() {
         val pad = FakeMotors()
         var alive = true
@@ -566,6 +581,28 @@ class RumbleComponentTest {
         assertFalse(shadowOf(vibrator).isVibrating)
     }
 
+    @Test fun aReseatedSteamVirtualPadRumblesTheControllerInUse() {
+        val idle = FakeMotors()
+        val inUse = FakeMotors()
+        rumble.controllerMotors = { id -> if (id == PAD_ID) idle else if (id == SECOND_PAD_ID) inUse else null }
+        activeController(PAD_ID)
+        activeController(SECOND_PAD_ID, slot = 1)
+        effect(strong = 100, weak = 0, slot = 16)
+        assertEquals(listOf(Triple(100, 0, 5000L)), inUse.played)
+        assertTrue("rumble went to the controller nobody is holding", idle.played.isEmpty())
+        assertFalse(shadowOf(vibrator).isVibrating)
+    }
+
+    @Test fun aSteamVirtualPadForAPlayerWithoutMotorsStillUsesTheActiveController() {
+        val external = FakeMotors()
+        rumble.controllerMotors = { id -> if (id == SECOND_PAD_ID) external else null }
+        activeController(PAD_ID)
+        activeController(SECOND_PAD_ID, slot = 1)
+        effect(strong = 100, weak = 0, slot = 16)
+        assertEquals(listOf(Triple(100, 0, 5000L)), external.played)
+        assertFalse(shadowOf(vibrator).isVibrating)
+    }
+
     @Test fun eachVrHandRumblesItsOwnJoyConAndNeverThePhone() {
         val left = FakeMotors()
         val right = FakeMotors()
@@ -599,6 +636,51 @@ class RumbleComponentTest {
         assertEquals("a lone Joy-Con missed the effect", Triple(10000, 10000, 5000L), right.played.last())
         assertFalse("the departed Joy-Con kept rumbling", left.vibrating)
         assertFalse(shadowOf(vibrator).isVibrating)
+    }
+
+    @Test fun aRangeChangeReplaysALiveEffectForItsRemainingTimeOnly() {
+        val pad = FakeMotors()
+        rumble.controllerMotors = { pad }
+        activeController(PAD_ID)
+        effect(strong = 40000, weak = 1000)
+        idle(1000)
+        changeRange()
+        assertEquals(2, pad.played.size)
+        assertEquals(40000, pad.played.last().first)
+        assertTrue("the replay restarted the full duration", pad.played.last().third <= 4000L)
+    }
+
+    @Test fun aRangeChangeDoesNotReviveAnExpiredOrStoppedEffect() {
+        val pad = FakeMotors()
+        rumble.controllerMotors = { pad }
+        activeController(PAD_ID)
+        effect(strong = 40000, weak = 1000, ms = 10)
+        idle(100)
+        changeRange()
+        assertEquals(1, pad.played.size)
+        effect(strong = 40000, weak = 1000)
+        effect(strong = 0, weak = 0)
+        val played = pad.played.size
+        changeRange(60)
+        assertEquals(played, pad.played.size)
+        assertFalse(pad.vibrating)
+    }
+
+    @Test fun aRangeChangeKeepsAQueuedEffect() {
+        val pad = FakeMotors()
+        rumble.controllerMotors = { pad }
+        activeController(PAD_ID)
+        effect(strong = 40000, weak = 1000, ms = 10)
+        idle(20)
+        effect(strong = 20000, weak = 1000, ms = 1000)
+        changeRange()
+        idle(RumbleComponent.MIN_GAP_MS)
+        assertEquals(Triple(20000, 1000, 1000L), pad.played.last())
+    }
+
+    private fun changeRange(leftMin: Int = 40) {
+        ControllerPrefs.setRumbleLeftRange(context, leftMin, 200)
+        shadowOf(Looper.getMainLooper()).idle()
     }
 
     @After fun clearActiveController() {

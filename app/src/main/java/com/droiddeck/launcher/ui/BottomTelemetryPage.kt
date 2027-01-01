@@ -94,6 +94,7 @@ private const val THUNDER_RETRY_MS = 3_000L
 private const val ELITE_MS = 1_000L
 private const val ELITE_SEARCH_MS = 10_000L
 private const val OUTPUT_SCAN_MS = 3_000L
+private const val OUTPUT_RESCAN_MS = 30_000L
 private const val PERF_N = 60
 private const val FRAME_MS = 33L
 private const val MINUTE_NS = 60_000_000_000L
@@ -203,10 +204,14 @@ fun BottomTelemetryPage(fps: () -> Float?, runningGame: () -> String? = { null }
             }
             fpsNow = currentFps()
             unknown = traffic.filter { (_, t) -> t.packets > 0 && !t.readable }.map { (port, t) -> UnknownTraffic(port, t.packets, t.length) }
-            delay(DRAW_MS)
+            delay(if (race != null || unknown.isNotEmpty()) DRAW_MS else METRICS_MS)
         }
     }
-    LaunchedEffect(frames) {
+    LaunchedEffect(frames, hudOn) {
+        if (!hudOn) {
+            frames.close()
+            return@LaunchedEffect
+        }
         while (isActive) {
             if (frames.poll(System.nanoTime())) hudTick++
             delay(FRAME_MS)
@@ -235,7 +240,8 @@ fun BottomTelemetryPage(fps: () -> Float?, runningGame: () -> String? = { null }
             }
             playedSeconds = if (pid > 0 && running != null) withContext(Dispatchers.IO) { processSeconds(pid) } else null
             val sampledAt = android.os.SystemClock.elapsedRealtime()
-            currentFps()?.takeIf { it > 0f }?.let { fpsHistory.add(it, sampledAt) }
+            val sampledFps = if (hudOn) currentFps() else fps()
+            sampledFps?.takeIf { it > 0f }?.let { fpsHistory.add(it, sampledAt) }
             device?.let { s ->
                 s.cpuPercent?.let { cpuHistory.add(it.toFloat(), sampledAt) }
                 s.gpuPercent?.let { gpuHistory.add(it.toFloat(), sampledAt) }
@@ -248,14 +254,28 @@ fun BottomTelemetryPage(fps: () -> Float?, runningGame: () -> String? = { null }
             delay(METRICS_MS)
         }
     }
-    LaunchedEffect(Unit) {
+    val telemetryGame = remember(running) {
+        val noSteam = com.droiddeck.launcher.session.NoSteamLaunch
+        if (SessionState.program == noSteam.PROTON_RUN) {
+            noSteam.scopeOf(SessionState.program, SessionState.programArgs)
+        } else running
+    }
+    LaunchedEffect(telemetryGame) {
+        if (!GameStatusFiles.mayBeWarThunder(telemetryGame)) {
+            thunder = emptyList()
+            return@LaunchedEffect
+        }
         while (isActive) {
             val rows = withContext(Dispatchers.IO) { runCatching { GameStatusFiles.warThunder(httpGet(GameStatusFiles.WAR_THUNDER_STATE)) }.getOrNull() }
             thunder = rows.orEmpty()
             delay(if (rows == null) THUNDER_RETRY_MS else THUNDER_MS)
         }
     }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(telemetryGame) {
+        if (telemetryGame != GameStatusFiles.ELITE_APP) {
+            elite = null
+            return@LaunchedEffect
+        }
         var file: File? = null
         var searchedAt = 0L
         while (isActive) {
@@ -284,11 +304,16 @@ fun BottomTelemetryPage(fps: () -> Float?, runningGame: () -> String? = { null }
             else withContext(Dispatchers.IO) { runCatching { SteamTouchConfig.gameName(context, id.toInt()) }.getOrNull() }
         cover = if (id == null) null else withContext(Dispatchers.IO) { runCatching { gameCover(context, id.toInt()) }.getOrNull() }
     }
-    LaunchedEffect(rescan) {
+    LaunchedEffect(Unit) {
         while (isActive) {
-            outputs = withContext(Dispatchers.IO) { runCatching { TelemetryOutput.scan(Library.compatdataDirs(context)) }.getOrDefault(emptyList()) }
             running = runningGame()
             delay(OUTPUT_SCAN_MS)
+        }
+    }
+    LaunchedEffect(rescan, running) {
+        while (isActive) {
+            outputs = withContext(Dispatchers.IO) { runCatching { TelemetryOutput.scan(Library.compatdataDirs(context)) }.getOrDefault(emptyList()) }
+            delay(OUTPUT_RESCAN_MS)
         }
     }
 

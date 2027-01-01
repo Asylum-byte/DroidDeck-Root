@@ -2,6 +2,7 @@ package com.droiddeck.launcher.ui
 
 import androidx.compose.ui.platform.testTag
 import com.droiddeck.launcher.R
+import com.droiddeck.launcher.core.GameEnvironment
 import androidx.compose.ui.res.stringResource
 import android.view.KeyEvent
 import androidx.compose.animation.AnimatedContent
@@ -224,7 +225,7 @@ internal fun TabStrip(
                 val pick = { onSelect(i) }
                 val tabShape = RoundedCornerShape(9.dp)
                 val reveal = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-                if (on) LaunchedEffect(Unit) { reveal.bringIntoView() }
+                if (on) LaunchedEffect(Unit) { reveal.scrollIntoView() }
                 Text(
                     label, fontSize = if (compact) 12.sp else 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1,
                     color = if (on) pal.onSignal else if (hot) colors.onBackground else colors.onSurfaceVariant,
@@ -439,7 +440,7 @@ fun MenuItem(
     val hot = src.collectIsFocusedAsState().value || src.collectIsHoveredAsState().value
     val shift by animateFloatAsState(if (hot) 2f else 0f, Motion.sp(0.5f), label = "miShift")
     val reveal = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-    if (checked && LocalRevealChecked.current) LaunchedEffect(Unit) { reveal.bringIntoView() }
+    if (checked && LocalRevealChecked.current) LaunchedEffect(Unit) { reveal.scrollIntoView() }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.fillMaxWidth()
@@ -620,6 +621,16 @@ fun UncertainMark(description: String) {
 fun ToggleRow(host: MenuHost, key: String, label: String, hint: String?, checked: Boolean, enabled: Boolean = true, chipModifier: Modifier = Modifier, sideBySide: Boolean = false, onChange: (Boolean) -> Unit) =
     SettingsRow(label, hint, sideBySide = sideBySide) {
         ToggleSwitch(checked, enabled, label, chipModifier.testTag("setting-$key")) { host.open = null; onChange(it) }
+    }
+
+/** A switch that is held in place, with [note] beside it saying why. */
+@Composable
+fun LockedToggleRow(host: MenuHost, key: String, label: String, hint: String?, checked: Boolean, note: String, chipModifier: Modifier = Modifier) =
+    SettingsRow(label, hint) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(note, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = LocalPalette.current.error, maxLines = 1)
+            ToggleSwitch(checked, enabled = false, label, chipModifier.testTag("setting-$key")) { host.open = null }
+        }
     }
 
 @Composable
@@ -957,3 +968,5 @@ fun <T> SegmentedTabs(options: List<Pair<T, String>>, selected: T?, modifier: Mo
         }
     }
 }
+
+internal fun localeLabel(tag: String) = GameEnvironment.localeName(tag) ?: tag

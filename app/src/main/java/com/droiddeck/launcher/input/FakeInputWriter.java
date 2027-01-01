@@ -57,8 +57,8 @@ public class FakeInputWriter {
     private static final int EVENT_SIZE = 24;
     static final int MAX_EVENTS_PER_UPDATE = 32;
     private static final int BUFFER_SIZE = EVENT_SIZE * MAX_EVENTS_PER_UPDATE;
-    private static final int MAX_FAKE_INPUT_SLOTS = 5;
     public static final int MOUSE_SLOT = 4;
+    private static final int MAX_FAKE_INPUT_SLOTS = PadBridge.SLOTS + 1;
 
     private static final int RING_CAPACITY_EVENTS = 4096;
     private static final int RING_HEADER_SIZE = 64;
@@ -97,6 +97,7 @@ public class FakeInputWriter {
     public static final int PAD_TYPE_XBOX = 2;
     public static final int PAD_TYPE_DS4 = 3;
     public static final int PAD_TYPE_DUALSENSE = 4;
+    public static final int PAD_TYPE_SWITCH_PRO = 6;
     public static final int PAD_TYPE_MOUSE = 5;
 
     public static final short REL_X = 0x00;
@@ -165,6 +166,7 @@ public class FakeInputWriter {
 
     private final boolean[] prevButtonStates = new boolean[12];
     private boolean prevQam;
+    private boolean steamButtonDown;
     private int prevThumbLX, prevThumbLY, prevThumbRX, prevThumbRY;
     private int prevTriggerL, prevTriggerR;
     private int prevHatX, prevHatY;
@@ -195,12 +197,9 @@ public class FakeInputWriter {
     }
 
 
-    public static void prepareRingSlots(File fakeInputDir, int slotCount) {
-        int boundedSlotCount = Math.max(0, Math.min(slotCount, MAX_FAKE_INPUT_SLOTS));
+    public static void prepareRingSlots(File fakeInputDir) {
         synchronized (RING_LOCK) {
-            for (int slot = 0; slot < boundedSlotCount; slot++) {
-                ensureRingSlotLocked(slot, fakeInputDir);
-            }
+            prepareRingSlotsLocked(fakeInputDir, MAX_FAKE_INPUT_SLOTS);
         }
     }
 
@@ -544,18 +543,22 @@ public class FakeInputWriter {
     }
 
     public static int readImuMode(int slot) {
+        return readImuRequest(slot).mode;
+    }
+
+    static ImuModes.Request readImuRequest(int slot) {
         RingSlot ringSlot;
         synchronized (RING_LOCK) {
             ringSlot = slot >= 0 && slot < RING_SLOTS.length ? RING_SLOTS[slot] : null;
         }
-        if (ringSlot == null) return -1;
+        if (ringSlot == null) return ImuModes.Request.NONE;
         synchronized (ringSlot) {
             ByteBuffer ring = ringSlot.data;
-            if (ring == null) return 0;
+            if (ring == null) return ImuModes.Request.NONE;
             int remote = ring.getInt(REMOTE_IMU_MODE_OFFSET);
             int pid = ring.getInt(REMOTE_IMU_PID_OFFSET);
-            return ImuModes.combine(ring.getInt(IMU_MODE_OFFSET), remote,
-                    remote < 0 && pid > 0 && new File("/proc/" + pid).exists());
+            boolean remoteRunning = remote < 0 && pid > 0 && new File("/proc/" + pid).exists();
+            return ImuModes.inspect(ring.getInt(IMU_MODE_OFFSET), remote, remoteRunning);
         }
     }
 
@@ -747,15 +750,21 @@ public class FakeInputWriter {
 
         try {
             eventFile.getParentFile().mkdirs();
-            if (!eventFile.exists()) {
-                eventFile.createNewFile();
-            }
+            boolean existed = eventFile.exists();
             if (!activateRingSlot()) {
                 if (eventFile.exists()) {
                     eventFile.delete();
                 }
                 Log.e(TAG, "Failed to open fake input mmap ring: " + eventFile.getAbsolutePath());
                 return false;
+            }
+            if (!existed) {
+                try {
+                    eventFile.createNewFile();
+                } catch (IOException e) {
+                    deactivateRingSlot();
+                    throw e;
+                }
             }
             isOpen = true;
             Log.i(TAG, "Opened fake input: " + eventFile.getAbsolutePath());
@@ -850,6 +859,10 @@ public class FakeInputWriter {
 
     public synchronized void destroy() {
         destroyed = true;
+        release();
+    }
+
+    public synchronized void release() {
         reset();
         close();
         deactivateRingSlot();
@@ -880,6 +893,11 @@ public class FakeInputWriter {
     }
 
     public synchronized void writePad(PadState state) {
+        // Every controller ends here. On the way down, so that Steam's held web helpers are reading back before Steam
+        // asks them for the menu.
+        boolean steam = state.isDown(PadState.GUIDE) || state.isDown(PadState.QAM);
+        if (steam && !steamButtonDown) com.droiddeck.launcher.core.SteamSleep.INSTANCE.wake(0);
+        steamButtonDown = steam;
         long now = SystemClock.uptimeMillis();
         long due = axisPacing.dueAt(now, !pendingFullResend && onlyAxesMove(state));
         if (due > now) {

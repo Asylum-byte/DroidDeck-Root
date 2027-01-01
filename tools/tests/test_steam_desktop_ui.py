@@ -18,6 +18,6 @@ class SteamDesktopUiTest(unittest.TestCase):
 
     def test_a_client_that_never_starts_has_a_bounded_wait(self):
         evaluate = Mock()
-        with patch('time.monotonic', side_effect=[0, 91]):
+        with patch('time.monotonic', side_effect=[0, 601]):
             self.assertFalse(select_desktop(evaluate))
         evaluate.assert_not_called()

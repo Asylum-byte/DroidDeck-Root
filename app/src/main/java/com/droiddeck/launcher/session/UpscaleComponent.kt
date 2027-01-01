@@ -2,19 +2,29 @@ package com.droiddeck.launcher.session
 
 import android.content.Context
 import android.os.Environment
+import android.os.Looper
 import android.util.Log
+import androidx.annotation.WorkerThread
 import com.droiddeck.launcher.core.AddonPack
 import com.droiddeck.launcher.core.Downloader
 import com.droiddeck.launcher.core.GameEnvironment
 import com.droiddeck.launcher.core.GameUpscaler
+import com.droiddeck.launcher.files.FileStamp
 import com.droiddeck.launcher.gpu.GpuInfo
+import com.droiddeck.launcher.gpu.LsfgNpu
 import com.droiddeck.launcher.gpu.SocNames
 import com.droiddeck.launcher.runtime.LinuxRuntime
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Future
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * The in-game upscaler's files on the device (see [GameUpscaler]):
@@ -37,6 +47,16 @@ object UpscaleComponent {
     private const val LOCAL_COPY = "droiddeck-upscale"
     internal const val LAYER_LIBRARY = "libVkLayer_droiddeck_upscale.so"
     private const val BRIDGES_STAMP = ".pack"
+
+    private data class CachedFile<T>(
+        val path: String,
+        val stamp: FileStamp,
+        val value: T,
+    )
+
+    private val fileCacheLock = Any()
+    private var cachedLaunchScan: CachedFile<GameUpscaler.LaunchScan?>? = null
+    private var cachedStatus: CachedFile<GameUpscaler.Status?>? = null
 
     enum class Group { CORE, XESS, NPU }
 
@@ -160,12 +180,18 @@ object UpscaleComponent {
     }
 
     private val mutableState = MutableStateFlow<State>(State.Missing)
-    val state: StateFlow<State> = mutableState.asStateFlow()
-    private val lock = Any()
-    @Volatile private var busy = false
-    /** Asked for while a fetch ran; the running worker fetches them next. Guarded by [lock]. */
-    private var queued: Set<Group> = emptySet()
-    private val queuedDone = mutableListOf<(Boolean) -> Unit>()
+    private val mutableFilterState = MutableStateFlow<State>(State.Missing)
+    /** The in-game upscaler's files. */
+    val state: StateFlow<State> = mutableState
+    /** The files of the NPU scaling filter ([NpuScalingFilter]), which needs nothing for games. */
+    val filterState: StateFlow<State> = mutableFilterState
+    internal fun stateOf(groups: Set<Group>): MutableStateFlow<State> =
+        if (Group.CORE in groups) mutableState else mutableFilterState
+
+    /** The files of [groups] are there. A game's include the filter's, so an earlier failure of the filter's is over. */
+    internal fun filesArrived(groups: Set<Group>) {
+        if (Group.NPU in groups) mutableFilterState.update { if (it is State.Failed) State.Ready else it }
+    }
 
     fun root(context: Context) = File(LinuxRuntime.rootDir(context), GUEST_ROOT.removePrefix("/"))
     fun dataDir(context: Context) = File(root(context), "data")
@@ -173,9 +199,11 @@ object UpscaleComponent {
     fun runDir(context: Context) = File(LinuxRuntime.rootDir(context), GUEST_RUN.removePrefix("/"))
 
     /** The NPU this phone has: its Hexagon HTP generation and whether its own QNN libraries run it. */
-    data class Npu(val arch: String, val systemLibs: Boolean)
+    data class Npu(val arch: String, val systemLibs: Boolean, val fromDsp: Boolean = false) : java.io.Serializable {
+        val archSource: String get() = if (systemLibs) "phone's QNN" else if (fromDsp) "DSP" else "chip list"
+    }
 
-    private val SYSTEM_QNN = listOf("libQnnHtp.so", "libQnnHtpPrepare.so", "libQnnSystem.so")
+    internal val SYSTEM_QNN = listOf("libQnnHtp.so", "libQnnHtpPrepare.so", "libQnnSystem.so")
     private val SYSTEM_STUB = Regex("libQnnHtpV(\\d{2,3})Stub\\.so")
 
     /**
@@ -213,6 +241,40 @@ object UpscaleComponent {
     )
     private val PLATFORM_ARCH = mapOf("kalama" to "v73", "cliffs" to "v73", "pineapple" to "v75", "sun" to "v79", "canoe" to "v81")
 
+    private val bundledArchs: Set<String> by lazy { FILES.mapNotNull { it.arch }.toSet() }
+
+    private const val DSP_WAIT_MS = 3000L
+    private val dspArch = AtomicReference<Int?>(null)
+    private val dspQuery: FutureTask<Int> by lazy {
+        FutureTask {
+            runCatching { LsfgNpu.dspArch() }.onFailure { Log.w(TAG, "DSP architecture query failed", it) }.getOrDefault(0)
+                .also { Log.i(TAG, "DSP architecture: ${if (it > 0) "v$it" else "no answer"}") }
+        }.also { Thread(it, "npu-dsp-arch").apply { isDaemon = true }.start() }
+    }
+
+    private fun reportedArch(): Int = settledArch(dspQuery, dspArch, Looper.myLooper() != Looper.getMainLooper(), DSP_WAIT_MS)
+
+    fun whenArchSettles(report: (String?) -> Unit): Boolean {
+        if (systemNpu != null || !fastRpcNow()) return false
+        Thread({ report(runCatching { npuArch() }.getOrNull()) }, "npu-arch-settle").apply { isDaemon = true }.start()
+        return true
+    }
+
+    internal fun settledArch(query: Future<Int>, settled: AtomicReference<Int?>, canWait: Boolean, waitMs: Long): Int {
+        settled.get()?.let { return it }
+        if (!canWait && !query.isDone) return 0
+        val answer = try {
+            query.get(waitMs, TimeUnit.MILLISECONDS)
+        } catch (_: TimeoutException) {
+            0
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            return 0
+        }
+        settled.compareAndSet(null, answer)
+        return settled.get() ?: answer
+    }
+
     /** The NPU files [groups] need here: the shared runtime plus the stub and skel of [arch]; all of them when it is unknown. */
     internal fun wantedFiles(groups: Set<Group>, arch: String?): List<DataFile> =
         FILES.filter { it.group in groups && (it.arch == null || arch == null || it.arch == arch) }
@@ -230,16 +292,28 @@ object UpscaleComponent {
     internal fun fastRpcNow(nodes: List<String> = FASTRPC_NODES, libs: List<String> = CDSPRPC_LIBS): Boolean =
         nodes.any { File(it).exists() } && libs.any { File(it).isFile }
 
+    /**
+     * The firmware says at boot that the compute DSP is off (the AYN Thor at stock). It stays set when the owner starts
+     * the DSP later, so it only explains an NPU that did not answer and never rules one out.
+     */
+    internal fun npuMarkedOff(): Boolean =
+        runCatching { GpuInfo.systemProperty("vendor.fastrpc.disable.cdsprpcd.daemon") }.getOrDefault("") == "1"
+
     private fun platform(): String = runCatching { GpuInfo.systemProperty("ro.board.platform") }.getOrDefault("")
 
     /**
      * This phone's NPU, or null. The phone's own QNN runtime first (any HTP generation, nothing to download);
-     * else the bundled QNN files ([packArch]). Either way only while FastRPC is there ([fastRpcNow]).
+     * else the bundled QNN files, for the generation the DSP reports or [packArch] when it gives no usable answer. Either way only while FastRPC is there ([fastRpcNow]).
      */
-    fun npu(model: String = SocNames.model(), fastRpc: Boolean = fastRpcNow()): Npu? {
+    fun npu(model: String = SocNames.model(), fastRpc: Boolean = fastRpcNow()): Npu? =
+        npu(model, fastRpc, systemNpu, ::reportedArch)
+
+    internal fun npu(model: String, fastRpc: Boolean, system: String?, reported: () -> Int): Npu? {
         if (!fastRpc) return null
-        systemNpu?.let { return Npu(it, systemLibs = true) }
-        return packArch(model, platform())?.let { Npu(it, systemLibs = false) }
+        system?.let { return Npu(it, systemLibs = true) }
+        val listed = packArch(model, platform()) ?: return null
+        val dsp = "v${reported()}".takeIf { it in bundledArchs }
+        return Npu(dsp ?: listed, systemLibs = false, fromDsp = dsp != null)
     }
 
     fun npuArch(model: String = SocNames.model()): String? = npu(model)?.arch
@@ -269,90 +343,99 @@ object UpscaleComponent {
     )
     internal val BRIDGE_FILES = listOf("x86_64-windows", "aarch64-windows").flatMap { arch -> BRIDGE_NAMES.map { "$arch/$it" } }
 
-    fun filesReady(context: Context, groups: Set<Group>): Boolean =
-        wantedFiles(groups, fileArch()).all { f -> File(dataDir(context), f.relative).let { it.isFile && it.length() == f.size } }
+    /** The NPU files whose contents were right in this process, as they were on disk then. */
+    private val verified = ConcurrentHashMap<Pair<String, String>, FileStamp>()
+
+    internal fun dataFileReady(
+        file: File, data: DataFile, stampOf: (File) -> FileStamp? = FileStamp::read,
+        now: () -> Long = System::currentTimeMillis, hash: (File) -> String = ::sha256,
+    ): Boolean {
+        if (!file.isFile || file.length() != data.size) return false
+        if (data.group != Group.NPU) return true
+        val key = file.path to data.sha256
+        synchronized(verified) {
+            val stamp = stampOf(file)?.takeIf { it.settled(now()) }
+            if (stamp != null && verified[key] == stamp) return true
+            val right = runCatching { hash(file) == data.sha256 }.getOrDefault(false)
+            if (right && stamp != null) verified[key] = stamp else verified.remove(key)
+            return right
+        }
+    }
+
+    /** Reads all the NPU files the first time, and those that changed since: not for the UI thread. */
+    @WorkerThread
+    fun filesReady(context: Context, groups: Set<Group>, arch: String? = fileArch()): Boolean =
+        wantedFiles(groups, arch).all { f -> dataFileReady(File(dataDir(context), f.relative), f) }
 
     fun bridgesReady(context: Context): Boolean =
         BRIDGE_FILES.all { File(bridgesDir(context), it).let { f -> f.isFile && f.length() > 0 } }
 
-    /** Everything a game with [groups] needs: the data files and the bridge DLLs. */
-    fun ready(context: Context, groups: Set<Group>): Boolean = filesReady(context, groups) && bridgesReady(context)
+    /** Everything [groups] need: the data files and, for a game (CORE), the bridge DLLs. */
+    @WorkerThread
+    fun ready(context: Context, groups: Set<Group>): Boolean =
+        filesReady(context, groups) && (Group.CORE !in groups || bridgesReady(context))
+
+    private val fetches = FetchQueue<Set<Group>>("upscale-files")
+    private val checks = FetchQueue<Set<Group>>("upscale-check")
 
     /**
      * Fetches what [groups] still lack (data files, then the bridge DLLs) in the background. Asked for while another
-     * fetch runs, [groups] are fetched right after it.
+     * fetch runs, [groups] are fetched after it; files that are there do not wait for it. [onDone] runs on another thread,
+     * and so does [onMissing], before anything is replaced.
      */
-    fun ensure(context: Context, groups: Set<Group>, onDone: (Boolean) -> Unit = {}) {
+    fun ensure(context: Context, groups: Set<Group>, onMissing: () -> Unit = {}, onDone: (Boolean) -> Unit = {}) {
         val app = context.applicationContext
-        if (ready(app, groups)) {
-            mutableState.value = State.Ready
-            onDone(true)
-            return
-        }
-        synchronized(lock) {
-            if (busy) {
-                queued = queued + groups
-                queuedDone += onDone
-                return
-            }
-            busy = true
-        }
-        Thread({
-            var wanted = groups
-            var callbacks = listOf(onDone)
-            while (true) {
-                val ok = fetch(app, wanted)
-                val next = synchronized(lock) {
-                    if (queued.isEmpty()) {
-                        busy = false
-                        null
-                    } else {
-                        (queued to queuedDone.toList()).also {
-                            queued = emptySet()
-                            queuedDone.clear()
-                        }
-                    }
-                }
-                callbacks.forEach { done -> runCatching { done(ok) }.onFailure { Log.w(TAG, "upscaler files callback failed", it) } }
-                if (next == null) break
-                wanted = next.first
-                callbacks = next.second
-            }
-        }, "upscale-files").start()
+        ensure(groups, checks, fetches, onDone, onMissing, check = { ready(app, groups) }, fetch = { fetch(app, groups) })
     }
 
+    internal fun ensure(
+        groups: Set<Group>, checks: FetchQueue<Set<Group>>, fetches: FetchQueue<Set<Group>>,
+        onDone: (Boolean) -> Unit, onMissing: () -> Unit = {}, check: () -> Boolean, fetch: () -> Boolean,
+    ) = checks.add(groups, onDone = { there ->
+        if (there) {
+            filesArrived(groups)
+            stateOf(groups).value = State.Ready
+            onDone(true)
+        } else {
+            onMissing()
+            fetches.add(groups, onWait = { stateOf(groups).value = State.Downloading(0f) }, onDone = onDone, fetch = fetch)
+        }
+    }, fetch = check)
+
     private fun fetch(app: Context, groups: Set<Group>): Boolean = try {
-        val files = filesReady(app, groups) || download(app, groups)
+        val arch = fileArch()
+        val files = filesReady(app, groups, arch) || download(app, groups, arch)
+        if (files) filesArrived(groups)
         // Staged DLLs are refreshed when the pack or local copy changed; a download only when none are staged.
-        val bridges = files && (if (bridgesReady(app)) stageBridges(app) else fetchBridges(app))
+        val bridges = files && (Group.CORE !in groups || if (bridgesReady(app)) stageBridges(app) else fetchBridges(app))
         when {
-            bridges -> mutableState.value = State.Ready
-            files -> mutableState.value = State.Failed("upscaler DLLs not installed")
+            bridges -> stateOf(groups).value = State.Ready
+            files -> stateOf(groups).value = State.Failed("upscaler DLLs not installed")
         }
         bridges
     } catch (e: Exception) {
         Log.w(TAG, "upscaler files not fetched", e)
-        mutableState.value = State.Failed(e.message ?: e.javaClass.simpleName)
+        stateOf(groups).value = State.Failed(e.message ?: e.javaClass.simpleName)
         false
     }
 
-    private fun download(context: Context, groups: Set<Group>): Boolean {
-        val wanted = wantedFiles(groups, fileArch())
-        val missing = wanted.filter { f -> File(dataDir(context), f.relative).let { !it.isFile || it.length() != f.size } }
+    private fun download(context: Context, groups: Set<Group>, arch: String?): Boolean {
+        val wanted = wantedFiles(groups, arch)
+        val missing = wanted.filter { f -> !dataFileReady(File(dataDir(context), f.relative), f) }
         val total = missing.sumOf { it.size }.coerceAtLeast(1L)
         var done = 0L
-        mutableState.value = State.Downloading(0f)
+        stateOf(groups).value = State.Downloading(0f)
         for (f in missing) {
             val target = File(dataDir(context), f.relative)
             target.parentFile?.mkdirs()
             val part = File(target.path + ".part")
             val ok = copyLocal(context, f, part) || Downloader.downloadFile(f.url, part, true, f.sha256) { p ->
-                mutableState.value = State.Downloading(((done + p * f.size) / total).coerceIn(0f, 1f))
+                stateOf(groups).value = State.Downloading(((done + p * f.size) / total).coerceIn(0f, 1f))
             }
             if (!ok || !part.renameTo(target)) {
                 part.delete()
                 val reason = Downloader.lastFailure() ?: "could not fetch ${f.relative}"
-                mutableState.value = State.Failed(reason)
+                stateOf(groups).value = State.Failed(reason)
                 Log.w(TAG, "upscaler file ${f.relative} not fetched: $reason")
                 return false
             }
@@ -361,7 +444,7 @@ object UpscaleComponent {
                 target.setExecutable(true, false)
             }
             done += f.size
-            mutableState.value = State.Downloading((done.toFloat() / total).coerceIn(0f, 1f))
+            stateOf(groups).value = State.Downloading((done.toFloat() / total).coerceIn(0f, 1f))
         }
         Log.i(TAG, "upscaler files ready (${wanted.size} files, groups $groups)")
         return true
@@ -518,10 +601,49 @@ object UpscaleComponent {
     }
 
     /** What droiddeck-game-env found at the last launch (UPSCALE_RUN/game), or null. */
-    fun launchScan(context: Context): GameUpscaler.LaunchScan? {
-        val file = File(runDir(context), "game")
-        if (!file.isFile) return null
-        return runCatching { GameUpscaler.parseLaunchScan(file.readText(), file.lastModified()) }.getOrNull()
+    fun launchScan(context: Context): GameUpscaler.LaunchScan? =
+        launchScanFile(File(runDir(context), "game"))
+
+    internal fun launchScanFile(
+        file: File,
+        nowMs: Long = System.currentTimeMillis(),
+        stampOf: (File) -> FileStamp? = FileStamp::read,
+        onRead: (() -> Unit)? = null,
+    ): GameUpscaler.LaunchScan? {
+        val stamp = stampOf(file)?.takeIf { it.isFile }
+        if (stamp == null) {
+            synchronized(fileCacheLock) {
+                if (cachedLaunchScan?.path == file.path) cachedLaunchScan = null
+            }
+            return null
+        }
+        val stable = stamp.settled(nowMs)
+        if (stable) {
+            synchronized(fileCacheLock) {
+                cachedLaunchScan?.let { cached ->
+                    if (cached.path == file.path && cached.stamp == stamp) return cached.value
+                }
+            }
+        }
+        onRead?.invoke()
+        val text = runCatching { file.readText() }.getOrNull()
+        if (text == null) {
+            synchronized(fileCacheLock) {
+                if (cachedLaunchScan?.path == file.path) cachedLaunchScan = null
+            }
+            return null
+        }
+        val after = stampOf(file)
+        val parsed = runCatching { GameUpscaler.parseLaunchScan(text, (after ?: stamp).modifiedMs) }.getOrNull()
+        val unchanged = stable && after == stamp
+        synchronized(fileCacheLock) {
+            if (unchanged) {
+                cachedLaunchScan = CachedFile(file.path, stamp, parsed)
+            } else if (cachedLaunchScan?.path == file.path) {
+                cachedLaunchScan = null
+            }
+        }
+        return parsed
     }
 
     /**
@@ -647,10 +769,55 @@ object UpscaleComponent {
         freshStatus(File(runDir(context), "status"), launchScan(context)?.timestampMs, nowMs)
 
     /** A status written before [launchedMs] is the previous game's: droiddeck-game-env leaves it at the next launch. */
-    internal fun freshStatus(file: File, launchedMs: Long?, nowMs: Long): GameUpscaler.Status? {
-        val modified = file.lastModified()
-        if (!file.isFile || nowMs - modified > 5000 || (launchedMs != null && modified < launchedMs)) return null
-        return runCatching { GameUpscaler.parseStatus(file.readText()) }.getOrNull()
+    internal fun freshStatus(
+        file: File,
+        launchedMs: Long?,
+        nowMs: Long,
+        stampOf: (File) -> FileStamp? = FileStamp::read,
+        onRead: (() -> Unit)? = null,
+    ): GameUpscaler.Status? {
+        val stamp = stampOf(file)?.takeIf { it.isFile }
+        if (stamp == null) {
+            synchronized(fileCacheLock) {
+                if (cachedStatus?.path == file.path) cachedStatus = null
+            }
+            return null
+        }
+        val modified = stamp.modifiedMs
+        if (nowMs - modified > 5000 || (launchedMs != null && modified < launchedMs)) return null
+        val stable = stamp.settled(nowMs)
+        if (stable) {
+            synchronized(fileCacheLock) {
+                cachedStatus?.let { cached ->
+                    if (cached.path == file.path && cached.stamp == stamp) return cached.value
+                }
+            }
+        }
+        onRead?.invoke()
+        val text = runCatching { file.readText() }.getOrNull()
+        if (text == null) {
+            synchronized(fileCacheLock) {
+                if (cachedStatus?.path == file.path) cachedStatus = null
+            }
+            return null
+        }
+        val parsed = runCatching { GameUpscaler.parseStatus(text) }.getOrNull()
+        val unchanged = stable && stampOf(file) == stamp
+        synchronized(fileCacheLock) {
+            if (unchanged) {
+                cachedStatus = CachedFile(file.path, stamp, parsed)
+            } else if (cachedStatus?.path == file.path) {
+                cachedStatus = null
+            }
+        }
+        return parsed
+    }
+
+    internal fun clearFileCaches() {
+        synchronized(fileCacheLock) {
+            cachedLaunchScan = null
+            cachedStatus = null
+        }
     }
 
     fun anyGame(config: GameEnvironment.Config): Boolean = config.games.keys.any { GameUpscaler.choice(config, it) != null }

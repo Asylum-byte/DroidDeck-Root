@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.droiddeck.launcher.session.SessionPrefs
+import com.droiddeck.launcher.session.SlowModes
 
 /** HUD holds the Performance page and GAMES the Game page; the names stay because saved page orders use them. */
 internal enum class SessionDrawerPage(val firstControl: String) {
@@ -15,6 +16,7 @@ internal enum class SessionDrawerPage(val firstControl: String) {
     DISPLAY("section-display"),
     EFFECTS("section-effects-look"),
     GAMES("section-game-profile"),
+    TASKS("run"),
     VR("section-vr-steamvr"),
     SESSION("pause"),
     MORE("more-edit"),
@@ -89,7 +91,10 @@ internal fun offeredDrawerPages(
 
 internal fun sessionDrawerPages(
     hasAchievements: Boolean = false, hasAgent: Boolean = com.droiddeck.launcher.agent.AgentTab.shown,
-): List<SessionDrawerPage> = offeredDrawerPages(hasAchievements, hasAgent).filter { it !in DrawerPages.hidden }
+): List<SessionDrawerPage> = offeredDrawerPages(hasAchievements, hasAgent).filter {
+    // The notice about slow phone modes sends people to this page.
+    it !in DrawerPages.hidden || (it == SessionDrawerPage.HUD && SlowModes.current != null)
+}
 
 internal fun defaultDrawerPage(
     hasAchievements: Boolean = false, hasAgent: Boolean = com.droiddeck.launcher.agent.AgentTab.shown,

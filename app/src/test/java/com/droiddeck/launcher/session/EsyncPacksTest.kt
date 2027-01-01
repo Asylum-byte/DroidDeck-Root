@@ -1,5 +1,6 @@
 package com.droiddeck.launcher.session
 
+import com.droiddeck.launcher.core.DownloadSource
 import com.droiddeck.launcher.core.GameEnvironment
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
@@ -391,6 +392,8 @@ class EsyncPacksTest {
         assertTrue(File(store, "packs").listFiles().isNullOrEmpty())
     }
 
+    private fun firstSource(url: String) = DownloadSource.candidates(url).first()
+
     @Test fun fetchWantedDownloadsOnlyThePackForTheInstalledBuild() {
         val context = RuntimeEnvironment.getApplication()
         val cache = File(context.filesDir, "droiddeck-esync").apply { deleteRecursively() }
@@ -416,8 +419,8 @@ class EsyncPacksTest {
             requested.add(url)
             out.write(
                 when (url) {
-                    EsyncPacks.INDEX_URL -> index
-                    EsyncPacks.SIG_URL -> sig
+                    firstSource(EsyncPacks.INDEX_URL) -> index
+                    firstSource(EsyncPacks.SIG_URL) -> sig
                     else -> ByteArray(123)
                 },
             )
@@ -429,13 +432,13 @@ class EsyncPacksTest {
             File(store, "wanted.tsv").writeText("$stockNtdll\t$stockWineserver\tproton-11.0-2b-arm64\t$exports\t/t\t1\n")
             File(store, "tools.tsv").writeText("/t\t1787950357 proton-11.0-2b-arm64\t$stockNtdll\t$stockWineserver\twanted\t-\n")
             assertEquals(0, EsyncPacks.fetchWanted(context, root))
-            assertEquals(listOf(EsyncPacks.INDEX_URL, EsyncPacks.SIG_URL), requested)
+            assertEquals(listOf(EsyncPacks.INDEX_URL, EsyncPacks.SIG_URL).map(::firstSource), requested)
             requested.clear()
             index = indexBytes(7, ownEntry, *others)
             sig = sign(index, pair)
             File(cache, "state.json").delete()
             assertEquals(0, EsyncPacks.fetchWanted(context, root))
-            assertEquals(listOf(EsyncPacks.INDEX_URL, EsyncPacks.SIG_URL, "$base$own.tzst"), requested)
+            assertEquals(listOf(EsyncPacks.INDEX_URL, EsyncPacks.SIG_URL, "$base$own.tzst").map(::firstSource), requested)
             val failures = JSONObject(File(cache, "state.json").readText()).getJSONObject("packFailures")
             assertEquals(listOf(own), failures.keys().asSequence().toList())
             assertTrue(File(store, "packs").listFiles().orEmpty().none { it.name == own })
@@ -458,7 +461,7 @@ class EsyncPacksTest {
         val original = EsyncPacks.fetcher
         EsyncPacks.keyOverride = pair.public
         EsyncPacks.fetcher = { url, _, out, _ ->
-            if (online) out.write(if (url == EsyncPacks.SIG_URL) sign(served, pair) else served)
+            if (online) out.write(if (url == firstSource(EsyncPacks.SIG_URL)) sign(served, pair) else served)
             online
         }
         try {

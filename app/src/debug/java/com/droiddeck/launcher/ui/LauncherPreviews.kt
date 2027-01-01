@@ -17,7 +17,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -51,10 +54,32 @@ private fun NpuFlow(percent: Int) = PreviewHost {
 }
 
 @DroidDeckPreviews @Composable private fun SteamTabPreview() = Launcher("steam")
+@DroidDeckPreviews @Composable private fun RemoteControllerPreview() = Launcher("remote-controller")
 @DroidDeckPreviews @Composable private fun SteamEmptyPreview() = Launcher("steam", games = emptyList())
 @DroidDeckPreviews @Composable private fun LibraryPreview() = Launcher("games")
 @DroidDeckPreviews @Composable private fun LibraryEmptyPreview() = Launcher("games", games = emptyList())
 @DroidDeckPreviews @Composable private fun LibraryRatingsPreview() = RatedLibrary()
+@DroidDeckPreviews @Composable private fun LibraryNonSteamPreview() = NonSteamLibrary(expanded = true)
+@DroidDeckPreviews @Composable private fun LibraryNonSteamCollapsedPreview() = NonSteamLibrary(expanded = false)
+
+private val sampleShortcuts = listOf("Sample Mod Manager" to 3_000_000_001L, "Sample Emulator Tool" to 3_000_000_002L).map { (name, id) ->
+    com.droiddeck.launcher.frontend.Library.SteamGame(
+        id.toInt(), name, art = null, library = com.droiddeck.launcher.frontend.Library.STEAM_SHORTCUT,
+        gameId = (id shl 32) or 0x02000000L,
+    )
+}
+
+/** The Library with two non-Steam shortcuts, their section expanded or collapsed. */
+@Composable
+private fun NonSteamLibrary(expanded: Boolean) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.DisposableEffect(expanded) {
+        val before = com.droiddeck.launcher.session.SessionPrefs.libraryShowNonSteamGames(context)
+        com.droiddeck.launcher.session.SessionPrefs.setLibraryShowNonSteamGames(context, expanded)
+        onDispose { com.droiddeck.launcher.session.SessionPrefs.setLibraryShowNonSteamGames(context, before) }
+    }
+    Launcher("games", games = sampleGames + sampleShortcuts)
+}
 
 @Composable
 private fun MoreLayout(rows: Boolean) = PreviewHost {
@@ -90,10 +115,51 @@ private fun RatedLibrary() {
     }
     PreviewHost { FrontEndScreen(sampleState(navigate = "games", storesSort = "metacriticDesc"), sampleActions) }
 }
+/** A Library with games from several stores, each tile naming its store. */
+@Composable
+private fun StoreNamesLibrary() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.remember {
+        com.droiddeck.launcher.session.SessionPrefs.setLibraryShowStoreNames(context, true)
+        com.droiddeck.launcher.session.SessionPrefs.setLibraryShowTitle(context, true)
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            com.droiddeck.launcher.session.SessionPrefs.setLibraryShowStoreNames(context, false)
+            com.droiddeck.launcher.session.SessionPrefs.setLibraryShowTitle(context, false)
+            LibraryDisplay.load(context)
+        }
+    }
+    val sources = listOf(
+        com.droiddeck.launcher.frontend.Library.SOURCE_STEAM, com.droiddeck.launcher.stores.Store.UBISOFT.id,
+        com.droiddeck.launcher.stores.Store.GOG.id, com.droiddeck.launcher.stores.Store.EPIC.id, com.droiddeck.launcher.stores.Store.EA.id,
+    )
+    Launcher("games", games = sampleGames.mapIndexed { i, g ->
+        com.droiddeck.launcher.frontend.Library.SteamGame(
+            g.appId, g.name, art = null, library = g.library, lastPlayed = g.lastPlayed, source = sources[i % sources.size],
+        )
+    })
+}
+@DroidDeckPreviews @Composable private fun LibraryStoreNamesPreview() = StoreNamesLibrary()
 @DroidDeckPreviews @Composable private fun StoresPreview() = Launcher("stores")
 @DroidDeckPreviews @Composable private fun DownloadsPreview() = Launcher("downloads")
 @DroidDeckPreviews @Composable private fun SettingsPreview() = Launcher("setup")
 @DroidDeckPreviews @Composable private fun RuntimeMissingPreview() = Launcher("setup", ready = false)
+
+@Composable
+private fun AndroidAppDisplaySetting(open: Boolean = false) = PreviewHost {
+    val host = androidx.compose.runtime.remember(open) {
+        MenuHost().apply { if (open) this.open = "android-app-display" }
+    }
+    Column(Modifier.padding(24.dp)) {
+        SettingsGroup(androidx.compose.ui.res.stringResource(R.string.setup_group_display)) {
+            AndroidAppDisplayRow(host)
+        }
+    }
+}
+
+@DroidDeckPreviews @Composable private fun AndroidAppDisplayPreview() = AndroidAppDisplaySetting()
+@DroidDeckPreviews @Composable private fun AndroidAppDisplayOptionsPreview() = AndroidAppDisplaySetting(open = true)
 
 /** [content] over a stand-in wallpaper as the frost shows it, with see-through [cards] or solid ones. */
 @Composable
@@ -141,16 +207,39 @@ private fun FrostedStepOut() = Frosted(cards = true) {
 
 /** The in-game menu on one page, as a session shows it. */
 @Composable
-private fun SessionMenu(page: SessionDrawerPage, steam: Boolean = true, desktop: Boolean = false, saveStates: Boolean = false) = PreviewHost {
-    SessionDrawer(true, page, controllerActive = true, onPageChange = {}, a = sampleDrawerActions(steam, desktop, snapshotsOn = saveStates))
+private fun SessionMenu(
+    page: SessionDrawerPage,
+    steam: Boolean = true,
+    desktop: Boolean = false,
+    saveStates: Boolean = false,
+    openSections: List<String> = emptyList(),
+    picturePosition: String = "center",
+) = PreviewHost {
+    val context = LocalContext.current
+    val sections = if (saveStates) openSections + "session-behavior" else openSections
+    if (sections.isNotEmpty()) remember(sections) { DrawerSectionState.openForPreview(context, sections) }
+    SessionDrawer(
+        true, page, controllerActive = true, onPageChange = {},
+        a = sampleDrawerActions(steam, desktop, snapshotsOn = saveStates, picturePosition = picturePosition),
+    )
 }
 
 @DroidDeckPreviews @Composable private fun SessionMenuControllerPreview() = SessionMenu(SessionDrawerPage.CONTROLLER)
 @DroidDeckPreviews @Composable private fun SessionMenuDisplayPreview() = SessionMenu(SessionDrawerPage.DISPLAY)
 @DroidDeckPreviews @Composable private fun SessionMenuHudPreview() = SessionMenu(SessionDrawerPage.HUD)
+@DroidDeckPreviews @Composable private fun SessionMenuSlowModesPreview() {
+    androidx.compose.runtime.remember {
+        com.droiddeck.launcher.session.SlowModes.current = com.droiddeck.launcher.session.SlowMode.BOTH
+        com.droiddeck.launcher.session.SlowModes.saverSettingsOpen = true
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { com.droiddeck.launcher.session.SlowModes.current = null } }
+    SessionMenu(SessionDrawerPage.HUD)
+}
 @DroidDeckPreviews @Composable private fun SessionMenuSessionPreview() = SessionMenu(SessionDrawerPage.SESSION)
 @DroidDeckPreviews @Composable private fun SessionMenuSaveStatePreview() = SessionMenu(SessionDrawerPage.SESSION, saveStates = true)
 @DroidDeckPreviews @Composable private fun SessionMenuDesktopPreview() = SessionMenu(SessionDrawerPage.CONTROLLER, steam = false, desktop = true)
+@DroidDeckPreviews @Composable private fun SessionMenuDesktopDisplayPreview() =
+    SessionMenu(SessionDrawerPage.DISPLAY, steam = false, desktop = true, openSections = listOf("display"), picturePosition = "top")
 
 /** The in-game menu docked on the bottom screen, with the screen picker in its header. */
 @Composable
@@ -159,13 +248,18 @@ private fun DockedMenu(page: SessionDrawerPage) = PreviewHost {
         a = sampleDrawerActions(secondScreen = SecondScreenMode.KEYBOARD_TRACKPAD), docked = true)
 }
 
-/** The bottom screen's bar on a panel: the panel's name is the screen picker. */
+/** The bottom screen's bar on a panel: the panel's icon is the screen picker. */
 @Composable
 private fun BottomPanelBar() = PreviewHost {
     val modes = secondScreenModes(false, deckPad = false, sessionPanels = true, desktop = false)
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         BottomScreenBar(BottomBarModel("Keyboard + trackpad", {}, {}, {}, {},
-            listOf(BarExtra("Keyboard", icon = R.drawable.ic_bottom_keyboard) {}),
+            listOf(
+                BarExtra("Keyboard", icon = R.drawable.ic_bottom_keyboard) {},
+                BarExtra("Swap screens", icon = R.drawable.ic_bottom_swap) {},
+                BarExtra("Brightness", vector = Icons.Outlined.LightMode) {},
+                BarExtra("Hide bar", vector = Icons.Outlined.ExpandLess) {},
+            ),
             picker = ScreenPicker(modes, SecondScreenMode.KEYBOARD_TRACKPAD, {}, onMenu = {})))
     }
 }
@@ -176,12 +270,12 @@ private fun Performance() = PreviewHost {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState())) {
         PerformancePage(
             cores = (0..7).map { CoreRow(it, "cpu$it") }, clientOverride = false, clientCores = emptySet(), gameCores = setOf(4, 5, 6, 7),
-            paceCores = true, tuSysmem = false, zinkLazy = false, glThread = false, noGlError = false, noXalia = false, fastSync = true,
+            paceCores = true, steamSleep = false, tuSysmem = false, zinkLazy = false, glThread = false, noGlError = false, noXalia = false, fastSync = true,
             syncFallback = false, fsyncFirst = false, gamescopeRealtime = false, gpuClockPin = false,
             steamUiLite = com.droiddeck.launcher.session.SessionPrefs.STEAM_UI_AUTO,
             steamDownloadPause = com.droiddeck.launcher.session.SessionPrefs.STEAM_UI_AUTO,
             nativeDesktopAvailable = false, desktopAsUser = false, cursorComposite = false, guestHostname = "droiddeck", phantomWarning = null,
-            onClientOverride = {}, onPaceCores = {}, onTuSysmem = {}, onZinkLazy = {}, onGlThread = {}, onNoGlError = {}, onNoXalia = {},
+            onClientOverride = {}, onPaceCores = {}, onSteamSleep = {}, onTuSysmem = {}, onZinkLazy = {}, onGlThread = {}, onNoGlError = {}, onNoXalia = {},
             onFastSync = {}, onSyncFallback = {}, onFsyncFirst = {}, onGamescopeRealtime = {}, onGpuClockPin = {}, onSteamUiLite = {},
             onSteamDownloadPause = {}, onDesktopAsUser = {}, onCursorComposite = {}, onGuestHostname = {}, onClientCore = { _, _ -> },
             onGameCore = { _, _ -> }, onDismiss = {}, embedded = true,
@@ -218,6 +312,25 @@ private fun LayoutEditorSelected() = PreviewHost {
         bindingsId = game.binding(com.droiddeck.launcher.input.InputRole.PRIMARY), initialSelection = "legacy:down")
 }
 
+/** The World of Warcraft chat input choice: type in the game, the Android keyboard or voice type. */
+@Composable
+private fun WowChatChoice() = PreviewHost {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    WowChatChoiceDialog(androidx.compose.runtime.remember { WowChat(context, { _, _ -> }, {}) })
+}
+
+@DroidDeckPreviews @Composable private fun WowChatChoicePreview() = WowChatChoice()
+
+/** The in-game menu while a World of Warcraft client runs: the chat input row of the keyboard section. */
+@Composable
+private fun SessionMenuWowChat() = PreviewHost {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.remember { DrawerSectionState.openForPreview(context, listOf("controller-keyboard")) }
+    SessionDrawer(true, SessionDrawerPage.CONTROLLER, controllerActive = true, onPageChange = {},
+        a = sampleDrawerActions(wowChat = com.droiddeck.launcher.session.SessionPrefs.WOW_CHAT_GAME))
+}
+
+@DroidDeckPreviews @Composable private fun SessionMenuWowChatPreview() = SessionMenuWowChat()
 @DroidDeckPreviews @Composable private fun LayoutEditorSelectedPreview() = LayoutEditorSelected()
 @DroidDeckPreviews @Composable private fun ControllerSettingsPreview() = ControllerSettings()
 @DroidDeckPreviews @Composable private fun CornerTapPreview() = PreviewHost {
@@ -266,12 +379,19 @@ private fun BottomCompanionPackages(game: String?, allTab: Boolean = false) = Pr
     }
 }
 
+@Composable private fun MemoryPaired() = PreviewHost {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(18.dp)) {
+        MemoryGroup(sampleState(adbPaired = true, clearCachedApps = true), sampleActions, rememberMenuHost()) {}
+    }
+}
+@DroidDeckPreviews @Composable private fun MemoryPairedPreview() = MemoryPaired()
+
 @Composable private fun SessionEndedInetBlocked() = PreviewHost {
     LoadingOverlay(
         step = androidx.compose.ui.res.stringResource(R.string.session_end_inet_blocked),
         percent = -1, elapsed = "", hint = "", ended = true,
         topic = com.droiddeck.launcher.session.LoadingState.Topic.STEAM_STARTING, readable = true,
-        endedDetail = "Exit status -1 · /data/user/0/com.droiddeck.launcher/files/logs/2026-12-18-01-steam/session.log",
+        endedDetail = "Exit status -1 · /data/user/0/com.droiddeck/files/logs/2026-12-18-01-steam/session.log",
         onRetry = {}, onAppInfo = {}, onShareLogs = {}, onClose = {},
     )
 }
@@ -283,18 +403,28 @@ private fun BottomCompanionPackages(game: String?, allTab: Boolean = false) = Pr
 private val storesLoaded = { com.droiddeck.launcher.stores.StoresState.accountsLoaded }
 
 /** Every preview above, for the render test. Add a case when adding a preview. */
-internal val previewCases: List<PreviewCase> = portsPreviewCases + componentsPreviewCases + nexusPreviewCases + statsArtworkPreviewCases + listOf(
+internal val previewCases: List<PreviewCase> = com.droiddeck.launcher.files.explorerPreviewCases + portsPreviewCases + componentsPreviewCases + nexusPreviewCases + statsArtworkPreviewCases + storagePreviewCases + listOf(
     PreviewCase("more-grid") { MoreLayout(rows = false) },
     PreviewCase("more-list") { MoreLayout(rows = true) },
     PreviewCase("npu-flow") { NpuFlowPreview() },
     PreviewCase("npu-resolution") { NpuResolutionPreview() },
     PreviewCase("steam-tab") { Launcher("steam") },
+    PreviewCase("remote-controller") { Launcher("remote-controller") },
+    PreviewCase("steam-tab-hibernated") { PreviewHost { FrontEndScreen(sampleState(navigate = "steam", frozen = samplePicture()), sampleActions) } },
+    PreviewCase("steam-tab-signed-in") {
+        PreviewHost { FrontEndScreen(sampleState(navigate = "steam", offlineAccount = ""), sampleActions) }
+    },
     PreviewCase("library", storesLoaded) { Launcher("games") },
     PreviewCase("library-empty", storesLoaded) { Launcher("games", games = emptyList()) },
     PreviewCase("library-ratings", storesLoaded) { RatedLibrary() },
+    PreviewCase("library-store-names", storesLoaded) { StoreNamesLibrary() },
+    PreviewCase("library-non-steam", storesLoaded) { NonSteamLibrary(expanded = true) },
+    PreviewCase("library-non-steam-collapsed", storesLoaded) { NonSteamLibrary(expanded = false) },
     PreviewCase("stores", storesLoaded) { Launcher("stores") },
     PreviewCase("downloads") { Launcher("downloads") },
     PreviewCase("settings") { Launcher("setup") },
+    PreviewCase("android-app-display") { AndroidAppDisplaySetting() },
+    PreviewCase("android-app-display-options") { AndroidAppDisplaySetting(open = true) },
     PreviewCase("runtime-missing") { Launcher("setup", ready = false) },
     PreviewCase("frosted-steam-tab") { FrostedLauncher("steam") },
     PreviewCase("frosted-library", storesLoaded) { FrostedLauncher("games") },
@@ -304,9 +434,13 @@ internal val previewCases: List<PreviewCase> = portsPreviewCases + componentsPre
     PreviewCase("session-menu-controller") { SessionMenu(SessionDrawerPage.CONTROLLER) },
     PreviewCase("session-menu-display") { SessionMenu(SessionDrawerPage.DISPLAY) },
     PreviewCase("session-menu-hud") { SessionMenu(SessionDrawerPage.HUD) },
+    PreviewCase("session-menu-slow-modes") { SessionMenuSlowModesPreview() },
     PreviewCase("session-menu-session") { SessionMenu(SessionDrawerPage.SESSION) },
     PreviewCase("session-menu-save-state") { SessionMenu(SessionDrawerPage.SESSION, saveStates = true) },
     PreviewCase("session-menu-desktop") { SessionMenu(SessionDrawerPage.CONTROLLER, steam = false, desktop = true) },
+    PreviewCase("session-menu-desktop-display") {
+        SessionMenu(SessionDrawerPage.DISPLAY, steam = false, desktop = true, openSections = listOf("display"), picturePosition = "top")
+    },
     PreviewCase("session-menu-docked") { DockedMenu(SessionDrawerPage.CONTROLLER) },
     PreviewCase("session-menu-docked-display") { DockedMenu(SessionDrawerPage.DISPLAY) },
     PreviewCase("bottom-panel-bar") { BottomPanelBar() },
@@ -314,15 +448,18 @@ internal val previewCases: List<PreviewCase> = portsPreviewCases + componentsPre
     PreviewCase("controller-corner-tap") { CornerTapPreview() },
     PreviewCase("controller-buttons") { ControllerButtons() },
     PreviewCase("layout-editor-selected") { LayoutEditorSelected() },
+    PreviewCase("wow-chat-choice") { WowChatChoice() },
+    PreviewCase("session-menu-wow-chat") { SessionMenuWowChat() },
     PreviewCase("frozen-tab") { FrozenTab() },
     PreviewCase("frost-growing") { FrostMoment(1f, 0.5f) },
     PreviewCase("frost-frozen") { FrostMoment(1f, 1f) },
     PreviewCase("frost-breaking") { FrostMoment(0.5f, 0.62f, 0.45f) },
     PreviewCase("performance") { Performance() },
+    PreviewCase("memory-paired") { MemoryPaired() },
     PreviewCase("session-ended-inet-blocked") { SessionEndedInetBlocked() },
     PreviewCase("bottom-companion-game") { BottomCompanionPackages("Stardew Valley") },
     PreviewCase("bottom-companion-all") { BottomCompanionPackages(null, allTab = true) },
-) + powerPreviewCases
+) + powerPreviewCases + gogPreviewCases + windowsProgramsPreviewCases
 
 /** A stand-in for a game's picture: sky, hills and a sun. */
 private fun samplePicture(): androidx.compose.ui.graphics.ImageBitmap {

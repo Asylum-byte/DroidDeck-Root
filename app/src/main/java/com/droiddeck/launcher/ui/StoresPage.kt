@@ -95,6 +95,7 @@ import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -156,18 +157,14 @@ internal fun StoresPage(s: FrontEndState, a: FrontEndActions, modifier: Modifier
     val padH = if (narrow) 14.dp else 22.dp
     remember { StoreTabsState.load(ctx) }
     val tabs = StoreTabsState.tabs
-    var chip by rememberSaveable { mutableStateOf(tabs.firstOrNull { it.shown }?.store?.id ?: Store.GOG.id) }
+    var chip by rememberSaveable { mutableStateOf(tabs.firstOrNull { it.shown }?.store?.id.orEmpty()) }
     val shownStores = tabs.filter { it.shown }.map { it.store }
-    LaunchedEffect(tabs.map { it.store to it.shown }, chip) {
-        val picked = Store.byId(chip) ?: return@LaunchedEffect
-        if (tabs.none { it.store == picked && it.shown }) chip = tabs.firstOrNull { it.shown }?.store?.id ?: chip
-    }
     var query by rememberSaveable { mutableStateOf("") }
     var openGame by rememberSaveable { mutableStateOf<String?>(null) }
     val liveState = androidx.compose.runtime.rememberUpdatedState(s)
     val store = Store.byId(chip)
-    LaunchedEffect(tabs.toList()) {
-        if (Store.byId(chip) !in shownStores) chip = shownStores.firstOrNull()?.id ?: chip
+    LaunchedEffect(tabs.toList(), chip) {
+        if (Store.byId(chip) !in shownStores) chip = shownStores.firstOrNull()?.id.orEmpty()
     }
     val pane = PaneKey(
         chip,
@@ -230,9 +227,17 @@ internal fun StoresPage(s: FrontEndState, a: FrontEndActions, modifier: Modifier
     fun openModes(st: Store) {
         if (chip != st.id) pickChip(st.id) else move("first")
     }
+    var managing by remember { mutableStateOf(false) }
+    fun manageStores() {
+        managing = true
+        ManageStores.returnTo = null; ManageStores.custom = false; ManageStores.open = true
+    }
+    LaunchedEffect(ManageStores.open) {
+        if (managing && !ManageStores.open) { managing = false; move("first") }
+    }
     BackHandler(enabled = openGame != null) { closeGame() }
     var contentFocused by remember { mutableStateOf(false) }
-    BackHandler(enabled = contentFocused && openGame == null) { move("item:storechip:$chip") }
+    BackHandler(enabled = contentFocused && openGame == null && store != null) { move("item:storechip:$chip") }
     val scroll = rememberScrollState()
     val detailScroll = rememberScrollState()
     LaunchedEffect(chip) { scroll.scrollTo(0); grid.scrollToItem(0) }
@@ -285,7 +290,7 @@ internal fun StoresPage(s: FrontEndState, a: FrontEndActions, modifier: Modifier
                         chip, focusedChip, tabs,
                         onStore = { st -> openModes(st) },
                         onFocusChip = { focusedChip = it },
-                        onSettings = { at -> if (at != null) StoresMotion.ask(storesSettingsStep(at, liveState, a, pal.signal) { ManageStores.custom = false; ManageStores.open = true }) },
+                        onSettings = { at -> if (at != null) StoresMotion.ask(storesSettingsStep(at, liveState, a, pal.signal) { manageStores() }) },
                     )
                 }
             }
@@ -323,7 +328,9 @@ internal fun StoresPage(s: FrontEndState, a: FrontEndActions, modifier: Modifier
                                   .focusGroup(),
                           ) {
                             when {
-                                st == null -> {}
+                                st == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    PrimaryButton(stringResource(R.string.library_manage_stores), main = true, large = true, icon = Icons.Filled.Tune) { manageStores() }
+                                }
                                 !k.accountsLoaded -> Box(Modifier.fillMaxWidth().padding(top = 16.dp)) {
                                     androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp))
                                 }
@@ -472,6 +479,7 @@ internal fun StoreChips(
         Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             val shown = tabs.filter { it.shown }.map { it.store }
             BoxWithConstraints(Modifier.weight(1f)) {
+                val laidOut = maxWidth > 0.dp
                 if (sourceTabsAsMenu(maxWidth, shown.size)) TabMenu(
                     shown.map { it.shortLabel }, shown.indexOfFirst { it.id == selected }, { onStore(shown[it]) },
                     chipModifier = shown.fold(Modifier as Modifier) { m, st -> key(st) { m.paneItem("storechip:${st.id}") } },
@@ -492,7 +500,7 @@ internal fun StoreChips(
                                 val signedIn = StoresState.isSignedIn(store) && StoresState.expired[store] != true
                                 key(store) {
                                     val reveal = remember { BringIntoViewRequester() }
-                                    LaunchedEffect(selected) { if (selected == store.id) reveal.bringIntoView() }
+                                    LaunchedEffect(selected, laidOut) { if (selected == store.id) reveal.scrollIntoView() }
                                     StoreChip(
                                         label = store.shortLabel, on = selected == store.id, under = fillShown && highlighted == store.id, key = store.id, mark = sourceColours(store.id).dot,
                                         modifier = Modifier.bringIntoViewRequester(reveal).onGloballyPositioned { bounds[store.id] = it.boundsInParent() },
@@ -860,7 +868,10 @@ private fun BattleNetLauncherRow(s: FrontEndState, a: FrontEndActions) {
         Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Actions {
             SecondaryButton(stringResource(R.string.bnet_open), enabled = !s.busy, compact = true) { a.onBattleNet() }
-            val entry = remember(s.battleNetInstalled) { com.droiddeck.launcher.runtime.BattleNet.launcherEntry(s.battleNetInstalled) }
+            val entry = remember(s.battleNetInstalled) { com.droiddeck.launcher.runtime.BattleNet.launcherEntry(s.battleNetInstalled, prefix = java.io.File(com.droiddeck.launcher.runtime.BattleNet.prefix(ctx), "pfx")) }
+            if (entry != null && com.droiddeck.launcher.session.NoSteamLaunch.hasWindowsDesktop(entry)) {
+                SecondaryButton(stringResource(R.string.games_windows_desktop), enabled = !s.busy, compact = true) { a.onWindowsDesktop(entry) }
+            }
             val scope = entry?.let { com.droiddeck.launcher.session.NoSteamLaunch.scope(it) }
             if (entry != null && scope != null) {
                 val host = rememberMenuHost()
@@ -1205,6 +1216,7 @@ private fun GameCard(
             download != null -> "${download.percent}%"
             item.accessible && StoresState.isUnfinished(item) -> stringResource(R.string.stores_resume)
             item.store == Store.GOG && installed && com.droiddeck.launcher.stores.gog.GogMaintenance.checks[item.id]?.state == com.droiddeck.launcher.stores.gog.GogMaintenance.State.AVAILABLE -> stringResource(R.string.common_update)
+            item.store == Store.EPIC && installed && com.droiddeck.launcher.stores.epic.EpicUpdates.available["${store.id}:${item.id}"] != null -> stringResource(R.string.common_update)
             else -> null
         }
         val priced = installed || item.isFree || item.isDiscounted || item.hasPrice
@@ -1252,6 +1264,8 @@ private fun CardMarker(item: CatalogItem, installed: Boolean, download: com.droi
     when {
         status && item.store == Store.GOG && download != null -> Text("${download.percent}%", fontSize = small, fontWeight = FontWeight.Bold, color = pal.signal, maxLines = 1)
         status && item.store == Store.GOG && installed && com.droiddeck.launcher.stores.gog.GogMaintenance.checks[item.id]?.state == com.droiddeck.launcher.stores.gog.GogMaintenance.State.AVAILABLE ->
+            Text(stringResource(R.string.common_update), fontSize = small, fontWeight = FontWeight.Bold, color = pal.signal, maxLines = 1)
+        status && item.store == Store.EPIC && installed && com.droiddeck.launcher.stores.epic.EpicUpdates.available["${item.store.id}:${item.id}"] != null ->
             Text(stringResource(R.string.common_update), fontSize = small, fontWeight = FontWeight.Bold, color = pal.signal, maxLines = 1)
         installed -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             val ctx = LocalContext.current
@@ -1345,7 +1359,7 @@ internal fun openStoreUrl(ctx: android.content.Context, item: CatalogItem) = ope
 
 internal fun openUrl(ctx: android.content.Context, url: String) {
     if (url.isBlank()) return
-    runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(com.droiddeck.launcher.core.DownloadSource.page(url))).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
 internal fun launchStoreGame(store: Store, id: String, s: FrontEndState, a: FrontEndActions) {

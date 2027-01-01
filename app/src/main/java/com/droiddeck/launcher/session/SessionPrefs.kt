@@ -4,8 +4,10 @@ import android.content.Context
 import android.content.pm.ActivityInfo
 import androidx.annotation.StringRes
 import com.droiddeck.launcher.R
+import com.droiddeck.launcher.core.DeviceSupport
 import com.droiddeck.launcher.core.GameEnvironment
 import com.droiddeck.launcher.core.TextureFiltering
+import com.droiddeck.launcher.core.ZramSupport
 import com.droiddeck.launcher.gpu.Cardboard
 import com.droiddeck.launcher.gpu.FrameGen
 import com.droiddeck.launcher.gpu.ScreenEffects
@@ -15,6 +17,7 @@ import com.droiddeck.launcher.input.SecondScreenMode
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.UUID
 
 private const val SCREEN_EFFECTS_PROFILE_UPSCALER_KEY = "upscaler"
 
@@ -26,6 +29,9 @@ object SessionPrefs {
     const val SUSPEND_MANUAL = "manual"
     const val SUSPEND_NEVER = "never"
     private const val LEGACY_SUSPEND_DOWNLOADS = "downloads"
+    private const val ADAPTIVE_DELAY = "adaptiveSuspendDelaySeconds"
+    private const val ADAPTIVE_LOW_MEMORY = "adaptiveSuspendOnLowMemory"
+    val adaptiveSuspendDelays = listOf(0, 60, 120, 300, 600)
     private const val STEAM_DOWNLOADS_IN_BACKGROUND = "steamDownloadsInBackground"
     private const val DECKY_ZIP_WARNING_SEEN = "deckyZipWarningSeen"
     private const val LOW_STORAGE_WARNING = "lowStorageWarning"
@@ -33,6 +39,7 @@ object SessionPrefs {
     private const val SLOW_USB_DISMISSED = "slowUsbDismissed"
 
     const val CONTROLLER_DECK = "deck"
+    const val CONTROLLER_SWITCH_PRO = "switchpro"
     const val CONTROLLER_XBOX360 = "xbox360"
     const val CONTROLLER_STEAM = "steamcontroller"
     const val CONTROLLER_DS4 = "dualshock4"
@@ -273,6 +280,12 @@ object SessionPrefs {
         prefs(context).edit().putInt("bottomBrightness", percent).apply()
     }
 
+    fun monitorPhoneOff(context: Context): Boolean = prefs(context).getBoolean("monitorPhoneOff", false)
+
+    fun setMonitorPhoneOff(context: Context, off: Boolean) {
+        prefs(context).edit().putBoolean("monitorPhoneOff", off).apply()
+    }
+
     fun mirrorRegion(context: Context, game: String): String? = prefs(context).getString("mirrorRegion.app.$game", null)
 
     fun setMirrorRegion(context: Context, game: String, region: String) {
@@ -437,6 +450,12 @@ object SessionPrefs {
         prefs(context).edit().putBoolean("libraryShowRatings", show).apply()
     }
 
+    fun libraryShowStoreNames(context: Context): Boolean = prefs(context).getBoolean("libraryShowStoreNames", false)
+
+    fun setLibraryShowStoreNames(context: Context, show: Boolean) {
+        prefs(context).edit().putBoolean("libraryShowStoreNames", show).apply()
+    }
+
     fun libraryShowHidden(context: Context): Boolean = prefs(context).getBoolean("libraryShowHidden", false)
 
     fun setLibraryShowHidden(context: Context, show: Boolean) {
@@ -496,16 +515,16 @@ object SessionPrefs {
         prefs(context).edit().putBoolean(DRAWER_CORNER_TAP, on).apply()
     }
 
-    fun drawerHintShown(context: Context): Int = prefs(context).getInt("drawerHintShown", 0)
-
-    fun countDrawerHint(context: Context) {
-        prefs(context).edit().putInt("drawerHintShown", drawerHintShown(context) + 1).apply()
-    }
-
     fun libraryShowUninstalled(context: Context): Boolean = prefs(context).getBoolean("libraryShowUninstalled", false)
 
     fun setLibraryShowUninstalled(context: Context, show: Boolean) {
         prefs(context).edit().putBoolean("libraryShowUninstalled", show).apply()
+    }
+
+    fun libraryShowNonSteamGames(context: Context): Boolean = prefs(context).getBoolean("libraryShowNonSteamGames", true)
+
+    fun setLibraryShowNonSteamGames(context: Context, show: Boolean) {
+        prefs(context).edit().putBoolean("libraryShowNonSteamGames", show).apply()
     }
 
     fun libraryFavorites(context: Context): Set<String> = prefs(context).getStringSet("libraryFavorites", null)?.toSet().orEmpty()
@@ -743,6 +762,7 @@ object SessionPrefs {
     const val PC_KEYBOARD_SIZE_DEFAULT = 47
     const val WOW_CHAT_VOICE = "voice"
     const val WOW_CHAT_KEYBOARD = "keyboard"
+    const val WOW_CHAT_GAME = "game"
     val PC_KEYBOARD_SIZE_RANGE = 25..70
     const val PC_KEYBOARD_OPACITY_DEFAULT = 100
     val PC_KEYBOARD_OPACITY_RANGE = 30..100
@@ -750,12 +770,19 @@ object SessionPrefs {
     fun pcKeyboardSize(context: Context): Int =
         prefs(context).getInt("pcKeyboardSize", PC_KEYBOARD_SIZE_DEFAULT).takeIf { it in PC_KEYBOARD_SIZE_RANGE } ?: PC_KEYBOARD_SIZE_DEFAULT
 
+    fun desktopKeyboard(context: Context): String =
+        DesktopKeyboard.normalize(prefs(context).getString("desktopKeyboard", DesktopKeyboard.ANDROID))
+
+    fun setDesktopKeyboard(context: Context, value: String) {
+        prefs(context).edit().putString("desktopKeyboard", DesktopKeyboard.normalize(value)).apply()
+    }
+
     fun setPcKeyboardSize(context: Context, percent: Int) {
         prefs(context).edit().putInt("pcKeyboardSize", percent.coerceIn(PC_KEYBOARD_SIZE_RANGE)).apply()
     }
 
     fun wowChatInput(context: Context): String? =
-        prefs(context).getString("wowChatInput", null)?.takeIf { it == WOW_CHAT_VOICE || it == WOW_CHAT_KEYBOARD }
+        prefs(context).getString("wowChatInput", null)?.takeIf { it == WOW_CHAT_VOICE || it == WOW_CHAT_KEYBOARD || it == WOW_CHAT_GAME }
 
     fun setWowChatInput(context: Context, mode: String?) {
         prefs(context).edit().apply { if (mode == null) remove("wowChatInput") else putString("wowChatInput", mode) }.apply()
@@ -863,7 +890,7 @@ object SessionPrefs {
     const val PEN_BUTTON_MIDDLE = "middle"
     const val PEN_BUTTON_OFF = "off"
 
-    data class Pen(val mode: String = PEN_MOUSE, val button: String = PEN_BUTTON_RIGHT)
+    data class Pen(val mode: String = PEN_MOUSE, val button: String = PEN_BUTTON_RIGHT, val palm: Boolean = true)
 
     private val PEN_SETTINGS = mapOf(
         "pen" to setOf(PEN_MOUSE, PEN_TOUCH),
@@ -881,7 +908,13 @@ object SessionPrefs {
     fun penMode(context: Context): String = penSetting(context, "pen", PEN_MOUSE)
     fun penButton(context: Context): String = penSetting(context, "penButton", PEN_BUTTON_RIGHT)
 
-    fun pen(context: Context): Pen = Pen(penMode(context), penButton(context))
+    fun penPalm(context: Context): Boolean = prefs(context).getBoolean("penPalm", true)
+
+    fun setPenPalm(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("penPalm", on).apply()
+    }
+
+    fun pen(context: Context): Pen = Pen(penMode(context), penButton(context), penPalm(context))
 
     fun penSeen(context: Context): Boolean = prefs(context).getBoolean("penSeen", false)
 
@@ -950,12 +983,43 @@ object SessionPrefs {
         prefs(context).getString("componentMode.$comp", ComponentUpdates.AUTO)
             ?.takeIf { it == ComponentUpdates.AUTO || it == ComponentUpdates.MANUAL } ?: ComponentUpdates.AUTO
 
+    fun protonAutoUpdates(context: Context): Boolean =
+        prefs(context).getBoolean("protonAutoUpdates", true)
+
+    fun setProtonAutoUpdates(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean("protonAutoUpdates", enabled).apply()
+    }
+
     fun componentModeChosen(context: Context, comp: String): Boolean = prefs(context).contains("componentMode.$comp")
 
-    fun setComponentMode(context: Context, comp: String, mode: String) {
+    @Synchronized fun setComponentMode(context: Context, comp: String, mode: String) {
         require(mode == ComponentUpdates.AUTO || mode == ComponentUpdates.MANUAL)
-        prefs(context).edit().putString("componentMode.$comp", mode).commit()
+        val edit = prefs(context).edit().putString("componentMode.$comp", mode)
+        if (mode == ComponentUpdates.MANUAL) edit.remove("componentTakeOver.$comp")
+        edit.commit()
     }
+
+    @Synchronized fun startAutoTakeOver(context: Context, comp: String) {
+        prefs(context).edit().putString("componentMode.$comp", ComponentUpdates.AUTO)
+            .putString("componentTakeOver.$comp", UUID.randomUUID().toString()).commit()
+    }
+
+    fun takeOverRequest(context: Context, comp: String): String? = prefs(context).all["componentTakeOver.$comp"]?.toString()
+
+    fun takeOverPending(context: Context, comp: String): Boolean = prefs(context).contains("componentTakeOver.$comp")
+
+    @Synchronized fun endTakeOver(context: Context, comp: String, request: String) {
+        if (takeOverRequest(context, comp) == request) prefs(context).edit().remove("componentTakeOver.$comp").commit()
+    }
+
+    @Synchronized fun abandonTakeOver(context: Context, comp: String, request: String): Boolean {
+        if (takeOverRequest(context, comp) != request) return false
+        setComponentMode(context, comp, ComponentUpdates.MANUAL)
+        return true
+    }
+
+    fun autoTakenOver(context: Context, comp: String): Boolean =
+        componentMode(context, comp) == ComponentUpdates.AUTO && !takeOverPending(context, comp)
 
     fun fexChoice(context: Context): FexCatalog.Choice = prefs(context).let { p ->
         FexCatalog.Choice(
@@ -966,12 +1030,15 @@ object SessionPrefs {
         )
     }
 
-    fun setFexChoice(context: Context, choice: FexCatalog.Choice) {
+    @Synchronized fun setFexChoice(context: Context, choice: FexCatalog.Choice) {
         require(choice.mode in FexCatalog.MODES)
         val edit = prefs(context).edit()
-        if (choice != fexChoice(context)) {
+        val before = fexChoice(context)
+        if (choice != before) {
             edit.putLong("fexChoiceAt", System.currentTimeMillis())
         }
+        if (choice.mode != FexCatalog.AUTO) edit.remove("componentTakeOver.fex")
+        else if (before.mode != FexCatalog.AUTO) edit.putString("componentTakeOver.fex", UUID.randomUUID().toString())
         edit.putString("fexMode", choice.mode).putString("fexPair", choice.pair)
             .putString("fexMixLinux", choice.linux).putString("fexMixWindows", choice.windows).commit()
     }
@@ -1031,6 +1098,20 @@ object SessionPrefs {
         prefs(context).edit().putStringSet("gpuAutoInstalled", ids.toSet()).apply()
     }
 
+    fun refusedBundledDriver(context: Context): String = prefs(context).getString("refusedBundledDriver", "").orEmpty()
+
+    fun setRefusedBundledDriver(context: Context, id: String) {
+        prefs(context).edit().putString("refusedBundledDriver", id).apply()
+    }
+
+    const val METERED_DRIVER_DECLINED = "declined:"
+
+    fun meteredDriverAnswer(context: Context): String? = prefs(context).getString("meteredDriverAnswer", null)
+
+    fun setMeteredDriverAnswer(context: Context, answer: String) {
+        prefs(context).edit().putString("meteredDriverAnswer", answer).apply()
+    }
+
     fun displayDriverFromAuto(context: Context): Boolean {
         val id = androidDriver(context)
         return id.isEmpty() || (gpuDriverMode(context) == GPU_DRIVERS_AUTO && id in gpuAutoInstalled(context))
@@ -1081,6 +1162,23 @@ object SessionPrefs {
 
     fun setSessionSnapshots(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean("sessionSnapshots", on).apply()
+    }
+
+    private fun adaptiveDelay(seconds: Int) = seconds.takeIf { it in adaptiveSuspendDelays } ?: 0
+
+    fun adaptiveSuspendDelaySeconds(context: Context): Int =
+        adaptiveDelay(prefs(context).getInt(ADAPTIVE_DELAY, 0))
+
+    fun setAdaptiveSuspendDelaySeconds(context: Context, seconds: Int) {
+        prefs(context).edit().putInt(ADAPTIVE_DELAY, adaptiveDelay(seconds)).apply()
+        SessionService.suspendPolicyChanged(context)
+    }
+
+    fun adaptiveSuspendOnLowMemory(context: Context): Boolean = prefs(context).getBoolean(ADAPTIVE_LOW_MEMORY, true)
+
+    fun setAdaptiveSuspendOnLowMemory(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(ADAPTIVE_LOW_MEMORY, enabled).apply()
+        SessionService.suspendPolicyChanged(context)
     }
 
     fun valveProtonOnDemand(context: Context): Boolean = prefs(context).getBoolean("valveProtonOnDemand", true)
@@ -1252,6 +1350,14 @@ object SessionPrefs {
         prefs(context).edit().putBoolean("syncFallback", on).apply()
     }
 
+    fun steamSleep(context: Context): Boolean = prefs(context).getBoolean("steamSleep", true)
+
+    fun steamSleepChosen(context: Context): Boolean = prefs(context).contains("steamSleep")
+
+    fun setSteamSleep(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("steamSleep", on).apply()
+    }
+
     fun paceCores(context: Context): Boolean = prefs(context).getBoolean("paceCores", true)
 
     fun setPaceCores(context: Context, on: Boolean) {
@@ -1289,6 +1395,12 @@ object SessionPrefs {
         prefs(context).edit().putBoolean("protonOnCard", on).apply()
     }
 
+    fun cacheOnCard(context: Context, kind: CardCaches.Kind): Boolean = prefs(context).getBoolean("cacheOnCard.${kind.key}", false)
+
+    fun setCacheOnCard(context: Context, kind: CardCaches.Kind, on: Boolean) {
+        prefs(context).edit().putBoolean("cacheOnCard.${kind.key}", on).apply()
+    }
+
     fun setMountSharedStorage(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean("mountSharedStorage", on).apply()
     }
@@ -1307,6 +1419,23 @@ object SessionPrefs {
 
     fun setCursorComposite(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean("cursorComposite", on).apply()
+    }
+
+    private val CURSOR_SIZE_PERCENT_OPTIONS = setOf(100, 150, 200, 300)
+
+    fun cursorSizeAvailable(context: Context): Boolean =
+        !(DeviceSupport.switchTegra() && steamClientArch(context) == "arm64" &&
+            androidDriver(context).isEmpty() && linuxDriver(context).isEmpty())
+
+    fun cursorSizePercentConfigured(context: Context): Boolean =
+        prefs(context).contains("cursorSizePercent")
+
+    fun cursorSizePercent(context: Context): Int =
+        prefs(context).getInt("cursorSizePercent", 100).takeIf { it in CURSOR_SIZE_PERCENT_OPTIONS } ?: 100
+
+    fun setCursorSizePercent(context: Context, percent: Int) {
+        require(percent in CURSOR_SIZE_PERCENT_OPTIONS)
+        prefs(context).edit().putInt("cursorSizePercent", percent).apply()
     }
 
     @JvmStatic
@@ -1345,9 +1474,15 @@ object SessionPrefs {
         prefs(context).getString("steamController", CONTROLLER_DECK) ?: CONTROLLER_DECK
     fun setSteamController(context: Context, id: String) { prefs(context).edit().putString("steamController", id).apply() }
 
+    fun switchProInputDevice(context: Context): String = prefs(context).getString("switchProInputDevice", "").orEmpty()
+    fun setSwitchProInputDevice(context: Context, device: String) {
+        prefs(context).edit().putString("switchProInputDevice", device).apply()
+    }
+
     fun builtinPad(context: Context): Boolean = steamController(context) != CONTROLLER_NONE
     fun padType(id: String): Int = when (id) {
         CONTROLLER_STEAM -> com.droiddeck.launcher.input.FakeInputWriter.PAD_TYPE_STEAM
+        CONTROLLER_SWITCH_PRO -> com.droiddeck.launcher.input.FakeInputWriter.PAD_TYPE_SWITCH_PRO
         CONTROLLER_XBOX360 -> com.droiddeck.launcher.input.FakeInputWriter.PAD_TYPE_XBOX
         CONTROLLER_DS4 -> com.droiddeck.launcher.input.FakeInputWriter.PAD_TYPE_DS4
         CONTROLLER_DUALSENSE -> com.droiddeck.launcher.input.FakeInputWriter.PAD_TYPE_DUALSENSE
@@ -1402,6 +1537,11 @@ object SessionPrefs {
 
     fun steamGpuDrawingShown(context: Context, systemDriverPath: Boolean = systemDriverSteamPath(context)): Boolean =
         steamGpuCompositing(context) && (!systemDriverPath || prefs(context).contains("steamGpuCompositing"))
+
+    fun steamSoftwareCompositingChosen(context: Context): Boolean =
+        softwareCompositingChosen(steamGpuCompositingAllowed(), steamGpuCompositing(context))
+
+    internal fun softwareCompositingChosen(switchShown: Boolean, gpuDrawing: Boolean): Boolean = switchShown && !gpuDrawing
 
     fun steamGpuCompositingChosen(context: Context, mode: String): Boolean =
         mode == SessionService.MODE_STEAM && steamGpuDrawingShown(context, true)
@@ -1623,9 +1763,9 @@ object SessionPrefs {
     fun clearCachedApps(context: Context): Boolean = prefs(context).getBoolean("clearCachedApps", false)
     fun setClearCachedApps(context: Context, on: Boolean) { prefs(context).edit().putBoolean("clearCachedApps", on).apply() }
 
-    fun backgroundAppLimit(context: Context): Int =
-        prefs(context).getInt("backgroundAppLimit", com.droiddeck.launcher.core.BackgroundAppLimit.OFF)
-            .takeIf { it in com.droiddeck.launcher.core.BackgroundAppLimit.CHOICES } ?: com.droiddeck.launcher.core.BackgroundAppLimit.OFF
+    fun backgroundAppLimit(context: Context): Int = com.droiddeck.launcher.core.BackgroundAppLimit.choice(
+        prefs(context).getInt("backgroundAppLimit", com.droiddeck.launcher.core.BackgroundAppLimit.OFF),
+    )
     fun setBackgroundAppLimit(context: Context, limit: Int) {
         require(limit in com.droiddeck.launcher.core.BackgroundAppLimit.CHOICES)
         prefs(context).edit().putInt("backgroundAppLimit", limit).apply()
@@ -1830,7 +1970,10 @@ object SessionPrefs {
             line.split('\t').takeIf { it.size == 2 && it[0].isNotEmpty() && it[1].isNotEmpty() }?.let { it[0] to it[1] }
         }
 
-    fun setGameFolderBinds(context: Context, binds: List<Pair<String, String>>) {
+    fun updateGameFolderBinds(context: Context, change: (List<Pair<String, String>>) -> List<Pair<String, String>>) =
+        synchronized(addedGameLock) { setGameFolderBinds(context, change(gameFolderBinds(context))) }
+
+    fun setGameFolderBinds(context: Context, binds: List<Pair<String, String>>) = synchronized(addedGameLock) {
         prefs(context).edit().putString("gameFolderBinds", binds.distinctBy { it.first }.joinToString("\n") { "${it.first}\t${it.second}" }).apply()
     }
 
@@ -1866,6 +2009,16 @@ object SessionPrefs {
 
     fun setAddedGameLaunch(context: Context, folderPath: String, options: String) {
         prefs(context).edit().putString("addedLaunch:$folderPath", options.trim()).apply()
+    }
+
+    fun addedGameTrainers(context: Context, folderPath: String): String =
+        prefs(context).getString("addedTrainers:$folderPath", "") ?: ""
+
+    fun allAddedGameTrainers(context: Context): List<String> =
+        prefs(context).all.mapNotNull { (key, value) -> (value as? String)?.takeIf { key.startsWith("addedTrainers:") } }
+
+    fun setAddedGameTrainers(context: Context, folderPath: String, json: String) {
+        prefs(context).edit().putString("addedTrainers:$folderPath", json).apply()
     }
 
     fun addedGameAdopted(context: Context, folderPath: String, field: String): String? =
@@ -1954,7 +2107,8 @@ object SessionPrefs {
 
     internal fun movedAddedGame(all: Map<String, *>, from: String, to: String): Map<String, Pair<String, Any?>> =
         all.filterKeys { it.startsWith("added") && it.endsWith(":$from") }.mapValues { (name, value) ->
-            val moved = if (value is String && (value == from || value.startsWith("$from/"))) to + value.removePrefix(from) else value
+            val moved = if (value is String && name.startsWith("addedTrainers:")) com.droiddeck.launcher.frontend.Trainers.moved(value, from, to)
+                else if (value is String && (value == from || value.startsWith("$from/"))) to + value.removePrefix(from) else value
             name.removeSuffix(from) + to to moved
         }
 
@@ -2064,7 +2218,8 @@ object SessionPrefs {
 
     fun hdrKey(mode: String): String = "hdr.$mode"
 
-    fun isSuspendKey(key: String?): Boolean = key?.startsWith("suspendPolicy.") == true || key == STEAM_DOWNLOADS_IN_BACKGROUND
+    fun isSuspendKey(key: String?): Boolean = key?.startsWith("suspendPolicy.") == true ||
+        key == STEAM_DOWNLOADS_IN_BACKGROUND || key == ADAPTIVE_DELAY || key == ADAPTIVE_LOW_MEMORY
 
     fun hdr(context: Context, mode: String): Boolean = prefs(context).getBoolean(hdrKey(mode), false)
 
@@ -2072,8 +2227,13 @@ object SessionPrefs {
         prefs(context).edit().putBoolean(hdrKey(mode), on).apply()
     }
 
-    /** Restart-scoped opt-in; not inferred from Zero-copy (which defaults on). */
-    fun producerAcquireFences(context: Context): Boolean = prefs(context).getBoolean("producerAcquireFences", false)
+    /**
+     * Applied at the next session. Linux before 6.0 cannot export a dma-buf's fence, so without this every
+     * game frame there is copied before it is shown.
+     */
+    fun producerAcquireFences(
+        context: Context, kernel: String = System.getProperty("os.version").orEmpty(),
+    ): Boolean = prefs(context).getBoolean("producerAcquireFences", !ZramSupport.kernelAtLeast(kernel, 6, 0))
 
     fun setProducerAcquireFences(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean("producerAcquireFences", on).apply()
@@ -2100,9 +2260,15 @@ object SessionPrefs {
     fun hostFrameCap(overrideHz: Float, panelHz: Float): Int =
         if (overrideHz > 1f && panelHz - overrideHz > 1f) Math.round(overrideHz) else 0
 
+    fun gamescopeFrameLimit(noSteamSession: Boolean, sessionLimit: Int): Int? =
+        if (noSteamSession) sessionLimit.coerceAtLeast(0) else null
+
+    /** QuickSRNet on the phone's NPU ([NpuScalingFilter]). */
+    const val UPSCALER_NPU = 9
+
     val upscalerChoices = listOf(
         2 to "Nearest", 0 to "Linear", 4 to "AMD FSR 1", 3 to "Snapdragon GSR",
-        8 to "Snapdragon GSR (quality)", 7 to "NVIDIA NIS", 6 to "Sharpen only",
+        8 to "Snapdragon GSR (quality)", 7 to "NVIDIA NIS", UPSCALER_NPU to "NPU (QuickSRNet)", 6 to "Sharpen only",
     )
 
     private val upscalerLabels = mapOf(
@@ -2110,8 +2276,12 @@ object SessionPrefs {
         8 to R.string.sprefs_upscaler_gsr_quality, 6 to R.string.sprefs_upscaler_sharpen,
     )
 
-    fun upscalerChoices(context: Context): List<Pair<Int, String>> =
-        upscalerChoices.map { (mode, label) -> mode to (upscalerLabels[mode]?.let(context::getString) ?: label) }
+    /** The NPU filter is offered only with a working NPU, or while it is the saved choice, so that its name still shows. */
+    internal fun offeredUpscalers(npu: Boolean, saved: Int? = null): List<Pair<Int, String>> =
+        upscalerChoices.filter { npu || it.first != UPSCALER_NPU || saved == UPSCALER_NPU }
+
+    fun upscalerChoices(context: Context, saved: Int?): List<Pair<Int, String>> =
+        offeredUpscalers(npu = UpscaleComponent.npu() != null, saved).map { (mode, label) -> mode to (upscalerLabels[mode]?.let(context::getString) ?: label) }
 
     fun canonicalUpscaler(mode: Int): Int = when (mode) {
         1 -> 0
@@ -2147,10 +2317,10 @@ object SessionPrefs {
         ).apply()
     }
 
-    /** Mirrors vk_present.c upscale_after_generation() for Auto mode. */
+    /** Mirrors vk_present.c upscale_after_generation() for Auto mode. The NPU filter always runs before. */
     fun autoUpscaleAfterFrameGen(upscaler: Int, lsfgNpu: Boolean): Boolean {
         val m = canonicalUpscaler(upscaler)
-        return !lsfgNpu || m == 3 || m == 8
+        return m != UPSCALER_NPU && (!lsfgNpu || m == 3 || m == 8)
     }
 
     /**

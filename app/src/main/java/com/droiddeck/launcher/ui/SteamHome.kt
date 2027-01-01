@@ -1,5 +1,11 @@
 package com.droiddeck.launcher.ui
 
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
+import android.view.KeyEvent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.fillMaxWidth
 import com.droiddeck.launcher.R
@@ -32,12 +38,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,10 +82,14 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import coil.size.Scale
 import coil.transform.RoundedCornersTransformation
+import coil.transform.Transformation
+import java.util.Collections
+import java.util.WeakHashMap
 import kotlin.math.roundToInt
 import com.droiddeck.launcher.session.OfflineMode.Mode
 import kotlinx.coroutines.Dispatchers
@@ -194,7 +206,6 @@ internal fun SteamHome(s: FrontEndState, a: FrontEndActions, modifier: Modifier)
             val onboardingRows = com.droiddeck.launcher.session.Onboarding.rows(onboardingActive, onboardingFailed, onboardingFacts)
             val firstRun by com.droiddeck.launcher.session.Onboarding.firstRun.collectAsState()
             val settling = firstRun && onboardingActive.isNotEmpty() && com.droiddeck.launcher.session.Onboarding.pending(onboardingRows)
-            val limitBlocks = com.droiddeck.launcher.core.PhantomProcessLimit.blocksSteam(s.phantomProcessStatus)
             val mark: @Composable () -> Unit = {
                 Wordmark(if (narrow) 30.dp else 40.dp)
             }
@@ -202,8 +213,6 @@ internal fun SteamHome(s: FrontEndState, a: FrontEndActions, modifier: Modifier)
                 if (!settling && (s.busy || (s.available != null && s.available != s.installed))) RuntimeChip(s)
                 else if (!settling && setupNeedsAttention(s)) SecondaryButton(stringResource(R.string.play_needs_you), compact = true,
                     modifier = Modifier.testTag("play-needs-you")) { SetupTabs.openSection = SettingsSection.OVERVIEW }
-                else if (!settling && s.integration.suggested && signedIn && !limitBlocks)
-                    IntegrationSuggestion(s.integration, { a.onSteamIntegration(null) }, a.onDismissIntegration)
             }
             if (narrow) Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -237,8 +246,28 @@ internal fun SteamHome(s: FrontEndState, a: FrontEndActions, modifier: Modifier)
                 stringResource(if (limitBlocks) R.string.onboarding_button_finish else R.string.onboarding_button_getting_ready, overall),
                 enabled = limitBlocks, main = true, large = true, progress = overall / 100f,
                 modifier = Modifier.testTag("play-steam"), onClick = { a.onQueuePlaySteam(); ChildProcessSetup.request?.invoke() ?: a.onShowPhantomGate() },
-            ) else CompositionLocalProvider(LocalRingBeckon provides true) {
-                PrimaryButton(stringResource(R.string.games_play_steam), enabled = !s.busy, main = true, large = true, icon = Icons.Filled.PlayArrow, modifier = Modifier.testTag("play-steam"), onClick = click)
+            ) else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val hibernated = s.frozenSessions.firstOrNull { it.auto }
+                val playFocus = remember { FocusRequester() }
+                if (hibernated != null) PrimaryButton(
+                    stringResource(R.string.frozen_thaw_game, hibernated.name), enabled = !s.busy && !s.sessionRunning, main = true, large = true,
+                    icon = Icons.Outlined.Restore,
+                    modifier = Modifier.testTag("thaw-hibernated").onKeyEvent { e ->
+                        val k = e.nativeKeyEvent
+                        if (k.keyCode != KeyEvent.KEYCODE_DPAD_DOWN || s.busy) false
+                        else {
+                            if (k.action == KeyEvent.ACTION_DOWN && k.repeatCount == 0) runCatching { playFocus.requestFocus() }
+                            true
+                        }
+                    },
+                    onClick = { a.onThawSlot(hibernated.id) },
+                )
+                CompositionLocalProvider(LocalRingBeckon provides (hibernated == null)) {
+                    PrimaryButton(
+                        stringResource(R.string.games_play_steam), enabled = !s.busy, main = hibernated == null, large = true,
+                        icon = Icons.Filled.PlayArrow, modifier = Modifier.focusRequester(playFocus).testTag("play-steam"), onClick = click,
+                    )
+                }
             }
         },
         rows = { tab -> a.modeSheet(mode, tab, extras) },
@@ -290,6 +319,7 @@ internal fun CapsuleWall(
     modifier: Modifier = Modifier,
     owned: List<Pair<Int, java.io.File>> = emptyList(),
     featured: List<com.droiddeck.launcher.frontend.SteamFeatured.Game> = emptyList(),
+    pictures: Boolean = LauncherPictures.held,
 ) {
     val pal = LocalPalette.current
     val blank = remember(pal) { WallCapsule(Brush.linearGradient(listOf(pal.surface, pal.background)), edge = pal.line) }
@@ -299,7 +329,7 @@ internal fun CapsuleWall(
         val store = if (owned.isEmpty()) featured.filter { shown.add(it.appId) }.map { it.name to it.art } else emptyList()
         (library + store).take((WALL_DISTINCT - games.size).coerceAtLeast(0))
     }
-    TiltedWall(games.size + padding.size, driftMs, modifier) { i ->
+    TiltedWall(games.size + padding.size, driftMs, modifier, pictures = pictures) { i ->
         when {
             i < games.size -> WallCapsule(artBrush(hueOf(games[i].name)), games[i].art)
             i - games.size < padding.size -> padding[i - games.size].let { (seed, art) -> WallCapsule(artBrush(hueOf(seed)), art) }
@@ -319,6 +349,7 @@ internal fun TiltedWall(
     capH: androidx.compose.ui.unit.Dp = 168.dp,
     gap: androidx.compose.ui.unit.Dp = 14.dp,
     corner: androidx.compose.ui.unit.Dp = 10.dp,
+    pictures: Boolean = LauncherPictures.held,
     capsule: (index: Int) -> WallCapsule,
 ) {
     val still = Motion.scale == 0f
@@ -358,7 +389,13 @@ internal fun TiltedWall(
         val barH = with(density) { 12.dp.toPx() }
         val indexOf = { c: Int, i: Int -> if (count == 0) 0 else (c * 5 + (i % perRun) * 3) % count }
         val shown = remember(count, columns, perRun) { (0 until columns).flatMap { c -> (0 until perRun).map { indexOf(c, it) } }.distinct() }
+        // A stopped window keeps what its last frame drew, so the wall leaves as a whole and not only its pictures.
+        if (!pictures) return@BoxWithConstraints
         val looks = HashMap<Int, Pair<WallCapsule, Painter?>>(shown.size * 2)
+        // Compose can keep a removed node and its draw block for a long time, so the pictures leave the map with the wall.
+        val drawn = remember { arrayOfNulls<HashMap<Int, Pair<WallCapsule, Painter?>>>(1) }
+        drawn[0] = looks
+        DisposableEffect(Unit) { onDispose { drawn[0]?.clear() } }
         for (index in shown) key(index) {
             val look = capsule(index)
             looks[index] = look to (look.art?.let { rememberCapsuleArt(it, cap, radius) } ?: look.icon?.let { rememberIcon(it) })
@@ -394,6 +431,24 @@ internal fun TiltedWall(
     }
 }
 
+/** Rounding gives every cover an alpha channel, so whether the tile behind shows through is read from the picture before it. */
+internal class RoundedCover(radius: Float) : Transformation {
+    private val corners = RoundedCornersTransformation(radius)
+    override val cacheKey = "cover-${corners.cacheKey}"
+    override suspend fun transform(input: Bitmap, size: coil.size.Size): Bitmap =
+        corners.transform(input, size).also { if (input.hasAlpha()) seeThrough.add(it) }
+
+    companion object {
+        private val seeThrough: MutableSet<Bitmap> = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
+        fun hidesTile(rounded: Bitmap): Boolean = rounded !in seeThrough
+    }
+}
+
+private fun hidesTile(art: Painter?): Boolean {
+    val loaded = (art as? AsyncImagePainter)?.state as? AsyncImagePainter.State.Success
+    return (loaded?.result?.drawable as? BitmapDrawable)?.bitmap?.let(RoundedCover::hidesTile) ?: false
+}
+
 @Composable
 private fun rememberCapsuleArt(model: Any, size: Size, radius: Float): Painter {
     val context = LocalContext.current
@@ -402,7 +457,7 @@ private fun rememberCapsuleArt(model: Any, size: Size, radius: Float): Painter {
     return rememberAsyncImagePainter(
         remember(model, w, h, radius) {
             ImageRequest.Builder(context).data(model).apply { if (w > 0 && h > 0) this.size(w, h) }.scale(Scale.FILL)
-                .transformations(RoundedCornersTransformation(radius)).build()
+                .transformations(RoundedCover(radius)).build()
         },
     )
 }
@@ -412,7 +467,7 @@ private fun rememberIcon(model: Any): Painter =
     if (model is Int) androidx.compose.ui.res.painterResource(model) else rememberAsyncImagePainter(model)
 
 private fun DrawScope.drawCapsule(look: WallCapsule, art: Painter?, radius: Float, line: Float, barH: Float = 0f) {
-    drawRoundRect(look.ground, size = size, cornerRadius = CornerRadius(radius))
+    if (look.icon != null || !hidesTile(art)) drawRoundRect(look.ground, size = size, cornerRadius = CornerRadius(radius))
     look.bar?.let { drawRect(it, Offset(0f, size.height - barH), Size(size.width, barH)) }
     if (art != null && look.icon != null) {
         val side = minOf(size.width, size.height - (if (look.bar != null) barH else 0f)) * 0.5f

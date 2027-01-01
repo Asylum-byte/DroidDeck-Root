@@ -70,6 +70,6 @@ DD-Turnip 1.2.0 in *Cyberpunk 2077* (`960x540 -> 1920x1080`, `model=fsr4fast`,
 ## Related PRs
 
 - Companion Vela PR: https://github.com/zrprod9-cmyk/vela/pull/16
-- Independent of [#3674](https://github.com/Droid-Deck/DroidDeck/pull/3674)
+- Independent of [#3674](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/3674)
   (Hexagon DSP motion estimation for LSFG; both use optional `libcdsprpc.so`)
-  and [#3399](https://github.com/Droid-Deck/DroidDeck/pull/3399).
+  and [#3399](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/3399).

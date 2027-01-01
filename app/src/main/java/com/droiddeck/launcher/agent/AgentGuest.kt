@@ -21,6 +21,8 @@ object AgentGuest {
 
     var focusRevision by mutableIntStateOf(0)
         @androidx.annotation.VisibleForTesting internal set
+    @Volatile var focusedApp: Long? = null
+        @androidx.annotation.VisibleForTesting internal set
 
     /** Called on the observer's thread whenever the window in front of the session changes. */
     @Volatile var focusChanged: (() -> Unit)? = null
@@ -57,6 +59,7 @@ object AgentGuest {
             observer?.stopWatching()
             observer = null
             lastFocusKey = null
+            focusedApp = null
             main.post { steamKeyboard = false; desktopTextField = false; gameTextField = false; gameProgram = null }
             val dir = dir(context)
             dir.deleteRecursively()
@@ -87,6 +90,7 @@ object AgentGuest {
         synchronized(lock) {
             observer?.stopWatching()
             observer = null
+            focusedApp = null
             main.post { steamKeyboard = false; desktopTextField = false; gameTextField = false; gameProgram = null }
         }
     }
@@ -155,23 +159,35 @@ object AgentGuest {
         SessionEvents.record("game.ime.changed", mapOf("textField" to focused, "program" to program, "seq" to snapshot.optInt("seq")))
     }
 
+    internal fun nextFocusedApp(current: Long?, hasFocused: Boolean, focused: Long?): Long? =
+        if (hasFocused) focused else current
+
     private fun recordFocus(source: FileObserver, snapshot: JSONObject, onGameFocus: ((Long) -> Unit)?) {
+        val aliases = appAliases(snapshot)
+        val aliasesJson = snapshot.optJSONObject("appAliases")?.toString()
         val fields = linkedMapOf<String, Any?>(
             "focusedApp" to snapshot.opt("focusedApp"),
             "focusableApps" to snapshot.optJSONArray("focusableApps")?.toString(),
             "baselayerAppIds" to snapshot.optJSONArray("baselayerAppIds")?.toString(),
         )
+        if (aliasesJson != null) fields["appAliases"] = aliasesJson
         val key = fields.values.joinToString("|")
+        val hasFocused = snapshot.has("focusedApp")
+        val focused = resolveAppId(
+            snapshot.optLong("focusedApp").takeIf { hasFocused && !snapshot.isNull("focusedApp") },
+            aliases,
+        )
         synchronized(lock) {
             // a read that finished after the next session's agent was started is that session's no longer
             if (source !== observer) return
             if (key == lastFocusKey) return
             lastFocusKey = key
+            focusedApp = nextFocusedApp(focusedApp, hasFocused, focused)
         }
         main.post { focusRevision++ }
         focusChanged?.invoke()
         SessionEvents.record("focus.changed", fields + ("seq" to snapshot.optInt("seq")))
-        if (snapshot.has("focusedApp")) snapshot.optLong("focusedApp").takeIf { it > 0 }?.let { onGameFocus?.invoke(it) }
+        focused?.takeIf { it > 0 }?.let { onGameFocus?.invoke(it) }
     }
 
     fun hello(context: Context): JSONObject? {
@@ -190,9 +206,42 @@ object AgentGuest {
         return result.optLong("appId").takeIf { it in 1..4_294_967_295L }
     }
 
+    internal fun appAliases(snapshot: JSONObject?): Map<Long, Long> {
+        val obj = snapshot?.optJSONObject("appAliases") ?: return emptyMap()
+        val out = LinkedHashMap<Long, Long>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val raw = keys.next()
+            val from = raw.toLongOrNull()?.takeIf { it > 0 } ?: continue
+            val to = obj.optLong(raw, 0L).takeIf { it in 1L..4_294_967_295L } ?: continue
+            out[from] = to
+        }
+        return out
+    }
+
+    internal fun resolveAppId(appId: Long?, aliases: Map<Long, Long>): Long? =
+        appId?.let { aliases[it] ?: it }
+
+    fun focusedAppId(snapshot: JSONObject?): Long? {
+        if (snapshot == null || !snapshot.has("focusedApp") || snapshot.isNull("focusedApp")) return null
+        return resolveAppId(snapshot.optLong("focusedApp"), appAliases(snapshot))
+    }
+
+    fun focusableAppIds(snapshot: JSONObject?): List<Long> {
+        val apps = snapshot?.optJSONArray("focusableApps") ?: return emptyList()
+        val aliases = appAliases(snapshot)
+        return buildList {
+            for (index in 0 until apps.length()) {
+                val id = apps.optLong(index).takeIf { it > 0 } ?: continue
+                add(aliases[id] ?: id)
+            }
+        }
+    }
+
     fun activeSteamAppId(context: Context, installedAppIds: Set<Long>): Long? {
         val snapshot = focus(context) ?: return null
-        val focusedAppId = snapshot.optLong("focusedApp").takeIf { snapshot.has("focusedApp") }
+        val aliases = appAliases(snapshot)
+        val focusedAppId = snapshot.optLong("focusedApp").takeIf { snapshot.has("focusedApp") && !snapshot.isNull("focusedApp") }
         val focusableAppIds = snapshot.optJSONArray("focusableApps")?.let { apps ->
             buildList {
                 for (index in 0 until apps.length()) {
@@ -207,20 +256,24 @@ object AgentGuest {
                 }
             }
         }.orEmpty()
-        return activeInstalledSteamAppId(focusedAppId, focusableAppIds, installedAppIds, baselayerAppIds)
+        return activeInstalledSteamAppId(focusedAppId, focusableAppIds, installedAppIds, baselayerAppIds, aliases)
     }
 
-    internal fun focusedInstalledSteamAppId(focusedAppId: Long?, installedAppIds: Set<Long>): Long? =
-        focusedAppId?.takeIf { it in installedAppIds }
+    internal fun focusedInstalledSteamAppId(
+        focusedAppId: Long?,
+        installedAppIds: Set<Long>,
+        aliases: Map<Long, Long> = emptyMap(),
+    ): Long? = resolveAppId(focusedAppId, aliases)?.takeIf { it in installedAppIds }
 
     internal fun activeInstalledSteamAppId(
         focusedAppId: Long?,
         focusableAppIds: List<Long>,
         installedAppIds: Set<Long>,
         baselayerAppIds: List<Long> = emptyList(),
-    ): Long? = focusedInstalledSteamAppId(focusedAppId, installedAppIds)
-        ?: focusableAppIds.filter { it in installedAppIds }.distinct().singleOrNull()
-        ?: baselayerAppIds.filter { it in installedAppIds }.distinct().singleOrNull()
+        aliases: Map<Long, Long> = emptyMap(),
+    ): Long? = focusedInstalledSteamAppId(focusedAppId, installedAppIds, aliases)
+        ?: focusableAppIds.map { aliases[it] ?: it }.filter { it in installedAppIds }.distinct().singleOrNull()
+        ?: baselayerAppIds.map { aliases[it] ?: it }.filter { it in installedAppIds }.distinct().singleOrNull()
 
     internal fun preferredInstalledSteamAppId(
         selectedAppId: Long?,
@@ -237,6 +290,19 @@ object AgentGuest {
         preferredInstalledSteamAppId(selectedAppId.getOrNull(), activeAppId, installedAppIds)?.let { return it }
         selectedAppId.exceptionOrNull()?.let { throw it }
         return null
+    }
+
+    fun launch(context: Context, command: String, appId: Long?, dir: String?): JSONObject {
+        val request = JSONObject().put("kind", "launch").put("command", command)
+        if (appId != null) request.put("appId", appId.toString())
+        if (dir != null) request.put("dir", dir)
+        return call(context, request, 15_000)
+    }
+
+    fun switchWindow(context: Context, window: Int, display: String?): JSONObject {
+        val request = JSONObject().put("kind", "switch-window").put("window", window)
+        if (display != null) request.put("display", display)
+        return call(context, request, 15_000)
     }
 
     fun steamEval(context: Context, expression: String, timeoutMs: Long): JSONObject =
@@ -260,6 +326,8 @@ object AgentGuest {
     fun call(context: Context, request: JSONObject, timeoutMs: Long, trusted: Boolean = false): JSONObject {
         if (!trusted && request.optString("kind") in setOf("exec", "cdp")) AgentAccess.requireCommands(context)
         if (!SessionState.running) throw AgentException("NO_ACTIVE_SESSION", "There is no running session")
+        // These are answered by Steam's web helpers, which may be held while a game is in front.
+        if (request.optString("kind") in setOf("cdp", "launch", "quit", "steam-selection")) com.droiddeck.launcher.core.SteamSleep.wake(3_000)
         hello(context) ?: throw AgentException("AGENT_UNAVAILABLE", "The guest agent is not running in this session (yet)")
         val dir = dir(context)
         val requests = File(dir, "req").apply { mkdirs() }

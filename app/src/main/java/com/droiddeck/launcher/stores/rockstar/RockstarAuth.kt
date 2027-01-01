@@ -11,6 +11,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.security.SecureRandom
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 object RockstarAuth {
     private const val TAG = "RockstarAuth"
@@ -27,9 +29,12 @@ object RockstarAuth {
     const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
     private const val PREFS = "stores.rockstar"
     private const val TICKET_MARGIN_MS = 15 * 60 * 1000L
-    private val lock = Any()
+    private const val PREPARATION_WAIT_NANOS = 120_000_000_000L
+    internal const val NEVER = -1L
+    private val lock = ReentrantLock()
+    internal var signedOutAt = NEVER
 
-    class Ticket(val ticket: String, val sessionKey: String, val sessionTicket: String, val rockstarId: String, val nickname: String, val expiresAt: Long, val email: String = "", val sdkTicket: String = "")
+    class Ticket(val ticket: String, val sessionKey: String, val sessionTicket: String, val rockstarId: String, val nickname: String, val expiresAt: Long, val email: String = "", val sdkTicket: String = "", val signedInAt: Long = 0L)
 
     internal fun fingerprint(context: Context): JSONObject {
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -135,22 +140,25 @@ object RockstarAuth {
             .put("login_guid", o.optString("LoginGuid").takeIf { it != "null" }.orEmpty())
             .put("display_name", "Rockstar Games")
             .put("signed_in_at", System.currentTimeMillis())
-        StoreAccounts.write(context.applicationContext, Store.ROCKSTAR, account)
-        val t = runCatching { mint(context) }.onFailure { Log.w(TAG, "first ticket: ${it.message}") }.getOrNull()
-        if (t == null) {
-            StoreAccounts.clear(context.applicationContext, Store.ROCKSTAR)
-            return "ticket"
+        lock.withLock {
+            StoreAccounts.write(context.applicationContext, Store.ROCKSTAR, account)
+            signedOutAt = NEVER
+            val t = runCatching { mint(context) }.onFailure { Log.w(TAG, "first ticket: ${it.message}") }.getOrNull()
+            if (t == null) {
+                StoreAccounts.clear(context.applicationContext, Store.ROCKSTAR)
+                return "ticket"
+            }
         }
+        com.droiddeck.launcher.stores.StoresState.run { post { expired.remove(Store.ROCKSTAR) } }
         com.droiddeck.launcher.session.SessionFiles.ensureRockstarService(context)
         return null
     }
 
-    fun ticket(context: Context, fresh: Boolean = false): Ticket? = synchronized(lock) {
+    fun ticket(context: Context, fresh: Boolean = false): Ticket? = lock.withLock {
         val o = StoreAccounts.read(context.applicationContext, Store.ROCKSTAR) ?: return null
         if (!fresh) {
             val current = stored(o)
-            if (com.droiddeck.launcher.session.SessionState.running &&
-                com.droiddeck.launcher.stores.StoreLaunchRequests.lastLaunched?.first == Store.ROCKSTAR) {
+            if (playing()) {
                 return current?.takeIf { it.expiresAt > System.currentTimeMillis() }
             }
             current?.takeIf { it.expiresAt - System.currentTimeMillis() > TICKET_MARGIN_MS }?.let { return it }
@@ -158,9 +166,46 @@ object RockstarAuth {
         runCatching { mint(context) }.onFailure { Log.w(TAG, "ticket: ${it.message}") }.getOrNull()
     }
 
+    fun renewed(context: Context, signedInAt: Long, refused: String?, stopped: () -> Boolean = { false }): Ticket? {
+        val until = System.nanoTime() + PREPARATION_WAIT_NANOS
+        while (!stopped()) {
+            val begun = com.droiddeck.launcher.stores.StoreLaunchRequests.rockstarPreparationsBegun()
+            val preparing = launching()
+            renewedNow(context, signedInAt, refused, stopped)?.let { return it }
+            val prepared = preparing || begun != com.droiddeck.launcher.stores.StoreLaunchRequests.rockstarPreparationsBegun()
+            if (!prepared || !signedInAs(context, signedInAt, stopped)) return null
+            if (!com.droiddeck.launcher.stores.StoreLaunchRequests.awaitRockstarPrepared(until, stopped)) return null
+        }
+        return null
+    }
+
+    private fun renewedNow(context: Context, signedInAt: Long, refused: String?, stopped: () -> Boolean): Ticket? = unlessStopped(stopped) {
+        val current = StoreAccounts.read(context.applicationContext, Store.ROCKSTAR)?.takeIf { signedInAt > signedOutAt && it.optLong("signed_in_at") == signedInAt } ?: return null
+        if (refused == null) return ticket(context)
+        if (current.optString("ticket") != refused) {
+            return stored(current)?.takeIf { it.expiresAt > System.currentTimeMillis() } ?: ticket(context)
+        }
+        if (playing()) null else ticket(context, fresh = true)
+    }
+
+    fun signedInAs(context: Context, signedInAt: Long, stopped: () -> Boolean = { false }): Boolean = unlessStopped(stopped) {
+        signedInAt > signedOutAt && StoreAccounts.read(context.applicationContext, Store.ROCKSTAR)?.optLong("signed_in_at") == signedInAt
+    } ?: false
+
+    private inline fun <T> unlessStopped(noinline stopped: () -> Boolean, work: () -> T): T? {
+        if (!com.droiddeck.launcher.session.acquireProtonInstallLock(lock, stopped)) return null
+        return try { work() } finally { lock.unlock() }
+    }
+
+    private fun launching() = com.droiddeck.launcher.session.SessionState.running &&
+        com.droiddeck.launcher.stores.StoreLaunchRequests.rockstarPreparing()
+
+    private fun playing() = com.droiddeck.launcher.session.SessionState.running &&
+        com.droiddeck.launcher.stores.StoreLaunchRequests.rockstarRunning()
+
     private fun stored(o: JSONObject): Ticket? {
         val t = o.optString("ticket").takeIf { it.isNotEmpty() } ?: return null
-        return Ticket(t, o.optString("session_key"), o.optString("session_ticket"), o.optString("rockstar_id"), o.optString("display_name"), o.optLong("ticket_expires_at"), o.optString("email"), o.optString("sdk_ticket").takeIf { o.optInt("sdk_ticket_version") == 1 }.orEmpty())
+        return Ticket(t, o.optString("session_key"), o.optString("session_ticket"), o.optString("rockstar_id"), o.optString("display_name"), o.optLong("ticket_expires_at"), o.optString("email"), o.optString("sdk_ticket").takeIf { o.optInt("sdk_ticket_version") == 1 }.orEmpty(), o.optLong("signed_in_at"))
     }
 
     private fun mint(context: Context): Ticket {
@@ -175,7 +220,7 @@ object RockstarAuth {
             if (e.code.startsWith("AuthenticationFailed")) com.droiddeck.launcher.stores.StoresState.markSignInExpired(Store.ROCKSTAR)
             throw e
         }
-        val t = parseTicket(root) ?: throw IllegalStateException("no ticket in the answer")
+        val t = parseTicket(root, signedInAt = o.optLong("signed_in_at")) ?: throw IllegalStateException("no ticket in the answer")
         o.put("ticket", t.ticket).put("session_key", t.sessionKey).put("session_ticket", t.sessionTicket)
             .put("rockstar_id", t.rockstarId).put("ticket_expires_at", t.expiresAt).put("email", t.email).put("sdk_ticket", t.sdkTicket).put("sdk_ticket_version", 1)
         if (t.nickname.isNotEmpty()) o.put("display_name", t.nickname)
@@ -183,7 +228,7 @@ object RockstarAuth {
         return t
     }
 
-    internal fun parseTicket(root: org.w3c.dom.Element, now: Long = System.currentTimeMillis()): Ticket? {
+    internal fun parseTicket(root: org.w3c.dom.Element, now: Long = System.currentTimeMillis(), signedInAt: Long = 0L): Ticket? {
         val ticket = RockstarRos.text(root, "Ticket")?.takeIf { it.isNotEmpty() } ?: return null
         val account = RockstarRos.first(root, "RockstarAccount")
         val secs = RockstarRos.text(root, "SecsUntilExpiration")?.toLongOrNull() ?: 3600L
@@ -194,6 +239,7 @@ object RockstarAuth {
             now + secs * 1000L,
             account?.let { RockstarRos.text(it, "Email") }.orEmpty(),
             sdkTicket(root),
+            signedInAt,
         )
     }
 
@@ -236,5 +282,8 @@ object RockstarAuth {
         return output.toString()
     }
 
-    fun signOut(context: Context) = synchronized(lock) { StoreAccounts.clear(context.applicationContext, Store.ROCKSTAR) }
+    fun signOut(context: Context) = lock.withLock {
+        signedOutAt = System.currentTimeMillis()
+        StoreAccounts.clear(context.applicationContext, Store.ROCKSTAR)
+    }
 }

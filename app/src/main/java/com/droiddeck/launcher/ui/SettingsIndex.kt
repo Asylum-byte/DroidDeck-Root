@@ -21,6 +21,7 @@ internal enum class SettingsSection(val key: String, @StringRes val title: Int) 
 
 internal object RailRequest {
     var key by androidx.compose.runtime.mutableStateOf<String?>(null)
+    var subtab: String? = null
 }
 
 internal enum class SettingsPlace(@StringRes val title: Int) {
@@ -39,9 +40,11 @@ internal class SettingsEntry(
     val words: List<String> = emptyList(),
     val developer: Boolean = false,
     val tab: String? = null,
+    val subtab: String? = null,
     val frost: Boolean = false,
     val gameSpaceFan: Boolean = false,
     val discordPresence: Boolean = false,
+    val arm64Steam: Boolean = false,
 ) {
     /** Settings that only some devices or choices draw: [frost] is whether the frosted launcher is on. */
     fun shown(frost: Boolean): Boolean =
@@ -58,6 +61,7 @@ internal class SettingsEntry(
     fun matches(context: Context, query: String): Boolean {
         val q = query.trim().lowercase()
         if (q.isEmpty()) return false
+        if (arm64Steam && com.droiddeck.launcher.session.SessionPrefs.steamClientArch(context) == "x86_64") return false
         val text = (path(context) + words).joinToString(" ").lowercase()
         return q.split(Regex("\\s+")).all { it in text }
     }
@@ -81,6 +85,10 @@ internal object SettingsIndex {
         s(SettingsSection.PERFORMANCE, R.string.perf_override, "steam client cores", "cpu"),
         s(SettingsSection.PERFORMANCE, R.string.perf_game_cores, "cpu", "pin", "cores", "affinity"),
         s(SettingsSection.PERFORMANCE, R.string.perf_pace_cores, "cpu"),
+        SettingsEntry(
+            SettingsPlace.SETTINGS, R.string.perf_steam_sleep, section = SettingsSection.PERFORMANCE,
+            words = listOf("ram", "memory"), arm64Steam = true,
+        ),
         s(SettingsSection.PERFORMANCE, R.string.perf_glthread, "opengl", "gl"),
         s(SettingsSection.PERFORMANCE, R.string.perf_zink),
         s(SettingsSection.PERFORMANCE, R.string.perf_noglerror),
@@ -96,26 +104,42 @@ internal object SettingsIndex {
         s(SettingsSection.PERFORMANCE, R.string.shader_prep_title, "shader", "compile", "precompile", "pre-compile", "prepare", "fossilize", "cache", "stutter"),
         s(SettingsSection.PERFORMANCE, R.string.setup_clear_cached, "memory", "ram", "crash", "sleep", "killed"),
         s(SettingsSection.PERFORMANCE, R.string.setup_bg_limit, "memory", "ram", "background apps"),
+        s(SettingsSection.PERFORMANCE, R.string.setup_adb_pair, "wireless", "debugging", "adb", "pair", "memory"),
         s(SettingsSection.PERFORMANCE, R.string.perf_sysmem),
         s(SettingsSection.PERFORMANCE, R.string.perf_xalia),
         s(SettingsSection.PERFORMANCE, R.string.perf_esync, "esync", "sync", "wine"),
         s(SettingsSection.PERFORMANCE, R.string.perf_fsync, "fsync", "sync", "wine"),
         s(SettingsSection.PERFORMANCE, R.string.perf_fastsync, "ntsync", "sync", "wine"),
         s(SettingsSection.PERFORMANCE, R.string.perf_cursor_composite, "mouse", "cursor"),
+        s(SettingsSection.CONTROLLER, R.string.perf_cursor_size, "mouse", "cursor", "size"),
         s(SettingsSection.PERFORMANCE, R.string.perf_hostname, "name"),
         s(SettingsSection.PERFORMANCE, R.string.perf_desktop_as_user, "root", "user", "sudo", "fakeroot"),
 
         s(SettingsSection.CONTROLLER, R.string.setup_tab_controller, "gamepad", "buttons", "mapping", "profile", "remap", "default profile", "desktop mode", "game mode"),
         s(SettingsSection.CONTROLLER, R.string.input_corner_tap, "double tap", "corner", "in-game menu", "drawer", "shortcut"),
+        s(SettingsSection.CONTROLLER, R.string.input_trackpad_momentum, "trackpad", "trackball", "inertia", "pointer", "mouse", "cursor", "fling"),
+        s(SettingsSection.CONTROLLER, R.string.ctrl_virtual_haptics, "touch", "on-screen", "vibration", "haptics"),
         s(SettingsSection.CONTROLLER, R.string.ctrl_rumble, "rumble", "haptics"),
+        s(SettingsSection.CONTROLLER, R.string.ctrl_rumble_left_min, "rumble", "vibration", "strength"),
+        s(SettingsSection.CONTROLLER, R.string.ctrl_rumble_left_max, "rumble", "vibration", "strength"),
+        s(SettingsSection.CONTROLLER, R.string.ctrl_rumble_right_min, "rumble", "vibration", "strength"),
+        s(SettingsSection.CONTROLLER, R.string.ctrl_rumble_right_max, "rumble", "vibration", "strength"),
         s(SettingsSection.CONTROLLER, R.string.ctrl_dead_zone, "deadzone", "drift", "stick"),
         s(SettingsSection.CONTROLLER, R.string.ctrl_joycon_vr, "joycon", "joy-con", "vr"),
         s(SettingsSection.CONTROLLER, R.string.drawer_steam_menu, "physical button shortcuts", "shortcut", "home button", "guide button"),
         s(SettingsSection.CONTROLLER, R.string.drawer_open_qam, "physical button shortcuts", "shortcut", "qam"),
         s(SettingsSection.CONTROLLER, R.string.shortcuts_dd_menu, "physical button shortcuts", "shortcut"),
         s(SettingsSection.CONTROLLER, R.string.input_measure, "input lag", "latency", "diagnostics"),
+        SettingsEntry(SettingsPlace.TAB, R.string.fm_rail_title, tab = "files", words = listOf("file manager", "explorer", "folder", "zip", "extract", "copy", "trash")),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_storage, tab = "storage", words = listOf("sd card", "space", "uninstall", "disk")),
+        SettingsEntry(SettingsPlace.TAB, R.string.storage_proton_card, tab = "storage", words = listOf("sdcard", "wine", "space")),
+        SettingsEntry(SettingsPlace.TAB, R.string.storage_card_shaders, tab = "storage", words = listOf("sdcard", "cache", "space")),
+        SettingsEntry(SettingsPlace.TAB, R.string.storage_card_game_code, tab = "storage", words = listOf("sdcard", "fex", "cache", "space")),
+        SettingsEntry(SettingsPlace.TAB, R.string.storage_card_windows, tab = "storage", words = listOf("sdcard", "prefix", "wine", "space")),
+        SettingsEntry(SettingsPlace.TAB, R.string.storage_card_steam_updates, tab = "storage", words = listOf("sdcard", "package", "space")),
+        SettingsEntry(SettingsPlace.TAB, R.string.storage_card_steam_art, tab = "storage", words = listOf("sdcard", "library", "covers", "space")),
         SettingsEntry(SettingsPlace.TAB, R.string.storage_shared_mount, tab = "storage", words = listOf("sdcard", "mount", "privacy", "files")),
+        SettingsEntry(SettingsPlace.TAB, R.string.proton_auto_updates_title, tab = "components", subtab = PROTON_TAB, words = listOf("proton", "update", "updates", "automatic", "manual", "download", "stop")),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_sync, tab = "sync", words = listOf("syncthing", "saves")),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_decky, tab = "decky", words = listOf("plugins", "plugin store", "homebrew", "loader")),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_companions, tab = COMPANIONS_TAB, words = listOf("dual screen", "bottom screen", "companion", "ddcompanion", "mods")),
@@ -145,6 +169,7 @@ internal object SettingsIndex {
         s(SettingsSection.LAUNCHER, R.string.setup_page_swipe, "gesture"),
         s(SettingsSection.LAUNCHER, R.string.setup_controller_haptics, "vibration", "rumble"),
         s(SettingsSection.LAUNCHER, R.string.setup_dual_screen_launcher, "thor", "second screen", "bottom screen"),
+        s(SettingsSection.LAUNCHER, R.string.setup_android_app_display, "android apps", "primary screen", "secondary screen", "ask", "launch"),
         s(SettingsSection.LAUNCHER, R.string.setup_low_storage_warning),
         SettingsEntry(
             SettingsPlace.SETTINGS, R.string.setup_discord_presence, section = SettingsSection.LAUNCHER,
@@ -165,6 +190,7 @@ internal object SettingsIndex {
 
         d(R.string.drawer_page_display, R.string.drawer_frame_limit, "fps", "cap", "limit", "non-steam", "desktop"),
         d(R.string.drawer_page_display, R.string.frame_gen_title, "lsfg", "lossless", "fps"),
+        d(R.string.drawer_page_display, R.string.display_picture_position, "align", "anchor", "top", "bottom", "left", "right", "center", "desktop", "keyboard"),
         d(R.string.drawer_page_display, R.string.display_filter, "upscale", "fsr", "sharpness"),
         d(R.string.drawer_hud, R.string.drawer_hud, "fps", "counter", "overlay", "performance"),
         d(R.string.drawer_hud, R.string.perf_gpuclock, "gpu", "clock", "max"),
@@ -181,11 +207,16 @@ internal object SettingsIndex {
         d(R.string.drawer_page_power, R.string.power_back_to_stock, "reset", "restore", "power"),
         d(R.string.drawer_page_controller, R.string.input_touchscreen, "touch", "mouse", "direct", "touchpad", "click"),
         d(R.string.drawer_page_controller, R.string.flow_touch_controls, "on-screen", "controls", "steam touch", "visibility", "opacity", "size"),
-        d(R.string.drawer_page_controller, R.string.flow_layout, "touch layout", "edit layout", "on-screen", "osc"),
+        d(R.string.drawer_page_controller, R.string.flow_layout, "touch layout", "edit layout", "on-screen", "osc", "custom", "import", "community", "icp"),
         d(R.string.drawer_page_controller, R.string.flow_buttons, "remap", "mapping", "bindings", "buttons", "per game", "profile"),
         d(R.string.drawer_page_controller, R.string.drawer_pc_keyboard, "keyboard", "typing"),
+        d(R.string.drawer_page_controller, R.string.drawer_desktop_keyboard, "desktop", "keyboard", "pc", "android", "default", "ime"),
+        d(R.string.drawer_page_effects, R.string.drawer_effects, "shader", "reshade", "filter", "sharpen", "color", "per game", "profile"),
+        d(R.string.drawer_page_effects, R.string.drawer_crt, "scanlines", "shader", "reshade", "filter", "retro"),
         d(R.string.mode_session, R.string.report_problem, "logs", "log", "bug", "crash", "share", "zip"),
         d(R.string.mode_session, R.string.mode_suspend, "sleep", "background", "native", "resume"),
+        d(R.string.mode_session, R.string.mode_hibernate, "steam", "adaptive suspend", "save states", "background"),
+        d(R.string.mode_session, R.string.mode_hibernate_low_memory, "steam", "adaptive suspend", "ram"),
 
         SettingsEntry(SettingsPlace.STEAM_QAM, R.string.drawer_frame_limit, R.string.perf_title, words = listOf("fps", "cap", "limit", "steam games")),
         SettingsEntry(SettingsPlace.STEAM_QAM, R.string.perf_title, words = listOf("performance overlay", "fps", "counter", "tdp")),
@@ -195,6 +226,8 @@ internal object SettingsIndex {
         sh(R.string.mode_tab_steam, R.string.setup_offline, "offline", "steam"),
         sh(R.string.mode_audio, R.string.mode_mic, "microphone", "voice"),
         sh(R.string.mode_session, R.string.mode_suspend, "sleep", "background"),
+        sh(R.string.mode_session, R.string.mode_hibernate, "steam", "adaptive suspend", "save states", "background"),
+        sh(R.string.mode_session, R.string.mode_hibernate_low_memory, "steam", "adaptive suspend", "ram"),
         sh(R.string.stores_tab_library, R.string.stores_tab_library, "second library", "sd card", "steam library"),
     )
 

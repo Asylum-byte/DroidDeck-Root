@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">Viteza poate fi limitată</string>
+    <string name="slow_saver_label">Economisirea bateriei este activată</string>
+    <string name="slow_saver_hint">Economisirea bateriei din Android poate reduce viteza. Dezactivați-o din setările pentru baterie Android.</string>
+    <string name="slow_game_mode_label">Mod de joc: economisirea bateriei</string>
+    <string name="slow_game_mode_hint">Modul de joc „Economisirea bateriei” pentru DroidDeck poate reduce viteza. Schimbați-l pentru DroidDeck în setările de jocuri ale telefonului.</string>
+    <string name="slow_toast_saver">Economisirea bateriei poate încetini. Meniu: Performanță.</string>
+    <string name="slow_toast_game_mode">Modul de joc poate încetini. Meniu: Performanță.</string>
+    <string name="slow_toast_both">Economisirea și modul de joc pot încetini. Meniu: Performanță.</string>
+</resources>

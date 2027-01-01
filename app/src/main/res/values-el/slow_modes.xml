@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">Η ταχύτητα μπορεί να είναι περιορισμένη</string>
+    <string name="slow_saver_label">Η Εξοικονόμηση μπαταρίας είναι ενεργή</string>
+    <string name="slow_saver_hint">Η Εξοικονόμηση μπαταρίας του Android μπορεί να μειώνει την ταχύτητα. Απενεργοποιήστε την από τις ρυθμίσεις μπαταρίας του Android.</string>
+    <string name="slow_game_mode_label">Λειτουργία παιχνιδιού: Εξοικονόμηση μπαταρίας</string>
+    <string name="slow_game_mode_hint">Η λειτουργία παιχνιδιού «Εξοικονόμηση μπαταρίας» για το DroidDeck μπορεί να μειώνει την ταχύτητα. Αλλάξτε την για το DroidDeck στις ρυθμίσεις παιχνιδιών του τηλεφώνου.</string>
+    <string name="slow_toast_saver">Η εξοικονόμηση μπορεί να επιβραδύνει. Μενού: Επιδόσεις.</string>
+    <string name="slow_toast_game_mode">Η λειτουργία παιχνιδιού μπορεί να επιβραδύνει. Μενού: Επιδόσεις.</string>
+    <string name="slow_toast_both">Εξοικονόμηση και λειτουργία παιχνιδιού μπορεί να επιβραδύνουν. Μενού: Επιδόσεις.</string>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">Rychlost může být omezená</string>
+    <string name="slow_saver_label">Spořič baterie je zapnutý</string>
+    <string name="slow_saver_hint">Spořič baterie v Androidu může snižovat rychlost. Vypněte ho v nastavení baterie v Androidu.</string>
+    <string name="slow_game_mode_label">Herní režim: úspora baterie</string>
+    <string name="slow_game_mode_hint">Herní režim „Úspora baterie“ pro DroidDeck může snižovat rychlost. Změňte ho pro DroidDeck v herním nastavení telefonu.</string>
+    <string name="slow_toast_saver">Spořič baterie může zpomalit hry. Nabídka: Výkon.</string>
+    <string name="slow_toast_game_mode">Herní režim může zpomalit hry. Nabídka: Výkon.</string>
+    <string name="slow_toast_both">Spořič a herní režim mohou zpomalit hry. Nabídka: Výkon.</string>
+</resources>

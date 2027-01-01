@@ -1,11 +1,15 @@
+import hashlib
 import json
 import os
 import runpy
+import shutil
 import tempfile
 import time
 import unittest
 from pathlib import Path
 from unittest import mock
+
+from tools.tests.test_game_environment import arm64ec_program_image, program_image
 
 BIN = Path(__file__).resolve().parents[1] / "linuxfs/overlay/usr/local/bin"
 MODULE = runpy.run_path(str(BIN / "droiddeck-wincomponents"))
@@ -192,6 +196,177 @@ class WinComponentsTest(unittest.TestCase):
         self.assertEqual(MODULE["pe_machine"](self.pfx / "system32/msvcp140.dll"), 0x8664)
         self.assertEqual(MODULE["pe_machine"](self.pfx / "system32/vcruntime140.dll"), 0x8664)
 
+    def test_x64_runtime_an_arm64ec_game_imports_is_not_placed(self):
+        proton = self.proton()
+        game = Path(self.tmp.name) / "common/Game/Game/Binaries/Win64"
+        game.mkdir(parents=True)
+        (game / "Game-Win64-Shippingarm64ec.exe").write_bytes(arm64ec_program_image(["MSVCP140.dll", "VCRUNTIME140.dll"]))
+        names = ["concrt140", "msvcp140", "vcruntime140"]
+        self.component("vc", names, {"system32/%s.dll" % name: self.pe_image(0x8664) for name in names})
+        self.pick("vc")
+        env = {"STEAM_COMPAT_INSTALL_PATH": str(game.parents[2])}
+        for _ in range(2):
+            placed, _ = self.apply(proton, env)
+            self.assertEqual(placed, ["concrt140"])
+            self.assertEqual(MODULE["pe_machine"](self.pfx / "system32/concrt140.dll"), 0x8664)
+            self.assertFalse((self.pfx / "system32/msvcp140.dll").exists())
+            self.assertFalse((self.pfx / "system32/vcruntime140.dll").exists())
+
+    def arm64_game(self, imports):
+        game = Path(self.tmp.name) / "common/Game/BinArm64"
+        game.mkdir(parents=True)
+        (game / "Game.arm64.exe").write_bytes(program_image(0xAA64, imports))
+        return {"STEAM_COMPAT_INSTALL_PATH": str(game.parent)}
+
+    def test_x64_dlls_an_arm64_game_imports_are_not_placed(self):
+        proton = self.proton()
+        env = self.arm64_game(["MSVCP140.dll", "D3DCOMPILER_47.dll"])
+        names = ["concrt140", "d3dcompiler_47", "msvcp140", "vcruntime140"]
+        self.component("vc", names, {"system32/%s.dll" % name: self.pe_image(0x8664) for name in names})
+        self.pick("vc")
+        for _ in range(2):
+            placed, _ = self.apply(proton, env)
+            self.assertEqual(placed, ["concrt140", "vcruntime140"])
+            self.assertEqual(MODULE["pe_machine"](self.pfx / "system32/vcruntime140.dll"), 0x8664)
+            self.assertFalse((self.pfx / "system32/msvcp140.dll").exists())
+            self.assertFalse((self.pfx / "system32/d3dcompiler_47.dll").exists())
+
+    def test_a_deselected_component_a_game_displaced_does_not_come_back(self):
+        proton = self.proton()
+        (Path(proton).parent / "files/lib/wine/aarch64-windows/msvcp140.dll").write_bytes(self.pe_image(0xAA64))
+        self.component("vc", ["msvcp140"], {"system32/msvcp140.dll": self.pe_image(0x8664) + b"component"})
+        self.pick("vc")
+        self.apply(proton)
+        dll = self.pfx / "system32/msvcp140.dll"
+        env = self.arm64_game(["MSVCP140.dll"])
+        self.assertEqual(1, len(GAME_ENV["repair_foreign_system_dlls"](str(self.compat), str(proton), env)))
+        other = dll.with_name("msvcp140.dll.foreign-arch.7")
+        other.write_bytes(self.pe_image(0x8664) + b"native")
+        self.assertTrue(dll.with_name("msvcp140.dll.foreign-arch").is_file())
+        self.pick()
+        self.apply(proton, env)
+        self.assertFalse(dll.with_name("msvcp140.dll.foreign-arch").exists())
+        self.assertTrue(other.is_file())
+        other.unlink()
+        self.assertEqual([], GAME_ENV["restore_compatible_system_dlls"](str(self.compat), str(proton), {}))
+        self.assertEqual(0xAA64, MODULE["pe_machine"](dll))
+
+    def displaced(self, before=()):
+        proton = self.proton()
+        (Path(proton).parent / "files/lib/wine/aarch64-windows/msvcp140.dll").write_bytes(self.pe_image(0xAA64))
+        image = self.pe_image(0x8664) + b"component"
+        folder = self.pfx / "system32"
+        folder.mkdir(parents=True)
+        for name in before:
+            (folder / name).write_bytes(image)
+        self.component("vc", ["msvcp140"], {"system32/msvcp140.dll": image})
+        self.pick("vc")
+        self.apply(proton)
+        env = self.arm64_game(["MSVCP140.dll"])
+        self.assertEqual(1, len(GAME_ENV["repair_foreign_system_dlls"](str(self.compat), str(proton), env)))
+        return proton, env, folder
+
+    def test_a_displaced_component_deleted_from_the_store_does_not_come_back(self):
+        proton, env, folder = self.displaced()
+        shutil.rmtree(self.store / "vc")
+        self.pick()
+        self.apply(proton, env)
+        self.assertEqual([], list(folder.glob("*.foreign-arch*")))
+        self.assertEqual([], GAME_ENV["restore_compatible_system_dlls"](str(self.compat), str(proton), {}))
+        self.assertEqual({}, json.loads((self.compat / MODULE["STATE"]).read_text())["placed"])
+
+    def test_a_replacement_of_the_same_size_and_time_is_recorded_before_it_is_placed(self):
+        proton = self.proton()
+        first, second = (self.pe_image(0x8664) + text for text in (b"first", b"other"))
+        for cid, image in (("vc", first), ("vc2", second)):
+            self.component(cid, ["msvcp140"], {"system32/msvcp140.dll": image})
+            os.utime(self.store / cid / "system32/msvcp140.dll", (1000, 1000))
+        self.pick("vc")
+        self.apply(proton)
+        self.pick("vc2")
+        rel = "drive_c/windows/system32/msvcp140.dll"
+        recorded = []
+
+        def placing(*args):
+            recorded.append(json.loads((self.compat / MODULE["STATE"]).read_text())["placed"][rel]["digests"])
+            return place(*args)
+
+        place = MODULE["place"]
+        with mock.patch.dict(MODULE["apply"].__globals__, {"place": placing}):
+            self.apply(proton)
+        self.assertEqual(second, (self.pfx / "system32/msvcp140.dll").read_bytes())
+        self.assertEqual([[hashlib.sha256(image).hexdigest() for image in (first, second)]], recorded)
+
+    def test_an_identical_dll_set_aside_before_the_component_stays(self):
+        proton, env, folder = self.displaced(["msvcp140.dll.foreign-arch"])
+        self.assertEqual(2, len(list(folder.glob("*.foreign-arch*"))))
+        self.pick()
+        self.apply(proton, env)
+        self.assertEqual(["msvcp140.dll.foreign-arch"], [path.name for path in folder.glob("*.foreign-arch*")])
+
+    def test_a_deselected_components_original_outlives_a_game_that_cannot_load_it(self):
+        proton = self.proton()
+        original = self.pe_image(0x8664) + b"original"
+        (Path(proton).parent / "files/lib/wine/aarch64-windows/msvcp140.dll").write_bytes(self.pe_image(0xAA64))
+        self.pfx.joinpath("system32").mkdir(parents=True)
+        dll = self.pfx / "system32/msvcp140.dll"
+        dll.write_bytes(original)
+        self.component("vc", ["msvcp140"], {"system32/msvcp140.dll": self.pe_image(0x8664)})
+        self.pick("vc")
+        self.apply(proton)
+        self.assertNotEqual(original, dll.read_bytes())
+        self.pick()
+        env = self.arm64_game(["MSVCP140.dll"])
+        self.apply(proton, env)
+        self.assertEqual({}, json.loads((self.compat / MODULE["STATE"]).read_text())["files"])
+        self.assertEqual(1, len(GAME_ENV["repair_foreign_system_dlls"](str(self.compat), str(proton), env)))
+        self.assertEqual(0xAA64, MODULE["pe_machine"](dll))
+        self.assertEqual(1, len(GAME_ENV["restore_compatible_system_dlls"](str(self.compat), str(proton), {})))
+        self.assertEqual(original, dll.read_bytes())
+
+    def test_a_placed_dll_a_game_cannot_load_makes_proton_put_its_own_back(self):
+        proton = self.proton()
+        self.component("vc", ["msvcp140"], {"system32/msvcp140.dll": self.pe_image(0x8664)})
+        self.pick("vc")
+        self.apply(proton)
+        (self.compat / "config_info").write_text("placed")
+        self.apply(proton, self.arm64_game(["MSVCP140.dll"]))
+        self.assertFalse((self.pfx / "system32/msvcp140.dll").exists())
+        self.assertFalse((self.compat / "config_info").exists())
+
+    def test_an_interrupted_removal_already_told_proton_to_rebuild(self):
+        proton = self.proton()
+        self.component("vc", ["msvcp140"], {"system32/msvcp140.dll": self.pe_image(0x8664)})
+        self.pick("vc")
+        self.apply(proton)
+        (self.compat / "config_info").write_text("placed")
+        placed = self.pfx / "system32/msvcp140.dll"
+        unlink = Path.unlink
+
+        def stop_after(path, *args, **kwargs):
+            unlink(path, *args, **kwargs)
+            if path == placed:
+                raise KeyboardInterrupt
+
+        with mock.patch.object(Path, "unlink", stop_after), self.assertRaises(KeyboardInterrupt):
+            self.apply(proton, self.arm64_game(["MSVCP140.dll"]))
+        self.assertFalse(placed.exists())
+        self.assertFalse((self.compat / "config_info").exists())
+
+    def test_an_original_proton_cannot_use_is_left_out_and_proton_rebuilds(self):
+        proton = self.proton()
+        placed = self.pfx / "system32/msvcp140.dll"
+        placed.parent.mkdir(parents=True)
+        placed.write_bytes(self.pe_image(0x14C))
+        self.component("vc", ["msvcp140"], {"system32/msvcp140.dll": self.pe_image(0x8664)})
+        self.pick("vc")
+        self.apply(proton)
+        self.assertEqual(MODULE["pe_machine"](placed), 0x8664)
+        (self.compat / "config_info").write_text("placed")
+        self.apply(proton, self.arm64_game(["MSVCP140.dll"]))
+        self.assertFalse(placed.exists())
+        self.assertFalse((self.compat / "config_info").exists())
+
     def test_deselected_component_restores_the_saved_x64_dll(self):
         proton = self.proton()
         self.pfx.joinpath("system32").mkdir(parents=True)
@@ -292,6 +467,297 @@ class WinComponentsTest(unittest.TestCase):
         self.apply()
         _, notes = self.apply()
         self.assertEqual(notes, [])
+
+    def test_a_file_two_components_ship_is_copied_once_and_the_later_one_wins(self):
+        self.pfx.joinpath("system32").mkdir(parents=True)
+        (self.pfx / "system32/shared.dll").write_bytes(b"the game's own")
+        self.component("dotnet40", [], {"system32/shared.dll": b"older", "system32/only40.dll": b"40"})
+        self.component("dotnet48", [], {"system32/shared.dll": b"newer one", "system32/only48.dll": b"48"})
+        self.pick("dotnet40", "dotnet48")
+        self.assertIn("3 file(s) placed", " ".join(self.apply()[1]))
+        self.assertEqual((self.pfx / "system32/shared.dll").read_bytes(), b"newer one")
+        before = (self.pfx / "system32/shared.dll").stat().st_ino
+        self.assertNotIn("placed", " ".join(self.apply()[1]))
+        self.assertEqual((self.pfx / "system32/shared.dll").stat().st_ino, before)
+        self.pick("dotnet40")
+        self.apply()
+        self.assertEqual((self.pfx / "system32/shared.dll").read_bytes(), b"older")
+        self.pick()
+        self.apply()
+        self.assertEqual((self.pfx / "system32/shared.dll").read_bytes(), b"the game's own")
+
+    def test_a_file_two_components_spell_differently_is_one_file(self):
+        folder = self.pfx / "Microsoft.NET"
+        folder.mkdir(parents=True)
+        (folder / "System.Configuration.dll").write_bytes(b"the game's own")
+        self.component("dotnet40", [], {"drive_c/windows/Microsoft.NET/System.configuration.dll": b"older"})
+        self.component("dotnet48", [], {"drive_c/windows/Microsoft.NET/System.Configuration.dll": b"newer one"})
+        for picks, data in ((("dotnet40", "dotnet48"), b"newer one"), (("dotnet40",), b"older"),
+                            (("dotnet40", "dotnet48"), b"newer one"), (("dotnet48",), b"newer one"), ((), b"the game's own")):
+            with self.subTest(picks=picks):
+                self.pick(*picks)
+                self.apply()
+                self.assertEqual([(f.name, f.read_bytes()) for f in folder.iterdir()], [("System.Configuration.dll", data)])
+                self.assertNotIn("placed", " ".join(self.apply()[1]))
+
+    def test_a_file_recorded_under_two_spellings_survives_removing_one_component(self):
+        folder = self.pfx / "Microsoft.NET"
+        folder.mkdir(parents=True)
+        (folder / "System.configuration.dll").write_bytes(b"newer one")
+        self.component("dotnet40", [], {"drive_c/windows/Microsoft.NET/System.configuration.dll": b"older"})
+        self.component("dotnet48", [], {"drive_c/windows/Microsoft.NET/System.Configuration.dll": b"newer one"})
+        MODULE["save_state"](self.compat, {"files": {
+            "drive_c/windows/Microsoft.NET/System.configuration.dll": "dotnet40",
+            "drive_c/windows/Microsoft.NET/System.Configuration.dll": "dotnet48"}, "components": ["dotnet40", "dotnet48"]})
+        self.pick("dotnet40")
+        self.apply()
+        self.assertEqual([(f.name, f.read_bytes()) for f in folder.iterdir()], [("System.configuration.dll", b"older")])
+
+    def shared(self, own, older="drive_c/windows/Net/Shared.dll", newer="drive_c/windows/Net/Shared.dll"):
+        folder = self.pfx / "Net"
+        folder.mkdir(parents=True)
+        self.component("dotnet40", [], {older: b"older"})
+        self.component("dotnet48", [], {newer: b"newer one"})
+        for cid, rel in (("dotnet40", older), ("dotnet48", newer)):
+            os.utime(self.store / cid / rel, (1000, 1000))
+        (folder / "Shared.dll").write_bytes(own)
+        os.utime(folder / "Shared.dll", (1000, 1000))
+        return folder
+
+    def fresh(self):
+        self.tearDown()
+        self.setUp()
+
+    def test_the_players_own_file_comes_back_whichever_component_goes_first(self):
+        spellings = ("drive_c/windows/Net/Shared.dll", "drive_c/windows/Net/shared.dll")
+        for own in (b"the player's", b"older", b"newer one"):
+            for older, newer in ((spellings[0], spellings[0]), spellings, spellings[::-1]):
+                for kept, left in (("dotnet40", b"older"), ("dotnet48", b"newer one")):
+                    with self.subTest(own=own, older=older, newer=newer, kept=kept):
+                        self.fresh()
+                        folder = self.shared(own, older, newer)
+                        for picks, data in ((("dotnet40", "dotnet48"), b"newer one"), ((kept,), left), ((), own)):
+                            self.pick(*picks)
+                            self.apply()
+                            self.assertEqual([(f.name, f.read_bytes()) for f in folder.iterdir()], [("Shared.dll", data)])
+
+    def test_the_players_own_file_comes_back_after_one_component(self):
+        folder = self.shared(b"older")
+        for picks in (("dotnet40",), ()):
+            self.pick(*picks)
+            self.apply()
+        self.assertEqual((folder / "Shared.dll").read_bytes(), b"older")
+
+    def test_an_earlier_record_with_two_spellings_gives_the_players_file_back(self):
+        for own_name, copy_name in (("Shared.dll", "shared.dll"), ("shared.dll", "Shared.dll")):
+            with self.subTest(own=own_name):
+                self.fresh()
+                net = "drive_c/windows/Net/"
+                folder = self.shared(b"the player's", net + own_name, net + copy_name)
+                (folder / "Shared.dll").write_bytes(b"newer one")
+                backup = self.compat / MODULE["BACKUP"] / net
+                backup.mkdir(parents=True)
+                (backup / own_name).write_bytes(b"the player's")
+                (backup / copy_name).write_bytes(b"older")
+                MODULE["save_state"](self.compat, {"files": {net + own_name: "dotnet40", net + copy_name: "dotnet48"},
+                                                   "components": ["dotnet40", "dotnet48"]})
+                self.pick()
+                self.apply()
+                self.assertEqual([(f.name, f.read_bytes()) for f in folder.iterdir()], [("Shared.dll", b"the player's")])
+
+    def test_a_backup_goes_back_when_its_folder_is_spelled_differently_or_gone(self):
+        for spelling in ("net", None):
+            with self.subTest(folder=spelling):
+                self.fresh()
+                windows = self.compat / "pfx/drive_c/windows"
+                (windows / (spelling or "")).mkdir(parents=True, exist_ok=True)
+                rel = "drive_c/windows/%s/Shared.dll"
+                saved = self.compat / MODULE["BACKUP"] / (rel % "net")
+                saved.parent.mkdir(parents=True)
+                saved.write_bytes(b"the player's")
+                MODULE["save_state"](self.compat, {"files": {rel % "NET": "dotnet40", rel % "net": "dotnet48"},
+                                                   "components": ["dotnet40", "dotnet48"]})
+                self.pick()
+                self.apply()
+                self.assertEqual([p.read_bytes() for p in windows.glob("[nN][eE][tT]/Shared.dll")], [b"the player's"])
+                self.assertFalse(saved.is_file())
+
+    def earlier_record(self, own, own_name, copy_name, copy=b"older"):
+        net = "drive_c/windows/Net/"
+        folder = self.shared(own, net + own_name, net + copy_name)
+        (folder / "Shared.dll").write_bytes(b"newer one")
+        backup = self.compat / MODULE["BACKUP"] / net
+        backup.mkdir(parents=True)
+        (backup / own_name).write_bytes(own)
+        (backup / copy_name).write_bytes(copy)
+        MODULE["save_state"](self.compat, {"files": {net + own_name: "dotnet40", net + copy_name: "dotnet48"},
+                                           "components": ["dotnet40", "dotnet48"]})
+        return folder
+
+    def test_an_earlier_record_follows_component_order_when_both_backups_are_package_copies(self):
+        for names in (("Shared.dll", "shared.dll"), ("shared.dll", "Shared.dll")):
+            with self.subTest(names=names):
+                self.fresh()
+                folder = self.earlier_record(b"newer one", *names)
+                self.pick()
+                self.apply()
+                self.assertEqual((folder / "Shared.dll").read_bytes(), b"newer one")
+
+    def test_an_earlier_record_keeps_every_backup_it_cannot_identify(self):
+        for gone in (("dotnet40",), ("dotnet48",), ("dotnet40", "dotnet48")):
+            for names in (("Shared.dll", "shared.dll"), ("shared.dll", "Shared.dll")):
+                for own in (b"the player's", b"newer one"):
+                    with self.subTest(gone=gone, names=names, own=own):
+                        self.fresh()
+                        folder = self.earlier_record(own, *names)
+                        for cid in gone:
+                            shutil.rmtree(self.store / cid)
+                        self.pick("dotnet40", "dotnet48")
+                        self.apply()
+                        self.pick()
+                        self.apply()
+                        self.assertEqual((folder / "Shared.dll").read_bytes(), own)
+
+    def test_a_second_backup_nobody_can_identify_is_set_aside(self):
+        net = "drive_c/windows/Net/"
+        folder = self.earlier_record(b"the player's", "Shared.dll", "shared.dll", b"another one")
+        self.pick("dotnet40", "dotnet48")
+        self.apply()
+        self.assertEqual((self.compat / MODULE["EXTRA"] / net / "shared.dll").read_bytes(), b"another one")
+        self.pick()
+        self.apply()
+        (folder / "Shared.dll").write_bytes(b"the player's next one")
+        for picks in (("dotnet40", "dotnet48"), ()):
+            self.pick(*picks)
+            self.apply()
+        self.assertEqual((folder / "Shared.dll").read_bytes(), b"the player's next one")
+        self.assertEqual((self.compat / MODULE["EXTRA"] / net / "shared.dll").read_bytes(), b"another one")
+
+    def test_a_missing_component_keeps_a_file_another_one_spelled_differently(self):
+        for gone, names in (("dotnet40", ("Shared.dll", "shared.dll")), ("dotnet48", ("shared.dll", "Shared.dll"))):
+            with self.subTest(gone=gone):
+                self.fresh()
+                folder = self.earlier_record(b"the player's", *names)
+                shutil.rmtree(self.store / gone)
+                state = MODULE["load_state"](self.compat)
+                MODULE["save_state"](self.compat, dict(state, requires={}))
+                self.pick(gone)
+                for _ in range(2):
+                    self.apply()
+                    self.assertEqual((folder / "Shared.dll").read_bytes(), b"newer one")
+                self.pick()
+                self.apply()
+                self.assertEqual((folder / "Shared.dll").read_bytes(), b"the player's")
+
+    def test_backing_up_one_file_leaves_every_other_backup_alone(self):
+        net = "drive_c/windows/Net/"
+        names = (".Shared.dll.droiddeck", "Shared.dll")
+        self.component("dotnet40", [], {net + name: b"new " + name.encode() for name in names})
+        folder = self.pfx / "Net"
+        folder.mkdir(parents=True)
+        for name in names:
+            (folder / name).write_bytes(b"own " + name.encode())
+        self.pick("dotnet40")
+        self.apply()
+        self.assertEqual({f.name for f in (self.compat / MODULE["BACKUP"] / net).iterdir()}, set(names))
+        for name in names:
+            self.assertEqual((self.compat / MODULE["BACKUP"] / net / name).read_bytes(), b"own " + name.encode())
+        self.assertFalse((self.compat / (MODULE["BACKUP"] + ".tmp")).exists())
+
+    def test_a_kept_backup_moves_into_a_folder_that_does_not_exist_yet(self):
+        first, second = "drive_c/windows/NET/Shared.dll", "drive_c/windows/net/Shared.dll"
+        self.component("dotnet40", [], {first: b"older"})
+        self.component("dotnet48", [], {second: b"newer one"})
+        folder = self.pfx / "NET"
+        folder.mkdir(parents=True)
+        (folder / "Shared.dll").write_bytes(b"newer one")
+        backup = self.compat / MODULE["BACKUP"] / second
+        backup.parent.mkdir(parents=True)
+        backup.write_bytes(b"older")
+        MODULE["save_state"](self.compat, {"files": {first: "dotnet40", second: "dotnet48"},
+                                           "components": ["dotnet40", "dotnet48"]})
+        self.pick("dotnet40", "dotnet48")
+        self.assertNotIn("Traceback", " ".join(self.apply()[1]))
+        self.assertEqual((folder / "Shared.dll").read_bytes(), b"newer one")
+
+    def test_a_file_of_the_same_size_and_time_is_still_replaced(self):
+        folder = self.shared(b"own bytes")
+        self.pick("dotnet40", "dotnet48")
+        self.apply()
+        self.assertEqual((folder / "Shared.dll").read_bytes(), b"newer one")
+        self.pick()
+        self.apply()
+        self.assertEqual((folder / "Shared.dll").read_bytes(), b"own bytes")
+
+    def test_a_restore_cut_short_at_any_write_loses_nothing(self):
+        replace = os.replace
+        for then in ((), ("dotnet40",)):
+            stop, finished = 0, False
+            while not finished:
+                with self.subTest(then=then, stop=stop):
+                    self.fresh()
+                    folder = self.shared(b"the player's")
+                    self.pick("dotnet40")
+                    self.apply()
+                    self.pick()
+                    calls = []
+
+                    def cut(source, target):
+                        if len(calls) == stop:
+                            raise KeyboardInterrupt
+                        calls.append(target)
+                        return replace(source, target)
+
+                    try:
+                        with mock.patch("os.replace", cut):
+                            self.apply()
+                        finished = True
+                    except KeyboardInterrupt:
+                        pass
+                    for picks in (then, ()):
+                        self.pick(*picks)
+                        self.apply()
+                    self.assertEqual((folder / "Shared.dll").read_bytes(), b"the player's")
+                stop += 1
+            self.assertGreater(stop, 2)
+
+    def test_a_launch_cut_short_at_any_write_loses_nothing(self):
+        copy, replace = shutil.copy2, os.replace
+        for own in (b"the player's", b"newer one", b"own bytes", None):
+            stop, finished = 0, False
+            while not finished:
+                with self.subTest(own=own, stop=stop):
+                    self.fresh()
+                    folder = self.shared(own or b"")
+                    if own is None:
+                        (folder / "Shared.dll").unlink()
+                    calls = []
+
+                    def cut(work, partial):
+                        def run(source, target):
+                            if len(calls) == stop:
+                                if partial:
+                                    Path(target).write_bytes(b"new")
+                                raise KeyboardInterrupt
+                            calls.append(target)
+                            return work(source, target)
+                        return run
+
+                    self.pick("dotnet40", "dotnet48")
+                    try:
+                        with mock.patch("shutil.copy2", cut(copy, True)), mock.patch("os.replace", cut(replace, False)):
+                            self.apply()
+                        finished = True
+                    except KeyboardInterrupt:
+                        pass
+                    self.apply()
+                    self.assertEqual((folder / "Shared.dll").read_bytes(), b"newer one")
+                    self.pick()
+                    self.apply()
+                    left = {f.name: f.read_bytes() for f in folder.iterdir() if f.name[0] != "."}
+                    self.assertEqual(left, {"Shared.dll": own} if own else {})
+                stop += 1
+            self.assertGreater(stop, 2)
 
     def test_replaces_a_proton_builtin_symlink_and_keeps_the_prefix_spelling(self):
         self.component("xaudio", ["xaudio2_7"], {"syswow64/xaudio2_7.dll": b"native"})
@@ -474,7 +940,7 @@ class WinComponentsTest(unittest.TestCase):
         globals_ = GAME_ENV["win_components"].__globals__
         real = runpy.run_path(str(BIN / "droiddeck-wincomponents"))
         real["apply"].__defaults__ = (self.selection, self.store, self.selection.parent / "no-pending.json", None, None, None, None)
-        with mock.patch.dict(globals_, {"runpy": mock.Mock(run_path=lambda _path: real)}):
+        with mock.patch.dict(globals_, {"runpy": mock.Mock(run_path=lambda _path, **_: real)}):
             self.assertEqual(GAME_ENV["win_components"](str(self.compat) + "/", "2571976725"), "openal32=n,b")
             self.assertEqual(GAME_ENV["win_components"]("", "2571976725"), "")
 
@@ -490,7 +956,7 @@ class WinComponentsTest(unittest.TestCase):
         globals_ = GAME_ENV["win_components"].__globals__
         real = runpy.run_path(str(BIN / "droiddeck-wincomponents"))
         real["apply"].__defaults__ = (self.selection, self.store, self.selection.parent / "no-pending.json", None, None, None, None)
-        with mock.patch.dict(globals_, {"runpy": mock.Mock(run_path=lambda _path: real)}):
+        with mock.patch.dict(globals_, {"runpy": mock.Mock(run_path=lambda _path, **_: real)}):
             self.assertEqual(GAME_ENV["win_components"](str(self.compat), "2571976725", str(self.mono_proton / "proton")),
                              "mscoree=n,b")
         registry = MODULE["RegistryFile"](user)
@@ -641,7 +1107,7 @@ class WinComponentsTest(unittest.TestCase):
         globals_ = GAME_ENV["win_components"].__globals__
         real = runpy.run_path(str(BIN / "droiddeck-wincomponents"))
         real["apply"].__defaults__ = (self.selection, self.store, self.selection.parent / "no-pending.json", None, None, None, None)
-        with mock.patch.dict(globals_, {"runpy": mock.Mock(run_path=lambda _path: real)}):
+        with mock.patch.dict(globals_, {"runpy": mock.Mock(run_path=lambda _path, **_: real)}):
             for program in ("Game.exe", "./Game.exe"):
                 self.assertEqual(GAME_ENV["win_components"](str(self.compat), "2571976725", program=program),
                                  "mscoree=n,b;mscorwks=n,b;openal32=n,b")

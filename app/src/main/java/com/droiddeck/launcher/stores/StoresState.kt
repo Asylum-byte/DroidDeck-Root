@@ -51,9 +51,11 @@ object StoresState {
     private var notifiedAt = 0L
 
     internal fun publishDownloads(list: List<DownloadEntry>) {
+        val status = { l: List<DownloadEntry> -> l.map { Triple(it.key, it.state, it.waitingForNetwork) } }
+        val changed = status(list) != status(latestDownloads)
         latestDownloads = list
         val now = android.os.SystemClock.uptimeMillis()
-        if (now - notifiedAt >= 1000) { notifiedAt = now; com.droiddeck.launcher.stores.download.StoreDownloadService.tick() }
+        if (changed || now - notifiedAt >= 1000) { notifiedAt = now; com.droiddeck.launcher.stores.download.StoreDownloadService.tick() }
         val keys = list.mapTo(HashSet()) { it.key }
         for (e in list) rows.getOrPut(e.key) { mutableStateOf(null) }.value = e
         for ((k, holder) in rows) if (k !in keys) holder.value = null
@@ -72,6 +74,9 @@ object StoresState {
     private val searchSeq = java.util.concurrent.ConcurrentHashMap<Store, Int>()
 
     fun backend(store: Store): StoreBackend? = backends[store]
+
+    fun resolveStoreUrl(context: Context, store: Store, item: CatalogItem): String? =
+        backends[store]?.resolveStoreUrl(context.applicationContext, item)
 
     fun register(backend: StoreBackend) { backends[backend.store] = backend }
 
@@ -108,6 +113,7 @@ object StoresState {
                         accountsLoaded = true
                     }
                     com.droiddeck.launcher.stores.gog.GogMaintenance.checkInstalled(app, onDisk)
+                    com.droiddeck.launcher.stores.epic.EpicUpdates.check(app)
                 }
             } while (!refreshRequests.compareAndSet(seen, 0))
         }
@@ -227,6 +233,7 @@ object StoresState {
             else if (store == Store.BATTLENET && backend != null) Unit
             else if (store != Store.XBOX || backend == null) StoreAccounts.clear(app, store)
             StoreLibraryCache.clear(app, store)
+            if (store == Store.EPIC) com.droiddeck.launcher.stores.epic.EpicUpdates.clear()
             if (store == Store.GAMEJOLT) {
                 com.droiddeck.launcher.stores.gamejolt.GameJoltCollections.clear()
                 com.droiddeck.launcher.stores.gamejolt.GameJoltUpdates.clear(app)
@@ -397,6 +404,7 @@ object StoresState {
                 uninstalling.remove(key)
                 if (game.sidecar.store == Store.ITCH) com.droiddeck.launcher.stores.itch.ItchUpdates.applied(app, key)
                 if (game.sidecar.store == Store.GAMEJOLT) com.droiddeck.launcher.stores.gamejolt.GameJoltUpdates.applied(app, key)
+                if (game.sidecar.store == Store.EPIC) com.droiddeck.launcher.stores.epic.EpicUpdates.applied(app, key)
                 if (game.sidecar.store == Store.HUMBLE) com.droiddeck.launcher.stores.humble.HumbleUpdates.applied(app, key)
             }
         })
@@ -463,6 +471,9 @@ interface StoreBackend {
 
     /** Adds a free game to the account; true once the store has it in the account's library. */
     fun claim(context: Context, item: CatalogItem): Boolean = false
+
+    /** Resolves a canonical store page URL when the cached library entry does not carry one yet. */
+    fun resolveStoreUrl(context: Context, item: CatalogItem): String? = null
     fun install(context: Context, item: CatalogItem, root: java.io.File)
     fun uninstall(context: Context, game: InstalledStoreGame)
 }

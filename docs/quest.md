@@ -23,7 +23,7 @@ Install the standard DroidDeck APK on Quest 3/3S. Device detection on the
 first launch selects manual drivers, the bundled
 `turnip25.1.0-quest1` Android driver and the default Linux driver. It enables
 `hdr.steam` to use the existing SurfaceControl presentation workaround from
-[the Quest report](https://github.com/Droid-Deck/DroidDeck/issues/245).
+[the Quest report](https://gitlab.com/droiddeck/DroidDeck/-/issues/245).
 Presentation also has a Quest-specific layer path for complete SDR scenes and
 the black backdrop, independent of this HDR preference; see
 [the presentation candidate and headset test](quest-presentation-test.md).
@@ -82,6 +82,10 @@ OpenXR activity. The guest driver receives headset poses, Touch controller input
 and display timing, and returns owned stereo images tagged with the latest eye poses.
 SteamVR haptics return through the tracking bridge. No root or separate XR APK
 is required. Other devices retain their existing SteamVR start behavior.
+
+Play on SteamVR in Steam's library does the same: if SteamVR is not installed yet,
+DroidDeck shows that it is downloading SteamVR, installs it, then opens the
+immersive view.
 
 The left Touch menu button is SteamVR's system button and toggles its dashboard.
 The right Meta button remains reserved by the headset OS.

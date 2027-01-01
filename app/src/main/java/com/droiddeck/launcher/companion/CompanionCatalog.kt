@@ -3,6 +3,7 @@ package com.droiddeck.launcher.companion
 import android.content.Context
 import android.util.AtomicFile
 import android.util.Log
+import com.droiddeck.launcher.core.DownloadSource
 import com.droiddeck.launcher.core.Downloader
 import org.json.JSONObject
 import java.io.File
@@ -77,12 +78,14 @@ object CompanionCatalog {
 
     /** Downloads [entry], checks it against the catalog's hash, installs it and marks it verified. */
     fun install(context: Context, entry: Entry, progress: (Float) -> Unit = {}): CompanionStore.Installed {
-        val dir = File(context.cacheDir, "companion-downloads").apply { mkdirs() }
+        val dir = File(context.cacheDir, "companion-packages").apply { mkdirs(); Downloader.sweepAbandoned(this) }
         val file = File(dir, "${entry.sha256}.ddcompanion")
+        var downloaded = false
         try {
-            check(Downloader.downloadFile(entry.url, file, false, entry.sha256, null) { progress(it) }) {
+            check(Downloader.downloadFile(entry.url, file, true, entry.sha256, null) { progress(it) }) {
                 Downloader.lastFailure() ?: "Could not download ${entry.name}"
             }
+            downloaded = true
             check(file.length() == entry.size) { "${entry.name} is not the size the catalog lists" }
             return file.inputStream().use { input ->
                 CompanionStore.import(context, input, expect = { manifest ->
@@ -90,7 +93,7 @@ object CompanionCatalog {
                 }, catalogSha = entry.sha256)
             }
         } finally {
-            file.delete()
+            if (downloaded) file.delete()
         }
     }
 
@@ -110,5 +113,5 @@ object CompanionCatalog {
         else "https://github.com/$path"
     }
 
-    fun screenshotUrl(entry: Entry): String? = entry.screenshot?.let { SCREENSHOT_BASE + it }
+    fun screenshotUrl(entry: Entry): String? = entry.screenshot?.let { DownloadSource.withBackups(SCREENSHOT_BASE + it).first() }
 }

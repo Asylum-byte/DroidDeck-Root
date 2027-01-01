@@ -3,13 +3,19 @@ package com.droiddeck.launcher.ui
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyPress
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.dp
 import com.droiddeck.launcher.glasses.Glasses
 import com.droiddeck.launcher.glasses.GlassesState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +32,7 @@ import org.robolectric.annotation.Config
 class SteamHomeHeadsetTest {
     @get:Rule val compose = createRobolectricComposeRule()
     private var vrStarts = 0
+    private lateinit var view: android.view.View
     private val connected = GlassesState(present = true, model = "VITURE Pro XR", controllable = true, connected = true,
         displayId = 2, width = 1920, height = 1080, hz = 60f)
 
@@ -72,6 +79,47 @@ class SteamHomeHeadsetTest {
         compose.onAllNodesWithTag("drop-close").assertCountEquals(0)
     }
 
+    @Test fun rightNavigationBarKeepsDropSheetCloseButtonClearAndTappable() = closeButtonMovesOnceForTheBar(paddedParent = false)
+
+    @Test fun rightNavigationBarIsNotAddedTwiceInsideAPagePaddedForIt() = closeButtonMovesOnceForTheBar(paddedParent = true)
+
+    @Test fun leftNavigationBarMovesNarrowTabsOnce() = narrowTabsMoveOnceForTheBar(paddedParent = false)
+
+    @Test fun leftNavigationBarIsNotAddedTwiceToNarrowTabs() = narrowTabsMoveOnceForTheBar(paddedParent = true)
+
+    private fun narrowTabsMoveOnceForTheBar(paddedParent: Boolean) {
+        headset(connected)
+        show(paddedParent = paddedParent, narrow = true)
+        compose.onNodeWithTag("drop-open").performClick()
+        settle()
+        val before = compose.onNodeWithTag("drop-tabs").getUnclippedBoundsInRoot()
+        navigationBar(left = 48)
+        assertEquals((before.left + 48.dp).value, compose.onNodeWithTag("drop-tabs").getUnclippedBoundsInRoot().left.value, 1f)
+    }
+
+    private fun navigationBar(left: Int = 0, right: Int = 0) {
+        compose.runOnIdle {
+            view.dispatchApplyWindowInsets(android.view.WindowInsets.Builder()
+                .setInsets(android.view.WindowInsets.Type.navigationBars(), android.graphics.Insets.of(left, 0, right, 0))
+                .build())
+        }
+        settle()
+    }
+
+    private fun closeButtonMovesOnceForTheBar(paddedParent: Boolean) {
+        headset(connected)
+        show(paddedParent = paddedParent)
+        compose.onNodeWithTag("drop-open").performClick()
+        settle()
+        val before = compose.onNodeWithTag("drop-close").getUnclippedBoundsInRoot()
+        navigationBar(right = 48)
+        val after = compose.onNodeWithTag("drop-close").getUnclippedBoundsInRoot()
+        assertEquals((before.right - 48.dp).value, after.right.value, 1f)
+        compose.onNodeWithTag("drop-close").performClick()
+        settle()
+        compose.onAllNodesWithTag("drop-close").assertCountEquals(0)
+    }
+
     @Test fun unpluggingClosesTheSheetAndHidesTheButton() {
         headset(connected)
         show()
@@ -90,6 +138,44 @@ class SteamHomeHeadsetTest {
         compose.onNodeWithTag("drop-open").assertExists()
     }
 
+    @Test fun signedInPlayerCanLaunchSteamWithoutTheIntegrationPrompt() {
+        show(offlineAccount = "")
+        compose.onNodeWithTag("play-steam").assertIsEnabled()
+        compose.onAllNodesWithTag("integration-suggestion").assertCountEquals(0)
+    }
+
+    @Test fun dpadMovesFromHibernatedThawToPlaySteamBeforeOpeningSheet() {
+        val auto = FrozenEntry("slot-auto", "Sonic Mania", 1_700_000_000_000L, 1_000_000_000L, null, auto = true)
+        show(frozenSessions = listOf(auto))
+        compose.onNodeWithTag("thaw-hibernated").requestFocus()
+        settle()
+        compose.onNodeWithTag("thaw-hibernated").assertIsFocused()
+        compose.onNodeWithTag("thaw-hibernated").performKeyPress(pad(android.view.KeyEvent.KEYCODE_DPAD_DOWN))
+        settle()
+        compose.onNodeWithTag("play-steam").assertIsFocused()
+        compose.onAllNodesWithTag("sheet-close").assertCountEquals(0)
+        compose.onNodeWithTag("play-steam").performKeyPress(pad(android.view.KeyEvent.KEYCODE_DPAD_UP))
+        settle()
+        compose.onNodeWithTag("thaw-hibernated").assertIsFocused()
+        compose.onNodeWithTag("thaw-hibernated").performKeyPress(pad(android.view.KeyEvent.KEYCODE_DPAD_DOWN))
+        settle()
+        compose.onNodeWithTag("play-steam").assertIsFocused()
+        compose.onNodeWithTag("play-steam").performKeyPress(pad(android.view.KeyEvent.KEYCODE_DPAD_DOWN))
+        settle()
+        compose.onNodeWithTag("sheet-close").assertExists()
+    }
+
+    @Test fun dpadDownFromPlaySteamOpensSheetWhenNoAutoSaveExists() {
+        show()
+        compose.onNodeWithTag("play-steam").requestFocus()
+        settle()
+        compose.onNodeWithTag("play-steam").performKeyPress(pad(android.view.KeyEvent.KEYCODE_DPAD_DOWN))
+        settle()
+        compose.onNodeWithTag("sheet-close").assertExists()
+    }
+
+    private fun pad(code: Int) = androidx.compose.ui.input.key.KeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code))
+
     private fun headset(state: GlassesState) {
         val field = Glasses::class.java.getDeclaredField("_state").apply { isAccessible = true }
         @Suppress("UNCHECKED_CAST")
@@ -98,16 +184,18 @@ class SteamHomeHeadsetTest {
 
     private fun settle() = compose.mainClock.advanceTimeBy(2_000)
 
-    private fun show() {
+    private fun show(offlineAccount: String? = null, frozenSessions: List<FrozenEntry> = emptyList(), paddedParent: Boolean = false, narrow: Boolean = false) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
+            view = androidx.compose.ui.platform.LocalView.current
             DroidDeckTheme {
-                CompositionLocalProvider(LocalFrontFocus provides FrontFocus()) {
+                CompositionLocalProvider(LocalFrontFocus provides FrontFocus(), LocalNarrowPane provides narrow) {
                     FocusGlideHost {
                         SteamHome(FrontEndState(
                             installed = "r9", ready = true, available = null, busy = false, stage = "", percent = -1,
-                            desktopInstalled = true, offlineAccount = null, frameGenLabel = "",
+                            desktopInstalled = true, offlineAccount = offlineAccount, frameGenLabel = "",
                             romsDir = null, logsEnabled = false, steamGames = emptyList(), emulators = emptyList(), running = null,
+                            frozenSessions = frozenSessions, sessionSnapshots = frozenSessions.isNotEmpty(),
                         ), FrontEndActions(
                             onPlay = {}, onPlaySteamVr = { vrStarts++ }, onPlayDesktopUi = {}, onSteamGame = {}, onDesktop = {}, onEmulator = {},
                             onRom = {}, onResume = {}, onSteamSettings = {}, onDesktopSettings = {},
@@ -116,7 +204,7 @@ class SteamHomeHeadsetTest {
                             onRoms = {}, onFiles = {}, onLogs = {},
                             
                             onSetPhantomProcessLimit = { _, _ -> },
-                        ), Modifier.fillMaxSize())
+                        ), (if (paddedParent) Modifier.systemBarsPadding() else Modifier).fillMaxSize())
                     }
                 }
             }

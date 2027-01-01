@@ -2,12 +2,14 @@ package com.droiddeck.launcher.session
 
 import android.content.Context
 import android.util.Log
+import com.droiddeck.launcher.core.HostProcess
 import com.droiddeck.launcher.runtime.LinuxRuntime
 import com.droiddeck.launcher.runtime.NativeGuest
 import org.json.JSONObject
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Whole Steam sessions saved to storage (tools/snapshot, docs/development/session-snapshots.md): every
@@ -64,15 +66,26 @@ object SessionSnapshots {
     private var stageAside: File? = null
     // Set when that move failed and the stage was deleted before the save could take it (under lock).
     private var stageLost = false
-    internal var renameStage: (File, File) -> Boolean = { from, to -> from.renameTo(to) }
+    private var stageReplaced = false
+    private var stagedBefore = emptyMap<String, Long>()
+    internal var rename: (File, File) -> Boolean = { from, to -> from.renameTo(to) }
 
     data class Saved(
         val id: String, val savedAt: Long, val spawnSession: Int, val gameId: String?, val gameTitle: String?,
-        val bytes: Long, val frame: File?,
+        val bytes: Long, val frame: File?, val keyboardLayout: String? = null, val auto: Boolean = false,
     )
 
     /** The session's last picture (JPEG), set before a save is asked for; the save keeps it beside the snapshot. */
     @Volatile var pendingFrame: ByteArray? = null
+
+    @Volatile var lastPausedFrame: ByteArray? = null
+
+    fun clearFrames() {
+        pendingFrame = null
+        lastPausedFrame = null
+    }
+
+    internal fun takeFrame(): ByteArray? = (pendingFrame ?: lastPausedFrame).also { pendingFrame = null }
 
     fun hostDir(context: Context): File = File(LinuxRuntime.rootDir(context), GUEST_DIR.removePrefix("/"))
 
@@ -108,7 +121,9 @@ object SessionSnapshots {
             val id = held ?: return
             if (generation != thawGen || cancelledThaw == id || replacedWhileHeld == id) return
             val base = hostDir(context)
-            val marked = runCatching { File(base, "$id$USED").let { it.exists() || createMark(it) } }.getOrDefault(false)
+            val marked = runCatching { File(base, "$id$USED").let { mark ->
+                (mark.exists() || createMark(mark)).also { if (it) mark.writeText(read(File(base, id))?.savedAt?.toString().orEmpty()) }
+            } }.getOrDefault(false)
             if (marked) return
             // Without the mark the slot would outlive a kill with its staged memory changed: take it out of
             // use the other way, by putting aside what says it can be thawed (a cancel puts it back).
@@ -118,6 +133,14 @@ object SessionSnapshots {
     }
 
     private const val ASIDE = "meta.json.aside"
+    private const val REPLACED = ".old"
+    private const val FRESH = ".new"
+
+    private fun slotId(name: String) = name.removeSuffix(REPLACED).removeSuffix(FRESH)
+
+    private fun isSlot(name: String) = name != STAGE && name == slotId(name)
+
+    private val SAVE_ID = Regex("[a-zA-Z0-9_-]+")
 
     /** Makes the mark file; replaced where a test needs the write to fail. */
     internal var createMark: (File) -> Boolean = { it.createNewFile() }
@@ -134,8 +157,12 @@ object SessionSnapshots {
         }
     }
 
-    private fun read(dir: File): Saved? {
-        if (dir.name != held && File(dir.parentFile, "${dir.name}$USED").exists()) return null
+    private fun usedUp(dir: File, savedAt: Long): Boolean {
+        val mark = File(dir.parentFile, "${slotId(dir.name)}$USED")
+        return mark.exists() && mark.readText().toLongOrNull().let { it == null || it == savedAt }
+    }
+
+    private fun read(dir: File, evenHeld: Boolean = false): Saved? {
         val meta = File(dir, "meta.json")
         if (!meta.isFile || !File(dir, "set").isFile) return null
         return runCatching {
@@ -143,22 +170,25 @@ object SessionSnapshots {
             // Saved processes map the guest's and the app's libraries as they were: another build of the
             // app stages others.
             if (o.optString("build") != com.droiddeck.launcher.BuildConfig.SOURCE_COMMIT) return null
+            val savedAt = o.getLong("savedAt")
+            if ((evenHeld || dir.name != held) && usedUp(dir, savedAt)) return null
             Saved(
-                dir.name, o.getLong("savedAt"), o.optInt("spawnSession", 0),
+                dir.name, savedAt, o.optInt("spawnSession", 0),
                 o.optString("gameId").takeIf { it.isNotEmpty() }, o.optString("gameTitle").takeIf { it.isNotEmpty() },
                 o.optLong("bytes", 0L), File(dir, FRAME).takeIf { it.isFile },
+                o.optString("keyboardLayout").takeIf { it.isNotEmpty() }, o.optBoolean("auto", false),
             )
         }.getOrNull()
     }
 
     /** The frozen sessions that can be thawed, newest first. */
     fun all(context: Context): List<Saved> =
-        (hostDir(context).listFiles() ?: emptyArray()).filter { it.isDirectory && it.name != STAGE && !it.name.endsWith(".new") }
+        (hostDir(context).listFiles() ?: emptyArray()).filter { it.isDirectory && isSlot(it.name) }
             .mapNotNull { read(it) }.sortedByDescending { it.savedAt }
 
     /** The frozen session in slot [id], or the newest one. A slot a save is replacing is not there to thaw. */
     fun saved(context: Context, id: String? = null): Saved? =
-        if (id == null) all(context).firstOrNull { it.id != saving } else if (id == saving) null else read(File(hostDir(context), id))
+        if (id == null) all(context).firstOrNull { it.id != saving } else if (id == saving || !isSlot(id)) null else read(File(hostDir(context), id))
 
     /**
      * [saved], and the slot held in the same step: a Discard that runs between choosing a slot and holding it
@@ -167,6 +197,17 @@ object SessionSnapshots {
      */
     fun reserve(context: Context, id: String? = null): Saved? = synchronized(lock) {
         saved(context, id).also { held = it?.id }
+    }
+
+    internal fun pruneAutomatic(context: Context, keep: String) = synchronized(lock) {
+        val slots = all(context)
+        if (slots.none { it.id == keep && it.auto }) return@synchronized
+        slots.filter { it.auto && it.id != keep && it.id != held && it.id != saving }
+            .forEach { purge(context, it.id) }
+    }
+
+    internal fun notifyHibernated(context: Context, id: String) = synchronized(lock) {
+        saved(context, id)?.takeIf { it.auto && it.id != held }?.let { HibernationNotification.show(context, it) }
     }
 
     fun any(context: Context): Boolean = all(context).isNotEmpty()
@@ -184,14 +225,15 @@ object SessionSnapshots {
             val base = hostDir(context)
             val stage = File(base, STAGE)
             if (runCatching { stage.canonicalFile == File(base, "$id/$STAGE").canonicalFile }.getOrDefault(false)) stage.delete()
+            val spareGone = listOf(FRESH, REPLACED).map { File(base, "$id$it").deleteRecursively() }.all { it }
             val gone = File(base, id).deleteRecursively()
-            File(base, "$id.new").deleteRecursively()
             // the marker is what keeps a half-deleted slot from being offered again
-            if (!gone) {
+            if (!gone || !spareGone) {
                 Log.w(TAG, "frozen session $id could not be deleted completely and stays hidden")
                 return false
             }
             File(base, "$id$USED").delete()
+            HibernationNotification.cancel(context, id)
             Log.i(TAG, "frozen session $id deleted")
             return true
         }
@@ -206,36 +248,64 @@ object SessionSnapshots {
         // under the lock that ending the session (held = null) takes: a deletion for a session that has ended
         // since, or for an earlier one, is refused whole
         if (generation != thawGen) return emptyList()
-        val gone = all(context).filter { it.gameId == gameId && it.id != held && it.id != saving }
-            .map { it.id }.filter { purge(context, it) }
+        val spare = hostDir(context).listFiles().orEmpty().filter { it.isDirectory && !isSlot(it.name) && it.name != STAGE }.mapNotNull { read(it) }
+        val gone = (all(context) + spare).filter { it.gameId == gameId }.map { slotId(it.id) }.distinct()
+            .filter { it != held && it != saving && purge(context, it) }
         if (gone.isNotEmpty()) Log.i(TAG, "game $gameId started again: frozen sessions $gone deleted")
         gone
     }
 
     /** Deletes what this build of the app cannot thaw: slots of other builds and saves that never finished. */
     fun sweep(context: Context) = synchronized(lock) {
+        val waiting = settle(context)
         val kept = all(context).map { it.id }.toSet()
         val busy = saving
         val aside = stageAside?.name
         (hostDir(context).listFiles() ?: emptyArray()).filter {
-            it.isDirectory && it.name != STAGE && it.name !in kept && it.name != held && it.name != aside &&
-                (busy == null || (it.name != busy && it.name != "$busy.new" && it.name != "$busy$INPUT_SUFFIX"))
+            it.isDirectory && it.name != STAGE && it.name !in kept && it.name !in waiting && it.name != held && it.name != aside &&
+                (busy == null || (it.name != busy && it.name != "$busy.new" && it.name != "$busy$INPUT_SUFFIX")) &&
+                !(it.name.endsWith(REPLACED) && !File(it.parentFile, it.name.removeSuffix(REPLACED)).exists())
         }.forEach {
             it.deleteRecursively()
             Log.i(TAG, "leftover ${it.name} deleted")
         }
         // the marks of slots that are gone
         (hostDir(context).listFiles() ?: emptyArray()).filter {
-            it.isFile && it.name.endsWith(USED) && !File(it.parentFile, it.name.removeSuffix(USED)).exists()
+            it.isFile && it.name.endsWith(USED) && it.name.removeSuffix(USED).let { id ->
+                !File(it.parentFile, id).exists() && !File(it.parentFile, "$id$REPLACED").exists()
+            }
         }.forEach { it.delete() }
     }
 
-    private fun isLink(file: File): Boolean =
-        runCatching { android.system.OsConstants.S_ISLNK(android.system.Os.lstat(file.path).st_mode) }.getOrDefault(false)
+    private fun settle(context: Context): Set<String> {
+        val waiting = mutableSetOf<String>()
+        hostDir(context).listFiles().orEmpty().filter { it.isDirectory && !isSlot(it.name) && it.name != STAGE }.map { slotId(it.name) }.distinct()
+            .filter { it != saving && it != held }.forEach { id ->
+                val slot = File(hostDir(context), id)
+                val finished = read(File(slot.path + FRESH))
+                if (finished != null && read(slot) == null && !putInPlace(hostDir(context), id)) waiting += finished.id
+                val backup = File(slot.path + REPLACED)
+                if (backup.isDirectory && !File(slot, "set").exists()) {
+                    if (slot.isDirectory) slot.deleteRecursively()
+                    if (!slot.exists()) rename(backup, slot)
+                }
+            }
+        return waiting
+    }
+
+    fun sessionEnded(context: Context, ranFrom: Saved?) = synchronized(lock) {
+        val waiting = settle(context)
+        if (ranFrom == null || ranFrom.id == held || ranFrom.id == saving || "${ranFrom.id}$FRESH" in waiting) return@synchronized
+        val now = read(File(hostDir(context), ranFrom.id))
+        if (now == null || now.savedAt == ranFrom.savedAt) purge(context, ranFrom.id)
+    }
+
+    private fun isLink(file: File): Boolean = java.nio.file.Files.isSymbolicLink(file.toPath())
 
     /** A new session starts with no GPU memory staged: a frozen session's copy stays in its slot. */
     fun clearStage(context: Context) {
         synchronized(lock) {
+            stageReplaced = true
             val stage = File(hostDir(context), STAGE)
             val busy = saving
             if (isLink(stage)) {
@@ -243,7 +313,7 @@ object SessionSnapshots {
             } else if (busy != null && stageAside == null && stage.isDirectory) {
                 // The session a save is still putting in place staged this, and the save has yet to take it.
                 val aside = File(stage.parentFile, "$busy.stage").apply { deleteRecursively() }
-                if (renameStage(stage, aside)) {
+                if (rename(stage, aside)) {
                     stageAside = aside
                 } else {
                     // the save fails rather than put its slot in place without the GPU memory
@@ -253,6 +323,20 @@ object SessionSnapshots {
             } else {
                 stage.deleteRecursively()
             }
+        }
+    }
+
+    fun clearFailedStage(context: Context) {
+        synchronized(lock) {
+            if (stageReplaced) return
+            val base = hostDir(context)
+            val stage = File(base, STAGE)
+            if (isLink(stage)) {
+                runCatching { stage.canonicalFile }.getOrNull()
+                    ?.takeIf { it.name == STAGE && it.parentFile?.parentFile == base.canonicalFile }
+                    ?.listFiles()?.filter { stagedBefore[it.name] != it.lastModified() }?.forEach { it.delete() }
+            }
+            clearStage(context)
         }
     }
 
@@ -266,17 +350,19 @@ object SessionSnapshots {
 
     /**
      * A controller a program of the session made (the client's own virtual pad, which games read) is three
-     * files in the session's input directory. Its ring is memory of the saved processes and comes back
-     * with them; the node and its description are plain files a new session clears.
+     * files in the session's input directory, which a new session clears: the ring its state goes through, the
+     * node and its description. The ring has to be there before the first process is loaded: only one that maps it
+     * shared makes it again, and a game maps it for reading.
      */
     private const val INPUT = "input"
     private const val INPUT_SUFFIX = ".input"
-    private val VIRTUAL_PAD_FILE = Regex("""\.uinput-event\d+\.uevent|event(1[6-9]|[2-9]\d)""")
+    private val VIRTUAL_PAD_FILE = Regex("""\.uinput-event\d+(\.uevent)?|event(1[6-9]|[2-9]\d)""")
 
     /** Copies the virtual pads in [nodes] into [kept]; returns why it could not, else null. */
-    private fun keepInput(kept: File, nodes: File): String? {
+    internal fun keepInput(kept: File, nodes: File): String? {
         if (!kept.mkdirs() && !kept.isDirectory) return "the controllers could not be saved"
-        nodes.listFiles()?.filter { it.isFile && VIRTUAL_PAD_FILE.matches(it.name) }?.forEach { file ->
+        val files = nodes.listFiles() ?: return "the controllers could not be read"
+        files.filter { it.isFile && VIRTUAL_PAD_FILE.matches(it.name) }.forEach { file ->
             try {
                 file.copyTo(File(kept, file.name), overwrite = true)
             } catch (e: java.io.IOException) {
@@ -285,26 +371,6 @@ object SessionSnapshots {
             }
         }
         return null
-    }
-
-    /**
-     * Brings [kept] to the virtual pads in [nodes] once the session's processes are stopped for good: killed,
-     * they leave these files as they were. A pad that cannot be copied keeps its earlier copy.
-     */
-    private fun refreshInput(kept: File, nodes: File) {
-        val now = nodes.listFiles()?.filter { it.isFile && VIRTUAL_PAD_FILE.matches(it.name) } ?: return
-        val names = now.mapTo(HashSet()) { it.name }
-        kept.listFiles()?.filter { it.name !in names }?.forEach { it.delete() }
-        now.forEach { file ->
-            val part = File(kept, file.name + ".part")
-            runCatching {
-                file.copyTo(part, overwrite = true)
-                check(part.renameTo(File(kept, file.name))) { "rename failed" }
-            }.onFailure {
-                part.delete()
-                Log.w(TAG, "controller ${file.name} saved as it was before the dump: ${it.message}")
-            }
-        }
     }
 
     /** Puts the virtual pads of slot [id] back into [nodes], before its processes are restored; false when one could not be. */
@@ -328,8 +394,7 @@ object SessionSnapshots {
 
     private const val DDSNAP_INCOMPLETE = 77
 
-    // A slot is the memory of the session's programs: 1.7 to 2.8 GB for the games tried. A save that runs out
-    // of storage part way has already stopped the session.
+    // A slot took 1.7 to 2.8 GB for the games tried.
     private const val MIN_FREE_BYTES = 3L shl 30
 
     internal fun roomToSave(usableBytes: Long): Boolean = usableBytes >= MIN_FREE_BYTES
@@ -356,19 +421,53 @@ object SessionSnapshots {
             Failure(second.why, untouched = false, final = second.final)
         } else second
 
+    internal class SaveControl {
+        @Volatile var cancelled = false
+            private set
+        @Volatile var committed = false
+            private set
+        private var terminate: (() -> Unit)? = null
+
+        @Synchronized fun attach(signal: (() -> Unit)?) {
+            terminate = signal
+            if (cancelled) signal?.invoke()
+        }
+
+        @Synchronized fun cancelActiveSave() {
+            if (cancelled || committed) return
+            cancelled = true
+            terminate?.invoke()
+        }
+
+        @Synchronized fun commit(send: () -> Unit): Boolean {
+            if (cancelled || committed) return false
+            send()
+            committed = true
+            return true
+        }
+    }
+
     /**
      * Saves the running session into slot [id] and ends its processes. [root] is the pid the session was
      * started as, [spawnSession] the number its programs name when they ask the app for workers. Returns
      * null on success, else why it failed (the session is then still running, or partly ended).
      */
-    fun save(
+    internal fun save(
         context: Context, id: String, root: Int, spawnSession: Int, gameId: String?, gameTitle: String?,
-        inputDir: File?, onProgress: (Float) -> Unit = {}, frame: ByteArray? = null,
+        inputDir: File?, onProgress: (Float) -> Unit = {}, frame: ByteArray? = null, keyboardLayout: String? = null,
+        again: Boolean = false, auto: Boolean = false, control: SaveControl = SaveControl(),
     ): Failure? {
+        if (!SAVE_ID.matches(id) || id == STAGE) return Failure("invalid snapshot slot", untouched = true, final = true)
         val base = hostDir(context).apply { mkdirs() }
-        val staged = beginSave(base, id)
+        val staged = beginSave(base, id, again)
         return try {
-            dump(context, base, staged, id, root, spawnSession, gameId, gameTitle, inputDir, onProgress, frame)
+            if (auto && read(File(base, id))?.auto == false)
+                return Failure("the slot holds a manual save", untouched = true, final = true)
+            if (synchronized(lock) { again && stageReplaced }) return Failure("another session has started", untouched = true, final = true)
+            val failure = dump(context, base, staged, id, root, spawnSession, gameId, gameTitle, inputDir, onProgress, frame, keyboardLayout, auto, control)
+            if (auto && failure == null) runCatching { pruneAutomatic(context, id) }
+                .onFailure { Log.w(TAG, "could not remove older automatic saves", it) }
+            failure
         } catch (e: Exception) {
             Log.w(TAG, "saving the session failed", e)
             File(base, "$id.new").deleteRecursively()
@@ -382,11 +481,14 @@ object SessionSnapshots {
      * Marks slot [id] as being saved; returns where the session's programs stage, as it is now: a session
      * started while this save finishes puts its own stage under the name.
      */
-    internal fun beginSave(base: File, id: String): File = synchronized(lock) {
+    internal fun beginSave(base: File, id: String, again: Boolean = false): File = synchronized(lock) {
         saving = id
         stageLost = false
+        if (!again) stageReplaced = false
         val stage = File(base, STAGE)
-        runCatching { stage.canonicalFile }.getOrDefault(stage)
+        val staged = runCatching { stage.canonicalFile }.getOrDefault(stage)
+        if (!again) stagedBefore = staged.listFiles().orEmpty().associate { it.name to it.lastModified() }
+        staged
     }
 
     internal fun endSave(base: File, id: String) {
@@ -401,21 +503,19 @@ object SessionSnapshots {
 
     private fun dump(
         context: Context, base: File, staged: File, id: String, root: Int, spawnSession: Int, gameId: String?,
-        gameTitle: String?, inputDir: File?, onProgress: (Float) -> Unit, frame: ByteArray?,
+        gameTitle: String?, inputDir: File?, onProgress: (Float) -> Unit, frame: ByteArray?, keyboardLayout: String?,
+        auto: Boolean, control: SaveControl,
     ): Failure? {
         val rootfs = LinuxRuntime.rootDir(context)
         if (!NativeGuest.available(rootfs)) return Failure("the native userland is not available", untouched = true)
-        val fresh = File(base, "$id.new").apply { deleteRecursively() }
+        val fresh = File(base, "$id.new")
+        if (!fresh.deleteRecursively()) return Failure("the unfinished snapshot could not be cleared", untouched = true)
         // what the old attempt left counts as free: it was just deleted
         if (!roomToSave(base.usableSpace)) return noRoomFailure(base.usableSpace)
-        // Taken while the session still runs, to find out whether the pads can be saved at all: once ddsnap
-        // has ended its processes, a save that fails loses it. Brought up to date after the dump.
-        val input = File(base, "$id$INPUT_SUFFIX").apply { deleteRecursively() }
-        inputDir?.let { keepInput(input, it) }?.let { why ->
-            Log.w(TAG, "saving the session failed: $why")
-            return Failure(why, untouched = true)
-        }
-        val argv = mutableListOf("/usr/local/bin/ddsnap", "dump", "$GUEST_DIR/$id.new", "--kill", "--session")
+        if (control.cancelled) return Failure("save cancelled", untouched = true)
+        val input = File(base, "$id$INPUT_SUFFIX")
+        if (!input.deleteRecursively()) return Failure("the old controller files could not be cleared", untouched = true)
+        val argv = mutableListOf("/usr/local/bin/ddsnap", "dump", "$GUEST_DIR/$id.new", "--commit-stdin", "--session")
         if (root > 0) argv += listOf("--root", root.toString())
         val started = System.nanoTime()
         val startedAt = System.currentTimeMillis()
@@ -426,82 +526,164 @@ object SessionSnapshots {
             return Failure("ddsnap did not start: ${e.message}", untouched = true)
         }
         val output = StringBuilder()
-        val reader = Thread {
-            process.inputStream.bufferedReader().forEachLine { line ->
-                if (line.startsWith(PROGRESS)) {
-                    val counts = line.removePrefix(PROGRESS).trim().split(' ').mapNotNull { it.toIntOrNull() }
-                    if (counts.size == 2 && counts[1] > 0) onProgress(counts[0].toFloat() / counts[1])
-                } else if (output.length < 64 * 1024) output.append(line).append('\n')
-            }
-        }.apply { isDaemon = true; start() }
-        val finished = process.waitFor(DUMP_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-        if (!finished) process.destroyForcibly().waitFor()
-        reader.join(2000)
+        val failure = awaitDump(process, control, output, fresh, onProgress) { commit ->
+            val why = inputDir?.let { keepInput(input, it) }
+            if (why != null) Failure(why, untouched = true)
+            else place(base, staged, id, startedAt, spawnSession, gameId, gameTitle, input, frame, keyboardLayout, auto, commit)
+        }
         val ms = (System.nanoTime() - started) / 1_000_000
         output.lines().filter { it.startsWith("ddsnap:") || it.contains("GPU state") }.forEach { Log.i(TAG, it) }
         runCatching { File(base, "dump.log").writeText(output.toString()) }
-        if (!finished || process.exitValue() != 0) {
-            val failure = dumpFailure(if (finished) process.exitValue() else null, output.toString(), fresh)
+        if (failure == null) Log.i(TAG, "session saved in $ms ms (slot $id)")
+        else {
             fresh.deleteRecursively()
             Log.w(TAG, "saving the session failed after $ms ms: ${failure.why}")
-            return failure
         }
-        if (inputDir != null && input.isDirectory) refreshInput(input, inputDir)
-        val failure = place(base, staged, id, startedAt, spawnSession, gameId, gameTitle, input, frame)
-        if (failure == null) Log.i(TAG, "session saved in $ms ms (slot $id)")
         return failure
+    }
+
+    internal fun awaitDump(
+        process: Process, control: SaveControl, output: StringBuilder, fresh: File, onProgress: (Float) -> Unit,
+        placeSlot: (commit: () -> Boolean) -> Failure?,
+    ): Failure? {
+        val placement = AtomicReference<Failure?>()
+        val log = StringBuffer()
+        val reader = Thread({
+            val command = process.outputStream
+            try {
+                process.inputStream.bufferedReader().forEachLine { line ->
+                    when {
+                        line == "ddsnap: cancellable" -> {
+                            val pid = HostProcess.pidOf(process)
+                            control.attach {
+                                if (pid > 1 && process.isAlive) runCatching { android.system.Os.kill(pid, android.system.OsConstants.SIGTERM) }
+                            }
+                        }
+                        line == "ddsnap: ready" -> {
+                            control.attach(null)
+                            if (!control.cancelled) placement.set(placeSlot {
+                                control.commit { command.write('K'.code); command.flush() }
+                            })
+                            if (!control.committed) runCatching { command.write('A'.code); command.flush() }
+                            command.close()
+                        }
+                        line.startsWith(PROGRESS) -> {
+                            val counts = line.removePrefix(PROGRESS).trim().split(' ').mapNotNull { it.toIntOrNull() }
+                            if (counts.size == 2 && counts[1] > 0) onProgress(counts[0].toFloat() / counts[1])
+                        }
+                        log.length < 64 * 1024 -> log.append(line).append('\n')
+                    }
+                }
+            } catch (e: Exception) {
+                if (!control.committed && !control.cancelled)
+                    placement.compareAndSet(null, Failure("saving the session failed: ${e.message}", untouched = true))
+            } finally {
+                runCatching { command.close() }
+                control.attach(null)
+            }
+        }, "snapshot-output").apply { isDaemon = true; start() }
+        try {
+            if (!process.waitFor(DUMP_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
+                control.cancelActiveSave()
+                if (!process.waitFor(30, TimeUnit.SECONDS)) {
+                    process.destroyForcibly()
+                    process.waitFor(5, TimeUnit.SECONDS)
+                }
+            }
+            reader.join(5_000)
+        } finally {
+            if (process.isAlive || reader.isAlive) control.cancelActiveSave()
+        }
+        output.append(log.toString())
+        val exit = if (process.isAlive) null else process.exitValue()
+        if (exit == 0 && control.committed) return null
+        if (exit == DDSNAP_UNTOUCHED && control.cancelled) return Failure("save cancelled", untouched = true)
+        if (exit == DDSNAP_UNTOUCHED) placement.get()?.let { return it }
+        val failure = dumpFailure(exit, output.toString(), fresh)
+        return placement.get()?.let { Failure(it.why, failure.untouched, failure.final) } ?: failure
+    }
+
+    private fun putInPlace(base: File, id: String, commit: () -> Boolean = { true }): Boolean {
+        val current = File(base, id)
+        val replaced = File(base, "$id$REPLACED")
+        val kept = current.exists()
+        if (kept) replaced.deleteRecursively()
+        if ((kept && !rename(current, replaced)) || !rename(File(base, "$id$FRESH"), current)) {
+            if (kept && !current.exists()) rename(replaced, current)
+            return false
+        }
+        val committed = runCatching { commit() }.getOrDefault(false)
+        if (!committed) {
+            if (!rename(current, File(base, "$id$FRESH"))) current.deleteRecursively()
+            if (kept) rename(replaced, current)
+            return false
+        }
+        replaced.deleteRecursively()
+        return true
     }
 
     /** Puts what ddsnap wrote to `[id].new` in place as slot [id], with the staged GPU memory and the pads. */
     internal fun place(
         base: File, staged: File, id: String, startedAt: Long, spawnSession: Int, gameId: String?, gameTitle: String?,
-        input: File, frame: ByteArray? = null,
-    ): Failure? {
-        val fresh = File(base, "$id.new")
-        synchronized(lock) {
-            if (stageLost) {
-                fresh.deleteRecursively()
-                return Failure("the staged GPU memory was deleted before it could be moved into slot $id", untouched = false)
-            }
-            // What the shims staged goes into the slot with the rest: the files of this save, not what an
-            // earlier save of the same session left.
-            val stage = File(base, STAGE)
-            val from = stageAside ?: staged
-            val linked = isLink(stage) && runCatching { stage.canonicalFile == staged }.getOrDefault(false)
-            from.listFiles()?.filter { it.lastModified() < startedAt - 60_000 }?.forEach { it.delete() }
-            if (from.isDirectory && !from.renameTo(File(fresh, STAGE))) {
-                // Without it the slot would thaw with no GPU memory.
-                fresh.deleteRecursively()
-                return Failure("the staged GPU memory could not be moved into slot $id", untouched = false)
-            }
-            stageAside = null
-            if (linked) stage.delete()
-        }
-        if (input.isDirectory && !input.renameTo(File(fresh, INPUT))) {
+        input: File, frame: ByteArray? = null, keyboardLayout: String? = null, auto: Boolean = false,
+        commit: () -> Boolean = { true },
+    ): Failure? = synchronized(lock) {
+        val fresh = File(base, "$id$FRESH")
+        if (stageLost) {
             fresh.deleteRecursively()
-            return Failure("the controllers could not be moved into slot $id", untouched = false)
+            return Failure("the staged GPU memory was deleted before it could be saved", untouched = false, final = true)
         }
-        val bytes = fresh.walkTopDown().filter { it.isFile }.sumOf { it.length() }
-        File(fresh, "meta.json").writeText(
-            JSONObject()
-                .put("build", com.droiddeck.launcher.BuildConfig.SOURCE_COMMIT)
-                .put("savedAt", System.currentTimeMillis())
-                .put("spawnSession", spawnSession)
-                .put("gameId", gameId ?: "")
-                .put("gameTitle", gameTitle ?: "")
-                .put("bytes", bytes)
-                .toString(),
-        )
-        frame?.let { runCatching { File(fresh, FRAME).writeBytes(it) } }
-        synchronized(lock) {
-            val current = File(base, id)
-            current.deleteRecursively()
-            if (!fresh.renameTo(current)) return Failure("the snapshot could not be put in place", untouched = false)
-            File(base, "$id$USED").delete()
-            thawGen++
-            if (held == id) replacedWhileHeld = id
+        val from = stageAside ?: staged
+        val stage = File(base, STAGE)
+        val linked = isLink(stage) && runCatching { stage.canonicalFile == staged }.getOrDefault(false)
+        val moved = mutableListOf<File>()
+        try {
+            check(File(fresh, "set").isFile) { "missing process set" }
+            if (input.isDirectory) check(input.renameTo(File(fresh, INPUT))) { "the controllers could not be saved" }
+            // Android refuses hard links in app data. The live shims go on with the files they hold open.
+            if (from.isDirectory) {
+                val gpu = File(fresh, STAGE)
+                check(gpu.mkdir()) { "the GPU directory could not be created" }
+                val files = checkNotNull(from.listFiles()) { "the GPU directory could not be read" }
+                for (file in files) if (file.isFile && file.lastModified() >= startedAt - 60_000) {
+                    check(file.renameTo(File(gpu, file.name))) { "the staged GPU memory could not be moved into the slot" }
+                    moved += file
+                }
+            }
+            val bytes = fresh.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+            frame?.let { runCatching { File(fresh, FRAME).writeBytes(it) } }
+            File(fresh, "meta.json").writeText(
+                JSONObject()
+                    .put("build", com.droiddeck.launcher.BuildConfig.SOURCE_COMMIT)
+                    .put("savedAt", System.currentTimeMillis())
+                    .put("spawnSession", spawnSession)
+                    .put("gameId", gameId ?: "")
+                    .put("gameTitle", gameTitle ?: "")
+                    .put("bytes", bytes)
+                    .put("keyboardLayout", keyboardLayout ?: "")
+                    .put("auto", auto)
+                    .toString(),
+            )
+            check(putInPlace(base, id, commit)) { "the snapshot could not be put in place" }
+        } catch (e: Exception) {
+            for (file in moved) File(File(fresh, STAGE), file.name).renameTo(file)
+            fresh.deleteRecursively()
+            return Failure(e.message ?: "the snapshot could not be put in place", untouched = true, final = true)
         }
-        Log.i(TAG, "slot $id: ${bytes / (1024 * 1024)} MiB")
-        return null
+        if (linked) {
+            stage.delete()
+            staged.parentFile?.takeIf { it.name != id }?.let { origin ->
+                runCatching {
+                    read(origin)?.let { File(base, "${origin.name}$USED").writeText(it.savedAt.toString()) }
+                }.onFailure { Log.w(TAG, "could not mark the previous slot as used", it) }
+            }
+        }
+        if (!stageReplaced && !linked && !isLink(stage)) stage.deleteRecursively()
+        stageAside?.deleteRecursively()
+        stageAside = null
+        File(base, "$id$USED").delete()
+        thawGen++
+        if (held == id) replacedWhileHeld = id
+        null
     }
 }

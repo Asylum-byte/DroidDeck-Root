@@ -318,8 +318,8 @@ it needs `patches/0014`, enabled with `PROOT_FASTPATH=1`.
 ## Finding the next fast path
 
 The prototype notes above describe the original experiments. Main now includes the fast path,
-expanded wrappers, FEX raw-open routing ([#1283](https://github.com/Droid-Deck/DroidDeck/pull/1283)),
-and SD-library bind-name resolution ([#1331](https://github.com/Droid-Deck/DroidDeck/pull/1331)).
+expanded wrappers, FEX raw-open routing ([#1283](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/1283)),
+and SD-library bind-name resolution ([#1331](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/1331)).
 Those fixes show why wrapper hit rates alone are insufficient: a caller can bypass the wrappers,
 or repeatedly hit a path the wrappers cannot resolve.
 

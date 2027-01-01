@@ -24,6 +24,7 @@ struct entry {
   size_t key_len;
   size_t value_len;
   unsigned hash;
+  unsigned generation;
   int kind;
   int mode;
   int flags;
@@ -32,13 +33,17 @@ struct entry {
 
 static struct entry table[PATH_CACHE_SLOTS];
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static unsigned generation;
+
+__attribute__((visibility("hidden")))
+void dd_pathcache_changed(void) { __atomic_add_fetch(&generation, 1, __ATOMIC_RELEASE); }
+
+static unsigned current_generation(void) { return __atomic_load_n(&generation, __ATOMIC_ACQUIRE); }
 
 static void after_fork(void) {
   pthread_mutex_init(&lock, NULL);
   memset(table, 0, sizeof table);
 }
-
-__attribute__((constructor)) static void pathcache_init(void) { pthread_atfork(NULL, NULL, after_fork); }
 
 static long long now_ns(void) {
   struct timespec t;
@@ -47,17 +52,26 @@ static long long now_ns(void) {
   return (long long)t.tv_sec * 1000000000LL + t.tv_nsec;
 }
 
+static int wants_cache(void) {
+  const char *off = getenv("DD_NO_PATH_CACHE");
+  return strcmp(program_invocation_short_name, "steam") == 0 &&
+         (strstr(program_invocation_name, "steamrtarm64") != NULL ||
+          strstr(program_invocation_name, "steamrt64") != NULL) &&
+         !(off != NULL && off[0] == '1');
+}
+
+static pthread_once_t atfork_once = PTHREAD_ONCE_INIT;
+
+static void register_atfork(void) { pthread_atfork(NULL, NULL, after_fork); }
+
 static int enabled(void) {
   static int cached = -1;
-  const char *off;
-
-  if (cached >= 0) return cached;
-  off = getenv("DD_NO_PATH_CACHE");
-  cached = strcmp(program_invocation_short_name, "steam") == 0 &&
-           (strstr(program_invocation_name, "steamrtarm64") != NULL ||
-            strstr(program_invocation_name, "steamrt64") != NULL) &&
-           !(off != NULL && off[0] == '1');
-  return cached;
+  int v = __atomic_load_n(&cached, __ATOMIC_ACQUIRE);
+  if (v >= 0) return v;
+  v = wants_cache();
+  if (v) pthread_once(&atfork_once, register_atfork);
+  __atomic_store_n(&cached, v, __ATOMIC_RELEASE);
+  return v;
 }
 
 static int prepare_key(const char *path, int kind, int mode, int flags, unsigned *hash_out, size_t *len_out) {
@@ -82,20 +96,26 @@ static struct entry *set_for(unsigned h) {
 
 static struct entry *find(const char *path, size_t key_len, int kind, int mode, int flags, unsigned h) {
   struct entry *set = set_for(h);
-  long long now = now_ns();
+  long long now = 0;
+  int have_now = 0;
+  unsigned current = current_generation();
 
   for (int i = 0; i < PATH_CACHE_WAYS; i++) {
     struct entry *e = &set[i];
-    if (e->stamp == 0 || e->hash != h || e->key_len != key_len || e->kind != kind ||
-        e->mode != mode || e->flags != flags) continue;
-    if (now - e->stamp > PATH_CACHE_TTL_NS || memcmp(e->key, path, key_len) != 0) continue;
+    if (e->stamp == 0 || e->generation != current || e->hash != h || e->key_len != key_len || e->kind != kind ||
+        e->mode != mode || e->flags != flags || memcmp(e->key, path, key_len) != 0) continue;
+    if (!have_now) {
+      now = now_ns();
+      have_now = 1;
+    }
+    if (now - e->stamp > PATH_CACHE_TTL_NS) continue;
     return e;
   }
   return NULL;
 }
 
 static void store(const char *path, size_t key_len, int kind, int mode, int flags, unsigned h,
-                  const char *value, size_t value_len) {
+                  unsigned seen, const char *value, size_t value_len) {
   struct entry *set = set_for(h);
   struct entry *victim = &set[0];
   struct entry *slot = NULL;
@@ -122,6 +142,7 @@ static void store(const char *path, size_t key_len, int kind, int mode, int flag
   slot->value = copy;
   slot->value_len = value != NULL ? value_len : 0;
   slot->hash = h;
+  slot->generation = seen;
   slot->kind = kind;
   slot->mode = mode;
   slot->flags = flags;
@@ -136,6 +157,7 @@ char *dd_cached_realpath(const char *path, char *resolved, char *(*real)(const c
   unsigned h;
   size_t key_len;
   size_t out_len;
+  unsigned seen;
   struct entry *e;
 
   if (!prepare_key(path, KIND_REALPATH, 0, 0, &h, &key_len)) return real(path, resolved);
@@ -149,10 +171,11 @@ char *dd_cached_realpath(const char *path, char *resolved, char *(*real)(const c
     return result;
   }
   pthread_mutex_unlock(&lock);
+  seen = current_generation();
   if (real(path, out) == NULL) return NULL;
   out_len = strlen(out);
   pthread_mutex_lock(&lock);
-  store(path, key_len, KIND_REALPATH, 0, 0, h, out, out_len);
+  store(path, key_len, KIND_REALPATH, 0, 0, h, seen, out, out_len);
   pthread_mutex_unlock(&lock);
   if (resolved != NULL) {
     memcpy(resolved, out, out_len + 1);
@@ -170,6 +193,7 @@ int dd_dircache_absent(const char *path) __attribute__((weak, visibility("hidden
 static int cached_access(const char *path, int mode, int flags, int (*check)(const char *, int, int)) {
   unsigned h;
   size_t key_len;
+  unsigned seen;
   int hit;
   int result;
 
@@ -182,10 +206,11 @@ static int cached_access(const char *path, int mode, int flags, int (*check)(con
     errno = ENOENT;
     return -1;
   }
+  seen = current_generation();
   result = check(path, mode, flags);
   if (result == 0) {
     pthread_mutex_lock(&lock);
-    store(path, key_len, KIND_ACCESS, mode, flags, h, NULL, 0);
+    store(path, key_len, KIND_ACCESS, mode, flags, h, seen, NULL, 0);
     pthread_mutex_unlock(&lock);
   }
   return result;

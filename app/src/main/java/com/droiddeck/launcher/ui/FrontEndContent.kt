@@ -114,7 +114,13 @@ internal fun Pane(
         val backdropArt: File? = when {
             s.pageKey != null && page != null -> null
             selected.startsWith("app:") -> s.steamGames.firstOrNull { "app:${it.appId}" == selected }?.art
-            selected == "games" -> s.steamGames.maxByOrNull { it.lastPlayed }?.art
+            selected == "games" -> {
+                val context = LocalContext.current
+                remember { LibraryHidden.loadOnce(context) }
+                remember(s.steamGames, LibraryHidden.keys, LibraryHidden.steam, LibraryHidden.known) {
+                    s.steamGames.takeIf { LibraryHidden.known }?.filterNot { LibraryHidden.isHidden(hideKey(it), it) }?.maxByOrNull { it.lastPlayed }?.art
+                }
+            }
             selected.startsWith("sound:") -> s.soundtracks.firstOrNull { "sound:${it.appId}" == selected }?.let { it.hero ?: it.art }
             selected.startsWith("rom:") -> romFor(s, selected)?.second?.art
             else -> null
@@ -259,6 +265,10 @@ private fun Content(
         DownloadsPage(s, a, modifier.padding(horizontal = padH).padding(top = padV))
         return
     }
+    if (selected == "files") {
+        com.droiddeck.launcher.files.FilesPage({ a.onAddGameExe(it.path) }, { a.onRunProgram(null, it) }, modifier)
+        return
+    }
     if (selected == "storage") {
         StorageTabPage(s, a, modifier.padding(horizontal = padH).padding(top = padV))
         return
@@ -277,6 +287,10 @@ private fun Content(
     }
     if (selected == NEXUS_TAB) {
         NexusPage(s, modifier.padding(horizontal = padH).padding(top = padV))
+        return
+    }
+    if (selected == "remote-controller") {
+        RemoteControllerPage(modifier.padding(horizontal = padH).padding(top = padV))
         return
     }
     if (selected == COMPANIONS_TAB) {
@@ -307,7 +321,7 @@ private fun Content(
     }
     if (selected == "games" || selected.startsWith("app:") || selected == "soundtracks" || selected.startsWith("sound:")) {
         Box(modifier) {
-            LibraryPage(s, a, selected, onSelect, Modifier.fillMaxSize())
+            LibraryPage(s, a, selected, onSelect, Modifier.fillMaxSize(), onAndroidAppClick)
             if (selected == "games") LibraryPreviewPill(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 20.dp))
             ManageStoresSheet()
         }
@@ -555,6 +569,7 @@ private fun UserAppPage(app: UserApps.App, s: FrontEndState, a: FrontEndActions,
             PrimaryButton(stringResource(R.string.user_apps_open, app.name), enabled = !s.busy, main = true) { a.onUserApp(app) }
             BusyChip(s)
             SecondaryButton(stringResource(R.string.user_apps_edit), enabled = UserAppsState.working == null) { editing = true }
+            SecondaryButton(stringResource(R.string.game_shortcut_add)) { a.onUserAppShortcut(app) }
             if (app.updatable) UpdateButton(app, s)
             RemoveAppButton(app, enabled = !s.busy && !s.sessionRunning && UserAppsState.working == null) {
                 UserAppsState.remove(ctx, app); onSelect("desktop")

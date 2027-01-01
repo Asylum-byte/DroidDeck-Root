@@ -57,6 +57,8 @@ internal fun DrawerPowerPage(host: MenuHost, a: DrawerActions, track: (String) -
     val writable = hw?.supported == true && ui.access != PowerAccess.NONE
     val save: (PowerConfig) -> Unit = { PowerManager.update(context, it) }
 
+    // REDMAGIC phones give apps no clock access, so the phone's own modes are the power control there.
+    if (com.droiddeck.launcher.core.RedmagicPerformance.supported(context)) RedmagicLiveGroup(host, track("redmagic-mode"), a.onRedmagicMode)
     ManageGroup(host, ui, config, writable, a.frameGenTargetGameName, track, save)
     if (hw == null || !hw.supported || ui.access == PowerAccess.NONE) {
         NoAccessGroups(ui)
@@ -96,7 +98,7 @@ private fun ManageGroup(
         ToggleRow(
             host, "power-master", stringResource(R.string.power_master),
             when {
-                !config.enabled -> stringResource(R.string.power_master_off)
+                !config.enabled -> stringResource(if (ui.floorHeld) R.string.power_master_off_floor else R.string.power_master_off)
                 else -> stringResource(R.string.power_master_on, scope)
             },
             checked = config.enabled && writable, enabled = writable,

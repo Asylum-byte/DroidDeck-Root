@@ -4,6 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.Executors
@@ -239,5 +241,91 @@ class PulseAudioComponentTest {
         assertFalse(host.preferStandardPerformanceMode())
         host.markLowLatencyFailed(host.token())
         assertTrue(host.preferStandardPerformanceMode())
+    }
+
+    @Test
+    fun stopInterruptsGuardAndStaleGuardNeverStarts() {
+        val host = PulseAudioComponent.HostLifecycle { }
+        val generation = host.begin()
+        assertTrue(host.launch(generation) { 31800 })
+        val token = host.token()
+        val started = CountDownLatch(1)
+        val interrupted = CountDownLatch(1)
+        val guard = Thread {
+            started.countDown()
+            try {
+                Thread.sleep(10_000L)
+            } catch (_: InterruptedException) {
+                interrupted.countDown()
+            }
+        }
+        host.setGuard(token, guard)
+        assertTrue(started.await(5, TimeUnit.SECONDS))
+        host.stop()
+        assertTrue(interrupted.await(5, TimeUnit.SECONDS))
+
+        val staleStarted = CountDownLatch(1)
+        val staleGuard = Thread { staleStarted.countDown() }
+        host.setGuard(token, staleGuard)
+        assertFalse(staleStarted.await(100, TimeUnit.MILLISECONDS))
+    }
+
+    @Test
+    fun exitedAndRestartInterruptPreviousGuard() {
+        val host = PulseAudioComponent.HostLifecycle { }
+        val generation = host.begin()
+        assertTrue(host.launch(generation) { 31801 })
+        val started = CountDownLatch(1)
+        val interrupted = CountDownLatch(1)
+        val guard = Thread {
+            started.countDown()
+            try {
+                Thread.sleep(10_000L)
+            } catch (_: InterruptedException) {
+                interrupted.countDown()
+            }
+        }
+        host.setGuard(host.token(), guard)
+        assertTrue(started.await(5, TimeUnit.SECONDS))
+        assertTrue(host.exited(generation))
+        assertTrue(interrupted.await(5, TimeUnit.SECONDS))
+
+        assertTrue(host.launch(generation) { 31802 })
+        val nextStarted = CountDownLatch(1)
+        val nextInterrupted = CountDownLatch(1)
+        val nextGuard = Thread {
+            nextStarted.countDown()
+            try {
+                Thread.sleep(10_000L)
+            } catch (_: InterruptedException) {
+                nextInterrupted.countDown()
+            }
+        }
+        host.setGuard(host.token(), nextGuard)
+        assertTrue(nextStarted.await(5, TimeUnit.SECONDS))
+        assertTrue(host.launch(generation) { 31803 })
+        assertTrue(nextInterrupted.await(5, TimeUnit.SECONDS))
+        host.stop()
+    }
+
+    @Test
+    fun libsUpToDateRequiresMatchingStampAndAllBundledLibs() {
+        val dir = Files.createTempDirectory("pa-libs-stamp").toFile()
+        try {
+            val libs = PulseAudioComponent.BUNDLED_LIBS
+            val stamp = File(dir, ".libs-stamp")
+            assertFalse(PulseAudioComponent.libsUpToDate(dir, libs, "1234"))
+            stamp.writeText("1234")
+            assertFalse(PulseAudioComponent.libsUpToDate(dir, libs, "1234"))
+            libs.forEach { File(dir, it).writeText("so") }
+            assertTrue(PulseAudioComponent.libsUpToDate(dir, libs, "1234"))
+            assertFalse(PulseAudioComponent.libsUpToDate(dir, libs, "5678"))
+            assertFalse(PulseAudioComponent.libsUpToDate(dir, libs, null))
+            assertFalse(PulseAudioComponent.libsUpToDate(dir, libs, ""))
+            File(dir, libs.last()).delete()
+            assertFalse(PulseAudioComponent.libsUpToDate(dir, libs, "1234"))
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }

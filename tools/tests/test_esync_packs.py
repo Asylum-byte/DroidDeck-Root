@@ -1154,7 +1154,7 @@ class LauncherTest(SyncTestCase):
         env = {"PATH": os.defpath, "HOME": str(self.home), "STEAM_COMPAT_DATA_PATH": "/compatdata/42",
                "STEAM_COMPAT_CLIENT_INSTALL_PATH": str(steam), "DD_SYNC_FALLBACK": "1", "DD_SYNC_MIN_NOFILE": "1"}
         for tool, wrapper in wrappers.items():
-            wrapper.write_text(wrapper.read_text().replace("/usr/local/bin/droiddeck-game-env", str(BIN / "droiddeck-game-env")))
+            wrapper.write_text(wrapper.read_text().replace("/usr/local/bin/droiddeck-game-env", "%s %s" % (BIN / "droiddeck-helper", BIN / "droiddeck-game-env")))
             dist = self.dist_of(packs[tool]["id"], tool)
             result = subprocess.run([str(wrapper), "waitforexitandrun", "game with spaces.exe"], env=env, text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -1203,7 +1203,7 @@ class BundleTest(unittest.TestCase):
         self.assertRegex(env["SYNC_BUNDLE_ASSET"], r"^bundle-[0-9]{8}-[0-9]{6}\.tzst$")
         self.assertRegex(env["SYNC_BUNDLE_SHA256"], r"^[0-9a-f]{64}$")
         packs = (self.ROOT / "app/src/main/java/com/droiddeck/launcher/session/EsyncPacks.kt").read_text()
-        self.assertIn(f'const val REPO = "{env["SYNC_BUNDLE_REPO"]}"', packs)
+        self.assertIn('const val REPO = "Droid-Deck/DroidDeck-Components"', packs)
         self.assertIn('releases/download/{}/index.json"'.format(env["SYNC_BUNDLE_TAG"]), packs)
 
     def test_builds_fetch_the_pinned_bundle(self):
@@ -1220,7 +1220,7 @@ class BundleTest(unittest.TestCase):
         bundle["run"] = (self.ROOT / recipes["esync"]["script"]).read_text()
         self.assertNotIn("if", bundle)
         self.assertIn("tools/droiddeck-esync/release.env", bundle["run"])
-        self.assertIn('release_url="https://github.com/${SYNC_BUNDLE_REPO}/releases/download/${SYNC_BUNDLE_TAG}"', bundle["run"])
+        self.assertIn('release_url="https://gitlab.com/api/v4/projects/droiddeck%2F${SYNC_BUNDLE_REPO#*/}/packages/generic/release-files/${SYNC_BUNDLE_TAG}"', bundle["run"])
         self.assertIn('curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 -o sync-bundle.tzst "$release_url/$SYNC_BUNDLE_ASSET"', bundle["run"])
         self.assertIn('curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 -o sync-index.json "$release_url/index.json"', bundle["run"])
         self.assertIn("sha256sum -c -", bundle["run"])
@@ -1229,7 +1229,7 @@ class BundleTest(unittest.TestCase):
         self.assertIn("tools/linuxfs/overlay/usr/local/bin/droiddeck-* ", stage["run"])
         local = (self.ROOT / "tools/build_local.sh").read_text()
         self.assertIn("tools/linuxfs/overlay/usr/local/bin/droiddeck-* ", local)
-        self.assertIn('"${SYNC_BUNDLE_REPO}"', local)
+        self.assertIn("droiddeck%2F${SYNC_BUNDLE_REPO#*/}/", local)
         self.assertNotIn("revoked.txt", local)
         self.assertFalse((self.ROOT / ".github/workflows/build-droiddeck-esync-packs.yml").exists())
 

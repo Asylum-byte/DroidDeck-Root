@@ -1,7 +1,9 @@
 package com.droiddeck.launcher.session
 
+import com.droiddeck.launcher.R
 import com.droiddeck.launcher.runtime.LinuxRuntime
 import com.droiddeck.launcher.runtime.NativeGuest
+import com.droiddeck.launcher.storage.StorageScan
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -51,6 +53,34 @@ class ProtonExtrasTest {
 
     private fun recordInstalls(vararg names: String) = File(RuntimeEnvironment.getApplication().filesDir, "proton-extras.json")
         .writeText(JSONObject().apply { names.forEach { put(it, it.replace(' ', '-')) } }.toString())
+
+    @Test
+    fun filesOfACutShortUnpackCountAsRoomForTheNextUnpackButNotForTheDownload() {
+        val context = RuntimeEnvironment.getApplication()
+        val root = LinuxRuntime.rootDir(context).apply { mkdirs() }
+        val left = File(root, "root/.local/share/Steam/compatibilitytools.d/.droiddeck-download/unpacked/DroidDeck-Proton 11-7.6/proton")
+        val block = android.os.StatFs(root.path).blockSizeLong
+        fun free(bytes: Long) = (bytes / block).toInt().let { org.robolectric.shadows.ShadowStatFs.registerStats(root, it, it, it) }
+        val need = ProtonExtras.NEED_BYTES
+        val reserve = ProtonExtras.DOWNLOAD_RESERVE
+        val before = StorageScan.diskBytes
+        StorageScan.diskBytes = { if (android.system.OsConstants.S_ISREG(it.st_mode)) need else 0 }
+        try {
+            free(need)
+            assertTrue(ProtonExtras.roomFor(context, 0))
+            assertFalse(ProtonExtras.roomFor(context, block))
+            free(need - block)
+            assertFalse(ProtonExtras.roomFor(context, 0))
+            left.apply { parentFile!!.mkdirs() }.writeText("")
+            assertTrue(ProtonExtras.roomFor(context, 0))
+            assertTrue(ProtonExtras.roomFor(context, need - block - reserve))
+            assertFalse(ProtonExtras.roomFor(context, need - reserve))
+        } finally {
+            StorageScan.diskBytes = before
+            File(root, "root/.local/share/Steam/compatibilitytools.d/.droiddeck-download").deleteRecursively()
+            org.robolectric.shadows.ShadowStatFs.reset()
+        }
+    }
 
     @Test
     fun experimentalRowsUseTheReleaseNameAndTagDetail() {
@@ -228,6 +258,51 @@ class ProtonExtrasTest {
     }
 
     @Test
+    fun aLaunchRequestFetchesTheX86_64BuildWithoutARuntimeUnlessTheUserRemovedIt() {
+        val context = RuntimeEnvironment.getApplication()
+        val root = File(LinuxRuntime.rootDir(context), "root")
+        val tools = File(root, ".local/share/Steam/compatibilitytools.d")
+        val requests = File(root, ".dd-proton-extra")
+        tools.deleteRecursively()
+        root.mkdirs()
+        File(context.filesDir, "proton-latest.json").writeText(
+            """{"anticheat":{"tag":"DroidDeck-Proton-11-14.5","at":1},"ge":{"tag":"GE-Proton11-7","at":1}}""")
+        val antiCheat = tool("anticheat")
+        ProtonExtras.setDeclined(context, false, "anticheat")
+        requests.writeText("ge\n")
+        assertNull(ProtonExtras.missing(context, antiCheat) { false })
+        requests.writeText("ge\nanticheat\n")
+        assertEquals("DroidDeck-Proton-11-14.5", ProtonExtras.missing(context, antiCheat) { false })
+        assertNull(ProtonExtras.missing(context, tool("ge")) { false })
+        ProtonExtras.setDeclined(context, true, "anticheat")
+        assertNull(ProtonExtras.missing(context, antiCheat) { false })
+        ProtonExtras.setDeclined(context, false, "anticheat")
+        installTool(tools, "DroidDeck-Proton-11-14.5-x86_64")
+        File(tools, "DroidDeck-Proton-11-14.5-x86_64/files/lib/wine/x86_64-unix").mkdirs()
+        assertNull(ProtonExtras.missing(context, antiCheat) { false })
+        requests.delete()
+    }
+
+    @Test
+    fun aRemovedBuildIsNotInstalledFromALaunchRequestAtSessionStart() {
+        val context = RuntimeEnvironment.getApplication()
+        val root = File(LinuxRuntime.rootDir(context), "root").apply { mkdirs() }
+        val requests = File(root, ".dd-proton-extra")
+        ProtonExtras.setDeclined(context, false)
+        ProtonExtras.setDeclined(context, false, "anticheat")
+        requests.writeText("ge\nanticheat\n")
+        ProtonExtras.dropDeclinedRequests(context)
+        assertEquals("ge\nanticheat\n", requests.readText())
+        ProtonExtras.setDeclined(context, true, "anticheat")
+        ProtonExtras.dropDeclinedRequests(context)
+        assertEquals("ge\n", requests.readText())
+        assertTrue(ProtonExtras.queued(context, tool("ge")))
+        assertFalse(ProtonExtras.queued(context, tool("anticheat")))
+        ProtonExtras.setDeclined(context, false, "anticheat")
+        requests.delete()
+    }
+
+    @Test
     fun anAntiCheatRuntimeInAnyLibraryCounts() {
         val first = temp.newFolder("library-a")
         val second = temp.newFolder("library-b")
@@ -394,6 +469,31 @@ class ProtonExtrasTest {
         ProtonExtras.tidy(context)
         assertEquals(listOf("DroidDeck-Proton 11-11.5"), ProtonExtras.installedAll(context, tool("droiddeck")))
         assertEquals("mine", File(tools, "DroidDeck-Proton 11-11.5/user_settings.py").readText())
+    }
+
+    @Test
+    @Config(sdk = [34])
+    fun anOlderBuildStaysUntilItsPickIsSavedForTheNewOne() {
+        val context = RuntimeEnvironment.getApplication()
+        val tools = File(LinuxRuntime.rootDir(context), "root/.local/share/Steam/compatibilitytools.d")
+        tools.deleteRecursively()
+        val old = "DroidDeck-Proton 11-11.4"
+        val newest = "DroidDeck-Proton 11-11.5"
+        listOf(old, newest).forEach { installTool(tools, it) }
+        recordInstalls(old, newest)
+        val updates = File(context.filesDir, "components/updates.json").apply { parentFile?.mkdirs() }
+        updates.writeText(JSONObject().put("picks", JSONObject().put("vkd3d", JSONObject().put(ComponentsManager.safeName(old), "mine.wcp"))).toString())
+        val blocker = File(updates.path + ".new/held").apply { assertTrue(mkdirs()) }
+        try {
+            ProtonExtras.tidy(context)
+        } finally {
+            assertTrue(blocker.delete() && blocker.parentFile!!.delete())
+        }
+        assertTrue(File(tools, old).isDirectory)
+        ProtonExtras.tidy(context)
+        assertFalse(File(tools, old).exists())
+        val picks = JSONObject(updates.readText()).getJSONObject("picks").getJSONObject("vkd3d")
+        assertEquals("mine.wcp", picks.getString(ComponentsManager.safeName(newest)))
     }
 
     @Test
@@ -759,5 +859,92 @@ class ProtonExtrasTest {
 
         ProtonExtras.cleanRemoved(tools)
         assertFalse(File(tools, ProtonExtras.REMOVED).exists())
+    }
+
+    @Test
+    fun theLastKnownBuildIsUsedWhileGitHubRefusesToAnswer() {
+        val context = RuntimeEnvironment.getApplication()
+        val digest = "sha256:" + "a".repeat(64)
+        val releases = JSONArray().put(release("DroidDeck-Proton-11-8", asset("DroidDeck-Proton-11-8-aarch64.tar.gz", digest)))
+        val own = tool("droiddeck")
+
+        assertNull(ProtonExtras.newestAsset(context, own) { null })
+        val fresh = ProtonExtras.newestAsset(context, own) { releases }!!
+        assertEquals("a".repeat(64), fresh.sha256)
+        assertEquals(fresh, ProtonExtras.newestAsset(context, own) { null })
+        assertEquals("a finished download still installs while GitHub refuses", fresh.tag, ProtonExtras.missing(context, own) { false })
+        assertNull(ProtonExtras.newestAsset(context, tool("ge")) { null })
+    }
+
+    @Test
+    fun aBuildThatCannotBeFoundSaysWhetherGitHubAnswered() {
+        val context = RuntimeEnvironment.getApplication()
+        val ge = tool("ge")
+        val none = context.getString(R.string.pextra_no_release, ge.name, ge.arch)
+        val limited = context.getString(R.string.turnip_rate_limited)
+        val unreachable = context.getString(R.string.user_apps_github_unreachable, ge.name)
+
+        assertEquals(none, ProtonExtras.noBuild(context, ge, true, null))
+        assertEquals(limited, ProtonExtras.noBuild(context, ge, false, "api.github.com: HTTP 403"))
+        assertEquals(limited, ProtonExtras.noBuild(context, ge, false, "api.github.com: HTTP 429"))
+        assertEquals(unreachable, ProtonExtras.noBuild(context, ge, false, "api.github.com: HTTP 502"))
+        assertEquals(unreachable, ProtonExtras.noBuild(context, ge, false, "api.github.com: UnknownHostException"))
+        assertEquals(unreachable, ProtonExtras.noBuild(context, ge, false, null))
+    }
+
+    @Test
+    fun aRememberedBuildIsDroppedWhenALaterAnswerContradictsIt() {
+        val context = RuntimeEnvironment.getApplication()
+        val digest = "sha256:" + "a".repeat(64)
+        val own = tool("droiddeck")
+        fun build(n: Int) = JSONArray().put(release("DroidDeck-Proton-11-$n", asset("DroidDeck-Proton-11-$n-aarch64.tar.gz", digest)))
+
+        ProtonExtras.newestAsset(context, own) { build(8) }
+        ProtonExtras.settleLatest(context, own, "DroidDeck-Proton-11-9")
+        assertNull("a newer build is already known", ProtonExtras.newestAsset(context, own) { null })
+        assertEquals("DroidDeck-Proton-11-9", ProtonExtras.newestAsset(context, own) { build(9) }!!.tag)
+        assertEquals("DroidDeck-Proton-11-9", ProtonExtras.newestAsset(context, own) { null }!!.tag)
+        assertNull(ProtonExtras.newestAsset(context, own) { JSONArray() })
+        assertNull("GitHub answered that there is no build", ProtonExtras.newestAsset(context, own) { null })
+    }
+
+    @Test
+    fun onlyAPartialOfTheWantedBuildIsResumedSoon() {
+        val context = RuntimeEnvironment.getApplication()
+        val own = tool("droiddeck")
+        val name = "DroidDeck-Proton-11-8-aarch64.tar.gz"
+        ProtonExtras.newestAsset(context, own) { JSONArray().put(release("DroidDeck-Proton-11-8", asset(name, "sha256:" + "a".repeat(64)))) }
+        val downloads = File(context.filesDir, "proton-downloads").apply { mkdirs() }
+        File(downloads, "droiddeck-DroidDeck-Proton-11-7-aarch64.tar.gz.resume.properties").writeText("x")
+        assertFalse(ProtonExtras.partlyDownloaded(context, own, "DroidDeck-Proton-11-8"))
+        File(downloads, "droiddeck-$name.resume.properties").writeText("x")
+        assertTrue(ProtonExtras.partlyDownloaded(context, own, "DroidDeck-Proton-11-8"))
+        assertFalse(ProtonExtras.partlyDownloaded(context, own, "DroidDeck-Proton-11-9"))
+    }
+
+    @Test
+    fun onlyOlderArchivesOfTheSameToolAreRemoved() {
+        val downloads = temp.newFolder("proton-downloads")
+        fun left(name: String) = File(downloads, name).apply { writeText("partial") }
+        val current = left("droiddeck-DroidDeck-Proton-11-19.8-aarch64.tar.gz")
+        val kept = listOf(
+            current,
+            left("${current.name}.resume.properties"),
+            left("droiddeck-DroidDeck-Proton-11-19.10-aarch64.tar.gz"),
+            left("droiddeck-DroidDeck-Proton-11-19.10-aarch64.tar.gz.resume.properties"),
+            left("droiddeck-DroidDeck-Proton-exp-1-DroidDeck-Proton-exp-1-aarch64.tar.gz"),
+            left("droiddeck-wine-test-DroidDeck-Proton-11-19.7-aarch64.tar.gz"),
+            left("anticheat-DroidDeck-Proton-11-19.1-x86_64.tar.gz"),
+            left("ge-GE-Proton11-18-aarch64.tar.gz"),
+            left("cachyos-proton-cachyos-11.0-20261205-base-13-g2f3094db-arm64.tar.xz"),
+        )
+        val old = "droiddeck-DroidDeck-Proton-11-19.7-aarch64.tar.gz"
+        val superseded = listOf(left(old), left("$old.resume.properties"), left("$old.resume.properties.tmp"))
+        ProtonExtras.removeSuperseded(downloads, tool("droiddeck"), current)
+        kept.forEach { assertTrue(it.name, it.exists()) }
+        superseded.forEach { assertFalse(it.name, it.exists()) }
+        ProtonExtras.removeSuperseded(downloads, tool("ge"), File(downloads, "ge-GE-Proton11-19-aarch64.tar.gz"))
+        ProtonExtras.removeSuperseded(downloads, tool("cachyos"), File(downloads, "cachyos-proton-cachyos-12-arm64.tar.xz"))
+        assertEquals(kept.dropLast(2).map { it.name }.toSet(), downloads.list()?.toSet())
     }
 }

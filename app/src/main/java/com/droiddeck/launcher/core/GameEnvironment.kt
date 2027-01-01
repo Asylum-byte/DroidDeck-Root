@@ -1,6 +1,8 @@
 package com.droiddeck.launcher.core
 
+import com.droiddeck.launcher.session.DesktopLocale
 import com.droiddeck.launcher.session.SessionPrefs
+import java.util.Locale
 
 object GameEnvironment {
     data class Config(
@@ -69,6 +71,36 @@ object GameEnvironment {
     fun withGameResolution(config: Config, scope: String, choice: GameResolution.Choice?): Config {
         require(scope.isNotEmpty() && validScope(scope))
         return withScopeValue(config, scope, GAME_RESOLUTION, choice?.let(GameResolution::format))
+    }
+
+    /** A program in a Steam game's folder that starts in place of its own. */
+    const val GAME_PROGRAM = "DROIDDECK_GAME_PROGRAM"
+
+    fun gameProgram(config: Config, scope: String): String? =
+        if (scope.isEmpty()) null else config.games[scope]?.get(GAME_PROGRAM)?.takeIf { it.isNotEmpty() }
+
+    fun withGameProgram(config: Config, scope: String, program: String?): Config {
+        require(scope.isNotEmpty() && validScope(scope))
+        return withScopeValue(config, scope, GAME_PROGRAM, program)
+    }
+
+    const val LOCALE = "DROIDDECK_LOCALE"
+
+    val locales: List<String> = AppLanguage.supported
+        .map { DesktopLocale.lang(Locale.forLanguageTag(it)) }
+        .distinct()
+
+    fun localeName(tag: String): String? = AppLanguage.supported
+        .firstOrNull { DesktopLocale.lang(Locale.forLanguageTag(it)) == tag }
+        ?.let(AppLanguage::nativeName)
+
+    fun gameLocale(config: Config, scope: String): String? =
+        scope.takeIf { it.isNotEmpty() }?.let { config.games[it]?.get(LOCALE) }?.takeIf { it.isNotEmpty() }
+
+    fun withGameLocale(config: Config, scope: String, locale: String?): Config {
+        require(scope.isNotEmpty() && validScope(scope))
+        require(locale == null || locale in locales)
+        return withScopeValue(config, scope, LOCALE, locale)
     }
 
     fun effective(config: Config, preset: String, scope: String, forceSsbs: Boolean = false): Map<String, String?> =

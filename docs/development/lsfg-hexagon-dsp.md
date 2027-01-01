@@ -308,10 +308,10 @@ network, so the NPU runs LSFG 3.1 with either DLL. LSFG 4 runs on the GPU only.
 | AYN Thor (Snapdragon 8 Gen 2), NPU enabled with a modified boot image, SELinux permissive | Works in DroidDeck |
 | The same Thor, SELinux enforcing | The system stops apps from starting an NPU session. |
 | A stock Thor | The NPU is switched off. |
-| Retroid Pocket Duo, AYANEO Pocket FIT Elite (Snapdragon 8 Elite) | Apps can't load Qualcomm's NPU library, according to [#3399](https://github.com/Droid-Deck/DroidDeck/pull/3399). It found another way in, which the engine doesn't use yet. |
+| Retroid Pocket Duo, AYANEO Pocket FIT Elite (Snapdragon 8 Elite) | Apps can't load Qualcomm's NPU library, according to [#3399](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/3399). It found another way in, which the engine doesn't use yet. |
 | Others | Not tested |
 
-[#3399](https://github.com/Droid-Deck/DroidDeck/pull/3399) lists the Thor as
+[#3399](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/3399) lists the Thor as
 closed to apps. On this Thor, a plain test app with DroidDeck's
 `<uses-native-library>` line loads Qualcomm's library with SELinux permissive or
 enforcing. With enforcing, the system then refuses the session.
