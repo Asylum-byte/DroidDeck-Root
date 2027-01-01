@@ -261,6 +261,12 @@ data class AirTriggerMenu(
     val actions: Map<AirTrigger, AirTriggerAction> = emptyMap(), val rates: Map<AirTrigger, RapidFireRate> = emptyMap(),
 )
 
+data class BesideMenu(
+    val apps: List<HomeApp.LaunchableApp> = emptyList(),
+    val onOpen: (HomeApp.LaunchableApp) -> Unit = {},
+    val onPageShown: (Boolean) -> Unit = {},
+)
+
 data class TouchControlsMenu(
     val touchpadClicks: Boolean = true,
     val onTouchpadClicks: (Boolean) -> Unit = {},
@@ -455,9 +461,7 @@ class DrawerActions(
     val onSecondScreenMode: (SecondScreenMode) -> Unit,
     val onSecondScreenDisplay: (Int) -> Unit,
     val onLaunchAndroidApp: (HomeApp.LaunchableApp, Int?) -> Unit,
-    val besideApps: List<HomeApp.LaunchableApp> = emptyList(),
-    val onOpenBeside: (HomeApp.LaunchableApp) -> Unit = {},
-    val onSessionPageShown: (Boolean) -> Unit = {},
+    val beside: BesideMenu = BesideMenu(),
     val onBackground: () -> Unit,
     val pipSupported: Boolean = false,
     val pipAutoEnter: Boolean = false,
@@ -607,8 +611,8 @@ internal fun SessionDrawer(open: Boolean, requestedPage: SessionDrawerPage, cont
     }
     val sessionPageShown = open && page == SessionDrawerPage.SESSION
     DisposableEffect(sessionPageShown) {
-        if (sessionPageShown) a.onSessionPageShown(true)
-        onDispose { if (sessionPageShown) a.onSessionPageShown(false) }
+        if (sessionPageShown) a.beside.onPageShown(true)
+        onDispose { if (sessionPageShown) a.beside.onPageShown(false) }
     }
     LaunchedEffect(open, page, a.componentDownloadRevision) {
         if (open && page == SessionDrawerPage.GAMES) {
@@ -1430,11 +1434,11 @@ private fun DrawerSessionPage(host: MenuHost, a: DrawerActions, track: (String) 
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
         } else for (app in a.androidApps) DrawerAppItem(app, track("app:${app.packageName}/${app.className}")) { onLaunch(app) }
     }
-    if (a.besideApps.isNotEmpty()) SettingsGroup(stringResource(R.string.split_open_beside), key = "session-beside",
-        detail = a.besideApps.take(3).joinToString(", ") { it.label }) {
-        for (app in a.besideApps) DrawerAppItem(app, track("beside:${app.packageName}/${app.className}")) {
+    if (a.beside.apps.isNotEmpty()) SettingsGroup(stringResource(R.string.split_open_beside), key = "session-beside",
+        detail = a.beside.apps.take(3).joinToString(", ") { it.label }) {
+        for (app in a.beside.apps) DrawerAppItem(app, track("beside:${app.packageName}/${app.className}")) {
             host.open = null
-            a.onOpenBeside(app)
+            a.beside.onOpen(app)
         }
     }
     // Players reach for Share logs while something is going wrong, so Support never folds.
