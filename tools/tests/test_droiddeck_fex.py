@@ -610,17 +610,29 @@ class PrepareTest(FexTestCase):
         self.assertIn("the SD card with Steam's Linux runtime is out", said)
         self.assertEqual((x86 / "libfoo.so.1").read_bytes(), b"foo")
 
-    def test_a_runtime_that_is_used_in_place_is_copied_when_it_is_on_the_card(self):
+    def test_a_runtime_that_is_used_in_place_gets_its_libraries_back_from_the_card(self):
         self.fex_tool()
         sniper = self.runtime()
-        fex, _ = self.quiet(FEX["prepare"])
-        self.assertEqual(fex["rootfs"], str(sniper / "files"))
-        self.to_card(sniper, "libc.so.6")
+        FEX["materialize"](str(sniper))
+        library = sniper / "files/lib/x86_64-linux-gnu/libc.so.6"
+        original = library.read_bytes()
+        card = self.to_card(sniper, "libc.so.6")
+        card.rename(card.parent / "out")
+        with self.assertRaises(OSError):
+            self.quiet(FEX["prepare"])
+        self.assertEqual(os.listdir(library.parent).count("libc.so.6.dd-new"), 0)
+        (card.parent / "out").rename(card)
         fex, said = self.quiet(FEX["prepare"])
-        self.assertIn("from the SD card", said)
-        self.assertEqual(fex["rootfs"], str(self.home / ".local/share/droiddeck-fex/rootfs"))
-        self.assertFalse((Path(fex["rootfs"]) / "lib/x86_64-linux-gnu/libc.so.6").is_symlink())
-        self.assertNotIn("from the SD card", self.quiet(FEX["prepare"])[1])
+        self.assertIn("back from the SD card", said)
+        self.assertEqual(fex["rootfs"], str(sniper / "files"))
+        self.assertFalse(library.is_symlink())
+        self.assertEqual((library.read_bytes(), library.stat().st_mode & 0o777), (original, 0o755))
+        self.assertTrue((sniper.parent / FEX["IN_PLACE"]).exists())
+        self.assertNotIn("back from the SD card", self.quiet(FEX["prepare"])[1])
+        self.graphics(sniper)
+        fex, _ = self.quiet(FEX["prepare"])
+        self.assertNotEqual(fex["rootfs"], str(sniper / "files"))
+        self.assertFalse((sniper.parent / FEX["IN_PLACE"]).exists())
 
     def test_wayland_and_its_ffi_dependency_come_from_the_newer_runtime(self):
         self.fex_tool()

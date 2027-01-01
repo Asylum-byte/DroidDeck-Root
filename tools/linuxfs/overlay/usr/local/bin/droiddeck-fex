@@ -43,6 +43,8 @@ ROOTFS_LAYOUT = 12
 BLOB_DIRS = re.compile(r"^(?:\.ref|[0-9a-f]{2})$")
 ROOTFS_LIBRARY_DIRS = ("lib", "lib64")
 CARDS = "/storage/"
+# Tells the app, in a runtime's folder, to leave its libraries inside.
+IN_PLACE = ".droiddeck-in-place"
 ARCH_DIRS = ("x86_64-linux-gnu", "i386-linux-gnu")
 INTERPRETERS = ("ld-linux-x86-64.so.2", "ld-linux.so.2")
 PROVIDED = frozenset((
@@ -288,16 +290,44 @@ def on_card(path):
         return False
 
 
-def library_on_card(files):
-    """One library of a runtime that is on the SD card, or None when all are inside."""
+def card_is_out(files):
     for top in ("lib", "lib64"):
         for arch in ARCH_DIRS:
             with contextlib.suppress(OSError):
                 folder = os.path.join(files, top, arch)
                 for name in os.listdir(folder):
-                    if on_card(os.path.join(folder, name)):
-                        return os.path.join(folder, name)
-    return None
+                    real = os.path.realpath(os.path.join(folder, name))
+                    if real.startswith(CARDS):
+                        return not os.path.exists(real)
+    return False
+
+
+def use_in_place(platform, used):
+    """FEX follows links inside its root only, so a runtime that is the root gets its libraries back from the SD card."""
+    marker = os.path.join(os.path.dirname(platform), IN_PLACE)
+    if not used:
+        with contextlib.suppress(OSError):
+            os.unlink(marker)
+        return 0
+    if os.path.exists(marker):
+        return 0
+    count = 0
+    for folder, _, names in os.walk(os.path.join(platform, "files")):
+        for path in (os.path.join(folder, name) for name in names):
+            if not on_card(path):
+                continue
+            staged = path + ".dd-new"
+            try:
+                shutil.copy2(path, staged)
+                os.chmod(staged, 0o755)
+                os.replace(staged, path)
+            except OSError:
+                with contextlib.suppress(OSError):
+                    os.unlink(staged)
+                raise
+            count += 1
+    write_if_changed(marker, "")
+    return count
 
 
 def materialize(platform):
@@ -416,9 +446,9 @@ def mirror(source, provider, name, target, root, copies=None):
         clone(path, os.path.join(target, name), copies=copies)
 
 
-def build_rootfs(base, provider, name="rootfs"):
+def build_rootfs(base, provider):
     base_files, provider_files = os.path.join(base, "files"), os.path.join(provider, "files")
-    rootfs = os.path.join(STATE, name)
+    rootfs = os.path.join(STATE, "rootfs")
     stamp = "%d\n%s\n%s%s\n%s" % (ROOTFS_LAYOUT, os.path.realpath(base), read_text(os.path.join(base_files, MARKER)) or "",
                                     os.path.realpath(provider), read_text(os.path.join(provider_files, MARKER)) or "")
     for top in ("lib", "lib64"):
@@ -433,13 +463,13 @@ def build_rootfs(base, provider, name="rootfs"):
                     stamp += "\n%s missing" % path
     if read_text(os.path.join(rootfs, MARKER)) == stamp:
         return False
-    if any(library and not os.path.exists(library) for library in map(library_on_card, (base_files, provider_files))):
+    if card_is_out(base_files) or card_is_out(provider_files):
         if os.path.exists(os.path.join(rootfs, MARKER)):
             say("the SD card with Steam's Linux runtime is out: using the copy made before")
             return False
         raise OSError("the SD card with Steam's Linux runtime is out")
     for entry in os.listdir(STATE):
-        if entry.startswith(name + "."):
+        if entry.startswith("rootfs."):
             remove_tree(os.path.join(STATE, entry))
     tmp = "%s.%d.tmp" % (rootfs, os.getpid())
     os.makedirs(tmp)
@@ -659,12 +689,8 @@ def prepare(app=SNIPER_APPID):
                     say("built the x86 runtime from %s with the C and C++ libraries of %s"
                         % (os.path.basename(platform), os.path.basename(provider)))
                 root = os.path.join(STATE, "rootfs")
-        if root == os.path.join(platform, "files") and library_on_card(root):
-            # FEX follows links inside its root only, and none from there to a card.
-            name = "rootfs" if app == SNIPER_APPID else "rootfs-" + app
-            if build_rootfs(platform, platform, name):
-                say("copied %s from the SD card as the x86 runtime" % os.path.basename(platform))
-            root = os.path.join(STATE, name)
+        if use_in_place(platform, root == os.path.join(platform, "files")):
+            say("brought the libraries of %s back from the SD card" % os.path.basename(platform))
         install_preloads(root)
         install_fonts(root)
         with contextlib.suppress(OSError):

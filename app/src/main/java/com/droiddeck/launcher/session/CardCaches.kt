@@ -28,6 +28,8 @@ object CardCaches {
     private const val RUNTIME = "SteamLinuxRuntime"
     private const val INSTALLERS = "Steamworks Shared"
     private const val TOOLS = "tools"
+    /** droiddeck-fex marks a runtime with this that FEX reads where it is, without following links to the card. */
+    private const val IN_PLACE = ".droiddeck-in-place"
     private val X86 = setOf(3, 62)
     private val BUILTIN = "Wine builtin DLL".toByteArray()
     /** Marks a folder that stands in for the card's while the card is out. */
@@ -52,7 +54,10 @@ object CardCaches {
         // droiddeck-fex runs Linux games from a copy that it makes of the runtimes, and the installers run once per game.
         Kind.STEAM_TOOLS -> clients.flatMap { client ->
             val common = File(client, "steamapps/common")
-            common.list().orEmpty().filter { it.startsWith(RUNTIME) }.sorted().flatMap { below(File(common, it), ::x86Library) } +
+            common.list().orEmpty().filter { it.startsWith(RUNTIME) }.sorted().flatMap {
+                val inPlace = File(common, "$it/$IN_PLACE").exists()
+                below(File(common, it), { f -> !inPlace && x86Library(f) })
+            } +
                 below(File(common, INSTALLERS), { !CardFolders.elf(it) })
         }
     }.filter { it.parentFile?.isDirectory == true }

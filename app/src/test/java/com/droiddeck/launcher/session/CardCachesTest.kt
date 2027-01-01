@@ -95,6 +95,8 @@ class CardCachesTest {
         file(File(common, "SteamLinuxRuntime_sniper/usr-mtree.txt.gz"), 200_000)
         file(File(common, "Steamworks Shared/_CommonRedist/vcredist/2022/VC_redist.x64.exe"), 200_000)
         elf("A Game/libgame.so", 62)
+        elf("SteamLinuxRuntime_4/files/lib/libLLVM.so.19", 62)
+        file(File(common, "SteamLinuxRuntime_4/.droiddeck-in-place"), 0)
         val found = CardCaches.folders(CardCaches.Kind.STEAM_TOOLS, listOf(steam), emptyList())
         assertEquals(setOf("libLLVM.so.15", "libc-2.31.so", "cdef.bin", "VC_redist.x64.exe"), found.map { it.name }.toSet())
         assertEquals(setOf("tools"), found.map { CardCaches.place(File("/card"), it.path).parentFile!!.name }.toSet())
