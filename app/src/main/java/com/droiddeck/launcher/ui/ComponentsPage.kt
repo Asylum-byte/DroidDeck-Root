@@ -98,6 +98,7 @@ import com.droiddeck.launcher.frontend.Library
 import com.droiddeck.launcher.session.GameEnvironmentStore
 import com.droiddeck.launcher.session.GameProfileManager
 import com.droiddeck.launcher.session.ProtonDefault
+import com.droiddeck.launcher.session.ProtonExtras
 import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.session.WinComponents
 import kotlinx.coroutines.CancellationException
@@ -570,14 +571,12 @@ fun ComponentsPage(
                 if (views.isEmpty()) EmptyLine(stringResource(if (snapshot == null) R.string.comp_reading else R.string.comp_no_proton))
                 views.forEachIndexed { i, v ->
                     val key = "proton:${v.proton.id}"
-                    val swaps = v.components.values.count { it.activeFile != null }
                     val extra = protons.rows.firstOrNull { v.proton.dir.name in it.installedAll }
                     val experimental = v.proton.dir.name in protons.experimental
                     val removable = (extra != null || experimental) && protons.busyId == null && protons.runtimeReady && !protons.sessionRunning
                     ChoiceLine(
                         v.proton.name,
-                        (if (swaps > 0) stringResource(R.string.comp_swapped, v.proton.version, swaps) else stringResource(R.string.comp_all_original, v.proton.version))
-                            .let { if (v.inUseByGame) stringResource(R.string.comp_game_running_suffix, it) else it },
+                        protonLine(v, extra),
                         v.proton.id == view?.proton?.id, removable = removable,
                         modifier = (if (i == 0 && !moded(l)) Modifier.focusRequester(firstRow) else Modifier).trackRow(key, rowsAt),
                         onSelect = { if (v.proton.id != view?.proton?.id) { onProton(v.proton.id); flyHome(key, PROTON_TAB) } },
@@ -785,9 +784,7 @@ fun ComponentsPage(
         v?.components?.get(l)?.activeFile != null && !ComponentsManager.runtimeManaged(l, gpu.systemPowerVr)
     val defaultId = defaultView?.proton?.id
     val protonSubtitle: @Composable (ComponentsManager.ProtonView) -> String = { v ->
-        val swaps = v.components.values.count { it.activeFile != null }
-        (if (swaps > 0) stringResource(R.string.comp_swapped, v.proton.version, swaps) else stringResource(R.string.comp_all_original, v.proton.version))
-            .let { if (v.inUseByGame) stringResource(R.string.comp_game_running_suffix, it) else it }
+        protonLine(v, protons.rows.firstOrNull { v.proton.dir.name in it.installedAll })
     }
     val driverName = when {
         gpu.systemPowerVr -> powerVrName
@@ -1858,6 +1855,14 @@ class ProtonsActions(
     val onExperimentalRelease: (ExperimentalProtons.Release) -> Unit = {},
     val onRemoveExperimental: (String) -> Unit = {},
 )
+
+@Composable
+private fun protonLine(v: ComponentsManager.ProtonView, source: ProtonRow?): String {
+    val swaps = v.components.values.count { it.activeFile != null }
+    val build = if (swaps > 0) stringResource(R.string.comp_swapped, v.proton.version, swaps) else stringResource(R.string.comp_all_original, v.proton.version)
+    val line = if (source?.id == ProtonExtras.ANTICHEAT) stringResource(R.string.pextra_anticheat) + " · " + build else build
+    return if (v.inUseByGame) stringResource(R.string.comp_game_running_suffix, line) else line
+}
 
 class ProtonRow(
     val id: String, val name: String, val installed: String?, val queued: Boolean,

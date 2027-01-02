@@ -44,6 +44,8 @@ private val previewFex = FexBuildsState(
     windows = DriverSlot("DD-2612+49-nightly", "Auto", status = "Loaded by Proton for Windows games."),
 )
 
+private val previewProtons = ProtonsState(rows = listOf(ProtonRow("anticheat", "Anti-Cheat", "dd-11-x86", queued = false)))
+
 private val previewProtonDownload = ProtonsState(
     rows = listOf(
         ProtonRow("droiddeck", "DroidDeck-Proton", "DroidDeck-Proton-11-14", queued = false, update = "DroidDeck-Proton-11-15"),
@@ -53,7 +55,7 @@ private val previewProtonDownload = ProtonsState(
 )
 
 @Composable
-private fun Components(start: String, protons: ProtonsState = ProtonsState()) = PreviewHost {
+private fun Components(start: String, protons: ProtonsState = previewProtons) = PreviewHost {
     var comp by remember { mutableStateOf(start) }
     var viewed by remember { mutableStateOf("dd-11") }
     FrontEndScreen(sampleState(pageKey = "components"), sampleActions) {
