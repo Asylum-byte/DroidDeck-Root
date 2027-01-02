@@ -73,7 +73,7 @@ internal object SettingsCatalog {
                 unfoldedControls unfoldedControlsWithController oscRearButtons oscTrackpads directCursor evdevMouse touchpadClicks
                 stretch16x9 avoidNotch integerScaling blackFrameInsertion bottomDesktopDirectTouch monitorPhoneOff
                 returnAfterGame protonAutoUpdates valveProtonOnDemand noXalia steamSleep steamDownloadsInBackground
-                shaderPrecache adaptiveSuspendOnLowMemory directAudio desktopAsUser cursorComposite
+                shaderPrecache adaptiveSuspendOnLowMemory directAudio surroundSound steamDeckIdentity desktopAsUser cursorComposite
                 bootMovieSound bootMovieShuffle skipBootMovie
                 """,
             )
