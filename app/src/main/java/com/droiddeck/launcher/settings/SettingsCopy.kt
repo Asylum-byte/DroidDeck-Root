@@ -57,11 +57,11 @@ internal object SettingsCopy {
     private fun install(context: Context): String = prefs(context).getString(INSTALL, null)
         ?: UUID.randomUUID().toString().also { check(prefs(context).edit().putString(INSTALL, it).commit()) }
 
-    /** Calls [offer] on the worker thread when the file there is not this installation's own work. */
-    fun refreshAsync(context: Context, offer: (SettingsContent) -> Unit = {}) {
+    /** Calls [offer] on the worker thread, with null when nothing waits for an answer. */
+    fun refreshAsync(context: Context, offer: (SettingsContent?) -> Unit = {}) {
         val app = context.applicationContext
         worker.execute {
-            runCatching { if (enabled(app) && allowed(app)) refresh(app, file())?.let(offer) }
+            runCatching { offer(if (enabled(app) && allowed(app)) refresh(app, file()) else null) }
                 .onFailure { Log.w(TAG, "Could not keep the settings copy", it) }
         }
     }

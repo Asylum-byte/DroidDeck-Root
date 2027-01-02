@@ -244,6 +244,16 @@ class SettingsTransferTest {
         assertTrue(InputLibraries.hasLibraryRecovery(app))
     }
 
+    @Test fun controlsThisVersionCannotReadAreKept() {
+        val text = SettingsTransfer.export(app).toString()
+        val newer = """{"version":900,"layouts":"later"}"""
+        prefs("input-profiles").edit().putString("library", newer).commit()
+        assertTrue(SettingsTransfer.apply(app, ready(text)))
+        val stored = prefs("input-profiles").all
+        assertFalse(stored["library"] == newer)
+        assertEquals(listOf<Any?>(newer), stored.filterKeys { it.startsWith("library-recovery.") }.values.toList())
+    }
+
     @Test fun anEditOfACopyThatWasNotRecordedIsOffered() {
         val copy = File(folder.root, "DroidDeck/settings.json")
         SessionPrefs.setTheme(app, "ocean")

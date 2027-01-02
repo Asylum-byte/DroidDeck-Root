@@ -113,16 +113,17 @@ object InputLibraries {
 
     /**
      * Takes over a library saved elsewhere. Profiles, layouts, mappings and games that only this device has stay. When
-     * both do not fit together, the saved one is used and this device's is kept as a recovery copy.
+     * both do not fit together, or this version cannot read this device's, that one is kept as a recovery copy.
      */
     @Synchronized
     fun merge(context: Context, raw: String): Boolean {
         if (!usable(context, raw)) return false
         val p = prefs(context)
+        val unread = p.getString(KEY, null)?.takeUnless { usable(context, it) }
         val own = read(context)
-        val kept = encode(own)
+        val kept = unread ?: encode(own)
         val recovery = RECOVERY + UUID.nameUUIDFromBytes(kept.toByteArray(Charsets.UTF_8))
-        val known = p.contains(recovery)
+        val known = unread != null || p.contains(recovery)
         if (!commitWithBackup(p, kept, recovery, raw)) return false
         val merged = runCatching { encode(read(context).withMissingFrom(own).validate()) }.getOrNull()?.takeIf { it.length <= 2_000_000 }
             ?: return true
