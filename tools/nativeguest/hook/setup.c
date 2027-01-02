@@ -389,11 +389,19 @@ static pid_t proc_root_pid(const char *path, const char **rest) {
     if (!path || strncmp(path, "/proc/", 6) != 0) return 0;
     const char *p = path + 6;
     if (p[0] == '.' && p[1] == '/') p += 2;
-    if (*p < '1' || *p > '9') return 0;
     long pid = 0;
-    while (*p >= '0' && *p <= '9') {
-        pid = pid * 10 + (*p++ - '0');
-        if (pid > 0x3fffffff) return 0;
+    if (strncmp(p, "self/", 5) == 0 || strcmp(p, "self") == 0) {
+        pid = getpid();
+        p += 4;
+    } else if (strncmp(p, "thread-self/", 12) == 0 || strcmp(p, "thread-self") == 0) {
+        pid = getpid();
+        p += 11;
+    } else {
+        if (*p < '1' || *p > '9') return 0;
+        while (*p >= '0' && *p <= '9') {
+            pid = pid * 10 + (*p++ - '0');
+            if (pid > 0x3fffffff) return 0;
+        }
     }
     if (strncmp(p, "/root", 5) != 0 || (p[5] != '\0' && p[5] != '/')) return 0;
     *rest = p + 5;
@@ -465,7 +473,26 @@ static const char *proc_view_host(const char *root, const char *binds, const cha
 static const char *proc_root_host(const char *path, char *buf, size_t size, int bare, int follow) {
     const char *rest = NULL;
     pid_t pid = proc_root_pid(path, &rest);
-    if (pid <= 0 || (!bare && rest[0] == '\0')) return NULL;
+    if (pid <= 0 || (!bare && !follow && rest[0] == '\0')) return NULL;
+    if (pid == getpid()) {
+        char own_guest[PATH_MAX];
+        ddnatv_copy_cstr(own_guest, sizeof(own_guest), rest[0] ? rest : "/");
+        normalize_path(own_guest);
+        const char *own = (follow ? rewrite_path_follow : rewrite_path_in_root)(own_guest, buf, size);
+        if (own != buf) ddnatv_copy_cstr(buf, size, own);
+#if defined(__aarch64__)
+        // A folder outside the guest is reached this way too, such as the one above a mounted card.
+        struct stat st;
+        if (raw_fstatat(AT_FDCWD, buf, &st, AT_SYMLINK_NOFOLLOW) != 0 &&
+            raw_fstatat(AT_FDCWD, own_guest, &st, AT_SYMLINK_NOFOLLOW) == 0 && S_ISDIR(st.st_mode)) return NULL;
+#endif
+        // unlink("file/") and rmdir("dir/.") fail, so the ending normalize_path() dropped goes back on.
+        size_t rest_len = strlen(rest);
+        const char *ending = rest_len > 2 && strcmp(rest + rest_len - 2, "/.") == 0 ? "/."
+            : rest_len > 1 && rest[rest_len - 1] == '/' ? "/" : "";
+        ddnatv_append(buf, size, strlen(buf), ending, strlen(ending));
+        return buf;
+    }
     char *root, *binds;
     if (!proc_view_of(pid, &root, &binds)) return NULL;
     size_t root_len = strlen(root);
@@ -826,7 +853,7 @@ static const char *rewrite_real_path_follow(const char *path, char *buffer, size
         return rewrite_real_path_follow(on_card, buffer, bufsize);
     }
     init_ddnatv_hook();
-    if (path[1] == 'p' && strncmp(path, "/proc/", 6) == 0 && (path[6] == '.' || (path[6] >= '1' && path[6] <= '9'))) {
+    if (path[1] == 'p' && strncmp(path, "/proc/", 6) == 0 && (path[6] == '.' || path[6] == 's' || path[6] == 't' || (path[6] >= '1' && path[6] <= '9'))) {
         const char *other = proc_root_host(path, buffer, bufsize, 0, 1);
         if (other) return other;
     }

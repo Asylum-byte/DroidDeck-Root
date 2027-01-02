@@ -65,6 +65,10 @@ int main(int argc, char **argv) {
       int fd = open(argv[i] + 9, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
       printf("%s\t%s\n", argv[i], fd >= 0 ? "6f70656e" : "-");
       if (fd >= 0) close(fd);
+    } else if (strncmp(argv[i], "unlink:", 7) == 0) {
+      printf("%s\t%s\n", argv[i], unlink(argv[i] + 7) == 0 ? "676f6e65" : "-");
+    } else if (strncmp(argv[i], "rmdir:", 6) == 0) {
+      printf("%s\t%s\n", argv[i], rmdir(argv[i] + 6) == 0 ? "676f6e65" : "-");
     } else {
       show(argv[i], open(argv[i], O_RDONLY | O_CLOEXEC));
     }
@@ -160,6 +164,25 @@ class NativeHookProcRootTest(unittest.TestCase):
                  f"at:/proc/{pid}/root/etc/os-release")
         got = self.probe(*paths)
         self.assertEqual(["sandbox", "bound", "sandbox"], [got[p] for p in paths])
+
+    def test_proc_self_root_is_the_session_root(self):
+        paths = ("/proc/self/root/etc/os-release", "at:/proc/self/root/etc/os-release",
+                 "/proc/thread-self/root/etc/os-release")
+        got = self.probe(*paths)
+        self.assertEqual(["session"] * 3, [got[p] for p in paths])
+
+    def test_proc_self_root_keeps_a_trailing_slash_and_dot(self):
+        (self.session / "kept").write_text("kept")
+        (self.session / "work").mkdir()
+        file, folder = "unlink:/proc/self/root/kept/", "rmdir:/proc/thread-self/root/work/."
+        plain = "unlink:/proc/self/root/kept"
+        got = self.probe(file, folder, plain, "rmdir:/proc/self/root/work/")
+        self.assertEqual(["-", "-", "gone", "gone"], list(got.values()))
+
+    def test_proc_self_root_reaches_folders_outside_the_guest_but_not_files(self):
+        folder, file = f"nofollow:/proc/self/root{self.app}", f"/proc/self/root{self.app}/manifest.json"
+        got = self.probe(folder, file)
+        self.assertEqual(["open", "-"], [got[folder], got[file]])
 
     def test_a_program_in_the_session_with_a_bound_flatpak_info_shows_it(self):
         pid = self.start({"DDNATV_ROOT": str(self.session), "DDNATV_BINDS": f"/proc:/proc|{self.info}:/.flatpak-info"})
