@@ -26,6 +26,7 @@ class SteamStoreDiscardTest {
     private val context = RuntimeEnvironment.getApplication()
     private val guest = "/root/.local/share/Steam"
     private val common get() = File(LinuxRuntime.rootDir(context), "root/.local/share/Steam/steamapps/common")
+    private val music get() = File(LinuxRuntime.rootDir(context), "root/.local/share/Steam/steamapps/music")
 
     @Before
     fun clean() {
@@ -35,6 +36,25 @@ class SteamStoreDiscardTest {
     }
 
     private fun game(name: String) = File(common, name).apply { mkdirs(); File(this, "game.exe").writeText("x") }
+
+    @Test
+    fun aCancelledMusicDownloadRemovesItsMusicFolder() {
+        val folder = File(music, "Soundtrack")
+        assertTrue(SteamStore.claimFolder(context, 8, guest, folder))
+        File(folder, "track.flac").writeText("x")
+        SteamStore.discardPartial(context, 8, guest)
+        assertFalse(folder.exists())
+        assertFalse(File(common, "Soundtrack").exists())
+    }
+
+    @Test
+    fun aMusicFolderDoesNotMatchARecordForTheGameFolderWithTheSameName() {
+        assertTrue(SteamStore.claimFolder(context, 7, guest, File(common, "Same")))
+        assertFalse(SteamStore.claimFolder(context, 7, guest, File(music, "Same")))
+        SteamStore.discardPartial(context, 7, guest)
+        assertFalse(File(common, "Same").exists())
+        assertFalse(File(music, "Same").exists())
+    }
 
     @Test
     fun aCancelledDownloadRemovesTheFolderItMade() {
