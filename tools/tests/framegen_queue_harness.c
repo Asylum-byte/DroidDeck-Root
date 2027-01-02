@@ -874,7 +874,8 @@ static atomic_uint g_refresh_generation;
 static int g_fps_limit = 30, g_release_unpaced;
 static uint32_t feedback_period;
 static int full_scene;
-static void feedback_present_all(struct wl_list *list, int64_t t, uint32_t refresh_ns) {
+static void feedback_present_all(struct wl_list *list, int64_t t, uint32_t refresh_ns, int uncopied) {
+    (void)uncopied;
     if (wl_list_empty(list)) return;
     assert(full_scene || (nshown && shown[nshown - 1] % 10 == 9));
     assert(!(list->requests & (presented | discarded)));
@@ -1019,7 +1020,7 @@ static void tracked_frame(struct surface *s, uint64_t requests) {
         assert(result < 0 && !reserved && !submission.dropped && !submission.submitted && !submission.queued);
         assert(s->feedback.requests == requests && !((presented | discarded) & requests));
         full_scene = 1;   /* render_scene's successful swapchain branch */
-        feedback_present_all(&s->feedback, now, feedback_refresh_ns());
+        feedback_present_all(&s->feedback, now, feedback_refresh_ns(), 0);
         full_scene = 0;
         return;
     }

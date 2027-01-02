@@ -129,7 +129,7 @@ public:
     int step{}, picture{}, generate{};   // the order of the recorded commands: the last image copied, a frame's first generate pass
     inline static int sharedCalls;
     inline static uint64_t sharedFrame;
-    LsfgChain(const Device&, const LsfgShaders&, VkExtent2D, VkFormat, float, VkExtent2D, bool) : LsfgChain() {}
+    LsfgChain(const Device&, const LsfgShaders&, VkExtent2D, VkFormat, float, VkExtent2D, bool, bool) : LsfgChain() {}
     bool Valid() const { return true; }
     void ForgetTargets() {}
     void DispatchShared(VkCommandBuffer, uint64_t frame) { ++sharedCalls; sharedFrame = frame; }
