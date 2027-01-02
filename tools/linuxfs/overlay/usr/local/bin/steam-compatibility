@@ -2589,6 +2589,10 @@ def native_selections(requests, state, current, live, saved, valve_tools):
         written = None if saved is None else saved.get(app, "")
         if app in before or written in ("", FEX_TOOL):
             cleared.add(app)
+        # Steam writes its config later than it changes a game's tool, so the config can still hold the old Proton.
+        if app in live and live[app] in ("", None, FEX_TOOL):
+            current[app] = live[app] or ""
+            continue
         inherited = {VALVE_DEPOTS.get(name, name) for name in (current.get("0"), valve_tools.get(app))}
         if app in live and VALVE_DEPOTS.get(live[app], live[app]) in inherited and not (app in cleared and written == live[app]):
             current[app] = ""

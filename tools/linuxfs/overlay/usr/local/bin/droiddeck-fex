@@ -1148,7 +1148,7 @@ def parse_run(args):
 
 def main(argv):
     if not argv:
-        say("usage: droiddeck-fex steam VERB CMD... | proton PROTON VERB CMD... | run [--mode auto|on|off] [--for PATH] [--] CMD... | needs PATH | extract IMAGE | prepare | update | status")
+        say("usage: droiddeck-fex steam VERB CMD... | native CMD... | proton PROTON VERB CMD... | run [--mode auto|on|off] [--for PATH] [--] CMD... | needs PATH | extract IMAGE | prepare | update | status")
         return 2
     action, args = argv[0], list(argv[1:])
     if action == "steam":
@@ -1160,6 +1160,10 @@ def main(argv):
         if not command:
             return 2
         return launch(command, game_environment(dict(os.environ), command), os.environ.get("DROIDDECK_FEX", "auto"))
+    if action == "native":
+        if not args:
+            return 2
+        return os.execvpe(args[0], args, game_environment(dict(os.environ), args))
     if action == "proton":
         if len(args) < 2:
             return 2

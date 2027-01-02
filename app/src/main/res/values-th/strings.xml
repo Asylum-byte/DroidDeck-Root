@@ -5410,4 +5410,5 @@
     <string name="comp_game_native">บิลด์ Linux แบบเนทีฟ</string>
     <string name="comp_game_native_hint">บิลด์ Linux ของเกมเอง โดยไม่ใช้ Proton: บิลด์ ARM64 ทำงานโดยตรง ส่วนบิลด์ x86 ทำงานผ่าน FEX</string>
     <string name="comp_game_native_saved">ตอนนี้ %1$s ใช้บิลด์ Linux ของตัวเองแล้ว Steam จะดาวน์โหลดบิลด์นี้แทนบิลด์ Windows ก่อนเริ่มเกม</string>
+    <string name="comp_game_native_next">ตอนนี้ %1$s ใช้บิลด์ Linux ของตัวเองแล้ว รีสตาร์ท Steam ก่อนเปิดเกม</string>
 </resources>

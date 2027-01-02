@@ -5442,4 +5442,5 @@
     <string name="comp_game_native">Собствена сборка за Linux</string>
     <string name="comp_game_native_hint">Собствената Linux сборка на играта, без Proton: сборките за ARM64 работят директно, а x86 – чрез FEX.</string>
     <string name="comp_game_native_saved">%1$s вече работи със собствената си Linux сборка. Steam я изтегля вместо сборката за Windows, преди играта да стартира.</string>
+    <string name="comp_game_native_next">%1$s вече работи със собствената си Linux сборка. Рестартирайте Steam, преди да стартирате играта.</string>
 </resources>

@@ -5722,4 +5722,5 @@
     <string name="comp_game_native">Native Linux build</string>
     <string name="comp_game_native_hint">The game\'s own Linux build, without Proton: ARM64 builds run directly, x86 ones through FEX.</string>
     <string name="comp_game_native_saved">%1$s now runs its own Linux build. Steam downloads it in place of the Windows build before it starts.</string>
+    <string name="comp_game_native_next">%1$s now runs its own Linux build. Restart Steam before launching the game.</string>
 </resources>

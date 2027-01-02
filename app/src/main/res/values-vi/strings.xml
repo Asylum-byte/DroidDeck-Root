@@ -5410,4 +5410,5 @@
     <string name="comp_game_native">Bản dựng Linux gốc</string>
     <string name="comp_game_native_hint">Bản dựng Linux riêng của game, không qua Proton: bản ARM64 chạy trực tiếp, bản x86 chạy qua FEX.</string>
     <string name="comp_game_native_saved">%1$s giờ chạy bản dựng Linux riêng của nó. Steam sẽ tải bản này thay cho bản Windows trước khi game khởi động.</string>
+    <string name="comp_game_native_next">%1$s giờ chạy bản dựng Linux riêng của nó. Khởi động lại Steam trước khi chạy game.</string>
 </resources>

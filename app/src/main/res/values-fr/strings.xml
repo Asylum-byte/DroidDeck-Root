@@ -5481,4 +5481,5 @@
     <string name="comp_game_native">Version Linux native</string>
     <string name="comp_game_native_hint">La version Linux du jeu lui-même, sans Proton : les versions ARM64 s\'exécutent directement, les versions x86 via FEX.</string>
     <string name="comp_game_native_saved">%1$s utilise désormais sa propre version Linux. Steam la télécharge à la place de la version Windows avant le lancement.</string>
+    <string name="comp_game_native_next">%1$s utilise désormais sa propre version Linux. Redémarrez Steam avant de lancer le jeu.</string>
 </resources>

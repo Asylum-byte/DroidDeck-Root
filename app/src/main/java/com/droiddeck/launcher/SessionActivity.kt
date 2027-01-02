@@ -3234,8 +3234,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         Thread({
             val message = runCatching {
                 if (native) {
-                    ProtonDefault.requestNative(this, appId.toString())
-                    return@runCatching getString(R.string.comp_game_native_saved, name)
+                    val live = ProtonDefault.requestNative(this, appId.toString()) == ProtonDefault.Outcome.LIVE
+                    return@runCatching getString(if (live) R.string.comp_game_native_saved else R.string.comp_game_native_next, name)
                 }
                 getString(
                     when (ProtonDefault.requestGame(this, appId.toString(), proton)) {

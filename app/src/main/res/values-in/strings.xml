@@ -5413,4 +5413,5 @@
     <string name="comp_game_native">Build Linux native</string>
     <string name="comp_game_native_hint">Build Linux milik gim itu sendiri, tanpa Proton: build ARM64 berjalan langsung, build x86 lewat FEX.</string>
     <string name="comp_game_native_saved">%1$s kini menjalankan build Linux-nya sendiri. Steam mengunduhnya sebagai pengganti build Windows sebelum gim dimulai.</string>
+    <string name="comp_game_native_next">%1$s kini menjalankan build Linux-nya sendiri. Mulai ulang Steam sebelum meluncurkan gim.</string>
 </resources>

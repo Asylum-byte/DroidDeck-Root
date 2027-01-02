@@ -5442,4 +5442,5 @@
     <string name="comp_game_native">Yerel Linux sürümü</string>
     <string name="comp_game_native_hint">Oyunun kendi Linux sürümü, Proton olmadan: ARM64 sürümleri doğrudan, x86 sürümleri FEX üzerinden çalışır.</string>
     <string name="comp_game_native_saved">%1$s artık kendi Linux sürümünü çalıştırıyor. Steam, oyun başlamadan önce Windows sürümü yerine onu indirir.</string>
+    <string name="comp_game_native_next">%1$s artık kendi Linux sürümünü çalıştırıyor. Oyunu başlatmadan önce Steam\'i yeniden başlatın.</string>
 </resources>

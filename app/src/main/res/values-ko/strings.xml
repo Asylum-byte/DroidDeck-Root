@@ -5410,4 +5410,5 @@
     <string name="comp_game_native">네이티브 Linux 빌드</string>
     <string name="comp_game_native_hint">Proton 없이 게임 자체의 Linux 빌드를 사용합니다. ARM64 빌드는 바로 실행되고, x86 빌드는 FEX를 통해 실행됩니다.</string>
     <string name="comp_game_native_saved">이제 %1$s은(는) 자체 Linux 빌드로 실행됩니다. 시작하기 전에 Steam이 Windows 빌드 대신 이 빌드를 다운로드합니다.</string>
+    <string name="comp_game_native_next">이제 %1$s은(는) 자체 Linux 빌드로 실행됩니다. 게임을 실행하기 전에 Steam을 다시 시작하세요.</string>
 </resources>

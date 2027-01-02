@@ -5442,4 +5442,5 @@
     <string name="comp_game_native">Natiivi Linux-versio</string>
     <string name="comp_game_native_hint">Pelin oma Linux-versio ilman Protonia: ARM64-versiot toimivat suoraan, x86-versiot FEXin kautta.</string>
     <string name="comp_game_native_saved">%1$s käyttää nyt omaa Linux-versiotaan. Steam lataa sen Windows-version tilalle ennen käynnistystä.</string>
+    <string name="comp_game_native_next">%1$s käyttää nyt omaa Linux-versiotaan. Käynnistä Steam uudelleen ennen pelin käynnistämistä.</string>
 </resources>

@@ -1714,6 +1714,13 @@ class ReconcileTest(unittest.TestCase):
             self.reconcile(page)
         self.assertEqual(page.sets, [(app, COMPAT["FEX_TOOL"])])
 
+    def test_a_native_request_stands_until_steam_writes_its_config(self):
+        app, page = self.native_request()
+        for _ in range(2):
+            self.reconcile(page)
+            self.assertEqual(page.sets, [])
+            self.assertEqual(self.games(), {app: {"native": True}})
+
     def test_a_steam_pick_after_a_native_request_is_kept_live(self):
         app, page = self.native_request()
         page.mapping[app] = TOOL_11

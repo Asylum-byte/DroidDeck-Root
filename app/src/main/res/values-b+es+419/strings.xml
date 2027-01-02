@@ -5482,4 +5482,5 @@
     <string name="comp_game_native">Compilación nativa de Linux</string>
     <string name="comp_game_native_hint">La compilación de Linux del propio juego, sin Proton: las de ARM64 se ejecutan directamente y las x86 mediante FEX.</string>
     <string name="comp_game_native_saved">%1$s ahora ejecuta su propia compilación de Linux. Steam la descarga en lugar de la de Windows antes de que inicie.</string>
+    <string name="comp_game_native_next">%1$s ahora ejecuta su propia compilación de Linux. Reinicia Steam antes de iniciar el juego.</string>
 </resources>

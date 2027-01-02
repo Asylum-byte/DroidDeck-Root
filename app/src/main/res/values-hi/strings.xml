@@ -5442,4 +5442,5 @@
     <string name="comp_game_native">नेटिव Linux बिल्ड</string>
     <string name="comp_game_native_hint">गेम का अपना Linux बिल्ड, Proton के बिना: ARM64 बिल्ड सीधे चलते हैं, x86 वाले FEX के ज़रिए।</string>
     <string name="comp_game_native_saved">%1$s अब अपना Linux बिल्ड चलाता है। शुरू होने से पहले Steam उसे Windows बिल्ड की जगह डाउनलोड करता है।</string>
+    <string name="comp_game_native_next">%1$s अब अपना Linux बिल्ड चलाता है। गेम शुरू करने से पहले Steam रीस्टार्ट करें।</string>
 </resources>

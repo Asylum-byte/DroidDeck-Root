@@ -310,7 +310,8 @@ fun ComponentsPage(
                         gameProtonChoice = if (native) ProtonDefault.GameChoice.NATIVE else proton?.let { ProtonDefault.GameChoice(it.valve, it.dir.name) }
                         gameProtonId = id
                         environmentError = false
-                        profileNotice = if (native) ctx.getString(R.string.comp_game_native_saved, game.name) else ctx.getString(
+                        profileNotice = if (native) ctx.getString(if (outcome == ProtonDefault.Outcome.LIVE) R.string.comp_game_native_saved
+                            else R.string.comp_game_native_next, game.name) else ctx.getString(
                             when (outcome) {
                                 ProtonDefault.Outcome.LIVE -> R.string.comp_game_proton_live
                                 ProtonDefault.Outcome.NEXT_START -> R.string.comp_game_proton_next

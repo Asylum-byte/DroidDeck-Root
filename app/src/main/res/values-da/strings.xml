@@ -5442,4 +5442,5 @@
     <string name="comp_game_native">Indbygget Linux-build</string>
     <string name="comp_game_native_hint">Spillets egen Linux-build uden Proton: ARM64-builds kører direkte, x86-builds gennem FEX.</string>
     <string name="comp_game_native_saved">%1$s kører nu sin egen Linux-build. Steam henter den i stedet for Windows-buildet, før spillet starter.</string>
+    <string name="comp_game_native_next">%1$s kører nu sin egen Linux-build. Genstart Steam, inden du starter spillet.</string>
 </resources>

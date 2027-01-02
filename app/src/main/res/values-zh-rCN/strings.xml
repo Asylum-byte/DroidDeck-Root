@@ -5410,4 +5410,5 @@
     <string name="comp_game_native">原生 Linux 版本</string>
     <string name="comp_game_native_hint">游戏自带的 Linux 版本，不经过 Proton：ARM64 版本直接运行，x86 版本通过 FEX 运行。</string>
     <string name="comp_game_native_saved">%1$s 现在运行其自带的 Linux 版本。启动前，Steam 会下载它来替代 Windows 版本。</string>
+    <string name="comp_game_native_next">%1$s 现在运行其自带的 Linux 版本。启动游戏前请重启 Steam。</string>
 </resources>

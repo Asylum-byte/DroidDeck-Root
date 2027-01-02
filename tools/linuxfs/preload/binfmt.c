@@ -46,7 +46,25 @@ __attribute__((visibility("hidden"))) int dd_program_lookup(const char *file, ch
 
 // Steam starts a native arm64 game as "<SteamLinuxRuntime_N-arm64>/_v2-entry-point --verb=... -- <game>".
 // Its pressure-vessel container needs user namespaces, which Android never gives an app, so the game
-// runs as the command after "--", as the Steam client itself runs without its container.
+// runs as the command after "--", as the Steam client itself runs without its container. droiddeck-fex gives it the
+// player's settings for the game first.
+#ifndef DD_NATIVE_LAUNCHER
+#define DD_NATIVE_LAUNCHER "/usr/local/bin/droiddeck-fex"
+#endif
+#define DD_NATIVE_ARGS 256
+
+static char *const *dd_native_game(char *const command[], char *out, size_t size) {
+  static __thread char *wrapped[DD_NATIVE_ARGS];
+  if (access(DD_NATIVE_LAUNCHER, X_OK) || size <= strlen(DD_NATIVE_LAUNCHER)) return command;
+  int n = 0;
+  while (command[n]) if (++n >= DD_NATIVE_ARGS - 2) return command;
+  wrapped[0] = (char *)DD_NATIVE_LAUNCHER;
+  wrapped[1] = (char *)"native";
+  memcpy(wrapped + 2, command, sizeof *command * (size_t)(n + 1));
+  strcpy(out, DD_NATIVE_LAUNCHER);
+  return wrapped;
+}
+
 __attribute__((visibility("hidden"))) char *const *dd_steamrt_command(const char *path, char *const argv[], char *out, size_t size) {
   if (!path || !argv || !argv[0]) return NULL;
   const char *base = strrchr(path, '/');
@@ -59,7 +77,7 @@ __attribute__((visibility("hidden"))) char *const *dd_steamrt_command(const char
   for (int i = 1; argv[i]; i++) {
     if (!strcmp(argv[i], "--")) {
       if (!verb || !argv[i + 1] || !dd_program_lookup(argv[i + 1], out, size)) return NULL;
-      return argv + i + 1;
+      return dd_native_game(argv + i + 1, out, size);
     }
     if (!strcmp(argv[i], "--verb=waitforexitandrun") || !strcmp(argv[i], "--verb=run")) verb = 1;
     else if (!strncmp(argv[i], "--verb=", 7)) return NULL;

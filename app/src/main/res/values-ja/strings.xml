@@ -5410,4 +5410,5 @@
     <string name="comp_game_native">ネイティブLinux版</string>
     <string name="comp_game_native_hint">Protonを使わない、ゲーム自体のLinux版です。ARM64版はそのまま、x86版はFEXを通して動作します。</string>
     <string name="comp_game_native_saved">%1$sは独自のLinux版で動作するようになりました。起動前に、SteamがWindows版の代わりにLinux版をダウンロードします。</string>
+    <string name="comp_game_native_next">%1$sは独自のLinux版で動作するようになりました。ゲームを起動する前にSteamを再起動してください。</string>
 </resources>
