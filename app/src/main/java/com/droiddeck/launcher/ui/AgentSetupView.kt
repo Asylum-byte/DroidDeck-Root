@@ -162,7 +162,8 @@ internal fun AgentSetupView(modifier: Modifier, firstControl: Modifier = Modifie
                 }
             }
         }
-        if (AgentSetup.status[Step.BUILD_TOOLS] == Status.DONE) DevelopmentCard()
+        // Also while Remote Control runs, so its switch stays reachable if the build tools go.
+        if (AgentSetup.status[Step.BUILD_TOOLS] == Status.DONE || AgentDev.remoteControl) DevelopmentCard()
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.agent_drawer_inline), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground)
@@ -228,6 +229,8 @@ private fun DevelopmentCard() {
             checkout == null -> checkDetail ?: stringResource(R.string.common_checking)
             checkout.main.isEmpty() -> stringResource(R.string.agent_dev_no_main, installed.orEmpty())
             checkout.behind == null -> stringResource(R.string.agent_dev_build_unknown, installed.orEmpty(), checkout.main.take(7))
+            // Without a fresh fetch, main may be old: no claim that the build matches it or how far behind it is.
+            !checkout.fetched -> stringResource(R.string.agent_dev_build_unknown, installed.orEmpty(), checkout.main.take(7))
             checkout.current -> stringResource(R.string.agent_dev_build_current, installed.orEmpty())
             checkout.behind == 0 -> stringResource(R.string.agent_dev_build_unknown, installed.orEmpty(), checkout.main.take(7))
             else -> stringResource(R.string.agent_dev_build_behind, installed.orEmpty(), checkout.main.take(7), checkout.behind)
@@ -235,7 +238,7 @@ private fun DevelopmentCard() {
         CheckRow(
             when {
                 running == AgentDev.Action.BRANCH || AgentDev.checking -> CheckState.BUSY
-                branchResult?.ok == false || (checkout == null && checkDetail != null) -> CheckState.WARN
+                branchResult?.ok == false || (checkout == null && checkDetail != null) || checkout?.fetched == false -> CheckState.WARN
                 else -> CheckState.OK
             },
             stringResource(R.string.agent_dev_build), buildLine,

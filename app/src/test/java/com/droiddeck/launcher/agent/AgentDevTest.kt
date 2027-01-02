@@ -63,4 +63,9 @@ class AgentDevTest {
         assertFalse(AgentDev.Checkout("abc1234", "0123456789", 0, "", true).current)
         assertFalse(AgentDev.Checkout("", "0123456789", null, "", true).current)
     }
+
+    @Test fun aFailedFetchIsCarriedIntoTheCheckout() {
+        assertFalse(AgentDev.parseStatus("fetched=0\ninstalled=abc\nmain=abc1234\nbehind=0\nbranch=\nremotes=1\n")!!.fetched)
+        assertTrue(AgentDev.parseStatus("installed=abc\nmain=abc1234\nbehind=0\nbranch=\nremotes=1\n")!!.fetched)
+    }
 }

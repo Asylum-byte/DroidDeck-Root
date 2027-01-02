@@ -71,9 +71,14 @@ fork() {
     python3 -c 'import json,sys; f=json.load(sys.stdin); print(f[0]["path_with_namespace"], f[0]["http_url_to_repo"]) if f else sys.exit(1)'
 }
 
+# Set up once origin is DroidDeck and fork fetches from and pushes to only the fork that remotes found.
 remotes_ok() {
   [ -d "$checkout/.git" ] || return 1
-  [ "$(git -C "$checkout" remote get-url origin 2>/dev/null)" = "$upstream_url" ] && git -C "$checkout" remote get-url fork >/dev/null 2>&1
+  local url
+  url=$(git -C "$checkout" config --get dd.fork) || return 1
+  [ "$(git -C "$checkout" remote get-url origin 2>/dev/null)" = "$upstream_url" ] &&
+    [ "$(git -C "$checkout" remote get-url fork 2>/dev/null)" = "$url" ] &&
+    [ "$(git -C "$checkout" remote get-url --push --all fork 2>/dev/null)" = "$url" ]
 }
 
 remotes() {
@@ -105,6 +110,9 @@ remotes() {
   fi
   identity --local || die "Could not read your GitLab account for git's identity"
   git fetch --quiet origin main || die "Could not fetch origin's main"
+  touch "$(git rev-parse --path-format=absolute --git-path dd-fetched)"
+  # Last, so a remotes run that stops early leaves the row to do again.
+  git config dd.fork "$url"
   echo "origin $upstream · fork $path"
 }
 
@@ -120,12 +128,13 @@ candidate() {
     done
 }
 
-# Fetches origin's main unless it was fetched in the last few minutes.
+# Fetches origin's main unless a fetch of it succeeded in the last few minutes. Its own marker, not
+# FETCH_HEAD, which git writes before a fetch that then fails.
 fetch_main() {
-  local head
-  head=$(git -C "$checkout" rev-parse --path-format=absolute --git-path FETCH_HEAD 2>/dev/null)
-  [ -n "$head" ] && [ -n "$(find "$head" -mmin -5 2>/dev/null)" ] && git -C "$checkout" rev-parse --verify --quiet origin/main >/dev/null && return 0
-  timeout 30 git -C "$checkout" fetch --quiet origin main 2>/dev/null
+  local marker
+  marker=$(git -C "$checkout" rev-parse --path-format=absolute --git-path dd-fetched 2>/dev/null) || return 1
+  [ -n "$(find "$marker" -mmin -5 2>/dev/null)" ] && git -C "$checkout" rev-parse --verify --quiet origin/main >/dev/null && return 0
+  timeout 30 git -C "$checkout" fetch --quiet origin main 2>/dev/null && touch "$marker"
 }
 
 # key=value lines: the installed commit, origin/main, how far main is ahead of it, and the merge request branch.
@@ -190,7 +199,8 @@ mr() {
   else
     description=$(git log --reverse --format='- %s' "origin/main..$branch")
   fi
-  [ "$(git remote get-url --push fork)" = "$url" ] || die "The fork remote pushes to $(git remote get-url --push fork), not $path: set up the remotes again"
+  [ "$(git remote get-url --push --all fork)" = "$url" ] ||
+    die "The fork remote pushes to $(git remote get-url --push --all fork | paste -sd ' '), not only $path: set up the remotes again"
   git push --quiet -u fork "$branch" || die "Could not push $branch to $path"
   "$glab" mr create --repo "$upstream" --head "$path" --source-branch "$branch" --target-branch main \
     --title "$title" --description "$description" --push=false --web || die "glab could not open the merge request form"
