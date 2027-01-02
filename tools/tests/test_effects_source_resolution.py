@@ -33,6 +33,7 @@ class EffectsSourceResolutionTest(unittest.TestCase):
             'static void effects_source_note(',
             'static void effects_overlay_draws(', 'static VkImage run_effects(',
             'static void shm_draws_in_general(', 'static void moved_add(', 'static void moved_submitted(',
+            'static int record_draw_barriers(',
             'static int render_impl(', 'static int pass_begin_impl(', 'static int pass_finish(', 'int vkp_pass_copy_generated(',
             'int vkp_pass_t2_size('))
         # The lines of effects_run that decide whether a chain runs. One that runs hands back its target, made at the
@@ -92,6 +93,9 @@ class EffectsSourceResolutionTest(unittest.TestCase):
 
     def test_a_picture_with_bars_keeps_the_shape_of_the_scene(self):
         self.check_case('bars')
+
+    def test_batched_barriers_keep_each_image_once_across_batch_boundaries(self):
+        self.check_case('barriers')
 
     def test_swapchain_path_uses_the_game_buffer_as_effects_input(self):
         self.check_case('render')
@@ -233,11 +237,12 @@ static int vkp_linear_dmabuf_foreign_image(int dmabuf, int staged) { return dmab
 static void quarantine_pending_work(VkResult result, const char *where) { (void)result; (void)where; }
 static int noop(int handle, ...) { return VK_SUCCESS; }
 static VkImageMemoryBarrier recorded_barriers[64];
-static int barrier_count;
+static int barrier_count, barrier_calls;
 static int note_barriers(int cmd, int src_stage, int dst_stage, int flags,
                           unsigned memory_count, const VkMemoryBarrier *memory,
                           unsigned buffer_count, const void *buffers,
                           unsigned image_count, const VkImageMemoryBarrier *images) {
+    if (image_count) barrier_calls++;
     for (unsigned i = 0; i < image_count; i++) {
         assert(barrier_count < 64);
         recorded_barriers[barrier_count++] = images[i];
@@ -979,6 +984,29 @@ static void check_tier2_size(void) {
     fflush(stdout);
     assert(compared > 300 && not_asked > 0 && !unequal);
 }
+static void check_barriers(void) {
+    for (int n = 0; n <= 32; ++n) {
+        struct vkp_image imgs[32] = {0};
+        struct vkp_draw draws[64] = {0};
+        for (int i = 0; i < n; ++i) {
+            imgs[i].image = 100 + i;
+            draws[i].img = draws[n + i].img = &imgs[i];
+        }
+        VkImageMemoryBarrier target = {.image = 42};
+        barrier_count = barrier_calls = 0;
+        assert(record_draw_barriers(1, draws, n * 2, target, VK_PIPELINE_STAGE_HOST_BIT, 1) == (n > 0));
+        assert(barrier_count == n + 1 && recorded_barriers[0].image == 42);
+        if (n <= 8) assert(barrier_calls == 1);
+        for (int i = 0; i < n; ++i) {
+            assert(recorded_barriers[1 + i].image == 100 + i);
+            assert(!imgs[i].in_general);
+        }
+        moved_submitted();
+        barrier_count = 0;
+        assert(!record_draw_barriers(1, draws, n * 2, target, VK_PIPELINE_STAGE_HOST_BIT, 0));
+        assert(barrier_count == 1);
+    }
+}
 int main(int argc, char **argv) {
     assert(argc == 2); reset();
     if (!strcmp(argv[1], "helper")) check_helper();
@@ -986,6 +1014,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[1], "near-full")) check_near_full_source();
     else if (!strcmp(argv[1], "rejections")) check_rejections();
     else if (!strcmp(argv[1], "bars")) check_bars();
+    else if (!strcmp(argv[1], "barriers")) check_barriers();
     else if (!strcmp(argv[1], "render")) check_path(0);
     else if (!strcmp(argv[1], "pass")) check_path(1);
     else if (!strcmp(argv[1], "gates")) check_gates();

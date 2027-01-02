@@ -5,6 +5,12 @@ frames the device delivers per joule at the USB input. Capture requires an ARM64
 working `su -c`, access to procfs scheduler counters and SurfaceFlinger latency history. The app needs
 no extra permissions. Replay needs only Python 3.10 or newer and a saved capture.
 
+The optional kernel counters in `cpu_residency` show how long each CPU frequency policy spent at
+its highest listed clock and its time-weighted mean MHz. Two snapshots of `time_in_state` bracket
+the meter and include the tail of the display reader. They describe the whole device, including
+idle time. A high fraction alone cannot tell you whether firmware forced a high clock. Compare
+the policy's minimum and maximum limits separately. Missing, reset or changed tables are omitted.
+
 ## Capture
 
 1. [Reserve the device](device-reservations.md) and set `ADB_SERIAL` and `DD_LEASE`.
