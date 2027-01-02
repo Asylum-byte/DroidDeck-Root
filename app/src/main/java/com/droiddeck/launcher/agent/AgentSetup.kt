@@ -19,11 +19,11 @@ import java.util.concurrent.TimeUnit
 
 /**
  * First-run setup for the agent, as steps with a check and an action each. The first three are
- * needed to talk to the agent; GitHub and the build tools are only needed to open pull requests
- * and to make Lab builds on the device.
+ * needed to talk to the agent; GitHub, GitLab, the build tools and the remotes are only needed to
+ * open pull or merge requests and to make Lab builds on the device.
  */
 object AgentSetup {
-    enum class Step(val required: Boolean) { CONNECTION(true), INSTALL(true), SIGN_IN(true), GITHUB(false), BUILD_TOOLS(false), PREPARE(false) }
+    enum class Step(val required: Boolean) { CONNECTION(true), INSTALL(true), SIGN_IN(true), GITHUB(false), GITLAB(false), BUILD_TOOLS(false), REMOTES(false), PREPARE(false) }
     enum class Status { UNKNOWN, DONE, TODO, WORKING, FAILED }
 
     val status = mutableStateMapOf<Step, Status>()
@@ -160,10 +160,10 @@ object AgentSetup {
     private val main = Handler(Looper.getMainLooper())
     /** Advanced by every Allow, so a connection check started before it cannot overwrite what it found. */
     private var connectionGeneration = 0
-    private const val REPO = "https://github.com/Droid-Deck/DroidDeck.git"
-    private const val REPO_BACKUP = "https://gitlab.com/droiddeck/DroidDeck.git"
-    private const val CHECKOUT = "/root/DroidDeck"
-    private val HELPERS = listOf("android-open", "dd-gh-login", "droiddeckctl", "droiddeck-scenario")
+    private const val REPO = "https://gitlab.com/droiddeck/DroidDeck.git"
+    private const val REPO_BACKUP = "https://github.com/Droid-Deck/DroidDeck.git"
+    internal const val CHECKOUT = "/root/DroidDeck"
+    private val HELPERS = listOf("android-open", "dd-gh-login", "dd-gitlab", "droiddeckctl", "droiddeck-scenario")
     /** DroidDeck's own skills (tools/agent/skills), given to every harness. */
     private const val SKILLS = "agent/skills"
     internal const val CTL = "/root/.local/share/droiddeck/ctl"
@@ -198,6 +198,8 @@ object AgentSetup {
                         "state=\$(adb -s \"\$ADB_SERIAL\" get-state 2>&1); echo \"\$state\"; [ \"\$state\" = device ] && exit 0; sleep 1; done; exit 1")
                 Step.SIGN_IN -> if (AgentHost.guestFileExists(app, harness.binary)) probes += step to harness.signedIn else set(step, Status.TODO)
                 Step.GITHUB -> probes += step to listOf("gh", "auth", "status")
+                Step.GITLAB -> probes += step to listOf("dd-gitlab", "signed-in")
+                Step.REMOTES -> if (AgentHost.guestFileExists(app, "$CHECKOUT/.git")) probes += step to listOf("dd-gitlab", "remotes", "--check") else set(step, Status.TODO)
             }
         }
         Thread({ for ((step, command) in probes) probe(app, harness, step, command, generation, authGeneration) }, "agent-checks").start()
@@ -247,6 +249,8 @@ object AgentSetup {
             }
             Step.SIGN_IN -> harness.signIn
             Step.GITHUB -> listOf("dd-gh-login")
+            Step.GITLAB -> listOf("dd-gitlab", "login")
+            Step.REMOTES -> listOf("dd-gitlab", "remotes")
             Step.BUILD_TOOLS -> listOf("sh", "-c", "set -e; [ -d $CHECKOUT/.git ] || GIT_TERMINAL_PROMPT=0 git clone --filter=blob:none $REPO $CHECKOUT || " +
                 "GIT_TERMINAL_PROMPT=0 git clone --filter=blob:none $REPO_BACKUP $CHECKOUT; " +
                 "cd $CHECKOUT; [ -x tools/agent/setup ] || { echo 'This DroidDeck version has no tools/agent/setup yet'; exit 1; }; tools/agent/setup")

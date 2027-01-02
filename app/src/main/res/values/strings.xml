@@ -1659,6 +1659,30 @@
     <string name="agent_key_save">Save</string>
     <string name="agent_step_sign_in_key_hint">Free models, or a key from your provider</string>
     <string name="agent_step_free_models">Free models · add a key for more</string>
+    <string name="agent_step_gitlab" translatable="false">GitLab</string>
+    <string name="agent_remote_control" translatable="false">Remote Control</string>
+    <string name="agent_dev_build_unknown" translatable="false">%1$s · origin/main %2$s</string>
+    <string name="agent_dev_build_behind" translatable="false">%1$s · origin/main %2$s (+%3$d)</string>
+    <string name="agent_step_gitlab_hint">Optional, to push and open merge requests</string>
+    <string name="agent_step_remotes">Git remotes</string>
+    <string name="agent_step_remotes_hint">origin on GitLab, and your fork as fork</string>
+    <string name="agent_action_set_up">Set up</string>
+    <string name="agent_dev_title">DroidDeck source</string>
+    <string name="agent_dev_check_failed">Couldn\'t read the checkout</string>
+    <string name="agent_dev_build">Installed build</string>
+    <string name="agent_dev_no_main">%1$s · origin/main not fetched yet</string>
+    <string name="agent_dev_build_current">%1$s · same as origin/main</string>
+    <string name="agent_dev_branch">Branch from it</string>
+    <string name="agent_dev_mr">Merge request</string>
+    <string name="agent_dev_mr_sign_in">Sign in to GitLab first</string>
+    <string name="agent_dev_mr_remotes">Set up the Git remotes first</string>
+    <string name="agent_dev_mr_none">No branch with commits on origin/main</string>
+    <string name="agent_dev_mr_branch">%1$s · pushes it to your fork and opens GitLab\'s form</string>
+    <string name="agent_dev_mr_open">Open</string>
+    <string name="agent_dev_failed">Didn\'t finish</string>
+    <string name="agent_remote_control_hint">Shows this Claude Code session in the Claude app</string>
+    <string name="agent_remote_control_starting">Starting…</string>
+    <string name="agent_remote_control_first">Run claude remote-control once in DroidDeck\'s terminal, in %1$s, and answer its questions</string>
     <string name="upd_pr">PR #%1$d</string>
     <string name="upd_not_built">Not built for this copy of DroidDeck</string>
     <string name="upd_updated">Updated %1$s</string>
