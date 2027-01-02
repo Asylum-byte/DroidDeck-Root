@@ -475,9 +475,14 @@ static const char *proc_root_host(const char *path, char *buf, size_t size, int 
     pid_t pid = proc_root_pid(path, &rest);
     if (pid <= 0 || (!bare && !follow && rest[0] == '\0')) return NULL;
     if (pid == getpid()) {
-        char own_guest[PATH_MAX];
-        ddnatv_copy_cstr(own_guest, sizeof(own_guest), rest[0] ? rest : "/");
-        normalize_path(own_guest);
+        // Each repeated prefix would nest one more call; a path as it stands also keeps "..", "/" and "/." as the kernel reads them.
+        const char *own_guest = rest, *inner;
+        for (;;) {
+            while (own_guest[0] == '/' && own_guest[1] == '/') own_guest++;
+            if (proc_root_pid(own_guest, &inner) != pid) break;
+            own_guest = inner;
+        }
+        if (own_guest[0] == '\0') own_guest = "/";
         const char *own = (follow ? rewrite_path_follow : rewrite_path_in_root)(own_guest, buf, size);
         if (own != buf) ddnatv_copy_cstr(buf, size, own);
 #if defined(__aarch64__)
@@ -486,11 +491,6 @@ static const char *proc_root_host(const char *path, char *buf, size_t size, int 
         if (raw_fstatat(AT_FDCWD, buf, &st, AT_SYMLINK_NOFOLLOW) != 0 &&
             raw_fstatat(AT_FDCWD, own_guest, &st, AT_SYMLINK_NOFOLLOW) == 0 && S_ISDIR(st.st_mode)) return NULL;
 #endif
-        // unlink("file/") and rmdir("dir/.") fail, so the ending normalize_path() dropped goes back on.
-        size_t rest_len = strlen(rest);
-        const char *ending = rest_len > 2 && strcmp(rest + rest_len - 2, "/.") == 0 ? "/."
-            : rest_len > 1 && rest[rest_len - 1] == '/' ? "/" : "";
-        ddnatv_append(buf, size, strlen(buf), ending, strlen(ending));
         return buf;
     }
     char *root, *binds;
@@ -586,7 +586,9 @@ static void remember_proc_root_fd(int fd, const char *path) {
     pid_t pid = proc_root_pid(path, &rest);
     struct stat st;
     if (fd < 0) return;
-    if (pid <= 0 || rest[strspn(rest, "/")] != '\0' || syscall(SYS_fstat, fd, &st) != 0 || !S_ISDIR(st.st_mode)) {
+    // The own root is an ordinary folder, and its number would mean nothing in a child that outlives this process.
+    if (pid <= 0 || pid == getpid() || rest[strspn(rest, "/")] != '\0' || syscall(SYS_fstat, fd, &st) != 0 ||
+        !S_ISDIR(st.st_mode)) {
         forget_proc_root_fd(fd);
         return;
     }
