@@ -1422,10 +1422,11 @@
     <string name="redmagic_app_held">O RedMagic tem: %1$s</string>
     <string name="redmagic_app_other">Valor próprio do RedMagic (%1$s)</string>
     <string name="redmagic_app_failed">Não foi possível ler nem definir o modo do RedMagic: %1$s</string>
+    <string name="redmagic_app_hint">O modo do próprio RedMagic para %1$s. Também vale quando você abre o jogo fora do DroidDeck.</string>
     <string name="redmagic_live_hint_game">Salvo para este jogo, então a configuração de inicialização dele também muda. Vale agora e é restaurado quando a sessão termina.</string>
     <string name="redmagic_live_hint_default">Nenhum jogo está em execução, então isto muda o padrão de todos os jogos. Vale agora.</string>
-    <string name="redmagic_live_diablo">O Diablo está ativado para o DroidDeck, então o modo é definido na sobreposição do RedMagic.</string>
-    <string name="redmagic_live_not_listed">O RedMagic não tem nenhum modo listado para o DroidDeck, então não há nada para mudar.</string>
+    <string name="redmagic_app_diablo">O Diablo está ativado para %1$s, então o modo é definido na sobreposição do RedMagic.</string>
+    <string name="redmagic_app_not_listed">O RedMagic não tem nenhum modo listado para %1$s, então não há nada para mudar.</string>
     <string name="ctrl_dead_zone">Zona morta do analógico</string>
     <string name="ctrl_steam_button">Botão Steam</string>
     <string name="ctrl_qam_button">Botão QAM</string>

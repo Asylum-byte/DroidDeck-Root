@@ -1747,10 +1747,11 @@
     <string name="redmagic_app_held">RedMagic has: %1$s</string>
     <string name="redmagic_app_other">RedMagic\'s own value (%1$s)</string>
     <string name="redmagic_app_failed">Couldn\'t read or set RedMagic\'s mode: %1$s</string>
+    <string name="redmagic_app_hint">RedMagic\'s own mode for %1$s. It also applies when you open the game outside DroidDeck.</string>
     <string name="redmagic_live_hint_game">Saved for this game, so its launch setting changes too. Applies now and is put back when the session ends.</string>
     <string name="redmagic_live_hint_default">No game is running, so this changes the default for every game. Applies now.</string>
-    <string name="redmagic_live_diablo">Diablo is on for DroidDeck, so the mode is set in the RedMagic overlay.</string>
-    <string name="redmagic_live_not_listed">RedMagic has no mode listed for DroidDeck, so there is nothing to change.</string>
+    <string name="redmagic_app_diablo">Diablo is on for %1$s, so the mode is set in the RedMagic overlay.</string>
+    <string name="redmagic_app_not_listed">RedMagic has no mode listed for %1$s, so there is nothing to change.</string>
     <string name="ctrl_dead_zone">Stick dead zone</string>
     <string name="ctrl_steam_button">Steam button</string>
     <string name="ctrl_qam_button">QAM button</string>

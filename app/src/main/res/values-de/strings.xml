@@ -1407,10 +1407,11 @@
     <string name="redmagic_app_held">RedMagic hat: %1$s</string>
     <string name="redmagic_app_other">Eigener Wert von RedMagic (%1$s)</string>
     <string name="redmagic_app_failed">Der RedMagic-Modus konnte nicht gelesen oder gesetzt werden: %1$s</string>
+    <string name="redmagic_app_hint">RedMagics eigener Modus für %1$s. Er gilt auch, wenn du das Spiel außerhalb von DroidDeck öffnest.</string>
     <string name="redmagic_live_hint_game">Für dieses Spiel gespeichert, daher ändert sich auch seine Starteinstellung. Gilt sofort und wird beim Ende der Sitzung zurückgestellt.</string>
     <string name="redmagic_live_hint_default">Es läuft kein Spiel, daher ändert dies den Standard für alle Spiele. Gilt sofort.</string>
-    <string name="redmagic_live_diablo">Diablo ist für DroidDeck aktiv, daher wird der Modus im RedMagic-Overlay eingestellt.</string>
-    <string name="redmagic_live_not_listed">RedMagic führt für DroidDeck keinen Modus, daher gibt es nichts zu ändern.</string>
+    <string name="redmagic_app_diablo">Diablo ist für %1$s aktiv, daher wird der Modus im RedMagic-Overlay eingestellt.</string>
+    <string name="redmagic_app_not_listed">RedMagic führt für %1$s keinen Modus, daher gibt es nichts zu ändern.</string>
     <string name="ctrl_dead_zone">Stick-Totzone</string>
     <string name="ctrl_steam_button">Steam-Taste</string>
     <string name="ctrl_qam_button">QAM-Taste</string>

@@ -1408,10 +1408,11 @@
     <string name="redmagic_app_held">RedMagic đang đặt: %1$s</string>
     <string name="redmagic_app_other">Giá trị riêng của RedMagic (%1$s)</string>
     <string name="redmagic_app_failed">Không thể đọc hoặc đặt chế độ của RedMagic: %1$s</string>
+    <string name="redmagic_app_hint">Chế độ riêng của RedMagic cho %1$s. Chế độ này cũng áp dụng khi bạn mở trò chơi bên ngoài DroidDeck.</string>
     <string name="redmagic_live_hint_game">Được lưu cho trò chơi này nên cài đặt khởi chạy của nó cũng thay đổi. Áp dụng ngay và được trả lại khi phiên kết thúc.</string>
     <string name="redmagic_live_hint_default">Không có trò chơi nào đang chạy nên thao tác này thay đổi mặc định cho mọi trò chơi. Áp dụng ngay.</string>
-    <string name="redmagic_live_diablo">Diablo đang bật cho DroidDeck nên chế độ được đặt trong lớp phủ của RedMagic.</string>
-    <string name="redmagic_live_not_listed">RedMagic không liệt kê chế độ nào cho DroidDeck nên không có gì để thay đổi.</string>
+    <string name="redmagic_app_diablo">Diablo đang bật cho %1$s nên chế độ được đặt trong lớp phủ của RedMagic.</string>
+    <string name="redmagic_app_not_listed">RedMagic không liệt kê chế độ nào cho %1$s nên không có gì để thay đổi.</string>
     <string name="ctrl_dead_zone">Vùng chết của cần điều khiển</string>
     <string name="ctrl_steam_button">Nút Steam</string>
     <string name="ctrl_qam_button">Nút QAM</string>

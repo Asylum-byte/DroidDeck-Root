@@ -400,6 +400,7 @@ internal fun LibraryPage(
     val entryNames = EntryNames.names
     var appMenu by remember { mutableStateOf<LibraryEntry?>(null) }
     var renaming by remember { mutableStateOf<LibraryEntry?>(null) }
+    var modeFor by remember { mutableStateOf<LibraryEntry?>(null) }
     var artApp by remember { mutableStateOf<com.droiddeck.launcher.HomeApp.LaunchableApp?>(null) }
     LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AndroidGameArt.load(ctx) } }
     remember { AndroidGamesVisibilityState.load(ctx) }
@@ -690,10 +691,14 @@ internal fun LibraryPage(
             onFavorite = { appMenu = null; LibraryFavorites.toggle(ctx, entry.favoriteKey) },
             onRename = { appMenu = null; renaming = entry },
             onArtwork = { appMenu = null; artApp = app.copy(label = entry.title) },
+            onPerformance = if (RedmagicPerformance.supported(ctx) && app.packageName != ctx.packageName) ({ appMenu = null; modeFor = entry }) else null,
             onRemove = { appMenu = null; HomeLibrary.set(ctx, app, false) },
         ) { appMenu = null }
     }
     artApp?.let { app -> AndroidGameArtEditor(app) { artApp = null } }
+    modeFor?.let { entry ->
+        entry.app?.let { app -> RedmagicAppModeDialog(app.packageName, entry.title, s.adbPaired) { modeFor = null } }
+    }
     renaming?.let { entry ->
         TextEntryDialog(stringResource(R.string.edit_name), entry.title, onDismiss = { renaming = null }) { name ->
             EntryNames.set(ctx, entry.key, name.takeIf { it != entry.app?.label })

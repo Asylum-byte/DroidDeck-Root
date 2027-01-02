@@ -181,6 +181,19 @@ object RedmagicPerformance {
         worker.execute { done(readApp(app, pkg)) }
     }
 
+    /** Sets the mode REDMAGIC keeps for another app. Nothing puts it back: it is the same setting as the overlay's. */
+    fun writeAppMode(context: Context, pkg: String, mode: Int, done: (AppMode) -> Unit) {
+        require(mode in CHOICES && mode != LEAVE)
+        val app = context.applicationContext
+        worker.execute {
+            val failure = runCatching {
+                val read = parse(WirelessAdbFix.shell(app, readCommand())) ?: error("the mode list could not be read")
+                change(read, pkg, mode.toString())?.let { WirelessAdbFix.shell(app, writeCommand(it)) }
+            }.exceptionOrNull()
+            done(failure?.let { AppMode.Failed(it.message ?: it.javaClass.simpleName) } ?: readApp(app, pkg))
+        }
+    }
+
     private fun readApp(app: Context, pkg: String): AppMode = runCatching {
         appMode(parse(WirelessAdbFix.shell(app, readCommand())) ?: error("the mode list could not be read"), pkg)
     }.getOrElse { AppMode.Failed(it.message ?: it.javaClass.simpleName) }

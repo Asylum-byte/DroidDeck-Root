@@ -79,6 +79,13 @@ class RedmagicPerformanceTest {
         assertFalse(RedmagicPerformance.inDiablo("com.droiddeck.launcher.shortcuts,", pkg))
     }
 
+    @Test fun anAndroidGamesModeChangesOnlyItsOwnEntry() {
+        assertEquals("com.a.game+300,com.droiddeck.launcher+200,com.droiddeck.launcher.shortcuts+340,org.b.game+300,",
+            RedmagicPerformance.change(read(), "com.a.game", "300"))
+        assertNull(RedmagicPerformance.change(read(diablo = "com.a.game,"), "com.a.game", "300"))
+        assertNull(RedmagicPerformance.change(read(), "com.c.game", "300"))
+    }
+
     @Test fun aModePickedInTheOverlayBetweenTwoTriesIsKept() {
         // Eco was there at the first try; the next try finds Balance, which nobody here wrote.
         assertTrue(RedmagicPerformance.pickedMeanwhile("100", "200", "300"))

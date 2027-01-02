@@ -1408,10 +1408,11 @@
     <string name="redmagic_app_held">RedMagic の設定: %1$s</string>
     <string name="redmagic_app_other">RedMagic 独自の値（%1$s）</string>
     <string name="redmagic_app_failed">RedMagic のモードを読み取りまたは設定できませんでした: %1$s</string>
+    <string name="redmagic_app_hint">%1$s に対する RedMagic 側のモードです。DroidDeck 以外からゲームを開いたときにも適用されます。</string>
     <string name="redmagic_live_hint_game">このゲーム用に保存されるため、起動時の設定も変わります。すぐに適用され、セッション終了時に元に戻ります。</string>
     <string name="redmagic_live_hint_default">実行中のゲームがないため、すべてのゲームの既定値が変わります。すぐに適用されます。</string>
-    <string name="redmagic_live_diablo">DroidDeck で Diablo がオンになっているため、モードは RedMagic のオーバーレイで設定します。</string>
-    <string name="redmagic_live_not_listed">RedMagic に DroidDeck 用のモードが登録されていないため、変更できるものがありません。</string>
+    <string name="redmagic_app_diablo">%1$s で Diablo がオンになっているため、モードは RedMagic のオーバーレイで設定します。</string>
+    <string name="redmagic_app_not_listed">RedMagic に %1$s 用のモードが登録されていないため、変更できるものがありません。</string>
     <string name="ctrl_dead_zone">スティックのデッドゾーン</string>
     <string name="ctrl_steam_button">Steamボタン</string>
     <string name="ctrl_qam_button">QAMボタン</string>

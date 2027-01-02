@@ -1431,10 +1431,11 @@
     <string name="redmagic_app_held">В RedMagic: %1$s</string>
     <string name="redmagic_app_other">Собственное значение RedMagic (%1$s)</string>
     <string name="redmagic_app_failed">Не удалось прочитать или задать режим RedMagic: %1$s</string>
+    <string name="redmagic_app_hint">Собственный режим RedMagic для %1$s. Он действует и при запуске игры не из DroidDeck.</string>
     <string name="redmagic_live_hint_game">Сохраняется для этой игры, поэтому меняется и её настройка запуска. Применяется сразу и возвращается по окончании сеанса.</string>
     <string name="redmagic_live_hint_default">Игра не запущена, поэтому меняется значение по умолчанию для всех игр. Применяется сразу.</string>
-    <string name="redmagic_live_diablo">Для DroidDeck включён Diablo, поэтому режим задаётся в оверлее RedMagic.</string>
-    <string name="redmagic_live_not_listed">В RedMagic нет режима для DroidDeck, поэтому менять нечего.</string>
+    <string name="redmagic_app_diablo">Для %1$s включён Diablo, поэтому режим задаётся в оверлее RedMagic.</string>
+    <string name="redmagic_app_not_listed">В RedMagic нет режима для %1$s, поэтому менять нечего.</string>
     <string name="ctrl_dead_zone">Мёртвая зона стика</string>
     <string name="ctrl_steam_button">Кнопка Steam</string>
     <string name="ctrl_qam_button">Кнопка QAM</string>

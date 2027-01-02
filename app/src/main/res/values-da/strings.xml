@@ -1415,10 +1415,11 @@
     <string name="redmagic_app_held">RedMagic har: %1$s</string>
     <string name="redmagic_app_other">RedMagics egen værdi (%1$s)</string>
     <string name="redmagic_app_failed">Kunne ikke læse eller indstille RedMagics tilstand: %1$s</string>
+    <string name="redmagic_app_hint">RedMagics egen tilstand for %1$s. Den gælder også, når du åbner spillet uden for DroidDeck.</string>
     <string name="redmagic_live_hint_game">Gemt for dette spil, så dets startindstilling ændres også. Gælder nu og sættes tilbage, når sessionen slutter.</string>
     <string name="redmagic_live_hint_default">Der kører ikke noget spil, så dette ændrer standarden for alle spil. Gælder nu.</string>
-    <string name="redmagic_live_diablo">Diablo er slået til for DroidDeck, så tilstanden indstilles i RedMagic-overlayet.</string>
-    <string name="redmagic_live_not_listed">RedMagic har ingen tilstand angivet for DroidDeck, så der er intet at ændre.</string>
+    <string name="redmagic_app_diablo">Diablo er slået til for %1$s, så tilstanden indstilles i RedMagic-overlayet.</string>
+    <string name="redmagic_app_not_listed">RedMagic har ingen tilstand angivet for %1$s, så der er intet at ændre.</string>
     <string name="ctrl_dead_zone">Dødzone for styrepind</string>
     <string name="ctrl_steam_button">Steam-knap</string>
     <string name="ctrl_qam_button">QAM-knap</string>

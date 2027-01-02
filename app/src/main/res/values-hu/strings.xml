@@ -1415,10 +1415,11 @@
     <string name="redmagic_app_held">A RedMagicnél: %1$s</string>
     <string name="redmagic_app_other">A RedMagic saját értéke (%1$s)</string>
     <string name="redmagic_app_failed">Nem sikerült beolvasni vagy beállítani a RedMagic módját: %1$s</string>
+    <string name="redmagic_app_hint">A RedMagic saját módja ehhez: %1$s. Akkor is érvényes, ha a játékot a DroidDecken kívül nyitod meg.</string>
     <string name="redmagic_live_hint_game">Ehhez a játékhoz mentve, így az indítási beállítása is megváltozik. Azonnal érvénybe lép, a munkamenet végén pedig visszaáll.</string>
     <string name="redmagic_live_hint_default">Nem fut játék, ezért ez az összes játék alapértelmezését módosítja. Azonnal érvénybe lép.</string>
-    <string name="redmagic_live_diablo">A Diablo be van kapcsolva a DroidDeckhez, ezért a mód a RedMagic átfedő felületén állítható.</string>
-    <string name="redmagic_live_not_listed">A RedMagic nem tart nyilván módot a DroidDeckhez, így nincs mit módosítani.</string>
+    <string name="redmagic_app_diablo">A Diablo be van kapcsolva ehhez: %1$s, ezért a mód a RedMagic átfedő felületén állítható.</string>
+    <string name="redmagic_app_not_listed">A RedMagic nem tart nyilván módot ehhez: %1$s, így nincs mit módosítani.</string>
     <string name="ctrl_dead_zone">Kar holtzónája</string>
     <string name="ctrl_steam_button">Steam gomb</string>
     <string name="ctrl_qam_button">QAM gomb</string>

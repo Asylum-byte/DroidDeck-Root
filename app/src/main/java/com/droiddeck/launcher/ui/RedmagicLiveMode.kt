@@ -38,16 +38,7 @@ internal fun RedmagicLiveGroup(host: MenuHost, chipModifier: Modifier, onPick: (
     val labels = RedmagicPerformance.CHOICES.map { it to redmagicModeLabel(it) }
     val options: List<Pair<Int?, String>> = (if (game != null) listOf<Pair<Int?, String>>(null to defaultLabel) else emptyList()) + labels
     val selected: Int? = if (game != null) own else default
-    val reading = when {
-        !paired -> stringResource(R.string.redmagic_perf_unpaired)
-        else -> when (val h = held) {
-            null -> stringResource(R.string.redmagic_app_reading)
-            is AppMode.Held -> if (h.diablo) stringResource(R.string.redmagic_live_diablo)
-                else stringResource(R.string.redmagic_app_held, liveHeldLabel(h.value))
-            AppMode.NotListed -> stringResource(R.string.redmagic_live_not_listed)
-            is AppMode.Failed -> stringResource(R.string.redmagic_app_failed, h.why)
-        }
-    }
+    val reading = redmagicReading(paired, held, stringResource(R.string.app_name))
 
     SettingsGroup(stringResource(R.string.redmagic_perf_title)) {
         ChoiceRow(
@@ -62,6 +53,18 @@ internal fun RedmagicLiveGroup(host: MenuHost, chipModifier: Modifier, onPick: (
             held = null
             reads++
         }
+    }
+}
+
+@Composable
+internal fun redmagicReading(paired: Boolean, held: AppMode?, app: String): String = when {
+    !paired -> stringResource(R.string.redmagic_perf_unpaired)
+    held == null -> stringResource(R.string.redmagic_app_reading)
+    else -> when (held) {
+        is AppMode.Held -> if (held.diablo) stringResource(R.string.redmagic_app_diablo, app)
+            else stringResource(R.string.redmagic_app_held, liveHeldLabel(held.value))
+        AppMode.NotListed -> stringResource(R.string.redmagic_app_not_listed, app)
+        is AppMode.Failed -> stringResource(R.string.redmagic_app_failed, held.why)
     }
 }
 
