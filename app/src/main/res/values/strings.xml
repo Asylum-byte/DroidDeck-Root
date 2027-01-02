@@ -3518,6 +3518,7 @@
     <string name="stores_itch_platform_ios" translatable="false">iOS</string>
     <string name="stores_itch_platform_web" translatable="false">Web</string>
     <string name="stores_itch_browse_failed">Could not load games from itch.io</string>
+    <string name="stores_itch_full_search">Open full search on itch.io</string>
     <string name="stores_itch_archive">%1$s archives are not supported</string>
     <string name="stores_itch_download_failed">itch.io answered HTTP %1$d</string>
     <string name="stores_itch_pick_title">Choose a version</string>
