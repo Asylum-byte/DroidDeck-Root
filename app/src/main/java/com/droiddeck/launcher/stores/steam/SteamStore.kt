@@ -465,12 +465,9 @@ internal object SteamStore {
         return File(apps, "$namespace/$name")
     }
 
-    /** The namespace another app's same-named folder sits in when no manifest records it: the one left outside [ours], or nothing when that says nothing. */
-    private fun otherNamespace(apps: File, dir: String, ours: String?): String? = when (ours) {
-        "music" -> "common".takeIf { File(apps, "common/$dir").isDirectory }
-        "common" -> "music".takeIf { File(apps, "music/$dir").isDirectory }
-        else -> null
-    }
+    /** Where another app of the same folder name is when no manifest records it; games share folders, soundtracks do not. */
+    private fun otherNamespace(apps: File, dir: String, ours: String?): String? =
+        "common".takeIf { ours == "music" && File(apps, "common/$dir").isDirectory }
 
     /** False for a folder put there since, even under the recorded name. */
     private fun holds(folder: File, token: String?): Boolean =
