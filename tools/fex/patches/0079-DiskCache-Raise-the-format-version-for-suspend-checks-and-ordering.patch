@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kurt Himebauch <136133082+xXJSONDeruloXx@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 23:55:47 -0500
+Subject: [PATCH] DiskCache: Raise the format version for suspend checks and
+ ordering
+
+Conditional back edges now carry a suspend check, x87 operations round by FCW
+and lock releases are ordered with TSO off. Code cached before that is removed
+at the next start and compiled again.
+---
+ FEXCore/Source/Interface/Core/DiskCache.h | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/FEXCore/Source/Interface/Core/DiskCache.h b/FEXCore/Source/Interface/Core/DiskCache.h
+index 74e3e9f..f4396af 100644
+--- a/FEXCore/Source/Interface/Core/DiskCache.h
++++ b/FEXCore/Source/Interface/Core/DiskCache.h
+@@ -291,7 +291,7 @@ namespace DiskCache {
+   // The current version of the diskcache.
+   // This must be changed any time codegen changes occur!
+   // Be aware of the impact of changing this frequently!
+-  static constexpr uint16_t FormatVersion = 0x8000 | (4 << 8) | 52;
++  static constexpr uint16_t FormatVersion = 0x8000 | (5 << 8) | 52;
+ 
+   static constexpr uint32_t LOOKUP_KEY_MAX_BUCKET_DEPTH = 500;
+ 
