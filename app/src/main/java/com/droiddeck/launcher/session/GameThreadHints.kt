@@ -29,13 +29,14 @@ object GameThreadHints {
 
     private val NOT_GAMES = setOf("steam", "steamwebhelper")
     private const val MIN_PACED_FPS = 59.0
+    private const val MIN_GAME_FPS = 5.0
     private const val MIN_MEASURED_FPS = 10.0
 
     private val SOCS = setOf("CQ8725S", "SM8750", "SM8750P", "SM8850", "SM8850P", "SM8550", "QCS8550")
 
     internal data class Timing(val targetNs: Long, val actualNs: Long)
 
-    /** Programs that draw nothing, such as a headless benchmark, still need the boost. */
+    /** For a game that draws too slowly to be timed. */
     private val UNMEASURED = Timing(targetNs = 10_000_000L, actualNs = 15_000_000L)
 
     private var worker: Thread? = null
@@ -80,7 +81,7 @@ object GameThreadHints {
                 val busy = if (scanDue(pacedFor, boosted)) scanner.sample() else emptyMap()
                 val spare = pm.isPowerSaveMode || pm.currentThermalStatus >= PowerManager.THERMAL_STATUS_CRITICAL
                 val next = when {
-                    spare || pacedFor >= PACE_LEAVE_S -> emptySet()
+                    spare || !drawing(frames.size, fps) || pacedFor >= PACE_LEAVE_S -> emptySet()
                     paced -> pick(boosted, busy.filterKeys { it in boosted })
                     else -> pick(boosted, busy)
                 }
@@ -130,6 +131,9 @@ object GameThreadHints {
 
     internal fun supported(soc: String): Boolean = SocNames.normalizedModel(soc) in SOCS
 
+    /** Busy threads are boosted only while a game puts frames out; a menu, a loader or a stuck process is not. */
+    internal fun drawing(samples: Int, fps: Double): Boolean = samples > 1 && fps >= MIN_GAME_FPS
+
     internal fun holdsPace(fps: Double, refreshHz: Double, limit: Int = 0): Boolean {
         if (fps < MIN_MEASURED_FPS || refreshHz <= 0) return false
         if (limitApplies(limit, refreshHz)) return near(fps, limit.toDouble())
@@ -173,6 +177,10 @@ object GameThreadHints {
             .map { it.key }
             .toSet()
 
+    /** Steam's shader processing runs niced below normal while a game never is, and boosting it only heats the phone. */
+    internal fun lowPriority(stat: String): Boolean =
+        runCatching { stat.substring(stat.lastIndexOf(')') + 2).split(' ')[16].toInt() > 0 }.getOrDefault(false)
+
     private fun readName(path: String) = try { File(path).readText().trim() } catch (_: Exception) { "?" }
 
     private class Scanner : AutoCloseable {
@@ -204,7 +212,7 @@ object GameThreadHints {
                 .filter { (pid, delta) -> delta > 0 && pid != self }
                 .sortedByDescending { it.second }
                 .asSequence()
-                .filter { (pid, _) -> readName("/proc/$pid/comm") !in NOT_GAMES }
+                .filter { (pid, _) -> readName("/proc/$pid/comm") !in NOT_GAMES && !lowPriority(readName("/proc/$pid/stat")) }
                 .take(TOP_PROCESSES)
                 .toList()
             lastProcess = process

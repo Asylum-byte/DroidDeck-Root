@@ -1822,7 +1822,8 @@ case $mode in
             { while IFS=$'\t' read -r _key _value; do
                 case $_key in
                   Name:) _name=$_value ;;
-                  VmRSS:) read -r _rss _ <<< "$_value"; break ;;
+                  VmRSS:) read -r _rss _ <<< "$_value" ;;
+                  VmSwap:) read -r _v _ <<< "$_value"; _rss=$((_rss + _v)); break ;;
                 esac
               done < "$_dir/status"; } 2>/dev/null
             case $_rss in ''|*[!0-9]*) continue ;; esac

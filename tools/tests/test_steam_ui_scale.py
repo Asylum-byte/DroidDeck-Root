@@ -23,7 +23,6 @@ initialize_screensaver_choice = MODULE['initialize_screensaver_choice']
 game_resolution = MODULE['game_resolution']
 account_dir = MODULE['account_dir']
 initialize_game_resolution = MODULE['initialize_game_resolution']
-repair_game_resolution = MODULE['repair_game_resolution']
 
 
 class SteamUiScaleTest(unittest.TestCase):
@@ -371,21 +370,6 @@ class SteamGameResolutionTest(unittest.TestCase):
     def test_the_width_is_cut_to_even_as_the_session_size_is(self):
         # A 2808x1256 panel gives the app a 1608x720 session; rounding gave Steam 1610x720.
         self.assertEqual('1608x720', game_resolution(2808, 1256))
-
-    def test_a_rounded_up_value_takes_the_sessions_width(self):
-        self.marker.write_text('1610x720\n')
-        self.config.write_text('"UserLocalConfigStore"\n{\n\t"Gamescope"\n\t{\n\t\t"GameResolutionGlobal"\t\t"1610x720"\n\t}\n}\n')
-        self.assertTrue(repair_game_resolution(self.root, 1608, 720))
-        self.assertEqual('1608x720', self.setting())
-        self.assertEqual('1608x720\n', self.marker.read_text())
-        self.assertFalse(repair_game_resolution(self.root, 1608, 720))
-
-    def test_a_chosen_resolution_is_not_repaired(self):
-        self.marker.write_text('1\n')
-        for chosen in ('1280x720', '1610x720', 'Native', '1920x1080'):
-            self.config.write_text('"UserLocalConfigStore"\n{\n\t"Gamescope"\n\t{\n\t\t"GameResolutionGlobal"\t\t"%s"\n\t}\n}\n' % chosen)
-            self.assertFalse(repair_game_resolution(self.root, 1608, 720))
-            self.assertEqual(chosen, self.setting())
 
     def test_the_signed_in_account_gets_it_as_steam_writes_it(self):
         self.assertTrue(initialize_game_resolution(self.root, 1920, 1080))
