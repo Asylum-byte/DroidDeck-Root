@@ -25,8 +25,9 @@ static VkResult acquire(VkDevice d, VkSwapchainKHR s, uint64_t t, VkSemaphore a,
     return acquires == fail_acquire_at ? acquire_answer : VK_SUCCESS;
 }
 static VkResult idle(VkDevice d) { live(); ++idle_calls; return idle_answer; }
+static VkFence last_wait;
 static VkResult wait_fences(VkDevice d, uint32_t n, const VkFence *f, VkBool32 all, uint64_t t) {
-    live(); ++waits;
+    live(); ++waits; last_wait = *f;
     if (fence_timeouts) { --fence_timeouts; return VK_TIMEOUT; }
     return fence_answer;
 }
@@ -328,10 +329,163 @@ static void upload_wait_error(int single_pixel) {
     free(img); free(g_images); /* fake resources only, not production cleanup */
 }
 
+static int copies;
+static void copy_buffer(VkCommandBuffer cmd, VkBuffer b, VkImage img, VkImageLayout l, uint32_t n, const VkBufferImageCopy *r) {
+    assert(n == 1 && r->imageExtent.width == 2 && r->imageExtent.height == 2);
+    ++copies;
+}
+static unsigned char staging_bytes[16];
+enum staging_fault { STAGE_OK, STAGE_MAP, LINEAR_LOST, TARGET_OOM, TARGET_LOST, LINEAR_BIND };
+static enum staging_fault staging_fail;
+static int staging_attempts, staging_allocs;
+static VkDeviceMemory bound_buffer, bound_image;
+static VkImage linear_image;
+static VkBuffer staging_handle;
+
+static VkResult staging_image(VkDevice d, const VkImageCreateInfo *info, const VkAllocationCallbacks *a, VkImage *out) {
+    *out = (VkImage)(uintptr_t)11;
+    if (info->tiling == VK_IMAGE_TILING_LINEAR && staging_fail == LINEAR_BIND) {
+        linear_image = *out = (VkImage)(uintptr_t)13;
+        return VK_SUCCESS;
+    }
+    if (info->tiling == VK_IMAGE_TILING_LINEAR)
+        return staging_fail == LINEAR_LOST ? VK_ERROR_DEVICE_LOST : VK_ERROR_FORMAT_NOT_SUPPORTED;
+    ++staging_attempts;
+    if (staging_fail == TARGET_OOM) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    if (staging_fail == TARGET_LOST) return VK_ERROR_DEVICE_LOST;
+    assert(info->usage & VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+    return VK_SUCCESS;
+}
+static void staging_image_req(VkDevice d, VkImage i, VkMemoryRequirements *req) {
+    *req = (VkMemoryRequirements){.size = sizeof staging_bytes, .alignment = 4, .memoryTypeBits = 1};
+}
+static void staging_buffer_req(VkDevice d, VkBuffer b, VkMemoryRequirements *req) {
+    staging_image_req(d, VK_NULL_HANDLE, req);
+}
+static VkResult staging_buffer(VkDevice d, const VkBufferCreateInfo *info, const VkAllocationCallbacks *a, VkBuffer *out) {
+    assert(info->size == sizeof staging_bytes && info->usage == VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+    staging_handle = *out = (VkBuffer)(uintptr_t)12;
+    return VK_SUCCESS;
+}
+static VkResult staging_allocate(VkDevice d, const VkMemoryAllocateInfo *info, const VkAllocationCallbacks *a, VkDeviceMemory *out) {
+    *out = (VkDeviceMemory)(uintptr_t)++staging_allocs;
+    return VK_SUCCESS;
+}
+static VkResult staging_bind_image(VkDevice d, VkImage i, VkDeviceMemory m, VkDeviceSize off) {
+    assert(i && m && !off);
+    if (i == linear_image) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    bound_image = m;
+    return VK_SUCCESS;
+}
+static VkResult staging_bind_buffer(VkDevice d, VkBuffer b, VkDeviceMemory m, VkDeviceSize off) {
+    assert(b == staging_handle && m && m != bound_image && !off);
+    bound_buffer = m;
+    return VK_SUCCESS;
+}
+static VkResult staging_map(VkDevice d, VkDeviceMemory m, VkDeviceSize off, VkDeviceSize size, VkMemoryMapFlags f, void **out) {
+    assert(m && m == bound_buffer);
+    *out = staging_bytes;
+    return staging_fail == STAGE_MAP ? VK_ERROR_MEMORY_MAP_FAILED : VK_SUCCESS;
+}
+static void staging_unmap(VkDevice d, VkDeviceMemory m) { assert(m && m == bound_buffer); ++destroys; }
+static void staging_destroy(VkDevice d, VkBuffer b, const VkAllocationCallbacks *a) { ++destroys; }
+
+static void setup_staging(enum staging_fault fail) {
+    setup(0);
+    staging_fail = fail;
+    g_memprops.memoryTypeCount = 1;
+    g_memprops.memoryTypes[0].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT |
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+    g_vk.CreateImage = staging_image;
+    g_vk.CreateBuffer = staging_buffer;
+    g_vk.GetImageMemoryRequirements = staging_image_req;
+    g_vk.GetBufferMemoryRequirements = staging_buffer_req;
+    g_vk.AllocateMemory = staging_allocate;
+    g_vk.BindImageMemory = staging_bind_image;
+    g_vk.BindBufferMemory = staging_bind_buffer;
+    g_vk.MapMemory = staging_map;
+    g_vk.UnmapMemory = staging_unmap;
+    g_vk.DestroyBuffer = staging_destroy;
+}
+
+static void check_staging(enum staging_fault fail) {
+    setup_staging(fail);
+    struct vkp_image *img = vkp_image_create_shm(2, 2);
+    assert(staging_attempts == (fail == LINEAR_LOST ? 0 : 1));
+    if (fail && fail != LINEAR_BIND) {
+        assert(!img);
+        if (fail == LINEAR_LOST || fail == TARGET_LOST) assert(!g_swapchain && !staging_allocs);
+        else assert(destroys == 4);
+        assert(vkp_device_lost() == (fail == LINEAR_LOST || fail == TARGET_LOST));
+    } else {
+        assert(img && img->staged && !img->dmabuf && img->row_pitch == 8);
+        vkp_image_upload_shm(img, "abcdefgh----ijklmnop", 7);
+        assert(!staging_bytes[0]);
+        g_unsettled = 1;
+        vkp_image_upload_shm(img, "abcdefgh----ijklmnop", 12);
+        assert(!idle_calls && g_unsettled);
+        g_vk.CmdCopyBufferToImage = copy_buffer;
+        stage_linear_buffer(g_cmds[0], img);
+        assert(copies == 1);
+        moved_add(img);
+        moved_submitted(++g_flights_in);
+        stage_linear_buffer(g_cmds[0], img);
+        assert(copies == 1);
+        fence_answer = VK_SUCCESS;
+        vkp_image_upload_shm(img, "abcdefgh----ijklmnop", 12);
+        assert(waits == 1 && !idle_calls && img->shm_dirty);
+        stage_linear_buffer(g_cmds[0], img);
+        assert(copies == 2);
+        assert(!memcmp(staging_bytes, "abcdefghijklmnop", 16));
+        moved_add(img);
+        moved_submitted(0);
+        suspend_client_images();
+        memset(staging_bytes, 0, sizeof staging_bytes);
+        assert(restore_client_images() == 0);
+        assert(!memcmp(staging_bytes, "abcdefghijklmnop", 16));
+        assert(img->staged && !img->shm_flight);
+        stage_linear_buffer(g_cmds[0], img);
+        assert(copies == 3 && img->shm_dirty);
+        moved_add(img);
+        for (unsigned i = 0; i < FLIGHTS; i++)
+            g_flight[i].in_done = (VkFence)(uintptr_t)(i + 1);
+        VkFence original = vkp_pass_queue();
+        assert(original && !img->shm_dirty);
+        stage_linear_buffer(g_cmds[0], img);
+        assert(copies == 3);
+        for (unsigned i = 1; i < FLIGHTS; i++) assert(vkp_pass_queue());
+        unsigned before = waits;
+        vkp_image_upload_shm(img, "abcdefgh----ijklmnop", 12);
+        assert(waits == before + 1 && last_wait == original && !idle_calls);
+        stage_linear_buffer(g_cmds[0], img);
+        moved_add(img);
+        assert(vkp_pass_queue() == original);
+        for (unsigned i = 0; i < FLIGHTS; i++) assert(vkp_pass_queue());
+        before = waits;
+        vkp_image_upload_shm(img, "abcdefgh----ijklmnop", 12);
+        assert(waits == before && !idle_calls);
+        stage_linear_buffer(g_cmds[0], img);
+        moved_add(img);
+        submit_answer = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        assert(!vkp_pass_queue() && img->shm_dirty);
+        int recorded = copies;
+        stage_linear_buffer(g_cmds[0], img);
+        assert(copies == recorded + 1);
+        vkp_image_destroy(img);
+        assert(destroys == (fail == LINEAR_BIND ? 14 : 10));
+    }
+    free(g_images);
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     const char *name = argv[1];
-    if (!strcmp(name, "first-out-of-date")) acquire_failure(0, VK_ERROR_OUT_OF_DATE_KHR);
+    if (!strcmp(name, "staging")) check_staging(STAGE_OK);
+    else if (!strcmp(name, "staging-bind")) check_staging(LINEAR_BIND);
+    else if (!strcmp(name, "staging-map-failure")) check_staging(STAGE_MAP);
+    else if (!strcmp(name, "staging-device-lost")) check_staging(LINEAR_LOST);
+    else if (!strcmp(name, "staging-target-lost")) check_staging(TARGET_LOST);
+    else if (!strcmp(name, "first-out-of-date")) acquire_failure(0, VK_ERROR_OUT_OF_DATE_KHR);
     else if (!strcmp(name, "first-surface-lost")) acquire_failure(0, VK_ERROR_SURFACE_LOST_KHR);
     else if (!strcmp(name, "later-out-of-date")) acquire_failure(1, VK_ERROR_OUT_OF_DATE_KHR);
     else if (!strcmp(name, "later-surface-lost")) acquire_failure(1, VK_ERROR_SURFACE_LOST_KHR);

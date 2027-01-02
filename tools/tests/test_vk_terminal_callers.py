@@ -102,6 +102,21 @@ int __android_log_print(int, const char *, const char *, ...);
         ran = subprocess.run([str(self.binary), name], capture_output=True, text=True, timeout=10)
         self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
 
+    def test_shm_staging_handles_padded_rows_and_releases_mapping(self):
+        self.run_scenario('staging')
+
+    def test_shm_staging_covers_a_linear_bind_failure(self):
+        self.run_scenario('staging-bind')
+
+    def test_shm_staging_cleans_up_after_map_failure(self):
+        self.run_scenario('staging-map-failure')
+
+    def test_shm_staging_skips_lost_device(self):
+        self.run_scenario('staging-device-lost')
+
+    def test_shm_staging_reports_device_loss_in_optimal_target(self):
+        self.run_scenario('staging-target-lost')
+
     def test_first_acquire_idle_failure(self):
         self.run_scenario('first-out-of-date')
 
