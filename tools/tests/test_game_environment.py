@@ -5875,6 +5875,45 @@ class ProtonDefaultTest(unittest.TestCase):
             {"10": COMPAT["DEFERRED_GAME_TOOL"], "11": None, "12": COMPAT["TOOL_11"]},
         )
 
+    def test_a_native_request_clears_the_tool_or_picks_fex_for_an_x86_linux_build(self):
+        requests = {"10": {"native": True}, "11": {"native": False}}
+        self.assertEqual(COMPAT["requested_games"](requests, self.CATALOG), {"10": COMPAT["NATIVE_REQUEST"]})
+        self.assertTrue(COMPAT["valid_game_request"]("10", {"native": True}))
+        current = {"0": self.TOOL, "10": self.TOOL, "11": self.TOOL}
+        native = {"10": COMPAT["NATIVE_CHOICE"], "11": COMPAT["NATIVE_CHOICE"]}
+        overrides = {"10": COMPAT["NATIVE_REQUEST"], "11": COMPAT["NATIVE_REQUEST"]}
+        changes, auto = COMPAT["plan_mapping"](
+            current, ["10", "11"], self.NAMES, self.TOOL, {}, native, overrides=overrides,
+            needs_fex=lambda app: app == "11")
+        self.assertEqual(changes, {"10": None, "11": COMPAT["FEX_TOOL"]})
+        self.assertNotIn("10", auto)
+        changes, _ = COMPAT["plan_mapping"](
+            current, ["10", "11"], self.NAMES, self.TOOL, {}, native, overrides=overrides, proton_picks=("10",))
+        self.assertEqual(changes, {"10": COMPAT["FEX_TOOL"], "11": None})
+        changes, _ = COMPAT["plan_mapping"]({"0": self.TOOL, "10": ""}, ["10"], self.NAMES, self.TOOL, {}, native,
+                                            overrides={"10": COMPAT["NATIVE_REQUEST"]})
+        self.assertEqual(changes, {})
+        changes, _ = COMPAT["plan_mapping"]({"0": self.TOOL, "10": ""}, ["10"], self.NAMES, self.TOOL, {}, native,
+                                            overrides={"10": None})
+        self.assertEqual(changes, {"10": self.TOOL})
+
+    def test_a_tool_picked_in_steam_after_a_native_request_is_kept_at_the_next_start(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config, games = Path(tmp) / "config.vdf", Path(tmp) / "games.json"
+            config.write_text(config_text([("0", self.TOOL), ("10", "GE-Proton11-7")]))
+            games.write_text(json.dumps({"version": 1, "games": {"10": {"native": True}}}))
+            # The live helper applied the request, but Steam ended before it saved its config.
+            (Path(tmp) / "state.json").write_text(json.dumps({
+                "default": self.TOOL, "tools": self.CATALOG, "games_applied": {"10": {"native": True}}}))
+
+            def start():
+                COMPAT["register_default"](str(config), ["10"], default=self.TOOL, catalog=self.CATALOG, directory=tmp)
+                return mapping_of(config.read_text()).get("10"), json.loads(games.read_text())["games"]["10"]
+
+            self.assertEqual(start(), (None, {"native": True}))
+            config.write_text(config_text([("0", self.TOOL), ("10", "GE-Proton11-7")]))
+            self.assertEqual(start(), ("GE-Proton11-7", {"valve": False, "dir": "GE-Proton11-7"}))
+
     def test_missing_per_game_proton_is_preserved_during_default_registration(self):
         with tempfile.TemporaryDirectory() as tmp:
             config = Path(tmp) / "config.vdf"

@@ -5518,4 +5518,8 @@
     <string name="fx_view">Sortare și vizualizare</string>
     <string name="perf_cursor_size">Dimensiunea cursorului mouse-ului</string>
     <string name="perf_cursor_size_hint">Modifică dimensiunea cursorului Gamescope în sesiunile Steam. Modul desktop folosește setarea de dimensiune a cursorului din Plasma. Se aplică sesiunilor noi.</string>
+    <string name="comp_game_native">Versiune nativă Linux</string>
+    <string name="comp_game_native_hint">Versiunea Linux a jocului, fără Proton: versiunile ARM64 rulează direct, cele x86 prin FEX.</string>
+    <string name="comp_game_native_saved">%1$s rulează acum propria versiune Linux. Steam o descarcă în locul versiunii Windows înainte să pornească.</string>
+    <string name="comp_game_native_next">%1$s rulează acum propria versiune Linux. Repornește Steam înainte de a lansa jocul.</string>
 </resources>

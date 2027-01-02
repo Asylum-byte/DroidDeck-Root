@@ -5644,4 +5644,8 @@
     <string name="fx_view">الترتيب والعرض</string>
     <string name="perf_cursor_size">حجم مؤشر الفأرة</string>
     <string name="perf_cursor_size_hint">تغيير حجم مؤشر Gamescope في جلسات Steam. يستخدم وضع سطح المكتب إعداد حجم المؤشر في Plasma. يُطبّق على الجلسات الجديدة.</string>
+    <string name="comp_game_native">إصدار Linux الأصلي</string>
+    <string name="comp_game_native_hint">إصدار Linux الخاص باللعبة، بدون Proton: تعمل إصدارات ARM64 مباشرةً، وإصدارات x86 عبر FEX.</string>
+    <string name="comp_game_native_saved">تشغّل %1$s الآن إصدار Linux الخاص بها. يُنزّله Steam بدلًا من إصدار Windows قبل أن تبدأ.</string>
+    <string name="comp_game_native_next">تشغّل %1$s الآن إصدار Linux الخاص بها. أعد تشغيل Steam قبل تشغيل اللعبة.</string>
 </resources>

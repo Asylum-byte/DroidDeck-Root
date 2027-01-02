@@ -2618,19 +2618,24 @@ private fun ComponentsDrawerPage(host: MenuHost, a: DrawerActions, track: (Strin
                 host = host,
                 key = "game-cmp-proton",
                 label = stringResource(R.string.comp_proton),
-                hint = if (gameProfile.proton.inherited && gameProfile.proton.value.isNotEmpty()) {
+                hint = if (gameProfile.native) {
+                    stringResource(R.string.comp_game_native_hint)
+                } else if (gameProfile.proton.inherited && gameProfile.proton.value.isNotEmpty()) {
                     stringResource(R.string.drawer_component_inherited, gameProfile.proton.value)
                 } else {
                     null
                 },
                 options = listOf<Pair<String?, String>>(null to stringResource(R.string.comp_game_use_general)) +
+                    (if (gameProfile.offersNative) listOf<Pair<String?, String>>(
+                        com.droiddeck.launcher.session.ProtonDefault.NATIVE_ID to stringResource(R.string.comp_game_native)) else emptyList()) +
                     snap.protons.map { it.proton.id to it.proton.name },
                 selected = if (gameProfile.proton.inherited) null else gameProfile.protonId,
                 chipModifier = track("cmp-proton"),
                 onPick = { id -> a.onGameProton(gameProfile.appId, id) },
             )
             val gameTool = snap.protons.firstOrNull { it.proton.id == gameProfile.protonId }?.proton?.dir?.name
-            for (comp in ComponentsManager.COMPONENTS) {
+            // Proton's own components do nothing for the game's own Linux build.
+            if (!gameProfile.native) for (comp in ComponentsManager.COMPONENTS) {
                 val value = gameProfile.components.getValue(comp)
                 val managedDxvk = ComponentsManager.runtimeManaged(comp, a.systemPowerVr)
                 val options: List<Pair<String?, String>> =

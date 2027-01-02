@@ -3194,6 +3194,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             gameWindowsComponents = WinComponents.picks(this, game.profileKey),
             frameGenMode = FrameGen.mode(this, game.profileKey),
             frameGenInherited = !FrameGen.hasGameOverride(this, game.profileKey),
+            offersNative = ProtonDefault.offersNative(this, game.profileKey),
         )
     }
 
@@ -3257,9 +3258,14 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
 
     private fun setDrawerGameProton(appId: Long, protonId: String?) {
         val name = drawerGameProfileRefresh.data?.profiles?.firstOrNull { it.first == appId }?.second ?: appId.toString()
-        val proton = protonId?.let { id -> drawerComponents?.protons?.firstOrNull { it.proton.id == id }?.proton ?: return }
+        val native = protonId == ProtonDefault.NATIVE_ID
+        val proton = if (native) null else protonId?.let { id -> drawerComponents?.protons?.firstOrNull { it.proton.id == id }?.proton ?: return }
         Thread({
             val message = runCatching {
+                if (native) {
+                    val live = ProtonDefault.requestNative(this, appId.toString()) == ProtonDefault.Outcome.LIVE
+                    return@runCatching getString(if (live) R.string.comp_game_native_saved else R.string.comp_game_native_next, name)
+                }
                 getString(
                     when (ProtonDefault.requestGame(this, appId.toString(), proton)) {
                         ProtonDefault.Outcome.LIVE -> R.string.comp_game_proton_live

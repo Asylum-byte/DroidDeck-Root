@@ -5476,4 +5476,8 @@
     <string name="fx_view">Ταξινόμηση και προβολή</string>
     <string name="perf_cursor_size">Μέγεθος δείκτη ποντικιού</string>
     <string name="perf_cursor_size_hint">Αλλάζει το μέγεθος του δείκτη Gamescope στις συνεδρίες Steam. Η λειτουργία επιφάνειας εργασίας χρησιμοποιεί τη ρύθμιση μεγέθους δείκτη του Plasma. Ισχύει για νέες συνεδρίες.</string>
+    <string name="comp_game_native">Εγγενής έκδοση Linux</string>
+    <string name="comp_game_native_hint">Η δική του έκδοση Linux του παιχνιδιού, χωρίς Proton: οι εκδόσεις ARM64 εκτελούνται απευθείας, οι x86 μέσω FEX.</string>
+    <string name="comp_game_native_saved">Το %1$s εκτελεί τώρα τη δική του έκδοση Linux. Το Steam την κατεβάζει στη θέση της έκδοσης Windows πριν ξεκινήσει.</string>
+    <string name="comp_game_native_next">Το %1$s εκτελεί τώρα τη δική του έκδοση Linux. Κάντε επανεκκίνηση του Steam πριν εκκινήσετε το παιχνίδι.</string>
 </resources>

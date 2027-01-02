@@ -5560,4 +5560,8 @@
     <string name="fx_view">Sortowanie i widok</string>
     <string name="perf_cursor_size">Rozmiar kursora myszy</string>
     <string name="perf_cursor_size_hint">Zmienia rozmiar kursora Gamescope w sesjach Steam. Tryb pulpitu używa ustawienia rozmiaru kursora w Plasma. Dotyczy nowych sesji.</string>
+    <string name="comp_game_native">Natywna wersja na Linuksa</string>
+    <string name="comp_game_native_hint">Własna wersja gry na Linuksa, bez Proton: wersje ARM64 działają bezpośrednio, a x86 przez FEX.</string>
+    <string name="comp_game_native_saved">%1$s korzysta teraz z własnej wersji na Linuksa. Steam pobierze ją zamiast wersji na Windows przed uruchomieniem.</string>
+    <string name="comp_game_native_next">%1$s korzysta teraz z własnej wersji na Linuksa. Uruchom ponownie Steam przed uruchomieniem gry.</string>
 </resources>

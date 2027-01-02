@@ -5476,4 +5476,8 @@
     <string name="fx_view">Sortierung und Ansicht</string>
     <string name="perf_cursor_size">Größe des Mauszeigers</string>
     <string name="perf_cursor_size_hint">Skaliert den Gamescope-Zeiger in Steam-Sitzungen. Im Desktopmodus wird die Zeigergröße von Plasma verwendet. Gilt für neue Sitzungen.</string>
+    <string name="comp_game_native">Nativer Linux-Build</string>
+    <string name="comp_game_native_hint">Der eigene Linux-Build des Spiels, ohne Proton: ARM64-Builds laufen direkt, x86-Builds über FEX.</string>
+    <string name="comp_game_native_saved">%1$s läuft jetzt mit seinem eigenen Linux-Build. Steam lädt ihn vor dem Start anstelle des Windows-Builds herunter.</string>
+    <string name="comp_game_native_next">%1$s läuft jetzt mit seinem eigenen Linux-Build. Starte Steam neu, bevor du das Spiel startest.</string>
 </resources>

@@ -359,11 +359,11 @@ _dd_pids=(10 20) _dd_client=(10 20) _dd_game=1 _dd_focus=0 _dd_saving=500
 
     def test_the_largest_processes_keep_their_whole_names(self):
         with tempfile.TemporaryDirectory() as proc:
-            for pid, name, mb in ((900001, 'small', 10), (900002, 'Game Name.exe', 2048), (900003, 'steam', 300),
-                                  (900004, 'a', 200), (900005, 'b', 100), (900006, 'kthread', None)):
+            for pid, name, mb, swap in ((900001, 'small', 10, 0), (900002, 'Game Name.exe', 48, 2000), (900003, 'steam', 300, 0),
+                                        (900004, 'a', 200, 0), (900005, 'b', 100, 0), (900006, 'kthread', None, 0)):
                 folder = Path(proc, str(pid))
                 folder.mkdir()
-                resident = '' if mb is None else f'VmRSS:\t{mb * 1024:8} kB\n'
+                resident = '' if mb is None else f'VmRSS:\t{mb * 1024:8} kB\nVmSwap:\t{swap * 1024:8} kB\n'
                 (folder / 'status').write_text(f'Name:\t{name}\nUid:\t1\t1\n{resident}Threads:\t1\n')
             Path(proc, '900007').mkdir()
             self.assertEqual(['Game Name.exe 2048 MB, steam 300 MB, a 200 MB, b 100 MB'],

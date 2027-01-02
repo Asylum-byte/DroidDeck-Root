@@ -125,6 +125,36 @@ class BinfmtPreloadTest(unittest.TestCase):
             self.log.unlink(missing_ok=True)
             self.assertEqual(self.run_program(how, tool, "a", "b c"), (7, "", ["--exec", str(tool), "a", "b c"]))
 
+    def steam_runtime(self):
+        runtime = self.dir / "SteamLinuxRuntime_4-arm64"
+        runtime.mkdir()
+        entry = runtime / "_v2-entry-point"
+        entry.write_text("#!/bin/sh\necho container\n")
+        entry.chmod(0o755)
+        game = self.file("game.sh", b"#!/bin/sh\necho game \"$@\"\n")
+        return entry, game
+
+    def test_a_native_game_runs_without_the_steam_runtime_container(self):
+        entry, game = self.steam_runtime()
+        for how in ("execve", "execv", "execvp", "execvpe"):
+            self.assertEqual(self.run_program(how, entry, "--verb=waitforexitandrun", "--", str(game), "-vr", desktop=False),
+                             (0, "game -vr", None), how)
+        for how in ("spawn", "spawnp"):
+            self.assertEqual(self.run_program(how, entry, "--verb=run", "--", "game.sh", desktop=False),
+                             (0, "game\nexit 0", None), how)
+
+    def test_other_steam_runtime_verbs_and_runtimes_keep_the_entry_point(self):
+        entry, game = self.steam_runtime()
+        self.assertEqual(self.run_program("execve", entry, "--verb=getcompatpath", "--", str(game), desktop=False),
+                         (0, "container", None))
+        sniper = self.dir / "SteamLinuxRuntime_sniper"
+        sniper.mkdir()
+        other = sniper / "_v2-entry-point"
+        shutil.copyfile(entry, other)
+        other.chmod(0o755)
+        self.assertEqual(self.run_program("execve", other, "--verb=waitforexitandrun", "--", str(game), desktop=False),
+                         (0, "container", None))
+
     def test_outside_the_desktop_nothing_changes(self):
         self.assertEqual(self.run_program("execve", self.x86(), desktop=False), (0, "", None))
 

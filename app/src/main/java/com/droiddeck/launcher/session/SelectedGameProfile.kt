@@ -20,6 +20,9 @@ data class SelectedGameProfile(
     val startWithoutSteam: Boolean = false,
     val frameGen: FrameGen.Mode = FrameGen.Mode.OFF,
     val frameGenInherited: Boolean = true,
+    /** The game runs its own Linux build; [offersNative]: it has one to pick. */
+    val native: Boolean = false,
+    val offersNative: Boolean = false,
     val locale: String? = null,
 ) {
     val hasOverrides: Boolean
@@ -46,6 +49,7 @@ data class SelectedGameProfile(
             gameWindowsComponents: List<String>,
             frameGenMode: FrameGen.Mode = FrameGen.Mode.OFF,
             frameGenInherited: Boolean = true,
+            offersNative: Boolean = false,
         ): SelectedGameProfile? {
             val game = games.firstOrNull { it.profileKey == selectedAppId.toString() } ?: return null
             val fexOverride = GameEnvironment.gameFexPreset(environment, game.profileKey)
@@ -79,6 +83,8 @@ data class SelectedGameProfile(
                 startWithoutSteam = GameEnvironment.gameNoSteam(environment, game.profileKey),
                 frameGen = frameGenMode,
                 frameGenInherited = frameGenInherited,
+                native = gameProtonChoice?.native == true,
+                offersNative = offersNative || gameProtonChoice?.native == true,
                 locale = GameEnvironment.gameLocale(environment, game.profileKey),
             )
         }

@@ -1745,6 +1745,16 @@ class LaunchTest(FexTestCase):
             command, env, mode = G["launch"].call_args[0]
             self.assertEqual((command, mode), (["/game/run.sh", "-a"], "auto"))
 
+    def test_an_arm64_game_starts_directly_with_its_settings(self):
+        config = self.home / ".config/droiddeck/game-environment.json"
+        self.write(config, json.dumps({"version": 1, "games": {"20": {"MY_SETTING": "1"}}}))
+        game = self.write(self.tmp / "Native/game.sh", b"#!/bin/sh\n", 0o755)
+        with mock.patch.dict(G, {"GAME_ENVIRONMENT": str(config)}), mock.patch("os.execvpe") as started, \
+                mock.patch.dict(os.environ, {"SteamAppId": "20"}, clear=True):
+            FEX["main"](["native", str(game), "-a"])
+        program, command, env = started.call_args[0]
+        self.assertEqual((program, command, env.get("MY_SETTING")), (str(game), [str(game), "-a"], "1"))
+
     def test_steam_games_get_their_settings_and_linux_unity_keeps_tso(self):
         config = self.home / ".config/droiddeck/game-environment.json"
         unity = self.write(self.tmp / "Megabonk/Megabonk.x86_64", elf(62), 0o755)

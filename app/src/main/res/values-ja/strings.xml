@@ -5444,4 +5444,8 @@
     <string name="fx_view">並べ替えと表示</string>
     <string name="perf_cursor_size">マウスカーソルのサイズ</string>
     <string name="perf_cursor_size_hint">Steam セッションで Gamescope のカーソルサイズを変更します。デスクトップモードでは Plasma のカーソルサイズ設定を使用します。新しいセッションに適用されます。</string>
+    <string name="comp_game_native">ネイティブLinux版</string>
+    <string name="comp_game_native_hint">Protonを使わない、ゲーム自体のLinux版です。ARM64版はそのまま、x86版はFEXを通して動作します。</string>
+    <string name="comp_game_native_saved">%1$sは独自のLinux版で動作するようになりました。起動前に、SteamがWindows版の代わりにLinux版をダウンロードします。</string>
+    <string name="comp_game_native_next">%1$sは独自のLinux版で動作するようになりました。ゲームを起動する前にSteamを再起動してください。</string>
 </resources>

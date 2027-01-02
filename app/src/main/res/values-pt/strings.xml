@@ -5516,4 +5516,8 @@
     <string name="fx_view">Ordenar e exibir</string>
     <string name="perf_cursor_size">Tamanho do cursor do mouse</string>
     <string name="perf_cursor_size_hint">Ajusta o tamanho do cursor do Gamescope nas sessões Steam. O modo desktop usa a configuração de tamanho do cursor do Plasma. Aplica-se a novas sessões.</string>
+    <string name="comp_game_native">Versão nativa para Linux</string>
+    <string name="comp_game_native_hint">A versão do próprio jogo para Linux, sem Proton: versões ARM64 rodam direto, as x86 pelo FEX.</string>
+    <string name="comp_game_native_saved">%1$s agora roda a própria versão para Linux. A Steam baixa essa versão no lugar da versão para Windows antes de iniciar.</string>
+    <string name="comp_game_native_next">%1$s agora roda a própria versão para Linux. Reinicie a Steam antes de iniciar o jogo.</string>
 </resources>
