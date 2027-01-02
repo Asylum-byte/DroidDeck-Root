@@ -12,6 +12,9 @@ object PointerCapture {
 
     fun isTouchpad(event: MotionEvent): Boolean = event.isFromSource(InputDevice.SOURCE_TOUCHPAD)
 
+    fun isMouse(event: MotionEvent): Boolean =
+        event.isFromSource(InputDevice.SOURCE_MOUSE) || event.isFromSource(InputDevice.SOURCE_TOUCHPAD)
+
     /**
      * Whether the session may capture the mouse for relative motion. A split-screen window on the phone shares the
      * screen with another app; a window on a desktop display (DeX, Android desktop windowing) is driven by the mouse
