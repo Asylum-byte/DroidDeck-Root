@@ -15,9 +15,18 @@ HARNESS = r"""
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
+#include <initializer_list>
 
 static uint64_t FPCR;
 static int Writes;
+
+static uint32_t Reverse(uint32_t v) {
+  uint32_t r = 0;
+  for (int i = 0; i < 32; ++i) {
+    r |= ((v >> i) & 1) << (31 - i);
+  }
+  return r;
+}
 
 static uint64_t Push(uint32_t FCW) {
   uint64_t TMP1 = 0, Dest = 0;
@@ -28,14 +37,6 @@ static uint64_t Push(uint32_t FCW) {
 static void Pop(uint64_t Saved) {
   uint64_t TMP1 = 0;
 @POP@
-}
-
-static uint32_t Reverse(uint32_t v) {
-  uint32_t r = 0;
-  for (int i = 0; i < 32; ++i) {
-    r |= ((v >> i) & 1) << (31 - i);
-  }
-  return r;
 }
 
 int main() {
