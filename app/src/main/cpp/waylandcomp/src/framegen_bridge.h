@@ -40,9 +40,9 @@ int vkp_framegen_extra_images(void);
 /* 1 when the next run's frames are shown through the scene layer's timed group, 0 through the swapchain's FIFO. */
 void vkp_framegen_set_layer_timing(int layer);
 /* ZeroFG's pacer (include/zerofg/inline_pacer.h) times the layer's frames instead of the layer's own spacing. */
-void vkp_framegen_set_pacer(int on);
+void vkp_framegen_set_pacer(int zerofg, int ddfg);
 /* 1 when the layer pass presents the real frame itself after its generated frames (the composed route): only
- * then can the pacer time the whole group. The direct route keeps the layer's own timing. */
+ * then can ZeroFG's pacer time the whole group. On the direct route ZeroFG keeps the layer's own timing. */
 void vkp_framegen_set_paced_route(int composed);
 /* ZeroFG with its pacer on: the pacer only times frames that go through the compositor pass. */
 int vkp_framegen_pacer_needs_pass(void);

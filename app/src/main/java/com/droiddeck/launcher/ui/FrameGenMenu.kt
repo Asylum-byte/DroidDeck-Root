@@ -114,7 +114,6 @@ internal fun FrameGenMenu(
     val need = stringResource(if (lossless.installing) R.string.lsfg_installing else R.string.lsfg_needs_steam)
     val offLabel = FrameGen.label(context, FrameGen.Mode.OFF)
     val colors = MaterialTheme.colorScheme
-    var pacerEnabled by remember { mutableStateOf(FrameGen.pacerEnabled(context)) }
     var flowPercent by remember(context) { mutableStateOf(FrameGen.lsfgFlowPercent(context)) }
     var lsfgModel by remember(context) { mutableIntStateOf(FrameGen.lsfgModel(context)) }
     DisposableEffect(context) {
@@ -309,10 +308,14 @@ internal fun FrameGenMenu(
             }
         }
 
-        if (selectedEngine == FrameGen.ENGINE_ZEROFG) {
+        val pacerEngine = selectedEngine?.takeIf { it == FrameGen.ENGINE_ZEROFG || it == FrameGen.ENGINE_DDFG }
+        if (pacerEngine != null) {
+            var pacerEnabled by remember(context, pacerEngine) {
+                mutableStateOf(FrameGen.pacerEnabled(context, pacerEngine))
+            }
             val togglePacer = {
                 val enabled = !pacerEnabled
-                FrameGen.setPacer(context, enabled)
+                FrameGen.setPacer(context, pacerEngine, enabled)
                 pacerEnabled = enabled
             }
             OutlinedButton(

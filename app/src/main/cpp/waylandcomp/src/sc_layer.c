@@ -1658,6 +1658,9 @@ static int show_generated(struct layer *l, const int *idx, int m, int real, cons
         if (!m) discard_waiting_original();
         l->first_logged = 1;
         vkp_signal_first_frame();
+    } else {
+        /* Direct route: the compositor presents the real frame next. */
+        plan_output(m, m);
     }
     return 0;
 }

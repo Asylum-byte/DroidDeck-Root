@@ -108,13 +108,19 @@ object FrameGen {
             .putBoolean("npu", mode.npu).putBoolean("npu_hud_hold", mode.npuHudHold).apply()
     }
 
-    fun pacerEnabled(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("pacer", false)
+    /** DD-FG has its own switch, so turning ZeroPacer on for ZeroFG does not turn it on there. */
+    private fun pacerKey(engine: String) = if (engine == ENGINE_DDFG) "pacer_ddfg" else "pacer"
 
-    fun setPacer(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("pacer", enabled).apply()
-        WaylandCompositor.nativeSetFrameGenPacer(enabled)
+    fun pacerEnabled(context: Context, engine: String): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(pacerKey(engine), false)
+
+    fun setPacer(context: Context, engine: String, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(pacerKey(engine), enabled).apply()
+        pushPacer(context)
     }
+
+    private fun pushPacer(context: Context) =
+        WaylandCompositor.nativeSetFrameGenPacer(pacerEnabled(context, ENGINE_ZEROFG), pacerEnabled(context, ENGINE_DDFG))
 
     fun clearGlobal(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -202,7 +208,7 @@ object FrameGen {
         model: Int = lsfgModel(context),
     ): String? {
         val mode = prepared.mode
-        WaylandCompositor.nativeSetFrameGenPacer(pacerEnabled(context))
+        pushPacer(context)
         when (mode.engine) {
             ENGINE_LSFG -> {
                 val status = prepared.lsfgStatus ?: LsfgNative.STATUS_NOT_INSTALLED

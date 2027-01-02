@@ -4181,6 +4181,8 @@ static void render_scene(int64_t scene_clock_ns) {
             if (fifo_result == 0) sc_layer_hide();
             if (!fifo_copy) hdr_copy = "its display layer was unavailable this frame";
         }
+        /* A pacer time the real frame did not take must not reach a later one. */
+        sc_layer_set_planned(0);
     } else {
         settle_unwaited();
         rendered = render_without_layers(w, h, dl.d, dl.n, NULL, NULL) == 0;

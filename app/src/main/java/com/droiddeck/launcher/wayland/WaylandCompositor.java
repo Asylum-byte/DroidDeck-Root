@@ -514,7 +514,7 @@ public final class WaylandCompositor {
 
     public static native void nativeSetFrameGenArmed(boolean armed, int multiplier, int targetFps);
 
-    public static native void nativeSetFrameGenPacer(boolean on);
+    public static native void nativeSetFrameGenPacer(boolean zeroFg, boolean ddfg);
 
     public static native void nativeSetLsfgCachePath(String path);
 
