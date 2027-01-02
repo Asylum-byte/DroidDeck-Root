@@ -20,6 +20,8 @@ Steam on the desktop). The app installs it into `files/linuxfs` and runs it unde
   changes. Without it, OpenGL programs lose their text on drivers that do not offer Zink
   `VK_EXT_vertex_input_dynamic_state`.
   It also skips dma-buf implicit sync when the driver cannot create an exportable semaphore.
+  Mesa's vertex upload helper passes every vertex buffer change on to the driver. It dropped the ones
+  that looked identical, and OpenGL programs then drew with the previous buffer (white bars for text).
 - The runtime's built-in Vulkan driver is DroidDeck's DD-Turnip Linux build (`DD_TURNIP_URL` and
   `DD_TURNIP_SHA256` in `base.env`): Ubuntu's Turnip is diverted to `libvulkan_freedreno.so.distrib`
   because it lacks the Adreno 8xx fixes. Zink, EGL and llvmpipe stay Ubuntu's.
