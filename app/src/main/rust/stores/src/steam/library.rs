@@ -1,5 +1,5 @@
 //! The signed-in account's library: licenses → packages (PICS) → apps (PICS, with access
-//! tokens). Only apps of type `game` are listed.
+//! tokens). Only apps of type `game` or `music` are listed.
 
 use crate::steam::pb::cmsg_client_pics::{PicsAppInfoReq, PicsPackageInfoReq};
 use crate::steam::session::Session;
@@ -51,11 +51,11 @@ pub fn package_depot_ids(buffer: &[u8]) -> Vec<u32> {
     package_ids(buffer, "depotids")
 }
 
-/// A library entry for an app, or `None` when it is not a game.
+/// A library entry for a game or soundtrack, or `None` for any other app.
 pub fn game_from_appinfo(app_id: u32, appinfo: &KVNode) -> Option<Game> {
     let info = crate::steam::plan::appinfo_root(appinfo);
     let app_type = crate::steam::plan::app_type(info);
-    if !app_type.eq_ignore_ascii_case("game") {
+    if !app_type.eq_ignore_ascii_case("game") && !app_type.eq_ignore_ascii_case("music") {
         return None;
     }
     let name = crate::steam::plan::app_name(info);
@@ -256,25 +256,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn keeps_games_only_and_sorts_by_name() {
+    fn keeps_games_and_music_only_and_sorts_by_name() {
         let parse = |t: &str| vdf::parse_text(t.as_bytes()).unwrap();
         let game = parse(
             r#""appinfo" { "common" { "name" "brawlhalla" "type" "Game" "freetogame" "1" } "config" { "installdir" "Brawlhalla" } }"#,
         );
         let tool = parse(r#""appinfo" { "common" { "name" "Proton" "type" "Tool" } }"#);
         let other = parse(r#""appinfo" { "common" { "name" "Alpha" "type" "game" } }"#);
+        let music = parse(
+            r#""appinfo" { "common" { "name" "Brawlhalla Soundtrack" "type" "Music" } "config" { "installdir" "Brawlhalla Soundtrack" } }"#,
+        );
         assert!(game_from_appinfo(5, &tool).is_none());
         let mut games = vec![
             game_from_appinfo(291550, &game).unwrap(),
             game_from_appinfo(10, &other).unwrap(),
+            game_from_appinfo(291551, &music).unwrap(),
         ];
         sort_games(&mut games);
         assert_eq!(games[0].name, "Alpha");
         assert_eq!(games[1].install_dir, "Brawlhalla");
         assert!(games[1].free);
+        assert_eq!(games[2].app_type, "music");
+        assert!(!games[2].free);
         let json = games_json(&games);
         assert_eq!(json["games"][1]["appId"], 291550);
         assert_eq!(json["games"][1]["type"], "game");
         assert_eq!(json["games"][0]["free"], false);
+        assert_eq!(json["games"][2]["type"], "music");
     }
 }

@@ -183,7 +183,7 @@ internal fun libraryEntries(
             installed = g.library != Library.XBOX_CLOUD || storeKey in installedStore)
     }
     for (store in Store.entries) for (item in owned[store].orEmpty()) {
-        if (!claimed.add(item.key)) continue
+        if (item.extra["type"] == "music" || !claimed.add(item.key)) continue
         out += LibraryEntry(GameRef.key(item), store.librarySource, item.title, null, item, installed = item.key in installedStore)
     }
     return out.distinctBy { it.key }

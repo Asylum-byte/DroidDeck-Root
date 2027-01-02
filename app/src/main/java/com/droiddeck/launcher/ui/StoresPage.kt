@@ -131,6 +131,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.droiddeck.launcher.R
+import com.droiddeck.launcher.frontend.Library
 import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.stores.CatalogItem
 import com.droiddeck.launcher.stores.gamejolt.GameJoltBrowseState
@@ -342,7 +343,12 @@ internal fun StoresPage(s: FrontEndState, a: FrontEndActions, modifier: Modifier
                     }
                 }
             },
-        ) { key -> GameDetail(key, s, a, heroFocus, backLabel, hopRail = null, onBack = { closeGame() }, inStore = true) }
+        ) { key ->
+            val ref = GameRef.parse(key)
+            val soundtrack = storeSoundtrack(ref.store, ref.storeId, s)
+            if (soundtrack != null) SoundtrackDetail("sound:${soundtrack.appId}", s, a, heroFocus, backLabel, onBack = { closeGame() })
+            else GameDetail(key, s, a, heroFocus, backLabel, hopRail = null, onBack = { closeGame() }, inStore = true)
+        }
     }
     StoresMotion.step?.let { ask ->
         key(ask) {
@@ -680,7 +686,10 @@ internal fun Storefront(
     val library = StoresState.library[store] ?: emptyList()
     val shelves = StoresState.shelves[store]
     val found = StoresState.found[store] ?: emptyList()
-    val installedKeys = remember(StoresState.installed) { StoresState.installed.filter { it.sidecar.store == store }.map { it.sidecar.id }.toSet() }
+    val installedKeys = remember(store, StoresState.installed, s.soundtracks) {
+        StoresState.installed.filter { it.sidecar.store == store }.map { it.sidecar.id }.toSet() +
+            s.soundtracks.filter { store == Store.STEAM && Library.fromSteamClient(it) }.map { it.appId.toString() }
+    }
     val q = query.trim().lowercase()
     val foundKeys = remember(found) { found.map { it.key }.toSet() }
     fun shown(i: CatalogItem) = s.storesShowMature || !i.mature || i.accessible
@@ -1366,5 +1375,12 @@ internal fun openUrl(ctx: android.content.Context, url: String) {
 
 internal fun launchStoreGame(store: Store, id: String, s: FrontEndState, a: FrontEndActions) {
     val game = GameRef(null, store, id).game(s.steamGames)
-    if (game != null) a.onSteamGame(game) else a.onStoreGame(store, id)
+    when {
+        game != null -> a.onSteamGame(game)
+        storeSoundtrack(store, id, s) != null -> StoresState.openGameRequest = "${store.id}:$id"
+        else -> a.onStoreGame(store, id)
+    }
 }
+
+private fun storeSoundtrack(store: Store?, id: String?, s: FrontEndState): Library.SteamGame? =
+    if (store != Store.STEAM) null else s.soundtracks.firstOrNull { Library.fromSteamClient(it) && it.appId.toString() == id }

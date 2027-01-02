@@ -33,7 +33,7 @@ class GameRequest(
     }
 
     companion object {
-        val PROGRAMS = setOf("exe", "bat")
+        val PROGRAMS = GameExePicker.EXTENSIONS
         private const val CUSTOM_GAME = "CUSTOM_GAME"
         private const val CUSTOM_EXTENSION = "pcgame"
         private val DAIJISHOU = setOf("# Daijishou Player Template", "# DST")

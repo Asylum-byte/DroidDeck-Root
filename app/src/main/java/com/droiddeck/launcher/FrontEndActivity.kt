@@ -1793,6 +1793,15 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             androidx.compose.runtime.LaunchedEffect(appsTabShown) { if (appsTabShown && androidApps.isEmpty()) refreshAndroidApps() }
             val frostShown = frostShown()
             androidx.compose.runtime.LaunchedEffect(frostShown) { frost.show(frostShown) }
+            val storeDownloadsActive = com.droiddeck.launcher.stores.StoresState.activeDownloads
+            val storeDownloadsWereActive = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            androidx.compose.runtime.LaunchedEffect(storeDownloadsActive) {
+                if (storeDownloadsActive > 0) storeDownloadsWereActive.value = true
+                else if (storeDownloadsWereActive.value) {
+                    storeDownloadsWereActive.value = false
+                    refresh()
+                }
+            }
             val frostChoice = if (frostShown) com.droiddeck.launcher.ui.FrostChoice(frostTransparency, frostCards, frostCardTransparency) else null
             DroidDeckTheme(theme, appScale = appScale, frost = frostChoice) {
             val palette = com.droiddeck.launcher.ui.LocalPalette.current

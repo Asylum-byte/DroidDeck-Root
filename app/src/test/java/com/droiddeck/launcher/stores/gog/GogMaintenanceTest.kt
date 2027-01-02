@@ -867,7 +867,7 @@ class GogMaintenanceTest {
             assertTrue(calls[2].label.contains("product=2"))
             assertEquals(listOf("https://cdn2.gog.com/p2?attempt=2"), calls[2].cdnBases)
             assertEquals(GogNative.KIND_MAINTENANCE, calls[3].kind)
-            assertEquals(1, calls[3].workers)
+            assertEquals(96, calls[3].workers)
 
             assertArrayEquals(baseData, File(folder, "base.bin").readBytes())
             assertArrayEquals(dlcData, File(folder, "dlc.bin").readBytes())
