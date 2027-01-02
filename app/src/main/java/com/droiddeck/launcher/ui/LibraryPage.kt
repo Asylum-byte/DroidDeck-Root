@@ -112,6 +112,7 @@ import coil.compose.AsyncImage
 import com.droiddeck.launcher.HomeApp
 import com.droiddeck.launcher.HomeLibrary
 import com.droiddeck.launcher.R
+import com.droiddeck.launcher.frontend.AndroidGameArt
 import com.droiddeck.launcher.frontend.Library
 import com.droiddeck.launcher.frontend.Soundtrack
 import com.droiddeck.launcher.frontend.SoundtrackCollections
@@ -399,6 +400,8 @@ internal fun LibraryPage(
     val entryNames = EntryNames.names
     var appMenu by remember { mutableStateOf<LibraryEntry?>(null) }
     var renaming by remember { mutableStateOf<LibraryEntry?>(null) }
+    var artApp by remember { mutableStateOf<com.droiddeck.launcher.HomeApp.LaunchableApp?>(null) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AndroidGameArt.load(ctx) } }
     remember { AndroidGamesVisibilityState.load(ctx) }
     val showAndroidGames = AndroidGamesVisibilityState.shown
     val all = remember(soundMode, s.steamGames, s.soundtracks, s.soundtracksEnabled, cloudRows, owned, installedStore, savedSnapshot, favoritesLabel, preview, androidApps, androidAdded, androidRemoved, entryNames, showAndroidGames) {
@@ -686,9 +689,11 @@ internal fun LibraryPage(
             entry.title, favorite = entry.favoriteKey in LibraryFavorites.keys,
             onFavorite = { appMenu = null; LibraryFavorites.toggle(ctx, entry.favoriteKey) },
             onRename = { appMenu = null; renaming = entry },
+            onArtwork = { appMenu = null; artApp = app.copy(label = entry.title) },
             onRemove = { appMenu = null; HomeLibrary.set(ctx, app, false) },
         ) { appMenu = null }
     }
+    artApp?.let { app -> AndroidGameArtEditor(app) { artApp = null } }
     renaming?.let { entry ->
         TextEntryDialog(stringResource(R.string.edit_name), entry.title, onDismiss = { renaming = null }) { name ->
             EntryNames.set(ctx, entry.key, name.takeIf { it != entry.app?.label })
@@ -1189,8 +1194,12 @@ internal fun ManageStoresChip() {
     ) { Icon(Icons.Filled.Tune, label, tint = if (hot) colors.onBackground else colors.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
 }
 
+private fun chosenArt(e: LibraryEntry): AndroidGameArt.Art? = e.app?.let { AndroidGameArt.chosen[it.key] }
+
+private fun showsIcon(e: LibraryEntry) = e.app != null && chosenArt(e) == null
+
 private fun entryArt(e: LibraryEntry, tall: Boolean): Any? {
-    if (e.app != null) return e.app.icon
+    if (e.app != null) return chosenArt(e)?.let { if (tall) it.cover ?: it.wide else it.wide ?: it.cover } ?: e.app.icon
     val inst = e.storeKey?.let { k -> StoresState.installed.firstOrNull { it.key == k } }
     val wide: Any? = e.game?.hero ?: e.item?.imageUrl ?: inst?.sidecar?.hero ?: inst?.sidecar?.cover
     val portrait: Any? = e.game?.art ?: e.item?.tallImageUrl ?: inst?.sidecar?.cover
@@ -1261,7 +1270,7 @@ private fun LibraryArt(e: LibraryEntry, wide: Any?, tall: Any?, download: Downlo
             }
         }) else null,
         showDetail = LibraryDisplay.size || LibraryDisplay.ratings || hot,
-        inset = e.app != null,
+        inset = showsIcon(e),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (LibraryDisplay.size || hot) LibrarySize(e)
@@ -1445,7 +1454,7 @@ private fun LibraryRow(e: LibraryEntry, first: Boolean, navigation: Modifier, ch
             .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
         Box(Modifier.width(96.dp).height(54.dp).clip(RoundedCornerShape(8.dp)).background(artBrush(hueOf(e.title))).graphicsLayer { alpha = if (e.installed || download != null) 1f else 0.55f }) {
-            if (wide != null) AsyncImage(model = wide, contentDescription = null, contentScale = if (e.app != null) ContentScale.Fit else ContentScale.Crop, modifier = Modifier.matchParentSize())
+            if (wide != null) AsyncImage(model = wide, contentDescription = null, contentScale = if (showsIcon(e)) ContentScale.Fit else ContentScale.Crop, modifier = Modifier.matchParentSize())
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(e.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -88,6 +88,12 @@ through `ArtTarget`. A choice is a copy in `files/steam-art/<appid>/chosen-<slot
 client running the Cover / Wide cover / Background / Logo is also set in Steam
 (`SetCustomArtworkForApp` / `ClearCustomArtworkForApp`). Icon is launcher-only.
 
+Android games in the Library have an "Artwork" row in the menu a long press opens, with the
+Cover and Wide cover rows of the same editor (`AndroidGameArtEditor`). A choice is kept in
+`files/android-art/<package>/<activity>/chosen-*` (`AndroidGameArt`), a work
+profile's copy apart from the personal one, and replaces the app's icon in the Library; when
+only one piece is chosen it serves both shapes.
+
 `SteamGrid` keeps both sides in step through the client's grid folder
 (`userdata/<account>/config/grid`, `<appid>p`, `<appid>` for the wide cover, `_hero`, `_logo`), for Steam and Custom games alike.
 A choice is written there at once, so it reaches Steam while the client is closed. Every library

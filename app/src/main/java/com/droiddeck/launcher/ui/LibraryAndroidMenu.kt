@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.droiddeck.launcher.R
 
 @Composable
-internal fun AndroidEntryDialog(title: String, favorite: Boolean, onFavorite: () -> Unit, onRename: () -> Unit, onRemove: () -> Unit, onDismiss: () -> Unit) {
+internal fun AndroidEntryDialog(title: String, favorite: Boolean, onFavorite: () -> Unit, onRename: () -> Unit, onArtwork: () -> Unit, onRemove: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -26,6 +26,7 @@ internal fun AndroidEntryDialog(title: String, favorite: Boolean, onFavorite: ()
                     Text(stringResource(if (favorite) R.string.fm_favorite_remove else R.string.fm_favorite_add))
                 }
                 TextButton(onClick = onRename, modifier = Modifier.focusGlide(CircleShape)) { Text(stringResource(R.string.libraries_rename)) }
+                TextButton(onClick = onArtwork, modifier = Modifier.focusGlide(CircleShape)) { Text(stringResource(R.string.edit_artwork)) }
                 TextButton(onClick = onRemove, modifier = Modifier.focusGlide(CircleShape)) { Text(stringResource(R.string.library_remove)) }
             }
         },
