@@ -484,8 +484,13 @@ static const char *proc_root_host(const char *path, char *buf, size_t size, int 
         // A folder outside the guest is reached this way too, such as the one above a mounted card.
         struct stat st;
         if (raw_fstatat(AT_FDCWD, buf, &st, AT_SYMLINK_NOFOLLOW) != 0 &&
-            raw_fstatat(AT_FDCWD, own_guest, &st, AT_SYMLINK_NOFOLLOW) == 0) return NULL;
+            raw_fstatat(AT_FDCWD, own_guest, &st, AT_SYMLINK_NOFOLLOW) == 0 && S_ISDIR(st.st_mode)) return NULL;
 #endif
+        // unlink("file/") and rmdir("dir/.") fail, so the ending normalize_path() dropped goes back on.
+        size_t rest_len = strlen(rest);
+        const char *ending = rest_len > 2 && strcmp(rest + rest_len - 2, "/.") == 0 ? "/."
+            : rest_len > 1 && rest[rest_len - 1] == '/' ? "/" : "";
+        ddnatv_append(buf, size, strlen(buf), ending, strlen(ending));
         return buf;
     }
     char *root, *binds;
