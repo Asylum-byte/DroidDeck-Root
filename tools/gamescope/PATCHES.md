@@ -812,3 +812,12 @@ dropdown, every menu in FL Studio.
 
 A window without an app now takes the one set on another window of the same process, as it would under `reaper`. Steam's
 own process is left out. `tools/gamescope/tests/app-of-process.cpp` checks the rule.
+
+## 1000 Wayland backend skips repeated detaches of empty child planes
+
+Gamescope presents a null buffer on each unused plane. A frame using only the base layer can
+send eight empty attaches, eight damage requests and eight child commits. Each child still
+sends its first empty frame and the detach after a visible buffer. Once that detach has
+committed, a repeated empty presentation needs no requests. The parent, decoration updates
+and every buffer presentation keep their usual commits. A later buffer reactivates the child.
+`tools/tests/test_gamescope_idle_planes.py` exercises these transitions.
