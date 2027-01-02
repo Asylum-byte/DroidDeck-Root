@@ -395,13 +395,16 @@ internal fun LibraryPage(
     val androidAdded = HomeLibrary.added
     val androidRemoved = HomeLibrary.removed
     val androidApps = if (s.shortcutPicker) emptyList() else s.androidApps
+    remember { EntryNames.load(ctx) }
+    val entryNames = EntryNames.names
     var appMenu by remember { mutableStateOf<LibraryEntry?>(null) }
-    val all = remember(soundMode, s.steamGames, s.soundtracks, s.soundtracksEnabled, cloudRows, owned, installedStore, savedSnapshot, favoritesLabel, preview, androidApps, androidAdded, androidRemoved) {
+    var renaming by remember { mutableStateOf<LibraryEntry?>(null) }
+    val all = remember(soundMode, s.steamGames, s.soundtracks, s.soundtracksEnabled, cloudRows, owned, installedStore, savedSnapshot, favoritesLabel, preview, androidApps, androidAdded, androidRemoved, entryNames) {
         if (soundMode) s.soundtracks.map { LibraryEntry("sound:${it.appId}", it.source, it.name, it, null, true) } +
             (if (s.soundtracks.isEmpty() && savedSnapshot.favorites.isEmpty() && savedSnapshot.collections.isEmpty()) emptyList() else SoundtrackCollections.games(ctx, favoritesLabel, skipEmptyFavorites = true))
                 .map { LibraryEntry("sound:${it.appId}", it.source, it.name, it, null, true) }
         else (libraryEntries(s.steamGames + cloudRows + if (s.soundtracksEnabled) emptyList() else s.soundtracks.filter { it.library != Library.ADDED }, owned, installedStore) +
-            androidEntries(androidApps, androidAdded, androidRemoved))
+            renamedEntries(androidEntries(androidApps, androidAdded, androidRemoved), entryNames))
             .let { rows -> if (preview == LibraryPreview.NOTHING_INSTALLED) rows.map { LibraryEntry(it.key, it.source, it.title, it.game, it.item, false, it.app) } else rows }
     }
     var addingSoundtrack by remember { mutableStateOf(false) }
@@ -525,7 +528,7 @@ internal fun LibraryPage(
     val sizesPending = sizeSort && !sizesWaited && candidates.any { sizeOf(it) == null && sizeComing(it) }
     val ratingSort = !soundMode && sort in SessionPrefs.RATING_SORTS
     val wantRatings = ratingSort || (!soundMode && LibraryDisplay.ratings)
-    LaunchedEffect(wantRatings, candidates.map { it.key }) {
+    LaunchedEffect(wantRatings, candidates.map { it.scoreKey }) {
         if (!wantRatings) return@LaunchedEffect
         val wants = candidates.map { scoreWant(it) }
         var token = 0
@@ -536,15 +539,15 @@ internal fun LibraryPage(
     }
     var ratingsWaited by remember(ratingSort) { mutableStateOf(false) }
     LaunchedEffect(ratingSort) { if (ratingSort) { kotlinx.coroutines.delay(8_000); ratingsWaited = true } }
-    val ratingsPending = ratingSort && !ratingsWaited && candidates.any { !LibraryScores.known(it.key) }
+    val ratingsPending = ratingSort && !ratingsWaited && candidates.any { !LibraryScores.known(it.scoreKey) }
     val sortPending = sizesPending || ratingsPending
     val sorted = sortGames(
         candidates, sort, title = { it.title }, releaseDate = { it.item?.releaseDate.orEmpty() },
         lastPlayed = { e -> entryTime(e.game?.lastPlayed, e.storeKey?.let { lastPlayed[it] }) },
         installedAt = { e -> entryTime(e.storeKey?.let { installedAt[it] }, e.game?.installedAt ?: e.app?.installedAt) },
         size = { e -> sizeOf(e) ?: 0L },
-        metacritic = { e -> LibraryScores.metacritic[e.key] ?: 0 },
-        steamRating = { e -> LibraryScores.steam[e.key]?.rating ?: -1.0 },
+        metacritic = { e -> LibraryScores.metacritic[e.scoreKey] ?: 0 },
+        steamRating = { e -> LibraryScores.steam[e.scoreKey]?.rating ?: -1.0 },
     )
     var stable by remember { mutableStateOf(emptyList<LibraryEntry>()) }
     val ordered = if (sortPending) retainOrder(candidates, stable) { it.key } else sorted
@@ -678,10 +681,16 @@ internal fun LibraryPage(
     appMenu?.takeIf { preview == LibraryPreview.OFF }?.let { entry ->
         val app = entry.app
         if (app != null) AndroidEntryDialog(
-            app, favorite = entry.favoriteKey in LibraryFavorites.keys,
+            entry.title, favorite = entry.favoriteKey in LibraryFavorites.keys,
             onFavorite = { appMenu = null; LibraryFavorites.toggle(ctx, entry.favoriteKey) },
+            onRename = { appMenu = null; renaming = entry },
             onRemove = { appMenu = null; HomeLibrary.set(ctx, app, false) },
         ) { appMenu = null }
+    }
+    renaming?.let { entry ->
+        TextEntryDialog(stringResource(R.string.edit_name), entry.title, onDismiss = { renaming = null }) { name ->
+            EntryNames.set(ctx, entry.key, name.takeIf { it != entry.app?.label })
+        }
     }
     if (savedDialog) SavedDialog(emptyList(), onOpen = { id -> onSelect("sound:$id") }) { savedDialog = false }
     if (addingSoundtrack) SyncFolderPicker(stringResource(R.string.soundtracks_add_title), null, sharedStorage = true, onDismiss = { addingSoundtrack = false }) { dir ->
@@ -1260,8 +1269,8 @@ private fun LibraryArt(e: LibraryEntry, wide: Any?, tall: Any?, download: Downlo
 
 @Composable
 private fun LibraryRatings(e: LibraryEntry, text: Color = Color.White) {
-    val metacritic = LibraryScores.metacritic[e.key]?.takeIf { it > 0 }
-    val steam = LibraryScores.steam[e.key]
+    val metacritic = LibraryScores.metacritic[e.scoreKey]?.takeIf { it > 0 }
+    val steam = LibraryScores.steam[e.scoreKey]
     if (metacritic != null) Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier.height(15.dp).widthIn(min = 20.dp).clip(RoundedCornerShape(4.dp)).background(metacriticColour(metacritic)).padding(horizontal = 3.dp),
@@ -1280,8 +1289,11 @@ private fun steamRatingColour(percent: Int): Color = when {
     else -> Color(0xFFC35C2C)
 }
 
+/** Scores are looked up by title, so an Android game's rename must not find the ones of its earlier name. */
+internal val LibraryEntry.scoreKey: String get() = if (app != null) "$key|$title" else key
+
 internal fun scoreWant(e: LibraryEntry): LibraryScores.Want = LibraryScores.Want(
-    e.key, e.title,
+    e.scoreKey, e.title,
     e.game?.takeIf { Library.fromSteamClient(it) && it.appId > 0 }?.appId?.toLong()
         ?: e.item?.takeIf { it.store == Store.STEAM }?.id?.toLongOrNull(),
 )
