@@ -4109,6 +4109,7 @@
     <string name="game_launch_shortcut">Steam 바로가기</string>
     <string name="game_install_version">버전</string>
     <string name="game_install_played">마지막 플레이</string>
+    <string name="game_install_play_time">플레이 시간</string>
     <string name="game_install_access">이용 권한</string>
     <string name="game_install_access_owned">보유</string>
     <string name="game_stream">스트리밍</string>

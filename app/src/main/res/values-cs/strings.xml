@@ -4210,6 +4210,7 @@
     <string name="game_launch_shortcut">Zástupce ve Steamu</string>
     <string name="game_install_version">Verze</string>
     <string name="game_install_played">Naposledy hráno</string>
+    <string name="game_install_play_time">Odehraný čas</string>
     <string name="game_install_access">Přístup</string>
     <string name="game_install_access_owned">Vlastněno</string>
     <string name="game_stream">Streamovat</string>

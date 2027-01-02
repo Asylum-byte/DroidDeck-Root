@@ -4109,6 +4109,7 @@
     <string name="game_launch_shortcut">Steam ショートカット</string>
     <string name="game_install_version">バージョン</string>
     <string name="game_install_played">最終プレイ</string>
+    <string name="game_install_play_time">プレイ時間</string>
     <string name="game_install_access">アクセス</string>
     <string name="game_install_access_owned">所有</string>
     <string name="game_stream">ストリーミング</string>

@@ -4172,6 +4172,7 @@
     <string name="game_launch_shortcut">Collegamento Steam</string>
     <string name="game_install_version">Versione</string>
     <string name="game_install_played">Ultima partita</string>
+    <string name="game_install_play_time">Tempo di gioco</string>
     <string name="game_install_access">Accesso</string>
     <string name="game_install_access_owned">Posseduto</string>
     <string name="game_stream">Riproduci in streaming</string>

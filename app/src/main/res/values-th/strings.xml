@@ -4109,6 +4109,7 @@
     <string name="game_launch_shortcut">ทางลัด Steam</string>
     <string name="game_install_version">เวอร์ชัน</string>
     <string name="game_install_played">เล่นล่าสุด</string>
+    <string name="game_install_play_time">เวลาที่เล่น</string>
     <string name="game_install_access">สิทธิ์เข้าถึง</string>
     <string name="game_install_access_owned">เป็นเจ้าของ</string>
     <string name="game_stream">สตรีม</string>

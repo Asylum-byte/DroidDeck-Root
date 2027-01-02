@@ -4211,6 +4211,7 @@
     <string name="game_launch_shortcut">Ярлык Steam</string>
     <string name="game_install_version">Версия</string>
     <string name="game_install_played">Последний запуск</string>
+    <string name="game_install_play_time">Время в игре</string>
     <string name="game_install_access">Доступ</string>
     <string name="game_install_access_owned">Куплена</string>
     <string name="game_stream">Стриминг</string>

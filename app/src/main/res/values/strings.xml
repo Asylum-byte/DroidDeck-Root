@@ -4877,6 +4877,7 @@
     <string name="game_install_version">Version</string>
     <string name="game_install_date">Installed</string>
     <string name="game_install_played">Last played</string>
+    <string name="game_install_play_time">Time played</string>
     <string name="game_install_access">Access</string>
     <string name="game_install_access_owned">Owned</string>
     <string name="game_stream">Stream</string>

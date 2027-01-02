@@ -4136,6 +4136,7 @@
     <string name="game_launch_shortcut">Steam kısayolu</string>
     <string name="game_install_version">Sürüm</string>
     <string name="game_install_played">Son oynanma</string>
+    <string name="game_install_play_time">Oynama süresi</string>
     <string name="game_install_access">Erişim</string>
     <string name="game_install_access_owned">Sahip olunan</string>
     <string name="game_stream">Akış</string>

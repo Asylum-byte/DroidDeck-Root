@@ -4136,6 +4136,7 @@
     <string name="game_launch_shortcut">Steam शॉर्टकट</string>
     <string name="game_install_version">संस्करण</string>
     <string name="game_install_played">आखिरी बार खेला</string>
+    <string name="game_install_play_time">खेलने का समय</string>
     <string name="game_install_access">एक्सेस</string>
     <string name="game_install_access_owned">आपका</string>
     <string name="game_stream">स्ट्रीम करें</string>

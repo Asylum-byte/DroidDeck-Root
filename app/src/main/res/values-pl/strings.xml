@@ -4210,6 +4210,7 @@
     <string name="game_launch_shortcut">Skrót Steam</string>
     <string name="game_install_version">Wersja</string>
     <string name="game_install_played">Ostatnio grano</string>
+    <string name="game_install_play_time">Czas gry</string>
     <string name="game_install_access">Dostęp</string>
     <string name="game_install_access_owned">Posiadana</string>
     <string name="game_stream">Streamuj</string>

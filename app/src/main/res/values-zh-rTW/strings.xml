@@ -4106,6 +4106,7 @@
     <string name="game_launch_shortcut">Steam 捷徑</string>
     <string name="game_install_version">版本</string>
     <string name="game_install_played">上次遊玩</string>
+    <string name="game_install_play_time">遊戲時間</string>
     <string name="game_install_access">存取權</string>
     <string name="game_install_access_owned">已擁有</string>
     <string name="game_stream">串流</string>

@@ -4136,6 +4136,7 @@
     <string name="game_launch_shortcut">Пряк път в Steam</string>
     <string name="game_install_version">Версия</string>
     <string name="game_install_played">Последно игране</string>
+    <string name="game_install_play_time">Изиграно време</string>
     <string name="game_install_access">Достъп</string>
     <string name="game_install_access_owned">Притежавана</string>
     <string name="game_stream">Стрийминг</string>

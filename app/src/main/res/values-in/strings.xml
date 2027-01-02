@@ -4110,6 +4110,7 @@
     <string name="game_launch_shortcut">Pintasan Steam</string>
     <string name="game_install_version">Versi</string>
     <string name="game_install_played">Terakhir dimainkan</string>
+    <string name="game_install_play_time">Waktu bermain</string>
     <string name="game_install_access">Akses</string>
     <string name="game_install_access_owned">Dimiliki</string>
     <string name="game_stream">Streaming</string>

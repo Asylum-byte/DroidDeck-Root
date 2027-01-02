@@ -4136,6 +4136,7 @@
     <string name="game_launch_shortcut">Steam-snarvei</string>
     <string name="game_install_version">Versjon</string>
     <string name="game_install_played">Sist spilt</string>
+    <string name="game_install_play_time">Spilletid</string>
     <string name="game_install_access">Tilgang</string>
     <string name="game_install_access_owned">Eid</string>
     <string name="game_stream">Strøm</string>
