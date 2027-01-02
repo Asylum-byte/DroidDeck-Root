@@ -300,6 +300,62 @@ class SettingsTransferTest {
         assertTrue(read(copy.readText()) is SettingsRead.Ready)
     }
 
+    @Test fun earlierNamesAreExportedAsTheCurrentOnes() {
+        session.edit().putBoolean("dualScreenLauncher", false).putBoolean("runSteamAtStartup", true).putBoolean("launcherFullscreen", false)
+            .putString("picturePosition", "left").putString("secondScreenPanel", "dashboard").commit()
+        fun effective() = listOf(
+            SessionPrefs.dualScreenMode(app), SessionPrefs.dualScreenSessionMode(app), SessionPrefs.startupSession(app), SessionPrefs.launcherFullscreenMode(app),
+            SessionPrefs.picturePosition(app, true), SessionPrefs.picturePosition(app, false), SessionPrefs.secondScreenPanel(app, false),
+        )
+        val before = effective()
+        val stored = SettingsTransfer.export(app).getJSONObject("settings").getJSONObject("session")
+        assertEquals(before, effective())
+        assertEquals("steam", stored.getString("startupSession"))
+        assertEquals("dashboard", stored.getString("secondScreenPanel.game"))
+        assertFalse(stored.has("runSteamAtStartup") || stored.has("dualScreenLauncher") || session.contains("picturePosition"))
+    }
+
+    @Test fun anEarlierNameOnTheDeviceGivesWayToTheFile() {
+        session.edit().putBoolean("dualScreenLauncher", false).commit()
+        val sessions = SessionPrefs.dualScreenSessionMode(app)
+        assertTrue(SettingsTransfer.apply(app, ready(file("""{"session":{"dualScreenMode":"auto"}}"""))))
+        assertEquals("auto", SessionPrefs.dualScreenMode(app))
+        assertEquals("a choice the file does not have stays", sessions, SessionPrefs.dualScreenSessionMode(app))
+    }
+
+    @Test fun anImportedShaderChoiceWaitsForSteam() {
+        val config = File(SessionPrefs.steamRoot(app, SessionPrefs.steamClientArch(app)), "config/config.vdf").apply { parentFile!!.mkdirs(); writeText("") }
+        val applied = File(com.droiddeck.launcher.runtime.LinuxRuntime.rootDir(app), "root/.dd-shader-precache-applied").apply { parentFile!!.mkdirs(); writeText("0") }
+        try {
+            assertTrue(SettingsTransfer.apply(app, ready(file("""{"session":{"shaderPrecache":false}}"""))))
+            assertEquals(false, SessionPrefs.pendingShaderPrecache(app))
+        } finally {
+            config.delete()
+            applied.delete()
+        }
+    }
+
+    @Test fun aCopyLeftHalfReplacedIsFoundAgain() {
+        val copy = File(folder.root, "DroidDeck/settings.json")
+        SessionPrefs.setTheme(app, "ocean")
+        assertNull(SettingsCopy.refresh(app, copy))
+        assertTrue(copy.renameTo(File(copy.parentFile, "settings.json.old")))
+        wipe()
+        assertEquals("ocean", requireNotNull(SettingsCopy.refresh(app, copy)).values.values.single()["theme"])
+        assertEquals(listOf("settings.json"), copy.parentFile!!.list()!!.toList())
+    }
+
+    @Test fun aWaitingCopyIsOfferedAgainUntilItChanges() {
+        val copy = File(folder.root, "DroidDeck/settings.json")
+        SessionPrefs.setTheme(app, "ocean")
+        assertNull(SettingsCopy.refresh(app, copy))
+        wipe()
+        val first = requireNotNull(SettingsCopy.refresh(app, copy))
+        assertSame("read once while nothing changes", first, SettingsCopy.refresh(app, copy))
+        copy.writeText(copy.readText().replace("ocean", "graphite"))
+        assertEquals("graphite", requireNotNull(SettingsCopy.refresh(app, copy)).values.values.single()["theme"])
+    }
+
     @Test fun shaderPrecachingIsExportedFromSteamOnceApplied() {
         fun exported() = SettingsTransfer.export(app).getJSONObject("settings").optJSONObject("session")?.opt("shaderPrecache")
         assertNull(exported())

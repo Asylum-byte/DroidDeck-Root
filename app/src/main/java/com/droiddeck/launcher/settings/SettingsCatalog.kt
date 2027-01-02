@@ -62,9 +62,9 @@ internal object SettingsCatalog {
         group("session") {
             flags(
                 """
-                launcherFullscreen launcherFrost frostWallpaper frostCards controllerHaptics animations lowStorageWarning
-                discordPresence runSteamAtStartup addedGamesArt dualScreenLauncher dualScreenSessionControls
-                androidTextFieldKeyboard soundtracksIngame soundtracksEnabled gameStoresEnabled storesShowMature
+                launcherFrost frostWallpaper frostCards controllerHaptics animations lowStorageWarning
+                discordPresence addedGamesArt dualScreenSessionControls
+                androidTextFieldKeyboard soundtracksIngame storesShowMature
                 storesTabOrderCustomized railLabels developerTools moreTabRows customThemeRgb gradientFromSystem
                 libraryShowHidden libraryShowNonSteamGames libraryShowRatings libraryShowSize libraryShowStoreNames
                 libraryShowTitle libraryShowUninstalled showGlassesShortcut previewShortcuts buildWatermark
@@ -93,10 +93,10 @@ internal object SettingsCatalog {
                 theme launcherFullscreenMode sessionFullscreenMode launcherTabLayout startupSession navTabOrder
                 navTabShelved navTabHidden libraryTabPlaces libraryTabsHidden storesTabOrder storesTabHidden storesSort
                 storesView storesEpicMode storesInstallLanguage gameStoresSpeedTier portsSort drawerPageOrder
-                drawerPageHidden drawerSections dualScreenMode dualScreenSessionMode secondScreenPanel
+                drawerPageHidden drawerSections dualScreenMode dualScreenSessionMode
                 secondScreenPanel.desktop secondScreenPanel.game secondScreenPanel.app.* bottomPage.app.* bottomQamLayout bottomStripMetrics
                 deckPanel statsStrip statsHud statsDash statsSpeedUnit __KEEP_droidDeckHud__ touch pen penButton osc shape
-                steamController desktopKeyboard pcKeyboardHiddenKeys wowChatInput picturePosition
+                steamController desktopKeyboard pcKeyboardHiddenKeys wowChatInput
                 picturePosition.portrait picturePosition.landscape screenEffects screenEffects.profiles
                 screenEffects.activeProfile upscaler.gameOverrides textureLodBias gameTextureFiltering suspendPolicy.*
                 componentMode.* fexPreset guestHostname steamUiLite steamDownloadPause gamepadLeft gamepadRight

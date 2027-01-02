@@ -31,6 +31,11 @@ internal object SettingsCopy {
     private const val WRITTEN = "written"
     private const val SETTINGS = "settings"
     private const val STATE = "state"
+
+    /** What the last reading of a copy that waits for an answer, or for a newer app, came to. */
+    private class Waiting(val key: String, val content: SettingsContent?)
+
+    private var waiting: Waiting? = null
     private val worker = ThreadPoolExecutor(1, 1, 5, TimeUnit.SECONDS, LinkedBlockingQueue()) { Thread(it, "settings-copy") }
         .apply { allowCoreThreadTimeOut(true) }
 
@@ -67,20 +72,26 @@ internal object SettingsCopy {
         val install = install(context)
         val now = SettingsTransfer.export(context, install)
         val kept = prefs(context)
-        // The usual case: neither the settings nor the file changed, so the file need not be read.
-        if (file.exists() && kept.getString(STATE, null) == state(file) && kept.getString(SETTINGS, null) == fingerprint(settings(now))) return null
+        replaced(file).let { if (!file.exists() && it.exists()) move(it, file) }
+        // The usual case: neither the settings nor the file changed since it was read, so it need not be read again.
+        val stamp = state(file)
+        val current = fingerprint(settings(now))
+        if (file.exists() && kept.getString(STATE, null) == stamp && kept.getString(SETTINGS, null) == current) return null
+        val key = "$file $stamp $current"
+        waiting?.let { if (it.key == key) return it.content }
+        fun wait(content: SettingsContent?) = content.also { waiting = Waiting(key, it) }
         var seen: String? = null
         if (file.exists()) {
             val text = if (file.length() <= SettingsFile.MAX_BYTES) file.readText() else ""
             seen = text
             when (val found = SettingsTransfer.read(context, text)) {
                 is SettingsRead.Ready -> {
-                    if (found.content.install != install) return found.content
-                    if (settings(JSONObject(text)) == settings(now)) return null.also { remember(context, file, text, now) }
+                    if (found.content.install != install) return wait(found.content)
+                    if (settings(JSONObject(text)) == settings(now)) return null.also { remember(context, stamp, text, now) }
                     val written = kept.getString(WRITTEN, null)
-                    if (written != null && written != fingerprint(text)) return found.content
+                    if (written != null && written != fingerprint(text)) return wait(found.content)
                 }
-                SettingsRead.TooNew -> return null
+                SettingsRead.TooNew -> return wait(null)
                 SettingsRead.NotSettings -> setAside(file)
             }
         }
@@ -91,6 +102,7 @@ internal object SettingsCopy {
     /** The player used or declined the file found there: this installation's own takes its place. */
     @Synchronized
     fun settle(context: Context, file: File) {
+        waiting = null
         if (file.exists()) setAside(file)
         write(context, file, SettingsTransfer.export(context, install(context)))
     }
@@ -109,8 +121,11 @@ internal object SettingsCopy {
     private fun fingerprint(text: String): String =
         MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
-    private fun remember(context: Context, file: File, text: String, content: JSONObject) {
-        prefs(context).edit().putString(WRITTEN, fingerprint(text)).putString(SETTINGS, fingerprint(settings(content))).putString(STATE, state(file)).commit()
+    private fun replaced(file: File) = File(file.parentFile, "${file.name}.old")
+
+    /** [stamp] is the file's [state] from before [text] was read or put in place, so that a later edit shows. */
+    private fun remember(context: Context, stamp: String, text: String, content: JSONObject) {
+        prefs(context).edit().putString(WRITTEN, fingerprint(text)).putString(SETTINGS, fingerprint(settings(content))).putString(STATE, stamp).commit()
     }
 
     /** An edit made since the file was [seen] is kept as the previous file. */
@@ -118,16 +133,17 @@ internal object SettingsCopy {
         val folder = requireNotNull(file.parentFile)
         if (!folder.isDirectory && !folder.mkdirs()) throw IOException("Could not create $folder")
         val pending = File(folder, "${file.name}.new")
-        val replaced = File(folder, "${file.name}.old")
+        val replaced = replaced(file)
         try {
             val text = settings.toString(2) + "\n"
             pending.writeText(text)
+            val stamp = state(pending)
             if (file.exists()) {
                 move(file, replaced)
                 if (replaced.readText() != seen) move(replaced, previous(file))
             }
             Files.move(pending.toPath(), file.toPath()) // Fails when another app has just saved a file there.
-            remember(context, file, text, settings)
+            remember(context, stamp, text, settings)
         } finally {
             pending.delete()
             if (file.exists()) replaced.delete() else if (replaced.exists()) move(replaced, file)

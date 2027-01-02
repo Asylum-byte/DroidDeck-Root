@@ -19,6 +19,7 @@ internal object SettingsTransfer {
     fun device(): String = "${Build.MANUFACTURER} ${Build.MODEL}"
 
     fun export(context: Context, install: String = ""): JSONObject {
+        SessionPrefs.settleReplacedKeys(context)
         val environment = GameEnvironmentStore.read(context)
         return SettingsFile.write(
             device(), BuildConfig.VERSION_NAME, System.currentTimeMillis(), install,
@@ -66,8 +67,11 @@ internal object SettingsTransfer {
                 ok = false
             }
         }
+        // An earlier name still stored here would win over the imported setting, and so would an old word from Steam.
+        SessionPrefs.settleReplacedKeys(context)
         content.values.forEach { (group, entries) ->
             part(group.name) {
+                if (group.prefs == "session") (entries["shaderPrecache"] as? Boolean)?.let { SessionPrefs.setShaderPrecache(context, it) }
                 context.getSharedPreferences(group.prefs, Context.MODE_PRIVATE).edit().apply {
                     entries.forEach { (key, value) ->
                         when (value) {

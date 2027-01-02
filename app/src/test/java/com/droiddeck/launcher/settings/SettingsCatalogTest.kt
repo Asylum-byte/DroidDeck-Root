@@ -140,6 +140,8 @@ class SettingsCatalogTest {
                 "addedLaunch:* addedName:* addedStartIn:* addedTrainers:* removedAddedGames gamesFoldersMigrated romsDir gameFolderBinds " +
                 "gameStorage gameStorageLabel defaultStorage defaultStorageFolder defaultStorageFolderLabel storesInstallTarget storeFolder:* " +
                 "battleNetFolder:* battleNetNoSteamSet steamLibraries steamLibraryNextId protonOnCard cacheOnCard.* " +
+                // Earlier names, which SessionPrefs turns into the current ones before an export
+                "launcherFullscreen runSteamAtStartup dualScreenLauncher secondScreenPanel picturePosition soundtracksEnabled gameStoresEnabled " +
                 // Installed packages and programs
                 "gpuDriverMode androidDriver linuxDriver linuxDriver.steam linuxDriver.desktop gpuAutoInstalled refusedBundledDriver " +
                 "meteredDriverAnswer hostVulkanApi venus vkBridge vkBridgeSafe bridgeFellBack bridgeFallbackReason bridgeNoFrame bridgeProtonDxvk " +
