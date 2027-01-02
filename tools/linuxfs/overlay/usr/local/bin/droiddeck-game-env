@@ -2036,7 +2036,7 @@ def mark_install_scripts(command, env):
             print("droiddeck-game-env: wineserver wait failed (%s)" % error, file=sys.stderr)
             return scripts
     try:
-        subprocess.run([SEED_REDISTS, root], env=dict(env, DROIDDECK_SEED_SCRIPTS="\n".join(scripts)),
+        subprocess.run([SEED_REDISTS, str(root)], env=dict(env, DROIDDECK_SEED_SCRIPTS="\n".join(scripts)),
                        stdout=sys.stderr, timeout=60, check=False)
     except (OSError, subprocess.SubprocessError) as error:
         print("droiddeck-game-env: install scripts not marked (%s)" % error, file=sys.stderr)
