@@ -234,7 +234,7 @@ class LsfgNpuSettingTest(unittest.TestCase):
 
     def test_the_engine_gets_the_option_with_the_rest_of_the_configuration(self):
         text = SOURCE.read_text()
-        run = function(text, 'vkp_framegen_run')
+        run = function(text, 'framegen_run_internal')
         if 'sync_engine_config(' in run:
             sync = function(text, 'sync_engine_config')
             self.assertLess(sync.index('fge_configure('), sync.index('fge_configure_lsfg_npu(atomic_load(&g_lsfg_npu)'))
