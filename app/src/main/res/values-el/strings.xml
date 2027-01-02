@@ -777,6 +777,7 @@
     <string name="hud_metric_battery">Στάθμη μπαταρίας</string>
     <string name="hud_metric_battery_time">Υπολειπόμενη διάρκεια μπαταρίας</string>
     <string name="hud_metric_power">Κατανάλωση ισχύος</string>
+    <string name="hud_metric_frame_energy">Ενέργεια ανά καρέ</string>
     <string name="hud_metric_network">Δίκτυο</string>
     <string name="hud_metric_resolution">Ανάλυση</string>
     <string name="hud_metric_proton">Έκδοση Proton</string>

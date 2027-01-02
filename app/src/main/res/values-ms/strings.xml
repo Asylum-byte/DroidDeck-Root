@@ -775,6 +775,7 @@
     <string name="hud_metric_battery">Tahap bateri</string>
     <string name="hud_metric_battery_time">Baki hayat bateri</string>
     <string name="hud_metric_power">Penggunaan kuasa</string>
+    <string name="hud_metric_frame_energy">Tenaga setiap bingkai</string>
     <string name="hud_metric_network">Rangkaian</string>
     <string name="hud_metric_resolution">Resolusi</string>
     <string name="hud_metric_proton">Versi Proton</string>

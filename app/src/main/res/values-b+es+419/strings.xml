@@ -778,6 +778,7 @@
     <string name="hud_metric_battery">Nivel de batería</string>
     <string name="hud_metric_battery_time">Tiempo de batería restante</string>
     <string name="hud_metric_power">Consumo de energía</string>
+    <string name="hud_metric_frame_energy">Energía por fotograma</string>
     <string name="hud_metric_network">Red</string>
     <string name="hud_metric_resolution">Resolución</string>
     <string name="hud_metric_proton">Versión de Proton</string>

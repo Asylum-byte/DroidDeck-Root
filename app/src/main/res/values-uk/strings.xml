@@ -781,6 +781,7 @@
     <string name="hud_metric_battery">Заряд батареї</string>
     <string name="hud_metric_battery_time">Залишковий час роботи батареї</string>
     <string name="hud_metric_power">Споживана потужність</string>
+    <string name="hud_metric_frame_energy">Енергія на кадр</string>
     <string name="hud_metric_network">Мережа</string>
     <string name="hud_metric_resolution">Роздільна здатність</string>
     <string name="hud_metric_proton">Версія Proton</string>

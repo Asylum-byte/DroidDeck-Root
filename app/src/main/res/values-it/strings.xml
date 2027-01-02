@@ -779,6 +779,7 @@
     <string name="hud_metric_battery">Livello batteria</string>
     <string name="hud_metric_battery_time">Autonomia residua della batteria</string>
     <string name="hud_metric_power">Consumo energetico</string>
+    <string name="hud_metric_frame_energy">Energia per frame</string>
     <string name="hud_metric_network">Rete</string>
     <string name="hud_metric_resolution">Risoluzione</string>
     <string name="hud_metric_proton">Versione Proton</string>

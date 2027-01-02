@@ -775,6 +775,7 @@
     <string name="hud_metric_battery">Mức pin</string>
     <string name="hud_metric_battery_time">Thời lượng pin còn lại</string>
     <string name="hud_metric_power">Công suất tiêu thụ</string>
+    <string name="hud_metric_frame_energy">Năng lượng mỗi khung hình</string>
     <string name="hud_metric_network">Mạng</string>
     <string name="hud_metric_resolution">Độ phân giải</string>
     <string name="hud_metric_proton">Phiên bản Proton</string>

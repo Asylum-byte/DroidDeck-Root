@@ -775,6 +775,7 @@
     <string name="hud_metric_battery">배터리 잔량</string>
     <string name="hud_metric_battery_time">남은 배터리 사용 시간</string>
     <string name="hud_metric_power">소비 전력</string>
+    <string name="hud_metric_frame_energy">프레임당 에너지</string>
     <string name="hud_metric_network">네트워크</string>
     <string name="hud_metric_resolution">해상도</string>
     <string name="hud_metric_proton">Proton 버전</string>

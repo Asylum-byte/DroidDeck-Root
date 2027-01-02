@@ -781,6 +781,7 @@
     <string name="hud_metric_battery">Stav baterie</string>
     <string name="hud_metric_battery_time">Zbývající výdrž baterie</string>
     <string name="hud_metric_power">Příkon</string>
+    <string name="hud_metric_frame_energy">Energie na snímek</string>
     <string name="hud_metric_network">Síť</string>
     <string name="hud_metric_resolution">Rozlišení</string>
     <string name="hud_metric_proton">Verze Protonu</string>
