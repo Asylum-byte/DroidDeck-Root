@@ -314,10 +314,8 @@ static HMODULE load_original_module(void) {
     wcscpy(copy, dir);
     wcscat(copy, L"droiddeck_");
     wcscat(copy, name);
-    if (!CopyFileW(path, copy, FALSE)) {
-        ffx_log("ffx: cannot copy the game's FidelityFX DLL (%lu)", GetLastError());
-        return NULL;
-    }
+    // An earlier copy can be read-only or loaded in another process of the game; it serves as well.
+    if (!CopyFileW(path, copy, FALSE)) ffx_log("ffx: cannot copy the game's FidelityFX DLL (%lu)", GetLastError());
     return LoadLibraryW(copy);
 }
 
