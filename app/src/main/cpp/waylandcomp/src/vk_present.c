@@ -3359,6 +3359,40 @@ static void send_hdr_metadata(const struct droiddeck_color *c) {
                c->identity, c->text);
 }
 
+static int record_draw_barriers(VkCommandBuffer cmd, const struct vkp_draw *draws, int n,
+                                VkImageMemoryBarrier target, VkPipelineStageFlags src, int track_moved) {
+    VkImageMemoryBarrier bars[9];
+    uint32_t nb = 0;
+    int pending = 0;
+    bars[nb++] = target;
+    for (int i = 0; i < n; i++) {
+        struct vkp_image *im = draws[i].img;
+        int seen = 0;
+        for (int j = 0; j < i; j++) if (draws[j].img == im) { seen = 1; break; }
+        if (seen || !im) continue;
+        struct vkp_external_client_barrier_pair pair;
+        if (vkp_external_client_barrier_pair(
+                im->image, g_qfam, foreign_image(im), im->blit_dst, &pair)) {
+            bars[nb++] = pair.acquire;
+        } else if (!im->blit_dst && !im->in_general) {
+            bars[nb++] = (VkImageMemoryBarrier){
+                .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .oldLayout = VK_IMAGE_LAYOUT_PREINITIALIZED,
+                .newLayout = VK_IMAGE_LAYOUT_GENERAL,
+                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                .image = im->image, .subresourceRange = target.subresourceRange,
+                .srcAccessMask = VK_ACCESS_HOST_WRITE_BIT, .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT};
+            if (track_moved) moved_add(im);
+            pending = 1;
+        }
+        if (nb == sizeof(bars) / sizeof(bars[0])) {
+            g_vk.CmdPipelineBarrier(cmd, src, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, nb, bars);
+            nb = 0;
+        }
+    }
+    if (nb) g_vk.CmdPipelineBarrier(cmd, src, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, nb, bars);
+    return pending;
+}
+
 static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, int n,
                        const struct vkp_hdr_frame *hf, int *how, int fifo_copy) {
     if (how) *how = 0;
@@ -3480,38 +3514,15 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
     stage_linear_dmabufs(cmd, draws, n);
     VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
 
-    VkImageMemoryBarrier *bars = calloc((size_t)n + 1, sizeof(*bars));
-    int pending_layouts = 0;
-    int nb = 0;
-    bars[nb++] = (VkImageMemoryBarrier){
+    VkImageMemoryBarrier dst_barrier = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
         .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .image = pass ? scene_img : g_images[img], .subresourceRange = range,
         .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT};
-    for (int i = 0; i < n; i++) {
-        struct vkp_image *im = draws[i].img;
-        int seen = 0;
-        for (int j = 0; j < i; j++) if (draws[j].img == im) { seen = 1; break; }
-        if (seen || !im) continue;
-        struct vkp_external_client_barrier_pair pair;
-        if (vkp_external_client_barrier_pair(
-                im->image, g_qfam, foreign_image(im), im->blit_dst, &pair)) {
-            bars[nb++] = pair.acquire;
-        } else if (!im->blit_dst && !im->in_general) {
-            bars[nb++] = (VkImageMemoryBarrier){
-                .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .oldLayout = VK_IMAGE_LAYOUT_PREINITIALIZED,
-                .newLayout = VK_IMAGE_LAYOUT_GENERAL,
-                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-                .image = im->image, .subresourceRange = range,
-                .srcAccessMask = VK_ACCESS_HOST_WRITE_BIT, .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT};
-            pending_layouts = 1;
-        }
-    }
-    g_vk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_HOST_BIT | VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT |
-                                 (pass ? VK_PIPELINE_STAGE_ALL_COMMANDS_BIT : 0),
-                            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, (uint32_t)nb, bars);
-    free(bars);
+    int pending_layouts = record_draw_barriers(cmd, draws, n, dst_barrier,
+        VK_PIPELINE_STAGE_HOST_BIT | VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT |
+        (pass ? VK_PIPELINE_STAGE_ALL_COMMANDS_BIT : 0), 0);
 
     VkImage target = pass ? scene_img : g_images[img];
     int drawn = 0;
@@ -4502,12 +4513,9 @@ int vkp_pass_begin_generate_t2(int scene_w, int scene_h, const struct vkp_draw *
     stage_linear_dmabufs(cmd, draws, n);
     const VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
 
-    VkImageMemoryBarrier *bars = calloc((size_t)n + 1, sizeof(*bars));
-    if (!bars) { g_vk.EndCommandBuffer(cmd); return -1; }
-    int nb = 0;
     g_moved = NULL;
     VkImage compose_dst = direct_detile ? linear_dst->image : g_scene.img;
-    bars[nb++] = (VkImageMemoryBarrier){
+    VkImageMemoryBarrier dst_barrier = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
         .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
         .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
@@ -4516,33 +4524,9 @@ int vkp_pass_begin_generate_t2(int scene_w, int scene_h, const struct vkp_draw *
         .image = compose_dst,
         .subresourceRange = range,
         .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT};
-    for (int i = 0; i < n; i++) {
-        struct vkp_image *im = draws[i].img;
-        int seen = 0;
-        for (int j = 0; j < i; j++) if (draws[j].img == im) { seen = 1; break; }
-        if (seen || !im) continue;
-        struct vkp_external_client_barrier_pair pair;
-        if (vkp_external_client_barrier_pair(
-                im->image, g_qfam, foreign_image(im), im->blit_dst, &pair)) {
-            bars[nb++] = pair.acquire;
-        } else if (!im->blit_dst && !im->in_general) {
-            bars[nb++] = (VkImageMemoryBarrier){
-                .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-                .oldLayout = VK_IMAGE_LAYOUT_PREINITIALIZED,
-                .newLayout = VK_IMAGE_LAYOUT_GENERAL,
-                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-                .image = im->image,
-                .subresourceRange = range,
-                .srcAccessMask = VK_ACCESS_HOST_WRITE_BIT,
-                .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT};
-            moved_add(im);
-        }
-    }
-    g_vk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_HOST_BIT | VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT |
-                                 VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
-                            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, (uint32_t)nb, bars);
-    free(bars);
+    record_draw_barriers(cmd, draws, n, dst_barrier,
+        VK_PIPELINE_STAGE_HOST_BIT | VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT |
+        VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 1);
 
     VkImageBlit cover_blit;
     int first_draw;
@@ -4714,39 +4698,16 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
     stage_linear_dmabufs(cmd, draws, n);
     VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
 
-    VkImageMemoryBarrier *bars = calloc((size_t)n + 1, sizeof(*bars));
-    if (!bars) { g_vk.EndCommandBuffer(cmd); return -1; }
-    int nb = 0;
     g_moved = NULL;
     VkImage scene_img = deep ? g_fgscene.img : direct_qimg ? direct_qimg : (narrow || !hf ? g_scene.img : g_hdrscene.img);
-    bars[nb++] = (VkImageMemoryBarrier){
+    VkImageMemoryBarrier dst_barrier = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
         .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .image = scene_img, .subresourceRange = range, .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT};
-    for (int i = 0; i < n; i++) {
-        struct vkp_image *im = draws[i].img;
-        int seen = 0;
-        for (int j = 0; j < i; j++) if (draws[j].img == im) { seen = 1; break; }
-        if (seen || !im) continue;
-        struct vkp_external_client_barrier_pair pair;
-        if (vkp_external_client_barrier_pair(
-                im->image, g_qfam, foreign_image(im), im->blit_dst, &pair)) {
-            bars[nb++] = pair.acquire;
-        } else if (!im->blit_dst && !im->in_general) {
-            bars[nb++] = (VkImageMemoryBarrier){
-                .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .oldLayout = VK_IMAGE_LAYOUT_PREINITIALIZED,
-                .newLayout = VK_IMAGE_LAYOUT_GENERAL,
-                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-                .image = im->image, .subresourceRange = range,
-                .srcAccessMask = VK_ACCESS_HOST_WRITE_BIT, .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT};
-            moved_add(im);
-        }
-    }
-    g_vk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_HOST_BIT | VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT |
-                                 VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
-                            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, (uint32_t)nb, bars);
-    free(bars);
+    record_draw_barriers(cmd, draws, n, dst_barrier,
+        VK_PIPELINE_STAGE_HOST_BIT | VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT |
+        VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 1);
 
     if (hf) {
         if (compose_hdr(cmd, draws, n, hf, scene_w, scene_h, scene_img, scene_fmt,

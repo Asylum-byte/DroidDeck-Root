@@ -151,6 +151,49 @@ def phase_watts(samples):
     return [usb_joules(group) * 1e9 / (group[-1][0] - group[0][0]) for group in groups]
 
 
+def cpu_residency(lines):
+    snapshots = []
+    current = None
+    for line in lines:
+        if not line.startswith("R "):
+            continue
+        if line == "R BEGIN":
+            if current is not None:
+                return {}
+            current = {}
+        elif line == "R END":
+            if current is None:
+                return {}
+            snapshots.append(current)
+            current = None
+        elif line.startswith("R policy"):
+            row = re.fullmatch(r"R (policy[0-9]+) ([0-9]{1,10}) ([0-9]{1,20})", line)
+            if current is None or not row:
+                return {}
+            policy, khz, ticks = row.groups()
+            table = current.setdefault(policy, {})
+            freq = int(khz)
+            if not freq or freq in table:
+                return {}
+            table[freq] = int(ticks)
+    if current is not None or len(snapshots) != 2:
+        return {}
+    before, after = snapshots
+    result = {}
+    for policy, start in before.items():
+        end = after.get(policy, {})
+        if start.keys() != end.keys():
+            continue
+        delta = {freq: end[freq] - ticks for freq, ticks in start.items()}
+        total = sum(delta.values())
+        if min(delta.values()) < 0 or not total:
+            continue
+        highest = max(delta)
+        result[policy] = dict(mean_mhz=sum(f * t for f, t in delta.items()) / total / 1000,
+                              highest_listed_mhz=highest / 1000, at_highest_pct=100 * delta[highest] / total)
+    return result
+
+
 def analyze(record):
     lines = record["trace"].splitlines()
     power = [list(map(int, line.split()[1:])) for line in lines if line.startswith("W ")]
@@ -166,6 +209,7 @@ def analyze(record):
     if record["game"] == host:
         raise ValueError("game and launcher must be distinct")
     result = scheduler(lines, record["uid"], record["game"], host)
+    result["cpu_residency"] = cpu_residency(lines)
     flags = []
     try:
         if record.get("endpoint_error"):
@@ -290,6 +334,15 @@ trap cleanup_meter EXIT
 echo {payload} | base64 -d | gzip -dc > "$tmp/meter"
 test "$(sha256sum "$tmp/meter" | cut -d' ' -f1)" = {digest}
 chmod 700 "$tmp/meter"
+clocks() {{
+    echo "R BEGIN"
+    for file in /sys/devices/system/cpu/cpufreq/policy*/stats/time_in_state; do
+        [ -r "$file" ] || continue
+        policy=${{file%/stats/time_in_state}}
+        awk -v policy="${{policy##*/}}" '{{print "R",policy,$1,$2}}' "$file" 2>/dev/null || true
+    done
+    echo "R END"
+}}
 condition() {{
     echo P $(settings get system screen_brightness) $(dumpsys SurfaceFlinger --displays | awk -F '[=,]' '
         /activeModeId=/ {{ print }}
@@ -307,6 +360,7 @@ else
     sample_layers > "$tmp/display"
 fi
 echo "READER $reader"
+clocks
 exec 3>"$tmp/sample"
 "$tmp/meter" {uid} {seconds} >&3 3>&- &
 pid=$!
@@ -324,6 +378,7 @@ result=0
 wait "$pid" || result=$?
 pid=
 test "$result" = 0
+clocks
 sample_layers >> "$tmp/display"
 condition
 cat "$tmp/sample" "$tmp/display"
