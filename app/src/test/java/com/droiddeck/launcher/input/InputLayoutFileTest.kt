@@ -27,7 +27,7 @@ class InputLayoutFileTest {
         val actions = original.activeBindings(false, InputRole.PRIMARY)
         val file = requireNotNull(InputButtonImages.file(context, "original.png"))
         file.parentFile?.mkdirs()
-        val image = android.graphics.Bitmap.createBitmap(32, 16, android.graphics.Bitmap.Config.ARGB_8888)
+        val image = android.graphics.Bitmap.createBitmap(560, 280, android.graphics.Bitmap.Config.ARGB_8888)
         file.outputStream().use { assertTrue(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
         image.recycle()
         val layout = stock.copy(name = "冒险", safeArea = InputSafeArea(false, 6), elements = stock.elements.map {

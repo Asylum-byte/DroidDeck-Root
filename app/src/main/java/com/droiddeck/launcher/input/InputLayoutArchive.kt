@@ -76,7 +76,7 @@ internal object InputLayoutArchive {
                     val data = zip.readLimited(MAX_IMAGE)
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
-                    require(bounds.outMimeType == "image/png" && bounds.outWidth in 1..512 && bounds.outHeight in 1..512)
+                    require(bounds.outMimeType == "image/png" && bounds.outWidth in 1..1024 && bounds.outHeight in 1..1024)
                     requireNotNull(BitmapFactory.decodeByteArray(data, 0, data.size)).recycle()
                     val local = "key_${newInputId()}.png"
                     files[name] = local

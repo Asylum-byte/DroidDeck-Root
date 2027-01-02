@@ -157,6 +157,8 @@ class InputEditorToolsTest {
             tag("turbo-rate-apply").assertIsNotEnabled()
         }
         tag("turbo-rate-input").performTextReplacement("22")
+        tag("turbo-rate-cancel").performSemanticsAction(SemanticsActions.RequestFocus)
+        tag("editor-undo").assertIsNotEnabled()
         click("turbo-rate-cancel")
         tag("editor-undo").assertIsNotEnabled()
         tag("turbo-rate-value").assertTextEquals("10")

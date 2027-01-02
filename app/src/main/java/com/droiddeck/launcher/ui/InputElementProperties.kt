@@ -179,6 +179,7 @@ private fun TurboSliderRow(tag: String, label: String, value: Int, range: IntRan
     val keyboard = LocalSoftwareKeyboardController.current
     val requester = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
+    var rowFocused by remember { mutableStateOf(false) }
     var field by remember { mutableStateOf(TextFieldValue(value.toString(), TextRange(0, value.toString().length))) }
     val number = field.text.toIntOrNull()?.takeIf { it in range }
     fun finish(apply: Boolean) {
@@ -197,7 +198,11 @@ private fun TurboSliderRow(tag: String, label: String, value: Int, range: IntRan
         keyboard?.show()
     }
     val tint = if (number == null) colors.error else LocalPalette.current.signal
-    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically,
+    // Moving to Cancel or OK stays in the row, so only leaving the row commits.
+    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(start = 4.dp).onFocusChanged {
+        if (rowFocused && !it.hasFocus) finish(true)
+        rowFocused = it.hasFocus
+    }, verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
@@ -210,11 +215,7 @@ private fun TurboSliderRow(tag: String, label: String, value: Int, range: IntRan
             keyboardActions = KeyboardActions(onDone = { if (number != null) finish(true) }),
             textStyle = MaterialTheme.typography.titleMedium.copy(color = colors.onSurface, textAlign = TextAlign.Center),
             cursorBrush = SolidColor(tint), modifier = Modifier.testTag("$tag-input").width(56.dp)
-                .focusRequester(requester).onFocusChanged {
-                    val lost = focused && !it.isFocused
-                    focused = it.isFocused
-                    if (lost) finish(true)
-                }.semantics { contentDescription = label }
+                .focusRequester(requester).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label }
                 .background(tint.copy(alpha = .12f), shape).border(1.dp, tint, shape).padding(vertical = 6.dp))
         HeaderIconButton(stringResource(R.string.common_cancel), Icons.Default.Close, "$tag-cancel",
             Modifier.size(40.dp).testTag("$tag-cancel")) { finish(false) }
