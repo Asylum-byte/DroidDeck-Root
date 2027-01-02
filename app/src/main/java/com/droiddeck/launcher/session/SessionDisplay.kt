@@ -206,4 +206,28 @@ object SessionDisplay {
 
     fun canStretch16x9(size: Pair<Int, Int>): Boolean =
         (size.second * 16 + 4) / 9 / 2 * 2 > size.first || (size.first * 9 + 8) / 16 / 2 * 2 > size.second
+
+    fun gameFitAvailable(context: Context): Boolean {
+        val panel = runCatching { panelSize(context) }.getOrNull() ?: return false
+        if (canStretch16x9(panel)) return true
+        val portraitWindow = SessionPrefs.portrait(context)
+        val longSide = maxOf(panel.first, panel.second)
+        val shortSide = minOf(panel.first, panel.second)
+        val controlsBelow = SessionPrefs.controlsBelowWanted(
+            context, SessionService.MODE_STEAM,
+            if (portraitWindow) shortSide else longSide,
+            if (portraitWindow) longSide else shortSide,
+        )
+        val portrait = portraitWindow && !controlsBelow
+        val activeChoice = SessionPrefs.resolutionChoice(context, SessionService.MODE_STEAM, panel, portraitWindow)
+        val displaySize = if (controlsBelow && activeChoice == MATCH_SCREEN) {
+            steamControlsSize(
+                if (portraitWindow) shortSide else longSide,
+                if (portraitWindow) longSide else shortSide,
+            )
+        } else {
+            resolveChoice(panel, activeChoice, portrait)
+        }
+        return canStretch16x9(displaySize)
+    }
 }

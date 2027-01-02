@@ -164,3 +164,9 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | Open at launch | Steam or Desktop options (swipe up) › Session | startup, launch, boot, steam, desktop, library |
 | Library | Steam or Desktop options (swipe up) › Library | second library, sd card, steam library |
 
+## Steam options (swipe up)
+
+| Setting | Where | Also matches |
+| --- | --- | --- |
+| 16:9 game fit | Steam options (swipe up) › Display | stretch, 16:9, aspect, fill, bars, non-steam |
+

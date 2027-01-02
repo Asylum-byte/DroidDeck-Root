@@ -992,9 +992,31 @@ if [ -z "${DD_INSIDE:-}" ]; then
   height=${DD_HEIGHT:-720}
   nested=$width
   nested_h=$height
-  if [ "${DD_FOLLOW_OUTPUT:-0}" = 1 ]; then
+  stretch=0
+  if [ "$mode" = run ] && [ "${DD_GAME_WIDTH:-0}" -gt 0 ] && [ "${DD_GAME_HEIGHT:-0}" -gt 0 ]; then
+    nested=$DD_GAME_WIDTH
+    nested_h=$DD_GAME_HEIGHT
+    if [ "${DD_FOLLOW_OUTPUT:-0}" = 1 ]; then
+      echo "== gamescope: the output follows the screen (${width}x${height} to start)"
+    elif [ "${DD_GAMESCOPE_STRETCH_16X9:-0}" = 1 ] &&
+         { [ "$nested" != "$width" ] || [ "$nested_h" != "$height" ]; }; then
+      game_wide=$(( (nested_h * 16 + 4) / 9 / 2 * 2 ))
+      game_tall=$(( (nested * 9 + 8) / 16 / 2 * 2 ))
+      wide=$(( (height * 16 + 4) / 9 / 2 * 2 ))
+      tall=$(( (width * 9 + 8) / 16 / 2 * 2 ))
+      if [ "$game_wide" -le "$nested" ] && [ "$game_tall" -le "$nested_h" ] &&
+         { [ "$wide" -gt "$width" ] || [ "$tall" -gt "$height" ]; }; then
+        stretch=1
+      fi
+    fi
+    if [ "$stretch" = 1 ]; then
+      echo "== gamescope: the game runs at ${nested}x${nested_h}, stretched to the ${width}x${height} output"
+    else
+      echo "== gamescope: the game runs at ${nested}x${nested_h}, scaled to the ${width}x${height} output with its proportions kept"
+    fi
+  elif [ "${DD_FOLLOW_OUTPUT:-0}" = 1 ]; then
     echo "== gamescope: the output follows the screen (${width}x${height} to start)"
-  elif [ "$mode" = steam ] && [ "${DD_GAMESCOPE_STRETCH_16X9:-0}" = 1 ]; then
+  elif [[ "$mode" = steam || "$mode" = run ]] && [ "${DD_GAMESCOPE_STRETCH_16X9:-0}" = 1 ]; then
     wide=$(( (height * 16 + 4) / 9 / 2 * 2 ))
     tall=$(( (width * 9 + 8) / 16 / 2 * 2 ))
     if [ "$wide" -gt "$width" ]; then
@@ -1003,14 +1025,9 @@ if [ -z "${DD_INSIDE:-}" ]; then
       nested_h=$tall
     fi
     if [ "$nested" != "$width" ] || [ "$nested_h" != "$height" ]; then
+      stretch=1
       echo "== gamescope: games at ${nested}x${nested_h} stretched to the ${width}x${height} output"
     fi
-  fi
-  if [ "$mode" = run ] && [ "${DD_GAME_WIDTH:-0}" -gt 0 ] && [ "${DD_GAME_HEIGHT:-0}" -gt 0 ]; then
-    nested=$DD_GAME_WIDTH
-    nested_h=$DD_GAME_HEIGHT
-    game_size=1
-    echo "== gamescope: the game runs at ${nested}x${nested_h}, scaled to the ${width}x${height} output with its proportions kept"
   fi
   backend=${DD_GAMESCOPE_BACKEND:-wayland}
   case "$backend" in
@@ -1050,7 +1067,7 @@ if [ -z "${DD_INSIDE:-}" ]; then
   elif [ "$mode" = steam ] && [ "${DD_CURSOR_SIZE_PERCENT:-100}" != 100 ]; then
     echo "== gamescope: cursor size setting unavailable; selected executable or installed archive lacks patch 0160"
   fi
-  if [ "${game_size:-0}" != 1 ] && { [ "$nested" != "$width" ] || [ "$nested_h" != "$height" ]; }; then
+  if [ "$stretch" = 1 ]; then
     args+=(-S stretch)
     export DD_STRETCHED=1 DD_STRETCH_OUTPUT="${width}x${height}" DD_STRETCH_GAME="${nested}x${nested_h}"
   fi

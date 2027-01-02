@@ -1585,9 +1585,7 @@ class SessionService : Service() {
             guest.add("DD_BACKUP_RELEASES=" + all.joinToString(" ") { it.releases })
             guest.add("DD_BACKUPS_FIRST=" + (if (DownloadSource.backupsFirst()) "1" else "0"))
         }
-        if (SessionState.mode == MODE_STEAM) {
-            guest.add("DD_GAMESCOPE_STRETCH_16X9=" + (if (SessionPrefs.stretch16x9(this)) "1" else "0"))
-        }
+        gamescopeStretchEnv(SessionState.mode, SessionState.program, SessionPrefs.stretch16x9(this))?.let { guest.add(it) }
         if (SessionPrefs.noXalia(this)) guest.add("PROTON_USE_XALIA=0")
         guest.add("DD_SYNC=" + (if (SessionPrefs.fastSync(this)) "1" else "0"))
         guest.add("DD_SYNC_FALLBACK=" + (if (SessionPrefs.syncFallback(this)) "1" else "0"))
@@ -3775,6 +3773,11 @@ class SessionService : Service() {
 
         internal fun usesFirefoxSoftwareRender(bridge: Boolean, venus: Boolean, systemDriverSteamPath: Boolean, xclipseRadv: Boolean): Boolean =
             !bridge && !venus && !systemDriverSteamPath && xclipseRadv
+
+        internal fun gamescopeStretchEnv(mode: String, program: String?, stretch16x9: Boolean): String? =
+            if (mode == MODE_STEAM || NoSteamLaunch.running(mode, program))
+                "DD_GAMESCOPE_STRETCH_16X9=" + (if (stretch16x9) "1" else "0")
+            else null
         private const val TRACER_NICE = -6
         private const val MIC_RELEASE_TIMEOUT_MS = 5_000L
         private const val OUTPUT_RELEASE_TIMEOUT_MS = 2_000L
