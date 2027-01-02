@@ -1,8 +1,8 @@
 diff --git a/src/steamcompmgr.cpp b/src/steamcompmgr.cpp
-index 8b1c64c..d68ae2f 100644
+index 06d8cec..68a62e6 100644
 --- a/src/steamcompmgr.cpp
 +++ b/src/steamcompmgr.cpp
-@@ -4299,6 +4299,25 @@ get_prop(xwayland_ctx_t *ctx, Window win, Atom prop, unsigned int def, bool *fou
+@@ -4327,6 +4327,25 @@ get_prop(xwayland_ctx_t *ctx, Window win, Atom prop, unsigned int def, bool *fou
  	return def;
  }
  
@@ -28,7 +28,7 @@ index 8b1c64c..d68ae2f 100644
  // vectored version, return value is whether anything was found
  __attribute__((__no_sanitize_address__)) // x11 broken :(
  bool get_prop( xwayland_ctx_t *ctx, Window win, Atom prop, std::vector< uint32_t > &vecResult )
-@@ -7644,9 +7663,7 @@ handle_property_notify(xwayland_ctx_t *ctx, XPropertyEvent *ev)
+@@ -7761,9 +7780,7 @@ handle_property_notify(xwayland_ctx_t *ctx, XPropertyEvent *ev)
  	}
  	if (ev->atom == ctx->atoms.screenScaleAtom)
  	{
@@ -39,7 +39,7 @@ index 8b1c64c..d68ae2f 100644
  
  		for ( auto &iter : g_VirtualConnectorFocuses )
  		{
-@@ -10659,10 +10676,9 @@ steamcompmgr_main(int argc, char **argv)
+@@ -10781,10 +10798,9 @@ steamcompmgr_main(int argc, char **argv)
  	xwayland_ctx_t *root_ctx = root_server->ctx.get();
  
  	gamesRunningCount = get_prop(root_ctx, root_ctx->root, root_ctx->atoms.gamesRunningAtom, 0);
@@ -51,7 +51,7 @@ index 8b1c64c..d68ae2f 100644
  
  	static constexpr uint64_t k_unSingleOutputVirtualConnectorKey = 0;
  	g_VirtualConnectorFocuses[ k_unSingleOutputVirtualConnectorKey ] = global_focus_t
-@@ -10958,6 +10974,9 @@ steamcompmgr_main(int argc, char **argv)
+@@ -11089,6 +11105,9 @@ steamcompmgr_main(int argc, char **argv)
  			update_mode_atoms(root_ctx, &flush_root);
  		}
  
