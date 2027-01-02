@@ -155,6 +155,7 @@
     <string name="game_env_hud">DXVK overlay for D3D9–11. fps displays frame rate; unset hides it.</string>
     <string name="game_env_dxvk_config">DXVK settings separated by semicolons. Recent builds use dxvk.maxFrameRate for frame limiting; prefer Steam\'s Quick Access menu frame limiter for ordinary play.</string>
     <string name="game_env_cores">CPU cores for this game, such as 0-4 or 0,2,4, in place of the session\'s game cores. Fewer cores run cooler.</string>
+    <string name="game_env_gpu_top_clock">Use 1 to hold the GPU at its top clock or 0 to let it slow down. Holding the clock can increase heat and battery use.</string>
     <string name="game_env_vkd3d_limit">D3D12 frame-rate limit. 0 disables the limit.</string>
     <string name="game_env_glthread">Mesa OpenGL threading. true can help CPU-limited OpenGL games; test per game.</string>
     <string name="sync_backend_title">Wine sync</string>
@@ -782,6 +783,8 @@
     <string name="perf_gpu">GPU</string>
     <string name="perf_cap_off">Off</string>
     <string name="perf_gpuclock">Hold the GPU at its top clock</string>
+    <string name="perf_gpuclock_override_on">This game has the hold turned on in Game environment. The switch sets the default.</string>
+    <string name="perf_gpuclock_override_off">This game has the hold turned off in Game environment. The switch sets the default.</string>
     <string name="perf_menu_fan_off">Fan off on DroidDeck\'s menus</string>
     <string name="perf_menu_fan_off_hint">Game Space runs the fan whenever DroidDeck is open. This keeps it off on the home screen and Steam\'s menus. Game Space\'s fan setting applies again once a game starts.</string>
     <string name="perf_graphics_memory_limit">Graphics memory limit</string>
