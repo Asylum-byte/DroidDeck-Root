@@ -56,6 +56,7 @@ internal fun sampleState(
     adbPaired: Boolean = false,
     clearCachedApps: Boolean = false,
     offlineAccount: String? = null,
+    updates: UpdatesState = UpdatesState(),
 ): FrontEndState = FrontEndState(
     installed = "ubuntu-r1", ready = ready, available = "ubuntu-r1", busy = false, stage = "", percent = 0,
     desktopInstalled = true, offlineAccount = offlineAccount, frameGenLabel = "Off", romsDir = null, logsEnabled = true,
@@ -65,7 +66,7 @@ internal fun sampleState(
         FrozenEntry("slot-2", "Steam", System.currentTimeMillis() - 80 * 60_000, 1_200_000_000L, null),
     ) else emptyList(),
     sessionSnapshots = frozen != null, storesSort = storesSort, pageKey = pageKey,
-    adbPaired = adbPaired, clearCachedApps = clearCachedApps,
+    adbPaired = adbPaired, clearCachedApps = clearCachedApps, updates = updates,
 )
 
 internal val sampleActions: FrontEndActions = FrontEndActions(
