@@ -6,6 +6,7 @@ import android.os.StatFs
 import android.os.storage.StorageManager
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.session.CardCaches
+import com.droiddeck.launcher.session.CardPrograms
 import com.droiddeck.launcher.session.ProtonOnCard
 import com.droiddeck.launcher.session.UsbLink
 import java.io.File
@@ -48,6 +49,7 @@ internal object CardVolumes {
             return true
         }
         if (!add(Bucket.TOOLS, File(card.appFolder, ProtonOnCard.FOLDER))) return null
+        if (!add(Bucket.SYSTEM, File(card.appFolder, CardPrograms.FOLDER))) return null
         val caches = File(card.appFolder, CardCaches.FOLDER)
         val folders = caches.listFiles() ?: return if (caches.exists()) null else sizes
         return sizes.takeIf { folders.all { add(CardCaches.bucket(it.name), it) } }

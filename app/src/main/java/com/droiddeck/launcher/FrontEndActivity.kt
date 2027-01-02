@@ -280,6 +280,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         }
     }
     private val mediaRefresh = Runnable {
+        com.droiddeck.launcher.storage.StorageState.mountsChanged()
         refresh()
         refreshAddedGames()
     }
@@ -2381,7 +2382,10 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                 }
                 showRuntimeActions?.let { release ->
                     com.droiddeck.launcher.ui.RuntimeActionsDialog(
-                        onRepair = { showRuntimeActions = null; if (!runtimeChangesBlocked()) install(release) },
+                        onRepair = {
+                            showRuntimeActions = null
+                            repairRuntime(release)
+                        },
                         onRemove = { showRuntimeActions = null; showRemove = true },
                         onDismiss = { showRuntimeActions = null },
                     )
@@ -4615,6 +4619,16 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                 if (!switchLauncherIcon(LauncherIcon.DARK)) restartLauncher()
             }
         }, "reset-settings").start()
+    }
+
+    private fun repairRuntime(release: LinuxRuntimeInstaller.Release) {
+        if (runtimeChangesBlocked()) return
+        val operation = LinuxRuntimeInstaller.beginMaintenance(this, getString(R.string.store_starting)) ?: return
+        busy = true
+        Thread({
+            val ok = operation.run(null) { com.droiddeck.launcher.session.CardPrograms.giveUp(this); null }
+            ui.post { if (ok) install(release) else { busy = false; failed = true } }
+        }, "runtime-repair").start()
     }
 
     private fun removeRuntime() {

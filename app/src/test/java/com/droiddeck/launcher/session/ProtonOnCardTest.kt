@@ -50,12 +50,20 @@ class ProtonOnCardTest {
         dir.walkTopDown().filter { it.isFile }.associate { it.relativeTo(dir).invariantSeparatorsPath to it.readBytes().toList() }
 
     private val big = listOf(
-        "files/lib/wine/aarch64-windows/msxml3.dll", "files/lib/wine/aarch64-windows/wmp.dll",
+        "files/lib/wine/aarch64-windows/kernel32.dll", "files/lib/wine/aarch64-windows/msxml3.dll", "files/lib/wine/aarch64-windows/wmp.dll",
         "files/lib/wine/dxvk/x86_64-windows/d3d8.dll", "files/share/wine/gecko/wine-gecko/xul.dll",
     )
 
     @Test
-    fun bigFilesMoveButNotLinuxOnesNorWhatEveryGameLoads() {
+    fun aBuildThatIsGoneOrHasNothingOnTheCardNeedsNoSpace() {
+        val build = build()
+        ShadowStatFs.registerStats(build, 1 shl 20, 0, 0)
+        assertEquals(0, ProtonOnCard.bringBack(build))
+        assertEquals(0, ProtonOnCard.bringBack(File(tmp.root, "replaced by an update")))
+    }
+
+    @Test
+    fun bigFilesMoveButNotLinuxOnesNorTheTemplatePrefix() {
         assertEquals(big, ProtonOnCard.movable(build()))
     }
 
@@ -67,10 +75,10 @@ class ProtonOnCardTest {
         space(card, b)
         val before = snapshot(b)
         val moved = ProtonOnCard.moveOut(b, card)
-        assertEquals(4_300_000L, moved)
+        assertEquals(5_500_000L, moved)
         assertEquals(big.toSet(), ProtonOnCard.moved(b).keys)
         assertEquals(big.size, File(card, b.name).listFiles()!!.count { it.isFile })
-        assertFalse(Files.isSymbolicLink(File(b, "files/lib/wine/aarch64-windows/kernel32.dll").toPath()))
+        assertFalse(Files.isSymbolicLink(File(b, "files/lib/wine/aarch64-unix/ntdll.so").toPath()))
         assertEquals(before, snapshot(b))
         assertEquals(emptyList<String>(), ProtonOnCard.movable(b))
 

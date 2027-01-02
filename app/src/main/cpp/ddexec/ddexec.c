@@ -204,8 +204,8 @@ static void load(const char *path, struct image *im, uintptr_t page, int layered
         int zero_tail = p->p_memsz > p->p_filesz && (file_end & (page - 1)) != 0;
         if (p->p_filesz > 0) {
             uintptr_t len = round_page(file_end, page) - start;
-            long r = sys6(SYS_mmap, (long)start, (long)len, prot | (zero_tail ? PROT_WRITE_ : 0),
-                          MAP_PRIVATE_ | MAP_FIXED_, fd, (long)trunc_page(p->p_offset, page));
+            long r = layer_map(start, len, (u64)(prot | (zero_tail ? PROT_WRITE_ : 0)), MAP_PRIVATE_ | MAP_FIXED_, fd,
+                               trunc_page(p->p_offset, page));
             if (r < 0 && r > -4096) map_failed(path, r);
             if (zero_tail) {
                 for (volatile char *z = (volatile char *)file_end; (uintptr_t)z < round_page(file_end, page); z++) *z = 0;

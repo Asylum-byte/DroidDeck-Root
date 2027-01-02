@@ -3440,6 +3440,12 @@
     <string name="storage_default_hint">Các bản cài mới từ cửa hàng sẽ vào vị trí đã chọn. Game hiện có vẫn ở nguyên chỗ. Thư viện Steam giữ thiết lập riêng.</string>
     <string name="storage_shared_mount">Bộ nhớ điện thoại trong Linux</string>
     <string name="storage_shared_mount_hint">Gắn bộ nhớ trong của điện thoại tại /root/Storage. Khi tắt, chỉ các thư mục trò chơi bạn đã thêm từ đó được gắn. Thẻ SD không bị ảnh hưởng. Áp dụng từ phiên tiếp theo.</string>
+    <string name="storage_card_all">Giữ nhiều nhất có thể trên thẻ SD</string>
+    <string name="storage_card_all_hint">Steam, Proton và dữ liệu trò chơi chuyển sang thẻ, và các tệp mới cũng vậy. Bản lưu vẫn ở trong máy. Steam và trò chơi khởi động lâu hơn một chút và cần có thẻ.</string>
+    <string name="storage_card_choose">Chọn những gì nằm trên thẻ</string>
+    <string name="storage_card_insert">Lắp thẻ SD để thay đổi mục này.</string>
+    <string name="storage_card_format">Thẻ SD này không thể chứa Steam và hệ thống Linux. Hãy định dạng thẻ thành exFAT để chuyển chúng sang đó.</string>
+    <string name="storage_card_held">Một phiên đã lưu vẫn đang dùng các tệp này. Chúng sẽ được chuyển khi phiên đó không còn.</string>
     <string name="storage_proton_card">Giữ Proton trên thẻ SD</string>
     <string name="storage_proton_card_hint">Chuyển các tệp Windows của Proton sang thẻ, khoảng 1,5 GB mỗi phiên bản. Trò chơi khởi động chậm hơn vài giây và cần thẻ được lắp vào.</string>
     <string name="storage_proton_card_moving">Đang chuyển Proton… %1$d%%</string>
@@ -3457,6 +3463,9 @@
     <string name="storage_card_steam_art_hint">Steam vẫn khởi động nhanh như cũ. Không có thẻ, Steam sẽ tải lại hình ảnh.</string>
     <string name="storage_card_steam_tools">Giữ môi trường Linux và trình cài đặt của Steam trên thẻ SD</string>
     <string name="storage_card_steam_tools_hint">Trò chơi khởi động nhanh như cũ, nhưng một vài trò chơi mất nhiều thời gian hơn một lần. Khi không có thẻ, một số trò chơi có thể không khởi động được.</string>
+    <string name="storage_card_programs">Giữ Steam và hệ thống Linux trên thẻ SD</string>
+    <string name="storage_card_programs_hint">Steam và trò chơi khởi động lâu hơn một chút. Không có thẻ thì không gì khởi động được.</string>
+    <string name="storage_card_programs_missing">Steam và hệ thống Linux nằm trên thẻ SD chưa được lắp. Hãy lắp thẻ, hoặc sửa chữa môi trường chạy để tải lại.</string>
     <string name="storage_card_frees">Giải phóng %1$s.</string>
     <string name="storage_card_moving">Đang chuyển tệp… %1$d%%</string>
     <string name="storage_card_no_space">Không đủ dung lượng trống: chuyển các tệp này cần khoảng %1$s</string>

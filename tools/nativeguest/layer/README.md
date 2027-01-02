@@ -60,6 +60,19 @@ loader. Started from here, the preloader maps Android's linker itself, which loo
 - `SECCOMP_RET_USER_NOTIF` hands each call to another process, as `ptrace` does for proot. That process cannot make
   `execve()`, `fork()` or `chdir()` for the program.
 
+## Libraries on an SD card
+
+The app can keep large files of the system, Steam, Proton and the x86 libraries on a card (`CardPrograms.kt`), each
+behind a link. Android mounts cards `noexec`: the kernel maps a file from there for reading, never to run it.
+
+- `card_code.c` answers the loader's `mmap()` of a code segment that the kernel refuses. It copies that segment, not the
+  library, to `/var/cache/droiddeck-card-code` and maps the copy. The name is a hash of the file's path, size and time and
+  of the segment, so a changed library gets a new copy. Without room for one the code goes to memory.
+- The hook shows such a link as the file it stands for (`leads_to_card_file()` in `hook/paths.c`): `lstat()`, `readlink()`,
+  `readdir()`, `O_NOFOLLOW` and `realpath()` do not tell it from one inside. `cp -a` copies the file, and FEX, which follows
+  links inside its root only, finds its libraries.
+- Programs and scripts stay inside, as Android starts nothing from a card.
+
 ## Session snapshots
 
 A saved process keeps the layer's memory, but a filter cannot be saved. `ddsnap` calls `ddl_shared.install`

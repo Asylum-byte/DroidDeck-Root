@@ -3433,6 +3433,12 @@
     <string name="storage_default_hint">從商店新安裝的遊戲會安裝到所選位置。現有遊戲維持原位。Steam 收藏庫保有自己的設定。</string>
     <string name="storage_shared_mount">在 Linux 中使用手機儲存空間</string>
     <string name="storage_shared_mount_hint">將手機內部儲存空間掛載到 /root/Storage。關閉後，只會掛載你從中加入的遊戲資料夾。不影響 SD 卡。下次工作階段生效。</string>
+    <string name="storage_card_all">盡可能多地保留在 SD 卡上</string>
+    <string name="storage_card_all_hint">Steam、Proton 和遊戲資料會移到卡上，新檔案亦會隨之移動。存檔保留在裝置內。Steam 和遊戲的啟動時間會稍長，並需要該卡。</string>
+    <string name="storage_card_choose">選擇放在卡上的內容</string>
+    <string name="storage_card_insert">請插入 SD 卡以更改此項。</string>
+    <string name="storage_card_format">此 SD 卡無法存放 Steam 和 Linux 系統。請將其格式化為 exFAT 後再移動。</string>
+    <string name="storage_card_held">已儲存的工作階段仍在使用這些檔案。該工作階段不在後，檔案便會移動。</string>
     <string name="storage_proton_card">將 Proton 保留在 SD 卡上</string>
     <string name="storage_proton_card_hint">將 Proton 的 Windows 檔案移到卡上，每個版本約 1.5 GB。遊戲啟動會慢幾秒，且需要插入 SD 卡。</string>
     <string name="storage_proton_card_moving">正在移動 Proton… %1$d%%</string>
@@ -3450,6 +3456,9 @@
     <string name="storage_card_steam_art_hint">Steam 啟動速度不變。沒有 SD 卡時，Steam 會重新下載圖片。</string>
     <string name="storage_card_steam_tools">將 Steam 的 Linux 執行環境和安裝程式保存在 SD 卡上</string>
     <string name="storage_card_steam_tools_hint">遊戲啟動速度不變，但少數遊戲會有一次啟動較慢。沒有記憶卡時，部分遊戲可能無法啟動。</string>
+    <string name="storage_card_programs">將 Steam 和 Linux 系統保留在 SD 卡上</string>
+    <string name="storage_card_programs_hint">Steam 和遊戲的啟動時間會稍長。沒有該卡時，任何內容都無法啟動。</string>
+    <string name="storage_card_programs_missing">Steam 和 Linux 系統位於未插入的 SD 卡上。請插入該卡，或修復執行環境以重新下載。</string>
     <string name="storage_card_frees">可釋放 %1$s。</string>
     <string name="storage_card_moving">正在移動檔案… %1$d%%</string>
     <string name="storage_card_no_space">可用空間不足：移動這些檔案約需 %1$s</string>

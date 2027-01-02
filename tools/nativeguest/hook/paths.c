@@ -89,6 +89,9 @@ struct ddnatv_bind {
 // as many as the session has: a fixed table dropped what came after its 128th entry
 static struct ddnatv_bind *g_binds = NULL;
 static int g_nbinds = 0;
+static const struct ddnatv_bind *g_card_programs = NULL;
+static const struct ddnatv_bind *g_card_any = NULL; // the same or the one of Proton
+static size_t g_card_files_len = 0;                 // how much of its source is the app's folder of the card
 static char *g_binds_raw = NULL;
 static char *g_binds_kernel = NULL;
 // The phone's internal storage is mounted at its own path only when the user lets Linux see it
@@ -147,6 +150,15 @@ static uint64_t ddnatv_hash(const char *s) {
         h *= 1099511628211ULL;
     }
     return h;
+}
+
+static const struct ddnatv_bind *card_folder(const char *folder) {
+    size_t len = strlen(folder);
+    for (int i = 0; i < g_nbinds; i++) {
+        const struct ddnatv_bind *b = &g_binds[i];
+        if (b->src_len > len && strcmp(b->src + b->src_len - len, folder) == 0 && strstr(b->src, "/Android/data/")) return b;
+    }
+    return NULL;
 }
 
 static void ddnatv_load_binds(const char *spec, const char *known) {
@@ -234,6 +246,9 @@ static void ddnatv_load_binds(const char *spec, const char *known) {
     qsort(binds, (size_t)n, sizeof(binds[0]), ddnatv_bind_longer_first);
     g_binds = binds;
     g_nbinds = n;
+    g_card_programs = card_folder("/files/programs");
+    g_card_any = g_card_programs ? g_card_programs : card_folder("/files/proton");
+    if (g_card_any) g_card_files_len = (size_t)(strrchr(g_card_any->src, '/') - g_card_any->src);
     g_binds_raw = raw;
     g_shared_storage_hidden = g_nbinds > 0;
     for (int i = 0; i < g_nbinds; i++)
@@ -975,7 +990,15 @@ static int on_marked_card(const char *host) {
     return state == 3 || (state == 0 && !is_never_a_card(b->src) && card_is_marked(b->src, next_folder(b->src, 0)));
 }
 
+// The app's own files there are never links, and asking the card costs as much as opening the file
+static int is_no_link_on_card(const char *host) {
+    if (!g_card_any || strncmp(host, g_card_any->src, g_card_files_len) != 0) return 0;
+    host += g_card_files_len;
+    return strncmp(host, "/programs/", 10) == 0 || strncmp(host, "/proton/", 8) == 0 || strncmp(host, "/caches/windows-", 16) == 0;
+}
+
 static long read_link_or_card_link(const char *host, char *target, size_t size) {
+    if (is_no_link_on_card(host)) return -EINVAL;
     long n = raw_readlinkat(AT_FDCWD, host, target, size);
     if (n != -EINVAL || !on_marked_card(host)) return n;
     n = read_card_link(host, target, size);
@@ -1941,6 +1964,131 @@ static int is_card_link_at(int dirfd, const char *path) {
 #endif
 }
 
+// The app keeps the contents of large files of the system, Steam and its runtimes in one folder of a card, each behind
+// a link (CardPrograms.kt). Programs are to find files there: cp -a would copy such a link, and a change to one copy
+// would then be a change to both.
+static int is_card_file(const char *target) {
+#if defined(__aarch64__)
+    const struct ddnatv_bind *b = g_card_programs;
+    return b && is_path_prefix(target, b->src, b->src_len) && target[b->src_len] == '/';
+#else
+    (void)target;
+    return 0;
+#endif
+}
+
+static int leads_to_card_file(int dirfd, const char *host, char target[PATH_MAX]) {
+#if defined(__aarch64__)
+    if (!host || !host[0] || !g_card_programs) return 0;
+    long n = raw_readlinkat(dirfd, host, target, PATH_MAX - 1);
+    if (n <= 0) return 0;
+    target[n] = '\0';
+    struct stat st; // the links in /proc/<pid>/fd lead to open files and are links to programs, too
+    return is_card_file(target) && raw_fstatat(dirfd, host, &st, AT_SYMLINK_NOFOLLOW) == 0 &&
+           (st.st_mode & 0777) == 0777 && st.st_size == n;
+#else
+    (void)dirfd; (void)host; (void)target;
+    return 0;
+#endif
+}
+
+static const char *rewrite_path(const char *path, char *buffer, size_t bufsize);
+
+// Each look-up of a whole path on a card asks Android's media service about every folder on the way. A helper of the
+// session's log writer keeps the folders with the app's files open and lists them by the hash of their path: through
+// that, only the file itself is asked about. NULL when [host] leads to no file there. The caller tries the whole path after a failure.
+static const char *near_card_file(const char *host, char near[PATH_MAX]) {
+#if defined(__aarch64__)
+    char at[PATH_MAX], next[PATH_MAX];
+    if (!g_card_any || !host || host[0] != '/' || ddnatv_copy_cstr(at, sizeof(at), host) >= sizeof(at) - 1) return NULL;
+    for (int links = 0; links < 5; links++) {
+        if (strncmp(at, g_card_any->src, g_card_files_len) != 0 || at[g_card_files_len] != '/') {
+            long n = raw_readlinkat(AT_FDCWD, at, next, sizeof(next) - 1);
+            if (n <= 0 || next[0] != '/') return NULL;
+            next[n] = '\0';
+            strcpy(at, next);
+            continue;
+        }
+        char *name = strrchr(at, '/');
+        *name++ = '\0';
+        static char list[PATH_MAX]; // the same for every thread that gets here first
+        static int known;
+        if (!__atomic_load_n(&known, __ATOMIC_ACQUIRE)) {
+            char mapped[PATH_MAX];
+            ddnatv_copy_cstr(list, sizeof(list), rewrite_path("/run/droiddeck/card", mapped, sizeof(mapped)));
+            __atomic_store_n(&known, 1, __ATOMIC_RELEASE);
+        }
+        return (size_t)snprintf(near, PATH_MAX, "%s/%016llx/%s", list, (unsigned long long)ddnatv_hash(at), name) < PATH_MAX ? near : NULL;
+    }
+#else
+    (void)host; (void)near;
+#endif
+    return NULL;
+}
+
+static int in_wine_prefix(const char *path) {
+    return strstr(path, "/pfx/") || strstr(path, "/drive_c/") || strstr(path, "/dosdevices/");
+}
+
+// Whether a link of [size] bytes can be one of those, told without asking the kernel: Wine looks at each of the
+// thousands of links in a prefix, over and over. The app names a file <up to 8 hex digits>-<name of the link>.
+static int may_lead_to_card_file(const char *host, long long size) {
+#if defined(__aarch64__)
+    if (!g_card_programs || !host) return 0;
+    const char *slash = strrchr(host, '/');
+    long long digits = size - (long long)g_card_programs->src_len - 2 - (long long)strlen(slash ? slash + 1 : host);
+    if (digits > 0 && digits <= 8) return 1;
+    // A program renamed the link. Where a relative name is costs as much to ask as where the link leads.
+    return host[0] == '/' ? !in_wine_prefix(host) : size > (long long)g_card_programs->src_len + 1;
+#else
+    (void)host; (void)size;
+    return 0;
+#endif
+}
+
+static void present_card_file(int dirfd, const char *host, struct stat *st) {
+#if defined(__aarch64__)
+    char target[PATH_MAX];
+    struct stat file;
+    if (st && S_ISLNK(st->st_mode) && may_lead_to_card_file(host, st->st_size) && leads_to_card_file(dirfd, host, target) && raw_fstatat(AT_FDCWD, target, &file, 0) == 0) *st = file;
+#else
+    (void)dirfd; (void)host; (void)st;
+#endif
+}
+
+// Where the file is that [given] leads to when the kernel names its contents on the card
+static int card_file_place(const char *given, char place[PATH_MAX]) {
+#if defined(__aarch64__)
+    char at[PATH_MAX], next[PATH_MAX];
+    if (strlen(given) >= sizeof(at)) return 0;
+    strcpy(at, given);
+    for (int links = 0; links < 40; links++) {
+        char *name = strrchr(at, '/');
+        long n = name ? raw_readlinkat(AT_FDCWD, at, next, sizeof(next) - 1) : 0;
+        if (n <= 0) return 0;
+        next[n] = '\0';
+        if (is_card_file(next)) {
+            *name++ = '\0';
+            if (!ddnatv_kernel_realpath(at[0] ? at : "/", place)) return 0;
+            size_t len = strlen(place);
+            if (len + strlen(name) + 2 > PATH_MAX) return 0;
+            if (len > 1) place[len++] = '/';
+            strcpy(place + len, name);
+            return 1;
+        }
+        if (next[0] == '/') {
+            strcpy(at, next);
+        } else {
+            if ((size_t)(name + 1 - at) + (size_t)n >= sizeof(at)) return 0;
+            memcpy(name + 1, next, (size_t)n + 1);
+        }
+    }
+#else
+    (void)given; (void)place;
+#endif
+    return 0;
+}
+
 static int present_card_link(const char *host, struct stat *st) {
     if (!st || !S_ISREG(st->st_mode) || st->st_size != 4111) return 0;
     char target[PATH_MAX];
@@ -1957,6 +2105,10 @@ static int present_card_link(const char *host, struct stat *st) {
 
 static int opens_last_link(int flags) {
     return (flags & O_NOFOLLOW) || (flags & (O_CREAT | O_EXCL | O_PATH)) == (O_CREAT | O_EXCL);
+}
+
+static int reads_last_link(int flags) {
+    return !(flags & (O_ACCMODE | O_CREAT | O_TRUNC | O_NOFOLLOW | O_PATH));
 }
 
 static int refuses_card_link(const char *host, int flags) {
@@ -1977,15 +2129,7 @@ static int refuses_card_link(const char *host, int flags) {
 
 // The app keeps Proton's files on a card in one folder. A card has no file rights, so nothing else stops a program that
 // replaces or removes a library in its prefix: Wine follows the links and would do it to the file that every prefix uses.
-static const struct ddnatv_bind *proton_on_card(void) {
-    static const char folder[] = "/files/proton";
-    for (int i = 0; i < g_nbinds; i++) {
-        const struct ddnatv_bind *b = &g_binds[i];
-        if (b->src_len >= sizeof(folder) && strcmp(b->src + b->src_len - (sizeof(folder) - 1), folder) == 0 &&
-            strstr(b->src, "/Android/data/")) return b;
-    }
-    return NULL;
-}
+static const struct ddnatv_bind *proton_on_card(void) { return card_folder("/files/proton"); }
 
 // For a path whose last link is not followed, as in unlink and rename
 static int changes_proton_on_card(int dirfd, const char *host) {

@@ -24,7 +24,7 @@ object WinComponents {
     const val CATALOG_URL = "https://raw.githubusercontent.com/Droid-Deck/DroidDeck-Components/main/components.json"
     private const val SELECTION = "wincomponents.json"
     private const val GUEST_SELECTION = "root/.config/droiddeck/wincomponents.json"
-    private const val STORE = "opt/droiddeck/wincomponents"
+    internal const val STORE = "opt/droiddeck/wincomponents"
     private val ID = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
     private val FILE_STEPS = setOf("download_archive", "archive_extract", "copy_dll", "copy_file", "override_dll", "register_dll")
     private val INSTALLER_STEPS = setOf("install_exe", "install_msi")

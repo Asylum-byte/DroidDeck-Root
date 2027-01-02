@@ -3467,6 +3467,12 @@
     <string name="storage_default_hint">Az új áruházi telepítések a kiválasztott helyre kerülnek. A meglévő játékok a helyükön maradnak. A Steam-könyvtárak megtartják saját beállításukat.</string>
     <string name="storage_shared_mount">Telefontárhely a Linuxban</string>
     <string name="storage_shared_mount_hint">Csatolja a telefon belső tárhelyét a /root/Storage helyre. Kikapcsolva csak az onnan hozzáadott játékmappák lesznek csatolva. Az SD-kártyákat nem érinti. A következő munkamenettől érvényes.</string>
+    <string name="storage_card_all">A lehető legtöbb tárolása az SD-kártyán</string>
+    <string name="storage_card_all_hint">A Steam, a Proton és a játékadatok a kártyára kerülnek, és az új fájlok követik őket. A mentések az eszközön maradnak. A Steam és a játékok kicsit lassabban indulnak, és szükségük van a kártyára.</string>
+    <string name="storage_card_choose">Válassza ki, mi kerüljön a kártyára</string>
+    <string name="storage_card_insert">A módosításhoz helyezze be az SD-kártyát.</string>
+    <string name="storage_card_format">Ez az SD-kártya nem tudja tárolni a Steamet és a Linux-rendszert. Formázza exFAT-ra, hogy áthelyezhetők legyenek.</string>
+    <string name="storage_card_held">Egy mentett munkamenet még használja ezeket a fájlokat. Akkor kerülnek át, amikor az már nincs meg.</string>
     <string name="storage_proton_card">Proton megtartása az SD-kártyán</string>
     <string name="storage_proton_card_hint">Áthelyezi a Proton Windows-fájljait a kártyára, verziónként körülbelül 1,5 GB. A játékok néhány másodperccel lassabban indulnak, és a kártyának be kell lennie helyezve.</string>
     <string name="storage_proton_card_moving">Proton áthelyezése… %1$d%%</string>
@@ -3484,6 +3490,9 @@
     <string name="storage_card_steam_art_hint">A Steam ugyanolyan gyorsan indul. Kártya nélkül a Steam újra letölti a képeket.</string>
     <string name="storage_card_steam_tools">A Steam Linux-környezeteinek és telepítőinek tárolása az SD-kártyán</string>
     <string name="storage_card_steam_tools_hint">A játékok ugyanolyan gyorsan indulnak, de néhánynak egyszer tovább tart. A kártya nélkül előfordulhat, hogy néhány játék nem indul el.</string>
+    <string name="storage_card_programs">A Steam és a Linux-rendszer tárolása az SD-kártyán</string>
+    <string name="storage_card_programs_hint">A Steam és a játékok kicsit lassabban indulnak. A kártya nélkül semmi sem indul el.</string>
+    <string name="storage_card_programs_missing">A Steam és a Linux-rendszer olyan SD-kártyán van, amely nincs behelyezve. Helyezze be, vagy javítsa a futtatókörnyezetet az újbóli letöltéshez.</string>
     <string name="storage_card_frees">%1$s hely szabadul fel.</string>
     <string name="storage_card_moving">Fájlok áthelyezése… %1$d%%</string>
     <string name="storage_card_no_space">Nincs elég szabad hely: a fájlok áthelyezéséhez körülbelül %1$s kell</string>

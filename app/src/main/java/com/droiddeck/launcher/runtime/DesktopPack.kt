@@ -2,6 +2,7 @@ package com.droiddeck.launcher.runtime
 
 import com.droiddeck.launcher.core.FileUtils
 import com.droiddeck.launcher.core.Hashes
+import com.droiddeck.launcher.session.CardPrograms
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -161,7 +162,7 @@ internal object DesktopPack {
         val path = file.toPath()
         return when (entry.type) {
             'L' -> Files.isSymbolicLink(path) && Files.readSymbolicLink(path).toString() == entry.value
-            'F' -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) && file.length() == entry.size &&
+            'F' -> (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || CardPrograms.onCard(file) != null) && file.length() == entry.size &&
                 Hashes.sha256(file).equals(entry.value, ignoreCase = true)
             else -> false
         }

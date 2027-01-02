@@ -3467,6 +3467,12 @@
     <string name="storage_default_hint">Новите инсталации от магазини отиват в избраното място. Съществуващите игри остават, където са. Библиотеките на Steam запазват собствената си настройка.</string>
     <string name="storage_shared_mount">Хранилище на телефона в Linux</string>
     <string name="storage_shared_mount_hint">Монтира вътрешната памет на телефона ви в /root/Storage. Когато е изключено, се монтират само папките с игри, които сте добавили от нея. SD картите не се засягат. Прилага се от следващата сесия.</string>
+    <string name="storage_card_all">Съхраняване на възможно най-много на SD картата</string>
+    <string name="storage_card_all_hint">Steam, Proton и данните на игрите се преместват на картата, а новите файлове ги следват. Записаните игри остават в устройството. Steam и игрите стартират малко по-бавно и се нуждаят от картата.</string>
+    <string name="storage_card_choose">Изберете какво да е на картата</string>
+    <string name="storage_card_insert">Поставете SD картата, за да промените това.</string>
+    <string name="storage_card_format">Тази SD карта не може да съхранява Steam и Linux системата. Форматирайте я като exFAT, за да ги преместите.</string>
+    <string name="storage_card_held">Запазена сесия все още използва тези файлове. Те ще се преместят, когато тя изчезне.</string>
     <string name="storage_proton_card">Запазване на Proton на SD картата</string>
     <string name="storage_proton_card_hint">Премества файловете на Proton за Windows от Proton на картата, около 1,5 GB за всяка версия. Игрите стартират с няколко секунди по-бавно и изискват поставена карта.</string>
     <string name="storage_proton_card_moving">Преместване на Proton… %1$d%%</string>
@@ -3484,6 +3490,9 @@
     <string name="storage_card_steam_art_hint">Steam стартира също толкова бързо. Без картата Steam изтегля графиките отново.</string>
     <string name="storage_card_steam_tools">Съхраняване на Linux средите и инсталаторите на Steam на SD картата</string>
     <string name="storage_card_steam_tools_hint">Игрите стартират също толкова бързо, но на някои им е нужно повече време еднократно. Без картата някои игри може да не стартират.</string>
+    <string name="storage_card_programs">Съхраняване на Steam и Linux системата на SD картата</string>
+    <string name="storage_card_programs_hint">Steam и игрите стартират малко по-бавно. Без картата нищо не стартира.</string>
+    <string name="storage_card_programs_missing">Steam и Linux системата са на SD карта, която не е поставена. Поставете я или поправете средата, за да се изтеглят отново.</string>
     <string name="storage_card_frees">Освобождава %1$s.</string>
     <string name="storage_card_moving">Преместване на файлове… %1$d%%</string>
     <string name="storage_card_no_space">Няма достатъчно свободно място: преместването на тези файлове изисква около %1$s</string>

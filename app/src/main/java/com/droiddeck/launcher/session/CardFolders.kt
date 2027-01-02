@@ -30,6 +30,13 @@ internal object CardFolders {
 
     class NoSpace(val needed: Long) : IOException("needs $needed bytes free")
 
+    /** A saved session opens its files again by their paths. */
+    class Held : IOException("a saved session holds these files")
+
+    class WrongFormat : IOException("the card does not keep file times")
+
+    class OtherCard : IOException("another card holds some of these files")
+
     /** The app's folder on a removable card, or null while none is mounted. */
     fun root(context: Context): File? {
         val primary = context.getExternalFilesDir(null)?.absolutePath
@@ -48,7 +55,6 @@ internal object CardFolders {
 
     private class Scan(var clean: Boolean = true)
 
-    /** Bytes of a file or of a folder's files, links not followed. */
     /** Bytes of [f] that are inside. A link has none: a walk that starts at one would ask the card about it. */
     fun size(f: File, cancelled: () -> Boolean = { false }): Long = if (link(f) != null) 0 else
         f.walkTopDown().onEnter { link(it) == null }.onEach { stopIf(cancelled) }.filter { link(it) == null && it.isFile }.sumOf { it.length() }
@@ -95,7 +101,7 @@ internal object CardFolders {
             // The other copy goes next: this one has to survive a card pulled out right after
             sink.fd.sync()
         }
-    }
+    }.also { to.setLastModified(from.lastModified()) }
 
     private fun copyTree(from: File, to: File, cancelled: () -> Boolean, counted: (Long) -> Unit) {
         val base = from.toPath()
@@ -186,13 +192,18 @@ internal object CardFolders {
         return bytes
     }
 
-    /** Brings the folders of [build] that [links] names back from the card; returns the bytes brought back. */
-    fun bringBack(build: File, links: Map<String, File>, cancelled: () -> Boolean = { false }, counted: (Long) -> Unit = {}): Long {
+    /**
+     * Brings the folders of [build] that [links] names back from the card; returns the bytes brought back. The card's
+     * own go unless [clears] is false, for when other links may lead there.
+     */
+    fun bringBack(build: File, links: Map<String, File>, cancelled: () -> Boolean = { false }, clears: Boolean = true, counted: (Long) -> Unit = {}): Long {
+        if (links.isEmpty()) return 0
         val missing = links.filterValues { stopIf(cancelled); !it.exists() }.keys
         if (missing.isNotEmpty()) throw IOException("the card that holds ${missing.first()} is not there")
         val bytes = links.values.sumOf { size(it, cancelled) }
         val free = runCatching { StatFs(build.path).availableBytes }.getOrDefault(build.usableSpace)
         if (free < bytes + SPARE_BYTES) throw NoSpace(bytes + SPARE_BYTES)
+        val users = links.values.groupingBy { it }.eachCount().toMutableMap()
         for ((rel, target) in links) {
             val inside = File(build, rel)
             val part = File(inside.path + COPYING)
@@ -207,7 +218,8 @@ internal object CardFolders {
                     throw IOException("cannot put $rel back")
                 }
             }
-            clear(target, cancelled)
+            users.computeIfPresent(target) { _, n -> n - 1 }
+            if (clears && users[target] == 0) clear(target, cancelled)
         }
         return bytes
     }

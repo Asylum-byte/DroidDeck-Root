@@ -1419,17 +1419,60 @@ object SessionPrefs {
     @JvmStatic
     fun mountSharedStorage(context: Context): Boolean = prefs(context).getBoolean("mountSharedStorage", true)
 
-    fun protonOnCard(context: Context): Boolean = prefs(context).getBoolean("protonOnCard", false)
+    /** Every card switch that was not set by itself follows this one, and so does each that a later version adds. */
+    fun allOnCard(context: Context): Boolean = prefs(context).getBoolean("allOnCard", false)
 
-    fun setProtonOnCard(context: Context, on: Boolean) {
-        prefs(context).edit().putBoolean("protonOnCard", on).apply()
+    // The Storage page and the move after a session change cardReturns at the same time
+    private val cardLock = Any()
+
+    fun setAllOnCard(context: Context, on: Boolean) = synchronized(cardLock) {
+        prefs(context).edit().putBoolean("allOnCard", on).remove(CARD_RETURNS)
+            .apply { (CardCaches.Kind.entries + null).forEach { remove(cardKey(it)) } }.apply()
     }
 
-    fun cacheOnCard(context: Context, kind: CardCaches.Kind): Boolean = prefs(context).getBoolean("cacheOnCard.${kind.key}", false)
-
-    fun setCacheOnCard(context: Context, kind: CardCaches.Kind, on: Boolean) {
-        prefs(context).edit().putBoolean("cacheOnCard.${kind.key}", on).apply()
+    /** A new install with a card in it starts on the card. Whoever had a choice keeps it. */
+    fun startOnCard(context: Context) {
+        if (!prefs(context).contains("allOnCard") && CardFolders.root(context) != null) setAllOnCard(context, true)
     }
+
+    private const val CARD_RETURNS = "cardReturns"
+
+    private fun cardKey(kind: CardCaches.Kind?) = if (kind == null) "protonOnCard" else "cacheOnCard.${kind.key}"
+
+    /** Whether files of [kind], or Proton's for null, can be on a card. */
+    fun onCard(context: Context, kind: CardCaches.Kind?): Boolean = prefs(context).getBoolean(cardKey(kind), allOnCard(context))
+
+    fun setOnCard(context: Context, kind: CardCaches.Kind?, on: Boolean) = synchronized(cardLock) {
+        prefs(context).edit().putBoolean(cardKey(kind), on).putStringSet(CARD_RETURNS, cardReturns(context) - cardKey(kind)).apply()
+    }
+
+    private fun cardReturns(context: Context): Set<String> = prefs(context).getStringSet(CARD_RETURNS, null).orEmpty()
+
+    /** Whether the switch of [kind] was turned off and its files are not all back. Until they are, [onCard] stays true. */
+    fun returning(context: Context, kind: CardCaches.Kind?) = cardKey(kind) in cardReturns(context)
+
+    /** What the switch of [kind] says. */
+    fun staysOnCard(context: Context, kind: CardCaches.Kind?) = onCard(context, kind) && !returning(context, kind)
+
+    fun returnFromCard(context: Context, kind: CardCaches.Kind?) = synchronized(cardLock) {
+        prefs(context).edit().putStringSet(CARD_RETURNS, cardReturns(context) + cardKey(kind)).apply()
+    }
+
+    /** The files of [kind] are back. Does nothing when its switch was turned on again since. */
+    fun returned(context: Context, kind: CardCaches.Kind?) = synchronized(cardLock) {
+        if (returning(context, kind)) setOnCard(context, kind, false)
+    }
+
+    fun returnAllFromCard(context: Context) = synchronized(cardLock) {
+        val kinds = CardCaches.switches(context)
+        val were = kinds.associateWith { onCard(context, it) }
+        prefs(context).edit().putBoolean("allOnCard", false).putStringSet(CARD_RETURNS, kinds.map(::cardKey).toSet())
+            .apply { were.forEach { (kind, on) -> putBoolean(cardKey(kind), on) } }.apply()
+    }
+
+    fun protonOnCard(context: Context): Boolean = onCard(context, null)
+
+    fun cacheOnCard(context: Context, kind: CardCaches.Kind): Boolean = onCard(context, kind)
 
     fun setMountSharedStorage(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean("mountSharedStorage", on).apply()
