@@ -10,19 +10,32 @@ import com.droiddeck.launcher.session.SteamLibraries
 import com.droiddeck.launcher.stores.StoreInstallRoot
 import java.io.File
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 object GameFileSync {
     private const val SHOWN_SKIPPED = 5
+    private const val SYNC_INTERVAL_SECONDS = 30L
     private val worker = Executors.newSingleThreadScheduledExecutor { task -> Thread(task, "game-file-sync").apply { isDaemon = true } }
+    private var syncTask: ScheduledFuture<*>? = null
     private fun prefs(context: Context) = context.getSharedPreferences("game_files", Context.MODE_PRIVATE)
     fun folder(context: Context): String? = prefs(context).getString("folder", null)
 
-    fun start(context: Context) {
+    @Synchronized fun start(context: Context) {
+        if (folder(context) != null) scheduleLocked(context, initialDelaySeconds = 0L)
+    }
+
+    private fun scheduleLocked(context: Context, initialDelaySeconds: Long) {
+        if (syncTask != null) return
         val app = context.applicationContext
-        worker.scheduleWithFixedDelay({
+        syncTask = worker.scheduleWithFixedDelay({
             runCatching { syncConfigured(app) }.onFailure { Log.w("GameFileSync", "Sync failed: ${it.message}") }
-        }, 0, 30, TimeUnit.SECONDS)
+        }, initialDelaySeconds, SYNC_INTERVAL_SECONDS, TimeUnit.SECONDS)
+    }
+
+    private fun cancelLocked() {
+        syncTask?.cancel(false)
+        syncTask = null
     }
 
     /** Games the last sync left alone because their storage was not there. */
@@ -44,11 +57,13 @@ object GameFileSync {
         // Someone is looking: say that a library cannot be read rather than leave its games out unmentioned.
         val skipped = sync(context, folder, everyLibrary = true)
         prefs(context).edit().putString("folder", folder.absolutePath).apply()
+        scheduleLocked(context, initialDelaySeconds = SYNC_INTERVAL_SECONDS)
         return skipped
     }
 
     @Synchronized fun disable(context: Context) {
         prefs(context).edit().remove("folder").remove("skipped").apply()
+        cancelLocked()
     }
 
     @Synchronized private fun sync(context: Context, folder: File, everyLibrary: Boolean = false): List<String> {

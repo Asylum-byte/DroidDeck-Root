@@ -204,9 +204,9 @@ Invalid stored entries fall back to defaults. The global settings reset clears
 both profile and surface settings without reimporting the old mappings.
 
 The shared PC-key definitions are adapted from kingokksa's
-[#1305](https://github.com/Droid-Deck/DroidDeck/pull/1305) at `76fc9b31`.
+[#1305](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/1305) at `76fc9b31`.
 Device capture and identity handling build on the approach in jmarti326's
-[#1202](https://github.com/Droid-Deck/DroidDeck/pull/1202) at `42db788f`.
+[#1202](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/1202) at `42db788f`.
 The initial implementation adapted these parts rather than merging either PR
 wholesale. Upstream subsequently merged #1202; the October 30 integration retains
 its global physical shortcuts, saved assignments and configuration UI alongside
@@ -310,27 +310,27 @@ contract without replacing device-specific calibration or protocol handling.
 Reviewed on 2026-10-24. Several related proposals remain open; this is not a claim
 that no other controller work exists or that this implementation supersedes it.
 
-- [#1202](https://github.com/Droid-Deck/DroidDeck/pull/1202): physical shortcuts and
+- [#1202](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/1202): physical shortcuts and
   capture. The maintainer's
-  [centralization feedback](https://github.com/Droid-Deck/DroidDeck/pull/1202#issuecomment-6299647180)
+  [centralization feedback](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/1202#issuecomment-6299647180)
   motivates one shared assignment model. Questions there about overlapping
   actions inform consumption/ownership; multi-button activation remains deferred.
-- [#1305](https://github.com/Droid-Deck/DroidDeck/pull/1305): screen key mappings,
+- [#1305](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/1305): screen key mappings,
   combinations and layout management. This change shares the action model across
   physical and screen sources, but does not implement that PR's full layout UX.
-- [#1414](https://github.com/Droid-Deck/DroidDeck/pull/1414): external-controller
+- [#1414](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/1414): external-controller
   button and touchpad-press capture, including devices exposing a touchpad press
   as pointer input. Our key capture does not yet implement that pointer-contact
   adapter. It is a concrete area for coordination.
-- [#860](https://github.com/Droid-Deck/DroidDeck/issues/860) and
-  [#1356](https://github.com/Droid-Deck/DroidDeck/issues/1356): desktop controller
+- [#860](https://gitlab.com/droiddeck/DroidDeck/-/issues/860) and
+  [#1356](https://gitlab.com/droiddeck/DroidDeck/-/issues/1356): desktop controller
   input. This implements controller-driven pointer/keyboard actions, not every
   gesture or automatic keyboard behavior requested in #1356.
-- [#581](https://github.com/Droid-Deck/DroidDeck/pull/581): hardware calibration and
+- [#581](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/581): hardware calibration and
   device profiles remain a separate responsibility from action profiles.
-- [#1226](https://github.com/Droid-Deck/DroidDeck/pull/1226): keyboard host selection;
+- [#1226](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/1226): keyboard host selection;
   the local action reuses the existing host rather than implementing another IME.
-- [#1150](https://github.com/Droid-Deck/DroidDeck/pull/1150): raw DualSense input.
+- [#1150](https://gitlab.com/droiddeck/DroidDeck/-/merge_requests/1150): raw DualSense input.
   That proposed adapter will need integration before publication; it is not
   covered merely by the current Android key capture.
 

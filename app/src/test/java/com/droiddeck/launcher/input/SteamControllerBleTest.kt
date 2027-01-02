@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothGattService
+import android.bluetooth.BluetoothProfile
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.PackageManager
@@ -77,6 +78,35 @@ class SteamControllerBleTest {
         drain(handler.looper)
     }
 
+    @Test fun tritonRumbleUsesTwoLittleEndianMotorSpeeds() {
+        assertArrayEquals(byteArrayOf(0x80.toByte(), 0, 0, 0, 0x34, 0x12, 0, 0xcd.toByte(), 0xab.toByte(), 0),
+            SteamControllerBle.rumblePacket(0x1234, 0xabcd))
+    }
+
+    @Test fun fallbackRespectsNativeSubmissionAndEffectExpiry() {
+        assertFalse(SteamControllerBle.fallbackRumbleAllowed(168, 300, 140, 160))
+        assertTrue(SteamControllerBle.fallbackRumbleAllowed(210, 300, 140, 160))
+        assertFalse(SteamControllerBle.fallbackRumbleAllowed(300, 300, 140, 160))
+        assertFalse(SteamControllerBle.fallbackRumbleAllowed(210, 0, 140, 160))
+        assertFalse(SteamControllerBle.OutputKind.FALLBACK_RUMBLE.retry)
+        assertTrue(SteamControllerBle.OutputKind.NATIVE_RUMBLE.retry)
+        assertTrue(SteamControllerBle.OutputKind.OTHER.retry)
+    }
+
+    @Test fun nativeHapticFeatureCommandsHoldBackFallbackRumble() {
+        for (command in listOf(0x8f, 0xea, 0xeb))
+            assertEquals(SteamControllerBle.OutputKind.NATIVE_RUMBLE,
+                SteamControllerBle.nativeOutputKind(true, byteArrayOf(1, command.toByte())))
+        for (id in 0x80..0x85)
+            assertEquals(SteamControllerBle.OutputKind.NATIVE_RUMBLE,
+                SteamControllerBle.nativeOutputKind(false, byteArrayOf(id.toByte(), 0)))
+        assertEquals(SteamControllerBle.OutputKind.OTHER,
+            SteamControllerBle.nativeOutputKind(false, byteArrayOf(0x86.toByte(), 0)))
+        assertEquals(SteamControllerBle.OutputKind.OTHER,
+            SteamControllerBle.nativeOutputKind(true, byteArrayOf(1, 0x87.toByte())))
+        assertEquals(SteamControllerBle.OutputKind.OTHER, SteamControllerBle.nativeOutputKind(true, byteArrayOf(1)))
+    }
+
     @Test fun stopReleasesAndDetachesInputBeforeQueuedCallbacksCanPublish() {
         state(ByteArray(45).apply { this[1] = 1 })
         assertEquals(listOf(57 to true), keys)
@@ -133,6 +163,122 @@ class SteamControllerBleTest {
             retrying.stop()
             drain(looper)
         }
+    }
+
+    @Test fun rejectedServiceDiscoveryClosesTheDeadLinkAndRetries() {
+        val device = BluetoothAdapter.getDefaultAdapter().getRemoteDevice("00:11:22:33:44:66")
+        val gatt = ShadowBluetoothGatt.newInstance(device)
+        ReflectionHelpers.setField(controller, "gatt", gatt)
+        ReflectionHelpers.setField(controller, "running", true)
+        val callback = ReflectionHelpers.getField<BluetoothGattCallback>(controller, "callback")
+        callback.onConnectionStateChange(gatt, BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_CONNECTED)
+        assertNull(ReflectionHelpers.getField<BluetoothGatt?>(controller, "gatt"))
+        assertTrue(handler.hasCallbacks(ReflectionHelpers.getField<Runnable>(controller, "connectTask")))
+        subscribe(controller)
+        callback.onConnectionStateChange(gatt, BluetoothGatt.GATT_FAILURE, BluetoothProfile.STATE_DISCONNECTED)
+        assertTrue(SteamControllerBle.connected)
+    }
+
+    @Test fun incompleteValveServiceDoesNotEndReconnectionForTheSession() {
+        val device = BluetoothAdapter.getDefaultAdapter().getRemoteDevice("00:11:22:33:44:66")
+        val gatt = ShadowBluetoothGatt.newInstance(device)
+        val service = BluetoothGattService(SteamControllerUuids.SERVICE, BluetoothGattService.SERVICE_TYPE_PRIMARY)
+        shadowOf(gatt).addDiscoverableService(service)
+        shadowOf(gatt).setGattCallback(object : BluetoothGattCallback() {})
+        gatt.discoverServices()
+        ReflectionHelpers.setField(controller, "gatt", gatt)
+        ReflectionHelpers.setField(controller, "running", true)
+        ReflectionHelpers.callInstanceMethod<Unit>(controller, "subscribe",
+            ReflectionHelpers.ClassParameter.from(BluetoothGatt::class.java, gatt))
+        assertNull(ReflectionHelpers.getField<BluetoothGatt?>(controller, "gatt"))
+        assertTrue(handler.hasCallbacks(ReflectionHelpers.getField<Runnable>(controller, "connectTask")))
+    }
+
+    @Test fun failedSubscriptionClosesOnlyTheCurrentLinkAndRetries() {
+        val device = BluetoothAdapter.getDefaultAdapter().getRemoteDevice("00:11:22:33:44:66")
+        val gatt = ShadowBluetoothGatt.newInstance(device)
+        val input = BluetoothGattCharacteristic(SteamControllerUuids.INPUT_0X45, BluetoothGattCharacteristic.PROPERTY_NOTIFY, 0)
+        val descriptor = BluetoothGattDescriptor(SteamControllerUuids.CCCD, 0)
+        input.addDescriptor(descriptor)
+        ReflectionHelpers.setField(controller, "gatt", gatt)
+        ReflectionHelpers.setField(controller, "running", true)
+        ReflectionHelpers.setField(controller, "input", input.uuid)
+        val callback = ReflectionHelpers.getField<BluetoothGattCallback>(controller, "callback")
+        callback.onDescriptorWrite(gatt, descriptor, BluetoothGatt.GATT_FAILURE)
+        assertNull(ReflectionHelpers.getField<BluetoothGatt?>(controller, "gatt"))
+        assertTrue(handler.hasCallbacks(ReflectionHelpers.getField<Runnable>(controller, "connectTask")))
+        subscribe(controller)
+        callback.onDescriptorWrite(gatt, descriptor, BluetoothGatt.GATT_FAILURE)
+        assertTrue(SteamControllerBle.connected)
+    }
+
+    @Test fun refusedLocalNotificationsTriggerReconnection() {
+        val device = BluetoothAdapter.getDefaultAdapter().getRemoteDevice("00:11:22:33:44:66")
+        val gatt = ShadowBluetoothGatt.newInstance(device)
+        val service = BluetoothGattService(SteamControllerUuids.SERVICE, BluetoothGattService.SERVICE_TYPE_PRIMARY)
+        val input = BluetoothGattCharacteristic(SteamControllerUuids.INPUT_2015, BluetoothGattCharacteristic.PROPERTY_NOTIFY, 0)
+        input.addDescriptor(BluetoothGattDescriptor(SteamControllerUuids.CCCD, 0))
+        service.addCharacteristic(input)
+        shadowOf(gatt).addDiscoverableService(service)
+        shadowOf(gatt).setGattCallback(object : BluetoothGattCallback() {})
+        gatt.discoverServices()
+        ReflectionHelpers.setField(controller, "gatt", gatt)
+        ReflectionHelpers.setField(controller, "running", true)
+        ReflectionHelpers.getField<BluetoothGattCallback>(controller, "callback").onMtuChanged(gatt, 517, BluetoothGatt.GATT_SUCCESS)
+        assertNull(ReflectionHelpers.getField<BluetoothGatt?>(controller, "gatt"))
+        assertTrue(handler.hasCallbacks(ReflectionHelpers.getField<Runnable>(controller, "connectTask")))
+    }
+
+    @Test fun repeatedSubscriptionAcknowledgementsKeepOneOutputPollLoop() {
+        var polls = 0
+        Writer.tritonOutputProvider = { polls++; null }
+        ReflectionHelpers.setField(controller, "running", true)
+        subscribe(controller)
+        val gatt = ReflectionHelpers.getField<BluetoothGatt>(controller, "gatt")
+        val input = ReflectionHelpers.getField<UUID>(controller, "input")
+        val characteristic = BluetoothGattCharacteristic(input, BluetoothGattCharacteristic.PROPERTY_NOTIFY, 0)
+        val descriptor = BluetoothGattDescriptor(SteamControllerUuids.CCCD, 0)
+        characteristic.addDescriptor(descriptor)
+        val callback = ReflectionHelpers.getField<BluetoothGattCallback>(controller, "callback")
+        callback.onDescriptorWrite(gatt, descriptor, BluetoothGatt.GATT_SUCCESS)
+        shadowOf(handler.looper).idleFor(Duration.ofMillis(8))
+        assertEquals(3, polls)
+        callback.onConnectionStateChange(gatt, BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_DISCONNECTED)
+        shadowOf(handler.looper).idleFor(Duration.ofMillis(8))
+        assertEquals(3, polls)
+    }
+
+    @Test fun refusedWriteWaitsForOneRetryWhileNewOutputArrives() {
+        val device = BluetoothAdapter.getDefaultAdapter().getRemoteDevice("00:11:22:33:44:66")
+        val gatt = ShadowBluetoothGatt.newInstance(device)
+        val service = BluetoothGattService(SteamControllerUuids.SERVICE, BluetoothGattService.SERVICE_TYPE_PRIMARY)
+        val input = BluetoothGattCharacteristic(SteamControllerUuids.INPUT_0X45, BluetoothGattCharacteristic.PROPERTY_NOTIFY, 0)
+        val cccd = BluetoothGattDescriptor(SteamControllerUuids.CCCD, 0)
+        input.addDescriptor(cccd)
+        val report = BluetoothGattCharacteristic(SteamControllerUuids.REPORT, BluetoothGattCharacteristic.PROPERTY_READ, 0)
+        service.addCharacteristic(input)
+        service.addCharacteristic(report)
+        shadowOf(gatt).addDiscoverableService(service)
+        shadowOf(gatt).setGattCallback(object : BluetoothGattCallback() {})
+        gatt.discoverServices()
+        ReflectionHelpers.setField(controller, "gatt", gatt)
+        ReflectionHelpers.setField(controller, "input", SteamControllerUuids.INPUT_0X45)
+        ReflectionHelpers.setField(controller, "running", true)
+        val callback = ReflectionHelpers.getField<BluetoothGattCallback>(controller, "callback")
+        callback.onDescriptorWrite(gatt, cccd, BluetoothGatt.GATT_SUCCESS)
+        val rejected = report.value.copyOf()
+        report.value = byteArrayOf(1)
+        Writer.tritonOutputProvider = { last ->
+            if (last == 0L) ByteArray(12).apply { this[0] = 2; this[8] = 1; this[10] = 3 } else null
+        }
+        shadowOf(handler.looper).idleFor(Duration.ofMillis(8))
+        assertArrayEquals(byteArrayOf(1), report.value)
+        shadowOf(handler.looper).idleFor(Duration.ofMillis(2))
+        assertArrayEquals(rejected, report.value)
+        callback.onConnectionStateChange(gatt, BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_DISCONNECTED)
+        report.value = byteArrayOf(2)
+        shadowOf(handler.looper).idleFor(Duration.ofMillis(20))
+        assertArrayEquals(byteArrayOf(2), report.value)
     }
 
     @Test fun stoppingBeforeQueuedStartPreservesAnotherSourcesHeldKey() {
@@ -253,11 +399,13 @@ class SteamControllerBleTest {
         ReflectionHelpers.setField(controller, "model", SteamControllerModel.ORIGINAL_2015)
         ReflectionHelpers.callInstanceMethod<Unit>(controller, "sendOutputReport",
             ReflectionHelpers.ClassParameter.from(Boolean::class.java, false),
-            ReflectionHelpers.ClassParameter.from(ByteArray::class.java, byteArrayOf(0x80.toByte(), 0x01, 0x02)))
+            ReflectionHelpers.ClassParameter.from(ByteArray::class.java, byteArrayOf(0x80.toByte(), 0x01, 0x02)),
+            ReflectionHelpers.ClassParameter.from(SteamControllerBle.OutputKind::class.java, SteamControllerBle.OutputKind.OTHER))
         assertTrue(ReflectionHelpers.getField<ArrayDeque<*>>(controller, "queuedWrites").isEmpty())
         ReflectionHelpers.callInstanceMethod<Unit>(controller, "sendOutputReport",
             ReflectionHelpers.ClassParameter.from(Boolean::class.java, true),
-            ReflectionHelpers.ClassParameter.from(ByteArray::class.java, byteArrayOf(0x00, 0x87.toByte(), 0x06, 0x08, 0x07, 0x00, 0x30, 0x18, 0x00)))
+            ReflectionHelpers.ClassParameter.from(ByteArray::class.java, byteArrayOf(0x00, 0x87.toByte(), 0x06, 0x08, 0x07, 0x00, 0x30, 0x18, 0x00)),
+            ReflectionHelpers.ClassParameter.from(SteamControllerBle.OutputKind::class.java, SteamControllerBle.OutputKind.OTHER))
         assertEquals(0x87, ReflectionHelpers.getField<Int>(controller, "pendingFeatureCmd2015"))
         assertArrayEquals(byteArrayOf(0xC0.toByte(), 0x87.toByte(), 0x03, 0x30, 0x18, 0x00),
             ReflectionHelpers.getField<ByteArray>(controller, "lastImuModeCmd2015"))
@@ -283,6 +431,7 @@ class SteamControllerBleTest {
         val cccd = BluetoothGattDescriptor(SteamControllerUuids.CCCD, 0)
         input.addDescriptor(cccd)
         service.addCharacteristic(input)
+        shadowOf(gatt).allowCharacteristicNotification(input)
         shadowOf(gatt).addDiscoverableService(service)
         shadowOf(gatt).setGattCallback(object : BluetoothGattCallback() {})
         gatt.discoverServices()
@@ -305,6 +454,7 @@ class SteamControllerBleTest {
         val input2015 = BluetoothGattCharacteristic(SteamControllerUuids.INPUT_2015, BluetoothGattCharacteristic.PROPERTY_NOTIFY, 0)
         input2015.addDescriptor(BluetoothGattDescriptor(SteamControllerUuids.CCCD, 0))
         service.addCharacteristic(input2015)
+        shadowOf(gatt).allowCharacteristicNotification(triton)
         shadowOf(gatt).addDiscoverableService(service)
         shadowOf(gatt).setGattCallback(object : BluetoothGattCallback() {})
         gatt.discoverServices()
@@ -348,7 +498,8 @@ class SteamControllerBleTest {
         // An unrelated IMU command write completing before the retry must not mark ValveMode done.
         ReflectionHelpers.callInstanceMethod<Unit>(controller, "sendOutputReport",
             ReflectionHelpers.ClassParameter.from(Boolean::class.java, true),
-            ReflectionHelpers.ClassParameter.from(ByteArray::class.java, byteArrayOf(0x00, 0x87.toByte(), 0x06, 0x08, 0x07, 0x00, 0x30, 0x18, 0x00)))
+            ReflectionHelpers.ClassParameter.from(ByteArray::class.java, byteArrayOf(0x00, 0x87.toByte(), 0x06, 0x08, 0x07, 0x00, 0x30, 0x18, 0x00)),
+            ReflectionHelpers.ClassParameter.from(SteamControllerBle.OutputKind::class.java, SteamControllerBle.OutputKind.OTHER))
         val imuWrite = byteArrayOf(0xC0.toByte(), 0x87.toByte(), 0x03, 0x30, 0x18, 0x00)
         assertArrayEquals(imuWrite, report.value)
         callback.onCharacteristicWrite(gatt, report, BluetoothGatt.GATT_SUCCESS)

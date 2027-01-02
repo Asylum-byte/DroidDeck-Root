@@ -27,6 +27,13 @@ internal class DeckyMenu(private val activity: android.app.Activity, private val
     var deckyStoreFailed by mutableStateOf(false)
     private var storeRequest = 0
 
+    val hiddenBySteam get() = deckySupervisor && deckyInstalled?.let { it.startsWith("v") && !DeckyManager.steamShows(activity, it) } == true
+    private val offersHidden get() = deckyLatest?.let { !DeckyManager.steamShows(activity, it.tag) } ?: true
+
+    fun replaceHiddenDecky() {
+        if (hiddenBySteam && offersHidden && !deckyChecking) refreshDecky()
+    }
+
     fun refreshPlugins() {
         Thread({
             val found = DeckyStore.installed(activity)
@@ -88,6 +95,7 @@ internal class DeckyMenu(private val activity: android.app.Activity, private val
                     deckyChannels = channels
                     deckyLatest = DeckyManager.latest(channels, deckyBranch)
                     deckyChecking = false
+                    if (hiddenBySteam) deckyLatest?.let(::installDecky)
                 }
             }
         }, "decky-releases").start()

@@ -403,7 +403,12 @@ struct msg_queue {
     struct { uint64_t seq; long mtype; size_t len; char data[2048]; } slot[MSG_SLOTS];
 };
 
-struct msg_map { int id; int refs; struct msg_queue *q; };
+struct msg_map {
+    int id, refs;
+    struct msg_queue *q;
+    long miss_type;
+    uint64_t miss_seq;
+};
 static struct msg_map g_msgs[MAX_OBJECTS];
 
 static struct msg_queue *msg_map(int id) {
@@ -420,7 +425,7 @@ static struct msg_queue *msg_map(int id) {
 
 static int msg_removed(struct msg_queue *q) { return __atomic_load_n(&q->magic, __ATOMIC_ACQUIRE) != MSG_MAGIC; }
 
-static struct msg_map *msg_get(int id) {
+static struct msg_map *msg_get(int id, long poll_type) {
     struct msg_map *found = NULL, *spare = NULL, *idle = NULL;
     pthread_mutex_lock(&g_lock);
     for (int i = 0; i < MAX_OBJECTS; i++) {
@@ -432,7 +437,15 @@ static struct msg_map *msg_get(int id) {
         if (!e->q) {
             if (!spare) spare = e;
         } else if (e->id == id && !msg_removed(e->q)) {
+            // Only a send can make an absent type available. Type zero missed every type.
+            if (poll_type >= 0 && (e->miss_type == 0 || e->miss_type == poll_type) &&
+                e->miss_seq == __atomic_load_n(&e->q->next_seq, __ATOMIC_ACQUIRE)) {
+                pthread_mutex_unlock(&g_lock);
+                errno = ENOMSG;
+                return NULL;
+            }
             found = e;
+            break;
         } else if (!e->refs && !idle) {
             idle = e;
         }
@@ -444,6 +457,7 @@ static struct msg_map *msg_get(int id) {
     }
     if (!found && spare && (spare->q = msg_map(id))) {
         spare->id = id;
+        spare->miss_type = -1;
         found = spare;
     } else if (!found && !spare) {
         errno = ENOSPC;
@@ -490,7 +504,7 @@ int msgget(key_t key, int msgflg) {
 }
 
 int msgsnd(int msqid, const void *msgp, size_t msgsz, int msgflg) {
-    struct msg_map *m = msg_get(msqid);
+    struct msg_map *m = msg_get(msqid, -1);
     if (!m) return -1;
     struct msg_queue *q = m->q;
     if (msgsz > sizeof(q->slot[0].data) || *(const long *)msgp < 1) { msg_put(m); errno = EINVAL; return -1; }
@@ -508,7 +522,9 @@ int msgsnd(int msqid, const void *msgp, size_t msgsz, int msgflg) {
             q->slot[i].mtype = *(const long *)msgp;
             q->slot[i].len = msgsz;
             memcpy(q->slot[i].data, (const long *)msgp + 1, msgsz);
-            q->slot[i].seq = ++q->next_seq;
+            uint64_t seq = __atomic_load_n(&q->next_seq, __ATOMIC_RELAXED) + 1;
+            __atomic_store_n(&q->next_seq, seq, __ATOMIC_RELEASE);
+            q->slot[i].seq = seq;
             msg_unlock(q, 1);
             msg_put(m);
             return 0;
@@ -524,7 +540,7 @@ int msgsnd(int msqid, const void *msgp, size_t msgsz, int msgflg) {
 
 ssize_t msgrcv(int msqid, void *msgp, size_t msgsz, long msgtyp, int msgflg) {
     if (msgtyp < 0) { errno = EINVAL; return -1; }
-    struct msg_map *m = msg_get(msqid);
+    struct msg_map *m = msg_get(msqid, (msgflg & IPC_NOWAIT) ? msgtyp : -1);
     if (!m) return -1;
     struct msg_queue *q = m->q;
     for (;;) {
@@ -549,10 +565,20 @@ ssize_t msgrcv(int msqid, void *msgp, size_t msgsz, long msgtyp, int msgflg) {
             msg_put(m);
             return (ssize_t)n;
         }
+        if (msgflg & IPC_NOWAIT) {
+            uint64_t seq = __atomic_load_n(&q->next_seq, __ATOMIC_RELAXED);
+            msg_unlock(q, 0);
+            pthread_mutex_lock(&g_lock);
+            m->miss_type = msgtyp;
+            m->miss_seq = seq;
+            m->refs--;
+            pthread_mutex_unlock(&g_lock);
+            errno = ENOMSG;
+            return -1;
+        }
         msg_unlock(q, 0);
-        if ((msgflg & IPC_NOWAIT) || (futex(&q->changed, FUTEX_WAIT, seen, NULL) != 0 && errno == EINTR)) {
+        if (futex(&q->changed, FUTEX_WAIT, seen, NULL) != 0 && errno == EINTR) {
             msg_put(m);
-            if (msgflg & IPC_NOWAIT) errno = ENOMSG;
             return -1;
         }
     }

@@ -1,0 +1,59 @@
+From 5882c7d2721c6df2d85655227692b4d767b6c55c Mon Sep 17 00:00:00 2001
+From: Kurt Himebauch <136133082+xXJSONDeruloXx@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 15:45:04 -0500
+Subject: [PATCH] SignalDelegator: Accept both codes for a fault on FEX's own
+ pages
+
+Android kernels with CONFIG_SPECULATIVE_PAGE_FAULT (measured on a Unisoc T618's 5.4.161) report a write to
+a mapped but protected page as SEGV_MAPERR once the process has a second thread. FEX protects the interrupt page
+to find out about signals that it deferred, and it only accepted SEGV_ACCERR there, so the first signal that came
+during a guest system call of such a program ended it. The same goes for the JIT's guard page and the main
+thread's stack. All three compare the address with a page of their own, which is enough.
+---
+ .../LinuxEmulation/LinuxSyscalls/SignalDelegator.cpp | 12 +++++++++---
+ 1 file changed, 9 insertions(+), 3 deletions(-)
+
+diff --git a/Source/Tools/LinuxEmulation/LinuxSyscalls/SignalDelegator.cpp b/Source/Tools/LinuxEmulation/LinuxSyscalls/SignalDelegator.cpp
+index ababed9..3926831 100644
+--- a/Source/Tools/LinuxEmulation/LinuxSyscalls/SignalDelegator.cpp
++++ b/Source/Tools/LinuxEmulation/LinuxSyscalls/SignalDelegator.cpp
+@@ -765,6 +765,12 @@ uint64_t SignalDelegator::GetNewSigMask(int Signal) const {
+   return NewMask;
+ }
+ 
++// An Android kernel with CONFIG_SPECULATIVE_PAGE_FAULT reports a write to a protected page as SEGV_MAPERR
++// when the process has more than one thread, so the code does not tell the two apart. The callers check the address.
++static bool IsPageFault(int Signal, const siginfo_t& SigInfo) {
++  return Signal == SIGSEGV && (SigInfo.si_code == SEGV_ACCERR || SigInfo.si_code == SEGV_MAPERR);
++}
++
+ bool SignalDelegator::HandleFrontendSIGSEGV(FEXCore::Core::InternalThreadState* Thread, int Signal, void* Info, void* UContext) {
+   if (FEX::HLE::GuestHighMemory::HandleFault(Thread, Signal, Info, UContext)) {
+     return true;
+@@ -777,7 +783,7 @@ bool SignalDelegator::HandleFrontendSIGSEGV(FEXCore::Core::InternalThreadState*
+   }
+ 
+ #ifdef ARCHITECTURE_arm64
+-  if (Signal == SIGSEGV && SigInfo.si_code == SEGV_ACCERR && Thread->JITGuardPage &&
++  if (IsPageFault(Signal, SigInfo) && Thread->JITGuardPage &&
+       SigInfo.si_addr >= reinterpret_cast<void*>(Thread->JITGuardPage) &&
+       SigInfo.si_addr < reinterpret_cast<void*>(Thread->JITGuardPage + FEXCore::Utils::FEX_PAGE_SIZE)) {
+     FEXCore::UncheckedLongJump::ManuallyLoadJumpBuf(Thread->RestartJump, Thread->JITGuardOverflowArgument,
+@@ -788,7 +794,7 @@ bool SignalDelegator::HandleFrontendSIGSEGV(FEXCore::Core::InternalThreadState*
+ #endif
+ 
+   // If this fault is in the main thread stack guard region, we should try to grow the main thread stack.
+-  if (SigInfo.si_code == SEGV_ACCERR && FEXCore::Allocator::TryGrowMainThreadStack(reinterpret_cast<uintptr_t>(SigInfo.si_addr))) {
++  if (IsPageFault(Signal, SigInfo) && FEXCore::Allocator::TryGrowMainThreadStack(reinterpret_cast<uintptr_t>(SigInfo.si_addr))) {
+     return true;
+   }
+ 
+@@ -812,7 +818,7 @@ void SignalDelegator::HandleGuestSignal(FEX::HLE::ThreadStateObject* ThreadObjec
+   auto MustDeferSignal = (Thread->CurrentFrame->State.DeferredSignalRefCount.Load() != 0);
+   SigTrace::Log(ThreadObject->ThreadInfo.TID, SigTrace::HostArrive, Signal, ThreadObject->SignalInfo.CurrentSignalMask.Val,
+                 (static_cast<uint64_t>(MustDeferSignal) << 32) | static_cast<uint32_t>(SigInfo.si_code));
+-  if (Signal == SIGSEGV && SigInfo.si_code == SEGV_ACCERR && SigInfo.si_addr == reinterpret_cast<void*>(&Thread->InterruptFaultPage)) {
++  if (IsPageFault(Signal, SigInfo) && SigInfo.si_addr == reinterpret_cast<void*>(&Thread->InterruptFaultPage)) {
+     if (!MustDeferSignal) {
+       // We just reached the end of the outermost signal-deferring section and faulted to check for pending signals.
+       // Pull a signal frame off the stack.

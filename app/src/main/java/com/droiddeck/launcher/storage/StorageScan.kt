@@ -5,6 +5,7 @@ import android.os.StatFs
 import android.system.Os
 import android.system.OsConstants
 import com.droiddeck.launcher.frontend.Library
+import com.droiddeck.launcher.runtime.DesktopCatalog
 import com.droiddeck.launcher.runtime.LinuxRuntime
 import android.util.Log
 import com.droiddeck.launcher.runtime.FlatpakManager
@@ -83,10 +84,13 @@ class StorageReport(
     val storeGames: List<StoreGameUsage> = emptyList(),
     val systemCaches: List<SystemCacheUsage> = emptyList(),
     val checkouts: List<CheckoutUsage> = emptyList(),
+    val desktopPresent: Boolean = false,
+    val desktopBytes: Long = 0L,
 ) {
     fun withGames(games: List<GameUsage>) = StorageReport(
         at, total, free, buckets, prefixes, shaders, workshop, flatpak, games, tools, leftovers, logs, logBytes,
         components, flatpakApps, flatpakRuntimes, kept, leftoversChecked, storeGames, systemCaches, checkouts,
+        desktopPresent, desktopBytes,
     )
 
     val systemCacheBytes: Long get() = systemCaches.sumOf { it.bytes }
@@ -109,6 +113,8 @@ object StorageScan {
     private class Walker(
         private val list: (File) -> Array<String>? = { it.list() },
         private val vanished: (File) -> Boolean = ::vanished,
+        /** Whether a folder's files are on the SD card, behind a link: they take no internal space, and are slow to walk. */
+        private val onCard: (File) -> Boolean = { false },
     ) {
         private val seen = HashSet<Long>()
         val known = HashMap<String, Long>()
@@ -136,7 +142,7 @@ object StorageScan {
             return total
         }
 
-        fun measure(file: File): Long = size(file).also { known[file.path] = it }
+        fun measure(file: File): Long = (if (onCard(file)) 0 else size(file)).also { known[file.path] = it }
     }
 
     fun steamRoot(context: Context) = SessionPrefs.steamRoot(context, "arm64")
@@ -207,19 +213,19 @@ object StorageScan {
             phases.add("$name ${now - mark}")
             mark = now
         }
-        val walker = Walker()
         val files = context.filesDir
         val rootfs = LinuxRuntime.rootDir(context)
         val steamRoot = steamRoot(context)
         val x64Root = SessionPrefs.steamRoot(context, "x86_64").takeIf { SteamStorage.x64ClientPresent(it) }
         val clients = listOfNotNull("arm64", "x86_64".takeIf { x64Root != null })
         fun canonical(f: File) = runCatching { f.canonicalPath }.getOrDefault(f.path)
+        val appData = canonical(files.parentFile ?: files) + File.separator
+        val walker = Walker(onCard = { it.startsWith(files) && !canonical(it).startsWith(appData) })
         phase("setup")
         val art = clients.associate { arch ->
             (arch == "x86_64") to runCatching { Library.steamGames(context, arch = arch) }.getOrDefault(emptyList()).associateBy { it.appId }
         }
 
-        val appData = canonical(files.parentFile ?: files) + File.separator
         class Lib(val root: File, val label: String, val internal: Boolean, val data: File, val listing: SteamStorage.Listing?, val x64: Boolean) {
             val manifests: List<SteamStorage.Manifest>? get() = listing?.manifests
             // Shared and removable storage go through FUSE, where walking a game's folder takes tens of seconds.
@@ -379,7 +385,7 @@ object StorageScan {
                 com.droiddeck.launcher.frontend.SteamAppInfo.infos(
                     context,
                     unsafeIds,
-                    File(if (lib.x64) x64Root ?: steamRoot else steamRoot, "appcache/appinfo.vdf"),
+                    com.droiddeck.launcher.frontend.SteamAppInfo.appinfoFile(if (lib.x64) x64Root ?: steamRoot else steamRoot),
                 )
             }.getOrDefault(emptyMap())
             for (id in ids) {
@@ -495,13 +501,25 @@ object StorageScan {
         val workshop = inApps("workshop")
         val stores = m(File(rootfs, "root/Games"))
         val flatpak = m(File(rootfs, "root/.local/share/flatpak"))
+        val desktopPresent = DesktopCatalog.desktopPresent(context)
+        val desktopMeasured = if (desktopPresent) {
+            val metaBytes = runCatching { DesktopCatalog.desktopMetaDir(context)?.let { walker.measure(it) } ?: 0L }.getOrDefault(0L)
+            val fileBytes = runCatching { DesktopCatalog.desktopFiles(context) }.getOrDefault(emptyList()).sumOf { file ->
+                if (java.nio.file.Files.isRegularFile(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                    walker.measure(file)
+                } else 0L
+            }
+            (metaBytes + fileBytes).coerceAtLeast(0L)
+        } else 0L
         val rootfsBytes = m(rootfs)
         val systemCaches = SystemCaches.find(rootfs, clientRoots, System.currentTimeMillis())
             .map { (kind, found) -> SystemCacheUsage(kind, found, found.sumOf { walker.measure(it) }) }.filter { it.bytes > 0 }
         val checkouts = SystemCaches.checkouts(rootfs).map { CheckoutUsage(it, walker.measure(it)) }.sortedByDescending { it.bytes }
         val privateBytes = privateRoots.sumOf { m(it) }
-        val system = rootfsBytes - installs - inApps("compatdata") - inApps("shadercache") - workshop -
-            compatTools - stores - flatpak - steamVrBytes
+        val systemBeforeDesktop = (rootfsBytes - installs - inApps("compatdata") - inApps("shadercache") - workshop -
+            compatTools - stores - flatpak - steamVrBytes).coerceAtLeast(0)
+        val desktopBytes = desktopMeasured.coerceAtMost(systemBeforeDesktop)
+        val system = systemBeforeDesktop - desktopBytes
         val componentBytes = m(componentsDir)
         val droiddeck = m(files) + m(context.cacheDir) - rootfsBytes - privateBytes - componentBytes +
             (privateBytes - toolsPrivate - privatePrefixes - privateShaders)
@@ -516,13 +534,14 @@ object StorageScan {
                 Bucket.TOOLS to toolsInApps + toolsPrivate + compatTools + steamVrBytes,
                 Bucket.COMPONENTS to componentBytes,
                 Bucket.STORES to stores,
-                Bucket.DESKTOP to flatpak,
-                Bucket.SYSTEM to system.coerceAtLeast(0),
+                Bucket.DESKTOP to (desktopBytes + flatpak),
+                Bucket.SYSTEM to system,
                 Bucket.DROIDDECK to droiddeck.coerceAtLeast(0),
             ),
             prefixes, shaders, workshop, flatpak,
             games.sortedByDescending { it.total }, tools.values.toList(), leftovers, logs, logBytes,
             components, flatpakApps, flatpakRuntimes, kept, everyLibraryRead, storeGames, systemCaches, checkouts,
+            desktopPresent, desktopBytes,
         )
     }
 }

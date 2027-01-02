@@ -111,6 +111,7 @@ fun LoadingOverlay(
     endedDetail: String? = null,
     onRetry: (() -> Unit)? = null,
     onRepair: (() -> Unit)? = null,
+    retryFirst: Boolean = false,
     onAppInfo: (() -> Unit)? = null,
     onShareLogs: (() -> Unit)? = null,
     onClose: (() -> Unit)? = null,
@@ -129,7 +130,12 @@ fun LoadingOverlay(
     val detail = if (percent >= 0 || readable) step.replaceFirstChar { it.uppercase() } else stringResource(stages[active].detail)
     val context = LocalContext.current
     val games by produceState(emptyList<Library.SteamGame>()) {
-        value = withContext(Dispatchers.IO) { runCatching { Library.steamGames(context).sortedByDescending { it.lastPlayed } }.getOrDefault(emptyList()) }
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                check(LibraryHidden.load(context))
+                Library.steamGames(context).filterNot { LibraryHidden.isHidden(hideKey(it), it) }.sortedByDescending { it.lastPlayed }
+            }.getOrDefault(emptyList())
+        }
     }
     Box(
         modifier = Modifier
@@ -177,7 +183,7 @@ fun LoadingOverlay(
                 textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 12.dp).widthIn(max = 520.dp),
             )
-            if (ended) EndedActions(onRetry, onRepair, onAppInfo, onShareLogs, onClose)
+            if (ended) EndedActions(onRetry, onRepair, retryFirst, onAppInfo, onShareLogs, onClose)
         }
         if (!ended && hint.isNotEmpty()) Text(
             hint, fontSize = 13.sp, lineHeight = 18.sp, color = colors.onSurfaceVariant.copy(alpha = 0.8f), textAlign = TextAlign.Center,
@@ -197,6 +203,7 @@ fun LoadingOverlay(
 private fun EndedActions(
     onRetry: (() -> Unit)?,
     onRepair: (() -> Unit)?,
+    retryFirst: Boolean,
     onAppInfo: (() -> Unit)?,
     onShareLogs: (() -> Unit)?,
     onClose: (() -> Unit)?,
@@ -214,9 +221,11 @@ private fun EndedActions(
     ) {
         var firstUsed = false
         fun claim(): Modifier = if (firstUsed) Modifier else { firstUsed = true; Modifier.focusRequester(first) }
-        if (onRepair != null) PrimaryButton(stringResource(R.string.runtime_repair), modifier = claim().controllerConfirm(onClick = onRepair), onClick = onRepair)
+        if (retryFirst && onRetry != null) PrimaryButton(stringResource(R.string.store_try_again), modifier = claim().controllerConfirm(onClick = onRetry), onClick = onRetry)
+        if (onRepair != null && retryFirst) SecondaryButton(stringResource(R.string.runtime_repair), modifier = claim(), onClick = onRepair)
+        else if (onRepair != null) PrimaryButton(stringResource(R.string.runtime_repair), modifier = claim().controllerConfirm(onClick = onRepair), onClick = onRepair)
         if (onAppInfo != null) PrimaryButton(stringResource(R.string.integration_app_info), modifier = claim().controllerConfirm(onClick = onAppInfo), onClick = onAppInfo)
-        if (onRetry != null) {
+        if (onRetry != null && !retryFirst) {
             if (hasPrimaryAction) SecondaryButton(stringResource(R.string.store_try_again), modifier = claim(), onClick = onRetry)
             else PrimaryButton(stringResource(R.string.store_try_again), modifier = claim().controllerConfirm(onClick = onRetry), onClick = onRetry)
         }

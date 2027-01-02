@@ -218,6 +218,7 @@ else
             aarch64-linux-gnu-gcc -shared -fPIC -O2 -Wall -pthread \
                 -o "$d/libssbs.so" tools/linuxfs/ssbs/ssbs_adapter.c -ldl
             aarch64-linux-gnu-strip --strip-unneeded "$d/libssbs.so"
+            bash tools/linuxfs/kms/build.sh "$d/libddkms.so"
             mkdir -p "$d/usr/local/lib/droiddeck-xclipse"
             aarch64-linux-gnu-gcc -shared -fPIC -O2 -Wall -Wextra -Wno-unused-parameter -fvisibility=hidden -pthread \
                 -o "$d/usr/local/lib/droiddeck-xclipse/libVkLayer_droiddeck_xclipse.so" tools/linuxfs/xclipse-layer/xclipse_layer.c -ldl
@@ -324,7 +325,7 @@ else
     if [[ -f "${repo_root}/tools/gamescope/release.env" ]]; then
         . "${repo_root}/tools/gamescope/release.env"
         gamescope_archive=$(cached "${GAMESCOPE_SHA256}" gamescope.tzst \
-            bash -c 'gh release download "$0" -R "$1" -p gamescope.tzst -O "$out"' "${GAMESCOPE_TAG}" "${GAMESCOPE_REPO:-${github_repo}}")
+            bash -c 'curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 -o "$out" "$0"' "https://gitlab.com/api/v4/projects/droiddeck%2F${GAMESCOPE_REPO#*/}/packages/generic/release-files/${GAMESCOPE_TAG}/gamescope.tzst")
         zstd -dc "${gamescope_archive}" | tar -xf - -C "${linuxfs_dir}"
         test -f "${linuxfs_dir}/usr/local/bin/gamescope"
     fi
@@ -346,7 +347,7 @@ else
     if [[ -f "${repo_root}/tools/droiddeck-esync/release.env" ]]; then
         . "${repo_root}/tools/droiddeck-esync/release.env"
         sync_archive=$(cached "${SYNC_BUNDLE_SHA256}" "${SYNC_BUNDLE_ASSET}" \
-            bash -c 'gh release download "$0" -R "$2" -p "$1" -O "$out"' "${SYNC_BUNDLE_TAG}" "${SYNC_BUNDLE_ASSET}" "${SYNC_BUNDLE_REPO}")
+            bash -c 'curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 -o "$out" "$0"' "https://gitlab.com/api/v4/projects/droiddeck%2F${SYNC_BUNDLE_REPO#*/}/packages/generic/release-files/${SYNC_BUNDLE_TAG}/${SYNC_BUNDLE_ASSET}")
         rm -rf "${sync_assets}"
         mkdir -p "${sync_assets}"
         zstd -dc "${sync_archive}" | tar -xf - -C "${sync_assets}"
@@ -447,7 +448,7 @@ if [[ -f "${repo_root}/tools/droiddeck-esync/release.env" ]]; then
     # Packs revoked after a bundle was published are dropped from local and CI-prepared bundles alike.
     . "${repo_root}/tools/droiddeck-esync/release.env"
     sync_index=$(mktemp)
-    gh release download "${SYNC_BUNDLE_TAG}" -R "${SYNC_BUNDLE_REPO}" -p index.json -O "${sync_index}" --clobber
+    curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 -o "${sync_index}" "https://gitlab.com/api/v4/projects/droiddeck%2F${SYNC_BUNDLE_REPO#*/}/packages/generic/release-files/${SYNC_BUNDLE_TAG}/index.json"
     revoked=$(python3 -c 'import json, sys; print(" ".join(p["id"] for p in json.load(open(sys.argv[1]))["packs"] if p.get("revoked") is True))' "${sync_index}")
     for id in ${revoked}; do
         if [[ -e "${sync_assets}/packs/${id}.tzst" ]]; then
@@ -480,7 +481,7 @@ cached() {
             echo "venus: using ${venus_archive} instead of ${VENUS_TAG}"
         else
             venus_archive=$(cached "${VENUS_SHA256}" venus.tzst \
-                bash -c 'gh release download "$0" -R "$1" -p venus.tzst -O "$out"' "${VENUS_TAG}" "${VENUS_REPO}")
+                bash -c 'curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 -o "$out" "$0"' "https://gitlab.com/api/v4/projects/droiddeck%2F${VENUS_REPO#*/}/packages/generic/release-files/${VENUS_TAG}/venus.tzst")
         fi
         bash "${repo_root}/tools/venus/build-layer.sh" extract "${venus_archive}" "${repo_root}/app/src/main"
         test -f "${repo_root}/app/src/main/jniLibs/arm64-v8a/libvirgl_test_server.so"

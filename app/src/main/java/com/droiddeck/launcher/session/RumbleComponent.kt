@@ -18,6 +18,8 @@ import com.droiddeck.launcher.core.SessionPart
 import com.droiddeck.launcher.input.ControllerPrefs
 import com.droiddeck.launcher.input.JoyCon
 import com.droiddeck.launcher.input.PadBridge
+import com.droiddeck.launcher.input.SteamControllerBle
+import com.droiddeck.launcher.input.steamcontroller.SteamControllerModel
 import com.droiddeck.launcher.input.VirtualHaptics
 import java.io.DataInputStream
 import java.io.File
@@ -44,6 +46,15 @@ class RumbleComponent : SessionPart() {
     }
 
     internal var controllerMotors: (Int) -> Motors? = ::lookupController
+    internal var nativeSteamRumble: (Int, Int, Long) -> Unit = SteamControllerBle::virtualRumble
+    internal var nativeSteamMotors: Motors = object : Motors {
+        override val name = "the paired Steam Controller"
+        override fun play(strong: Int, weak: Int, ms: Long) = nativeSteamRumble(leftAmplitude(strong) * 257, rightAmplitude(weak) * 257, ms)
+        override fun cancel() = nativeSteamRumble(0, 0, 0)
+    }
+    internal var nativeSteamControllerActive: () -> Boolean = {
+        PadBridge.nativeSteamControllerPrimary() && SteamControllerBle.activeModel == SteamControllerModel.TRITON_2025 && !PadBridge.anyGuestControllerConnected()
+    }
     internal var deviceConnected: (Int) -> Boolean = { InputDevice.getDevice(it) != null }
     internal var motorLooper: Looper? = null
     internal var processStart: (Int) -> String? = ::readProcessStart
@@ -156,6 +167,12 @@ class RumbleComponent : SessionPart() {
     @Synchronized private fun play(effect: Effect, keepalive: Boolean = false) {
         val target = playing[effect.slot]
         if (target == null || effects[effect.slot] !== effect) return
+        if (target === nativeSteamMotors && !nativeSteamControllerActive()) {
+            target.cancel()
+            forget(effect.slot)
+            playing.remove(effect.slot)
+            return
+        }
         if (keepalive && effect.hold && effect.armed) effect.orphaned()?.let { why ->
             Log.i(TAG, "rumble: slot ${effect.slot} stopped, $why")
             cancelUnshared(effect.slot, target)
@@ -201,8 +218,9 @@ class RumbleComponent : SessionPart() {
 
     private fun target(slot: Int): Motors? {
         JoyCon.vrRumbleDevice(slot)?.let { hand -> return if (hand == PadBridge.NO_CONTROLLER) null else motors(hand) }
-        val left = PadBridge.joyConForSlot(slot, JoyCon.LEFT)
-        val right = PadBridge.joyConForSlot(slot, JoyCon.RIGHT)
+        val player = PadBridge.playerForNode(slot)
+        val left = PadBridge.joyConForSlot(player, JoyCon.LEFT)
+        val right = PadBridge.joyConForSlot(player, JoyCon.RIGHT)
         if (left != PadBridge.NO_CONTROLLER && right != PadBridge.NO_CONTROLLER) {
             val key = (left.toLong() shl 32) or (right.toLong() and 0xFFFFFFFFL)
             joyConPairs[key]?.let { return it }
@@ -210,7 +228,8 @@ class RumbleComponent : SessionPart() {
             val r = motors(right)
             if (l != null && r != null) return JoyConPairMotors(l, r) { part, owner -> partOwnedByOther(part, owner) }.also { joyConPairs[key] = it }
         }
-        val id = PadBridge.controllerForSlot(slot)
+        if (slot in 16..63 && nativeSteamControllerActive()) return nativeSteamMotors
+        val id = PadBridge.controllerForSlot(player)
         if (id != PadBridge.NO_CONTROLLER && deviceConnected(id)) motors(id)?.let { return it }
         return activeMotors(id) ?: phone
     }

@@ -18,6 +18,22 @@ class NexusModsFilterTest {
     private val skyrim = NexusGames.Game(1704, "skyrimspecialedition", "Skyrim Special Edition")
 
     @Test
+    fun aCacheFileThatCannotBeWrittenDoesNotThrow() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val file = java.io.File(context.filesDir, "nexus/games.json")
+        file.deleteRecursively()
+        assertTrue(file.mkdirs())
+        try {
+            assertFalse(NexusGames.keep(context, org.json.JSONObject().put("489830", org.json.JSONObject().put("missed", 1L))))
+        } finally {
+            file.deleteRecursively()
+        }
+        assertTrue(NexusGames.keep(context, org.json.JSONObject()))
+        assertEquals("{}", file.readText())
+        file.delete()
+    }
+
+    @Test
     fun adultModsAreLeftOutUnlessAskedFor() {
         assertEquals(false, adultFilter(NexusMods.filter(skyrim, "")))
         assertEquals(false, adultFilter(NexusMods.filter(skyrim, "skse")))
@@ -42,5 +58,19 @@ class NexusModsFilterTest {
         assertTrue(context.getSharedPreferences("nexus", Context.MODE_PRIVATE).getBoolean("show_adult", false))
         NexusPrefs.setShowAdult(context, false)
         assertFalse(NexusPrefs.showAdult.value)
+    }
+
+    @Test
+    fun aSavedAnswerThatDisagreesWithTheTableIsAskedAgain() {
+        fun saved(domain: String) = org.json.JSONObject().put("id", 1).put("domain", domain).put("name", domain)
+        val missed = org.json.JSONObject().put("missed", 1L)
+        assertFalse(NexusGames.agreesWithTable(1173820L, saved("finalfantasy6")))
+        assertFalse(NexusGames.agreesWithTable(1173800L, missed))
+        assertTrue(NexusGames.agreesWithTable(1173820L, saved("finalfantasy6pixelremaster")))
+        assertTrue(NexusGames.agreesWithTable(1173820L, org.json.JSONObject().put("missed", 1L).put("asked", "finalfantasy6pixelremaster")))
+        assertTrue(NexusGames.agreesWithTable(1173820L, saved("finalfantasy6").put("asked", "finalfantasy6pixelremaster")))
+        assertFalse(NexusGames.agreesWithTable(1173820L, saved("finalfantasy6pixelremaster").put("asked", "finalfantasy6")))
+        assertTrue(NexusGames.agreesWithTable(480L, saved("anything")))
+        assertTrue(NexusGames.agreesWithTable(480L, missed))
     }
 }

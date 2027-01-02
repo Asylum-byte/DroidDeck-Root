@@ -5,6 +5,7 @@ import android.util.Log
 import com.droiddeck.launcher.runtime.LinuxRuntime
 import org.json.JSONObject
 import com.droiddeck.launcher.session.GameStorage
+import com.droiddeck.launcher.session.SecondaryLibrary
 import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.session.SteamLibraries
 import com.droiddeck.launcher.stores.Store
@@ -16,6 +17,7 @@ import java.util.zip.CRC32
 object AddedGames {
     private const val TAG = "AddedGames"
     private const val LIBRARY = "/mnt/droiddeck-sd"
+    private const val PREFIXES = "steamapps/compatdata"
     private const val LEGACY_LIBRARY = "/mnt/bannerlator-sd"
 
     class Game(
@@ -73,6 +75,7 @@ object AddedGames {
             if (path.startsWith("$roms/")) return "/root/ROMs/" + path.removePrefix("$roms/")
         }
         StoreInstallRoot.externalGuestPath(context, host)?.let { return it }
+        for ((dir, guest) in privatePrefixes(context)) if (path.startsWith("$dir/")) return guest + path.removePrefix(dir.path)
         for (lib in SteamLibraries.list(context)) {
             if (path == lib.path) return lib.guest
             if (path.startsWith("${lib.path}/")) return lib.guest + "/" + path.removePrefix("${lib.path}/")
@@ -88,8 +91,15 @@ object AddedGames {
         return null
     }
 
+    /** The prefixes of the games on another library, which the app keeps in its own storage. */
+    private fun privatePrefixes(context: Context): List<Pair<File, String>> =
+        (listOfNotNull(GameStorage.effective(context)?.let { File(it.path) to LIBRARY }) + SteamLibraries.list(context).map { it.host to it.guest })
+            .map { (host, guest) -> File(SecondaryLibrary.privateRoot(context.filesDir, host), PREFIXES) to "$guest/$PREFIXES" }
+            .filter { it.first.isDirectory }
+
     fun hostPath(context: Context, guest: String): File? {
         if (!guest.startsWith("/") || guest.split('/').any { it == ".." }) return null
+        for ((dir, root) in privatePrefixes(context)) if (guest.startsWith("$root/")) return File(dir, guest.removePrefix("$root/"))
         val mapped = roots(context).map { it.host to it.guest } + StoreInstallRoot.externalRoots(context) +
             listOfNotNull(GameStorage.effective(context)?.let { File(it.path) to LIBRARY }) +
             SteamLibraries.list(context).map { it.host to it.guest } +
@@ -682,7 +692,7 @@ object AddedGames {
             val sidecar = StoreGameSidecar.read(folder)?.let { com.droiddeck.launcher.stores.StoreLaunch.adopt(folder, it) }
             if (sidecar?.store == Store.ROCKSTAR && sidecar.launcher != com.droiddeck.launcher.stores.StoreLaunch.LAUNCHER) return
             sidecar?.takeIf { it.id.isNotEmpty() }?.let { SessionPrefs.followStoreGame(context, "${it.store.id}:${it.id}", folder.path) { old -> !File(old).exists() } }
-            if (sidecar?.isMac == true) { macGame(context, folder, sidecar)?.let(out::add); return }
+            if (sidecar?.isMac == true) { macGame(context, folder, sidecar)?.takeUnless { filesChanging(folder, sidecar) }?.let(out::add); return }
             val ranking = rank(folder, reuse)
             val candidates = ranking.exes
             val picked = SessionPrefs.addedGameExe(context, folder.path)
@@ -727,6 +737,7 @@ object AddedGames {
             val steamProgram = candidates.firstOrNull()?.let { canonical(it) == canonical(exe) } ?: true ||
                 SessionPrefs.addedGameAdopted(context, folder.path, "Exe")?.let { canonical(File(it)) == canonical(exe) } == true
             val steamId = config?.takeIf { steamProgram }?.let { steamRoute(it, appId) }
+            if (sidecar != null && filesChanging(folder, sidecar)) return
             out.add(Game(folder, name, exe, guestExe, guestDir, appId,
                 steamId?.toLong() ?: ((appId shl 32) or 0x02000000L), candidates, steamId,
                 source = sidecar?.store?.id ?: Library.ADDED, storeId = sidecar?.id,
@@ -740,6 +751,12 @@ object AddedGames {
                 single = single != null, steamProgram = steamProgram,
                 linux = sidecar?.extra?.get(com.droiddeck.launcher.stores.StoreGameSidecar.PLATFORM) == com.droiddeck.launcher.stores.StoreGameSidecar.LINUX))
         }
+    }
+
+    private fun filesChanging(folder: File, scanned: StoreGameSidecar): Boolean = when (StoreGameSidecar.read(folder)?.state) {
+        StoreGameSidecar.STATE_UPDATING -> true
+        StoreGameSidecar.STATE_INSTALLED -> false
+        else -> scanned.isInstalled
     }
 
     /** A macOS build runs under Machlator only, so none of the searching and picking of Windows programs applies. */

@@ -94,7 +94,12 @@ internal fun AppIconPicker(app: HomeApp.LaunchableApp, padH: androidx.compose.ui
     val names by produceState<List<String>?>(null, pack) { value = withContext(Dispatchers.IO) { IconPack.names(ctx, pack) } }
     var query by remember { mutableStateOf("") }
     val shown = remember(names, query) { names?.let { iconMatches(it, app.label, query) } }
-    val cache = remember { LruCache<String, Bitmap>(256) }
+    val cache = remember {
+        object : LruCache<String, Bitmap>(8 * 1024 * 1024) {
+            override fun sizeOf(key: String, value: Bitmap): Int =
+                value.allocationByteCount.coerceAtLeast(1)
+        }
+    }
     val inputMode = LocalInputModeManager.current.inputMode
     val ff = LocalFrontFocus.current
     val first = remember { FocusRequester() }

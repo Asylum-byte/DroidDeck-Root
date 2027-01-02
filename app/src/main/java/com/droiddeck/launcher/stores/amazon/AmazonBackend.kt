@@ -52,7 +52,7 @@ object AmazonBackend : StoreBackend {
 
     override fun syncLibrary(context: Context, force: Boolean) {
         val app = context.applicationContext
-        Thread({ AmazonLibrary.sync(app, force) }, "amazon-sync").start()
+        StoresState.launchLibrarySync(store, force, "amazon-sync") { runForce -> AmazonLibrary.sync(app, runForce) }
     }
 
     override fun loadShelves(context: Context, force: Boolean) {

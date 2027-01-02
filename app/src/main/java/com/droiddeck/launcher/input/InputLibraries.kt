@@ -108,6 +108,33 @@ object InputLibraries {
         return updated
     }
 
+    /** The library as it is stored. [read] first takes over what versions before it kept elsewhere. */
+    fun stored(context: Context): String = encode(read(context))
+
+    /**
+     * Takes over a library saved elsewhere. Profiles, layouts, mappings and games that only this device has stay. When
+     * both do not fit together, or this version cannot read this device's, that one is kept as a recovery copy.
+     */
+    @Synchronized
+    fun merge(context: Context, raw: String): Boolean {
+        if (!usable(context, raw)) return false
+        val p = prefs(context)
+        val unread = p.getString(KEY, null)?.takeUnless { usable(context, it) }
+        val own = read(context)
+        val kept = unread ?: encode(own)
+        val recovery = RECOVERY + UUID.nameUUIDFromBytes(kept.toByteArray(Charsets.UTF_8))
+        val known = unread != null || p.contains(recovery)
+        if (!commitWithBackup(p, kept, recovery, raw)) return false
+        val merged = runCatching { encode(read(context).withMissingFrom(own).validate()) }.getOrNull()?.takeIf { it.length <= 2_000_000 }
+            ?: return true
+        return p.edit().putString(KEY, merged).apply { if (!known) remove(recovery) }.commit()
+    }
+
+    fun usable(context: Context, raw: String): Boolean {
+        val version = runCatching { JSONObject(raw).getInt("version") }.getOrNull() ?: return false
+        return version <= VERSION && decode(raw, context) != null
+    }
+
     private fun commitWithBackup(prefs: android.content.SharedPreferences, raw: String, backupKey: String, encoded: String): Boolean {
         val previousBackup = prefs.getString(backupKey, null)
         if (prefs.edit().putString(backupKey, raw).putString(KEY, encoded).commit()) return true

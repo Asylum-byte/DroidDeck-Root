@@ -5,6 +5,7 @@ import android.util.Log;
 
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
+import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream;
 import org.apache.commons.compress.compressors.zstandard.ZstdCompressorInputStream;
 
 import java.io.BufferedInputStream;
@@ -28,8 +29,17 @@ public final class TarZst {
     }
 
     public static boolean extract(InputStream source, File destination) {
+        return extract(source, destination, false);
+    }
+
+    public static boolean extractGzip(InputStream source, File destination) {
+        return extract(source, destination, true);
+    }
+
+    private static boolean extract(InputStream source, File destination, boolean gzip) {
         destination.mkdirs();
-        try (InputStream in = new ZstdCompressorInputStream(new BufferedInputStream(source, 1 << 16));
+        InputStream buffered = new BufferedInputStream(source, 1 << 16);
+        try (InputStream in = gzip ? new GzipCompressorInputStream(buffered, true) : new ZstdCompressorInputStream(buffered);
              TarArchiveInputStream tar = new TarArchiveInputStream(in)) {
             TarArchiveEntry entry;
             while ((entry = tar.getNextTarEntry()) != null) {

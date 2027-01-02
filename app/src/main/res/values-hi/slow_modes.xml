@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">रफ़्तार सीमित हो सकती है</string>
+    <string name="slow_saver_label">बैटरी सेवर चालू है</string>
+    <string name="slow_saver_hint">Android का बैटरी सेवर रफ़्तार कम रख सकता है। इसे Android की बैटरी सेटिंग में बंद करें।</string>
+    <string name="slow_game_mode_label">गेम मोड: बैटरी बचत</string>
+    <string name="slow_game_mode_hint">DroidDeck के लिए “बैटरी बचत” गेम मोड रफ़्तार कम रख सकता है। इसे अपने फ़ोन की गेम सेटिंग में DroidDeck के लिए बदलें।</string>
+    <string name="slow_toast_saver">बैटरी सेवर गेम धीमे कर सकता है। मेन्यू: परफ़ॉर्मेंस।</string>
+    <string name="slow_toast_game_mode">गेम मोड गेम धीमे कर सकता है। मेन्यू: परफ़ॉर्मेंस।</string>
+    <string name="slow_toast_both">बैटरी सेवर और गेम मोड धीमा कर सकते हैं। मेन्यू: परफ़ॉर्मेंस।</string>
+</resources>

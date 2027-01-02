@@ -12,6 +12,7 @@ import com.droiddeck.launcher.stores.Store
 import com.droiddeck.launcher.stores.StoreBackend
 import com.droiddeck.launcher.stores.StoreFront
 import com.droiddeck.launcher.stores.StoreInstallRoot
+import com.droiddeck.launcher.stores.StoreJobFolder
 import com.droiddeck.launcher.stores.StoreLoginActivity
 import com.droiddeck.launcher.stores.StoreShelves
 import com.droiddeck.launcher.stores.StoreLibraryCache
@@ -44,7 +45,7 @@ object RockstarBackend : StoreBackend {
 
     override fun syncLibrary(context: Context, force: Boolean) {
         val app = context.applicationContext
-        Thread({ RockstarLibrary.sync(app) }, "rockstar-sync").start()
+        StoresState.launchLibrarySync(store, force, "rockstar-sync") { runForce -> RockstarLibrary.sync(app, runForce) }
     }
 
     override fun loadShelves(context: Context, force: Boolean) {
@@ -59,7 +60,8 @@ object RockstarBackend : StoreBackend {
         val folder = StoreInstallRoot.folderFor(app, store, item.id, item.title, root)
         val entry = DownloadEntry(store, item.id, item.title, cover = item.tallImageUrl ?: item.imageUrl,
             bytesTotal = item.sizeBytes, location = StoreInstallRoot.labelFor(app, folder))
-        DownloadQueue.enqueue(app, entry) { RockstarInstaller(app, item, folder) }
+        val place = StoreJobFolder(app, item, root)
+        DownloadQueue.enqueue(app, entry) { RockstarInstaller(app, item, place) }
     }
 
     override fun uninstall(context: Context, game: InstalledStoreGame) {}
@@ -125,6 +127,12 @@ internal object RockstarApps {
 
     fun branch(app: RockstarApp): RockstarBranch? = app.branches.firstOrNull { it.isDefault && it.hasBuild } ?: app.branches.firstOrNull { it.hasBuild }
 
+    fun accessToken(account: RockstarAccountApps, title: RockstarTitle, app: RockstarApp, branch: RockstarBranch): String? = account
+        .takeIf { title in RockstarLibrary.owned(it) }
+        ?.let { deliverer(it.apps, title) }?.takeIf { it.id == app.id }
+        ?.let { branch(it) }?.takeIf { it.id == branch.id && it.buildId == branch.buildId }
+        ?.accessToken?.takeIf { it.isNotEmpty() }
+
     fun deliverer(apps: List<RockstarApp>, title: RockstarTitle): RockstarApp? = apps
         .filter { RockstarTitles.byId(it.name) == title && !it.name.endsWith("_steam") && !it.name.endsWith("_epic") }
         .sortedBy { if (it.name == title.id) 0 else 1 }
@@ -155,7 +163,7 @@ object RockstarLibrary {
         RockstarApps.deliverer(account.apps, t)?.let { RockstarTitles.item(t, owned = true, extra = mapOf("app" to it.name, "appId" to it.id)) }
     }.sortedBy { it.title.lowercase() }
 
-    fun sync(app: Context) {
+    fun sync(app: Context, force: Boolean = false) {
         val gen = generation.get()
         if (running.getAndSet(gen) == gen) return
         try {
@@ -166,12 +174,12 @@ object RockstarLibrary {
             }
             val cached = StoreLibraryCache.load(app, Store.ROCKSTAR)
             post(gen) {
-                if (StoresState.library[Store.ROCKSTAR] == null) {
-                    if (cached != null) {
-                        StoresState.library[Store.ROCKSTAR] = cached
-                        StoresState.shelves[Store.ROCKSTAR]?.let { StoresState.shelves[Store.ROCKSTAR] = StoreFront.markOwned(it, cached, RockstarCatalog::sameGame) }
-                    }
-                    else StoresState.status[Store.ROCKSTAR] = app.getString(R.string.stores_sync_game_list)
+                if (StoresState.library[Store.ROCKSTAR] == null && cached != null) {
+                    StoresState.library[Store.ROCKSTAR] = cached
+                    StoresState.shelves[Store.ROCKSTAR]?.let { StoresState.shelves[Store.ROCKSTAR] = StoreFront.markOwned(it, cached, RockstarCatalog::sameGame) }
+                }
+                if (force || (StoresState.library[Store.ROCKSTAR] == null && cached == null)) {
+                    StoresState.status[Store.ROCKSTAR] = app.getString(R.string.stores_sync_game_list)
                 }
             }
             val account = RockstarApps.fetch(t.ticket) { StoresState.logLine(it) }

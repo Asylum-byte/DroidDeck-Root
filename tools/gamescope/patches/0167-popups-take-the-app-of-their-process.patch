@@ -1,0 +1,65 @@
+--- /dev/null
++++ b/src/app_of_process.h
+@@ -0,0 +1,11 @@
++#pragma once
++
++#include <cstdint>
++#include <sys/types.h>
++
++// Steam's own windows say by themselves which of them are its app.
++inline uint32_t app_of_process( pid_t pid, pid_t tagged_pid, uint32_t tagged_app )
++{
++	constexpr uint32_t uSteam = 769;
++	return pid > 0 && pid == tagged_pid && tagged_app != uSteam ? tagged_app : 0;
++}
+--- a/src/steamcompmgr.cpp
++++ b/src/steamcompmgr.cpp
+@@ -83,6 +83,7 @@
+ #include <inttypes.h>
+ 
+ #include "main.hpp"
++#include "app_of_process.h"
+ #include "cursor_in_window.h"
+ #include "invisible_window.h"
+ #include "wlserver.hpp"
+@@ -6375,6 +6376,16 @@
+ }
+ 
+ static void
++take_app_of_process( xwayland_ctx_t *ctx, steamcompmgr_win_t *w )
++{
++	for ( steamcompmgr_win_t *other = ctx->list; other && w->appID == 0; other = other->xwayland().next )
++	{
++		if ( other != w )
++			w->appID = app_of_process( w->pid, other->pid, other->steamAppID );
++	}
++}
++
++static void
+ map_win(xwayland_ctx_t* ctx, Window id, unsigned long sequence)
+ {
+ 	steamcompmgr_win_t		*w = find_win(ctx, id);
+@@ -6421,6 +6432,7 @@
+ 		{
+ 			w->appID = appID;
+ 		}
++		take_app_of_process( ctx, w );
+ 	}
+ 	else
+ 	{
+@@ -7686,6 +7698,15 @@
+ 			w->appID = appID;
+ 			if ( w->isExternalOverlay )
+ 				w->appID = 0;
++
++			if ( steamMode )
++			{
++				for ( steamcompmgr_win_t *other = ctx->list; other; other = other->xwayland().next )
++				{
++					if ( other->appID == 0 && !other->isExternalOverlay )
++						other->appID = app_of_process( other->pid, w->pid, appID );
++				}
++			}
+ 
+ 			MakeFocusDirty();
+ 		}

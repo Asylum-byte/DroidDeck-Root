@@ -106,6 +106,107 @@ class AppInfoLookupTest(unittest.TestCase):
                         self.assertEqual(selected["1"]["launch"], ["one.exe", "one.x86_64"])
                         self.assertEqual(selected["1"]["launch_options"][0]["arguments"], "--profile default")
 
+    def shards(self, *groups):
+        folder = self.path.with_suffix("")
+        folder.mkdir(exist_ok=True)
+        for number, apps in enumerate(groups):
+            single = APPINFO(apps)
+            table = struct.unpack_from("<q", single, 8)[0]
+            records, data, at = b"", b"", 16
+            for _ in apps:
+                app, size = struct.unpack_from("<II", single, at)
+                chunk = single[at + 8 + 40:at + 8 + size]
+                records += struct.pack("<III", app, len(data), len(chunk)) + bytes(68)
+                data += chunk
+                at += 8 + size
+            count, strings = struct.unpack_from("<I", single, table)[0], single[table + 4:]
+            (folder / ("appinfo_%02x.vdf" % number)).write_bytes(struct.pack(
+                "<11I", 0x0756442A, 1, number, 256, len(apps), len(records), count, len(strings), len(data), 0, 0)
+                + records + strings + data)
+        return folder
+
+    def test_shards_of_newer_clients_read_like_the_single_file(self):
+        groups = {1: entry("One"), 2: entry("Two")}, {}, {300: entry("Three")}
+        self.write({app: info for group in groups for app, info in group.items()})
+        expected = self.lookup()
+        self.path.unlink()
+        COMPAT["APPINFO_CACHE"].clear()
+        folder = self.shards(*groups)
+        self.assertEqual(self.lookup({"300", "9"}), {"300": expected["300"]})
+        self.assertEqual(self.lookup(), expected)
+        self.assertEqual(self.lookup({"2"}), {"2": expected["2"]})
+        COMPAT["APPINFO_CACHE"].clear()
+        with mock.patch.dict(COMPAT["appinfo_entries"].__globals__, {"parse_appinfo": None}):
+            self.assertEqual(self.lookup(), expected)
+        (folder / "appinfo_02.vdf").unlink()
+        self.assertEqual(set(self.lookup()), {"1", "2"})
+        (folder / "appinfo_01.vdf").write_bytes(b"*DV")
+        self.assertEqual(set(self.lookup()), {"1", "2"})
+
+    def test_the_newer_of_the_single_file_and_the_shards_is_read(self):
+        folder = self.shards({1: entry("Shard")})
+        self.write({1: entry("Single")})
+        newer = (folder / "appinfo_00.vdf").stat().st_mtime_ns + 10 ** 9
+        os.utime(self.path, ns=(newer, newer))
+        self.assertEqual(self.lookup()["1"]["launch"][0], "single.exe")
+        os.utime(folder / "appinfo_00.vdf", ns=(newer + 10 ** 9, newer + 10 ** 9))
+        self.assertEqual(self.lookup()["1"]["launch"][0], "shard.exe")
+
+    def test_replaced_shard_uses_the_size_of_the_open_file(self):
+        self.shards({1: entry("Small")})
+        stale = COMPAT["appinfo_shards"](str(self.path))
+        self.shards({1: entry("First"), 2: entry("Second")})
+        for needed in ({"2"}, None):
+            images = list(COMPAT["appinfo_images"](str(self.path), stale, needed))
+            self.assertEqual(1, len(images))
+            self.assertEqual("second.exe", COMPAT["parse_appinfo"](images[0])["2"]["launch"][0])
+
+    def test_targeted_lookup_reads_one_directory_and_only_the_requested_shard_records(self):
+        self.shards({1: entry("One"), 2: entry("Unwanted")}, {3: entry("OtherShard")}, {})
+        chunks = []
+
+        class Reader(io.BufferedReader):
+            def read(self, size=-1):
+                data = super().read(size)
+                chunks.append(data)
+                return data
+
+        def traced(path, mode):
+            return Reader(io.FileIO(path, mode))
+
+        with mock.patch.dict(COMPAT["appinfo_entries"].__globals__, {"open": traced}), \
+             mock.patch.object(os, "scandir", wraps=os.scandir) as scan:
+            self.assertEqual(["one.exe", "one.x86_64"], self.lookup({"1", "99"})["1"]["launch"])
+            self.assertEqual(1, scan.call_count)
+        self.assertIn(b"One.exe", b"".join(chunks))
+        self.assertNotIn(b"Unwanted.exe", b"".join(chunks))
+        self.assertNotIn(b"OtherShard.exe", b"".join(chunks))
+        self.assertEqual({"1", "2", "3"}, set(self.lookup()))
+
+    def test_split_lookup_keeps_the_last_valid_duplicate_across_shards(self):
+        folder = self.shards({1: entry("First")}, {1: entry("Second")}, {1: entry("Truncated")})
+        last = folder / "appinfo_02.vdf"
+        last.write_bytes(last.read_bytes()[:-20])
+        selected = self.lookup({"1", "01", "invalid"})
+        self.assertEqual(["second.exe", "second.x86_64"], selected["1"]["launch"])
+        self.assertEqual(self.lookup(), selected)
+
+    def test_split_lookup_skips_an_invalid_table_and_handles_legacy_records(self):
+        folder = self.shards({1: entry("Invalid")}, {2: entry("Old")})
+        invalid = folder / "appinfo_00.vdf"
+        data = bytearray(invalid.read_bytes())
+        struct.pack_into("<I", data, 20, 0xFFFFFFFF)
+        invalid.write_bytes(data)
+        (folder / "appinfo_01.vdf").write_bytes(APPINFO({2: entry("Legacy")}, FORMATS[1]))
+        self.assertEqual(["legacy.exe", "legacy.x86_64"], self.lookup({"1", "2"})["2"]["launch"])
+        self.assertEqual({"2"}, set(self.lookup()))
+
+    def test_the_x64_reader_can_still_open_one_shard_by_path(self):
+        shard = self.shards({1: entry("Linux")}) / "appinfo_00.vdf"
+        images = list(COMPAT["appinfo_images"](str(shard)))
+        self.assertEqual(1, len(images))
+        self.assertEqual(self.lookup(), COMPAT["parse_appinfo"](images[0]))
+
     def test_partial_then_complete_query_returns_every_entry(self):
         self.write({1: entry("One"), 2: entry("Two"), 3: entry("Three")})
         first = self.lookup({"1"})

@@ -66,4 +66,20 @@ class SettingsMapTest {
     fun sectionKeysRoundTrip() {
         SettingsSection.entries.forEach { assertEquals(it, SettingsSection.of(it.key)) }
     }
+
+    @Test
+    fun protonAutoUpdatesSearchResultTargetsProtonSubtab() {
+        val entry = SettingsIndex.entries.single { it.title == R.string.proton_auto_updates_title }
+        assertEquals("components", entry.tab)
+        assertEquals(PROTON_TAB, entry.subtab)
+    }
+
+    @Test
+    fun gameFitSettingIsIndexedForStretchSearch() {
+        val entry = SettingsIndex.entries.single { it.title == R.string.display_game_fit }
+        assertEquals(SettingsPlace.STEAM_SHEET, entry.place)
+        assertEquals(R.string.drawer_page_display, entry.group)
+        assertTrue("stretch" in entry.words)
+        assertTrue("16:9" in entry.words)
+    }
 }

@@ -120,6 +120,9 @@ internal fun GuidesPanel(runningGame: () -> String?) {
     var tag by remember(id) { mutableStateOf<String?>(null) }
     var list by remember(id) { mutableStateOf<GuideList>(GuideList.Loading) }
     var cookieHeader by remember(id) { mutableStateOf<String?>(null) }
+    var webCookies by remember(id) { mutableStateOf<List<com.droiddeck.launcher.session.WebCookie>>(emptyList()) }
+    var cookiesLoaded by remember(id) { mutableStateOf(false) }
+    var cookiesApplied by remember(id) { mutableStateOf(false) }
     var name by remember(id) { mutableStateOf<String?>(null) }
     var openMap by remember(id) { mutableStateOf<File?>(null) }
     if (reading != null || openMap != null) FullScreenChrome()
@@ -131,8 +134,8 @@ internal fun GuidesPanel(runningGame: () -> String?) {
                 SteamWebLogin.read(LinuxRuntime.rootDir(context), SessionState.steamClientArch, File(context.cacheDir, "steam-web-login"))
             }.getOrDefault(emptyList())
         }
-        val manager = CookieManager.getInstance()
-        for (c in cookies) suspendCancellableCoroutine { cont -> manager.setCookie("https://${c.host}", c.header) { cont.resume(Unit) } }
+        webCookies = cookies
+        cookiesLoaded = true
         cookieHeader = cookies.filter { steamChatAllows(it.host) }.joinToString("; ") { it.header.substringBefore(';') }
         name = withContext(Dispatchers.IO) { IdleHome.overview(context, id)?.name }
     }
@@ -153,6 +156,14 @@ internal fun GuidesPanel(runningGame: () -> String?) {
         return
     }
     reading?.let { open ->
+        LaunchedEffect(id, webCookies, cookiesLoaded) {
+            if (cookiesLoaded && !cookiesApplied && webCookies.isNotEmpty()) {
+                val manager = CookieManager.getInstance()
+                for (c in webCookies) suspendCancellableCoroutine { cont -> manager.setCookie("https://${c.host}", c.header) { cont.resume(Unit) } }
+                cookiesApplied = true
+            }
+        }
+        if (!cookiesLoaded || (webCookies.isNotEmpty() && !cookiesApplied)) return
         // A new game or page needs a new WebView: its factory runs once and keeps the first page's callbacks.
         key(game, open) {
             GuideReaderPanel(

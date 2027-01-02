@@ -78,7 +78,7 @@ object AgentSettings {
 
     private fun entries(context: Context, query: String): List<SettingsEntry> {
         val frost = SessionPrefs.launcherFrost(context)
-        return if (query.isBlank()) SettingsIndex.entries.filter { it.shown(frost) }
+        return if (query.isBlank()) SettingsIndex.entries.filter { it.shown(frost) && it.available(context) }
         else SettingsIndex.search(context, query, frost)
     }
 
@@ -109,6 +109,7 @@ object AgentSettings {
             else if (tab != null) {
                 if (tab == NavTabs.MORE) MoreTabs.editing = true
                 if (tab == "downloads") DownloadsNav.showSettings = true
+                RailRequest.subtab = entry.subtab
                 RailRequest.key = tab
             }
         }

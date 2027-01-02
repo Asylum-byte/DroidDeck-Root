@@ -16,6 +16,9 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#ifdef SYS_membarrier
+#include <linux/membarrier.h>
+#endif
 #include <sys/time.h>
 #include <sys/un.h>
 #include <time.h>
@@ -54,7 +57,7 @@ void *dc_alloc(struct dc *a, size_t n) {
   n = (n + 15) & ~(size_t)15;
   if (n > a->left) {
     // Keep ordinary chunks in glibc's 1 KiB bin, including the header and alignment slack.
-    const size_t payload = 1024 - 32;
+    const size_t payload = a->chunk_min ? a->chunk_min : (1024 - 32);
     size_t size = n > payload ? n : payload;
     struct dc_chunk *c = malloc(sizeof(*c) + size + 16);
     if (!c) {
@@ -119,6 +122,38 @@ struct gate {
   struct gate *next;
 };
 static int gate_stop;
+static int gate_expedited;
+
+static int gate_barrier(void) {
+#ifdef VKSHIM_GATE_BARRIER
+  return VKSHIM_GATE_BARRIER(MEMBARRIER_CMD_PRIVATE_EXPEDITED);
+#elif defined(SYS_membarrier)
+  return syscall(SYS_membarrier, MEMBARRIER_CMD_PRIVATE_EXPEDITED, 0, 0);
+#else
+  return -1;
+#endif
+}
+
+static int gate_global_barrier(void) {
+#ifdef VKSHIM_GATE_BARRIER
+  return VKSHIM_GATE_BARRIER(MEMBARRIER_CMD_GLOBAL);
+#elif defined(SYS_membarrier)
+  return syscall(SYS_membarrier, MEMBARRIER_CMD_GLOBAL, 0, 0);
+#else
+  return -1;
+#endif
+}
+
+static void gate_register(void) {
+#ifdef VKSHIM_GATE_BARRIER
+  int enabled = VKSHIM_GATE_BARRIER(MEMBARRIER_CMD_REGISTER_PRIVATE_EXPEDITED) == 0 && gate_barrier() == 0;
+  __atomic_store_n(&gate_expedited, enabled, __ATOMIC_RELEASE);
+#elif defined(SYS_membarrier)
+  int enabled = syscall(SYS_membarrier, MEMBARRIER_CMD_REGISTER_PRIVATE_EXPEDITED, 0, 0) == 0 && gate_barrier() == 0;
+  __atomic_store_n(&gate_expedited, enabled, __ATOMIC_RELEASE);
+#endif
+}
+
 static struct gate *gates;
 static pthread_mutex_t gates_lock = PTHREAD_MUTEX_INITIALIZER;
 static __thread struct gate *my_gate;
@@ -130,7 +165,7 @@ static void futex_wait(int *w, int v, long ms) {
 
 static void futex_wake(int *w) { syscall(SYS_futex, w, FUTEX_WAKE_PRIVATE, 0x7fffffff, NULL, NULL, 0); }
 
-void shim_enter(void) {
+static struct gate *shim_enter_slow(void) {
   struct gate *g = my_gate;
   if (!g) {
     g = calloc(1, sizeof(*g));
@@ -142,31 +177,98 @@ void shim_enter(void) {
     pthread_mutex_unlock(&gates_lock);
     my_gate = g;
   }
-  if (g->active > 0) {  // a nested call never waits: its outer call already counts
-    g->active++;
-    return;
+  int depth = __atomic_load_n(&g->active, __ATOMIC_RELAXED);
+  if (depth) {
+    __atomic_store_n(&g->active, depth + 1, __ATOMIC_RELAXED);
+    return g;
   }
   for (;;) {
-    __atomic_add_fetch(&g->active, 1, __ATOMIC_SEQ_CST);
-    if (!__atomic_load_n(&gate_stop, __ATOMIC_SEQ_CST)) return;
-    __atomic_sub_fetch(&g->active, 1, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&g->active, 1, __ATOMIC_RELAXED);
+    __asm__ volatile("" ::: "memory");
+    if (__atomic_load_n(&gate_expedited, __ATOMIC_ACQUIRE)) {
+      if (__builtin_expect(!__atomic_load_n(&gate_stop, __ATOMIC_ACQUIRE), 1)) return g;
+    } else {
+      __atomic_thread_fence(__ATOMIC_SEQ_CST);
+      if (!__atomic_load_n(&gate_stop, __ATOMIC_SEQ_CST)) return g;
+    }
+    __atomic_store_n(&g->active, 0, __ATOMIC_RELEASE);
     futex_wait(&gate_stop, 1, -1);
   }
 }
 
-void shim_leave(void) { __atomic_sub_fetch(&my_gate->active, 1, __ATOMIC_RELEASE); }
+void shim_enter(void) {
+  struct gate *g = my_gate;
+  if (__builtin_expect(g != NULL, 1)) {
+    int depth = __atomic_load_n(&g->active, __ATOMIC_RELAXED);
+    if (__builtin_expect(depth == 0, 1)) {
+      __atomic_store_n(&g->active, 1, __ATOMIC_RELAXED);
+      __asm__ volatile("" ::: "memory");
+      if (__builtin_expect(__atomic_load_n(&gate_expedited, __ATOMIC_ACQUIRE) &&
+                           !__atomic_load_n(&gate_stop, __ATOMIC_ACQUIRE), 1))
+        return;
+      __atomic_store_n(&g->active, 0, __ATOMIC_RELEASE);
+    } else {
+      __atomic_store_n(&g->active, depth + 1, __ATOMIC_RELAXED);
+      return;
+    }
+  }
+  shim_enter_slow();
+}
+
+void shim_leave(void) {
+  struct gate *g = my_gate;
+  int depth = __atomic_load_n(&g->active, __ATOMIC_RELAXED);
+  __atomic_store_n(&g->active, depth - 1, __ATOMIC_RELEASE);
+}
 
 static int trace_on = -1;
 
 void shim_enter_cmd(int cmd) {
-  if (trace_on < 0) trace_on = getenv("DD_VKSHIM_TRACE") != NULL;
-  if (trace_on) shim_log("call %s", shim_cmd_names[cmd]);
-  shim_enter();
-  if (my_gate->active == 1) my_gate->cmd = cmd;
+  int trace = __atomic_load_n(&trace_on, __ATOMIC_RELAXED);
+  if (__builtin_expect(trace != 0, 0)) {
+    if (trace < 0) {
+      trace = getenv("DD_VKSHIM_TRACE") != NULL;
+      __atomic_store_n(&trace_on, trace, __ATOMIC_RELAXED);
+    }
+    if (trace) shim_log("call %s", shim_cmd_names[cmd]);
+  }
+  struct gate *g = my_gate;
+  if (__builtin_expect(g != NULL, 1)) {
+    int depth = __atomic_load_n(&g->active, __ATOMIC_RELAXED);
+    if (__builtin_expect(depth == 0, 1)) {
+      __atomic_store_n(&g->active, 1, __ATOMIC_RELAXED);
+      __asm__ volatile("" ::: "memory");
+      if (__builtin_expect(__atomic_load_n(&gate_expedited, __ATOMIC_ACQUIRE) &&
+                           !__atomic_load_n(&gate_stop, __ATOMIC_ACQUIRE), 1)) {
+        __atomic_store_n(&g->cmd, cmd, __ATOMIC_RELAXED);
+        return;
+      }
+      __atomic_store_n(&g->active, 0, __ATOMIC_RELEASE);
+    } else {
+      __atomic_store_n(&g->active, depth + 1, __ATOMIC_RELAXED);
+      return;
+    }
+  }
+  g = shim_enter_slow();
+  if (__atomic_load_n(&g->active, __ATOMIC_RELAXED) == 1)
+    __atomic_store_n(&g->cmd, cmd, __ATOMIC_RELAXED);
 }
 
 static int gate_close(long timeout_ms) {
   __atomic_store_n(&gate_stop, 1, __ATOMIC_SEQ_CST);
+  if (__atomic_load_n(&gate_expedited, __ATOMIC_ACQUIRE) && gate_barrier() != 0) {
+    int err = errno;
+    gate_register();
+    if (!__atomic_load_n(&gate_expedited, __ATOMIC_ACQUIRE) || gate_barrier() != 0) {
+      __atomic_store_n(&gate_expedited, 0, __ATOMIC_SEQ_CST);
+      if (gate_global_barrier() == 0) {
+        shim_log("checkpoint: private membarrier failed (%s); fell back to fence path", strerror(err));
+      } else {
+        shim_log("checkpoint: membarrier failed (%s); disabled fast gate for retry on fence path", strerror(err));
+        return -1;
+      }
+    }
+  }
   for (long waited = 0; waited < timeout_ms; waited += 2) {
     int busy = 0;
     pthread_mutex_lock(&gates_lock);
@@ -207,14 +309,24 @@ static pthread_mutex_t arena_lock = PTHREAD_MUTEX_INITIALIZER;
 
 struct alloc_log {
   uint64_t addr, size;
+  uint32_t ordinal;
 };
 static __thread int logging;
 static __thread uint32_t log_count;
+static __thread uint32_t log_scopes[VK_SYSTEM_ALLOCATION_SCOPE_INSTANCE + 1];
 static __thread struct alloc_log *log_entries;
 static __thread uint32_t log_cap;
 static __thread int log_lost;  // an allocation of the current call could not be logged
 static __thread struct shim_steer *steer_plan;
 static __thread size_t steer_count;
+
+static void log_reset(int on) {
+  logging = on;
+  log_count = 0;
+  memset(log_scopes, 0, sizeof(log_scopes));
+}
+
+static uint32_t scope_ordinal(VkSystemAllocationScope scope) { return (uint32_t)scope << 24 | log_scopes[scope]++; }
 
 static void arena_init(void) {
   if (arena) return;
@@ -265,10 +377,9 @@ static void *arena_take(uint64_t size, size_t align) {
 
 static void *VKAPI_PTR shim_alloc_fn(void *user, size_t size, size_t align, VkSystemAllocationScope scope) {
   (void)user;
-  (void)scope;
   pthread_mutex_lock(&arena_lock);
   void *p = NULL;
-  uint32_t ordinal = log_count++;
+  uint32_t entry = log_count++, ordinal = scope_ordinal(scope);
   for (size_t i = 0; i < steer_count && !p; i++) {
     if (steer_plan[i].ordinal != ordinal || !steer_plan[i].addr) continue;
     if (class_of(size) * BLOCK_ALIGN > steer_plan[i].size) continue;
@@ -288,8 +399,8 @@ static void *VKAPI_PTR shim_alloc_fn(void *user, size_t size, size_t align, VkSy
         log_cap = cap;
       }
     }
-    if (ordinal < log_cap)
-      log_entries[ordinal] = (struct alloc_log){(uint64_t)(uintptr_t)p, p ? ((struct hdr *)((char *)p - sizeof(struct hdr)))->size : 0};
+    if (entry < log_cap)
+      log_entries[entry] = (struct alloc_log){(uint64_t)(uintptr_t)p, p ? ((struct hdr *)((char *)p - sizeof(struct hdr)))->size : 0, ordinal};
     else
       log_lost = 1;
   }
@@ -343,7 +454,8 @@ const VkAllocationCallbacks *shim_allocator(void) { return &callbacks; }
 
 static pthread_mutex_t recs_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct shim_rec *recs_head, *recs_tail;
-static uint64_t recs_seq;
+uint64_t recs_seq;
+static uint64_t next_begin_gen;
 // A call that succeeded without a complete record (out of memory): a restore could not rebuild its object.
 static _Atomic int recs_incomplete;
 
@@ -388,18 +500,36 @@ static void hput(uint64_t h, struct shim_rec *r, uint32_t index) {
 }
 
 static struct hent *hget(uint64_t h) {
+  static size_t last;  // the same few handles are looked up again and again
   if (!hcap || !h) return NULL;
-  size_t i = hslot(h);
-  while (htab[i].handle) {
-    if (htab[i].handle == h) return htab[i].rec ? &htab[i] : NULL;
-    i = (i + 1) & (hcap - 1);
+  size_t i = last;
+  if (i >= hcap || htab[i].handle != h) {
+    i = hslot(h);
+    while (htab[i].handle != h) {
+      if (!htab[i].handle) return NULL;
+      i = (i + 1) & (hcap - 1);
+    }
+    last = i;
   }
-  return NULL;
+  return htab[i].rec ? &htab[i] : NULL;
+}
+
+static void herase_at(size_t hole) {
+  size_t mask = hcap - 1;
+  for (size_t cur = (hole + 1) & mask; htab[cur].handle; cur = (cur + 1) & mask) {
+    size_t home = hslot(htab[cur].handle);
+    if (((hole - home) & mask) < ((cur - home) & mask)) {
+      htab[hole] = htab[cur];
+      hole = cur;
+    }
+  }
+  htab[hole] = (struct hent){0};
+  hcount--;
 }
 
 static void hdel(uint64_t h) {
   struct hent *e = hget(h);
-  if (e) e->rec = NULL;  // a tombstone: the slot keeps its handle so probing still works
+  if (e) herase_at((size_t)(e - htab));
 }
 
 // What a record keeps beyond its arguments: per object kind.
@@ -420,11 +550,17 @@ struct obj_state {
   struct shim_commands *commands;
   struct shim_rec *begin;
   int ended;
+  int one_time;
+  uint64_t begin_gen;
+  struct gate *cb_owner;
   int unrecorded;          // command buffers: the last restore left it so, it names destroyed objects
   uint64_t pool;           // command buffers and descriptor sets: their pool
   uint64_t pool_prev, pool_next;
   uint64_t members;
   uint64_t layout;         // descriptor sets: the layout they were allocated with
+  uint32_t updates;        // descriptor sets: how many updates have written it, or more
+  uint64_t life;           // descriptor pools: a new number after each reset, 0 until a set is written
+  int mixed;               // descriptor pools: in this life a set was freed on its own, or written again
   uint64_t written_round;  // descriptor sets: invalidates older entries in the prune table
   uint64_t origin_round;   // descriptor sets: invalidates older entries in the copy-origin table
   uint8_t copied_from;     // descriptor sets: referenced as srcSet by a retained copy
@@ -436,6 +572,7 @@ struct obj_state {
   uint64_t import_ino;     // device memory: the dma-buf it was imported from
   int host_import;         // device memory: the process's own memory, imported (its contents come back with it)
   uint64_t export_ino;     // device memory: the dma-buf it was exported as
+  int shared_fd;           // device memory: that dma-buf, held from a checkpoint to the rebuild, plus one
   int lost;                // swapchains: rebuilt by a restore, the application must recreate it
   // Work submitted before a checkpoint is not in the snapshot; a restore treats it as done, or the
   // program would wait for it forever.
@@ -452,10 +589,11 @@ static struct obj_state *state_of(struct shim_rec *r, uint32_t index);
 // Per handle state, kept apart from the generated records.
 struct sent {
   uint64_t handle;
-  struct obj_state st;
+  struct obj_state *st;
 };
 static struct sent *stab;
 static size_t scap, scount;
+static void *states_free;  // linked through the first word
 
 // A dma-buf is known by its inode number, which the kernel counts from one again after a restart: the buffers
 // of a session saved before it and the ones made after it then share numbers, and a restore pairs the wrong
@@ -583,7 +721,7 @@ static void saved_drop(struct obj_state *st) {
   st->saved_at = 0;
 }
 
-static void cb_clear(struct obj_state *st);
+static void cb_clear(uint64_t h, struct obj_state *st);
 struct ddsnap_vk_control {
   volatile int32_t request, state, generation, failures;
   volatile uint64_t memory;
@@ -599,49 +737,91 @@ static struct obj_state state_sink;
 
 static struct obj_state *sink_state(void) {
   recs_incomplete = 1;
-  cb_clear(&state_sink);
+  cb_clear(0, &state_sink);
   free(state_sink.saved);
   memset(&state_sink, 0, sizeof(state_sink));
   return &state_sink;
 }
 
+static size_t state_slot(uint64_t h) {
+  static size_t last;
+  if (last < scap && stab[last].handle == h) return last;
+  size_t i = (size_t)((h * 0x9e3779b97f4a7c15ULL) >> 20) & (scap - 1);
+  while (stab[i].handle && stab[i].handle != h) i = (i + 1) & (scap - 1);
+  if (stab[i].handle) last = i;
+  return i;
+}
+
+static int states_room(void) {
+  enum { SLAB = 64 };
+  if (states_free) return 1;
+  struct obj_state *slab = malloc(SLAB * sizeof(*slab));
+  for (size_t i = 0; slab && i < SLAB; i++) {
+    *(void **)&slab[i] = states_free;
+    states_free = &slab[i];
+  }
+  return slab != NULL;
+}
+
 static struct obj_state *state_get(uint64_t h, int create) {
   if (!h) return create ? sink_state() : NULL;
-  struct sent *grown = create && (scount + 1) * 2 > scap ? calloc(scap ? scap * 2 : 4096, sizeof(*stab)) : NULL;
-  if (create && (scount + 1) * 2 > scap && !grown) recs_incomplete = 1;
-  if (grown) {
-    struct sent *old = stab;
-    size_t n = scap;
-    scap = scap ? scap * 2 : 4096;
-    stab = grown;
-    scount = 0;
-    for (size_t i = 0; i < n; i++)
-      if (old[i].handle) {
-        size_t j = (size_t)((old[i].handle * 0x9e3779b97f4a7c15ULL) >> 20) & (scap - 1);
-        while (stab[j].handle) j = (j + 1) & (scap - 1);
-        stab[j] = old[i];
-        scount++;
-      }
-    free(old);
-  }
-  if (!scap) return create ? sink_state() : NULL;
-  size_t i = (size_t)((h * 0x9e3779b97f4a7c15ULL) >> 20) & (scap - 1);
-  while (stab[i].handle) {
-    if (stab[i].handle == h) return &stab[i].st;
-    i = (i + 1) & (scap - 1);
-  }
+  size_t i = scap ? state_slot(h) : 0;
+  if (scap && stab[i].handle) return stab[i].st;
   if (!create) return NULL;
-  if (scount + 1 >= scap) return sink_state();
-  stab[i].handle = h;
-  memset(&stab[i].st, 0, sizeof(stab[i].st));
+  if (!states_room()) return sink_state();
+  if ((scount + 1) * 2 > scap) {
+    size_t cap = scap ? scap * 2 : 4096;
+    struct sent *grown = calloc(cap, sizeof(*stab));
+    if (grown) {
+      struct sent *old = stab;
+      size_t n = scap;
+      scap = cap;
+      stab = grown;
+      for (size_t j = 0; j < n; j++)
+        if (old[j].handle) stab[state_slot(old[j].handle)] = old[j];
+      free(old);
+      i = state_slot(h);
+    } else {
+      recs_incomplete = 1;
+      if (scount + 1 >= scap) return sink_state();
+    }
+  }
+  struct obj_state *st = states_free;
+  states_free = *(void **)st;
+  memset(st, 0, sizeof(*st));
+  stab[i] = (struct sent){h, st};
   scount++;
-  return &stab[i].st;
+  return st;
+}
+
+static void state_erase_at(size_t hole) {
+  size_t mask = scap - 1;
+  stab[hole].st->life = 0;
+  *(void **)stab[hole].st = states_free;
+  states_free = stab[hole].st;
+  for (size_t cur = (hole + 1) & mask; stab[cur].handle; cur = (cur + 1) & mask) {
+    size_t home = (size_t)((stab[cur].handle * 0x9e3779b97f4a7c15ULL) >> 20) & mask;
+    if (((hole - home) & mask) < ((cur - home) & mask)) {
+      stab[hole] = stab[cur];
+      hole = cur;
+    }
+  }
+  stab[hole] = (struct sent){0};
+  scount--;
 }
 
 static struct obj_state *state_of(struct shim_rec *r, uint32_t index) { return state_get(r->made[index].handle, 1); }
 
 void *shim_rec_new(int cmd, size_t size, uint64_t owner) {
-  struct shim_rec *r = calloc(1, size);
+  // A game makes and writes sets by the hundred each frame: their records are one block with what they copy.
+  size_t room = cmd == SHIM_vkAllocateDescriptorSets ? 128 : cmd == SHIM_vkUpdateDescriptorSets ? 896 : 0;
+  if (room) size = (size + 15) & ~(size_t)15;
+  struct shim_rec *r = room ? malloc(size + room) : calloc(1, size);
+  if (r && room) {
+    memset(r, 0, size);
+    r->dc.at = (char *)r + size;
+    r->dc.left = room;
+  }
   if (!r) {
     // whatever the driver makes now has no record to be rebuilt from, even on an error result
     recs_incomplete = 1;
@@ -671,13 +851,13 @@ static void rec_free(struct shim_rec *r) {
     for (uint32_t i = 0; i < ci->setLayoutCount; i++) layout_unneeded((uint64_t)(uintptr_t)ci->pSetLayouts[i]);
   }
   dc_free(&r->dc);
-  free(r->made);
+  if (r->cmd != SHIM_vkAllocateDescriptorSets) free(r->made);
   free(r->steer);
   free(r);
 }
 
 static void rec_link(struct shim_rec *r) {
-  r->seq = ++recs_seq;
+  r->seq = __atomic_add_fetch(&recs_seq, 1, __ATOMIC_RELAXED);
   r->prev = recs_tail;
   r->next = NULL;
   if (recs_tail) recs_tail->next = r;
@@ -718,8 +898,7 @@ static uint64_t import_ino_of(const void *chain, int *fd_out) {
 }
 
 void shim_create_begin(struct shim_rec *r) {
-  logging = 1;
-  log_count = 0;
+  log_reset(1);
   if (r && !r->dc.failed && r->cmd == SHIM_vkAllocateMemory && ((struct rec_vkAllocateMemory *)r)->pAllocateInfo)
     r->import_ino = import_ino_of(((struct rec_vkAllocateMemory *)r)->pAllocateInfo->pNext, NULL);
 }
@@ -728,7 +907,7 @@ void shim_create_begin(struct shim_rec *r) {
 static int find_alloc(uint64_t h, struct shim_steer *s) {
   for (uint32_t i = 0; i < log_count && i < log_cap; i++)
     if (h >= log_entries[i].addr && h < log_entries[i].addr + log_entries[i].size) {
-      s->ordinal = i;
+      s->ordinal = log_entries[i].ordinal;
       s->addr = log_entries[i].addr;
       s->size = log_entries[i].size;
       return 1;
@@ -956,7 +1135,7 @@ void shim_created(struct shim_rec *r, VkResult res, const uint64_t *handles, siz
       // were, which is where the application and the loader hold the physical devices.
       r->steer = calloc(calls, sizeof(*r->steer));
       for (uint32_t i = 0; r->steer && i < calls && i < log_cap; i++) {
-        r->steer[i].ordinal = i;
+        r->steer[i].ordinal = log_entries[i].ordinal;
         r->steer[i].addr = log_entries[i].addr;
         r->steer[i].size = log_entries[i].size;
         r->nsteer++;
@@ -989,7 +1168,8 @@ void shim_created(struct shim_rec *r, VkResult res, const uint64_t *handles, siz
     rec_free(r);
     return;
   }
-  r->made = calloc(n + calls, sizeof(*r->made));
+  if (r->cmd != SHIM_vkAllocateDescriptorSets) r->made = calloc(n + calls, sizeof(*r->made));
+  else if ((r->made = dc_alloc(&r->dc, (n + calls) * sizeof(*r->made)))) memset(r->made, 0, (n + calls) * sizeof(*r->made));
   if (!r->made) {
     shim_log("%s: no memory to record it; snapshots are off", shim_cmd_names[r->cmd]);
     recs_incomplete = 1;
@@ -1005,7 +1185,7 @@ void shim_created(struct shim_rec *r, VkResult res, const uint64_t *handles, siz
   }
   // every other allocation of the call, for handles fetched later from inside it (queues, images)
   for (uint32_t i = 0; i < calls && i < log_cap; i++) {
-    r->made[r->nmade++] = (struct shim_steer){0, i, 0, log_entries[i].addr, log_entries[i].size};
+    r->made[r->nmade++] = (struct shim_steer){0, log_entries[i].ordinal, 0, log_entries[i].addr, log_entries[i].size};
   }
   r->out = dc_alloc(&r->dc, (n ? n : 1) * sizeof(uint64_t));
   if (!r->out) recs_incomplete = 1;
@@ -1020,7 +1200,8 @@ void shim_created(struct shim_rec *r, VkResult res, const uint64_t *handles, siz
       handle_died(handles[i]);
     }
     hput(handles[i], r, (uint32_t)i);
-    state_drop(handles[i], state_get(handles[i], 1));
+    struct obj_state *old_st = state_get(handles[i], 0);
+    if (old_st) state_drop(handles[i], old_st);
   }
   VkObjectType type = shim_cmd_objtype[r->cmd];
   if (type == VK_OBJECT_TYPE_DEVICE_MEMORY) {
@@ -1049,8 +1230,10 @@ void shim_created(struct shim_rec *r, VkResult res, const uint64_t *handles, siz
       const VkDescriptorSetAllocateInfo *ai = ((struct rec_vkAllocateDescriptorSets *)r)->pAllocateInfo;
       for (size_t i = 0; i < n && i < ai->descriptorSetCount; i++) {
         uint64_t layout = (uint64_t)(uintptr_t)ai->pSetLayouts[i];
-        struct obj_state *ls = layout ? state_get(layout, 0) : NULL;
-        if (!ls) continue;
+        struct hent *le = layout ? hget(layout) : NULL;
+        if (!le || le->rec->cmd != SHIM_vkCreateDescriptorSetLayout) continue;
+        struct obj_state *ls = state_get(layout, 1);
+        if (!ls || ls == &state_sink) continue;
         ls->needed++;
         state_get(handles[i], 1)->layout = layout;
       }
@@ -1058,8 +1241,11 @@ void shim_created(struct shim_rec *r, VkResult res, const uint64_t *handles, siz
   } else if (type == VK_OBJECT_TYPE_PIPELINE_LAYOUT) {
     const VkPipelineLayoutCreateInfo *ci = ((struct rec_vkCreatePipelineLayout *)r)->pCreateInfo;
     for (uint32_t i = 0; i < ci->setLayoutCount; i++) {
-      struct obj_state *ls = ci->pSetLayouts[i] ? state_get((uint64_t)(uintptr_t)ci->pSetLayouts[i], 0) : NULL;
-      if (ls) ls->needed++;
+      uint64_t layout = (uint64_t)(uintptr_t)ci->pSetLayouts[i];
+      struct hent *le = layout ? hget(layout) : NULL;
+      if (!le || le->rec->cmd != SHIM_vkCreateDescriptorSetLayout) continue;
+      struct obj_state *ls = state_get(layout, 1);
+      if (ls && ls != &state_sink) ls->needed++;
     }
     r->holds_sets = 1;
   } else if (type == VK_OBJECT_TYPE_PIPELINE) {
@@ -1075,14 +1261,12 @@ static uint64_t create_info_pool(struct shim_rec *r);
 static void pool_died(uint64_t pool);
 
 VKAPI_ATTR VkResult VKAPI_CALL shim_vkResetDescriptorPool(VkDevice device, VkDescriptorPool pool, VkDescriptorPoolResetFlags flags) {
-  // The pool's sets leave the records before the driver frees them: once it has, a set another thread
-  // allocates from another pool may be given one of their addresses. Both inside one call through the
-  // gate: a checkpoint between them would save records without sets the driver still holds.
+  // A concurrent allocation can reuse a set's address as soon as the driver resets the pool.
   shim_enter_cmd(SHIM_vkResetDescriptorPool);
   pthread_mutex_lock(&recs_lock);
-  pool_died((uint64_t)(uintptr_t)pool);
+  VkResult res = down.vkResetDescriptorPool(device, pool, flags);
+  if (res == VK_SUCCESS) pool_died((uintptr_t)pool);
   pthread_mutex_unlock(&recs_lock);
-  VkResult res = gen_vkResetDescriptorPool(device, pool, flags);
   shim_leave();
   return res;
 }
@@ -1095,24 +1279,73 @@ static uint64_t create_info_pool(struct shim_rec *r) {
   return 0;
 }
 
-void *shim_cmd_new(int cmd, size_t size, uint64_t owner, struct shim_commands **commands) {
-  // Vulkan requires external synchronization of a command buffer. Only the handle table can move
-  // under us. The begin record and its arena stay put until the buffer is reset or freed.
+// Every recorded command reads the epoch. Keep it off other hot globals' cache lines.
+__thread uint64_t tls_cb_handle, tls_cb_epoch;
+__thread struct shim_commands *tls_cb_commands;
+_Alignas(64) uint64_t cb_epoch;
+
+static struct gate shared_owner;
+
+static void cache_cb(struct obj_state *st, uint64_t h) {
+  if (!st->cb_owner) st->cb_owner = my_gate;
+  else if (st->cb_owner != my_gate) st->cb_owner = &shared_owner;
+  tls_cb_handle = h;
+  tls_cb_commands = st->commands;
+  tls_cb_epoch = __atomic_load_n(&cb_epoch, __ATOMIC_RELAXED);
+}
+
+static void invalidate_cb(struct obj_state *st, uint64_t h) {
+  if (tls_cb_handle == h) {
+    tls_cb_handle = 0;
+    tls_cb_commands = NULL;
+  }
+  if (st->cb_owner && st->cb_owner != my_gate)
+    __atomic_add_fetch(&cb_epoch, 1, __ATOMIC_RELEASE);
+  st->cb_owner = NULL;
+}
+
+void shim_cb_end(VkCommandBuffer cb) {
+  pthread_mutex_lock(&recs_lock);
+  struct obj_state *st = state_get((uintptr_t)cb, 0);
+  if (st) {
+    invalidate_cb(st, (uintptr_t)cb);
+    st->ended = 1;
+  }
+  pthread_mutex_unlock(&recs_lock);
+}
+
+void shim_cb_reset(VkCommandBuffer cb) {
+  pthread_mutex_lock(&recs_lock);
+  struct obj_state *st = state_get((uintptr_t)cb, 0);
+  if (st) cb_clear((uintptr_t)cb, st);
+  pthread_mutex_unlock(&recs_lock);
+}
+
+void shim_pool_reset(VkCommandPool pool) {
+  pthread_mutex_lock(&recs_lock);
+  struct obj_state *ps = state_get((uintptr_t)pool, 0);
+  for (uint64_t m = ps ? ps->members : 0; m;) {
+    struct obj_state *ms = state_get(m, 0);
+    if (!ms) break;
+    cb_clear(m, ms);
+    m = ms->pool_next;
+  }
+  pthread_mutex_unlock(&recs_lock);
+}
+
+struct shim_commands *shim_cmd_lookup(uint64_t owner) {
+  // Vulkan requires external synchronisation of a command buffer. Only the handle table can move
+  // under us. The begin record and its arena stay put until the buffer is reset, submitted or freed.
   pthread_mutex_lock(&recs_lock);
   struct obj_state *st = state_get(owner, 0);
-  *commands = st ? st->commands : NULL;
-  uint64_t seq = recs_seq;
+  struct shim_commands *cmds = st && !st->ended ? st->commands : NULL;
+  if (cmds) cache_cb(st, owner);
   pthread_mutex_unlock(&recs_lock);
-  if (!*commands) return NULL;
-  // An earlier failed copy already set recs_incomplete if its command succeeded; a rejected one must not taint this call.
-  (*commands)->arena->failed = 0;
-  struct shim_command *r = dc_alloc((*commands)->arena, size);
-  if (r) *r = (struct shim_command){.cmd = cmd, .seq = seq};
-  return r;
+  return cmds;
 }
 
 void shim_cmd_recorded(struct shim_commands *commands, struct shim_command *r, VkResult res) {
-  if (res < 0) return;
+  if (!commands || res < 0) return;
   if (!r || commands->arena->failed) {
     recs_incomplete = 1;
     return;
@@ -1122,7 +1355,9 @@ void shim_cmd_recorded(struct shim_commands *commands, struct shim_command *r, V
   commands->last = r;
 }
 
-static void cb_clear(struct obj_state *st) {
+static void cb_clear(uint64_t h, struct obj_state *st) {
+  invalidate_cb(st, h);
+  st->one_time = 0;
   st->commands = NULL;
   rec_free(st->begin);
   st->begin = NULL;
@@ -1143,11 +1378,9 @@ static void pool_leave(uint64_t h) {
 
 static void pool_join(uint64_t pool, uint64_t h) {
   if (!pool || !h) return;
-  state_get(pool, 1);
-  state_get(h, 1);
-  struct obj_state *ps = state_get(pool, 0), *st = state_get(h, 0);
-  if (!ps || !st) return;
-  pool_leave(h);
+  struct obj_state *ps = state_get(pool, 1), *st = state_get(h, 1);
+  if (ps == &state_sink || st == &state_sink) return;
+  if (st->pool) pool_leave(h);
   struct obj_state *head = ps->members ? state_get(ps->members, 0) : NULL;
   if (head) head->pool_prev = h;
   st->pool = pool;
@@ -1166,11 +1399,19 @@ static void pool_release(struct obj_state *ps) {
 }
 
 static void state_drop(uint64_t h, struct obj_state *st) {
-  cb_clear(st);
+  if (!st) return;
+  cb_clear(h, st);
   pool_leave(h);
   pool_release(st);
   free(st->saved);
   if (!st->host_import) ddsnap_vk_control.memory -= st->alloc_size;
+  if (h && st != &state_sink && stab && scap) {
+    size_t i = state_slot(h);
+    if (stab[i].handle == h) {
+      state_erase_at(i);
+      return;
+    }
+  }
   memset(st, 0, sizeof(*st));
 }
 
@@ -1179,10 +1420,17 @@ static void state_drop(uint64_t h, struct obj_state *st) {
 // from it, and replayed for those.
 static struct shim_rec *updates_head, *updates_tail;
 static size_t updates_count, updates_prune_at = 1024;
+static int copies_seen;
 
 static int set_written_before(uint64_t set, const struct shim_rec *r) {
   struct hent *e = set ? hget(set) : NULL;
   return e && e->rec->seq < r->seq;
+}
+
+// No other update can replace what this set's only one wrote.
+static int written_once(uint64_t set) {
+  struct obj_state *st = copies_seen ? NULL : state_get(set, 0);
+  return st && st->updates == 1;
 }
 
 static int copy_lives(const VkCopyDescriptorSet *c, const struct shim_rec *r) {
@@ -1612,7 +1860,7 @@ static struct shim_rec *materialize_copy_write(const struct origin_ent *oe, int 
   }
   sw->u.base.cmd = SHIM_vkUpdateDescriptorSets;
   sw->u.base.owner = oe->rec->owner;
-  sw->u.base.seq = ++recs_seq;
+  sw->u.base.seq = __atomic_add_fetch(&recs_seq, 1, __ATOMIC_RELAXED);
   sw->u.device = (VkDevice)(uintptr_t)oe->rec->owner;
   sw->u.descriptorWriteCount = 1;
   sw->u.pDescriptorWrites = &sw->write;
@@ -1940,7 +2188,8 @@ static int update_needed(const struct shim_rec *r) {
   const struct rec_vkUpdateDescriptorSets *u = (const struct rec_vkUpdateDescriptorSets *)r;
   for (uint32_t i = 0; i < u->descriptorWriteCount; i++) {
     const VkWriteDescriptorSet *w = &u->pDescriptorWrites[i];
-    if (set_written_before((uint64_t)(uintptr_t)w->dstSet, r) && !write_replaced(r, i, w)) return 1;
+    uint64_t set = (uint64_t)(uintptr_t)w->dstSet;
+    if (set_written_before(set, r) && (written_once(set) || !write_replaced(r, i, w))) return 1;
   }
   for (uint32_t i = 0; i < u->descriptorCopyCount; i++) {
     const VkCopyDescriptorSet *c = &u->pDescriptorCopies[i];
@@ -1980,7 +2229,7 @@ static void update_note_writes(const struct shim_rec *r, int oom, int *lost) {
     if (!write_type_comparable(w->descriptorType)) continue;
     uint64_t set = (uint64_t)(uintptr_t)w->dstSet;
     struct range_iter it;
-    if (!set_written_before(set, r) ||
+    if (!set_written_before(set, r) || written_once(set) ||
         range_begin(set, w->dstBinding, w->dstArrayElement, w->descriptorCount, &it) < 0 ||
         !written_room(w->descriptorCount))
       continue;
@@ -1992,7 +2241,7 @@ static void update_note_writes(const struct shim_rec *r, int oom, int *lost) {
 
 static int updates_prune_inner(void) {
   int has_copies = 0;
-  for (struct shim_rec *r = updates_head; r; r = r->cb_next) {
+  for (struct shim_rec *r = copies_seen ? updates_head : NULL; r; r = r->cb_next) {
     const struct rec_vkUpdateDescriptorSets *u = (const struct rec_vkUpdateDescriptorSets *)r;
     for (uint32_t i = 0; i < u->descriptorWriteCount; i++) {
       uint64_t dst = (uint64_t)(uintptr_t)u->pDescriptorWrites[i].dstSet;
@@ -2022,11 +2271,14 @@ static int updates_prune_inner(void) {
   int lost = 0;
   for (struct shim_rec *r = newest, *n; r; r = n) {
     n = r->cb_next;
-    if (!update_needed(r)) {
+    int known = r->pool && !copies_seen;
+    int died = known && r->pool->life != r->pool_life;
+    int needed = known && !r->pool->mixed;
+    if (died || (!needed && !update_needed(r))) {
       rec_free(r);
       continue;
     }
-    update_note_writes(r, oom, &lost);
+    if (!needed) update_note_writes(r, oom, &lost);
     r->cb_next = updates_head;
     updates_head = r;
     if (!updates_tail) updates_tail = r;
@@ -2065,11 +2317,15 @@ VKAPI_ATTR void VKAPI_CALL shim_vkDestroyDescriptorSetLayout(VkDevice device, Vk
 }
 
 static void children_died(struct shim_rec *r) {
-  for (size_t i = 0; r->children && i < hcap; i++) {
-    if (htab[i].rec != r || !htab[i].handle) continue;
-    struct obj_state *st = state_get(htab[i].handle, 0);
-    if (st) state_drop(htab[i].handle, st);
-    htab[i].rec = NULL;
+  for (size_t i = 0; r->children && i < hcap;) {
+    if (!htab[i].handle || htab[i].rec != r) {
+      i++;
+      continue;
+    }
+    uint64_t h = htab[i].handle;
+    struct obj_state *st = state_get(h, 0);
+    if (st) state_drop(h, st);
+    herase_at(i);
     r->children--;
   }
 }
@@ -2091,6 +2347,8 @@ static void handle_died_inner(uint64_t h, int may_prune) {
   if (e->index < r->nmade) r->made[e->index].live = 0;
   hdel(h);
   uint64_t set_layout = st ? st->layout : 0;
+  struct obj_state *ps = st && st->pool ? state_get(st->pool, 0) : NULL;
+  if (ps) ps->mixed = 1;
   if (st) state_drop(h, st);
   VkObjectType type = shim_cmd_objtype[r->cmd];
   if (type == VK_OBJECT_TYPE_DESCRIPTOR_SET) {
@@ -2133,14 +2391,16 @@ static void pool_died_inner(uint64_t pool, int may_prune) {
     pool_mark_dying(pool);
     if (updates_prune_inner()) recs_incomplete = 1;
   }
-  for (;;) {
-    struct obj_state *ps = state_get(pool, 0);
-    uint64_t h = ps ? ps->members : 0;
-    if (!h) break;
+  struct obj_state *ps = state_get(pool, 0);
+  if (!ps) return;
+  uint64_t h = ps->members;
+  ps->members = ps->life = ps->mixed = 0;
+  while (h) {
+    struct obj_state *ms = state_get(h, 0);
+    uint64_t next = ms ? ms->pool_next : 0;
+    if (ms) ms->pool = ms->pool_prev = ms->pool_next = 0;
     handle_died_inner(h, 0);
-    pool_leave(h);
-    ps = state_get(pool, 0);
-    if (ps && ps->members == h) ps->members = 0;
+    h = next;
   }
 }
 
@@ -2243,6 +2503,137 @@ static void binds_prune(void) {
   binds_prune_at = binds_count * 2 + 4096;
 }
 
+static void pending_signal(VkSemaphore semaphore, uint64_t value) {
+  if (!semaphore || !value) return;
+  struct obj_state *st = state_get((uintptr_t)semaphore, 1);
+  if (value > st->pending_max) st->pending_max = value;
+}
+
+static void submit_snap_init(struct shim_submit_snap *snap) {
+  snap->cbs = snap->inline_cbs;
+  snap->count = 0;
+  snap->cap = sizeof(snap->inline_cbs) / sizeof(snap->inline_cbs[0]);
+}
+
+static void submit_snap_note(struct shim_submit_snap *snap, uint64_t h) {
+  struct obj_state *st = h ? state_get(h, 0) : NULL;
+  if (!st || !st->one_time || !st->begin) return;
+  if (snap->count == snap->cap) {
+    size_t ncap = snap->cap * 2;
+    struct shim_submit_cb *grown = snap->cbs == snap->inline_cbs
+                                       ? malloc(ncap * sizeof(*grown))
+                                       : realloc(snap->cbs, ncap * sizeof(*grown));
+    if (!grown) return;
+    if (snap->cbs == snap->inline_cbs) memcpy(grown, snap->inline_cbs, snap->count * sizeof(*grown));
+    snap->cbs = grown;
+    snap->cap = ncap;
+  }
+  snap->cbs[snap->count++] = (struct shim_submit_cb){.handle = h, .gen = st->begin_gen};
+}
+
+static void submit_snap_finish(struct shim_submit_snap *snap, int drop) {
+  if (drop) {
+    for (size_t i = 0; i < snap->count; i++) {
+      uint64_t h = snap->cbs[i].handle;
+      struct obj_state *st = state_get(h, 0);
+      if (st && st->one_time && st->begin && st->begin_gen == snap->cbs[i].gen) cb_clear(h, st);
+    }
+  }
+  if (snap->cbs != snap->inline_cbs) free(snap->cbs);
+  snap->cbs = NULL;
+  snap->count = snap->cap = 0;
+}
+
+void shim_submit_begin(struct shim_submit_snap *snap, uint32_t count, const VkSubmitInfo *submits) {
+  submit_snap_init(snap);
+  if (!submits || !count) return;
+  pthread_mutex_lock(&recs_lock);
+  for (uint32_t i = 0; i < count; i++)
+    for (uint32_t j = 0; submits[i].pCommandBuffers && j < submits[i].commandBufferCount; j++)
+      submit_snap_note(snap, (uintptr_t)submits[i].pCommandBuffers[j]);
+  pthread_mutex_unlock(&recs_lock);
+}
+
+void shim_submit2_begin(struct shim_submit_snap *snap, uint32_t count, const VkSubmitInfo2 *submits) {
+  submit_snap_init(snap);
+  if (!submits || !count) return;
+  pthread_mutex_lock(&recs_lock);
+  for (uint32_t i = 0; i < count; i++)
+    for (uint32_t j = 0; submits[i].pCommandBufferInfos && j < submits[i].commandBufferInfoCount; j++)
+      submit_snap_note(snap, (uintptr_t)submits[i].pCommandBufferInfos[j].commandBuffer);
+  pthread_mutex_unlock(&recs_lock);
+}
+
+void shim_submitted(struct shim_submit_snap *snap, uint32_t count, const VkSubmitInfo *submits, VkFence fence, VkResult res) {
+  if (res != VK_SUCCESS) {
+    if (snap) submit_snap_finish(snap, 0);
+    return;
+  }
+  pthread_mutex_lock(&recs_lock);
+  if (fence) state_get((uintptr_t)fence, 1)->in_flight = 1;
+  if (snap) submit_snap_finish(snap, 1);
+  for (uint32_t i = 0; submits && i < count; i++) {
+    const VkSubmitInfo *s = &submits[i];
+    const VkTimelineSemaphoreSubmitInfo *t = chain_find(s->pNext, VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO);
+    if (!t || !t->pSignalSemaphoreValues || !s->pSignalSemaphores) continue;
+    for (uint32_t j = 0; j < t->signalSemaphoreValueCount && j < s->signalSemaphoreCount; j++)
+      pending_signal(s->pSignalSemaphores[j], t->pSignalSemaphoreValues[j]);
+  }
+  pthread_mutex_unlock(&recs_lock);
+}
+
+void shim_submitted2(struct shim_submit_snap *snap, uint32_t count, const VkSubmitInfo2 *submits, VkFence fence, VkResult res) {
+  if (res != VK_SUCCESS) {
+    if (snap) submit_snap_finish(snap, 0);
+    return;
+  }
+  pthread_mutex_lock(&recs_lock);
+  if (fence) state_get((uintptr_t)fence, 1)->in_flight = 1;
+  if (snap) submit_snap_finish(snap, 1);
+  for (uint32_t i = 0; submits && i < count; i++) {
+    const VkSubmitInfo2 *s = &submits[i];
+    for (uint32_t j = 0; s->pSignalSemaphoreInfos && j < s->signalSemaphoreInfoCount; j++) {
+      const VkSemaphoreSubmitInfo *si = &s->pSignalSemaphoreInfos[j];
+      pending_signal(si->semaphore, si->value);
+    }
+  }
+  pthread_mutex_unlock(&recs_lock);
+}
+
+void shim_fences_reset(uint32_t count, const VkFence *fences) {
+  pthread_mutex_lock(&recs_lock);
+  for (uint32_t i = 0; fences && i < count; i++) {
+    struct obj_state *st = state_get((uintptr_t)fences[i], 0);
+    if (st) st->in_flight = 0;
+  }
+  pthread_mutex_unlock(&recs_lock);
+}
+
+void shim_mapped(VkDeviceMemory memory, void *data, VkDeviceSize offset, VkDeviceSize size) {
+  pthread_mutex_lock(&recs_lock);
+  struct obj_state *st = state_get((uintptr_t)memory, 1);
+  st->mapped = data;
+  st->map_offset = offset;
+  st->map_size = size;
+  pthread_mutex_unlock(&recs_lock);
+}
+
+void shim_unmapped(VkDeviceMemory memory) {
+  pthread_mutex_lock(&recs_lock);
+  struct obj_state *st = state_get((uintptr_t)memory, 0);
+  if (st) st->mapped = NULL;
+  pthread_mutex_unlock(&recs_lock);
+}
+
+void shim_exported(VkDeviceMemory memory, const int *fd) {
+  struct stat sb;
+  if (!fd || *fd < 0 || fstat(*fd, &sb) != 0) return;
+  uint64_t identity = dmabuf_identity((uint64_t)sb.st_ino);
+  pthread_mutex_lock(&recs_lock);
+  state_get((uintptr_t)memory, 1)->export_ino = identity;
+  pthread_mutex_unlock(&recs_lock);
+}
+
 // Records of calls that change an object without making one.
 void shim_recorded(struct shim_rec *r, VkResult res) {
   if (res < 0 || !r || r->dc.failed) {
@@ -2256,68 +2647,25 @@ void shim_recorded(struct shim_rec *r, VkResult res) {
   pthread_mutex_lock(&recs_lock);
   int keep = 0;
   switch (r->cmd) {
-    case SHIM_vkQueueSubmit: {
-      struct rec_vkQueueSubmit *s = (struct rec_vkQueueSubmit *)r;
-      if (s->fence) state_get((uint64_t)(uintptr_t)s->fence, 1)->in_flight = 1;
-      for (uint32_t i = 0; i < s->submitCount; i++)
-        for (const VkBaseInStructure *p = s->pSubmits[i].pNext; p; p = p->pNext) {
-          if (p->sType != VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO) continue;
-          const VkTimelineSemaphoreSubmitInfo *t = (const VkTimelineSemaphoreSubmitInfo *)p;
-          for (uint32_t j = 0; j < t->signalSemaphoreValueCount && j < s->pSubmits[i].signalSemaphoreCount; j++) {
-            struct obj_state *st = state_get((uint64_t)(uintptr_t)s->pSubmits[i].pSignalSemaphores[j], 1);
-            if (t->pSignalSemaphoreValues[j] > st->pending_max) st->pending_max = t->pSignalSemaphoreValues[j];
-          }
-        }
-      break;
-    }
-    case SHIM_vkQueueSubmit2: {
-      struct rec_vkQueueSubmit2 *s = (struct rec_vkQueueSubmit2 *)r;
-      if (s->fence) state_get((uint64_t)(uintptr_t)s->fence, 1)->in_flight = 1;
-      for (uint32_t i = 0; i < s->submitCount; i++)
-        for (uint32_t j = 0; j < s->pSubmits[i].signalSemaphoreInfoCount; j++) {
-          const VkSemaphoreSubmitInfo *si = &s->pSubmits[i].pSignalSemaphoreInfos[j];
-          struct obj_state *st = state_get((uint64_t)(uintptr_t)si->semaphore, 1);
-          if (si->value > st->pending_max) st->pending_max = si->value;
-        }
-      break;
-    }
-    case SHIM_vkResetFences: {
-      struct rec_vkResetFences *f = (struct rec_vkResetFences *)r;
-      for (uint32_t i = 0; i < f->fenceCount; i++) {
-        struct obj_state *st = state_get((uint64_t)(uintptr_t)f->pFences[i], 0);
-        if (st) st->in_flight = 0;
-      }
-      break;
-    }
     case SHIM_vkBeginCommandBuffer: {
       struct obj_state *st = state_get(r->owner, 1);
-      cb_clear(st);
+      cb_clear(r->owner, st);
+      r->seq = __atomic_add_fetch(&recs_seq, 1, __ATOMIC_RELAXED);
       st->begin = r;
+      r->dc.chunk_min = 8192 - 32;
       st->commands = dc_alloc(&r->dc, sizeof(*st->commands));
       if (st->commands) *st->commands = (struct shim_commands){.arena = &r->dc};
       else recs_incomplete = 1;
+      st->begin_gen = ++next_begin_gen;
+      struct hent *e = hget(r->owner);
+      const VkCommandBufferBeginInfo *bi = ((struct rec_vkBeginCommandBuffer *)r)->pBeginInfo;
+      st->one_time = bi && (bi->flags & VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT) &&
+                     e && e->rec->cmd == SHIM_vkAllocateCommandBuffers &&
+                     ((struct rec_vkAllocateCommandBuffers *)e->rec)->pAllocateInfo->level == VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+      if (st->commands) cache_cb(st, r->owner);
       keep = 1;
       break;
     }
-    case SHIM_vkEndCommandBuffer:
-      state_get(r->owner, 1)->ended = 1;
-      break;
-    case SHIM_vkResetCommandBuffer:
-      cb_clear(state_get(r->owner, 1));
-      break;
-    case SHIM_vkResetCommandPool: {
-      struct obj_state *ps = state_get((uint64_t)(uintptr_t)((struct rec_vkResetCommandPool *)r)->commandPool, 0);
-      for (uint64_t m = ps ? ps->members : 0; m;) {
-        struct obj_state *ms = state_get(m, 0);
-        if (!ms) break;
-        cb_clear(ms);
-        m = ms->pool_next;
-      }
-      break;
-    }
-    case SHIM_vkResetDescriptorPool:
-      pool_died((uint64_t)(uintptr_t)((struct rec_vkResetDescriptorPool *)r)->descriptorPool);
-      break;
     case SHIM_vkBindBufferMemory:
     case SHIM_vkBindImageMemory:
     case SHIM_vkBindBufferMemory2:
@@ -2326,44 +2674,32 @@ void shim_recorded(struct shim_rec *r, VkResult res) {
       keep = 1;
       if (++binds_count >= binds_prune_at) binds_prune();
       break;
-    case SHIM_vkMapMemory: {
-      struct rec_vkMapMemory *m = (struct rec_vkMapMemory *)r;
-      struct obj_state *st = state_get((uint64_t)(uintptr_t)m->memory, 1);
-      st->mapped = *m->ppData;
-      st->map_offset = m->offset;
-      st->map_size = m->size;
-      break;
-    }
-    case SHIM_vkMapMemory2: {
-      struct rec_vkMapMemory2 *m = (struct rec_vkMapMemory2 *)r;
-      struct obj_state *st = state_get((uint64_t)(uintptr_t)m->pMemoryMapInfo->memory, 1);
-      st->mapped = *m->ppData;
-      st->map_offset = m->pMemoryMapInfo->offset;
-      st->map_size = m->pMemoryMapInfo->size;
-      break;
-    }
-    case SHIM_vkUnmapMemory:
-      state_get((uint64_t)(uintptr_t)((struct rec_vkUnmapMemory *)r)->memory, 1)->mapped = NULL;
-      break;
-    case SHIM_vkGetMemoryFdKHR: {
-      // the dma-buf this memory was shared as: a restore hands the new one to whoever imported it
-      struct rec_vkGetMemoryFdKHR *g = (struct rec_vkGetMemoryFdKHR *)r;
-      struct stat sb;
-      if (g->pFd && *g->pFd >= 0 && fstat(*g->pFd, &sb) == 0)
-        state_get((uint64_t)(uintptr_t)g->pGetFdInfo->memory, 1)->export_ino = dmabuf_identity((uint64_t)sb.st_ino);
-      break;
-    }
-    case SHIM_vkUnmapMemory2:
-      state_get((uint64_t)(uintptr_t)((struct rec_vkUnmapMemory2 *)r)->pMemoryUnmapInfo->memory, 1)->mapped = NULL;
-      break;
     case SHIM_vkUpdateDescriptorSets: {
       struct rec_vkUpdateDescriptorSets *u = (struct rec_vkUpdateDescriptorSets *)r;
+      if (u->descriptorCopyCount) copies_seen = 1;
+      uint64_t pool = 0;
+      int one_pool = 1;
+      for (uint32_t i = 0; i < u->descriptorWriteCount; i++) {
+        VkDescriptorSet set = u->pDescriptorWrites[i].dstSet;
+        if (i && set == u->pDescriptorWrites[i - 1].dstSet) continue;
+        struct obj_state *st = state_get((uint64_t)(uintptr_t)set, 0);
+        if (!st || !st->pool || (i && st->pool != pool)) one_pool = 0;
+        if (!st) continue;
+        pool = st->pool;
+        struct obj_state *ps = ++st->updates > 1 ? state_get(pool, 0) : NULL;
+        if (ps) ps->mixed = 1;
+      }
+      if (one_pool && pool && (r->pool = state_get(pool, 0))) {
+        static uint64_t lives;
+        if (!r->pool->life) r->pool->life = ++lives;
+        r->pool_life = r->pool->life;
+      }
       for (uint32_t i = 0; i < u->descriptorCopyCount; i++) {
         uint64_t src = (uint64_t)(uintptr_t)u->pDescriptorCopies[i].srcSet;
         if (src && u->pDescriptorCopies[i].descriptorCount > 0)
           state_get(src, 1)->copied_from = 1;
       }
-      r->seq = ++recs_seq;
+      r->seq = __atomic_add_fetch(&recs_seq, 1, __ATOMIC_RELAXED);
       r->cb_next = NULL;
       if (updates_tail) updates_tail->cb_next = r;
       else updates_head = r;
@@ -2387,6 +2723,8 @@ static VkInstance down_instance;
 static PFN_vkVoidFunction get_down(const char *name) { return real_gipa(down_instance, name); }
 
 static int load_driver(void) {
+  static pthread_once_t gate_once = PTHREAD_ONCE_INIT;
+  pthread_once(&gate_once, gate_register);
   if (real_lib) return 0;
   const char *path = getenv("DD_VKSHIM_DRIVER");
   if (!path) {
@@ -2429,9 +2767,9 @@ static void *control_thread(void *arg) {
   for (;;) {
     struct timespec t = {0, 20000000};
     nanosleep(&t, NULL);
-    int req = __atomic_load_n(&ddsnap_vk_control.request, __ATOMIC_ACQUIRE);
+    // A rebuild can arrive while the checkpoint request is being claimed.
+    int req = __atomic_exchange_n(&ddsnap_vk_control.request, 0, __ATOMIC_ACQ_REL);
     if (req == 1) {
-      ddsnap_vk_control.request = 0;
       if (rebuild_failed) {
         shim_log("control: checkpoint requested after a failed rebuild");
         __atomic_store_n(&ddsnap_vk_control.state, -1, __ATOMIC_RELEASE);
@@ -2439,9 +2777,11 @@ static void *control_thread(void *arg) {
       }
       int r = checkpoint();
       // -3: refused before the driver was let go, nothing changed; -1: failed after
-      __atomic_store_n(&ddsnap_vk_control.state, r == 0 ? 2 : released ? -1 : -3, __ATOMIC_RELEASE);
+      // Cancellation may already have published the pending rebuild.
+      int pending = 0;
+      __atomic_compare_exchange_n(&ddsnap_vk_control.state, &pending, r == 0 ? 2 : released ? -1 : -3,
+                                  0, __ATOMIC_RELEASE, __ATOMIC_RELAXED);
     } else if (req == 2 || req == 3) {
-      ddsnap_vk_control.request = 0;
       if (rebuild_failed) {
         shim_log("control: restore requested after a failed rebuild");
         __atomic_store_n(&ddsnap_vk_control.state, -2, __ATOMIC_RELEASE);
@@ -2453,6 +2793,7 @@ static void *control_thread(void *arg) {
         continue;
       }
       shim_log("control: restore requested%s", req == 3 ? " (on its own, without a broker)" : "");
+      __atomic_store_n(&ddsnap_vk_control.state, 5, __ATOMIC_RELEASE);
       int r = restore(req == 3);
       released = 0;
       rebuild_failed = r != 0;
@@ -2895,13 +3236,61 @@ static int place_clear(struct obj_state *st, int alone) {
   return r;
 }
 
+static void shared_drop(struct obj_state *st) {
+  if (st->shared_fd) close(st->shared_fd - 1);
+  st->shared_fd = 0;
+}
+
+// A buffer that other programs or the compositor hold has to be the same one again when a save is cancelled:
+// nobody tells them of a new one.
+static void shared_keep(struct shim_rec *r, struct obj_state *st) {
+  shared_drop(st);
+  uint64_t ino = r->import_ino ? r->import_ino : st->export_ino;
+  if (!ino || !down.vkGetMemoryFdKHR) return;
+  VkMemoryGetFdInfoKHR gi = {VK_STRUCTURE_TYPE_MEMORY_GET_FD_INFO_KHR, NULL, (VkDeviceMemory)(uintptr_t)r->made[0].handle,
+                             VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
+  int fd = -1;
+  if (down.vkGetMemoryFdKHR((VkDevice)(uintptr_t)r->owner, &gi, &fd) != VK_SUCCESS || fd < 0) return;
+  struct stat sb;
+  if (fstat(fd, &sb) != 0 || dmabuf_identity((uint64_t)sb.st_ino) != ino) close(fd);
+  else st->shared_fd = fd + 1;
+}
+
+// 1 when the allocation r is about to be replayed as an import of the buffer it had. again goes into its
+// chain when the application's own has no import; the caller takes it out after the replay.
+static int shared_again(struct shim_rec *r, struct obj_state *st, VkImportMemoryFdInfoKHR *again) {
+  if (!st->shared_fd) return 0;
+  if (st->in_place) {
+    shared_drop(st);
+    return 0;
+  }
+  VkMemoryAllocateInfo *info = (VkMemoryAllocateInfo *)((struct rec_vkAllocateMemory *)r)->pAllocateInfo;
+  int fd = st->shared_fd - 1;
+  st->shared_fd = 0;
+  for (VkBaseOutStructure *s = (VkBaseOutStructure *)info->pNext; s; s = s->pNext)
+    if (s->sType == VK_STRUCTURE_TYPE_IMPORT_MEMORY_FD_INFO_KHR) {
+      ((VkImportMemoryFdInfoKHR *)s)->fd = fd;
+      return 1;
+    }
+  *again = (VkImportMemoryFdInfoKHR){VK_STRUCTURE_TYPE_IMPORT_MEMORY_FD_INFO_KHR, info->pNext,
+                                     VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT, fd};
+  info->pNext = again;
+  return 1;
+}
+
 static int checkpoint(void) {
+  if (recs_incomplete) {
+    shim_log("checkpoint: incomplete records; not saving");
+    return -1;
+  }
   uint64_t began = now_ns();
   if (gate_close(10000) != 0) {
     pthread_mutex_lock(&gates_lock);
     for (struct gate *g = gates; g; g = g->next)
-      if (__atomic_load_n(&g->active, __ATOMIC_SEQ_CST) > 0)
-        shim_log("checkpoint: thread %d is still in %s", g->tid, g->cmd >= 0 ? shim_cmd_names[g->cmd] : "a call");
+      if (__atomic_load_n(&g->active, __ATOMIC_SEQ_CST) > 0) {
+        int cmd = __atomic_load_n(&g->cmd, __ATOMIC_RELAXED);
+        shim_log("checkpoint: thread %d is still in %s", g->tid, cmd >= 0 ? shim_cmd_names[cmd] : "a call");
+      }
     pthread_mutex_unlock(&gates_lock);
     gate_open();
     return -1;
@@ -2927,6 +3316,31 @@ static int checkpoint(void) {
         shim_log("checkpoint: queue %p still busy; its pending work is left out", (void *)queues[i]);
   }
   pthread_mutex_lock(&recs_lock);
+  for (struct shim_rec *r = recs_head; r && !recs_incomplete; r = r->next) {
+    if (is_type(r, VK_OBJECT_TYPE_SWAPCHAIN_KHR)) {
+      for (size_t i = 0; i < r->nmade; i++) {
+        if (!r->made[i].live || !r->made[i].handle) continue;
+        struct obj_state *st = state_get(r->made[i].handle, 1);
+        if (!st || st == &state_sink) {
+          recs_incomplete = 1;
+          break;
+        }
+      }
+      continue;
+    }
+    if (!r->nmade || !r->made[0].live || !r->made[0].handle) continue;
+    if (is_type(r, VK_OBJECT_TYPE_DEVICE_MEMORY) || is_type(r, VK_OBJECT_TYPE_FENCE) ||
+        is_type(r, VK_OBJECT_TYPE_EVENT) || is_type(r, VK_OBJECT_TYPE_SEMAPHORE)) {
+      struct obj_state *st = state_get(r->made[0].handle, 1);
+      if (!st || st == &state_sink) recs_incomplete = 1;
+    }
+  }
+  if (recs_incomplete) {
+    pthread_mutex_unlock(&recs_lock);
+    shim_log("checkpoint: some objects were made without a complete record; not saving");
+    gate_open();
+    return -1;
+  }
   uint64_t saved_bytes = 0, read_bytes = 0, staged_bytes = 0;
   int lost = 0;  // allocations whose contents were not saved
   stage_open();
@@ -2934,6 +3348,7 @@ static int checkpoint(void) {
     if (is_type(r, VK_OBJECT_TYPE_DEVICE_MEMORY) && r->made[0].live && !state_get(r->made[0].handle, 1)->host_import) {
       struct obj_state *st = state_get(r->made[0].handle, 1);
       saved_drop(st);
+      shared_keep(r, st);
       st->taken = 0;
       st->in_place = st->address && st->mapped && (uint64_t)(uintptr_t)st->mapped == st->address + st->map_offset;
       if (st->in_place ||
@@ -3220,7 +3635,7 @@ VKAPI_ATTR VkResult VKAPI_CALL shim_vkAcquireNextImageKHR(VkDevice device, VkSwa
       return VK_ERROR_OUT_OF_DATE_KHR;
     }
     int last;
-    VkResult r = gen_vkAcquireNextImageKHR(device, sc, wait_slice(timeout, start, &last), sem, fence, index);
+    VkResult r = down.vkAcquireNextImageKHR(device, sc, wait_slice(timeout, start, &last), sem, fence, index);
     shim_leave();
     if ((r != VK_TIMEOUT && r != VK_NOT_READY) || last) return r;
   }
@@ -3237,7 +3652,7 @@ VKAPI_ATTR VkResult VKAPI_CALL shim_vkAcquireNextImage2KHR(VkDevice device, cons
     }
     int last;
     slice.timeout = wait_slice(info->timeout, start, &last);
-    VkResult r = gen_vkAcquireNextImage2KHR(device, &slice, index);
+    VkResult r = down.vkAcquireNextImage2KHR(device, &slice, index);
     shim_leave();
     if ((r != VK_TIMEOUT && r != VK_NOT_READY) || last) return r;
   }
@@ -3248,7 +3663,7 @@ VKAPI_ATTR VkResult VKAPI_CALL shim_vkQueuePresentKHR(VkQueue queue, const VkPre
   int lost = 0;
   for (uint32_t i = 0; i < info->swapchainCount; i++) lost |= swapchain_lost(info->pSwapchains[i]);
   if (!lost) {
-    VkResult r = gen_vkQueuePresentKHR(queue, info);
+    VkResult r = down.vkQueuePresentKHR(queue, info);
     shim_leave();
     return r;
   }
@@ -3748,8 +4163,7 @@ static int replay_create(struct shim_rec *r) {
                                                     : *(uint64_t *)(uintptr_t)r->made[i].handle;
   steer_plan = r->made;
   steer_count = r->nmade;
-  logging = 0;
-  log_count = 0;
+  log_reset(0);
   shim_replay(r);
   steer_plan = NULL;
   steer_count = 0;
@@ -3994,14 +4408,14 @@ static int names_gone(const struct obj_state *st, int is_secondary) {
 
 // Secondary command buffers first: a primary takes their commands as it is recorded. An ended one that names a
 // destroyed object is left unrecorded: the application may not submit it anyway. One still being recorded is
-// begun, and only the commands that name such objects are left out.
+// begun, and only the commands that name or need such objects are left out.
 static int commands_replay(void) {
   size_t unrecorded = 0, left_out = 0;
   for (int level = 1; level >= 0; level--)
     for (size_t i = 0; i < scap; i++) {
       uint64_t h = stab[i].handle;
       if (!h || !hget(h)) continue;
-      struct obj_state *st = &stab[i].st;
+      struct obj_state *st = stab[i].st;
       if (!st->begin || secondary(h) != level) continue;
       if (!st->commands) return -1;
       st->unrecorded = st->ended && names_gone(st, level);
@@ -4014,9 +4428,17 @@ static int commands_replay(void) {
         shim_log("restore: command buffer %llx did not begin: %d", (unsigned long long)h, st->begin->replay_result);
         return -1;
       }
+      int incomplete = 0, pass_missing = 0;
       for (struct shim_command *c = st->commands->first; c; c = c->next) {
-        if (shim_command_gone(c, command_gone, &c->seq)) left_out++;
-        else shim_replay_command(c);
+        int traits = shim_command_traits(c->cmd), gone = shim_command_gone(c, command_gone, &c->seq);
+        if (gone || (incomplete && (traits & SHIM_WORKS)) || (pass_missing && (traits & SHIM_NEEDS_PASS))) {
+          incomplete = 1;
+          left_out++;
+        } else {
+          shim_replay_command(c);
+        }
+        if (traits & SHIM_BEGINS_PASS) pass_missing = gone;
+        if (traits & SHIM_ENDS_PASS) pass_missing = 0;
       }
       VkResult end = st->ended ? down.vkEndCommandBuffer((VkCommandBuffer)(uintptr_t)h) : VK_SUCCESS;
       if (end < 0) {
@@ -4032,6 +4454,8 @@ static int commands_replay(void) {
 
 static int restore(int alone) {
   shim_log("restore: start");
+  if (!alone) gate_register();  // The new address space has no membarrier registration.
+  __atomic_add_fetch(&cb_epoch, 1, __ATOMIC_RELEASE);
   broker_up = !alone;
   if (broker_up) broker_announce();
   pthread_mutex_lock(&arena_lock);
@@ -4054,8 +4478,7 @@ static int restore(int alone) {
         uint32_t count = 0;
         steer_plan = r->steer;
         steer_count = r->nsteer;
-        logging = 0;
-        log_count = 0;
+        log_reset(0);
         down.vkEnumeratePhysicalDevices((VkInstance)(uintptr_t)r->owner, &count, NULL);
         steer_plan = NULL;
         steer_count = 0;
@@ -4076,14 +4499,23 @@ static int restore(int alone) {
                      (unsigned long long)(i < r->nmade ? r->made[i].handle : 0));
       }
       // What comes after an object that could not be made again may depend on it: the rebuild stops there.
-      int imported = is_type(r, VK_OBJECT_TYPE_DEVICE_MEMORY) ? reimport(r) : 0;
       struct obj_state *placed = is_type(r, VK_OBJECT_TYPE_DEVICE_MEMORY) && r->made[0].live ? state_get(r->made[0].handle, 0) : NULL;
+      VkImportMemoryFdInfoKHR again = {0};
+      if (placed && !alone) shared_drop(placed);
+      int shared_fd = placed && placed->shared_fd ? placed->shared_fd - 1 : -1;
+      int same = placed && shared_again(r, placed, &again);
+      if (!same) shared_fd = -1;
+      int imported = same ? 1 : is_type(r, VK_OBJECT_TYPE_DEVICE_MEMORY) ? reimport(r) : 0;
       if (placed && placed->in_place && place_clear(placed, alone) != 0) {
         shim_log("restore: the place of memory %llx was not cleared", (unsigned long long)r->made[0].handle);
+        if (shared_fd >= 0) close(shared_fd);
         failures++;
         break;
       }
-      if (imported < 0 || replay_create(r) != 0) {
+      int made = imported < 0 ? -1 : replay_create(r);
+      if (again.sType) ((VkMemoryAllocateInfo *)((struct rec_vkAllocateMemory *)r)->pAllocateInfo)->pNext = again.pNext;
+      if (made != 0) {
+        if (shared_fd >= 0) close(shared_fd);
         failures++;
         break;
       }
@@ -4092,7 +4524,8 @@ static int restore(int alone) {
       }
       if (is_type(r, VK_OBJECT_TYPE_DEVICE_MEMORY) && r->made[0].live) {
         // memory made anew in place of an import gets its saved contents too
-        if (!imported && restore_memory(r) != 0) {
+        if (same && !placed->mapped) saved_drop(placed);
+        else if ((!imported || same) && restore_memory(r) != 0) {
           failures++;
           break;
         }
@@ -4115,6 +4548,8 @@ static int restore(int alone) {
     }
   }
   libraries_drop();
+  for (size_t i = 0; i < scap; i++)
+    if (stab[i].handle) shared_drop(stab[i].st);
   // descriptor writes and command buffers once every object exists
   if (!failures) {
     updates_prune();

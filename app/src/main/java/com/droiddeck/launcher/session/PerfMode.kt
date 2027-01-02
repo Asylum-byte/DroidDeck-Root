@@ -125,6 +125,7 @@ object PerfMode {
         val isHeld: Boolean get() = heldHz > 1f
         val hasHoldState: Boolean get() = isHeld || refusals.isNotEmpty()
         private val refusals = HashMap<Int, Int>()
+        private val givenHz = HashMap<Int, Float>()
         private var heldAvailableRates: IntArray? = null
         private var heldTargetHz: Float = 0f
         private var seenTargetHz: Float = 0f
@@ -144,6 +145,7 @@ object PerfMode {
             }
             val count = (refusals[Math.round(targetHz)] ?: 0) + 1
             refusals[Math.round(targetHz)] = count
+            givenHz[Math.round(targetHz)] = activeHz
             retryArmed = count <= maxRetries
             return if (retryArmed) retryDelayMs else null
         }
@@ -203,7 +205,8 @@ object PerfMode {
             if (Math.round(targetHz) in refusals) {
                 val restore = !isHeld && panelHeld(targetHz, runningHz)
                 if (restore) {
-                    heldHz = runningHz
+                    // The panel may run this low only because the previous target asked for it.
+                    heldHz = heldRate(givenHz[Math.round(targetHz)] ?: 0f, runningHz)
                     retryArmed = false
                 }
                 if (isHeld) heldTargetHz = targetHz

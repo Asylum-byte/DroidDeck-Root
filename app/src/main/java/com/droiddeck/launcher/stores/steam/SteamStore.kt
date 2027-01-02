@@ -180,30 +180,45 @@ internal object SteamStore {
     internal fun syncLibrary(context: Context, force: Boolean) {
         val app = context.applicationContext
         if (force) plans.clear()
-        work.execute {
-            val gen = accountGeneration.get()
-            // The engine signs in to Steam before it lists the games, which takes seconds; the last list shows meanwhile.
-            StoreLibraryCache.load(app, Store.STEAM)?.let { cached ->
-                post(gen) { if (StoresState.library[Store.STEAM] == null) StoresState.library[Store.STEAM] = cached }
-            }
-            val answer = SteamEngine.library(app)
-            if (!answer.optBoolean("ok")) {
-                val error = answer.optString("error")
-                if (isSignInError(error)) signInFailed(app, error)
-                else post(gen) {
-                    StoresState.problems[Store.STEAM] = errorText(app, answer)
-                    if (StoresState.library[Store.STEAM] == null) StoresState.library[Store.STEAM] = emptyList()
+        StoresState.beginLibrarySync(Store.STEAM)
+        try {
+            work.execute {
+                try {
+                    val gen = accountGeneration.get()
+                    if (force) SteamEngine.reconnect()
+                    // The engine signs in to Steam before it lists the games, which takes seconds; the last list shows meanwhile.
+                    StoreLibraryCache.load(app, Store.STEAM)?.let { cached ->
+                        post(gen) { if (StoresState.library[Store.STEAM] == null) StoresState.library[Store.STEAM] = cached }
+                    }
+                    if (force) post(gen) { StoresState.status[Store.STEAM] = app.getString(R.string.stores_sync_library) }
+                    val answer = SteamEngine.library(app)
+                    if (!answer.optBoolean("ok")) {
+                        val error = answer.optString("error")
+                        post(gen) { StoresState.status.remove(Store.STEAM) }
+                        if (isSignInError(error)) signInFailed(app, error)
+                        else post(gen) {
+                            StoresState.problems[Store.STEAM] = errorText(app, answer)
+                            if (StoresState.library[Store.STEAM] == null) StoresState.library[Store.STEAM] = emptyList()
+                        }
+                        return@execute
+                    }
+                    val art = runCatching { Library.steamLibraryArt(app).toMap() }.getOrDefault(emptyMap())
+                    val items = items(answer.optJSONArray("games"), art)
+                    StoresState.logLine("Steam: library has ${items.size} games")
+                    post(gen) {
+                        StoresState.status.remove(Store.STEAM)
+                        StoresState.problems.remove(Store.STEAM)
+                        StoresState.library[Store.STEAM] = items
+                    }
+                    StoreLibraryCache.save(app, Store.STEAM, items) { accountGeneration.get() == gen }
+                } finally {
+                    StoresState.post { StoresState.status.remove(Store.STEAM) }
+                    StoresState.endLibrarySync(Store.STEAM)
                 }
-                return@execute
             }
-            val art = runCatching { Library.steamLibraryArt(app).toMap() }.getOrDefault(emptyMap())
-            val items = items(answer.optJSONArray("games"), art)
-            StoresState.logLine("Steam: library has ${items.size} games")
-            post(gen) {
-                StoresState.problems.remove(Store.STEAM)
-                StoresState.library[Store.STEAM] = items
-            }
-            StoreLibraryCache.save(app, Store.STEAM, items) { accountGeneration.get() == gen }
+        } catch (t: Throwable) {
+            StoresState.endLibrarySync(Store.STEAM)
+            throw t
         }
     }
 

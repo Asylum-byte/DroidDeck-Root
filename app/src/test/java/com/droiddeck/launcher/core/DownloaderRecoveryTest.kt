@@ -73,7 +73,7 @@ class DownloaderRecoveryTest {
             val out = it.getOutputStream()
             if (status != 200) { out.write("HTTP/1.1 $status No\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray()); return@use }
             val end = breaksAfter.takeIf { b -> b.isNotEmpty() }?.let { b -> b[(requests.size - 1) % b.size] }
-            val spec = range?.takeIf { end == null }?.takeIf { ifRange == null || ifRange == etag }?.removePrefix("bytes=")
+            val spec = range?.takeIf { end == null }?.takeIf { ifRange == null }?.removePrefix("bytes=")
             val from = spec?.substringBefore('-')?.toInt() ?: 0
             val to = spec?.substringAfter('-')?.toIntOrNull() ?: (data.size - 1)
             val head = if (spec == null) "HTTP/1.1 200 OK\r\n" else "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes $from-$to/${data.size}\r\n"

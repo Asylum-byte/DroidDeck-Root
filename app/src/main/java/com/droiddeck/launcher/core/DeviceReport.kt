@@ -107,6 +107,16 @@ object DeviceReport {
     /** The background behavior a running session took at its start, which a later edit to the saved choice does not change. */
     data class ActiveSuspend(val policy: String, val keepDownloads: Boolean)
 
+    private const val BOOT_NUMBER = "Boot number"
+
+    fun bootNumber(context: Context): Int? = runCatching {
+        android.provider.Settings.Global.getInt(context.contentResolver, android.provider.Settings.Global.BOOT_COUNT)
+    }.getOrNull()?.takeIf { it > 0 }
+
+    fun bootNumber(report: File): Int? = runCatching {
+        report.useLines { lines -> lines.firstOrNull { it.startsWith("$BOOT_NUMBER ") }?.removePrefix(BOOT_NUMBER)?.trim()?.toIntOrNull() }
+    }.getOrNull()
+
     fun build(context: Context, mode: String, active: ActiveSuspend? = null): String {
         val b = StringBuilder()
         fun h(title: String) {
@@ -119,7 +129,7 @@ object DeviceReport {
         b.append("DroidDeck session report\n")
         b.append("========================\n")
         k("Written", SimpleDateFormat("yyyy-MM-dd HH:mm:ss zzz", Locale.US).format(Date()))
-        k("Session mode", when (mode) { SessionService.MODE_DESKTOP -> "desktop (KDE Plasma)"; SessionService.MODE_RUN -> "a program under gamescope"; else -> "Steam client (gamescope)" })
+        k("Session mode", when (mode) { SessionService.MODE_DESKTOP -> "desktop (KDE Plasma)"; SessionService.MODE_RUN -> "a program under gamescope"; SessionService.MODE_TERMINAL -> "a standalone terminal"; else -> "Steam client (gamescope)" })
 
         h("App")
         runCatching {
@@ -145,6 +155,7 @@ object DeviceReport {
         k("Fingerprint", Build.FINGERPRINT)
         k("Kernel", System.getProperty("os.version"))
         k("ABIs", Build.SUPPORTED_ABIS.joinToString(", "))
+        k(BOOT_NUMBER, bootNumber(context))
         k("Memory page size", runCatching { android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE) }.getOrNull()?.let { "$it bytes" })
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -279,10 +290,12 @@ object DeviceReport {
         val broken = runCatching { com.droiddeck.launcher.runtime.RuntimeHealth.brokenLibraryLinks(context) }.getOrDefault(emptyList())
         k("Broken library links", if (broken.isEmpty()) "none" else "${broken.size}: ${broken.take(8).joinToString()}")
         k("Runtime root", LinuxRuntime.rootDir(context).path)
+        if (com.droiddeck.launcher.session.CardPrograms.missing(context)) k("SD card with the runtime's files", "NOT INSERTED")
 
         h("Settings in effect")
         k("Client core override", SessionPrefs.clientCpusOverride(context))
         k("  client cores", CpuCores.listOrAll(SessionPrefs.clientCpus(context)))
+        k("  display cores", com.droiddeck.launcher.session.DisplayCores.wanted(context, steam = false).display.let(CpuCores::format).ifEmpty { "every core" })
         k("  game cores", CpuCores.restrictionOrEmpty(SessionPrefs.gameCpus(context)).ifEmpty { "every core" })
         k("Turnip sysmem", SessionPrefs.tuSysmem(context))
         k("Zink lazy descriptors", SessionPrefs.zinkLazy(context))

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">速度が制限される場合があります</string>
+    <string name="slow_saver_label">バッテリー セーバーがオンです</string>
+    <string name="slow_saver_hint">Android のバッテリー セーバーは速度を抑えることがあります。Android のバッテリー設定でオフにしてください。</string>
+    <string name="slow_game_mode_label">ゲームモード: バッテリー節約</string>
+    <string name="slow_game_mode_hint">DroidDeck の「バッテリー節約」ゲームモードは速度を抑えることがあります。お使いの端末のゲーム設定で DroidDeck の設定を変更してください。</string>
+    <string name="slow_toast_saver">バッテリー セーバーで遅くなる場合があります。メニュー: パフォーマンス</string>
+    <string name="slow_toast_game_mode">ゲームモードで遅くなる場合があります。メニュー: パフォーマンス</string>
+    <string name="slow_toast_both">省電力設定で遅くなる場合があります。メニュー: パフォーマンス</string>
+</resources>

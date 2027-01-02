@@ -238,7 +238,7 @@ private fun VariableRow(
 }
 
 @Composable
-private fun VariableDialog(initialName: String, initialValue: String, profile: String, byPad: Boolean, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+internal fun VariableDialog(initialName: String, initialValue: String, profile: String, byPad: Boolean, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
     val shown = rememberShown(onDismiss)
     val close = { shown.targetState = false }
     var name by remember { mutableStateOf(initialName) }

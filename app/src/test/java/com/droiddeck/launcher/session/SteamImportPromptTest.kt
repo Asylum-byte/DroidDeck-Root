@@ -34,6 +34,13 @@ class SteamImportPromptTest {
         assertNull(SteamImportPrompt.read(root))
     }
 
+    @Test fun anAnsweredRequestIsNotShownAgain() {
+        val root = temp.newFolder()
+        ask(root, """{"token":"7","games":["Hades"]}""")
+        SteamImportPrompt.answer(root, "7", false)
+        assertNull(SteamImportPrompt.read(root))
+    }
+
     @Test fun theAnswerCarriesTheTokenAndTheChoice() {
         val root = temp.newFolder()
         for ((now, choice) in listOf(true to "now", false to "later")) {

@@ -2,6 +2,7 @@ package com.droiddeck.launcher.runtime;
 
 import com.droiddeck.launcher.core.AddonPack;
 import android.content.Context;
+import android.os.SystemClock;
 import android.util.Log;
 
 
@@ -96,6 +97,11 @@ public final class LinuxRuntimeInstaller {
         return v == null ? null : v.trim();
     }
 
+    /** Makes the runtime count as not installed until an install finishes. */
+    public static void forgetVersion(Context context) {
+        new File(LinuxRuntime.rootDir(context), VERSION_FILE).delete();
+    }
+
     private static String catalogUrl() {
         if (!com.droiddeck.launcher.BuildConfig.DEBUG) return CATALOG_URL;
         try {
@@ -108,8 +114,15 @@ public final class LinuxRuntimeInstaller {
         return CATALOG_URL;
     }
 
+    // Android refuses network to an app that is only just starting, and remembers the failed name lookup for two seconds.
+    private static final long LOOKUP_MEMORY_MS = 2_500;
+
     public static Release fetchRelease() {
-        return fetchRelease(catalogUrl());
+        String url = catalogUrl();
+        Release release = fetchRelease(url);
+        if (release != null) return release;
+        SystemClock.sleep(LOOKUP_MEMORY_MS);
+        return fetchRelease(url);
     }
 
     public static String catalogError() { return CATALOG_ERROR.get(); }

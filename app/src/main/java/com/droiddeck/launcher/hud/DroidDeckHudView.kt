@@ -123,6 +123,8 @@ class DroidDeckHudView(context: Context) : View(context) {
     private var snap: HudMetrics.Snapshot? = null
     private var fpsNow = 0f
     private var fpsAvg = 0f
+    private val frameEnergy = FrameEnergy()
+    private var frameEnergyMj: Float? = null
     private var lows: FrameStats.Lows = FrameStats.Lows.EMPTY
     private val graphBuf = FloatArray(FrameStats.GRAPH_FRAMES)
     private val graphLine = HudGraphLine()
@@ -387,6 +389,7 @@ class DroidDeckHudView(context: Context) : View(context) {
 
     override fun onDetachedFromWindow() {
         stopUpdates()
+        lockController.release()
         super.onDetachedFromWindow()
     }
 
@@ -417,11 +420,23 @@ class DroidDeckHudView(context: Context) : View(context) {
                 lows = collected.second ?: FrameStats.Lows.EMPTY
                 fpsNow = stats?.fps ?: 0f
                 fpsAvg = stats?.averageFps() ?: 0f
+                sampleFrameEnergy(now)
                 onRefresh?.run()
                 rebuildAndInvalidate()
                 withTimeoutOrNull(REFRESH_MS) { periodDone.receive() }
             }
         }
+    }
+
+    private fun sampleFrameEnergy(nowNs: Long) {
+        val battery = snap?.battery
+        if (battery == null || "showFrameEnergy" !in enabledRows) {
+            frameEnergy.reset()
+            frameEnergyMj = null
+            return
+        }
+        val displayed = if (differs(fpsNow)) presentedFps else fpsNow
+        frameEnergyMj = frameEnergy.sample(nowNs, battery.watts, battery.onBattery, displayed)
     }
 
     var onRefresh: Runnable? = null
@@ -811,6 +826,7 @@ class DroidDeckHudView(context: Context) : View(context) {
         "showTemp" -> "CPU.T" to colCpu
         "showBatteryTemp" -> "BAT.T" to colBat
         "showPower" -> "PWR" to colBat
+        "showFrameEnergy" -> "mJ/F" to colBat
         "showBattery" -> "BAT" to colBat
         "showBatteryTime" -> "BAT TIME" to colBat
         "showVram" -> "VRAM" to colVram
@@ -835,7 +851,6 @@ class DroidDeckHudView(context: Context) : View(context) {
     }
 
     private fun reading(key: String, s: HudMetrics.Snapshot, labelPx: Float, valuePx: Float, unitPx: Float): HudRow {
-        if (key == "showFPSGraph") return HudRow(key, Span("", colDim, 0f), emptyList())
         val (label, color) = switchLabel(key)
         val values: List<Span> = when (key) {
             "showGpuModel" -> if (gpuNameText().isBlank()) numUnit(null, "", valuePx, unitPx)
@@ -857,6 +872,7 @@ class DroidDeckHudView(context: Context) : View(context) {
             )
             "showPerCore" -> listOf(Span(s.perCorePercent.size.toString(), colValue, valuePx))
             "showFPS" -> glowing(numUnit(fpsText(fpsNow), "", valuePx, unitPx))
+            "showFrameEnergy" -> numUnit(frameEnergyMj?.let { if (it < 100f) fmt1(it) else it.roundToInt().toString() }, "", valuePx, unitPx)
             "showLatency" -> numUnit(fmt1(1000f / max(fpsNow, 1f)), "ms", valuePx, unitPx)
             "showAvg" -> numUnit(fmt1(fpsAvg), "", valuePx, unitPx)
             "showLow1" -> numUnit(lowText(lows.low1Fps), "", valuePx, unitPx)
@@ -881,15 +897,21 @@ class DroidDeckHudView(context: Context) : View(context) {
         val unitPx = sp(if (st.unit > 0f) st.unit else st.row * 0.62f)
         val basePx = sp(if (st.sub > 0f) st.sub else st.row)
 
-        val keys = enabledRows
-        if (keys.isEmpty()) { contentW = 0f; contentH = 0f; return }
-        val hero = (size == DroidDeckHudSize.PILL || size == DroidDeckHudSize.MINIMAL) && keys.firstOrNull() == "showFPS"
+        val rows = enabledRows
+        if (rows.isEmpty()) { contentW = 0f; contentH = 0f; return }
+        val graph = GRAPH_KEY in rows
+        val keys = rows - GRAPH_KEY
+        val beside = size == DroidDeckHudSize.PILL || size == DroidDeckHudSize.MINIMAL
+        val hero = if (graph) "showFPS" in keys else beside && keys.firstOrNull() == "showFPS"
         val tiles = size == DroidDeckHudSize.TILES
-        val bigPx = sp(st.row); val bigUnitPx = sp(st.unit)
-        val heroSpans = listOf(
+        val bigPx = sp(if (beside) st.row else FPS_BAND_SP)
+        val heroSpans = if (!hero) emptyList() else listOf(
             Span(fpsText(fpsNow), colValue, bigPx, glow = true),
-            Span("fps", colDim, bigUnitPx),
+            Span("fps", colDim, if (beside) sp(st.unit) else bigPx * 0.36f),
         )
+        val heroW = runWidth(heroSpans)
+        val heroCap = capHeight(bigPx)
+        val bandMin = (if (hero) heroW + sp(FPS_BAND_GAP_SP) else 0f) + sp(GRAPH_MIN_WIDTH_SP)
         val listed = keys.filter { !hero || it != "showFPS" }.flatMap { key ->
             val labelPx = if (tiles) sp(st.key) else basePx
             val valuePx = if (tiles) sp(st.row) else basePx
@@ -907,31 +929,31 @@ class DroidDeckHudView(context: Context) : View(context) {
         if (tiles) {
             val innerPad = sp(st.innerPad); val tileGap = sp(st.tileGap)
             val keyH = lineH(sp(st.key)); val valH = lineH(sp(st.row))
-            val cellW = listed.maxOf { max(measure(it.label.text, it.label.sizePx), runWidth(it.vals)) } + innerPad * 2f
-            val graphMin = if (listed.any { it.key == "showFPSGraph" }) sp(GRAPH_MIN_WIDTH_SP) else 0f
-            val cellMin = graphMin + innerPad * 2f
             val cellH = innerPad * 2f + keyH + lineGap + valH
+            val textW = listed.maxOfOrNull { max(measure(it.label.text, it.label.sizePx), runWidth(it.vals)) } ?: 0f
+            val bandCellW = if (graph) (bandMin + innerPad * 2f + tileGap) / cols - tileGap else 0f
+            val cellW = max(textW + innerPad * 2f, bandCellW)
+            val right = pad + cols * (cellW + tileGap) - tileGap
+            val top = pad + if (graph) cellH + tileGap else 0f
+            if (graph) {
+                tileRects.add(RectF(pad, pad, right, pad + cellH))
+                placeFpsBand(pad + innerPad, right - innerPad, pad + (cellH + heroCap) / 2f, heroSpans, heroCap)
+            }
             for ((i, r) in listed.withIndex()) {
                 val x = pad + (i % cols) * (cellW + tileGap)
-                val y = pad + (i / cols) * (cellH + tileGap)
+                val y = top + (i / cols) * (cellH + tileGap)
                 tileRects.add(RectF(x, y, x + cellW, y + cellH))
-                if (r.key == "showFPSGraph") {
-                    graphRect = RectF(x + innerPad, y + innerPad, x + max(cellW, cellMin) - innerPad, y + cellH - innerPad)
-                    continue
-                }
                 placeRun(x + innerPad, y + innerPad - ascent(r.label.sizePx), listOf(r.label))
                 placeRun(x + innerPad, y + innerPad + keyH + lineGap - ascent(sp(st.row)), r.vals)
             }
             val lines = (listed.size + cols - 1) / cols
-            contentW = pad + cols * (cellW + tileGap) - tileGap + pad
-            contentH = pad + lines * (cellH + tileGap) - tileGap + pad
+            contentW = right + pad
+            contentH = top + lines * (cellH + tileGap) - tileGap + pad
         } else {
             val columns = (0 until cols).map { c -> listed.filterIndexed { i, _ -> i % cols == c } }
             val labelW = columns.map { col -> col.maxOfOrNull { measure(it.label.text, it.label.sizePx) } ?: 0f }
             val colW = columns.mapIndexed { c, col ->
-                val body = if (col.isEmpty()) 0f else labelW[c] + lvGap + (col.maxOfOrNull { runWidth(it.vals) } ?: 0f)
-                val graph = if (col.any { it.key == "showFPSGraph" }) sp(GRAPH_MIN_WIDTH_SP) + labelW[c] + lvGap else 0f
-                max(body, graph)
+                if (col.isEmpty()) 0f else labelW[c] + lvGap + col.maxOf { runWidth(it.vals) }
             }
             val gaps = (0 until cols).count { columns[it].isNotEmpty() }.coerceAtLeast(1) - 1
             val bodyW = colW.sum() + gutter * gaps
@@ -941,21 +963,23 @@ class DroidDeckHudView(context: Context) : View(context) {
                 for (r in col) y += rowHeight(r) + lineGap
                 if (col.isNotEmpty()) bodyH = max(bodyH, y - lineGap)
             }
-            val heroW = if (hero) runWidth(heroSpans) else 0f
-            val heroH = if (hero) lineH(bigPx) else 0f
-            val x0 = pad + if (hero && listed.isNotEmpty()) heroW + gutter else 0f
-            val top = pad + (max(bodyH, heroH) - bodyH) / 2f
+            val band = graph && !beside
+            val under = graph && beside
+            val bandH = if (!band) 0f else heroCap + if (listed.isNotEmpty()) sp(FPS_BAND_SPACE_SP) else 0f
+            val sideW = if (!beside) 0f else if (under) max(heroW, sp(GRAPH_MIN_WIDTH_SP)) else heroW
+            val sideH = when {
+                under -> sp(GRAPH_HEIGHT_SP) + if (hero) sp(FPS_TOP_SP) + heroCap + sp(GRAPH_UNDER_GAP_SP) else 0f
+                hero && beside -> lineH(bigPx)
+                else -> 0f
+            }
+            val rowsH = max(bodyH, sideH)
+            val x0 = pad + if (sideW > 0f && listed.isNotEmpty()) sideW + gutter else 0f
+            val top = pad + bandH + (rowsH - bodyH) / 2f
             var x = x0
             for (c in 0 until cols) {
                 if (columns[c].isEmpty()) continue
                 var y = top
                 for (r in columns[c]) {
-                    if (r.key == "showFPSGraph") {
-                        val left = x + labelW[c] + lvGap
-                        graphRect = RectF(left, y, max(x + colW[c], left + sp(GRAPH_MIN_WIDTH_SP)), y + sp(GRAPH_HEIGHT_SP))
-                        y += sp(GRAPH_HEIGHT_SP) + lineGap
-                        continue
-                    }
                     val px = maxOf(r.label.sizePx, r.vals.maxOfOrNull { it.sizePx } ?: 0f)
                     val baseline = y - ascent(px)
                     placeRun(x, baseline, listOf(r.label))
@@ -964,18 +988,35 @@ class DroidDeckHudView(context: Context) : View(context) {
                 }
                 x += colW[c] + gutter
             }
-            if (hero) {
-                val baseline = pad + (max(bodyH, heroH) - heroH) / 2f - ascent(bigPx)
-                placeRun(pad, baseline, heroSpans, glow = true)
+            val sideTop = pad + (rowsH - sideH) / 2f
+            val right = max(x0 + bodyW, pad + if (band) bandMin else sideW)
+            if (band) {
+                placeFpsBand(pad, right, pad + heroCap, heroSpans, heroCap)
+            } else if (hero) {
+                placeRun(pad, if (under) sideTop + sp(FPS_TOP_SP) + heroCap else sideTop - ascent(bigPx), heroSpans, glow = true)
             }
-            contentW = max(x0 + bodyW, pad + heroW) + pad
-            contentH = pad + max(bodyH, heroH) + pad
+            if (under) graphRect = RectF(pad, sideTop + sideH - sp(GRAPH_HEIGHT_SP), pad + sideW, sideTop + sideH)
+            contentW = right + pad
+            contentH = pad + bandH + rowsH + pad
         }
     }
 
-    private fun rowHeight(r: HudRow): Float =
-        if (r.key == "showFPSGraph") sp(GRAPH_HEIGHT_SP)
-        else lineH(maxOf(r.label.sizePx, r.vals.maxOfOrNull { it.sizePx } ?: 0f))
+    /** The FPS number with the graph on its right, as tall as the number's digits. */
+    private fun placeFpsBand(left: Float, right: Float, baseline: Float, number: List<Span>, height: Float) {
+        val x = if (number.isEmpty()) left else placeRun(left, baseline, number, glow = true) + sp(FPS_BAND_GAP_SP)
+        graphRect = RectF(x, baseline - height, right, baseline)
+    }
+
+    /** The rows in order, with the graph right after the FPS number, or first when that is off. */
+    private fun rowsWithGraphByFps(): List<String> {
+        val rows = enabledRows
+        if (GRAPH_KEY !in rows) return rows
+        val others = rows - GRAPH_KEY
+        val at = others.indexOf("showFPS") + 1
+        return others.take(at) + GRAPH_KEY + others.drop(at)
+    }
+
+    private fun rowHeight(r: HudRow): Float = lineH(maxOf(r.label.sizePx, r.vals.maxOfOrNull { it.sizePx } ?: 0f))
 
     private fun perCoreRows(s: HudMetrics.Snapshot, labelPx: Float, valuePx: Float, unitPx: Float): List<HudRow> {
         val pct = s.perCorePercent
@@ -1017,8 +1058,8 @@ class DroidDeckHudView(context: Context) : View(context) {
         val unitPx = sp(style.unit)
         val lineGap = sp(style.lineGap)
         var y = dDividerTop + sp(6f)
-        for (key in enabledRows) {
-            if (key == "showFPSGraph") {
+        for (key in rowsWithGraphByFps()) {
+            if (key == GRAPH_KEY) {
                 val height = sp(15f)
                 graphRect = RectF(left, y, right, y + height)
                 y += height + lineGap
@@ -1062,8 +1103,8 @@ class DroidDeckHudView(context: Context) : View(context) {
         }
 
         val generating = differs(fpsNow)
-        for (key in enabledRows) {
-            if (key == "showFPSGraph") {
+        for (key in rowsWithGraphByFps()) {
+            if (key == GRAPH_KEY) {
                 val gw = sp(72f); val gh = h * 0.55f
                 if (x + gw > right) break
                 graphRect = RectF(x, mid - gh / 2f, x + gw, mid + gh / 2f)
@@ -1081,7 +1122,7 @@ class DroidDeckHudView(context: Context) : View(context) {
                 listOf(row.label, Span(" ", colDim, rowPx)) + row.vals
             }
             if (x + runWidth(spans) > right) break
-            x = placeRun(x, baseline, spans) + groupGap
+            x = placeRun(x, baseline, spans) + if (key == "showFPS" && GRAPH_KEY in enabledRows) sp(FPS_BAND_GAP_SP) else groupGap
         }
 
         stripRect = RectF(0f, 0f, w, h)
@@ -1328,6 +1369,8 @@ class DroidDeckHudView(context: Context) : View(context) {
         snap = snapshot
         lows = frames?.lows(nowNs) ?: FrameStats.Lows.EMPTY
         fpsNow = frames?.fps ?: 0f
+        fpsAvg = frames?.averageFps() ?: 0f
+        sampleFrameEnergy(nowNs)
         rebuild()
     }
 
@@ -1379,7 +1422,13 @@ class DroidDeckHudView(context: Context) : View(context) {
         const val MAX_SCALE = 2f
         const val GRAPH_GLOW_SP = 4.5f
         const val GRAPH_HEIGHT_SP = 22f
-        const val GRAPH_MIN_WIDTH_SP = 160f
+        const val GRAPH_MIN_WIDTH_SP = 96f
+        const val FPS_TOP_SP = 4f
+        const val GRAPH_UNDER_GAP_SP = 5f
+        const val GRAPH_KEY = "showFPSGraph"
+        const val FPS_BAND_SP = 26f
+        const val FPS_BAND_GAP_SP = 8f
+        const val FPS_BAND_SPACE_SP = 9f
 
         fun parseIntOr(s: String?, d: Int): Int = try { s?.trim()?.toInt() ?: d } catch (e: Exception) { d }
 

@@ -2,6 +2,7 @@ package com.droiddeck.launcher.session
 
 import android.content.Context
 import android.util.Log
+import com.droiddeck.launcher.core.DeviceReport
 import com.droiddeck.launcher.core.LogRedactor
 import com.droiddeck.launcher.core.SessionLogCapture
 import com.droiddeck.launcher.runtime.LinuxRuntime
@@ -853,7 +854,9 @@ object SessionArtifacts {
                             "session died of a crash, the entry is in there unless the device rebooted.\n" +
                             (if (newest) exitReasons(context) else "")
                     )
-                    restartNote(File(dir, "device.txt").lastModified(), bootedAt())?.let { recoveryNote.appendText(it) }
+                    val report = File(dir, "device.txt")
+                    restartNote(report.lastModified(), bootedAt(), DeviceReport.bootNumber(report), DeviceReport.bootNumber(context))
+                        ?.let { recoveryNote.appendText(it) }
                     if (newest && lastExitForMemory(context, dir)) killedForMemory = true
                 }
                 if (cancelled() || !dir.isDirectory) continue
@@ -913,6 +916,7 @@ object SessionArtifacts {
                     SessionLogCapture.dumpCrashBuffer(crashLog)
                 }
                 if (cancelled() || !dir.isDirectory) continue
+                if (newest) saveNotRespondingTrace(context, dir)
                 val memoryLog = File(dir, "memory-pressure.log")
                 if (newest && !memoryLog.exists()) {
                     SessionLogCapture.dumpMemoryPressure(memoryLog, context)
@@ -989,6 +993,42 @@ object SessionArtifacts {
         }.getOrDefault("")
     }
 
+    /** Android's stacks of the "not responding" kill that ended the session in [dir], which the crash buffer never has. */
+    private fun saveNotRespondingTrace(context: Context, dir: File) {
+        if (android.os.Build.VERSION.SDK_INT < 30) return
+        val target = File(dir, "not-responding.txt")
+        if (target.exists()) return
+        runCatching {
+            val started = startOf(File(dir, "events.jsonl")) ?: return
+            val record = context.getSystemService(android.app.ActivityManager::class.java)
+                .getHistoricalProcessExitReasons(context.packageName, 0, 0)
+                .firstOrNull {
+                    it.reason == android.app.ApplicationExitInfo.REASON_ANR && it.processName == context.packageName &&
+                        it.timestamp >= started
+                } ?: return
+            record.traceInputStream?.use { saveTrace(it, target) }
+        }.onFailure { Log.w(TAG, "could not save the not-responding trace", it) }
+    }
+
+    /** When the session that wrote [events] began. */
+    internal fun startOf(events: File): Long? = runCatching {
+        events.useLines { lines -> lines.firstOrNull()?.let { org.json.JSONObject(it).getLong("t") } }
+    }.getOrNull()
+
+    internal fun saveTrace(trace: java.io.InputStream, target: File, limit: Int = TRACE_LIMIT) {
+        val bytes = ByteArray(limit)
+        var size = 0
+        while (size < limit) {
+            val read = trace.read(bytes, size, limit - size)
+            if (read < 0) break
+            size += read
+        }
+        if (size > 0) target.outputStream().use { it.write(bytes, 0, size) }
+    }
+
+    // The main thread comes first among the stacks; the rest of a long trace is other threads.
+    private const val TRACE_LIMIT = 1024 * 1024
+
     private fun reasonName(reason: Int): String = when (reason) {
         android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "LOW_MEMORY (killed for memory)"
         REASON_MEMORY_LIMITER -> "MEMORY_LIMITER (over the app memory limit)"
@@ -1047,7 +1087,16 @@ object SessionArtifacts {
 
     private fun bootedAt(): Long = System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime()
 
-    internal fun restartNote(sessionStartedAt: Long, bootedAt: Long): String? {
+    internal fun restartNote(sessionStartedAt: Long, bootedAt: Long, sessionBoot: Int? = null, currentBoot: Int? = null): String? {
+        if (sessionBoot != null && currentBoot != null) {
+            return if (sessionBoot != currentBoot) {
+                "The device itself restarted after this session began (boot $sessionBoot then, boot $currentBoot now):\n" +
+                    "the whole system went down, so crash.log is the new boot's buffer and says nothing about the session.\n"
+            } else {
+                "The device has not restarted since this session began (boot $currentBoot):\n" +
+                    "only this app's processes ended, so crash.log and the exit records cover the end.\n"
+            }
+        }
         if (sessionStartedAt <= 0L) return null
         val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
         return if (bootedAt > sessionStartedAt + BOOT_CLOCK_SLACK_MS) {

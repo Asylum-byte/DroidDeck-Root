@@ -41,7 +41,7 @@ for v in $(env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p'); do
     ANDROID_*|BOOTCLASSPATH|DEX2OATBOOTCLASSPATH|SYSTEMSERVERCLASSPATH|EXTERNAL_STORAGE|ASEC_MOUNTPOINT) ;;
     FAKE_*|SDL_*|DD_WIDTH|DD_HEIGHT|DD_VK_DRIVER|WINEDLLOVERRIDES|WINEPATH) ;;
     DISPLAY|GAMESCOPE_WAYLAND_DISPLAY|GAMESCOPE_WSI_ENSURE_MIN_IMAGE_COUNT|FEX_*) ;;
-    TU_DEBUG|FD_DEV_FEATURES|MESA_NO_ERROR|DXVK_CONFIG|DXVK_HUD|DROIDDECK_FORCE_SSBS|DROIDDECK_NO_STEAM|BANNER_AUDIO_DIRECT_*) ;;
+    TU_DEBUG|FD_DEV_FEATURES|MESA_NO_ERROR|DXVK_CONFIG|DXVK_HUD|DROIDDECK_FORCE_SSBS|DROIDDECK_NO_STEAM|BANNER_AUDIO_DIRECT_*|PULSE_LATENCY_MSEC) ;;
     mesa_glthread|vblank_mode|ZINK_*|GALLIUM_HUD|GALLIUM_THREAD) ;;
     DD_SYNC|DD_FSYNC_FIRST|DD_SYNC_FALLBACK|PROTON_NO_ESYNC|PROTON_NO_FSYNC|PROTON_NO_NTSYNC|WINEESYNC|DD_SEMPOOL) ;;
     PROTON_USE_D7VK) ;;
@@ -269,34 +269,52 @@ dropped() { # name patterns
   set +f; return 1
 }
 REDIST_DLLS="concrt1*.dll msvcp*.dll msvcr*.dll vcamp1*.dll vcomp*.dll vccorlib1*.dll vcruntime1*.dll atl1*.dll atl80.dll atl90.dll ucrtbase.dll"
+link_batch() { # dst files: links the files into a folder beside their place first, so that a failure leaves what was there
+  local dst stage
+  dst=$1 stage=$1/links.dd-new
+  shift
+  rm -rf "$stage"
+  mkdir "$stage" && ln -s "$@" "$stage/" || SETUP_FAILED=1
+  for f in "$stage"/*; do
+    [ -L "$f" ] || continue
+    mv -f "$stage"/* "$dst/" || SETUP_FAILED=1
+    break
+  done
+  rm -rf "$stage"
+}
 link_dir() { # src dst [names]: links every file of src into dst; replaces links and Wine builtin copies, keeps native
-  # DLLs; names (wine.inf patterns) are not linked and a link left under one is removed
+  # DLLs; names (wine.inf patterns) are not linked and a link left under one is removed. Many files at once: Android
+  # takes about 25 ms to start a program, and there are 2100 files.
+  local src dst names
   [ -d "$1" ] || return 0
-  for f in "$1"/*; do
+  src=$1 dst=$2 names=${3:-}
+  set --
+  for f in "$src"/*; do
     [ -f "$f" ] || continue
-    t=$2/${f##*/}
-    if [ -n "${3:-}" ] && dropped "${f##*/}" "$3"; then
+    t=$dst/${f##*/}
+    if [ -n "$names" ] && dropped "${f##*/}" "$names"; then
       [ -L "$t" ] && rm -f "$t"
       continue
     fi
     copy=
     dropped "${f##*/}" "$REDIST_DLLS" && copy=1
     if [ -L "$t" ]; then
-      [ -z "$copy" ] && [ "$(readlink "$t")" = "$f" ] && continue
+      [ -z "$copy" ] && [ "$t" -ef "$f" ] && continue
       [ ! -d "$t" ] || rm -f "$t"
     elif [ -e "$t" ]; then
       is_builtin "$t" || continue
-    elif [ -z "$copy" ]; then
-      ln -s "$f" "$t" || SETUP_FAILED=1
+    fi
+    if [ -z "$copy" ]; then
+      set -- "$@" "$f"
+      [ $# -lt 200 ] && continue
+      link_batch "$dst" "$@"
+      set --
       continue
     fi
     rm -f "$t.dd-new"
-    if [ -n "$copy" ]; then
-      cp "$f" "$t.dd-new" && chmod u+w "$t.dd-new"
-    else
-      ln -s "$f" "$t.dd-new"
-    fi && mv -f "$t.dd-new" "$t" || { rm -f "$t.dd-new"; SETUP_FAILED=1; }
+    cp "$f" "$t.dd-new" && chmod u+w "$t.dd-new" && mv -f "$t.dd-new" "$t" || { rm -f "$t.dd-new"; SETUP_FAILED=1; }
   done
+  [ $# -eq 0 ] || link_batch "$dst" "$@"
 }
 move_missing() {
   local src dst e d

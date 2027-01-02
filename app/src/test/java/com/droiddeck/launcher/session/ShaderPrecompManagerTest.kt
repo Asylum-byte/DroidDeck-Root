@@ -159,6 +159,37 @@ class ShaderPrecompManagerTest {
         assertEquals("", ShaderPrecompManager.readStamp(shader))
     }
 
+    @Test fun aPartialRunIsFinishedInTheSamePreparation() {
+        fun game(id: String) = ShaderPrecompManager.Game(id, id, temp.newFolder(id), listOf(temp.root), emptyMap(), "stamp-$id")
+        val first = game("230411")
+        val second = game("230412")
+        val todo = mutableListOf(first, second)
+        ShaderPrecompManager.finishLater(todo, 0, first)
+        assertEquals(listOf(first, first, second), todo)
+        val partial = ShaderPrecompManager.readStamp(first.shaderDir, ShaderPrecompManager.PARTIAL_FILE)
+        assertEquals(
+            ShaderPrecompManager.Outcome.PREPARED,
+            ShaderPrecompManager.outcome(ShaderPrecompManager.PARTIAL_EXIT, partial, first.stamp, false),
+        )
+
+        val gone = game("230413")
+        assertTrue(gone.shaderDir.delete())
+        val single = mutableListOf(gone)
+        ShaderPrecompManager.finishLater(single, 0, gone)
+        assertEquals(listOf(gone), single)
+    }
+
+    @Test fun aCacheSettingTheGameDoesNotUseKeepsItComplete() {
+        val shader = temp.newFolder("452")
+        val archive = File(File(shader, "fozpipelinesv6").apply { mkdirs() }, "steam_pipeline_cache.foz").apply { writeBytes(byteArrayOf(1)) }
+        val driver = ShaderPrecompManager.Driver(emptyMap(), "a")
+        fun stamp(single: String, database: String) = ShaderPrecompManager.stamp(
+            driver, mapOf("MESA_DISK_CACHE_SINGLE_FILE" to single, "MESA_DISK_CACHE_DATABASE" to database), shader, listOf(archive),
+        )
+        assertEquals(stamp("1", "1"), stamp("1", "0"))
+        assertTrue(stamp("0", "1") != stamp("0", "0"))
+    }
+
     @Test fun progressLinesGivePipelinesDoneAndTotal() {
         assertEquals(340448 to 1028873, ShaderPrecompManager.pipelineCount("Fossilize INFO: Pipelines 340448 / 1028873"))
         assertEquals(0 to 0, ShaderPrecompManager.pipelineCount("Pipelines 0 / 0"))
@@ -569,6 +600,53 @@ class ShaderPrecompManagerTest {
         assertEquals(ShaderPrecompManager.passProfile(listOf(download)), ShaderPrecompManager.passProfile(listOf(download, first)))
     }
 
+    private fun File.link(application: Int, vararg pipelines: Pair<Int, Int>): File = apply {
+        for ((tag, hash) in pipelines) {
+            appendBytes("%016x%08x%016x".format(0, 8, ShaderPrecompManager.applicationLink(application.toLong(), tag, hash.toLong())).toByteArray() + ByteArray(16))
+        }
+    }
+
+    @Test fun aDownloadKeepsTheListOfTheProgramThatMadeMostPipelines() {
+        val vulkan11 = (1 shl 22) or (1 shl 12)
+        val foz = recordings("930")
+        val pipelines = arrayOf(6 to 24, 6 to 24, 7 to 10)
+        fun list(name: String, vararg profiles: Profile, links: File.() -> Unit = {}) =
+            ShaderPrecompManager.passProfile(listOf(foz.put("$name/steam_pipeline_cache.foz", profiles.toList(), *pipelines).apply(links)))
+        val first = list("first", Profile(5, vulkan11))
+        val second = list("second", Profile(9, vulkan13))
+
+        assertEquals(second, list("most", Profile(5, vulkan11), Profile(9, vulkan13)) { link(5, 6 to 0).link(9, 6 to 1, 7 to 2) })
+        assertEquals(first, list("tie", Profile(5, vulkan11), Profile(9, vulkan13)) { link(5, 6 to 0).link(9, 6 to 1) })
+        assertEquals(first, list("unlinked", Profile(5, vulkan11), Profile(9, vulkan13)))
+        assertEquals(first, list("missing", Profile(5, vulkan11), Profile(9, vulkan13)) { link(5, 6 to 0).link(9, 6 to 40, 6 to 41).link(12, 6 to 1, 7 to 2) })
+        assertEquals(list("newer", Profile(5, vulkan13)), list("older", Profile(5, vulkan13), Profile(9, vulkan11)) { link(9, 6 to 0, 6 to 1) })
+    }
+
+    @Test fun aDownloadIsPreparedAgainOnlyWhenAnotherProgramMadeMostPipelines() {
+        val driver = ShaderPrecompManager.Driver(emptyMap(), "driver")
+        val foz = recordings("932")
+        fun stamp(name: String, vararg profiles: Profile, links: File.() -> Unit = {}): String {
+            val archive = foz.put("$name/steam_pipeline_cache.foz", profiles.toList(), 6 to 24, 7 to 10).apply(links)
+            return ShaderPrecompManager.stamp(driver, emptyMap(), archive.parentFile!!, listOf(archive)).lines().first()
+        }
+        val single = stamp("single", Profile(5, vulkan13))
+
+        assertEquals(single, stamp("unlinked", Profile(5, vulkan13), Profile(9, vulkan13)))
+        assertEquals(single, stamp("same", Profile(5, vulkan13), Profile(9, vulkan13)) { link(5, 6 to 0) })
+        assertTrue(single != stamp("other", Profile(5, vulkan13), Profile(9, vulkan13)) { link(9, 6 to 0) })
+    }
+
+    @Test fun aRecordingKeepsItsOwnListWhateverTheDownloadLinks() {
+        val foz = recordings("931")
+        val recording = foz.put("steamapprun_pipeline_cache.aaa.1.foz", listOf(Profile(10, vulkan13)), 6 to 24)
+        val download = foz.put("steam_pipeline_cache.foz", listOf(Profile(5, vulkan13), Profile(9, vulkan13)), 6 to 24).link(9, 6 to 0)
+        assertEquals(ShaderPrecompManager.passProfile(listOf(recording)), ShaderPrecompManager.passProfile(listOf(download, recording)))
+    }
+
+    @Test fun applicationLinksMatchTheNamesInAnArchive() {
+        assertEquals("00000e99c50ac7e1".toULong(16).toLong(), ShaderPrecompManager.applicationLink("08f6659a8c6efd10".toULong(16).toLong(), 6, "cee377502f5125d2".toULong(16).toLong()))
+    }
+
     @Test fun theSamePipelineUnderTwoDevicesIsReplayedAgainstTwoLists() {
         val foz = recordings("920")
         val first = foz.put("steamapprun_pipeline_cache.aaa.1.foz", listOf(Profile(10, vulkan13)), 6 to 24)
@@ -757,7 +835,7 @@ class ShaderPrecompManagerTest {
         assertFalse(File(shader, ShaderPrecompManager.REFUSED_FILE).exists())
     }
 
-    @Test fun refusedRecordingsAreRetriedAutomaticallyOnlyWhenSomethingChanged() {
+    @Test fun refusedRecordingsAreOfferedAgainOnlyWhenSomethingChanged() {
         val foz = recordings("909")
         val shader = foz.parentFile!!
         val env = mapOf("MESA_DISK_CACHE_SINGLE_FILE" to "1")
@@ -782,28 +860,25 @@ class ShaderPrecompManagerTest {
             val pending = ShaderPrecompManager.pendingArchives(ShaderPrecompManager.readStamp(shader), now, shader, files)
             return ShaderPrecompManager.Game("909", "game", shader, files, with, now, pending, ShaderPrecompManager.refused(stored, now, { replayer }, shader, files))
         }
-        fun automatic(game: ShaderPrecompManager.Game) = ShaderPrecompManager.toPrepare(listOf(game), auto = true).isNotEmpty()
-        fun manual(game: ShaderPrecompManager.Game) = ShaderPrecompManager.toPrepare(listOf(game), auto = false).isNotEmpty()
+        fun offered(game: ShaderPrecompManager.Game) = ShaderPrecompManager.toPrepare(listOf(game)).isNotEmpty()
 
         assertFalse(game().prepared)
-        assertFalse(automatic(game()))
-        assertTrue(manual(game()))
-        assertTrue(automatic(game(on = ShaderPrecompManager.Driver(emptyMap(), "other"))))
-        assertTrue(automatic(game(replayer = "newer")))
-        assertTrue(automatic(game(base = tried.drop(1))))
-        assertTrue(automatic(game(base = tried.dropLast(1))))
-        assertTrue(automatic(game(with = env + ("TU_DEBUG" to "sysmem"))))
+        assertFalse(offered(game()))
+        assertTrue(offered(game(on = ShaderPrecompManager.Driver(emptyMap(), "other"))))
+        assertTrue(offered(game(replayer = "newer")))
+        assertTrue(offered(game(base = tried.drop(1))))
+        assertTrue(offered(game(base = tried.dropLast(1))))
+        assertTrue(offered(game(with = env + ("TU_DEBUG" to "sysmem"))))
         val repeat = put("steamapprun_pipeline_cache.abc.3.foz", 5 to 24, 6 to 24, 7 to 10)
-        assertFalse(automatic(game(repeat)))
-        assertTrue(manual(game(repeat)))
+        assertFalse(offered(game(repeat)))
         val fresh = put("steamapprun_pipeline_cache.abc.4.foz", 5 to 24, 6 to 24, 7 to 10, 7 to 10)
-        assertTrue(automatic(game(repeat, fresh)))
-        assertFalse(automatic(game(repeat)))
-        assertTrue(automatic(game(put("steamapprun_pipeline_cache.abc.5.foz", 3 to 24))))
+        assertTrue(offered(game(repeat, fresh)))
+        assertFalse(offered(game(repeat)))
+        assertTrue(offered(game(put("steamapprun_pipeline_cache.abc.5.foz", 3 to 24))))
         val download = put("steam_pipeline_cache.foz", 6 to 24)
-        assertTrue(automatic(game(download)))
+        assertTrue(offered(game(download)))
         assertTrue(File(shader, ShaderPrecompManager.REFUSED_FILE).delete())
-        assertTrue(automatic(game()))
+        assertTrue(offered(game()))
     }
 
     @Test fun aKilledReplayIsNeverStoredAsARefusal() {

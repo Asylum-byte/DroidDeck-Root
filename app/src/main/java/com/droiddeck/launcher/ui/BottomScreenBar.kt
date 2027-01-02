@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Speed
@@ -35,8 +36,6 @@ import androidx.compose.material.icons.outlined.CropFree
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.DesktopAccessDisabled
 import androidx.compose.material.icons.outlined.DesktopWindows
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.SportsEsports
@@ -125,7 +124,7 @@ private fun BarRow(model: BottomBarModel, modifier: Modifier = Modifier) {
         val buttons = listOfNotNull(model.onClose, onMenu, model.onQam).size + model.extras.size
         val steamWidth = if (model.onSteam != null) STEAM_WIDTH + BAR_GAP else 0.dp
         val titleWidth = when {
-            picker != null -> PICKER_WIDTH + BAR_GAP
+            picker != null -> BUTTON + BAR_GAP
             model.title != null -> MIN_TITLE + BAR_GAP
             else -> 0.dp
         }
@@ -248,6 +247,7 @@ internal val SecondScreenMode.icon: ImageVector get() = when (this) {
     SecondScreenMode.SCREENSHOTS -> Icons.Filled.Image
     SecondScreenMode.CHAT_VOICE -> Icons.Filled.People
     SecondScreenMode.GUIDES -> Icons.Outlined.MenuBook
+    SecondScreenMode.FILES -> Icons.Filled.Folder
     SecondScreenMode.MIRROR -> Icons.Outlined.CropFree
     SecondScreenMode.COMPANION -> Icons.Outlined.Extension
     SecondScreenMode.STEAM_QAM -> Icons.Outlined.ViewSidebar
@@ -267,25 +267,19 @@ internal fun ScreenPickerChip(picker: ScreenPicker, modifier: Modifier = Modifie
     val description = stringResource(R.string.screen_picker_description, label)
     val toggle = { open = !open }
     Box(modifier) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.height(44.dp).widthIn(max = PICKER_MAX_WIDTH)
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.size(BUTTON)
                 .semantics { contentDescription = description }
                 .clip(shape).background(if (hot || open) pal.signal.copy(alpha = 0.14f) else colors.surfaceVariant)
                 .glideBorder(hot || open, shape, pal.signal, pal.line2)
                 .hoverable(source)
                 .clickable(role = Role.Button, interactionSource = source, indication = LocalIndication.current, onClick = toggle)
-                .controllerConfirm(onClick = toggle)
-                .padding(start = 14.dp, end = 10.dp),
+                .controllerConfirm(onClick = toggle),
         ) {
             if (picker.menuShown) Icon(painterResource(R.drawable.ic_stat_session), contentDescription = null, tint = colors.onBackground,
-                modifier = Modifier.size(18.dp))
-            else Icon(picker.current.icon, contentDescription = null, tint = colors.onBackground, modifier = Modifier.size(18.dp))
-            Text(label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.onBackground, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null,
-                tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                modifier = Modifier.size(20.dp))
+            else Icon(picker.current.icon, contentDescription = null, tint = colors.onBackground, modifier = Modifier.size(20.dp))
         }
         ScreenPickerMenu(picker, open) { open = false }
     }
@@ -325,8 +319,6 @@ private val BAR_GAP = 8.dp
 private val BUTTON = 44.dp
 private val STEAM_WIDTH = 80.dp
 private val MIN_TITLE = 72.dp
-private val PICKER_WIDTH = 180.dp
-private val PICKER_MAX_WIDTH = 240.dp
 
 internal fun sessionBarModel(
     title: String?,

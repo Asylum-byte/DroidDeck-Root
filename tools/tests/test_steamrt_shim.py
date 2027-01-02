@@ -92,82 +92,49 @@ class SteamrtShimTest(unittest.TestCase):
 
 
 class SessionChannelTest(unittest.TestCase):
-    BLOCK = re.search(r'\n( +steam_channel=steamdeck_publicbeta\n.*?\n +fi\n)', SESSION, re.S).group(1)
+    BLOCK = re.search(r'\n( +if \[ "\$steam_x64" = 0 \]; then\n +steam_channel=.*?\n +fi\n)', SESSION, re.S).group(1)
 
-    def channel(self, x64, installer):
-        with tempfile.TemporaryDirectory() as temp:
-            stub = Path(temp) / 'droiddeck-steam-install'
-            stub.write_text('#!/bin/bash\n' + installer + '\n')
-            stub.chmod(0o755)
-            env = dict(os.environ, steam_x64=x64, PATH=temp + os.pathsep + os.environ['PATH'])
-            result = subprocess.run(['bash', '-c', self.BLOCK + 'echo "$steam_channel"\n'], env=env,
-                                    capture_output=True, text=True, timeout=30)
-        self.assertEqual(0, result.returncode, result.stderr)
-        return result.stdout.strip()
-
-    def test_the_arm64_client_follows_the_installed_channel(self):
-        self.assertEqual('steamdeck_stable', self.channel('0', '[ "$1" = --channel ] && echo steamdeck_stable'))
-
-    def test_an_installer_without_an_answer_keeps_the_deck_beta(self):
-        self.assertEqual('steamdeck_publicbeta', self.channel('0', 'exit 1'))
-
-    def test_the_x86_client_keeps_its_own_channel(self):
-        self.assertEqual('steamdeck_publicbeta', self.channel('1', 'echo steamdeck_stable'))
-
-    def test_the_client_branch_on_disk_and_clientbeta_use_the_same_channel(self):
-        self.assertIn('-clientbeta "$steam_channel"', SESSION)
-        self.assertIn('echo "$steam_channel" > "$steam_beta"', SESSION)
-
-
-class SessionBetaFileTest(unittest.TestCase):
-    BLOCK = re.search(r'\n( +_dd_beta=\$\(cat "\$steam_beta".*?\n +unset _dd_beta\n)', SESSION, re.S).group(1)
-
-    def run_block(self, package, existing=None, steam_x64="0"):
+    def run_block(self, package, existing=None, steam_x64='1', installer='exit 1'):
         beta = package / 'beta'
         if existing is not None:
             package.mkdir(parents=True)
             beta.write_text(existing)
-        env = dict(os.environ, steam_beta=str(beta), steam_channel='steamdeck_publicbeta', steam_x64=steam_x64)
-        result = subprocess.run(['bash', '-uc', self.BLOCK], env=env, capture_output=True, text=True, timeout=30)
+        with tempfile.TemporaryDirectory() as temp:
+            stub = Path(temp) / 'droiddeck-steam-install'
+            stub.write_text('#!/bin/bash\n' + installer + '\n')
+            stub.chmod(0o755)
+            env = dict(os.environ, steam_beta=str(beta), steam_channel='steamdeck_publicbeta', steam_x64=steam_x64,
+                       PATH=temp + os.pathsep + os.environ['PATH'])
+            result = subprocess.run(['bash', '-uc', self.BLOCK + 'echo "$steam_channel"\n'], env=env,
+                                    capture_output=True, text=True, timeout=30)
         self.assertEqual(0, result.returncode, result.stderr)
-        return beta, result.stdout
+        *out, channel = result.stdout.splitlines()
+        return beta, channel, '\n'.join(out)
 
-    def test_a_branch_file_the_client_deleted_is_written_again(self):
+    def test_the_arm64_client_follows_the_installers_channel(self):
         with tempfile.TemporaryDirectory() as temp:
             package = Path(temp) / 'package'
-            package.mkdir()
-            beta, out = self.run_block(package)
-            self.assertEqual('steamdeck_publicbeta\n', beta.read_text())
-            self.assertIn("was 'missing', set to 'steamdeck_publicbeta'", out)
+            self.assertEqual('picked', self.run_block(package, steam_x64='0', installer='[ "$1" = --channel ] && echo picked')[1])
+            self.assertEqual('linux_arm64_stable', self.run_block(package, steam_x64='0')[1])
 
-    def test_another_branch_is_replaced(self):
+    def test_the_x86_client_keeps_its_own_channel(self):
         with tempfile.TemporaryDirectory() as temp:
-            beta, out = self.run_block(Path(temp) / 'package', 'steamdeck_stable\n')
+            beta, channel, out = self.run_block(Path(temp) / 'package', 'steamdeck_stable\n')
+            self.assertEqual('steamdeck_publicbeta', channel)
             self.assertEqual('steamdeck_publicbeta\n', beta.read_text())
             self.assertIn("was 'steamdeck_stable'", out)
-
-    def test_the_selected_branch_is_left_alone(self):
-        with tempfile.TemporaryDirectory() as temp:
-            beta, out = self.run_block(Path(temp) / 'package', 'steamdeck_publicbeta\n')
-            self.assertEqual('steamdeck_publicbeta\n', beta.read_text())
-            self.assertEqual('', out)
 
     def test_missing_x86_branch_file_is_left_missing(self):
         with tempfile.TemporaryDirectory() as temp:
             package = Path(temp) / 'package'
             package.mkdir()
-            beta, out = self.run_block(package, steam_x64='1')
+            beta, _, out = self.run_block(package)
             self.assertFalse(beta.exists())
             self.assertEqual('', out)
 
-    def test_existing_x86_branch_file_is_still_updated(self):
-        with tempfile.TemporaryDirectory() as temp:
-            beta, _ = self.run_block(Path(temp) / 'package', 'steamdeck_stable\n', steam_x64='1')
-            self.assertEqual('steamdeck_publicbeta\n', beta.read_text())
-
     def test_nothing_is_created_without_a_client(self):
         with tempfile.TemporaryDirectory() as temp:
-            beta, out = self.run_block(Path(temp) / 'package')
+            beta, _, out = self.run_block(Path(temp) / 'package')
             self.assertFalse(beta.parent.exists())
             self.assertEqual('', out)
 

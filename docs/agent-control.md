@@ -48,7 +48,7 @@ Player controls and observations work over authorized ADB on any build: `state`,
 
 **Setup > Developer > droiddeckctl** is off by default in every build, including debug builds.
 It enables `run`, `guest`, `cdp`, all `env` operations, `override`, `prefs`, `settings set`, `steam`,
-`companion` ([companion packages](development/bottom-screen-companion-api.md#companion-packages)),
+`companion` ([companion packages](https://gitlab.com/droiddeck/DroidDeck/-/blob/main/docs/development/bottom-screen-companion-api.md#companion-packages)),
 and `glasses raw`. The
 toggle switches directly without a confirmation dialog. The bridge refuses to change it through `ui`
 or preference writes. `prefs set` refuses to change the type a key is stored as; remove the key
@@ -209,6 +209,8 @@ tools/droiddeckctl prefs set session some_key 30 --type int
 tools/droiddeckctl prefs set session some_key --type remove
 tools/droiddeckctl companion push ./packages/isaac-duo --app 250900
 tools/droiddeckctl companion list|enable <id> <appid>|disable <appid>|remove <id>
+tools/droiddeckctl driver show
+tools/droiddeckctl driver select <id> [--side linux|android]
 
 tools/droiddeckctl logs latest ./session-artifacts
 tools/droiddeckctl screenshot
@@ -327,7 +329,7 @@ the present-to-present histogram and the share of intervals off the usual cadenc
 counter counts frames handed over, not frames shown, so it can read 60 while one frame in four
 stays on screen for two refreshes.
 
-For paired tests on a rooted lab device, [session efficiency](https://github.com/Droid-Deck/DroidDeck/blob/main/docs/session-efficiency.md) measures displayed
+For paired tests on a rooted lab device, [session efficiency](https://gitlab.com/droiddeck/DroidDeck/-/blob/main/docs/session-efficiency.md) measures displayed
 frames, USB input energy and CPU time outside the game in one capture. Replay works without a device.
 
 `thermal` reports the battery temperature (`dumpsys battery`), the thermal status
@@ -567,7 +569,7 @@ Automator show them:
 | `dual-rail-<key>` (`dual-rail-games`, `dual-rail-downloads`, ...) | the rail on the second screen of a dual-screen device |
 | `play-steam` | Play on the Steam page, and on the Library when it has no games |
 | `library-source-<source>` | the Library's source filter chips (`all`, `steam`, `gog`, ...) |
-| `game-tab-<about\|achievements\|launch\|saves\|install>` | the open tab of a game page |
+| `game-tab-<about\|achievements\|launch\|saves\|addons\|manage>` | the open tab of a game page |
 | `stores-profile`, `stores-epic-launcher` | a store's profile strip, and the Epic Games Launcher row in Epic's |
 | `setting-<key>` | every toggle and choice row, by its key (`setting-logs`, `setting-agent-commands`, ...); `settings get/set --tag` takes it |
 | `tab-<n>` | a page's tab strip (Setup's Overview, Controller, Session, Launcher...), by position |
@@ -603,5 +605,5 @@ ranks a saved local log without ADB. This measures PRoot handler work, not full 
 `override libddfastpath.so FILE` selects a glibc ARM64 shared library in the next session's preload
 list, reports its SHA-256, and refuses installation until the current session stops. It lasts for
 one session; the next session stages the bundled library again. See
-[the profiling workflow](development/proot-performance.md#finding-the-next-fast-path) for timing
+[the profiling workflow](https://gitlab.com/droiddeck/DroidDeck/-/blob/main/docs/development/proot-performance.md#finding-the-next-fast-path) for timing
 boundaries, build commands, path diagnostics, and A/B validation.

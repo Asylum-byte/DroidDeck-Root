@@ -11,14 +11,15 @@ import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.Calendar
 import java.util.Currency
+import java.util.LinkedHashMap
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
 
 object GogStoreCatalog {
     private const val TAG = "GogStore"
     private const val CATALOG = "https://catalog.gog.com/v1/catalog"
     private const val FEATURED_TTL_MS = 3 * 60 * 60 * 1000L
     private const val SEARCH_TTL_MS = 5 * 60 * 1000L
+    private const val MAX_SEARCH_CACHE = 32
     private const val KEY_FEATURED = "store_featured_v2"
 
     private val supportedCurrencies = setOf(
@@ -28,7 +29,14 @@ object GogStoreCatalog {
 
     private class Cached<T>(val value: T, val at: Long)
     private var featuredCache: Cached<StoreShelves>? = null
-    private val searchCache = ConcurrentHashMap<String, Cached<List<CatalogItem>>>()
+    private val searchCache = object : LinkedHashMap<String, Cached<List<CatalogItem>>>(MAX_SEARCH_CACHE, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Cached<List<CatalogItem>>>): Boolean =
+            size > MAX_SEARCH_CACHE
+    }
+
+    fun clearSearchCache() {
+        synchronized(searchCache) { searchCache.clear() }
+    }
 
     private fun country(): String = Locale.getDefault().country.takeIf { it.length == 2 }?.uppercase(Locale.ROOT) ?: "US"
 
@@ -74,9 +82,13 @@ object GogStoreCatalog {
         if (term.length < 2) return emptyList()
         val key = term.lowercase(Locale.ROOT)
         val now = System.currentTimeMillis()
-        searchCache[key]?.let { if (now - it.at < SEARCH_TTL_MS) return it.value }
+        synchronized(searchCache) {
+            searchCache[key]?.let { if (now - it.at < SEARCH_TTL_MS) return it.value }
+        }
         val results = fetchProducts(baseQuery(40, "desc:score", "&query=like:" + URLEncoder.encode(term, "UTF-8")))
-        searchCache[key] = Cached(results, now)
+        synchronized(searchCache) {
+            searchCache[key] = Cached(results, now)
+        }
         return results
     }
 

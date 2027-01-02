@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">Nopeus voi olla rajoitettu</string>
+    <string name="slow_saver_label">Virransäästö on päällä</string>
+    <string name="slow_saver_hint">Androidin virransäästö voi pitää nopeuden alhaisena. Poista se käytöstä Androidin akkuasetuksissa.</string>
+    <string name="slow_game_mode_label">Pelitila: akun säästö</string>
+    <string name="slow_game_mode_hint">DroidDeckin pelitila ”Akun säästö” voi pitää nopeuden alhaisena. Vaihda se DroidDeckille puhelimen peliasetuksissa.</string>
+    <string name="slow_toast_saver">Virransäästö voi hidastaa pelejä. Valikko: Suorituskyky.</string>
+    <string name="slow_toast_game_mode">Pelitila voi hidastaa pelejä. Valikko: Suorituskyky.</string>
+    <string name="slow_toast_both">Virransäästö ja pelitila voivat hidastaa. Valikko: Suorituskyky.</string>
+</resources>

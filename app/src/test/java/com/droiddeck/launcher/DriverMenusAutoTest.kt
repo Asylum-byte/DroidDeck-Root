@@ -73,11 +73,20 @@ class DriverMenusAutoTest {
         }
     }
 
+    @Implements(com.droiddeck.launcher.wayland.WaylandCompositor::class)
+    class NamedDisplayDriver {
+        companion object {
+            var running = ""
+            @JvmStatic @Implementation fun displayDriver() = running
+        }
+    }
+
     @Before fun reset() {
         XclipseDriver.enabled = false
         FailingDownloader.beforeFailure = {}
         ReflectionHelpers.setStaticField(DriverMenus::class.java, "lastAutoCheck", 0L)
         ReflectionHelpers.setStaticField(DriverMenus::class.java, "autoNote", null)
+        ReflectionHelpers.setStaticField(DriverMenus::class.java, "driverMissingFor", null)
         ReflectionHelpers.setStaticField(TpUbwcHint::class.java, "resolved", false)
         ReflectionHelpers.setStaticField(TpUbwcHint::class.java, "cached", null)
         ReflectionHelpers.setStaticField(TpUbwcHint::class.java, "activeMode", null)
@@ -301,6 +310,275 @@ class DriverMenusAutoTest {
         assertEquals("${DriverPairs.NAD_MALI_JM} waits: battery saver false, thermal status 0, metered true", DriverMenus.autoNote)
     }
 
+    @Test fun aGpuWithNoDriverAsksOnceOnAMeteredNetwork() {
+        val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
+        assertEquals(DriverPairs.NAD_MALI_JM, menus.meteredQuestion?.key)
+        val shown = menus.offered(menus.meteredQuestion!!)
+        menus.answerMetered(menus.meteredQuestion!!, false)
+        assertNull(menus.meteredQuestion)
+        assertNull(menus.pairBusy)
+        ReflectionHelpers.setStaticField(DriverMenus::class.java, "lastAutoCheck", 0L)
+        menus.ensureAuto(force = false)
+        settle(menus)
+        assertNull(menus.meteredQuestion)
+        assertTrue(DriverMenus.autoNote!!, DriverMenus.autoNote!!.contains("waits:"))
+        assertEquals(SessionPrefs.METERED_DRIVER_DECLINED + shown, SessionPrefs.meteredDriverAnswer(activity))
+    }
+
+    @Test fun aForcedCheckKeepsTheMeteredAnswerForAGpuWithNoDriver() {
+        val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
+        menus.ensureAuto(force = true)
+        settle(menus)
+        assertEquals(DriverPairs.NAD_MALI_JM, menus.meteredQuestion?.key)
+        menus.answerMetered(menus.meteredQuestion!!, false)
+        menus.ensureAuto(force = true)
+        settle(menus)
+        assertNull(menus.meteredQuestion)
+        assertTrue(DriverMenus.autoNote!!, DriverMenus.autoNote!!.contains("waits:"))
+        SessionPrefs.setVkBridge(activity, true)
+        menus.ensureAuto(force = true)
+        settle(menus)
+        assertEquals("${DriverPairs.NAD_MALI_JM} failed: no download in tests", DriverMenus.autoNote)
+    }
+
+    @Test fun decliningOneDriverStillAsksAboutAnother() {
+        val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
+        SessionPrefs.setMeteredDriverAnswer(activity, SessionPrefs.METERED_DRIVER_DECLINED + "older/driver.zip/1/hash")
+        ReflectionHelpers.setStaticField(DriverMenus::class.java, "lastAutoCheck", 0L)
+        menus.ensureAuto(force = false)
+        settle(menus)
+        assertEquals(DriverPairs.NAD_MALI_JM, menus.meteredQuestion?.key)
+        assertNull(menus.pairBusy)
+    }
+
+    @Test fun agreeingDownloadsOnTheMeteredNetwork() {
+        val (_, menus) = autoWith(installed = false, saver = false, metered = true)
+        menus.answerMetered(menus.meteredQuestion!!, true)
+        settle(menus)
+        assertEquals("${DriverPairs.NAD_MALI_JM} failed: no download in tests", DriverMenus.autoNote)
+    }
+
+    @Test fun aPairInstallWaitsForTheOneAlreadyRunning() {
+        val (_, menus) = autoWith(installed = false, saver = false, metered = true)
+        synchronized(ReflectionHelpers.getStaticField<Any>(DriverMenus::class.java, "pairInstallLock")) {
+            menus.answerMetered(menus.meteredQuestion!!, true)
+            for (i in 0..60) {
+                shadowOf(Looper.getMainLooper()).idle()
+                if (menus.pairBusy != null) break
+                Thread.sleep(50)
+            }
+            Thread.sleep(300)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(DriverPairs.NAD_MALI_JM, menus.pairBusy)
+        }
+        settle(menus)
+        assertEquals("${DriverPairs.NAD_MALI_JM} failed: no download in tests", DriverMenus.autoNote)
+    }
+
+    @Test fun agreeingCoversOnlyTheDriverThatWasShown() {
+        val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
+        val shown = menus.meteredQuestion!!
+        setCachedMaliJmPair(activity, "PanVK-Larger-Pair.zip")
+        menus.answerMetered(menus.meteredQuestion!!, true)
+        settle(menus)
+        val updated = menus.meteredQuestion!!
+        assertEquals("PanVK-New-Pair.zip", shown.assets.single().name)
+        assertEquals("PanVK-Larger-Pair.zip", updated.assets.single().name)
+        assertTrue(DriverMenus.autoNote!!, DriverMenus.autoNote!!.contains("waits:"))
+        menus.answerMetered(menus.meteredQuestion!!, true)
+        settle(menus)
+        assertNull(menus.meteredQuestion)
+        assertEquals("${DriverPairs.NAD_MALI_JM} failed: no download in tests", DriverMenus.autoNote)
+    }
+
+    @Test fun anAnswerToAnOlderOfferLeavesTheNewerOneUnanswered() {
+        val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
+        val shown = menus.meteredQuestion!!
+        setCachedMaliJmPair(activity, "PanVK-Larger-Pair.zip")
+        ReflectionHelpers.setStaticField(DriverMenus::class.java, "lastAutoCheck", 0L)
+        menus.ensureAuto(force = false)
+        settle(menus)
+        for (download in listOf(true, false)) {
+            menus.answerMetered(shown, download)
+            settle(menus)
+            assertEquals("PanVK-Larger-Pair.zip", menus.meteredQuestion?.assets?.single()?.name)
+            assertNull(SessionPrefs.meteredDriverAnswer(activity))
+        }
+    }
+
+    @Test fun anUnansweredQuestionStaysWhenTheActivityIsRecreated() {
+        val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
+        val recreated = reopened(activity)
+        recreated.ensureAuto(force = false)
+        settle(recreated)
+        assertEquals(menus.meteredQuestion?.key, recreated.meteredQuestion?.key)
+        assertEquals(DriverPairs.NAD_MALI_JM, recreated.meteredQuestion?.key)
+        recreated.answerMetered(recreated.meteredQuestion!!, false)
+        assertNull(menus.meteredQuestion)
+        assertNull(recreated.meteredQuestion)
+    }
+
+    @Test fun leavingAutoTakesTheQuestionAway() {
+        for (leave in listOf<(DriverMenus) -> Unit>({ it.setMode(auto = false) }, { it.setMode(auto = false, mix = true) })) {
+            reset()
+            val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
+            assertEquals(DriverPairs.NAD_MALI_JM, menus.meteredQuestion?.key)
+            leave(menus)
+            assertNull(menus.meteredQuestion)
+            assertNull(SessionPrefs.meteredDriverAnswer(activity))
+        }
+    }
+
+    @Test fun theQuestionGoesAwayOnceTheNetworkIsUnmetered() {
+        val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
+        assertEquals(DriverPairs.NAD_MALI_JM, menus.meteredQuestion?.key)
+        shadowOf(activity.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(ShadowNetworkInfo.newInstance(
+            NetworkInfo.DetailedState.CONNECTED, ConnectivityManager.TYPE_WIFI, 0, true, NetworkInfo.State.CONNECTED,
+        ))
+        ReflectionHelpers.setStaticField(DriverMenus::class.java, "lastAutoCheck", 0L)
+        menus.ensureAuto(force = false)
+        settle(menus)
+        assertNull(menus.meteredQuestion)
+        assertNull(SessionPrefs.meteredDriverAnswer(activity))
+        assertEquals("${DriverPairs.NAD_MALI_JM} failed: no download in tests", DriverMenus.autoNote)
+    }
+
+    @Test fun theDriverCheckIsRepeatedOnlyWhenTheDriverSetupChanges() {
+        val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
+        fun missing() = ReflectionHelpers.callInstanceMethod<Boolean>(menus, "driverMissing")
+        fun known() = ReflectionHelpers.getStaticField<Any?>(DriverMenus::class.java, "driverMissingFor")
+        assertTrue(missing())
+        val first = known()
+        assertTrue(missing())
+        assertTrue(first === known())
+        SessionPrefs.setVkBridge(activity, true)
+        assertFalse(missing())
+        val second = known()
+        assertFalse(missing())
+        assertTrue(second === known())
+        SessionPrefs.setVkBridge(activity, false)
+        assertTrue(missing())
+        val beforeExtraction = known()
+        val dir = File(activity.filesDir, "graphics_driver/${TurnipDriver(activity).autoId()}").apply { mkdirs() }
+        dir.resolve("meta.json").writeText("""{"libraryName":"libvulkan_freedreno.so"}""")
+        missing()
+        val named = known()
+        assertFalse(beforeExtraction === named)
+        dir.resolve("libvulkan_freedreno.so").writeText("driver")
+        missing()
+        val extracted = known()
+        assertFalse(named === extracted)
+        SessionPrefs.setHostVulkanApi(activity, "1.1.0")
+        missing()
+        assertFalse(extracted === known())
+    }
+
+    @Test fun nothingIsAskedOffMeteredNetworksOrForAnUpdate() {
+        assertNull(autoWith(installed = false, saver = false, metered = false).second.meteredQuestion)
+        assertNull(autoWith(installed = true, saver = false, metered = true).second.meteredQuestion)
+    }
+
+    @Test fun aGpuTheBundledDriverMayRunIsNotAskedAbout() {
+        val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
+        ReflectionHelpers.setField(menus, "gpu", GpuInfo("Adreno 740", 740, Family.A7XX, "", false))
+        val override = File(android.os.Environment.getExternalStorageDirectory(), "Download/droiddeck-driver")
+        override.parentFile!!.mkdirs()
+        override.writeText("a7")
+        try {
+            val bundled = TurnipDriver(activity).autoId()
+            assertTrue(bundled in TurnipDriver.BUNDLED)
+            fun missing() = ReflectionHelpers.callInstanceMethod<Boolean>(menus, "noDriverForGpu")
+            assertFalse(missing())
+            SessionPrefs.setRefusedBundledDriver(activity, "$bundled@${BuildConfig.VERSION_CODE}")
+            assertTrue(missing())
+            SessionPrefs.setRefusedBundledDriver(activity, "$bundled@0")
+            assertFalse(missing())
+            val dir = File(activity.filesDir, "graphics_driver/$bundled").apply { mkdirs() }
+            File(dir, "meta.json").writeText("""{"name":"Bundled","driverVersion":"1","libraryName":"vulkan.ad07xx.so"}""")
+            File(dir, "vulkan.ad07xx.so").writeText("/dev/kgsl-3d0")
+            assertFalse(TurnipDriver(activity).reachesGpu(bundled))
+            assertTrue(missing())
+        } finally {
+            override.delete()
+        }
+    }
+
+    @Test fun aWorkingImportedDisplayDriverIsNotAskedAbout() {
+        val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
+        ReflectionHelpers.setField(menus, "gpu", GpuInfo("Adreno 722", 722, Family.A7XX_LOW, "", false))
+        val dir = File(activity.filesDir, "graphics_driver/by-hand").apply { mkdirs() }
+        File(dir, "meta.json").writeText("""{"name":"By hand","driverVersion":"1","libraryName":"vulkan.ad07xx.so"}""")
+        File(dir, "vulkan.ad07xx.so").writeText("driver")
+        fun missing() = ReflectionHelpers.callInstanceMethod<Boolean>(menus, "noDriverForGpu")
+        SessionPrefs.setAndroidDriver(activity, "by-hand")
+        assertEquals("by-hand", TurnipDriver(activity).effectiveId())
+        assertFalse(missing())
+        SessionPrefs.setAndroidDriver(activity, TurnipDriver.AUTO)
+        assertEquals(TurnipDriver(activity).autoId() == "system", missing())
+    }
+
+    @Test fun theDriverTriedAtTheStartIsTheOneRecordedAsRefused() {
+        val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
+        fun note() = ReflectionHelpers.callInstanceMethod<Unit>(menus, "noteRefusedBundledDriver")
+        try {
+            CompositorHost.displayChoice = TurnipDriver.AUTO
+            CompositorHost.displayDriverId = null
+            note()
+            assertEquals("", SessionPrefs.refusedBundledDriver(activity))
+            CompositorHost.displayDriverId = "by-hand"
+            note()
+            assertEquals("", SessionPrefs.refusedBundledDriver(activity))
+        } finally {
+            CompositorHost.displayChoice = null
+            CompositorHost.displayDriverId = null
+        }
+    }
+
+    @Test
+    @Config(shadows = [NamedDisplayDriver::class])
+    fun aBundledDriverThatLoadsAgainIsNoLongerRefused() {
+        val (activity, menus) = autoWith(installed = false, saver = false, metered = true)
+        val override = File(android.os.Environment.getExternalStorageDirectory(), "Download/droiddeck-driver")
+        override.parentFile!!.mkdirs()
+        override.writeText("a7")
+        val tried = TurnipDriver(activity).autoId()
+        val build = "$tried@${BuildConfig.VERSION_CODE}"
+        fun noted(running: String): String {
+            NamedDisplayDriver.running = running
+            ReflectionHelpers.setStaticField(DriverMenus::class.java, "checkedDisplayDriver", null)
+            ReflectionHelpers.callInstanceMethod<Unit>(menus, "noteRefusedBundledDriver")
+            return SessionPrefs.refusedBundledDriver(activity)
+        }
+        try {
+            CompositorHost.displayChoice = TurnipDriver.AUTO
+            CompositorHost.displayDriverId = tried
+            assertEquals(build, noted("Adreno (TM) 829: Qualcomm (driver id 8, Vulkan 1.4.295)"))
+            assertEquals(build, noted(""))
+            assertEquals(build, noted("unknown"))
+            assertEquals("", noted("Turnip Adreno (TM) 829: turnip (driver id 18, Vulkan 1.4.335)"))
+            SessionPrefs.setRefusedBundledDriver(activity, "$tried@0")
+            assertEquals("$tried@0", noted("Turnip Adreno (TM) 829: turnip (driver id 18, Vulkan 1.4.335)"))
+            SessionPrefs.setRefusedBundledDriver(activity, "")
+            CompositorHost.displayChoice = tried
+            assertEquals(build, noted("Adreno (TM) 829: Qualcomm (driver id 8, Vulkan 1.4.295)"))
+            SessionPrefs.setRefusedBundledDriver(activity, "")
+            CompositorHost.displayDriverId = TurnipDriver.BUNDLED.first { it != tried }
+            assertEquals("", noted("Adreno (TM) 829: Qualcomm (driver id 8, Vulkan 1.4.295)"))
+        } finally {
+            override.delete()
+            CompositorHost.displayChoice = null
+            CompositorHost.displayDriverId = null
+            NamedDisplayDriver.running = ""
+        }
+    }
+
+    @Test fun onlyAnotherDriverAnsweringForTheBundledOneCountsAsRefused() {
+        val system = "Adreno (TM) 829: Qualcomm (driver id 8, Vulkan 1.4.295)"
+        assertTrue(DriverMenus.refusedBundledDriver(system))
+        assertFalse(DriverMenus.refusedBundledDriver("Turnip Adreno (TM) 830: turnip (driver id 18, Vulkan 1.4.335)"))
+        assertFalse(DriverMenus.refusedBundledDriver(""))
+    }
+
     @Test fun anUpdateStillWaitsForBatterySaver() {
         val (activity, menus) = autoWith(installed = true, saver = true, metered = false)
         val linux = SessionPrefs.linuxDriver(activity)
@@ -430,6 +708,9 @@ class DriverMenusAutoTest {
         val original = TurnipReleases.fetch
         TurnipReleases.fetch = { _, _, _ -> throw java.io.IOException("offline") }
         try {
+            shadowOf(activity.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(ShadowNetworkInfo.newInstance(
+                NetworkInfo.DetailedState.CONNECTED, ConnectivityManager.TYPE_WIFI, 0, true, NetworkInfo.State.CONNECTED,
+            ))
             menus.ensureAuto(force = true)
             for (i in 0..60) {
                 shadowOf(Looper.getMainLooper()).idle()

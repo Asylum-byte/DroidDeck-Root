@@ -20,6 +20,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 
 /** The row a settings search result opens, so the page it lands on can scroll to it and flash it. */
 internal object SettingsJump {
@@ -63,7 +66,8 @@ internal fun Modifier.searchTarget(label: String): Modifier {
     val row = remember { arrayOfNulls<LayoutCoordinates>(1) }
     var claimed by remember { mutableStateOf<SettingsJump.Target?>(null) }
     val target = SettingsJump.target.takeIf { LocalSearchTargets.current }
-    if (target != null && target.label == label) SideEffect {
+    if (target != null && target.label == label &&
+        LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)) SideEffect {
         if (SettingsJump.target === target) {
             SettingsJump.target = null
             if (SystemClock.uptimeMillis() - target.at <= JUMP_WINDOW_MS) claimed = target
@@ -72,7 +76,7 @@ internal fun Modifier.searchTarget(label: String): Modifier {
     claimed?.let { mine ->
         LaunchedEffect(mine) {
             withFrameNanos { }
-            reveal.bringIntoView(row[0]?.takeIf { it.isAttached }?.let(::pageAround))
+            reveal.scrollIntoView(row[0]?.takeIf { it.isAttached }?.let(::pageAround))
             repeat(2) {
                 flash.animateTo(1f, tween(220))
                 flash.animateTo(0f, tween(420))

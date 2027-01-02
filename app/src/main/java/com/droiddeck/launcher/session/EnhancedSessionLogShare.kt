@@ -496,10 +496,8 @@ internal object EnhancedSessionLogShare {
             for (part in parts.dropLast(1)) {
                 opened += openDirectoryDescriptor(procChild(opened.last(), part)) ?: return null
             }
-            val leafFd = openDescriptor(procChild(opened.last(), parts.last())) ?: return null
+            val leafFd = openLinkedFile(procChild(opened.last(), parts.last())) ?: return null
             try {
-                val stat = Os.fstat(leafFd)
-                if (!OsConstants.S_ISREG(stat.st_mode) || stat.st_nlink != 1L) return null
                 // Android's FileInputStream(FileDescriptor) is deliberately not the descriptor owner.
                 FileInputStream(leafFd).use { stream ->
                     invokingBlock = true
@@ -523,6 +521,17 @@ internal object EnhancedSessionLogShare {
             0,
         )
     }.getOrNull()
+
+    private fun openLinkedFile(path: String): java.io.FileDescriptor? {
+        repeat(3) {
+            val fd = openDescriptor(path) ?: return null
+            val stat = runCatching { Os.fstat(fd) }.getOrNull()
+            if (stat != null && OsConstants.S_ISREG(stat.st_mode) && stat.st_nlink == 1L) return fd
+            runCatching { Os.close(fd) }
+            if (stat?.st_nlink != 0L) return null
+        }
+        return null
+    }
 
     private fun openDirectoryDescriptor(path: String): ParcelFileDescriptor? {
         val fd = openDescriptor(path) ?: return null
@@ -950,7 +959,7 @@ internal object EnhancedSessionLogShare {
             truncated = truncated || scan.truncated
             partial = partial || scan.partial
             found += scan.files.asSequence()
-                .filter { recent(it) && it.name.endsWith(".log") && it.length() <= LEGACY_LOG_MAX_BYTES }
+                .filter { recent(it) && it.name.endsWith(".log") }
                 .filter { names == null || it.name in names }
                 .map { it to root }
                 .toList()
@@ -1037,7 +1046,7 @@ internal object EnhancedSessionLogShare {
     private val KNOWN_COMPONENTS = setOf(
         "steam", "graphics", "games", "battlenet", "anticheat", "anticheatlauncher.log", "client", "agent", "setup", "stores", "tools",
         "droiddeck", "droiddeck-esync", "session.log", "app.log", "wayland.log", "audio.log",
-        "device.txt", "network.txt", "events.jsonl", "memory.csv", "capture.json", "crash.log",
+        "device.txt", "network.txt", "events.jsonl", "memory.csv", "capture.json", "crash.log", "not-responding.txt",
         "frame-trace.log", "process-trace.log", "game-lifecycle.log", "launches.log", "tools.tsv", "wanted.tsv", "prefixes.json",
         "battlenet.log", "spawned.log", "flatpak-install.log", "droiddeck-steamvr-install.log", "cef_log.txt", "cef_log.previous.txt",
         "droiddeck-bionic.log",
@@ -1060,7 +1069,7 @@ internal object EnhancedSessionLogShare {
     private val SAFE_SUFFIX = Regex("\\.[A-Za-z0-9]{1,8}$")
     private val CRITICAL_SESSION_FILES = listOf(
         "session.log", "app.log", "wayland.log", "audio.log", "device.txt", "network.txt",
-        "events.jsonl", "memory.csv", "capture.json", "crash.log",
+        "events.jsonl", "memory.csv", "capture.json", "crash.log", "not-responding.txt",
     )
     private const val RECENT_MILLIS = 7L * 24 * 60 * 60 * 1000
     private const val STORE_LOG_SCAN = 512
@@ -1073,7 +1082,6 @@ internal object EnhancedSessionLogShare {
     private val PREFIX_LOG_FOLDERS = setOf("anticheat", "machlator", "unity")
     private const val COPY_BUFFER_BYTES = 64 * 1024
     private const val TRACE_SCAN_BYTES = 16L * 1024 * 1024
-    private const val LEGACY_LOG_MAX_BYTES = 8L * 1024 * 1024
     private const val MAX_BATTLENET_SCAN = 64
     private const val MAX_BATTLENET_DIRECTORIES = 64
     private const val MAX_MANIFEST_RECORDS = 512

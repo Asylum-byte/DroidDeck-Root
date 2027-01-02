@@ -27,9 +27,11 @@ class AutoGovernor(
     private val floors: IntArray,
     initial: IntArray = bounds.copyOf(),
     private val thermalGuardC: Double = THERMAL_GUARD_C,
+    private val pinnedCpus: Set<Int> = emptySet(),
 ) {
     init {
         require(bounds.size == floors.size && initial.size == bounds.size)
+        require(pinnedCpus.all { it in bounds.indices })
     }
 
     val ceilings: IntArray = IntArray(bounds.size) { initial[it].coerceIn(floors[it], bounds[it]) }
@@ -64,22 +66,29 @@ class AutoGovernor(
         val batteryHot = batteryLimitC != null && sample.batteryC != null && sample.batteryC >= batteryLimitC
         if (sample.tempC >= thermalGuardC || batteryHot) {
             hotFor++
-            if (hotFor >= THERMAL_HOLD_S && cutHottest()) {
+            if (hotFor >= THERMAL_HOLD_S) {
                 hotFor = 0
                 status = AutoStatus.THERMAL
-                return true
+                return cutHottest()
             }
-        } else hotFor = 0
-        if (batteryHot) {
-            status = AutoStatus.THERMAL
-            return false
+            if (batteryHot || status == AutoStatus.THERMAL) {
+                status = AutoStatus.THERMAL
+                return false
+            }
+        } else {
+            hotFor = 0
+            if (status == AutoStatus.THERMAL) status = AutoStatus.HOLDING
         }
 
         val behind = sample.fps < targetFps * (1 - FPS_TOLERANCE) || sample.lateFraction > bias.lateTolerance
-        return if (behind) onBehind(sample, bias) else onSteady(sample, bias)
+        // Faster probes dropped frames at 120 Hz on the Pocket FIT.
+        val pinned = if (targetFps <= 60 && bias != Bias.MAX && sample.tempC < thermalGuardC) pinnedCpus else emptySet()
+        if (behind) return onBehind(sample, bias, pinned)
+        val onTarget = sample.lateFraction == 0.0 && sample.fps >= targetFps * 0.99
+        return onSteady(sample, bias, if (onTarget) pinned else emptySet())
     }
 
-    private fun onBehind(sample: AutoSample, bias: Bias): Boolean {
+    private fun onBehind(sample: AutoSample, bias: Bias, pinned: Set<Int>): Boolean {
         steady = 0
         short++
         if (lastCut >= 0 && settle > 0) {
@@ -88,6 +97,13 @@ class AutoGovernor(
             ceilings[cut] = lastCutFrom
             lastCut = -1
             settle = bias.settleSeconds
+            status = AutoStatus.RAISING
+            return true
+        }
+        if (short >= 2 && pinned.any { ceilings[it] < bounds[it] }) {
+            for (i in pinned) ceilings[i] = bounds[i]
+            settle = bias.settleSeconds
+            lastCut = -1
             status = AutoStatus.RAISING
             return true
         }
@@ -104,15 +120,18 @@ class AutoGovernor(
         return true
     }
 
-    private fun onSteady(sample: AutoSample, bias: Bias): Boolean {
+    private fun onSteady(sample: AutoSample, bias: Bias, candidates: Set<Int>): Boolean {
         short = 0
         stuck = 0
         steady++
         if (status == AutoStatus.UNREACHABLE || status == AutoStatus.WARMING_UP || status == AutoStatus.RAISING) status = AutoStatus.HOLDING
         if (steady < bias.holdSeconds || settle > 0) return false
-        val pick = ceilings.indices.filter { ceilings[it] > maxOf(floors[it], learnedFloor[it]) }
+        // A firmware minimum at the top of the range looks like full load even on an idle CPU.
+        val pinned = candidates.filter { ceilings[it] > learnedFloor[it] }
+            .maxByOrNull { ceilings[it].toDouble() / bounds[it] }
+        val pick = pinned ?: ceilings.indices.filter { ceilings[it] > maxOf(floors[it], learnedFloor[it]) }
             .minByOrNull { sample.pressure.getOrElse(it) { 0.0 } } ?: return false
-        val roomy = sample.pressure.getOrElse(pick) { 0.0 } < ROOMY_PRESSURE
+        val roomy = pinned != null || sample.pressure.getOrElse(pick) { 0.0 } < ROOMY_PRESSURE
         lastCutFrom = ceilings[pick]
         ceilings[pick] = (ceilings[pick] - if (roomy) 2 else 1).coerceAtLeast(maxOf(floors[pick], learnedFloor[pick]))
         lastCut = pick

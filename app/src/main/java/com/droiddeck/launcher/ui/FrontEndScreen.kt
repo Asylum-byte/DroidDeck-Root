@@ -32,6 +32,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -45,8 +46,6 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -63,6 +62,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -207,12 +207,14 @@ class FrontEndState(
     val gameStoresSpeedTier: String = "fast",
     val navigate: String? = null,
     val addedGamesArt: Boolean = true,
+    val settingsCopy: Boolean = false,
     val sgdbUserKey: Boolean = false,
     val storesShowMature: Boolean = false,
     val storesSort: String = SessionPrefs.STORES_SORTS.first(),
     val storesView: String = SessionPrefs.DEFAULT_STORES_VIEW,
     val storeDownloadsActive: Int = 0,
     val updates: UpdatesState = UpdatesState(),
+    val protonUpdates: Boolean = false,
 )
 
 class FrontEndActions(
@@ -223,9 +225,14 @@ class FrontEndActions(
     val onSteamGame: (Library.SteamGame) -> Unit,
     val onStoreGame: (com.droiddeck.launcher.stores.Store, String) -> Unit = { _, _ -> },
     val onGameShortcut: (Library.SteamGame) -> Unit = {},
+    val onWindowsDesktop: (Library.SteamGame) -> Unit = {},
+    /** Starts a program on a game's Windows desktop, or on one of its own. */
+    val onRunProgram: (game: Library.SteamGame?, program: java.io.File) -> Unit = { _, _ -> },
+    val onAddInstalled: (InstalledOffer, List<com.droiddeck.launcher.frontend.InstalledPrograms.Program>) -> Unit = { _, _ -> },
     val onExportGameFile: (Library.SteamGame) -> Unit = {},
     val onSyncGameFiles: () -> Unit = {},
     val onAddGameExe: (path: String) -> Unit = {},
+    val onAddInstallerAsGame: (path: String) -> Unit = {},
     val onAddedGamesChanged: (folders: List<String>) -> Unit = {},
     val onSteamGameArtChanged: (appId: Int) -> Unit = {},
     val onAddedGameRemoved: (folder: String, appId: Long?, name: String) -> Unit = { _, _, _ -> },
@@ -237,6 +244,7 @@ class FrontEndActions(
     val onEpicLauncher: () -> Unit = {},
     val onUninstallEpicLauncher: () -> Unit = {},
     val onDesktop: () -> Unit,
+    val onTerminal: () -> Unit = {},
     val onEmulator: (Library.Emulator) -> Unit,
     val onFlatpakApp: (String, String) -> Unit = { _, _ -> },
     val onUserApp: (com.droiddeck.launcher.runtime.UserApps.App) -> Unit = {},
@@ -291,6 +299,9 @@ class FrontEndActions(
     val onDeleteSessionLog: (File, () -> Unit) -> Unit = { _, done -> done() },
     val onClearLogs: (() -> Unit) -> Unit = {},
     val onResetSettings: () -> Unit = {},
+    val onExportSettings: () -> Unit = {},
+    val onImportSettings: () -> Unit = {},
+    val onSettingsCopy: (Boolean) -> Unit = {},
     val onOfflineMode: (com.droiddeck.launcher.session.OfflineMode.Mode) -> Unit = {},
     val onPageBack: () -> Unit = {},
     val onTheme: (String) -> Unit = {},
@@ -328,6 +339,7 @@ class FrontEndActions(
     val onStoresSort: (String) -> Unit = {},
     val onStoresView: (String) -> Unit = {},
     val onLibraryChanged: () -> Unit = {},
+    val onRefreshLibrary: () -> Unit = {},
     val onHomeApp: () -> Unit = {},
     val onHomeScreen: (Boolean) -> Unit = {},
     val onAppIconsChanged: () -> Unit = {},
@@ -341,7 +353,7 @@ class FrontEndActions(
     val onSetPhantomProcessLimit: (Boolean, (String?) -> Unit) -> Unit,
     val onCopyPhantomCommand: (Boolean) -> Unit = {},
     val onDismissPhantomGate: () -> Unit = {},
-    val onStartWirelessAdbPairing: (Boolean) -> Unit = {},
+    val onStartWirelessAdbPairing: (Boolean?) -> Unit = {},
     val onStartPairingGuide: (Int?, Boolean) -> Boolean = { _, _ -> false },
     val onShowPhantomGate: () -> Unit = {},
     val onQueuePlaySteam: () -> Unit = {},
@@ -594,7 +606,8 @@ internal fun tabForRequest(target: String): String? = when (target) {
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Composable () -> Unit)?, frontFocus: FrontFocus) {
-    var selected by rememberSaveable {
+    // A tab saved by an older build may have been renamed since, as Nexus Mods became Mods.
+    var selected by rememberSaveable(stateSaver = Saver<String, String>({ it }, { NavTabs.renamed(it) })) {
         mutableStateOf(if (s.shortcutPicker) "games" else s.navigate?.let(::tabForRequest) ?: if (NavTabs.place(s, "steam") == TabPlace.HIDDEN) navigationKeys(s).first { it != "components" } else "steam")
     }
     LaunchedEffect(s.shortcutPicker) { if (s.shortcutPicker) selected = "games" }
@@ -627,7 +640,7 @@ private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Com
     var showDeveloperDisplayChoice by rememberSaveable { mutableStateOf(false) }
     var developerChoiceGuided by rememberSaveable { mutableStateOf(false) }
     var developerChoiceToggle by rememberSaveable { mutableStateOf(false) }
-    var guidedLimitEnabled by rememberSaveable { mutableStateOf(false) }
+    var guidedLimitEnabled by rememberSaveable { mutableStateOf<Boolean?>(false) }
     var appToChooseDisplay by remember { mutableStateOf<HomeApp.LaunchableApp?>(null) }
     val colors = MaterialTheme.colorScheme
     val pal = LocalPalette.current
@@ -657,7 +670,7 @@ private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Com
             else showDeveloperDisplayChoice = true
         }
     }
-    val startGuidedPairing: (Boolean) -> Unit = { enabled ->
+    val startGuidedPairing: (Boolean?) -> Unit = { enabled ->
         a.onEnsureNotifications { granted ->
             if (granted) {
                 guidedLimitEnabled = enabled
@@ -685,6 +698,10 @@ private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Com
                 if (error != null) startGuidedPairing(false)
             }
         }
+    }
+    val pairingStateVersion by com.droiddeck.launcher.core.WirelessAdbFix.pairingStateVersion.collectAsState()
+    LaunchedEffect(pairingStateVersion) {
+        if (pairingStateVersion > 0) a.onRefreshPhantomStatus()
     }
     LaunchedEffect(s.showPhantomGate, s.phantomProcessStatus) {
         if (phantomGateVisible) {
@@ -786,7 +803,18 @@ private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Com
         }
     }
     LaunchedEffect(RailRequest.key) {
-        RailRequest.key?.let { showRailPage(it, true) }
+        val subtab = RailRequest.subtab
+        RailRequest.subtab = null
+        RailRequest.key?.let { key ->
+            if (key == "components" && subtab != null) {
+                railComponents = true
+                ComponentsEntry.asks++
+                a.onComponentsTab(subtab)
+            } else {
+                if (key == MODS_TAB && (ModsSection.of(subtab) != null || subtab == MODS_SETTINGS)) subtab?.let(ModsView::show)
+                showRailPage(key, true)
+            }
+        }
         RailRequest.key = null
     }
     LaunchedEffect(SetupTabs.openSection) {
@@ -828,17 +856,13 @@ private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Com
     val launcherFullscreen = s.launcherFullscreenMode.hidesSystemBars(
         androidx.compose.ui.platform.LocalConfiguration.current.orientation,
     )
-    val insets = if (launcherFullscreen) WindowInsets.systemBars.union(WindowInsets.displayCutout) else WindowInsets.systemBars
-    // Bars a swipe brings in for a few seconds must not flip the tabs between the bottom and the side.
-    val passingBars = (if (launcherFullscreen) insets.exclude(WindowInsets.displayCutout) else WindowInsets(0)).asPaddingValues()
-    val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val insets = if (launcherFullscreen) WindowInsets.displayCutout else WindowInsets.systemBars
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier = Modifier.fillMaxSize().background(if (LocalFrost.current != null) Color.Transparent else colors.background)
             .windowInsetsPadding(insets)
             .onFocusChanged { anyFocused = it.hasFocus },
     ) {
-        val bottomNavigation = maxHeight + passingBars.calculateTopPadding() + passingBars.calculateBottomPadding() >
-            maxWidth + passingBars.calculateLeftPadding(layoutDirection) + passingBars.calculateRightPadding(layoutDirection)
+        val bottomNavigation = maxHeight > maxWidth
         val railTurn = remember { RailTurn(bottomNavigation) }
         if (railTurn.bottom != bottomNavigation) {
             railTurn.bottom = bottomNavigation
@@ -980,10 +1004,12 @@ private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Com
         val swipeContext = androidx.compose.ui.platform.LocalContext.current
         remember { com.droiddeck.launcher.core.AppUiPrefs.pageSwipe(swipeContext).also { PageSwipe.on = it } }
         val agentKeyboardOpen = openTab == "agent" && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+        val passingBars = WindowInsets.systemBars.exclude(insets)
         LauncherLayout(
             bottomNavigation && !s.dualScreen, pal.line,
             Modifier.fillMaxSize().onGloballyPositioned { screenAt = it.positionInRoot() }
                 .then(if (openTab == "agent") Modifier.imePadding() else Modifier),
+            navigationInsets = if (agentKeyboardOpen) passingBars.exclude(WindowInsets.ime) else passingBars,
             navigation = {
                 if (s.dualScreen || (bottomNavigation && agentKeyboardOpen)) Unit
                 else if (bottomNavigation) BottomBar(s, railSelection, onRailSelect, onRailFocus, a,
@@ -1013,8 +1039,8 @@ private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Com
                         )
                     },
                     onOpenDeveloperOptions = requestChildProcessToggle,
-                    onPairWirelessDebugging = { startGuidedPairing(false) },
-                    onRequestWirelessAdb = startGuidedPairing,
+                    onPairWirelessDebugging = { startGuidedPairing(if (s.adbPaired) null else false) },
+                    onRequestWirelessAdb = { enabled -> startGuidedPairing(enabled) },
                 )
         }
 

@@ -3,9 +3,13 @@ add_library(droiddeckwayland SHARED
         src/clock_domain.c
         src/vk_present.c
         src/effects_chain.c
+        src/npu_sr.c
+        src/npu_sr_graph.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../tools/upscale/layer/fsr4_qnn.c
         src/cardboard.c
         src/spatialpose.c
         src/vk_loader.c
+        src/dmabuf_trial.c
         src/sc_layer.c
         src/ahb_swapchain.c
         src/display_buffers.c
@@ -43,6 +47,7 @@ add_library(droiddeckwayland SHARED
         src/framegen_jni.c
         src/hudframes.c
         src/hudframes_jni.c
+        src/hudline.c
 )
 option(DROIDDECK_FRAME_ACQUIRE_PROBE "Build opt-in signaled producer acquire protocol support" ON)
 if (DROIDDECK_FRAME_ACQUIRE_PROBE)
@@ -57,6 +62,7 @@ target_include_directories(droiddeckwayland PRIVATE
         src
         ${CMAKE_CURRENT_SOURCE_DIR}/../shaders
         ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../tools/gpuload/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../tools/upscale/layer
 )
 
 set(DROIDDECK_FRAMEGEN_LSFG_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../framegen/lsfg)
@@ -129,4 +135,5 @@ target_link_libraries(droiddeckwayland
         log
         android
         nativewindow
+        jnigraphics
 )

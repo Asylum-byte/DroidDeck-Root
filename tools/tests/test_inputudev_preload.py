@@ -478,6 +478,26 @@ static void run_identity(void) {
   print_product("parent", device != NULL ? get_parent(device) : NULL);
 }
 
+static void run_devnum(void) {
+  void *(*from_devnum)(void *, char, dev_t) = sym("udev_device_new_from_devnum");
+  int udev;
+  void *ring = from_devnum(&udev, 'c', makedev(13, 74));
+  void *last = from_devnum(&udev, 'c', makedev(13, 127));
+  void *devices = matched(&udev, "input");
+
+  printf("ring %s virtual %s\n", devnode(ring), devnode(last));
+  printf("block %d wrong major %d wrong minor %d\n", from_devnum(&udev, 'b', makedev(13, 74)) != NULL,
+         from_devnum(&udev, 'c', makedev(14, 74)) != NULL, from_devnum(&udev, 'c', makedev(13, 128)) != NULL);
+  scan(devices);
+  print_list("before", list(devices));
+  pad_file(".uinput-event63.uevent", 0);
+  scan(devices);
+  print_list("after", list(devices));
+  print_product("held", ring);
+  print_product("reopened", from_devnum(&udev, 'c', makedev(13, 74)));
+  printf("gone %d\n", from_devnum(&udev, 'c', makedev(13, 127)) == NULL);
+}
+
 static void run_probe(void) {
   int udev;
 
@@ -556,6 +576,7 @@ int main(int argc, char **argv) {
   value = sym("udev_list_entry_get_value");
   sysattr = sym("udev_device_get_sysattr_value");
   if (strcmp(argv[1], "probe") == 0) run_probe();
+  else if (strcmp(argv[1], "devnum") == 0) run_devnum();
   else if (strcmp(argv[1], "identity") == 0) run_identity();
   else if (strcmp(argv[1], "every") == 0) run_every(argc - 3, argv + 3);
   else if (strcmp(argv[1], "stable") == 0) run_stable();
@@ -672,6 +693,22 @@ class InputUdevPreloadTest(unittest.TestCase):
     def test_no_device_call_on_a_pad_reaches_the_real_libudev(self):
         self.assertEqual(self.run_program("every", args=DEVICE_FUNCTIONS), ["pad 1 real calls 0"])
 
+    def test_only_matching_character_device_numbers_resolve_to_live_pads(self):
+        pads = self.pad_dir("devnum", "event10", "event63", ".uinput-event16.uevent")
+        (pads / ".uinput-event63.uevent").write_text("PRODUCT=6/28de/11ff/1\n")
+        (pads / ".uinput-event64.uevent").write_text("PRODUCT=6/28de/11ff/1\n")
+        ring = "/sys/devices/droiddeck10/droiddeck-input10/event10"
+        virtual = "/sys/devices/droiddeck63/droiddeck-input63/event63"
+        self.assertEqual(self.run_program("devnum", pads=pads, slots="10=/pad", extra={"FAKE_EVDEV_UINPUT": "1"}), [
+            "ring /dev/input/event10 virtual /dev/input/event63",
+            "block 0 wrong major 0 wrong minor 0",
+            f"before {ring} {virtual} real0",
+            f"after {ring} real0",
+            "held PRODUCT=3/45e/28e/110",
+            "reopened PRODUCT=6/28de/11ff/110",
+            "gone 1",
+        ])
+
     def test_a_handle_keeps_its_strings_after_the_pad_goes_away(self):
         self.assertEqual(self.run_program("stable", pads=self.pad_dir("stable", "event0")), [
             "gone 1",
@@ -703,6 +740,13 @@ class InputUdevPreloadTest(unittest.TestCase):
             f"bad parent kept {parent} {pad}",
             "nothing added scan -1",
         ])
+
+    def test_every_player_is_listed_and_the_mouse_is_not(self):
+        nodes = [0, 1, 2, 3, 4, 5, 10]
+        pads = self.pad_dir("players", *(f"event{node}" for node in nodes))
+        listed = " ".join(f"/sys/devices/droiddeck{node}/droiddeck-input{node}/event{node}" for node in nodes if node != 4)
+        self.assertEqual(self.run_program("enumerate", pads=pads, slots=";".join(f"{node}=/pad" for node in nodes))[0],
+                         f"scan {listed} real0")
 
     def identity(self, pads=None, **extra):
         return self.run_program("identity", pads=pads, extra=extra)

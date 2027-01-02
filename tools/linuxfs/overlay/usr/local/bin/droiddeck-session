@@ -177,12 +177,18 @@ sync_timezone() {
 [ -n "${DD_INSIDE:-}" ] || sync_timezone
 
 ensure_machine_id() {
-  local id=
-  id=$(< /etc/machine-id)
-  [[ $id =~ ^[0-9a-f]{32}$ && $id != 00000000000000000000000000000000 ]] && return 0
-  id=$(dbus-uuidgen) || return 0
-  [[ $id =~ ^[0-9a-f]{32}$ ]] || return 0
-  printf '%s\n' "$id" > /etc/machine-id.droiddeck && mv -f /etc/machine-id.droiddeck /etc/machine-id
+  local id= source kept=$HOME/.local/share/droiddeck/machine-id
+  for source in /etc/machine-id "$kept" dbus-uuidgen; do
+    if [ "$source" = dbus-uuidgen ]; then id=$(dbus-uuidgen) || return 0; else id=$(< "$source"); fi
+    [[ $id =~ ^[0-9a-f]{32}$ && $id != 00000000000000000000000000000000 ]] && break
+    id=
+  done
+  [ -n "$id" ] || return 0
+  if [ "$(< /etc/machine-id)" != "$id" ]; then
+    printf '%s\n' "$id" > /etc/machine-id.droiddeck && mv -f /etc/machine-id.droiddeck /etc/machine-id || return 0
+  fi
+  [ "$(< "$kept")" = "$id" ] && return 0
+  mkdir -p "${kept%/*}" && printf '%s\n' "$id" > "$kept.droiddeck" && mv -f "$kept.droiddeck" "$kept"
 } 2>/dev/null
 ensure_machine_id
 
@@ -264,7 +270,11 @@ clear_stale_tmp() {
 [ -z "${DD_INSIDE:-}" ] && clear_stale_tmp
 if [ -z "${DD_INSIDE:-}" ]; then
   if [ "${DD_ZRAM:-0}" = 1 ]; then printf 0 > /tmp/.dd-zram; else rm -f /tmp/.dd-zram; fi
-  rm -f /tmp/.dd-zram.hold /tmp/.dd-zram.hold.*
+  # Without this file nothing moves memory, and no write into another process has to wait for a move.
+  if [ "${DD_CLIENT_STORE:-1}" = 0 ]; then rm -f /tmp/.dd-zram.move; else : >> /tmp/.dd-zram.move; fi
+  rm -f /tmp/.dd-zram.hold /tmp/.dd-zram.hold.* /tmp/.dd-zram.awake
+  # A device that lost power can leave it full of zeros, and nobody asks or wakes without a count.
+  [ ! -e /tmp/.dd-zram.resume ] || grep -qxE '[0-9]+' /tmp/.dd-zram.resume || echo 0 > /tmp/.dd-zram.resume
   dd if=/dev/zero of=/tmp/.dd-clock bs=8 count=1 conv=notrunc status=none
 fi
 
@@ -303,7 +313,7 @@ steam_update_stuck() {
 run_gamescope() {
   local status_file child_status compositor_status
   status_file=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/droiddeck-steam-exit.XXXXXX") || return 73
-  DD_STEAM_EXIT_FILE="$status_file" gamescope "$@"
+  DD_STEAM_EXIT_FILE="$status_file" "${gamescope_command[@]:-gamescope}" "$@"
   compositor_status=$?
   read -r child_status < "$status_file" || child_status=
   rm -f "$status_file"
@@ -314,6 +324,9 @@ run_gamescope() {
     [ "$child_status" -eq 0 ] || return "$child_status"
   else
     echo "== gamescope ended (status $compositor_status) before the Steam session reported an exit"
+    if [ -d "${DD_LAUNCH_DIR:-}" ]; then
+      printf '%s\n%s\n' "$compositor_status" "${dd_session_icd:-}" > "$DD_LAUNCH_DIR/gamescope-status.tmp" && mv -f "$DD_LAUNCH_DIR/gamescope-status.tmp" "$DD_LAUNCH_DIR/gamescope-status"
+    fi
     if [ "${DROIDDECK_ENHANCED_DIAGNOSTICS:-0}" = 1 ]; then
       printf 'DROIDDECK_DIAGNOSTICS event=session_exit compositor_status=%s steam_status=unavailable\n' "$compositor_status"
     fi
@@ -496,6 +509,7 @@ if [ "${DD_VKBRIDGE:-0}" = 1 ]; then
   fi
   unset dd_vkb_icd dd_vkb_missing
 fi
+dd_session_icd=${VK_DRIVER_FILES:-${VK_ICD_FILENAMES:-}}
 # Session snapshots: every Vulkan program loads the snapshot shim, which loads the session's driver
 # and can rebuild its objects after a restore. The Mali bridge keeps its state in the app instead.
 dd_shim_icd=/usr/local/lib/droiddeck-snapshot/vkshim_icd.json
@@ -638,6 +652,77 @@ nap() {
   [ -n "${dd_nap_fd:-}" ] || exec {dd_nap_fd}<> <(:)
   read -r -t "$1" -u "$dd_nap_fd" _ 2>/dev/null || :
 }
+# Moves what process $1 has in swap to storage, at most 1 GB.
+move_game_memory() (
+  # One stop shows as one late frame at most. Each reads the memory map of the game, so short ones move next to nothing.
+  # From here "maps" is that of this process only, also when another one gets its number.
+  cd "/proc/$1/" || exit 0
+  # An X server a game started has the frames of that game.
+  ! { IFS= read -r _p < comm; } 2>/dev/null || [ "$_p" != Xwayland ] || exit 0
+  _left=1024 _moved='moved ([0-9]+) MB'
+  for _n in 1 2 3 4 5 6 7 8; do
+    [ ! -e /tmp/.dd-zram.store.end ] && [ "$_left" -gt 0 ] && [ -e maps ] || break
+    _p=$(/usr/local/bin/ddspill "$1" /var/tmp "$_left" 20 2>&1) || :
+    step "memory: game process $1 to storage: ${_p##*$'\n'}"
+    # What an attempt moved stays moved. Its number is rounded down.
+    [[ ! $_p =~ $_moved ]] || _left=$((_left - BASH_REMATCH[1] - 1))
+    # A game short of memory has threads that wait for a page and stop late.
+    case $_p in *"stop in time"*|*"does not stop"*) nap 2 ;; *) break ;; esac
+  done
+)
+# The process of a program started without Steam that has the most in swap, 256 MB or more: a Windows program outside
+# C:\windows, or anything this session started.
+heaviest_program() {
+  local _d _p _q _n _s _name _data _u _most=$((256 * 1024))
+  _heavy=
+  for _d in /proc/[0-9]*; do
+    _p=${_d##*/} _name=
+    { IFS= read -r -d '' _name < "$_d/cmdline"; } 2>/dev/null || continue
+    { _data=$(< "$_d/status"); } 2>/dev/null || continue
+    [[ $_data =~ (^|$'\n')[[:blank:]]*VmSwap:[[:blank:]]+([0-9]+)($|[[:space:]]) ]] || continue
+    _s=${BASH_REMATCH[2]}
+    [ "$_s" -ge "$_most" ] || continue
+    if [[ ${_name,,} == [a-z]:[\\/]* ]]; then
+      [[ ${_name,,} != [a-z]:[\\/]windows[\\/]* ]] || continue
+    else
+      _q=$_p
+      for ((_n = 0; _n < 32 && _q > 1 && _q != dd_session_pid; _n++)); do
+        { IFS= read -r _u < "/proc/$_q/stat"; } 2>/dev/null || break
+        _u=${_u##*) }
+        _u=${_u#* }
+        _q=${_u%% *}
+      done
+      [ "$_q" = "$dd_session_pid" ] || continue
+    fi
+    _most=$_s _heavy=$_p
+  done
+  [ -n "$_heavy" ]
+}
+# As dd_heavy_store() for a game of Steam: every pass writes to flash, so at most six, a minute apart, and only while memory
+# is short.
+store_program_memory() {
+  local _from=$SECONDS _passes=0 _floor _total _available _k _v _u _heavy
+  [ -x /usr/local/bin/ddspill ] && [ "${DD_ZRAM:-0}" = 1 ] && [ "${DD_GAME_STORE:-1}" != 0 ] && [ "${DD_CLIENT_STORE:-1}" != 0 ] || return 0
+  while [ "$_passes" -lt 6 ] && kill -0 "$dd_session_pid" 2>/dev/null; do
+    nap 5
+    [ $((SECONDS - _from)) -ge 60 ] && [ ! -e /tmp/.dd-zram.hold ] || continue
+    _total=0 _available=-1
+    while read -r _k _v _u; do
+      case $_k in MemTotal:) _total=$_v ;; MemAvailable:) _available=$_v; break ;; esac
+    done 2>/dev/null < /proc/meminfo
+    _floor=$((_total / 8))
+    [ "$_floor" -ge $((640 * 1024)) ] || _floor=$((640 * 1024))
+    [ "$_floor" -le $((2048 * 1024)) ] || _floor=$((2048 * 1024))
+    [ "$_available" -ge 0 ] && [ "$_available" -lt "$_floor" ] || continue
+    if heaviest_program; then
+      _passes=$((_passes + 1))
+      step "memory: available $((_available / 1024)) MB: moving process $_heavy to storage"
+      rm -f /tmp/.dd-zram.store.end
+      move_game_memory "$_heavy"
+    fi
+    _from=$SECONDS
+  done
+}
 # Which program a driver error came from: Mesa's lines ("radv/amdgpu: The CS has been rejected",
 # "ZINK: vkQueueWaitIdle failed") carry no process name. For the first three minutes of an open
 # driver pair's session, every process that appears goes into processes.txt with the session log's
@@ -654,10 +739,10 @@ watch_processes() {
       pid=${p#/proc/}
       [ -n "${seen[$pid]:-}" ] && continue
       seen[$pid]=1
-      read -r comm < "$p/comm" 2>/dev/null || continue
+      read -r comm 2>/dev/null < "$p/comm" || continue
       argv=()
-      mapfile -d '' -t argv < "$p/cmdline" 2>/dev/null
-      new+=("$pid"$'\t'"$comm"$'\t'"${argv[*]:0:8}")
+      mapfile -d '' -t -n 8 argv 2>/dev/null < "$p/cmdline" || :
+      new+=("$pid"$'\t'"$comm"$'\t'"${argv[*]}")
     done
     if [ ${#new[@]} -gt 0 ]; then
       if [ -n "$log_fd" ] && [ -e "$log" ] && ! [ "$log" -ef "/proc/$BASHPID/fd/$log_fd" ]; then
@@ -710,16 +795,13 @@ export FLATPAK_BWRAP=/usr/local/bin/droiddeck-bwrap
 export XDG_DATA_DIRS=$XDG_DATA_HOME/flatpak/exports/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}
 
 client_single_core_matches() {
-  local wanted=$1 task key cpus
+  local wanted=$1 task status
   shift
   [[ $wanted =~ ^[0-9]+$ ]] || return 0
   for task in "$@"; do
-    [ -r "$task/status" ] || continue
-    while read -r key cpus; do
-      [ "$key" = Cpus_allowed_list: ] || continue
-      [ "$cpus" = "$wanted" ] || return 1
-      break
-    done < "$task/status" 2>/dev/null
+    { status=$(< "$task/status"); } 2>/dev/null || continue
+    [[ $status =~ (^|$'\n')Cpus_allowed_list:[[:blank:]]*([^[:space:]]*) ]] || continue
+    [ "${BASH_REMATCH[2]}" = "$wanted" ] || return 1
   done
   return 0
 }
@@ -731,16 +813,18 @@ program_cores() {
   [ "$mode" = run ] && return 0
   local root=${DD_CPU_SYSFS:-/sys/devices/system/cpu}
   local f n max min= list=
+  local -a speeds=()
   for f in "$root"/cpu[0-9]*/cpufreq/cpuinfo_max_freq; do
-    max=$(cat "$f" 2>/dev/null) || continue
+    { max=$(< "$f"); } 2>/dev/null || continue
+    n=${f#"$root"/cpu}; n=${n%%/*}
+    [[ $n =~ ^[0-9]+$ && $max =~ ^[0-9]+$ ]] || continue
+    speeds[10#$n]=$max
     [ -z "$min" ] || [ "$max" -lt "$min" ] && min=$max
   done
   # A slowest cluster at 3 GHz or more is not an efficiency cluster (6+2 Oryon).
   [ -n "$min" ] && [ "$min" -lt 3000000 ] || return 0
-  for f in "$root"/cpu[0-9]*/cpufreq/cpuinfo_max_freq; do
-    max=$(cat "$f" 2>/dev/null) || continue
-    n=${f#"$root"/cpu}; n=${n%%/*}
-    [ "$max" -gt "$min" ] && list="$list${list:+,}$n"
+  for n in "${!speeds[@]}"; do
+    [ "${speeds[n]}" -gt "$min" ] && list="$list${list:+,}$n"
   done
   echo "$list"
 }
@@ -816,7 +900,11 @@ fi
 
 if [ -z "${DD_INSIDE:-}" ]; then
   unset DD_ARM_SETUP DD_ARM_WORKER
-  if [ "$mode" = steam ] && [ "${DD_TEGRA_XWAYLAND:-0}" != 1 ] && [[ ${DD_GAMESCOPE_BACKEND:-wayland} = @(wayland|sdl) ]]; then
+  if [ "$mode" = term ]; then
+    step "starting the terminal"
+    exec sleep 2147483647
+  fi
+  if [ "$mode" = steam ] && [ "${DD_TEGRA_XWAYLAND:-0}" != 1 ] && [[ ${DD_GAMESCOPE_BACKEND:-wayland} = @(wayland|sdl|drm) ]]; then
     steam_root=$XDG_DATA_HOME/Steam
     if [ -z "${DD_DESKTOP:-}" ] && [ "${DD_STEAM_CLIENT_ARCH:-}" != x86_64 ] && [ -x "$steam_root/steamrtarm64/steam" ] &&
        [ ! -e "$HOME/.dd-steam-repair" ] && [ ! -s "$HOME/.dd-proton-extra" ] &&
@@ -855,9 +943,11 @@ if [ -z "${DD_INSIDE:-}" ]; then
       echo "== fontconfig: indexed $(ls "$device_fonts" | wc -l) device fonts, zh falls back to $(fc-match -f '%{family[0]}' ':lang=zh-cn' 2>/dev/null)"
     fi
   fi
+  _dd_wl_sock=${WAYLAND_DISPLAY:-wayland-0}
+  [[ "$_dd_wl_sock" = /* ]] || _dd_wl_sock="${XDG_RUNTIME_DIR:-/tmp}/$_dd_wl_sock"
   for ((_i = 0; _i < 100; _i++)); do
-    wayland-info >/dev/null 2>&1 && break
-    sleep 0.1
+    [ -S "$_dd_wl_sock" ] && wayland-info >/dev/null 2>&1 && break
+    nap 0.1
   done
   if [[ "$mode" = steam || "$mode" = run ]] && [ "${DD_TEGRA_XWAYLAND:-0}" = 1 ]; then
     _dd_vtest=${DD_TEGRA_VIRGL_SOCKET:-}
@@ -907,9 +997,31 @@ if [ -z "${DD_INSIDE:-}" ]; then
   height=${DD_HEIGHT:-720}
   nested=$width
   nested_h=$height
-  if [ "${DD_FOLLOW_OUTPUT:-0}" = 1 ]; then
+  stretch=0
+  if [ "$mode" = run ] && [ "${DD_GAME_WIDTH:-0}" -gt 0 ] && [ "${DD_GAME_HEIGHT:-0}" -gt 0 ]; then
+    nested=$DD_GAME_WIDTH
+    nested_h=$DD_GAME_HEIGHT
+    if [ "${DD_FOLLOW_OUTPUT:-0}" = 1 ]; then
+      echo "== gamescope: the output follows the screen (${width}x${height} to start)"
+    elif [ "${DD_GAMESCOPE_STRETCH_16X9:-0}" = 1 ] &&
+         { [ "$nested" != "$width" ] || [ "$nested_h" != "$height" ]; }; then
+      game_wide=$(( (nested_h * 16 + 4) / 9 / 2 * 2 ))
+      game_tall=$(( (nested * 9 + 8) / 16 / 2 * 2 ))
+      wide=$(( (height * 16 + 4) / 9 / 2 * 2 ))
+      tall=$(( (width * 9 + 8) / 16 / 2 * 2 ))
+      if [ "$game_wide" -le "$nested" ] && [ "$game_tall" -le "$nested_h" ] &&
+         { [ "$wide" -gt "$width" ] || [ "$tall" -gt "$height" ]; }; then
+        stretch=1
+      fi
+    fi
+    if [ "$stretch" = 1 ]; then
+      echo "== gamescope: the game runs at ${nested}x${nested_h}, stretched to the ${width}x${height} output"
+    else
+      echo "== gamescope: the game runs at ${nested}x${nested_h}, scaled to the ${width}x${height} output with its proportions kept"
+    fi
+  elif [ "${DD_FOLLOW_OUTPUT:-0}" = 1 ]; then
     echo "== gamescope: the output follows the screen (${width}x${height} to start)"
-  elif [ "$mode" = steam ] && [ "${DD_GAMESCOPE_STRETCH_16X9:-0}" = 1 ]; then
+  elif [[ "$mode" = steam || "$mode" = run ]] && [ "${DD_GAMESCOPE_STRETCH_16X9:-0}" = 1 ]; then
     wide=$(( (height * 16 + 4) / 9 / 2 * 2 ))
     tall=$(( (width * 9 + 8) / 16 / 2 * 2 ))
     if [ "$wide" -gt "$width" ]; then
@@ -918,19 +1030,19 @@ if [ -z "${DD_INSIDE:-}" ]; then
       nested_h=$tall
     fi
     if [ "$nested" != "$width" ] || [ "$nested_h" != "$height" ]; then
+      stretch=1
       echo "== gamescope: games at ${nested}x${nested_h} stretched to the ${width}x${height} output"
     fi
-  fi
-  if [ "$mode" = run ] && [ "${DD_GAME_WIDTH:-0}" -gt 0 ] && [ "${DD_GAME_HEIGHT:-0}" -gt 0 ]; then
-    nested=$DD_GAME_WIDTH
-    nested_h=$DD_GAME_HEIGHT
-    game_size=1
-    echo "== gamescope: the game runs at ${nested}x${nested_h}, scaled to the ${width}x${height} output with its proportions kept"
   fi
   backend=${DD_GAMESCOPE_BACKEND:-wayland}
   case "$backend" in
     wayland) ;;
     sdl) export SDL_VIDEODRIVER=wayland ;;
+    # libddkms.so is the display and the input devices gamescope finds (tools/linuxfs/kms)
+    drm)
+      export WLR_DRM_DEVICES=/dev/dri/card0 DD_KMS_DISPLAY="$WAYLAND_DISPLAY" DD_KMS_SIZE="${width}x$height"
+      gamescope_command=(env "LD_PRELOAD=/usr/local/lib/libddkms.so${LD_PRELOAD:+:$LD_PRELOAD}" gamescope)
+      ;;
     *) echo "== unsupported gamescope backend: $backend"; exit 64 ;;
   esac
   if [ "$mode" = steam ] && [ "${DD_CURSOR_COMPOSITE:-0}" = 1 ]; then
@@ -944,7 +1056,23 @@ if [ -z "${DD_INSIDE:-}" ]; then
     echo "== gamescope: composites every frame (Mali bridge: the Steam UI flickers on separate planes)"
   fi
   args=(--backend "$backend" --expose-wayland -f -W "$width" -H "$height" -w "$nested" -h "$nested_h")
-  if [ "${game_size:-0}" != 1 ] && { [ "$nested" != "$width" ] || [ "$nested_h" != "$height" ]; }; then
+  gamescope_selected=$(command -v gamescope 2>/dev/null || true)
+  if [ "$mode" = steam ] && [ "$gamescope_selected" = /usr/local/bin/gamescope ] &&
+      [ -f /usr/local/share/droiddeck/gamescope-cursor-scale-height-v1 ] &&
+      [ -n "${DD_CURSOR_SIZE_PERCENT:-}" ]; then
+    case "$DD_CURSOR_SIZE_PERCENT" in
+      100|150|200|300)
+        cursor_size_percent="$DD_CURSOR_SIZE_PERCENT"
+        cursor_scale_height=$((height * 100 / cursor_size_percent))
+        args+=(--cursor-scale-height "$cursor_scale_height")
+        echo "== gamescope: cursor scale ${cursor_size_percent}% (base height $cursor_scale_height)"
+        ;;
+      *) echo "== gamescope: ignoring invalid cursor size ${DD_CURSOR_SIZE_PERCENT:-unset}%" ;;
+    esac
+  elif [ "$mode" = steam ] && [ "${DD_CURSOR_SIZE_PERCENT:-100}" != 100 ]; then
+    echo "== gamescope: cursor size setting unavailable; selected executable or installed archive lacks patch 0160"
+  fi
+  if [ "$stretch" = 1 ]; then
     args+=(-S stretch)
     export DD_STRETCHED=1 DD_STRETCH_OUTPUT="${width}x${height}" DD_STRETCH_GAME="${nested}x${nested_h}"
   fi
@@ -1008,7 +1136,7 @@ if [ -z "${DD_INSIDE:-}" ]; then
     stop_session_bus
     exit $_dd_status
   fi
-  exec gamescope "${args[@]}" -- "$0" "$mode" "$@"
+  exec "${gamescope_command[@]:-gamescope}" "${args[@]}" -- "$0" "$mode" "$@"
 fi
 
 dd_displays() {
@@ -1035,6 +1163,21 @@ dd_stretch_game_screen() {
   IFS=', ' read -r idx w h super <<<"$1"
   [ "$idx" = 1 ] && [ "${w}x${h}" = "$2" ] && [ "${super:-0}" = 0 ] || return 1
   xprop -root -f GAMESCOPE_XWAYLAND_MODE_CONTROL 32c -set GAMESCOPE_XWAYLAND_MODE_CONTROL "$idx, ${3%x*}, ${3#*x}, 1" 2>/dev/null
+}
+# gamescope deletes a mode request once it is applied, so the game screen's own size is the reliable one to check.
+# A user choice of exactly the seeded size cannot be told apart.
+dd_monitor_game_screen() {
+  local size from to account
+  read -r from to 2>/dev/null < "${DD_LAUNCH_DIR:-}/monitor-game-size" || return 1
+  [ -n "$to" ] && [ "${STEAM_GAME_DISPLAY_0:-$DISPLAY}" != "$DISPLAY" ] || return 1
+  size=$(DISPLAY=$STEAM_GAME_DISPLAY_0 xwininfo -root 2>/dev/null | awk '$1 == "Width:" { w = $2 } $1 == "Height:" { print w "x" $2 }')
+  [ -n "$size" ] && [ "$size" != "$to" ] || return 1
+  if [ "$size" != "$from" ]; then
+    account=$(droiddeck-steam-ui-scale --account "$1" 2>/dev/null)
+    [ -n "$account" ] && grep -qsxF "$size" "$account/config/droiddeck-game-resolution-initialized" || return 1
+  fi
+  xprop -root -f GAMESCOPE_XWAYLAND_MODE_CONTROL 32c -set GAMESCOPE_XWAYLAND_MODE_CONTROL "1, ${to%x*}, ${to#*x}, 0" 2>/dev/null \
+    && echo "== monitor: the game screen had the default size $size, set to $to"
 }
 export GDK_BACKEND=x11 QT_QPA_PLATFORM=xcb SDL_VIDEODRIVER=x11
 [ -z "${GAMESCOPE_WAYLAND_DISPLAY:-}" ] || export GTK3_MODULES="/usr/local/lib/libddsession.so${GTK3_MODULES:+:$GTK3_MODULES}"
@@ -1130,6 +1273,7 @@ case $mode in
       esac
     fi
     start_trainers
+    dd_job store_program_memory
     case ${target,,} in
       *.appimage)
         run_program /usr/local/bin/droiddeck-appimage-exec "$target" "$@"
@@ -1294,7 +1438,7 @@ case $mode in
             [ "${_d##*/}" != "$BASHPID" ] || continue
             dd_proc_name "$_d" || continue
             # The process that moves a program's memory shares it, and with it the command line.
-            if [ -n "${_dd_store_pid:-}" ] && { IFS= read -r _c < "$_d/comm"; } 2>/dev/null && [ "$_c" = zr-move ]; then continue; fi
+            if [ -n "${_dd_store_pid:-}${_dd_heavy_pid:-}" ] && { IFS= read -r _c < "$_d/comm"; } 2>/dev/null && [ "$_c" = zr-move ]; then continue; fi
             case ${_name##*/} in
               reaper)
                 for _a in "${_args[@]}"; do
@@ -1405,17 +1549,19 @@ case $mode in
           done
         }
         dd_zram_usage() {
-          local _p _k _v _u _resident _anonymous _rss=0 _anon=0 _swap=0
+          local _p _k _v _data _resident _anonymous _rss=0 _anon=0 _swap=0
           for _p in "$@"; do
+            { _data=$(< "/proc/$_p/status"); } 2>/dev/null || continue
             _resident=0 _anonymous=-1
-            while read -r _k _v _u; do
-              case $_v in ''|*[!0-9]*) continue ;; esac
+            for _k in VmRSS: RssAnon: VmSwap:; do
+              [[ $_data =~ (^|$'\n')[[:blank:]]*"$_k"[[:blank:]]+([0-9]+)($|[[:space:]]) ]] || continue
+              _v=${BASH_REMATCH[2]}
               case $_k in
                 VmRSS:) _resident=$_v ;;
                 RssAnon:) _anonymous=$_v ;;
                 VmSwap:) _swap=$((_swap + _v)) ;;
               esac
-            done 2>/dev/null < "/proc/$_p/status"
+            done
             [ "$_anonymous" -ge 0 ] || _anonymous=$_resident
             _rss=$((_rss + _resident)) _anon=$((_anon + _anonymous))
           done
@@ -1696,15 +1842,88 @@ case $mode in
             _dd_store_by=$_by
             step "memory: moves to storage go by $_by"
           fi
-          [ "$_dd_force" != 1 ] || return 0
-          [ "$_dd_file" -lt 0 ] || [ "$_dd_file" -ge $((_ram / $2)) ] || return 0
-          if [ "$_dd_psi" -ge 0 ]; then
-            [ "$_dd_psi" -ge "$1" ]
+          if [ "$_dd_force" = 1 ]; then
+            _dd_store_why="available $((_dd_available / 1024)) MB, under $((_dd_floor / 2048)) MB"
+          elif [ "$_dd_file" -ge 0 ] && [ "$_dd_file" -lt $((_ram / $2)) ]; then
+            _dd_store_why="file cache $((_dd_file / 1024)) MB, under $((_ram / $2 / 1024)) MB"
+          elif [ "$_dd_psi" -ge "$1" ]; then
+            _dd_store_why="stalls $_dd_psi, limit $1 (hundredths of a percent)"
+          elif [ "$_dd_psi" -lt 0 ] && [ "$_dd_rate" -ge $((32 * 1024)) ]; then
+            _dd_store_why="memory falling $((_dd_rate / 1024)) MB/s, limit 32"
           else
-            [ "$_dd_rate" -ge $((32 * 1024)) ]
+            return 1
           fi
         }
-        # While a game is in front, what Steam's web helpers do not use goes to a file: first they give their memory to
+        # ddspill and the job beside this loop stop once this file is there.
+        dd_store_end() {
+          [ -n "$_dd_store_pid" ] && [ ! -e /tmp/.dd-zram.store.end ] && kill -0 "$_dd_store_pid" 2>/dev/null || return 0
+          _dd_store_cut=1
+          : > /tmp/.dd-zram.store.end
+          step "memory: move to storage ends early: $1"
+        }
+        dd_front_known() { [ "${#_dd_front[@]}" -gt 0 ] && [ "$_dd_blind" = 0 ]; }
+        # The program in front and what it is still the parent of, whatever their names. An orphan is not recognized.
+        dd_of_front() {
+          local _q=$1 _s _n
+          [ "${#_dd_front[@]}" -gt 0 ] || return 1
+          [ -z "${_dd_image[$_q]:-}" ] || [ -z "${_dd_front[${_dd_image[$_q]}]:-}" ] || return 0
+          for ((_n = 0; _n < 32 && _q > 1; _n++)); do
+            [ -z "${_dd_front[$_q]:-}" ] || return 0
+            { IFS= read -r _s < "/proc/$_q/stat"; } 2>/dev/null || return 1
+            _s=${_s##*) }
+            _s=${_s#* }
+            _q=${_s%% *}
+          done
+          return 1
+        }
+        # Whether $1 is the X server of Steam's own display. Only with a second display for games is that one behind them;
+        # on a desktop, or where the displays are not known, a game's frames may go through it.
+        dd_steam_display() {
+          local _program _display=
+          [ "${DD_DESKTOP:-}" != 1 ] && [ -n "${DISPLAY:-}" ] && [ -n "${STEAM_GAME_DISPLAY_0:-}" ] &&
+            [ "$STEAM_GAME_DISPLAY_0" != "$DISPLAY" ] || return 1
+          { IFS= read -r -d '' _program && IFS= read -r -d '' _display; } 2>/dev/null < "/proc/$1/cmdline"
+          [ "$_display" = "$DISPLAY" ]
+        }
+        # Which processes of the session have memory that a game leaves unused, by the first 15 letters of their names. Not
+        # the game, gamescope or sound, nor the game's X server and wineserver, which a frame of the game waits for. Steam
+        # comes last: it reads the controllers.
+        dd_store_list() {
+          local _p _name _steam=() _rest=()
+          _helpers=() _dd_store_names=()
+          dd_game_windows
+          for _p in "${_dd_client[@]}" "${_dd_others[@]}" "${_dd_pids[@]:${#_dd_client[@]}}"; do
+            ! dd_of_front "$_p" || continue
+            # dd_steam_sleep() has them in storage already, stopped by a helper of their own.
+            [[ " ${_dd_slept:-} " != *" $_p "* ]] || continue
+            { IFS= read -r _name < "/proc/$_p/comm"; } 2>/dev/null || continue
+            case $_name in
+              steamwebhelper) _helpers+=("$_p") ;;
+              steam) _steam+=("$_p") ;;
+              steam.exe|explorer.exe|services.exe|winedevice.exe|plugplay.exe|svchost.exe|rpcss.exe|\
+              UnityCrashHandl|crashpad_handle|python3|cmd.exe|conhost.exe) _rest+=("$_p") ;;
+              Xwayland) dd_steam_display "$_p" || continue; _rest+=("$_p") ;;
+              *) continue ;;
+            esac
+            _dd_store_names[$_p]=$_name
+          done
+          # Without knowing what is in front, any of the others may be the game.
+          _dd_store_left=()
+          if ! dd_front_known; then
+            [ "$_dd_store_step" = 2 ] || _dd_store_left=("${_rest[@]}" "${_steam[@]}")
+            _rest=() _steam=()
+          fi
+          # Once per game is enough for all but the web pages, unless a move ended early.
+          if [ "$_dd_store_step" != 2 ]; then
+            [ "${#_helpers[@]}" = 0 ] || _helpers+=("${_rest[@]}" "${_steam[@]}")
+          elif [ -e /tmp/.dd-zram.store.again ]; then
+            local _again=" $(tr '\n' ' ' < /tmp/.dd-zram.store.again 2>/dev/null)"
+            for _p in "${_rest[@]}" "${_steam[@]}"; do [[ $_again != *" $_p "* ]] || _helpers+=("$_p"); done
+            # What is left out of this pass stays listed.
+            for _p in $_again; do [[ " ${_helpers[*]} " == *" $_p "* ]] || _dd_store_left+=("$_p"); done
+          fi
+        }
+        # While a game is in front, what Steam and the services around it do not use goes to a file: first they give their memory to
         # zram, and what they have not read back two minutes later is moved there. Runs beside this loop.
         dd_client_store() {
           [ -x /usr/local/bin/ddspill ] && [ "${DD_CLIENT_STORE:-1}" != 0 ] || return 0
@@ -1714,33 +1933,49 @@ case $mode in
           # Its processes have other real numbers, so the job's may be anyone's: told to end, and not waited for.
           if [ /tmp/.dd-clock-shift -nt /tmp/.dd-zram.store.loaded ]; then
             printf 1 > /tmp/.dd-zram.store.loaded
-            [ -z "$_dd_store_pid" ] || : > /tmp/.dd-zram.store.end
+            [ -z "$_dd_store_pid$_dd_heavy_pid" ] || : > /tmp/.dd-zram.store.end
+            [ -z "$_dd_store_pid" ] || step "memory: move to storage ends early: the session was loaded"
             _dd_store_pid= _dd_store_from=$SECONDS _dd_store_step=0
+            _dd_heavy_pid= _dd_heavy_from=$SECONDS _dd_heavy_passes=0
           fi
           if [ "$_dd_game" != 1 ] || [ "$_dd_focus" != 0 ] || [ "$_dd_store_apps" != "$_dd_apps" ]; then
-            [ -z "$_dd_store_pid" ] || ! kill -0 "$_dd_store_pid" 2>/dev/null || : > /tmp/.dd-zram.store.end
+            dd_store_end "game $_dd_game, focus $_dd_focus, apps$_dd_apps"
             _dd_store_apps=$_dd_apps _dd_store_from=$SECONDS _dd_store_step=0
             return 0
           fi
           [ ! -e /tmp/.dd-zram.hold ] || return 0
           if [ -n "$_dd_store_pid" ] && kill -0 "$_dd_store_pid" 2>/dev/null; then
-            ! dd_store_strained 2000 30 || : > /tmp/.dd-zram.store.end
+            ! dd_store_strained 2000 30 || dd_store_end "$_dd_store_why"
             return 0
           fi
-          local _wait=60 _p _i _name _helpers=()
-          case $_dd_store_step in 1) _wait=120 ;; 2) _wait=600 ;; esac
+          local _wait=60 _p _i _name _ms _room=$_dd_swap_room _helpers=() _ask=()
+          [ -z "$_dd_heavy_pid" ] || ! kill -0 "$_dd_heavy_pid" 2>/dev/null || return 0
+          # A move cut short is tried again as soon as memory is calm, not only at the next round.
+          case $_dd_store_step:$_dd_store_cut in 1:*) _wait=120 ;; 2:0) _wait=600 ;; esac
           [ $((SECONDS - _dd_store_from)) -ge "$_wait" ] || return 0
-          ! dd_store_strained 500 20 || return 0
-          for _p in "${_dd_client[@]}"; do
-            { IFS= read -r _name < "/proc/$_p/comm"; } 2>/dev/null && [ "$_name" = steamwebhelper ] && _helpers+=("$_p")
-          done
+          if dd_store_strained 500 20; then
+            [ "$_dd_store_off" = "$_dd_store_step" ] || step "memory: move to storage put off: $_dd_store_why"
+            _dd_store_off=$_dd_store_step
+            return 0
+          fi
+          _dd_store_off=
+          dd_store_list
           [ "${#_helpers[@]}" -gt 0 ] || return 0
-          _dd_store_from=$SECONDS
+          _dd_store_from=$SECONDS _dd_store_cut=0
           if [ "$_dd_store_step" = 0 ]; then
             _dd_store_step=1
             # They give up all they have. Where zram has no room for that, only what Android has put there already moves.
-            dd_zram_usage "${_helpers[@]}" > /dev/null
-            [ "$_dd_anon" -le "$_dd_swap_room" ] || return 0
+            for _p in "${_helpers[@]}"; do
+              dd_zram_usage "$_p" > /dev/null
+              [ "$_dd_anon" -le "$_room" ] || continue
+              _room=$((_room - _dd_anon))
+              _ask+=("$_p")
+            done
+            _helpers=("${_ask[@]}")
+            if [ "${#_helpers[@]}" = 0 ]; then
+              step "memory: nothing paged out before the move: zram room $((_dd_swap_room / 1024)) MB"
+              return 0
+            fi
             for _p in "${_helpers[@]}"; do rm -f "/tmp/.dd-zram.ack.$_p"; done
             printf 1 > /tmp/.dd-zram || return 0
             kill -URG "${_helpers[@]}" 2>/dev/null || :
@@ -1756,16 +1991,205 @@ case $mode in
             [ "$_dd_store_step" = 1 ] || [ "$_dd_swap" -ge $((64 * 1024)) ] || return 0
             _dd_store_step=2
             for _p in "${_helpers[@]}"; do rm -f "/tmp/.dd-zram.ack.$_p"; done
-            rm -f /tmp/.dd-zram.store.end
+            rm -f /tmp/.dd-zram.store.end /tmp/.dd-zram.store.again
+            [ "${#_dd_store_left[@]}" = 0 ] || printf '%s\n' "${_dd_store_left[@]}" > /tmp/.dd-zram.store.again
             (
+              _i=0
               for _p in "${_helpers[@]}"; do
-                [ ! -e /tmp/.dd-zram.store.end ] || break
-                _name=$(/usr/local/bin/ddspill "$_p" /var/tmp 512 2>&1 | tail -n 1)
-                step "memory: web helper $_p to storage: ${_name:-ended}"
+                # Those not reached are tried again as well.
+                [ ! -e /tmp/.dd-zram.store.end ] || { printf '%s\n' "${_helpers[@]:_i}" >> /tmp/.dd-zram.store.again; break; }
+                _i=$((_i + 1))
+                # It may have started another program since.
+                { IFS= read -r _name < "/proc/$_p/comm"; } 2>/dev/null && [ "$_name" = "${_dd_store_names[$_p]}" ] || continue
+                [ "$_name" != Xwayland ] || dd_steam_display "$_p" || continue
+                # Chromium's zygotes never answer, and each one asked costs seconds.
+                ! grep -qsa -e --type=zygote "/proc/$_p/cmdline" || continue
+                # How many ms a stop may take. Steam passes the controllers on, and has too many threads for less.
+                # The player may have switched to it since the list was made.
+                if [ "${_dd_store_names[$_p]}" != steamwebhelper ]; then
+                  dd_game_windows
+                  if ! dd_front_known || dd_of_front "$_p"; then
+                    echo "$_p" >> /tmp/.dd-zram.store.again
+                    continue
+                  fi
+                fi
+                case ${_dd_store_names[$_p]} in steamwebhelper) _ms= ;; steam) _ms=8 ;; *) _ms=3 ;; esac
+                _st=0
+                _name=$(/usr/local/bin/ddspill "$_p" /var/tmp 512 $_ms 2>&1) || _st=$?
+                _name=${_name##*$'\n'}
+                step "memory: ${_dd_store_names[$_p]} $_p to storage: ${_name:-ended}"
+                # 1: a step failed. 5: ddspill could not work on it now. Over 128: it was killed.
+                case $_ms:$_st:${_name:-} in [0-9]*:[15]:*|[0-9]*:1[2-9][0-9]:*|[0-9]*:*moved*"stopped early"*) echo "$_p" >> /tmp/.dd-zram.store.again ;; esac
               done
             ) &
             _dd_store_pid=$!
           fi
+        }
+        # A game that needs more than the device has keeps the kernel packing memory into zram and unpacking it again, and lmkd
+        # ends whatever else there is. What such a game has in swap goes to storage, a little at a time, and is read from there
+        # if it is used again. dd_store_strained() does not put this off: the strain is what it ends.
+        dd_heavy_store() {
+          [ -x /usr/local/bin/ddspill ] && [ "${DD_GAME_STORE:-1}" != 0 ] && [ "${DD_CLIENT_STORE:-1}" != 0 ] || return 0
+          if [ "$_dd_game" != 1 ] || [ "$_dd_focus" != 0 ] || [ "$_dd_heavy_apps" != "$_dd_apps" ]; then
+            # The number stays until the move has ended, so that no other one begins and takes the request to end away.
+            if [ -n "$_dd_heavy_pid" ]; then
+              if kill -0 "$_dd_heavy_pid" 2>/dev/null; then : > /tmp/.dd-zram.store.end; else _dd_heavy_pid=; fi
+            fi
+            [ "$_dd_heavy_apps" = "$_dd_apps" ] || _dd_heavy_passes=0
+            _dd_heavy_apps=$_dd_apps _dd_heavy_from=$SECONDS
+            return 0
+          fi
+          if [ -n "$_dd_heavy_pid" ]; then
+            ! kill -0 "$_dd_heavy_pid" 2>/dev/null || return 0
+            _dd_heavy_pid= _dd_heavy_from=$SECONDS
+          fi
+          # One move at a time: both end by the same file.
+          [ -z "$_dd_store_pid" ] || ! kill -0 "$_dd_store_pid" 2>/dev/null || return 0
+          # Every pass writes to flash, and another one follows only while memory is still short.
+          [ "$_dd_heavy_passes" -lt 6 ] && [ $((SECONDS - _dd_heavy_from)) -ge 60 ] || return 0
+          [ "$_dd_available" -ge 0 ] && [ "$_dd_available" -lt "$_dd_floor" ] && [ ! -e /tmp/.dd-zram.hold ] || return 0
+          # Nor while Steam's web helpers write, also when they were woken meanwhile. An answer is empty until its helper is
+          # done, and one that has none after 10 s was not held.
+          local _p
+          for _p in ${_dd_slept:-}; do
+            [ -s "/tmp/.dd-zram.ack.s$_p" ] || ! kill -0 "$_p" 2>/dev/null ||
+              { [ ! -e "/tmp/.dd-zram.ack.s$_p" ] && [ $((SECONDS - ${_dd_held_at:-0})) -ge 10 ]; } || return 0
+          done
+          local _most=$((256 * 1024)) _heavy=
+          _dd_heavy_from=$SECONDS
+          dd_game_windows
+          dd_front_known || return 0
+          for _p in "${_dd_others[@]}"; do
+            dd_of_front "$_p" || continue
+            dd_zram_usage "$_p" > /dev/null
+            [ "$_dd_swap" -lt "$_most" ] || _most=$_dd_swap _heavy=$_p
+          done
+          [ -n "$_heavy" ] || return 0
+          _dd_heavy_passes=$((_dd_heavy_passes + 1))
+          step "memory: available $((_dd_available / 1024)) MB, game process $_heavy has $((_most / 1024)) MB in swap: moving it to storage"
+          rm -f /tmp/.dd-zram.store.end
+          move_game_memory "$_heavy" &
+          _dd_heavy_pid=$!
+        }
+        # Writes the web helpers' memory to storage while a game is in front, and holds them until the resume count changes:
+        # the app changes it for the Steam and quick-access buttons, before a suspend and at the end of the session, this
+        # loop once the game is no longer in front. .dd-zram.asleep names who was asked; whoever wakes them removes it.
+        dd_steam_wake() {
+          [ -e /tmp/.dd-zram.asleep ] || return 0
+          local _count=0
+          { read -r _count < /tmp/.dd-zram.resume; } 2>/dev/null || :
+          [[ $_count =~ ^[0-9]+$ ]] || return 0
+          echo $((_count + 1)) > /tmp/.dd-zram.resume.new && mv /tmp/.dd-zram.resume.new /tmp/.dd-zram.resume || return 0
+          rm -f /tmp/.dd-zram.asleep
+        }
+        dd_steam_sleep() {
+          case ${DD_STEAM_SLEEP:-} in 1|auto) ;; *) return 0 ;; esac
+          [ "${DD_STEAM_CLIENT_ARCH:-}" != x86_64 ] || return 0
+          local _p _type= _count=0 _ask=()
+          if [ -e /tmp/.dd-zram.asleep ]; then
+            if [ "$_dd_game" != 1 ] || [ -e /tmp/.dd-zram.hold ] || [ -e /tmp/.dd-zram.awake ] ||
+               ! kill -0 "${_dd_reaper:-0}" 2>/dev/null || ! dd_game_focused 1; then
+              step "memory: Steam's web helpers wake: the game is not in front"
+              dd_steam_wake
+            elif [ -n "$_dd_slow" ]; then
+              dd_steam_wake
+            elif [ "$DD_STEAM_SLEEP" = auto ] && [ -z "$_dd_held" ]; then
+              # Reading back would keep the Steam menu waiting as well. Whoever turned the setting on has it regardless.
+              _dd_held=1
+              for _p in $_dd_slept; do [ -s "/tmp/.dd-zram.ack.s$_p" ] || ! kill -0 "$_p" 2>/dev/null || _dd_held=; done
+              if [ -n "$_dd_held" ]; then
+                # kB written by all of them, and the time of the last answer.
+                _type=$(for _p in $_dd_slept; do stat -c "%.3Y $(cat "/tmp/.dd-zram.ack.s$_p")" "/tmp/.dd-zram.ack.s$_p"; done 2>/dev/null |
+                  awk -v from="$(stat -c %.3Y /tmp/.dd-zram.asleep 2>/dev/null)" -v least="${DD_STEAM_SLEEP_MBPS:-120}" '
+                    { kb += $2; if ($1 > to) to = $1 }
+                    END { if (from && to - from > 2 && kb / 1000 / (to - from) < least) print "slow" }')
+              elif [ $((SECONDS - _dd_held_at)) -ge 10 ]; then
+                _type=slow
+              fi
+              if [ "$_type" = slow ]; then
+                step "memory: Steam's web helpers stay in memory: this device's storage is slow"
+                _dd_slow=1
+                dd_steam_wake
+              fi
+            fi
+            return 0
+          fi
+          if [ -n "$_dd_slept" ]; then
+            # Woken, by the app or above, but one that wrote its memory may still be reading it back.
+            for _p in $_dd_slept; do
+              _type=none
+              [ ! -e "/tmp/.dd-zram.ack.s$_p" ] || { read -r _type < "/tmp/.dd-zram.ack.s$_p"; } 2>/dev/null || :
+              case $_type in
+                # Empty: still writing.
+                ''|[1-9]*) [ -e "/tmp/.dd-zram.restored.s$_p" ] || ! kill -0 "$_p" 2>/dev/null || return 0 ;;
+              esac
+            done
+            for _p in $_dd_slept; do rm -f "/tmp/.dd-zram.hold.s$_p" "/tmp/.dd-zram.ack.s$_p" "/tmp/.dd-zram.restored.s$_p"; done
+            _dd_slept= _dd_sleep_from=
+          fi
+          [ -z "$_dd_slow" ] || return 0
+          [ "$_dd_game" = 1 ] || { _dd_loud=0; [ ! -e /tmp/.dd-zram.loud ] || rm -f /tmp/.dd-zram.loud; }
+          if [ "$_dd_game" != 1 ] || [ "$_dd_focus" != 0 ] || [ -e /tmp/.dd-zram.hold ] || [ -e /tmp/.dd-zram.awake ] ||
+             ! dd_game_focused 1; then
+            _dd_sleep_from=
+            return 0
+          fi
+          # The count also moves when a suspended session goes on. Steam then shows its top bar for some seconds, and held
+          # helpers could not take it away again.
+          { read -r _count < /tmp/.dd-zram.resume; } 2>/dev/null || :
+          [ "$_count" = "$_dd_resumed" ] || _dd_resumed=$_count _dd_sleep_from=
+          [ -n "$_dd_sleep_from" ] || _dd_sleep_from=$SECONDS
+          [ $((SECONDS - _dd_sleep_from)) -ge "${DD_STEAM_SLEEP_AFTER:-60}" ] || return 0
+          # A move to storage must not be in one of them.
+          [ -z "$_dd_store_pid" ] || ! kill -0 "$_dd_store_pid" 2>/dev/null || return 0
+          # A game's move would slow their writes down, and slow storage keeps them in memory for good.
+          [ -z "${_dd_heavy_pid:-}" ] || ! kill -0 "$_dd_heavy_pid" 2>/dev/null || return 0
+          for _p in $(pgrep -x steamwebhelper); do
+            _type=$(tr '\0' '\n' 2>/dev/null < "/proc/$_p/cmdline" | sed -n 's/^--type=//p')
+            # The small ones are not worth a process each, zygotes do not answer, and the GPU process can hang once it goes on.
+            case $_type in ''|renderer) _ask+=("$_p") ;; esac
+          done
+          [ "${#_ask[@]}" -gt 0 ] || return 0
+          # What they write is a few hundred MB, and must not be the last of the storage a game saves to.
+          if [ "$(df -Pk /tmp 2>/dev/null | awk 'NR == 2 { print $4 }')" -lt $((2 * 1024 * 1024)) ] 2>/dev/null; then
+            _dd_sleep_from=
+            return 0
+          fi
+          # droiddeck-steam-compat: so much arrives for them that they would soon wake again. Wait a minute longer, and twice
+          # as long each time it happens again, up to ten minutes.
+          if [ -e /tmp/.dd-zram.loud ]; then
+            rm -f /tmp/.dd-zram.loud
+            _dd_loud=$((_dd_loud ? _dd_loud * 2 : 60))
+            [ "$_dd_loud" -le 600 ] || _dd_loud=600
+            _dd_sleep_from=$((SECONDS + _dd_loud - ${DD_STEAM_SLEEP_AFTER:-60}))
+            step "memory: too many messages for Steam's web helpers: next try in $_dd_loud s"
+            return 0
+          fi
+          # droiddeck-steam-compat first stops what the client would keep sending them, and removes the file.
+          if [ "$_dd_quiet" != "$_dd_sleep_from" ]; then
+            _dd_quiet=$_dd_sleep_from
+            : > /tmp/.dd-zram.quiet
+            return 0
+          fi
+          [ ! -e /tmp/.dd-zram.quiet ] || [ $((SECONDS - _dd_sleep_from)) -ge $((${DD_STEAM_SLEEP_AFTER:-60} + 15)) ] || return 0
+          # The count comes first: a wake from the marker on moves it, and what is asked below is then out of date.
+          { read -r _count < /tmp/.dd-zram.resume; } 2>/dev/null || :
+          [[ $_count =~ ^[0-9]+$ ]] || return 0
+          _dd_slept="${_ask[*]}"
+          echo "$_dd_slept" > /tmp/.dd-zram.asleep || return 0
+          for _p in "${_ask[@]}"; do
+            rm -f "/tmp/.dd-zram.ack.s$_p" "/tmp/.dd-zram.restored.s$_p"
+            echo "4 $_count" > "/tmp/.dd-zram.hold.s$_p"
+          done
+          _dd_held= _dd_held_at=$SECONDS
+          [ -e /tmp/.dd-zram.asleep ] || return 0
+          if [ -e /tmp/.dd-zram.awake ]; then
+            # The count moves on as well: another request may already have made one of them read this one.
+            dd_steam_wake
+            return 0
+          fi
+          kill -URG "${_ask[@]}" 2>/dev/null || :
+          step "memory: Steam's web helpers $_dd_slept to storage while the game is in front"
         }
         dd_game_focused() {
           if [ "${DD_DESKTOP:-}" = 1 ] || [ -z "${DD_LAUNCH_DIR:-}" ]; then
@@ -1801,12 +2225,22 @@ case $mode in
         }
         dd_memory_poll_interval() {
           _dd_poll_seconds=5
-          if [ "$_dd_available" -ge 0 ] &&
+          if [ -e /tmp/.dd-zram.asleep ]; then
+            # A game that ends must not leave Steam's window unanswered for long.
+            _dd_poll_seconds=1
+          elif [ "$_dd_available" -ge 0 ] &&
              { [ "$_dd_available" -lt $((_dd_mem_total * 2 / 5)) ] ||
                [ "$_dd_rate" -ge $((16 * 1024)) ] ||
                { [ "$_dd_game" = 1 ] && [ "$SECONDS" -lt "$_dd_launch_poll_until" ]; }; }; then
             _dd_poll_seconds=1
           fi
+        }
+        # D-Bus starts these again at the next request (a file picker, an app reading the desktop's settings).
+        dd_end_desktop_services() {
+          [ "${DD_DESKTOP:-}" != 1 ] || return 0
+          # The desktop on a second screen uses them as well.
+          ! pgrep -f '/droiddeck-desktop( |$)' > /dev/null || return 0
+          pkill -f '^/usr/libexec/(xdg-desktop-portal(-gtk)?|xdg-permission-store|at-spi-bus-launcher|at-spi2-registryd)( |$)' || :
         }
         dd_memory_tick() {
           local _at=${_dd_sample_at:-} _available=${_dd_sample_available:-0} _stall=${_dd_sample_stall:--1} _in=${_dd_sample_in:--1}
@@ -1820,6 +2254,7 @@ case $mode in
             dd_zram_scan
             if [ "$_dd_game" = 1 ] && [ "$_had_game" = 0 ]; then
               _dd_launch_poll_until=$((SECONDS + 90))
+              dd_end_desktop_services
             fi
             _dd_focus=1
             if [ "$_dd_game" = 1 ]; then
@@ -1841,8 +2276,12 @@ case $mode in
           dd_memory_note
           [ "$_dd_need" -gt 0 ] || dd_client_readback
           dd_client_store
+          dd_heavy_store
+          dd_steam_sleep
         }
+        declare -A _dd_store_names=()
         declare -A _dd_deaf=() _dd_preloaded=() _dd_added=()
+        _dd_heavy_pid= _dd_heavy_apps= _dd_heavy_from=0 _dd_heavy_passes=0
         _dd_blind=0
         _dd_scan_at=-5 _dd_playing_at=-5 _dd_session_at=-1 _dd_session=() _dd_focus=1 _dd_away=
         _dd_page_kb=$(($(getconf PAGESIZE 2>/dev/null || echo 4096) / 1024)) _dd_returned=0 _dd_polls=0 _dd_pass_at=0 _dd_goal=0
@@ -1850,7 +2289,9 @@ case $mode in
         _dd_trim_at=-30 _dd_back_at=-30 _dd_forced_at=-10 _dd_full_at=-60 _dd_noted_at=-5
         _dd_rest=0 _dd_rest_until=0 _dd_rest_available=0
         _dd_game=0 _dd_launch_poll_until=0
-        _dd_store_apps= _dd_store_from=0 _dd_store_step=0 _dd_store_pid= _dd_store_asked=-30 _dd_store_by= _dd_file=-1
+        _dd_store_apps= _dd_store_from=0 _dd_store_step=0 _dd_store_cut=0 _dd_store_pid= _dd_store_asked=-30 _dd_store_by= _dd_store_why= _dd_store_off= _dd_file=-1
+        _dd_slept= _dd_sleep_from= _dd_quiet= _dd_held= _dd_held_at=0 _dd_slow= _dd_loud=0 _dd_resumed=
+        rm -f /tmp/.dd-zram.asleep /tmp/.dd-zram.loud /tmp/.dd-zram.quiet
         while kill -0 "$dd_session_pid" 2>/dev/null; do
           dd_memory_tick
           dd_memory_poll_interval
@@ -1948,8 +2389,8 @@ case $mode in
       stretch=0 restore=0
       [ "${DD_STRETCHED:-0}" = 1 ] && stretch=1
       [ "${DD_RESTORE_ON_RESUME:-1}" = 1 ] && restore=1
-      atoms=(STEAM_TOUCH_CLICK_MODE GAMESCOPE_FOCUSED_APP)
-      [ "$stretch" = 1 ] && atoms+=(GAMESCOPE_NEW_SCALING_SCALER GAMESCOPE_XWAYLAND_MODE_CONTROL)
+      atoms=(STEAM_TOUCH_CLICK_MODE GAMESCOPE_FOCUSED_APP GAMESCOPE_XWAYLAND_MODE_CONTROL)
+      [ "$stretch" = 1 ] && atoms+=(GAMESCOPE_NEW_SCALING_SCALER)
       prop_value() {
         case $1 in *'not found'*|*=) pv=$2; return ;; esac
         pv=${1#*=}
@@ -2049,7 +2490,8 @@ case $mode in
             ;;
           GAMESCOPE_XWAYLAND_MODE_CONTROL*)
             prop_value "$line" ""
-            dd_stretch_game_screen "$pv" "$DD_STRETCH_OUTPUT" "$DD_STRETCH_GAME" \
+            [ -n "$pv" ] || { dd_monitor_game_screen "${steam_root:-}"; continue; }
+            [ "$stretch" = 1 ] && dd_stretch_game_screen "$pv" "$DD_STRETCH_OUTPUT" "$DD_STRETCH_GAME" \
               && echo "== stretch 16:9 to panel: the client sized the game screen to the output ($DD_STRETCH_OUTPUT), set to $DD_STRETCH_GAME"
             ;;
         esac
@@ -2063,19 +2505,30 @@ case $mode in
       _dd_hand_off() {
         printf '%s\n' "$game" > "$DD_LAUNCH_DIR/steam-game.tmp" && mv -f "$DD_LAUNCH_DIR/steam-game.tmp" "$DD_LAUNCH_DIR/steam-game"
       }
+      _dd_superseded() {
+        local file id
+        for file in steam-game steam-game-next steam-game-taken; do
+          id=
+          { IFS= read -r id < "$DD_LAUNCH_DIR/$file"; } 2>/dev/null || true
+          [ -n "$id" ] && [ "$id" != "$game" ] && echo "== steam: $id was requested since; not launching $game" && return 0
+        done
+        return 1
+      }
+      rm -f "$DD_LAUNCH_DIR/steam-game-taken"
       _dd_end=$((SECONDS + 120))
       until [ "$(_dd_focused)" = 769 ] || [ "$SECONDS" -ge "$_dd_end" ]; do
         sleep 1
       done
       [ "${#game}" -gt 10 ] && shortcut=1
-      _dd_ready_end=$((SECONDS + 30))
-      while [ "$waited" -lt 30 ] && [ "$((_dd_ready_end - SECONDS))" -gt 0 ]; do
+      _dd_ready_end=$((SECONDS + 60))
+      while [ "$waited" -lt 60 ] && [ "$((_dd_ready_end - SECONDS))" -gt 0 ]; do
         timeout "$((_dd_ready_end - SECONDS))" /usr/local/bin/droiddeck-agent --steam-ready >/dev/null 2>&1 && break
         [ "$((_dd_ready_end - SECONDS))" -gt 1 ] || break
         sleep 1
         waited=$((waited + 1))
       done
       waited=0
+      _dd_superseded && return 0
       echo "== steam: interface up; launching the requested game $game"
       _dd_hand_off
       [ -n "$shortcut" ] || return 0
@@ -2094,6 +2547,8 @@ case $mode in
         echo "== steam: not a shortcut CGameID; not launching again"
       elif _dd_starting; then
         echo "== steam: the requested game started while waiting; not launching again"
+      elif _dd_superseded; then
+        return 0
       elif [ "$(_dd_focused)" = 769 ]; then
         echo "== steam: clearing the pending launch interstitial for $game (overview status $status)"
         /usr/local/bin/droiddeck-agent --steam-clear-pending-interstitial "$(((game >> 32) & 0xffffffff))" >/dev/null 2>&1 && return 0
@@ -2260,8 +2715,12 @@ case $mode in
             done
           )
           while :; do
-            if [ "$decky_arch" = x86_64 ]; then /usr/local/bin/droiddeck-fex run --mode on -- "$decky_loader" >>"$HOME/homebrew/services/PluginLoader.log" 2>&1 &
-            else "$decky_loader" >>"$HOME/homebrew/services/PluginLoader.log" 2>&1 &
+            _dd_decky_log="$HOME/homebrew/services/PluginLoader.log"
+            if [ -f "$_dd_decky_log" ] && [ "$(wc -c <"$_dd_decky_log" 2>/dev/null || echo 0)" -gt 8388608 ]; then
+              mv -f "$_dd_decky_log" "${_dd_decky_log}.1" 2>/dev/null || :
+            fi
+            if [ "$decky_arch" = x86_64 ]; then /usr/local/bin/droiddeck-fex run --mode on -- "$decky_loader" >>"$_dd_decky_log" 2>&1 &
+            else "$decky_loader" >>"$_dd_decky_log" 2>&1 &
             fi
             decky_child=$!
             decky_status=0
@@ -2394,12 +2853,10 @@ case $mode in
       unset _stale _f
     fi
     steam_channel=steamdeck_publicbeta
-    if [ "$steam_x64" = 0 ]; then
-      steam_channel=$(droiddeck-steam-install --channel 2>/dev/null || echo steamdeck_publicbeta)
-    fi
     _dd_lang=()
     [ -n "${DD_STEAM_LANGUAGE:-}" ] && _dd_lang=(-language "$DD_STEAM_LANGUAGE")
     steam_beta=$steam_root/package/beta
+    rm -f "$HOME/.cache/droiddeck/steam-import.json" "$HOME/.cache/droiddeck/steam-import.answer"
     if [ -n "${DD_ADDED_GAMES:-}" ] && [ -f "$DD_ADDED_GAMES" ]; then
       if [ "$steam_x64" = 0 ]; then
         droiddeck-steam-games watch "$steam_root" "$DD_ADDED_GAMES" &
@@ -2410,7 +2867,7 @@ case $mode in
       fi
       games_watcher=$!
     fi
-    echo "== steam args: ${_dd_ui[*]} ${_dd_cdp[*]} ${_dd_lang[*]} -clientbeta $steam_channel -no-cef-sandbox -cef-ozone-platform=x11 ${_dd_cef[*]} $*$([ "$steam_x64" = 1 ] && echo ' (x86-64 client under FEX)')"
+    echo "== steam args: ${_dd_ui[*]} ${_dd_cdp[*]} ${_dd_lang[*]} -no-cef-sandbox -cef-ozone-platform=x11 ${_dd_cef[*]} $*$([ "$steam_x64" = 1 ] && echo ' (x86-64 client under FEX)')"
     steam_updates=0
     steam_installs=0
     steam_update_stamp=$(stat -c '%n %Y %s' "$steam_root"/package/*.installed 2>/dev/null)
@@ -2536,7 +2993,7 @@ case $mode in
     }
     requests=
     if [ -n "${DD_LAUNCH_DIR:-}" ] && [ -d "$DD_LAUNCH_DIR" ]; then
-      rm -f "$DD_LAUNCH_DIR/steam-stop" "$DD_LAUNCH_DIR/steam-game" "$DD_LAUNCH_DIR/steam-game.tmp" "$DD_LAUNCH_DIR/trainers-game" "$DD_LAUNCH_DIR/trainers-game.tmp"
+      rm -f "$DD_LAUNCH_DIR/steam-stop" "$DD_LAUNCH_DIR/steam-game" "$DD_LAUNCH_DIR/steam-game.tmp" "$DD_LAUNCH_DIR/steam-game-next" "$DD_LAUNCH_DIR/steam-game-taken" "$DD_LAUNCH_DIR/trainers-game" "$DD_LAUNCH_DIR/trainers-game.tmp"
       requests=1
     fi
     _dd_job_requests() {
@@ -2635,9 +3092,9 @@ case $mode in
               DD_TRAINERS="$trainers_list" DD_TRAINER_GAME="$trainers_target"
             fi
           fi
-          if [ -f "$DD_LAUNCH_DIR/steam-game" ]; then
-            game_id=$(cat "$DD_LAUNCH_DIR/steam-game" 2>/dev/null)
-            rm -f "$DD_LAUNCH_DIR/steam-game"
+          if [ -f "$DD_LAUNCH_DIR/steam-game" ] && mv -f "$DD_LAUNCH_DIR/steam-game" "$DD_LAUNCH_DIR/steam-game-next" 2>/dev/null; then
+            game_id=$(cat "$DD_LAUNCH_DIR/steam-game-next" 2>/dev/null)
+            mv -f "$DD_LAUNCH_DIR/steam-game-next" "$DD_LAUNCH_DIR/steam-game-taken" 2>/dev/null || true
             case $game_id in
               ''|0*|*[!0-9]*) echo "== steam: ignored invalid game launch request" ;;
               *)
@@ -2666,7 +3123,7 @@ case $mode in
           for _d in /proc/[0-9]*; do
             { IFS= read -r -d '' _c && { IFS= read -r -d '' _c1 || _c1=; }; } < "$_d/cmdline" 2>/dev/null || continue
             case $_c in FEX|*/FEX|FEXInterpreter|*/FEXInterpreter) _c=$_c1 ;; esac
-            case $_c in *steamwebhelper*|*steamrtarm64/steam|*steamrt64/steam|*gamescope*) ;; *) continue ;; esac
+            case $_c in *steamwebhelper*|*steamrtarm64/steam|*steamrt64/steam) ;; *) continue ;; esac
             _t=("$_d"/task/*)
             _p=${_d#/proc/}
             [ "${_dd_pinned[$_p]:-}" = "${#_t[@]}" ] && client_single_core_matches "$DD_CLIENT_CPUS" "${_t[@]}" && continue
@@ -2775,7 +3232,7 @@ case $mode in
           break
         fi
         kill -0 "$ime_ibus_pid" 2>/dev/null || break
-        nap 0.03
+        nap 0.1
       done
       unset _ime_deadline
       if [ "$ime_ready" = 1 ]; then
@@ -2787,14 +3244,13 @@ case $mode in
     fi
     while :; do
       rm -f "$HOME/.dd-restart-once" "$HOME/.dd-restart-lost"
-      _dd_beta=$(cat "$steam_beta" 2>/dev/null || true)
-      # Recover the deleted branch file only for the ARM client.
-      if [ "$_dd_beta" != "$steam_channel" ] && [ -d "${steam_beta%/*}" ] &&
-          { [ -f "$steam_beta" ] || [ "$steam_x64" = 0 ]; }; then
-        echo "== steam: client branch on disk was '${_dd_beta:-missing}', set to '$steam_channel' to match -clientbeta"
+      if [ "$steam_x64" = 0 ]; then
+        steam_channel=$(droiddeck-steam-install --channel 2>/dev/null || echo linux_arm64_stable)
+      elif [ -f "$steam_beta" ] && [ "$(cat "$steam_beta" 2>/dev/null)" != "$steam_channel" ]; then
+        echo "== steam: client branch on disk was '$(cat "$steam_beta" 2>/dev/null)', set to '$steam_channel' to match -clientbeta"
         echo "$steam_channel" > "$steam_beta"
       fi
-      unset _dd_beta
+      echo "== steam: client channel $steam_channel"
       if [ -z "${_dd_counted:-}" ] && [ -z "${DD_DESKTOP:-}" ]; then
         echo start >> "$steam_root/package/droiddeck-unconfirmed"
         _dd_counted=1

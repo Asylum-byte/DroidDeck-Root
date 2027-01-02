@@ -555,23 +555,29 @@ static int add_hex(char *b, int n, uint64_t v, int digits) {
     for (int k = (digits - 1) * 4; k >= 0; k -= 4) b[n++] = "0123456789abcdef"[(v >> k) & 15];
     return n;
 }
+static int first_site(uintptr_t pc, int trap_only) {
+    static struct site_table {
+        uintptr_t slots[256];
+        unsigned used;
+    } tables[2];
+    struct site_table *table = &tables[trap_only];
+    if (__atomic_load_n(&table->used, __ATOMIC_RELAXED) >= 256) return 0;
+    unsigned start = ((uint32_t)(pc >> 2) * 2654435769u) >> 24;
+    for (unsigned k = 0; k < 256; k++) {
+        uintptr_t *slot = &table->slots[(start + k) & 255];
+        uintptr_t site = __atomic_load_n(slot, __ATOMIC_RELAXED);
+        if (!site && __atomic_compare_exchange_n(slot, &site, pc, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {
+            __atomic_fetch_add(&table->used, 1, __ATOMIC_RELAXED);
+            return 1;
+        }
+        if (site == pc) return 0;
+    }
+    return 0;
+}
 // One line per site, patched is logged as it happens, failures are de-duplicated.
 static void logsite(const char *why, uintptr_t pc, uint32_t insn) {
     if (!logon) return;
-    static uintptr_t seen[256];
-    if (why[0] != 'p') {
-        for (int k = 0; k < 256; k++)
-            if (__atomic_load_n(&seen[k], __ATOMIC_ACQUIRE) == pc) return;
-        int claimed = 0;
-        for (int k = 0; k < 256; k++) {
-            uintptr_t empty = 0;
-            if (__atomic_compare_exchange_n(&seen[k], &empty, pc, 0,
-                                            __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
-                claimed = 1; break;
-            }
-        }
-        if (!claimed) return;
-    }
+    if (why[0] != 'p' && !first_site(pc, why[0] == 't')) return;
     char b[160]; int n = 0;
     n = add_str(b, n, "pid="); n = add_dec(b, n, (unsigned long)sc(SYS_getpid, 0, 0, 0, 0, 0, 0));
     n = add_str(b, n, " ");    n = add_str(b, n, why);
@@ -634,7 +640,7 @@ static void try_patch(uintptr_t pc, uint32_t insn) {
     if (!gen(w, 0, 0, insn)) { logsite("unsupported-form", pc, insn); return; }   // not a patchable form
     // The remaining generated atomic stubs save scratch registers on the guest
     // stack. Keep them on the trap path: a later caller may have no stack headroom.
-    if ((insn & 0x3FFFFC00u) != 0x38BFC000u) return;
+    if ((insn & 0x3FFFFC00u) != 0x38BFC000u) { logsite("trap-only", pc, insn); return; }
 
     if (patching) return;
     /* Mark this thread before touching the lock: the lock operation itself

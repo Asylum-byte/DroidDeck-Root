@@ -23,7 +23,7 @@ object ItchBackend : StoreBackend {
     }
 
     override fun signOut(context: Context) {
-        ItchPrefs.get(context).edit().remove("library_cache").remove("library_synced_at").apply()
+        ItchLibrary.forget(context)
         StoresState.post {
             StoresState.library.remove(store)
             StoresState.shelves.remove(store)
@@ -35,7 +35,7 @@ object ItchBackend : StoreBackend {
 
     override fun syncLibrary(context: Context, force: Boolean) {
         val app = context.applicationContext
-        Thread({ ItchLibrary.sync(app, force) }, "itch-sync").start()
+        StoresState.launchLibrarySync(store, force, "itch-sync") { runForce -> ItchLibrary.sync(app, runForce) }
     }
 
     override fun loadShelves(context: Context, force: Boolean) {

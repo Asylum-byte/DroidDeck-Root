@@ -43,7 +43,10 @@ fun PerformancePage(
     clientOverride: Boolean,
     clientCores: Set<Int>,
     gameCores: Set<Int>,
+    displayFollows: Boolean,
+    displayCores: Set<Int>,
     paceCores: Boolean,
+    steamSleep: Boolean?,
     tuSysmem: Boolean,
     zinkLazy: Boolean,
     glThread: Boolean,
@@ -71,6 +74,7 @@ fun PerformancePage(
     phantomWarning: String?,
     onClientOverride: (Boolean) -> Unit,
     onPaceCores: (Boolean) -> Unit,
+    onSteamSleep: (Boolean) -> Unit,
     onTuSysmem: (Boolean) -> Unit,
     onZinkLazy: (Boolean) -> Unit,
     onGlThread: (Boolean) -> Unit,
@@ -96,6 +100,8 @@ fun PerformancePage(
     onGuestHostname: (String) -> Unit,
     onClientCore: (Int, Boolean) -> Unit,
     onGameCore: (Int, Boolean) -> Unit,
+    onDisplayFollows: (Boolean) -> Unit,
+    onDisplayCore: (Int, Boolean) -> Unit,
     onDismiss: () -> Unit,
     embedded: Boolean = false,
     memory: @Composable () -> Unit = {},
@@ -120,7 +126,7 @@ fun PerformancePage(
         SettingsGroup(stringResource(R.string.setup_performance_cpu)) {
             ToggleRow(
                 host, "override", stringResource(R.string.perf_override),
-                stringResource(R.string.perf_override_hint),
+                stringResource(R.string.perf_override_hint).takeIf { displayFollows },
                 clientOverride, sideBySide = true, onChange = onClientOverride,
             )
             MultiRow(
@@ -132,12 +138,25 @@ fun PerformancePage(
                 stringResource(R.string.perf_game_cores_hint),
                 coreItems, gameCores, sideBySide = true, onToggle = onGameCore,
             )
+            ToggleRow(
+                host, "displayFollows", stringResource(R.string.perf_display_follows), null,
+                displayFollows, sideBySide = true, onChange = onDisplayFollows,
+            )
+            if (!displayFollows) MultiRow(
+                host, "displayCores", stringResource(R.string.perf_display_cores), null,
+                coreItems, displayCores, sideBySide = true, onToggle = onDisplayCore,
+            )
         }
         SettingsGroup(stringResource(R.string.setup_performance_graphics), key = "performance-gpu") {
             ToggleRow(
                 host, "paceCores", stringResource(R.string.perf_pace_cores),
                 stringResource(R.string.perf_pace_cores_hint),
                 paceCores, sideBySide = true, onChange = onPaceCores,
+            )
+            if (steamSleep != null) ToggleRow(
+                host, "steamSleep", stringResource(R.string.perf_steam_sleep),
+                stringResource(R.string.perf_steam_sleep_hint),
+                steamSleep, sideBySide = true, onChange = onSteamSleep,
             )
             if (GpuClockPin.supported) ToggleRow(
                 host, "gpuclock", stringResource(R.string.perf_gpuclock), null,
@@ -313,11 +332,14 @@ fun PerformancePage(
 }
 
 @Composable
-internal fun GpuClockGroup(host: MenuHost, on: Boolean, chipModifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
+internal fun GpuClockGroup(
+    host: MenuHost, on: Boolean, chipModifier: Modifier = Modifier,
+    gameOverride: Boolean? = GpuClockPin.gameOverride, onChange: (Boolean) -> Unit,
+) {
     SettingsGroup(stringResource(R.string.perf_gpu), key = "performance-gpu") {
         ToggleRow(
             host, "gpuclock", stringResource(R.string.perf_gpuclock),
-            null,
+            gameOverride?.let { stringResource(if (it) R.string.perf_gpuclock_override_on else R.string.perf_gpuclock_override_off) },
             on, chipModifier = chipModifier, onChange = onChange,
         )
     }

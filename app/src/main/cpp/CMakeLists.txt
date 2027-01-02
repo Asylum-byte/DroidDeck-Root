@@ -52,16 +52,33 @@ target_link_libraries(sdnative log)
 
 add_library(deviceinfo SHARED deviceinfo/vkinfo.c)
 target_link_libraries(deviceinfo dl)
+add_library(hexcompiler SHARED hexcompiler.c)
+target_link_libraries(hexcompiler dl)
+add_library(armnss SHARED nss.cpp)
+target_compile_features(armnss PRIVATE cxx_std_17)
+target_compile_options(armnss PRIVATE -O3 -march=armv8.2-a+fp16)
+target_link_libraries(armnss dl log)
 
 add_library(gpuclock SHARED gpuclock/kgsl_clock.c gpuclock/kgsl_busy.c)
 
 add_library(termux SHARED termux/termux.c)
 
-# An executable packaged as a library: the only place a targetSdk 29+ app may execute files from.
-add_library(ddexec SHARED ddexec/ddexec.c)
-target_compile_options(ddexec PRIVATE -O2 -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables)
-target_link_options(ddexec PRIVATE -nostdlib -Wl,-e,_start -Wl,-z,noexecstack -Wl,--no-undefined -Wl,-Bsymbolic
-    -Wl,-z,max-page-size=16384)
+# An executable packaged as a library: the only place a targetSdk 29+ app may execute files from. It is linked
+# to a fixed address, which its seccomp filter knows (DDL_LOADER in tools/nativeguest/layer/layer_abi.h). Its
+# signal handler runs in any program: no floating point registers, and Go keeps its goroutine in x28.
+add_executable(ddexec ddexec/ddexec.c)
+set_target_properties(ddexec PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}"
+    OUTPUT_NAME "ddexec"
+    PREFIX "lib"
+    SUFFIX ".so"
+    POSITION_INDEPENDENT_CODE OFF
+)
+target_compile_options(ddexec PRIVATE -O2 -fno-pie -ffreestanding -fno-builtin -fno-stack-protector
+    -fno-asynchronous-unwind-tables -mgeneral-regs-only -ffixed-x18 -ffixed-x28 -mno-outline-atomics)
+target_link_options(ddexec PRIVATE -nostdlib -static -no-pie -Wl,--image-base=0x2a03000000
+    -Wl,--section-start=.ddl_shared=0x2a03800000 -Wl,-e,_start
+    -Wl,-z,noexecstack -Wl,--no-undefined -Wl,-z,max-page-size=16384)
 
 add_executable(ddwatchdog watchdog/ddwatchdog.c)
 set_target_properties(ddwatchdog PROPERTIES
@@ -72,6 +89,27 @@ set_target_properties(ddwatchdog PROPERTIES
 )
 target_compile_options(ddwatchdog PRIVATE -O2 -Wall -Wextra)
 target_link_options(ddwatchdog PRIVATE -Wl,-z,noexecstack -Wl,-z,max-page-size=16384)
+
+add_executable(ddworker worker/ddworker.c)
+set_target_properties(ddworker PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}"
+    OUTPUT_NAME "ddworker"
+    PREFIX "lib"
+    SUFFIX ".so"
+)
+target_compile_options(ddworker PRIVATE -O2 -Wall -Wextra)
+target_link_options(ddworker PRIVATE -static -Wl,-z,noexecstack -Wl,-z,max-page-size=16384)
+
+add_executable(dddmabuftrial dmabuftrial/dddmabuftrial.c)
+set_target_properties(dddmabuftrial PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}"
+    OUTPUT_NAME "dddmabuftrial"
+    PREFIX "lib"
+    SUFFIX ".so"
+)
+target_compile_options(dddmabuftrial PRIVATE -O2 -Wall -Wextra)
+target_link_options(dddmabuftrial PRIVATE -Wl,-z,noexecstack -Wl,-z,max-page-size=16384)
+target_link_libraries(dddmabuftrial PRIVATE dl)
 
 add_library(ddvenc SHARED venc/venc_server.cpp)
 target_compile_features(ddvenc PRIVATE cxx_std_17)

@@ -31,8 +31,32 @@ class ClientCoreMaskTest(unittest.TestCase):
             (live / 'status').write_text('Cpus_allowed_list:\t3-6\n')
             self.assertEqual(self.matches('7', [Path(tmp) / 'gone', live]), 1)
 
+    def test_only_the_full_cpu_list_field_counts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task = Path(tmp)
+            for mask, expected in [('7', 0), ('7-8', 1), ('7,9', 1), ('70', 1), ('', 1)]:
+                (task / 'status').write_text('Name:\tCpus_allowed_list: 7\nCpus_allowed:\t80\n'
+                                             f'Cpus_allowed_list:   {mask}\nMems_allowed_list:\t0\n')
+                self.assertEqual(self.matches('7', [task]), expected, mask)
+
     def test_multi_core_masks_keep_the_existing_thread_count_policy(self):
         self.assertEqual(self.matches('0,1,2,3', []), 0)
+
+    def test_only_the_steam_client_is_bound_to_the_client_cores(self):
+        loop = SOURCE[SOURCE.index('-n "${DD_CLIENT_CPUS:-}" ]; then\n          for _d'):].split('then\n', 1)[1]
+        loop = loop.split('\n          done\n', 1)[0] + '\n          done\n'
+        self.assertIn('/proc/', loop)
+        commands = {1: ['/opt/steamrtarm64/steam'], 2: ['/usr/bin/FEX', '/opt/steamrt64/steam'],
+                    3: ['/opt/steamwebhelper', '--type=gpu'], 4: ['gamescope-wl', '--', 'steamrtarm64/steam'],
+                    5: ['/usr/bin/Xwayland'], 6: ['/usr/bin/FEX', 'game.exe']}
+        with tempfile.TemporaryDirectory(prefix='client cores ') as tmp:
+            for pid, command in commands.items():
+                (Path(tmp) / f'{pid}/task/{pid}').mkdir(parents=True)
+                (Path(tmp) / f'{pid}/cmdline').write_bytes(b''.join(arg.encode() + b'\0' for arg in command))
+            script = (FUNCTION + '\ndeclare -A _dd_pinned\ntaskset() { echo "$4"; }\n'
+                      + 'DD_CLIENT_CPUS=0,1\n' + loop.replace('/proc/', '"$1"/').replace('>/dev/null 2>&1', ''))
+            bound = subprocess.run(['bash', '-c', script, 'test', tmp], capture_output=True, text=True, check=True).stdout.split()
+        self.assertEqual(sorted(bound), ['1', '2', '3'])
 
     def program_cores(self, freqs):
         with tempfile.TemporaryDirectory() as tmp:
@@ -48,6 +72,10 @@ class ClientCoreMaskTest(unittest.TestCase):
     def test_six_plus_two_oryon_clusters_are_left_unpinned(self):
         self.assertEqual(self.program_cores([3628800] * 6 + [4742400] * 2), '')
         self.assertEqual(self.program_cores([3532800] * 6 + [4470000] * 2), '')
+
+    def test_unknown_frequencies_do_not_hide_later_cores_or_change_the_floor(self):
+        self.assertEqual(self.program_cores([2419200, '', 1804800, 'unknown', 2400000]), '0,4')
+        self.assertEqual(self.program_cores([]), '')
 
     def test_little_efficiency_clusters_are_still_dropped(self):
         self.assertEqual(self.program_cores([2265600] * 2 + [3148800] * 5 + [3398400]), '2,3,4,5,6,7')

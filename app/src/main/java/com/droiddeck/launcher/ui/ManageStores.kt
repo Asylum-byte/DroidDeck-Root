@@ -70,6 +70,21 @@ import com.droiddeck.launcher.stores.StoreTab
 import com.droiddeck.launcher.stores.StoresState
 import com.droiddeck.launcher.stores.arrangeStoreTabs
 
+internal object AndroidGamesVisibilityState {
+    var shown by mutableStateOf(true)
+        private set
+
+    fun load(context: android.content.Context) {
+        shown = SessionPrefs.libraryShowAndroidGames(context)
+    }
+
+    fun setShown(context: android.content.Context, show: Boolean) {
+        shown = show
+        SessionPrefs.setLibraryShowAndroidGames(context, show)
+        if (!show && LibraryView.source == Library.SOURCE_ANDROID) LibraryView.source = LIBRARY_ALL
+    }
+}
+
 internal object StoreTabsState {
     var tabs by mutableStateOf<List<StoreTab>>(emptyList())
         private set
@@ -100,12 +115,9 @@ internal object StoreTabsState {
         }
     }
 
-    // The Stores tab needs at least one shown store to open on.
-    fun setShown(context: android.content.Context, store: Store, show: Boolean): Boolean {
-        if (!show && tabs.count { it.shown } <= 1) return false
+    fun setShown(context: android.content.Context, store: Store, show: Boolean) {
         tabs = tabs.map { if (it.store == store) it.copy(shown = show) else it }
         save(context, arranged = false)
-        return true
     }
 
     fun setLibraryShown(context: android.content.Context, id: String, show: Boolean) {
@@ -227,7 +239,7 @@ internal val STORE_HANDLE = 44.dp
 @Composable
 internal fun ManageStoresSheet() {
     val ctx = LocalContext.current
-    LaunchedEffect(ManageStores.open) { if (ManageStores.open) StoreTabsState.load(ctx) }
+    LaunchedEffect(ManageStores.open) { if (ManageStores.open) { StoreTabsState.load(ctx); AndroidGamesVisibilityState.load(ctx) } }
     SideSheet(ManageStores.open, onClose = { ManageStores.open = false }, returnFocus = ManageStores.returnTo, tag = "manage-stores-sheet") {
         PageHeader(stringResource(R.string.library_manage_stores)) {
             Spacer(Modifier.weight(1f))
@@ -257,7 +269,36 @@ internal fun ManageStoresSheet() {
                 if (id in LIBRARY_OWN_TABS) LibraryTabSortRow(id, held, offset, hint, modifier, onFocus)
                 else if (tab != null) StoreSortRow(tab, held, offset, hint, modifier, onFocus)
             }
+            if (ManageStores.custom) AndroidGamesSortRow()
         }
+    }
+}
+
+@Composable
+private fun AndroidGamesSortRow() {
+    val ctx = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    val src = remember { MutableInteractionSource() }
+    val hot = rememberHot(src)
+    val shown = AndroidGamesVisibilityState.shown
+    val label = stringResource(R.string.library_android_games)
+    SortRowFrame(
+        held = false, offset = 0f, modifier = Modifier.testTag("store-row-android-games")
+            .controllerConfirm(onClick = { AndroidGamesVisibilityState.setShown(ctx, !shown) }),
+        hot = hot, src = src, onFocus = {},
+    ) {
+        Spacer(Modifier.size(width = STORE_HANDLE, height = STORE_ROW))
+        Row(
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.weight(1f).alpha(if (shown) 1f else 0.5f),
+        ) {
+            Box(Modifier.size(10.dp).background(sourceColours(Library.SOURCE_ANDROID).dot, CircleShape))
+            Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        ToggleSwitch(
+            shown, true, label,
+            Modifier.testTag("store-shown-android-games"),
+        ) { AndroidGamesVisibilityState.setShown(ctx, it) }
     }
 }
 

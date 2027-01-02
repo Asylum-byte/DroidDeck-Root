@@ -514,6 +514,63 @@ static void nested_waits(void) {
   close(other_dev);
 }
 
+static int poll_ev, reset_evs[2];
+static volatile int waiter_ready, all_woken;
+
+static void *blocking_any_waiter(void *p) {
+  int *res = (int *)p;
+  uint32_t idx = 99;
+  __atomic_store_n(&waiter_ready, 1, __ATOMIC_RELEASE);
+  *res = wait_on(NT_WAIT_ANY, &poll_ev, 1, 31, 0, mono_ns(5000), &idx) == 0 && idx == 0;
+  return NULL;
+}
+
+static void *blocking_all_waiter(void *p) {
+  (void)p;
+  uint32_t idx = 99;
+  __atomic_store_n(&waiter_ready, 1, __ATOMIC_RELEASE);
+  int ok = wait_on(NT_WAIT_ALL, reset_evs, 2, 32, 0, mono_ns(5000), &idx) == 0 && idx == 0;
+  __atomic_store_n(&all_woken, ok ? 1 : -1, __ATOMIC_RELEASE);
+  return NULL;
+}
+
+static void zero_timeout_and_reset(void) {
+  poll_ev = event(0, 0);
+  int waiter_ok = 0;
+  pthread_t t;
+  waiter_ready = 0;
+  pthread_create(&t, NULL, blocking_any_waiter, &waiter_ok);
+  while (!__atomic_load_n(&waiter_ready, __ATOMIC_ACQUIRE)) usleep(100);
+  usleep(5000);
+  for (int i = 0; i < 64; i++) {
+    CHECK("zero_timeout_contended", wait_on(NT_WAIT_ANY, &poll_ev, 1, 30, 0, 0, NULL) == ETIMEDOUT);
+  }
+  uint32_t v = 0;
+  ioctl(poll_ev, NT_EVENT_SET, &v);
+  pthread_join(t, NULL);
+  CHECK("queued_waiter_still_wakes", waiter_ok == 1);
+  close(poll_ev);
+
+  reset_evs[0] = event(1, 0);
+  reset_evs[1] = event(1, 0);
+  waiter_ready = all_woken = 0;
+  pthread_create(&t, NULL, blocking_all_waiter, NULL);
+  while (!__atomic_load_n(&waiter_ready, __ATOMIC_ACQUIRE)) usleep(100);
+  usleep(5000);
+  ioctl(reset_evs[0], NT_EVENT_SET, &v);
+  struct event_args ea;
+  CHECK("read_under_all_hint", ioctl(reset_evs[0], NT_EVENT_READ, &ea) == 0 && ea.signaled == 1);
+  CHECK("reset_under_all_hint", prev_of(reset_evs[0], NT_EVENT_RESET, 0) == 1);
+  ioctl(reset_evs[1], NT_EVENT_SET, &v);
+  usleep(5000);
+  CHECK("reset_prevented_all_wake", __atomic_load_n(&all_woken, __ATOMIC_ACQUIRE) == 0);
+  ioctl(reset_evs[0], NT_EVENT_SET, &v);
+  pthread_join(t, NULL);
+  CHECK("all_wakes_after_re_set", __atomic_load_n(&all_woken, __ATOMIC_ACQUIRE) == 1);
+  close(reset_evs[0]);
+  close(reset_evs[1]);
+}
+
 int main(void) {
   alarm(60);
   dev = open("/dev/ntsync", O_RDWR | O_CLOEXEC);
@@ -533,6 +590,7 @@ int main(void) {
   bursts();
   oneshots();
   nested_waits();
+  zero_timeout_and_reset();
   printf("done fails=%d\n", fails);
   return fails != 0;
 }
@@ -581,6 +639,59 @@ class NtsyncPreloadTest(unittest.TestCase):
         self.assertNotEqual(out.returncode, 0)
         self.assertIn("no device 2", out.stdout)
 
+    def test_wineserver_sees_no_owner_once_no_client_holds_the_mutex(self):
+        tmp = Path(self.tmp.name)
+        (tmp / "orphan.c").write_text(r"""
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/ioctl.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <sys/ioctl.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+struct mutex_args { uint32_t owner, count; };
+#define NT_CREATE_MUTEX _IOW('N', 0x84, struct mutex_args)
+#define NT_MUTEX_READ _IOR('N', 0x8c, struct mutex_args)
+
+static uint32_t owner_of(int fd) {
+  struct mutex_args a = {99, 99};
+  return ioctl(fd, NT_MUTEX_READ, &a) == 0 ? a.owner : 1000;
+}
+
+int main(void) {
+  int dev = open("/dev/ntsync", O_RDWR | O_CLOEXEC), up[2], down[2];
+  struct mutex_args a = {7, 1};
+  int fd = ioctl(dev, NT_CREATE_MUTEX, &a);
+  char c;
+  if (dev < 0 || fd < 0 || pipe(up) || pipe(down)) return 1;
+  pid_t pid = fork();
+  if (pid == 0) {
+    uint32_t seen = owner_of(fd);
+    if (write(up[1], "a", 1) != 1 || read(down[0], &c, 1) != 1) _exit(1);
+    close(fd);
+    if (write(up[1], "b", 1) != 1 || read(down[0], &c, 1) != 1) _exit(1);
+    _exit(seen == 7 ? 0 : 2);
+  }
+  if (read(up[0], &c, 1) != 1) return 1;
+  uint32_t shared = owner_of(fd);
+  if (write(down[1], "x", 1) != 1 || read(up[0], &c, 1) != 1) return 1;
+  uint32_t alone = owner_of(fd);
+  if (write(down[1], "x", 1) != 1) return 1;
+  int status = 0;
+  waitpid(pid, &status, 0);
+  printf("client=%d shared=%u alone=%u\n", WEXITSTATUS(status), shared, alone);
+  return 0;
+}
+""")
+        for name, alone in (("wineserver", 0), ("game", 7)):
+            program = tmp / name
+            subprocess.run(["cc", "-O1", "-o", str(program), str(tmp / "orphan.c")], check=True)
+            env = dict(os.environ, LD_PRELOAD=str(self.preload), DD_SYNC="1")
+            out = subprocess.run([str(program)], env=env, capture_output=True, text=True, timeout=30)
+            self.assertEqual(out.stdout, f"client=0 shared=7 alone={alone}\n", out.stderr)
+
     def test_kernel_ntsync_probe_fallback_and_passthrough(self):
         tmp = Path(self.tmp.name)
         harness = tmp / "probe_test.c"
@@ -618,6 +729,7 @@ int dd_pac_sigaction(int sig, const struct sigaction *a, struct sigaction *o,
 }
 int dd_fault_sigaction(const struct sigaction *a, struct sigaction *o) { (void)a; (void)o; return 0; }
 int dd_from_ntdll(const void *addr) { (void)addr; return 0; }
+int dd_is_wineserver(void) { return 0; }
 int dd_udevmon_recvmsg(int fd, struct msghdr *m, int f, ssize_t (*r)(int, struct msghdr *, int), ssize_t *out) {
   (void)fd; (void)m; (void)f; (void)r; (void)out; return 0;
 }
@@ -756,6 +868,7 @@ static int verify_shared(int dev) {
 int main(void) {
   setenv("DD_SYNC", "1", 1);
   unsetenv("PROTON_NO_NTSYNC");
+  unsetenv("DD_SNAPSHOTS");
   int stdin_was_open = fcntl(0, F_GETFD) >= 0;
 
   /* Modes 1..3: ENOTTY on CREATE_SEM, legacy RFC return 0, partial backport missing CREATE_EVENT */
@@ -793,8 +906,23 @@ int main(void) {
   if (dev < 0 || dev != mock_dev) { printf("FAIL reentered passthrough dev=%d mock=%d\n", dev, mock_dev); return 1; }
   close(dev);
 
-  /* PROTON_NO_NTSYNC=1 hides /dev/ntsync without calling host openat */
+  /* A session with save states never opens the kernel's device: a save cannot carry its objects */
   int before = openat_calls;
+  setenv("DD_SNAPSHOTS", "1", 1);
+  dev = dd_ntsync_open("/dev/ntsync", O_RDWR | O_CLOEXEC);
+  if (dev < 0 || !verify_emulated(dev) || openat_calls != before) {
+    printf("FAIL save states dev=%d calls=%d/%d\n", dev, openat_calls, before);
+    return 1;
+  }
+  close(dev);
+  ns_state = 0;
+  errno = 0;
+  dev = dd_ntsync_open("/dev/ntsync", O_RDWR | O_CLOEXEC);
+  if (dev != -1 || errno != ENOENT) { printf("FAIL save states without DD_SYNC dev=%d errno=%d\n", dev, errno); return 1; }
+  ns_state = 1;
+  unsetenv("DD_SNAPSHOTS");
+
+  /* PROTON_NO_NTSYNC=1 hides /dev/ntsync without calling host openat */
   setenv("PROTON_NO_NTSYNC", "1", 1);
   errno = 0;
   dev = dd_ntsync_open("/dev/ntsync", O_RDWR | O_CLOEXEC);

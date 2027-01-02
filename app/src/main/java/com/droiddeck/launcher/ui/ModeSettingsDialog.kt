@@ -5,6 +5,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
@@ -94,9 +96,13 @@ class ModeSettings(
     val upscaleFrameGenOrder: Int = SessionPrefs.UPSCALE_ORDER_AUTO,
     val frameGen: FrameGen.Mode = FrameGen.Mode.OFF,
     val touchMode: String,
+    val touchpadClicks: Boolean = true,
     val pen: SessionPrefs.Pen? = null,
     val suspendPolicy: String,
     val steamDownloadsInBackground: Boolean = false,
+    val adaptiveDelay: Int = 0,
+    val adaptiveLowMemory: Boolean = true,
+    val snapshotsOn: Boolean = false,
     val diskSpill: Boolean = false,
     val pipSupported: Boolean = false,
     val pipAutoEnter: Boolean = false,
@@ -163,10 +169,13 @@ class ModeSettingsActions(
     val onUpscaleSharpness: (Int) -> Unit = {},
     val onUpscaleFrameGenOrder: (Int) -> Unit = {},
     val onTouch: (String) -> Unit,
+    val onTouchpadClicks: (Boolean) -> Unit = {},
     val onPen: (key: String, value: String) -> Unit = { _, _ -> },
     val onPenPalm: (Boolean) -> Unit = {},
     val onSuspendPolicy: (String) -> Unit,
     val onSteamDownloadsInBackground: (Boolean) -> Unit = {},
+    val onAdaptiveDelay: (Int) -> Unit = {},
+    val onAdaptiveLowMemory: (Boolean) -> Unit = {},
     val onDiskSpill: (Boolean) -> Unit = {},
     val onPipAutoEnter: (Boolean) -> Unit = {},
     val onOsc: (String) -> Unit,
@@ -263,6 +272,22 @@ class SheetExtras(
 )
 
 @Composable
+internal fun StartupSessionGroup(host: MenuHost, startupSession: String, onStartupSession: (String) -> Unit) {
+    SettingsGroup(stringResource(R.string.mode_startup)) {
+        ChoiceRow(
+            host, "startup-session", stringResource(R.string.mode_startup_session),
+            stringResource(R.string.mode_startup_session_hint),
+            listOf(
+                SessionPrefs.STARTUP_OFF to stringResource(R.string.common_never),
+                SessionPrefs.STARTUP_STEAM to stringResource(R.string.rail_steam),
+                SessionPrefs.STARTUP_DESKTOP to stringResource(R.string.rail_desktop),
+                SessionPrefs.STARTUP_LIBRARY to stringResource(R.string.rail_games),
+            ), startupSession, onPick = onStartupSession,
+        )
+    }
+}
+
+@Composable
 fun ModeSheetRows(s: ModeSettings, a: ModeSettingsActions, tab: String, extras: SheetExtras = SheetExtras()) {
     val steam = s.mode == SessionService.MODE_STEAM
     val host = rememberMenuHost()
@@ -342,8 +367,8 @@ fun ModeSheetRows(s: ModeSettings, a: ModeSettingsActions, tab: String, extras: 
                 )
             }
             ChoiceRow(
-                host, "upscaler", stringResource(R.string.display_filter), null,
-                SessionPrefs.upscalerChoices(LocalContext.current), s.upscaler,
+                host, "upscaler", stringResource(R.string.display_filter), scalingFilterHint(s.upscaler),
+                SessionPrefs.upscalerChoices(LocalContext.current, saved = s.upscaler), s.upscaler,
                 note = stringResource(R.string.display_filter_note), onPick = a.onUpscaler,
             )
             if (SessionPrefs.upscalerHasSharpness(s.upscaler)) SliderRow(
@@ -401,6 +426,11 @@ fun ModeSheetRows(s: ModeSettings, a: ModeSettingsActions, tab: String, extras: 
                 listOf(SessionPrefs.TOUCH_AUTO to stringResource(R.string.common_auto), SessionPrefs.TOUCH_PAD to stringResource(R.string.mode_touch_touchpad), SessionPrefs.TOUCH_DIRECT to stringResource(R.string.mode_touch_direct), SessionPrefs.TOUCH_GESTURES to stringResource(R.string.mode_touch_gestures), SessionPrefs.TOUCH_OFF to stringResource(R.string.widgets_off)), s.touchMode,
                 note = stringResource(R.string.mode_touch_note),
                 onPick = a.onTouch,
+            )
+            if (s.touchMode == SessionPrefs.TOUCH_PAD || s.touchMode == SessionPrefs.TOUCH_AUTO) ToggleRow(
+                host, "touchpad-clicks", stringResource(R.string.mode_touchpad_clicks),
+                stringResource(R.string.mode_touchpad_clicks_hint),
+                s.touchpadClicks, onChange = a.onTouchpadClicks,
             )
             if (steam && s.oscMode != null) {
                 val source = touchSource(s.oscMode)
@@ -487,6 +517,9 @@ fun ModeSheetRows(s: ModeSettings, a: ModeSettingsActions, tab: String, extras: 
                 stringResource(R.string.mode_background_downloads_hint),
                 s.steamDownloadsInBackground, onChange = a.onSteamDownloadsInBackground,
             )
+            if (steam) AdaptiveSuspendRows(
+                host, s.snapshotsOn, s.adaptiveDelay, s.adaptiveLowMemory, a.onAdaptiveDelay, a.onAdaptiveLowMemory,
+            )
             if (SessionPrefs.DISK_SPILL_AVAILABLE && (s.suspendPolicy != SessionPrefs.SUSPEND_NEVER || s.diskSpill)) ToggleRow(
                 host, "disk-spill", stringResource(R.string.mode_disk_spill),
                 stringResource(R.string.mode_disk_spill_hint), s.diskSpill, onChange = a.onDiskSpill,
@@ -505,17 +538,7 @@ fun ModeSheetRows(s: ModeSettings, a: ModeSettingsActions, tab: String, extras: 
             ToggleRow(host, "pip-auto", stringResource(R.string.pip_auto), null,
                 s.pipAutoEnter, onChange = a.onPipAutoEnter)
         }
-        SettingsGroup(stringResource(R.string.mode_startup)) {
-            ChoiceRow(
-                host, "startup-session", stringResource(R.string.mode_startup_session),
-                stringResource(R.string.mode_startup_session_hint),
-                listOf(
-                    SessionPrefs.STARTUP_OFF to stringResource(R.string.common_never),
-                    SessionPrefs.STARTUP_STEAM to stringResource(R.string.rail_steam),
-                    SessionPrefs.STARTUP_DESKTOP to stringResource(R.string.rail_desktop),
-                ), s.startupSession, onPick = a.onStartupSession,
-            )
-        }
+        StartupSessionGroup(host, s.startupSession, a.onStartupSession)
         extras.performance()
     }
     if (tab == SheetTab.LIBRARY && steam) {
@@ -646,8 +669,16 @@ fun ModeSheetRows(s: ModeSettings, a: ModeSettingsActions, tab: String, extras: 
 internal fun ProtonOptions(
     syncBackend: String, fexPreset: String, forceSsbs: Boolean,
     onSyncBackend: (String) -> Unit, onFexPreset: (String) -> Unit, onForceSsbs: (Boolean) -> Unit,
+    protonAutoUpdates: Boolean = true,
+    onProtonAutoUpdates: (Boolean) -> Unit = {},
 ) {
     val host = rememberMenuHost()
+    ToggleRow(
+        host, "proton-auto-updates",
+        stringResource(R.string.proton_auto_updates_title),
+        stringResource(R.string.proton_auto_updates_hint),
+        protonAutoUpdates, onChange = onProtonAutoUpdates,
+    )
     SettingsRow(stringResource(R.string.sync_backend_title), stringResource(R.string.sync_backend_hint), stacked = true) {
         SegmentedTabs(
             listOf(
@@ -757,7 +788,9 @@ internal fun CustomResolutionDialog(initial: Pair<Int, Int>?, onSave: (Pair<Int,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.mode_custom_res_title)) },
         text = {
-            androidx.compose.foundation.layout.Column {
+            androidx.compose.foundation.layout.Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            ) {
                 Text(
                     stringResource(R.string.mode_custom_res_text),
                     fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -781,7 +814,11 @@ internal fun CustomResolutionDialog(initial: Pair<Int, Int>?, onSave: (Pair<Int,
                     horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
                     modifier = Modifier.padding(top = 10.dp),
                 ) {
-                    for ((pw, ph, tag) in listOf(Triple(960, 720, "4:3"), Triple(1024, 768, "4:3"), Triple(1280, 960, "4:3"), Triple(1280, 800, "16:10"), Triple(1152, 648, "16:9"), Triple(1280, 720, "16:9"))) {
+                    for ((pw, ph, tag) in listOf(
+                        Triple(960, 720, "4:3"), Triple(1024, 768, "4:3"), Triple(1280, 960, "4:3"),
+                        Triple(1280, 800, "16:10"), Triple(1152, 648, "16:9"), Triple(1280, 720, "16:9"),
+                        Triple(1600, 720, "20:9"), Triple(1680, 720, "21:9"),
+                    )) {
                         androidx.compose.material3.AssistChip(
                             onClick = { w = pw.toString(); h = ph.toString() },
                             label = { Text("$pw×$ph · $tag", fontSize = 12.sp) },

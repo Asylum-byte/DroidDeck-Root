@@ -51,6 +51,9 @@
 #include <sys/sysmacros.h>
 #include <net/if.h>
 #include <sys/inotify.h>
+#include <poll.h>
+#include <sys/epoll.h>
+#include <sys/select.h>
 
 #ifndef RENAME_EXCHANGE
 #define RENAME_EXCHANGE (1 << 1)
@@ -66,6 +69,8 @@
 #define DDNATV_HAVE_GOSYS 1
 #endif
 #endif
+
+#include "layer/layer_abi.h"
 
 // The hook is one translation unit split into parts by topic, in this order (later parts use
 // the static functions of earlier ones).
@@ -88,9 +93,11 @@
 #include "hook/exec_probe.c"
 #include "hook/static_programs.c"
 #include "hook/go_programs.c"
+#include "hook/static_paths.c"
 #include "hook/handoff.c"
 #include "hook/exec.c"
 #include "hook/net.c"
 #include "hook/sockets.c"
 #include "hook/sysv_shm.c"
+#include "hook/layer.c"
 #include "hook/posix_shm.c"

@@ -1,8 +1,8 @@
 # Nexus Mods
 
-**More > Nexus Mods** browses [Nexus Mods](https://www.nexusmods.com) for the games you have installed, from Steam or a store, and installs mods into their folders. Every file a mod writes is recorded and a game file it replaces is kept aside, so **Remove** puts the game back as it was.
+**More > Mods > Nexus Mods** browses [Nexus Mods](https://www.nexusmods.com) for the games you have installed, from Steam or a store, and installs mods into their folders. Every file a mod writes is recorded and a game file it replaces is kept aside, so **Remove** puts the game back as it was.
 
-![The Nexus Mods tab with Bomb Rush Cyberfunk's most endorsed mods](images/nexus-tab.png)
+![The Nexus Mods section with Bomb Rush Cyberfunk's most endorsed mods](images/nexus-tab.png)
 
 ## Browse
 
@@ -31,6 +31,9 @@ DroidDeck follows the conventions mod managers use:
 
 - Bethesda games (Skyrim, Fallout 3, 4 and New Vegas, Oblivion, Morrowind, Starfield): plugins and loose files go in `Data` (`Data Files` for Morrowind), and a script extender's loader goes next to the game's exe. New plugins are turned on in the game's `Plugins.txt`, and turned off again on removal. Morrowind lists its plugins in `Morrowind.ini`, which DroidDeck leaves alone.
 - Stardew Valley: SMAPI mods go in `Mods`, each in its own folder.
+- Unreal Engine games: `.pak`, `.utoc` and `.ucas` files go in `<project>/Content/Paks/~mods`, a folder with a `.uplugin` in `<project>/Mods`, and `.asi` files in `<project>/Binaries/Win64/plugins`. An archive laid out from the project keeps its layout.
+- PAYDAY 2: script mods, which have a `mod.txt`, go in `mods`, and other mods in `assets/mod_overrides`.
+- Mods with a `mod.ini` (the PC Sonic games): each goes in `mods` in its own folder, and the game's mod manager turns it on.
 - Every other game: the archive's contents go in the game folder, without a folder that only wraps them.
 
 A folder that already exists keeps its spelling, so `data/scripts` in an archive lands in the game's `Data/Scripts`. Installing a newer version of the same file replaces the old one.
@@ -43,7 +46,7 @@ Several mods can write the same file. The newest install wins, as in a mod manag
 
 ## Installers with options
 
-Some mods ship an installer (a FOMOD, `fomod/ModuleConfig.xml` in the archive) that asks you to pick options, such as a texture size or patches for other mods. After the download, DroidDeck shows its steps one at a time where the install status appears, on the Nexus Mods tab or a companion's page. Required options are on and locked, recommended ones start on, and options the installer marks as not usable with your game (for example, a patch for a mod you don't have) can't be turned on. A step that only applies to certain picks appears only after those picks. Press **Next** to go through the steps and **Install** on the last one; **Cancel** drops the download.
+Some mods ship an installer (a FOMOD, `fomod/ModuleConfig.xml` in the archive) that asks you to pick options, such as a texture size or patches for other mods. After the download, DroidDeck shows its steps one at a time where the install status appears, in the Nexus Mods section or a companion's page. Required options are on and locked, recommended ones start on, and options the installer marks as not usable with your game (for example, a patch for a mod you don't have) can't be turned on. A step that only applies to certain picks appears only after those picks. Press **Next** to go through the steps and **Install** on the last one; **Cancel** drops the download.
 
 ![An installer's options](images/nexus-fomod.png)
 
@@ -59,4 +62,4 @@ A [bottom-screen companion](bottom-screen-companions.md) package can name mods i
 
 DroidDeck reads Nexus Mods' public GraphQL API (`api.nexusmods.com/v2/graphql`) without an account for games, mods and files, and its v1 REST API with the user's sign-in (or pasted key) for download links. Requests name the app in the `Application-Name` and `Application-Version` headers. Code: [`nexus/`](../app/src/main/java/com/droiddeck/launcher/nexus), [`ui/NexusPage.kt`](../app/src/main/java/com/droiddeck/launcher/ui/NexusPage.kt), [`ui/NexusNeeds.kt`](../app/src/main/java/com/droiddeck/launcher/ui/NexusNeeds.kt), [`ui/NexusFomodChoices.kt`](../app/src/main/java/com/droiddeck/launcher/ui/NexusFomodChoices.kt). `nexus/NexusFomod.kt` reads FOMOD scripts as the ModuleConfig schema describes them: steps, option groups and their selection rules, option types fixed or set by condition patterns, condition flags, required files and conditional file installs, with file and folder entries ordered by priority.
 
-Signing in through the site is OAuth 2.0 with PKCE ([`nexus/NexusOAuth.kt`](../app/src/main/java/com/droiddeck/launcher/nexus/NexusOAuth.kt)). Nexus Mods registered the client `droiddeck` with the redirect `nxm://oauth/callback`, and accepts only that redirect for it. The app sends no client secret: the code exchange and the refresh carry the PKCE verifier and the client id alone, so nothing secret is in the build. The access token goes to Nexus as a Bearer header, and the account's name comes from `users.nexusmods.com/oauth/userinfo`. A build with an empty `-PnexusOAuthClient=` has no Nexus Mods tab, links or sign-in; `-PnexusOAuthClient=<id>` and `-PnexusOAuthRedirect=<uri>` point a build at another registered client.
+Signing in through the site is OAuth 2.0 with PKCE ([`nexus/NexusOAuth.kt`](../app/src/main/java/com/droiddeck/launcher/nexus/NexusOAuth.kt)). Nexus Mods registered the client `droiddeck` with the redirect `nxm://oauth/callback`, and accepts only that redirect for it. The app sends no client secret: the code exchange and the refresh carry the PKCE verifier and the client id alone, so nothing secret is in the build. The access token goes to Nexus as a Bearer header, and the account's name comes from `users.nexusmods.com/oauth/userinfo`. A build with an empty `-PnexusOAuthClient=` has no Nexus Mods section in the [Mods tab](mods.md), links or sign-in; `-PnexusOAuthClient=<id>` and `-PnexusOAuthRedirect=<uri>` point a build at another registered client.

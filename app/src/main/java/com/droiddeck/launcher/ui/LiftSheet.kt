@@ -29,6 +29,15 @@ import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -90,6 +99,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInParent
@@ -98,6 +108,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -105,8 +116,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
@@ -146,6 +159,16 @@ internal class SheetBeat(private val pieces: List<Animatable<Float, AnimationVec
 }
 
 internal val LocalSheetBeat = staticCompositionLocalOf<SheetBeat?> { null }
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun sheetBarSpace(): WindowInsets = WindowInsets.navigationBarsIgnoringVisibility.union(WindowInsets.navigationBars)
+
+internal fun WindowInsets.endInset(density: Density, direction: LayoutDirection): Int =
+    if (direction == LayoutDirection.Ltr) getRight(density, direction) else getLeft(density, direction)
+
+internal fun WindowInsets.startInset(density: Density, direction: LayoutDirection): Int =
+    if (direction == LayoutDirection.Ltr) getLeft(density, direction) else getRight(density, direction)
 
 internal val LocalSheetChipWidth = compositionLocalOf { Dp.Unspecified }
 
@@ -406,8 +429,9 @@ internal fun LiftHero(
             }
         }
     }
+    var usedInsets by remember { mutableStateOf(WindowInsets(0)) }
     BoxWithConstraints(
-        modifier.fillMaxSize().onGloballyPositioned { heroAt = it.boundsInRoot().topLeft }
+        modifier.fillMaxSize().onConsumedWindowInsetsChanged { usedInsets = it }.onGloballyPositioned { heroAt = it.boundsInRoot().topLeft }
             .pointerInput(drop) {
                 val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
                 var decided = false
@@ -445,6 +469,8 @@ internal fun LiftHero(
                 }
             },
     ) {
+        val barSpace = sheetBarSpace()
+        val barEnd = barSpace.exclude(usedInsets).endInset(density, LocalLayoutDirection.current)
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
         val inset = with(density) { SheetInset.toPx() }
@@ -457,7 +483,7 @@ internal fun LiftHero(
         val chipsX = with(density) {
             if (narrow || pill == null) 16.dp.toPx() else pill.right + 20.dp.toPx() - inset
         }
-        val chipWidth = with(density) { sheetChipWidth((w - 2 * inset - chipsX - 64.dp.toPx()).coerceAtLeast(0f).toDp(), tabs.size) }
+        val chipWidth = with(density) { sheetChipWidth((w - 2 * inset - chipsX - 64.dp.toPx() - barEnd).coerceAtLeast(0f).toDp(), tabs.size) }
 
         val foot = h
         val wallSink = { maxOf(sink.value, drop?.sink?.value ?: 0f) }
@@ -520,22 +546,45 @@ internal fun LiftHero(
                     .focusProperties { exit = { dir -> if (!openState.value || launchingState.value) FocusRequester.Default else if (dir == FocusDirection.Left && ff != null) { leftForPlay[0] = true; ff.primary } else FocusRequester.Cancel } }
                     .focusGroup(),
             ) {
+                val headerInsets = barSpace.only(
+                    if (narrow || pill == null) WindowInsetsSides.Horizontal else WindowInsetsSides.End,
+                )
                 Box(
                     Modifier
-                        .offset { IntOffset(chipsX.roundToInt(), chipsY.roundToInt()) }
+                        .offset { IntOffset(0, chipsY.roundToInt()) }
                         .zIndex(1f)
-                        .width(with(density) { (sheetW - chipsX - 64.dp.toPx()).coerceAtLeast(0f).toDp() })
-                        .graphicsLayer { val v = pieces[0].value; alpha = v; translationY = (1f - v) * 6.dp.toPx() }
-                        .onPreviewKeyEvent { e ->
-                            val k = e.nativeKeyEvent
-                            if (k.keyCode == KeyEvent.KEYCODE_DPAD_UP) { if (k.action == KeyEvent.ACTION_DOWN) close(); true } else false
-                        },
+                        .fillMaxWidth()
+                        .windowInsetsPadding(headerInsets),
                 ) {
-                    SheetChips(tabs.map { it.second }, tab, chipFocus, useDropdown = { width ->
-                        tabLayout.usesLiftSheetDropdown(width, tabs.size, orientation)
-                    }) { i ->
-                        travel = if (i > tab) 1 else -1; tab = i
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = with(density) { chipsX.coerceAtLeast(0f).toDp() }, end = 64.dp)
+                            .graphicsLayer { val v = pieces[0].value; alpha = v; translationY = (1f - v) * 6.dp.toPx() }
+                            .onPreviewKeyEvent { e ->
+                                val k = e.nativeKeyEvent
+                                if (k.keyCode == KeyEvent.KEYCODE_DPAD_UP) { if (k.action == KeyEvent.ACTION_DOWN) close(); true } else false
+                            },
+                    ) {
+                        SheetChips(tabs.map { it.second }, tab, chipFocus, useDropdown = { width ->
+                            tabLayout.usesLiftSheetDropdown(width, tabs.size, orientation)
+                        }) { i ->
+                            travel = if (i > tab) 1 else -1; tab = i
+                        }
                     }
+                    val closeSource = remember { MutableInteractionSource() }
+                    val closeHot = rememberHot(closeSource)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(end = 8.dp)
+                            .size(44.dp).testTag("sheet-close")
+                            .clip(CircleShape).glideBorder(closeHot, CircleShape, pal.signal)
+                            .hoverable(closeSource)
+                            .clickable(interactionSource = closeSource, indication = LocalIndication.current, enabled = open && !launching, role = Role.Button) { close() }
+                            .controllerConfirm(enabled = open && !launching) { close() },
+                    ) { Icon(Icons.Filled.Close, stringResource(R.string.common_close), tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
                 }
                 Box(
                     Modifier
@@ -562,27 +611,20 @@ internal fun LiftHero(
                                     .focusProperties { enter = { if (leavingNow.value) FocusRequester.Cancel else FocusRequester.Default } }
                                     .focusGroup()
                                     .verticalScroll(rememberScrollState())
+                                    .windowInsetsPadding(barSpace)
                                     .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
                             ) { rows(tabs[t].first) }
                         }
                     }
                 }
-                val closeSource = remember { MutableInteractionSource() }
-                val closeHot = rememberHot(closeSource)
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .offset { IntOffset((sheetW - 52.dp.toPx()).roundToInt(), chipsY.roundToInt()) }
-                        .zIndex(1f).size(44.dp).testTag("sheet-close")
-                        .clip(CircleShape).glideBorder(closeHot, CircleShape, pal.signal)
-                        .hoverable(closeSource)
-                        .clickable(interactionSource = closeSource, indication = LocalIndication.current, enabled = open && !launching, role = Role.Button) { close() }
-                        .controllerConfirm(enabled = open && !launching) { close() },
-                ) { Icon(Icons.Filled.Close, stringResource(R.string.common_close), tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
             }
         }
 
-        Column(Modifier.align(Alignment.BottomStart).padding(start = start, bottom = bottom, end = 20.dp).onGloballyPositioned { onTextBounds(it.boundsInRoot()) }) {
+        Column(
+            Modifier.align(Alignment.BottomStart).windowInsetsPadding(barSpace)
+                .padding(start = start, bottom = bottom, end = 20.dp)
+                .onGloballyPositioned { onTextBounds(it.boundsInRoot()) },
+        ) {
             Box(Modifier.graphicsLayer { alpha = 1f - wallSink() }) { words() }
             Spacer(Modifier.height(18.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -595,7 +637,7 @@ internal fun LiftHero(
                         playFocused = it.hasFocus
                     }
                     .hoverable(playSrc)
-                    .onPreviewKeyEvent { e ->
+                    .onKeyEvent { e ->
                         val k = e.nativeKeyEvent
                         if (k.keyCode != KeyEvent.KEYCODE_DPAD_DOWN) false
                         else {

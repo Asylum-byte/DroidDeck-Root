@@ -42,6 +42,18 @@ object GameEnvironment {
 
     const val FORCE_SSBS = "DROIDDECK_FORCE_SSBS"
 
+    const val GPU_TOP_CLOCK = "DROIDDECK_GPU_TOP_CLOCK"
+
+    fun gameGpuTopClock(config: Config, scope: String): Boolean? {
+        if (scope.isEmpty()) return null
+        val entries = config.games[scope].orEmpty()
+        return when (entries.getOrDefault(GPU_TOP_CLOCK, config.shared[GPU_TOP_CLOCK])) {
+            "1" -> true
+            "0" -> false
+            else -> null
+        }
+    }
+
     const val NO_STEAM = "DROIDDECK_NO_STEAM"
 
     fun gameNoSteam(config: Config, scope: String): Boolean =
@@ -71,6 +83,17 @@ object GameEnvironment {
     fun withGameResolution(config: Config, scope: String, choice: GameResolution.Choice?): Config {
         require(scope.isNotEmpty() && validScope(scope))
         return withScopeValue(config, scope, GAME_RESOLUTION, choice?.let(GameResolution::format))
+    }
+
+    /** A program in a Steam game's folder that starts in place of its own. */
+    const val GAME_PROGRAM = "DROIDDECK_GAME_PROGRAM"
+
+    fun gameProgram(config: Config, scope: String): String? =
+        if (scope.isEmpty()) null else config.games[scope]?.get(GAME_PROGRAM)?.takeIf { it.isNotEmpty() }
+
+    fun withGameProgram(config: Config, scope: String, program: String?): Config {
+        require(scope.isNotEmpty() && validScope(scope))
+        return withScopeValue(config, scope, GAME_PROGRAM, program)
     }
 
     const val LOCALE = "DROIDDECK_LOCALE"

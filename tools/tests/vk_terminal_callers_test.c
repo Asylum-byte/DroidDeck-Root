@@ -86,6 +86,7 @@ void vkp_cardboard_begin_frame(void) {}
 VkImage vkp_cardboard_run(VkCommandBuffer c, VkImage s, int sw, int sh, int ow, int oh) { return s; }
 int vk_loader_open(const char *a, const char *b, const char *c) { return -1; }
 void vk_loader_close(void) {}
+int vk_loader_custom(void) { return 0; }
 void vk_loader_load_instance(VkInstance i) {}
 void vk_loader_load_device(VkDevice d) {}
 PFN_vkGetInstanceProcAddr vk_loader_gipa(void) { return NULL; }
@@ -115,6 +116,7 @@ const void *vkp_framegen_device_features(VkInstance i, PFN_vkGetInstanceProcAddr
 void vkp_framegen_device_ready(VkDevice d, VkQueue q, uint32_t f, int e) {}
 void vkp_framegen_device_lost(void) { ++lost_notifications; }
 int vkp_framegen_active(void) { return generated != 0; }
+int vkp_framegen_engine_kind(void) { return VKP_FG_ENGINE_LSFG; }
 int vkp_framegen_extra_images(void) { return generated; }
 int vkp_framegen_format_ok(VkFormat f) { return 0; }
 int vkp_framegen_run(VkCommandBuffer c, VkImage s, VkImageView v, int w, int h,
@@ -122,12 +124,19 @@ int vkp_framegen_run(VkCommandBuffer c, VkImage s, VkImageView v, int w, int h,
     for (int i = 0; i < generated; ++i) images[i] = s;
     return generated;
 }
+int vkp_framegen_run_direct(VkCommandBuffer c, VkImage s, VkImageView v, int w, int h,
+                            VkFormat f, const VkImage *dst_images, const VkImageView *dst_views,
+                            int dst_count, VkImage images[VKP_FG_MAX_GENERATIONS]) {
+    (void)dst_images; (void)dst_views; (void)dst_count;
+    return vkp_framegen_run(c, s, v, w, h, f, images);
+}
 void vkp_framegen_presented(int n) { ++presented_notifications; }
 void vkp_framegen_set_layer_timing(int layer) {}
 void vkp_framegen_completed(void) {}
 void vkp_framegen_timing_submitted(void) { record_timing(TIMING_SUBMITTED); }
 void vkp_framegen_timing_completed(void) { record_timing(TIMING_COMPLETED); }
 void vkp_framegen_timing_aborted(void) { record_timing(TIMING_ABORTED); }
+void vkp_framegen_forget_views(void) {}
 void zfg_discard_history_update(void) {}
 void zfg_commit_history_update(void) {}
 int vkp_framegen_lsfg_npu(void) { return 0; }
@@ -147,6 +156,8 @@ void blendp_destroy(void) {}
 void blendp_forget_image(VkImage i) {}
 void vkp_effects_forget_image(VkImage i) {}
 void blendp_begin_frame(void) {}
+void vkp_effects_begin_frame(void) {}
+void sc_layer_share_npu(void) {}
 int blendp_draw(VkCommandBuffer c, VkImage s, VkFormat sf, int sw, int sh, int sg,
                 VkImage d, VkFormat df, int dw, int dh, const VkImageBlit *b) { return -1; }
 int droiddeck_color_requested(void) { return 0; }

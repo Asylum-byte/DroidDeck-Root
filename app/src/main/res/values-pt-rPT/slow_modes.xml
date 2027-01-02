@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">A velocidade pode estar limitada</string>
+    <string name="slow_saver_label">A Poupança de bateria está ativada</string>
+    <string name="slow_saver_hint">A Poupança de bateria do Android pode reduzir a velocidade. Desative-a nas definições de bateria do Android.</string>
+    <string name="slow_game_mode_label">Modo de jogo: poupança de bateria</string>
+    <string name="slow_game_mode_hint">O modo de jogo “Poupança de bateria” para o DroidDeck pode reduzir a velocidade. Altere-o para o DroidDeck nas definições de jogos do telemóvel.</string>
+    <string name="slow_toast_saver">A Poupança de bateria pode abrandar. Menu: Desempenho.</string>
+    <string name="slow_toast_game_mode">O modo de jogo pode abrandar. Menu: Desempenho.</string>
+    <string name="slow_toast_both">Poupança e modo de jogo podem abrandar. Menu: Desempenho.</string>
+</resources>

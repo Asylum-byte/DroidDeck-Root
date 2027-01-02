@@ -12,6 +12,7 @@
 
 struct vk_api g_vk;
 static void *g_handle;
+static int g_custom;
 static PFN_vkGetInstanceProcAddr g_gip;
 
 int vk_loader_open(const char *driver_path, const char *library_name,
@@ -24,6 +25,7 @@ int vk_loader_open(const char *driver_path, const char *library_name,
             RTLD_LOCAL | RTLD_NOW, ADRENOTOOLS_DRIVER_CUSTOM, tmpdir,
             native_lib_dir, driver_path, library_name, NULL, NULL);
         free(tmpdir);
+        g_custom = g_handle != NULL;
         __android_log_print(g_handle ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR, TAG,
                             "adrenotools Turnip handle=%p (%s / %s)", g_handle,
                             driver_path, library_name);
@@ -46,9 +48,12 @@ int vk_loader_open(const char *driver_path, const char *library_name,
     return g_vk.CreateInstance ? 0 : -1;
 }
 
+int vk_loader_custom(void) { return g_custom; }
+
 void vk_loader_close(void) {
     if (g_handle) dlclose(g_handle);
     g_handle = NULL;
+    g_custom = 0;
     g_gip = NULL;
     memset(&g_vk, 0, sizeof(g_vk));
 }

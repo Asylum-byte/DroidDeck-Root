@@ -58,6 +58,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -769,8 +770,8 @@ internal fun SetupPanel(
                         BoxWithConstraints(Modifier.fillMaxWidth()) {
                             if (maxWidth >= 840.dp && !LocalNarrowPane.current) Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
                                 Column(Modifier.weight(1f)) { device() }
-                                Column(Modifier.weight(1f)) { look(); art(); download() }
-                            } else Column { device(); look(); art(); download() }
+                                Column(Modifier.weight(1f)) { look(); art(); download(); SettingsFileGroup(host, s.settingsCopy, a.onExportSettings, a.onImportSettings, a.onSettingsCopy) }
+                            } else Column { device(); look(); art(); download(); SettingsFileGroup(host, s.settingsCopy, a.onExportSettings, a.onImportSettings, a.onSettingsCopy) }
                         }
                     }
                     DEVELOPER_TAB -> {
@@ -900,7 +901,7 @@ internal fun SetupPanel(
 }
 
 @Composable
-private fun MemoryGroup(s: FrontEndState, a: FrontEndActions, host: MenuHost, onPairWirelessDebugging: () -> Unit) {
+internal fun MemoryGroup(s: FrontEndState, a: FrontEndActions, host: MenuHost, onPairWirelessDebugging: () -> Unit) {
     SettingsGroup(stringResource(R.string.setup_group_memory)) {
         ToggleRow(
             host, "clear-cached-apps", stringResource(R.string.setup_clear_cached),
@@ -917,9 +918,11 @@ private fun MemoryGroup(s: FrontEndState, a: FrontEndActions, host: MenuHost, on
             s.backgroundAppLimit, enabled = s.adbPaired || s.backgroundAppLimit != com.droiddeck.launcher.core.BackgroundAppLimit.OFF,
             onPick = a.onBackgroundAppLimit, sideBySide = true,
         )
-        if (!s.adbPaired) ActionRow(
-            stringResource(R.string.setup_adb_pair), stringResource(R.string.setup_adb_pair_hint),
-            stringResource(R.string.setup_adb_pair_button), onPairWirelessDebugging,
+        ActionRow(
+            stringResource(R.string.setup_adb_pair),
+            stringResource(if (s.adbPaired) R.string.setup_adb_pair_paired_hint else R.string.setup_adb_pair_hint),
+            stringResource(if (s.adbPaired) R.string.setup_adb_pair_again_button else R.string.setup_adb_pair_button),
+            onPairWirelessDebugging,
         )
     }
 }
@@ -990,12 +993,12 @@ internal fun LaunchSettings(s: FrontEndState, a: FrontEndActions, host: MenuHost
             com.droiddeck.launcher.gpu.FrameGen.hasGameOverride(context, it)
         } ?: false)
     }
-    val scalingFilterChoices = SessionPrefs.upscalerChoices(context)
     var gameUpscaler by remember(frameGenProfileKey) {
         mutableStateOf(frameGenProfileKey?.let {
             SessionPrefs.screenEffectsUpscaler(context, "game:$it")
         } ?: SessionPrefs.upscaler(context))
     }
+    val scalingFilterChoices = SessionPrefs.upscalerChoices(context, saved = gameUpscaler)
     var gameUpscalerOverride by remember(frameGenProfileKey) {
         mutableStateOf(frameGenProfileKey?.let { SessionPrefs.hasGameUpscalerOverride(context, it) } ?: false)
     }
@@ -1056,6 +1059,7 @@ internal fun LaunchSettings(s: FrontEndState, a: FrontEndActions, host: MenuHost
             hasGameOverride = gameUpscalerOverride,
             onPick = { mode ->
                 SessionPrefs.setGameUpscaler(context, key, mode)
+                com.droiddeck.launcher.session.NpuScalingFilter.fetch(context, mode)
                 gameUpscaler = SessionPrefs.screenEffectsUpscaler(context, "game:$key")
                 gameUpscalerOverride = SessionPrefs.hasGameUpscalerOverride(context, key)
             },
@@ -1092,10 +1096,12 @@ internal fun LaunchSettings(s: FrontEndState, a: FrontEndActions, host: MenuHost
             }
         }
         if (frameGenProfileKey != null) add { m ->
+            val filter = scalingFilterChoices.firstOrNull { it.first == gameUpscaler }?.second ?: scalingFilterChoices.first().second
+            val hint = scalingFilterHint(gameUpscaler)
             Box(m) {
                 SettingCard(
                     stringResource(R.string.display_filter),
-                    scalingFilterChoices.firstOrNull { it.first == gameUpscaler }?.second ?: scalingFilterChoices.first().second,
+                    if (hint == null) filter else "$filter · $hint",
                     "card:scaling-filter", Modifier.fillMaxSize(),
                 ) {
                     host.open = if (host.open == "scaling-filter") null else "scaling-filter"
@@ -1349,6 +1355,14 @@ internal fun GameSettingsMenus(host: MenuHost, game: com.droiddeck.launcher.fron
     val npuDefault = remember(host.open == key) { npuDefaultHere(appContext, npuHere, npuOff) }
     val npuPrep = if (upscale != null && upscale.engine.npu && npuHere) rememberNpuPrep() else null
     val upFiles by com.droiddeck.launcher.session.UpscaleComponent.state.collectAsState()
+    val upFilterFiles by com.droiddeck.launcher.session.UpscaleComponent.filterState.collectAsState()
+    val upGroups = upscale?.takeIf { host.open == key }?.let { com.droiddeck.launcher.session.UpscaleComponent.groups(it.engine, npuHere) }
+    val upFilesThere by produceState<Boolean?>(null, upGroups, upFiles::class, upFilterFiles::class) {
+        value = null
+        value = upGroups?.let { groups ->
+            withContext(Dispatchers.IO) { runCatching { com.droiddeck.launcher.session.UpscaleComponent.ready(appContext, groups) }.getOrDefault(false) }
+        }
+    }
     val modeLabels = mapOf(
         com.droiddeck.launcher.core.GameUpscaler.Mode.AUTO to stringResource(R.string.game_upscaler_auto),
         com.droiddeck.launcher.core.GameUpscaler.Mode.FSR_XESS to stringResource(R.string.game_upscaler_mode_fsr),
@@ -1383,9 +1397,7 @@ internal fun GameSettingsMenus(host: MenuHost, game: com.droiddeck.launcher.fron
     val filesLabel = when (val f = upFiles) {
         is com.droiddeck.launcher.session.UpscaleComponent.State.Downloading -> stringResource(R.string.game_upscaler_files_downloading, (f.progress * 100).toInt())
         is com.droiddeck.launcher.session.UpscaleComponent.State.Failed -> stringResource(R.string.game_upscaler_files_failed, f.message)
-        else -> if (upscale != null && com.droiddeck.launcher.session.UpscaleComponent.ready(appContext,
-                com.droiddeck.launcher.session.UpscaleComponent.groups(upscale.engine, npuHere)))
-            stringResource(R.string.game_upscaler_files_ready) else stringResource(R.string.game_upscaler_files_missing)
+        else -> upFilesThere?.let { stringResource(if (it) R.string.game_upscaler_files_ready else R.string.game_upscaler_files_missing) }
     }
     fun pickUpscale(choice: com.droiddeck.launcher.core.GameUpscaler.Choice?) =
         saveUpscaleChoice(appContext, scope, upscale, choice, npuHere, npuOff) { state.save(it) }
@@ -1544,15 +1556,15 @@ internal fun GameSettingsMenus(host: MenuHost, game: com.droiddeck.launcher.fron
             MenuItem(scaledLabels.getValue(scale), checked = resolution == choice, enabled = ready,
                 detail = sizeLabel(com.droiddeck.launcher.core.GameResolution.resolve(choice, screen))) { pickResolution(choice) }
         }
+        val selectedAspect = com.droiddeck.launcher.core.GameResolution.presetAspect(resolution, screen)
         com.droiddeck.launcher.core.GameResolution.aspects.forEach { aspect ->
             val sizes = com.droiddeck.launcher.core.GameResolution.sizesFor(aspect, screen)
-            MenuItem(aspect.label, checked = resolution in aspect.sizes, enabled = ready,
+            MenuItem(aspect.label, checked = aspect == selectedAspect, enabled = ready,
                 detail = sizes.joinToString(" · ") { "${it.width}×${it.height}" },
                 trailing = { Text("›", fontSize = 16.sp, color = colors.onSurfaceVariant) },
             ) { host.open = "$resKey-${aspect.label}" }
         }
-        val fixed = resolution as? com.droiddeck.launcher.core.GameResolution.Fixed
-        val customValue = fixed?.takeIf { f -> com.droiddeck.launcher.core.GameResolution.aspects.none { f in it.sizes } }
+        val customValue = com.droiddeck.launcher.core.GameResolution.customFixed(resolution, screen)
         MenuItem(
             if (customValue == null) stringResource(R.string.mode_res_custom) else stringResource(R.string.mode_res_custom_value, customValue.width, customValue.height),
             checked = customValue != null, enabled = ready,
@@ -1850,6 +1862,26 @@ internal fun OnboardingCard(limitBlocks: Boolean = false, onSetUpLimit: () -> Un
                         if (row.percent >= 0) LinearProgressIndicator(progress = { row.percent / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(3.dp))
                         else LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(3.dp))
                     }
+                }
+            }
+        }
+        val ctx = LocalContext.current
+        val card = remember(com.droiddeck.launcher.storage.StorageState.mounts) { com.droiddeck.launcher.session.ProtonOnCard.card(ctx) != null }
+        if (card) {
+            var onCard by remember { mutableStateOf(com.droiddeck.launcher.session.SessionPrefs.allOnCard(ctx)) }
+            val label = stringResource(R.string.storage_card_all)
+            Box(Modifier.fillMaxWidth().height(1.dp).background(pal.line))
+            Row(
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground)
+                    Text(stringResource(R.string.storage_card_all_hint), fontSize = 13.sp, color = colors.onSurfaceVariant)
+                }
+                ToggleSwitch(onCard, label = label) {
+                    onCard = it
+                    if (it) com.droiddeck.launcher.session.SessionPrefs.setAllOnCard(ctx, true) else com.droiddeck.launcher.session.CardCaches.leaveCard(ctx)
                 }
             }
         }

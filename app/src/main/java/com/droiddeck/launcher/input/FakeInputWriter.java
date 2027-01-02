@@ -57,8 +57,8 @@ public class FakeInputWriter {
     private static final int EVENT_SIZE = 24;
     static final int MAX_EVENTS_PER_UPDATE = 32;
     private static final int BUFFER_SIZE = EVENT_SIZE * MAX_EVENTS_PER_UPDATE;
-    private static final int MAX_FAKE_INPUT_SLOTS = 5;
     public static final int MOUSE_SLOT = 4;
+    private static final int MAX_FAKE_INPUT_SLOTS = PadBridge.SLOTS + 1;
 
     private static final int RING_CAPACITY_EVENTS = 4096;
     private static final int RING_HEADER_SIZE = 64;
@@ -166,6 +166,7 @@ public class FakeInputWriter {
 
     private final boolean[] prevButtonStates = new boolean[12];
     private boolean prevQam;
+    private boolean steamButtonDown;
     private int prevThumbLX, prevThumbLY, prevThumbRX, prevThumbRY;
     private int prevTriggerL, prevTriggerR;
     private int prevHatX, prevHatY;
@@ -196,12 +197,9 @@ public class FakeInputWriter {
     }
 
 
-    public static void prepareRingSlots(File fakeInputDir, int slotCount) {
-        int boundedSlotCount = Math.max(0, Math.min(slotCount, MAX_FAKE_INPUT_SLOTS));
+    public static void prepareRingSlots(File fakeInputDir) {
         synchronized (RING_LOCK) {
-            for (int slot = 0; slot < boundedSlotCount; slot++) {
-                ensureRingSlotLocked(slot, fakeInputDir);
-            }
+            prepareRingSlotsLocked(fakeInputDir, MAX_FAKE_INPUT_SLOTS);
         }
     }
 
@@ -463,7 +461,7 @@ public class FakeInputWriter {
             nativeStoreFence();
             ring.putLong(RING_WRITE_SEQ_OFFSET, writeSeq);
             nativeWake(ring, RING_WRITE_SEQ_OFFSET);
-            if (slot == 0 && ReportSignal.deck(ring.getInt(PAD_TYPE_OFFSET))) signalReport(ring);
+            if (slot == 0 && ReportSignal.needsWake(ring.getInt(PAD_TYPE_OFFSET))) signalReport(ring);
         }
         return true;
     }
@@ -495,8 +493,9 @@ public class FakeInputWriter {
     }
 
     static final class ReportSignal {
-        static boolean deck(int type) {
-            return (type & PAD_TYPE_SET) == 0 || (type & 0xff) == PAD_TYPE_DECK;
+        static boolean needsWake(int type) {
+            int pad = type & 0xff;
+            return (type & PAD_TYPE_SET) == 0 || pad == PAD_TYPE_DECK || pad == PAD_TYPE_STEAM;
         }
 
         // Zero excludes other slots and older rings. A streaming sensor keeps readers on the active cadence.
@@ -895,6 +894,11 @@ public class FakeInputWriter {
     }
 
     public synchronized void writePad(PadState state) {
+        // Every controller ends here. On the way down, so that Steam's held web helpers are reading back before Steam
+        // asks them for the menu.
+        boolean steam = state.isDown(PadState.GUIDE) || state.isDown(PadState.QAM);
+        if (steam && !steamButtonDown) com.droiddeck.launcher.core.SteamSleep.INSTANCE.wake(0);
+        steamButtonDown = steam;
         long now = SystemClock.uptimeMillis();
         long due = axisPacing.dueAt(now, !pendingFullResend && onlyAxesMove(state));
         if (due > now) {

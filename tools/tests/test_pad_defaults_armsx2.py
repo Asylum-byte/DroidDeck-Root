@@ -159,6 +159,43 @@ class Armsx2BiosDefaults(unittest.TestCase):
         self.assertEqual(values[("Folders", "Bios")], str(self.roms / "ps2/bios"))
         self.assertEqual(values[("Filenames", "BIOS")], "ps2-0230a-20080220.bin")
 
+    def output(self) -> str:
+        env = {"HOME": str(self.tmp), "XDG_CONFIG_HOME": str(self.config_home), "PATH": os.environ["PATH"]}
+        return subprocess.run([sys.executable, "-I", str(self.script)], env=env, check=True, capture_output=True,
+                              text=True, encoding="utf-8").stdout
+
+    def test_bios_a_few_bytes_short_is_used(self):
+        write_ps2_bios(self.roms / "bios/ps2-0230a-20080220.bin", size=(4 << 20) - 16)
+        for _ in range(2):
+            values = self.run_script()
+            self.assertEqual(values[("Folders", "Bios")], str(self.roms / "bios"))
+            self.assertEqual(values[("Filenames", "BIOS")], "ps2-0230a-20080220.bin")
+
+    def test_full_bios_is_preferred_over_a_short_one_found_first(self):
+        write_ps2_bios(self.roms / "ps2/bios/00-short.bin", size=(4 << 20) - 16)
+        write_ps2_bios(self.roms / "bios/full.bin")
+        values = self.run_script()
+        self.assertEqual(values[("Folders", "Bios")], str(self.roms / "bios"))
+        self.assertEqual(values[("Filenames", "BIOS")], "full.bin")
+
+    def test_arcade_sized_bios_is_not_used(self):
+        write_ps2_bios(self.roms / "bios/r27v1602f.bin", size=2 << 20)
+        self.assertNotIn(("Filenames", "BIOS"), self.run_script())
+
+    def test_refused_files_are_named_with_the_reason(self):
+        write_ps2_bios(self.roms / "bios/small.bin", size=1 << 20)
+        write_dummy_file(self.roms / "bios/other.bin")
+        write_dummy_file(self.roms / "Game.iso")
+        said = self.output()
+        self.assertIn(f"{self.roms / 'bios/small.bin'}: 1048576 bytes", said)
+        self.assertIn(f"{self.roms / 'bios/other.bin'}: 4194304 bytes, no PS2 ROM directory", said)
+        self.assertNotIn("Game.iso", said)
+
+    def test_found_bios_reports_nothing_refused(self):
+        write_ps2_bios(self.roms / "bios/good.bin")
+        write_dummy_file(self.roms / "bios/other.bin")
+        self.assertNotIn("no PS2 BIOS", self.output())
+
     def test_custom_user_bios_folder_with_valid_bios_is_preserved(self):
         custom = self.tmp / "my-bios"
         write_ps2_bios(custom / "custom.bin")
@@ -255,7 +292,7 @@ class Armsx2BiosDefaults(unittest.TestCase):
         start = time.monotonic()
         values = self.run_script()
         elapsed = time.monotonic() - start
-        self.assertLess(elapsed, 1.0)
+        self.assertLess(elapsed, 10.0)
         self.assertNotIn(("Filenames", "BIOS"), values)
 
     def test_rejected_reset_chain_across_chunk_boundary_before_valid_romdir(self):

@@ -9,6 +9,12 @@ public final class WaylandCompositor {
 
     private WaylandCompositor() {}
 
+    /**
+     * Loads the library for the other classes that use it. They must not load it themselves: its JNI_OnLoad waits for
+     * this class to be initialized, and this class's initializer waits for a load already running on another thread.
+     */
+    public static void load() {}
+
     public static native boolean frameWorkerProbeEnabled();
     public static native boolean frameWorkerProbeGrant(int owner, int pid, long expires, String path, long dev, long ino, long startTicks);
     public static native void frameWorkerProbeRevoke(int owner, int pid);
@@ -452,6 +458,9 @@ public final class WaylandCompositor {
 
     public static native void nativeSetUpscaler(int mode);
 
+    /** The folder with the QNN files for the NPU scaling filter and their HTP generation; null = no NPU. */
+    public static native void nativeSetNpuUpscalerDir(String dir, String arch);
+
     public static native void nativeSetUpscaleSharpness(int sharpness);
 
     public static native void nativeSetUpscaleFrameGenOrder(int order);
@@ -479,6 +488,9 @@ public final class WaylandCompositor {
     public static native void nativeSetCardboardPoseFile(String path);
 
     public static native void nativeSetFpsLimit(int fps);
+
+    /** The rate of this window's screen ticks, or 0 when the game is shown on another screen. */
+    public static native void nativeSetTickRate(float hz);
 
     public static native void nativeSetBlackFrameInsertion(boolean on);
 

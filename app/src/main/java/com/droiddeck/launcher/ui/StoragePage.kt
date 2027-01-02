@@ -58,7 +58,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -85,9 +87,12 @@ import coil.compose.AsyncImage
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.files.InAppFilePicker
 import com.droiddeck.launcher.session.GameStorage
+import com.droiddeck.launcher.session.CardCaches
+import com.droiddeck.launcher.session.CardPrograms
 import com.droiddeck.launcher.session.ProtonOnCard
 import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.storage.Bucket
+import com.droiddeck.launcher.storage.CardVolume
 import com.droiddeck.launcher.storage.CleanItem
 import com.droiddeck.launcher.storage.ComponentUsage
 import com.droiddeck.launcher.storage.GameUsage
@@ -107,6 +112,8 @@ import com.droiddeck.launcher.stores.StoreInstallRoot
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 
 private val BucketColors = mapOf(
     Bucket.GAMES to Color(0xFF4B9CF5),
@@ -123,6 +130,7 @@ private val Shape22 = RoundedCornerShape(18.dp)
 
 private fun gb(bytes: Long) = StorageState.format(bytes)
 private const val ONE_MB = 1024L * 1024
+private const val ONE_GB = 1024 * ONE_MB
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -134,6 +142,13 @@ internal fun StoragePanel(s: FrontEndState, a: FrontEndActions) {
     val summary = report?.let { remember(it, StorageState.keepGameFiles) { StorageSummary.of(it) } } ?: StorageState.saved
     LaunchedEffect(Unit) { StorageState.refresh(ctx); AgentStorage.measure(ctx) }
     LaunchedEffect(s.sessionRunning) { if (!s.sessionRunning) StorageState.refresh(ctx, force = report != null) }
+    var wasBusy by remember { mutableStateOf(s.busy) }
+    var hadDesktop by remember { mutableStateOf(s.desktopPresent) }
+    LaunchedEffect(s.busy, s.desktopPresent) {
+        if ((wasBusy && !s.busy) || hadDesktop != s.desktopPresent) StorageState.refresh(ctx, force = true)
+        wasBusy = s.busy
+        hadDesktop = s.desktopPresent
+    }
     if (summary == null) {
         Measuring { StorageState.refresh(ctx, force = true) }
         return
@@ -143,7 +158,7 @@ internal fun StoragePanel(s: FrontEndState, a: FrontEndActions) {
     LaunchedEffect(view) {
         StorageState.lastFreed = null
         StorageState.lastError = null
-        runCatching { top.bringIntoView() }
+        top.scrollIntoView()
     }
     Box(Modifier.fillMaxWidth().height(1.dp).bringIntoViewRequester(top))
     // Until this run's scan lands, the overview shows the saved summary and an opened section waits under its own header.
@@ -156,7 +171,7 @@ internal fun StoragePanel(s: FrontEndState, a: FrontEndActions) {
         "games" -> GamesView(report, s.sessionRunning, a) { view = "overview" }
         "data" -> GameDataView(report, s.sessionRunning, onCleanUp = { cleanup = true }) { view = "overview" }
         "components" -> ComponentsView(report, s.sessionRunning) { view = "overview" }
-        "desktop" -> DesktopView(report, s.sessionRunning) { view = "overview" }
+        "desktop" -> DesktopView(report, s, a) { view = "overview" }
         "stores" -> StoreGamesView(report, s.sessionRunning) { view = "overview" }
         "tools" -> ToolsView(report, s.sessionRunning) { view = "overview" }
         "system" -> SystemView(report, s.sessionRunning) { view = "overview" }
@@ -166,7 +181,7 @@ internal fun StoragePanel(s: FrontEndState, a: FrontEndActions) {
 
 private val SECTIONS = mapOf(
     "games" to R.string.storage_games, "data" to R.string.storage_game_data, "components" to R.string.storage_components,
-    "desktop" to R.string.storage_desktop, "stores" to R.string.storage_stores, "tools" to R.string.storage_tools,
+    "desktop" to R.string.rail_desktop, "stores" to R.string.storage_stores, "tools" to R.string.storage_tools,
     "system" to R.string.storage_system,
 )
 
@@ -365,18 +380,14 @@ private fun OverviewContent(
     val summary = Modifier.fillMaxWidth().padding(top = 8.dp).clip(Shape14).background(colors.surface).border(1.dp, pal.line, Shape14)
         .padding(horizontal = 18.dp, vertical = 14.dp)
     val usage: @Composable (Modifier) -> Unit = { m -> Column(m) {
-            FlowRow(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.storage_internal), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = colors.onBackground)
-                Text(stringResource(R.string.storage_used_of, gb(used), gb(report.total)), fontSize = 15.sp, color = colors.onSurfaceVariant)
-                Pill(stringResource(R.string.storage_free, gb(report.free)), if (low) AttentionAmber else pal.good)
-            }
+            VolumeTitle(stringResource(R.string.storage_internal), used, report.total, report.free, low)
             val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(report.at))
             Text(
                 stringResource(R.string.storage_droiddeck_uses, gb(report.droiddeck), time) +
                     if (StorageState.scanning) " · " + stringResource(R.string.storage_rescanning) else "",
                 fontSize = 13.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp),
             )
-            UsageBar(report, Modifier.padding(top = 12.dp, bottom = 10.dp))
+            UsageBar(report.buckets, report.total, report.free, Modifier.padding(top = 12.dp, bottom = 10.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Bucket.entries.forEach { Legend(BucketColors.getValue(it), bucketLabel(it)) }
                 Legend(OtherApps, stringResource(R.string.storage_other_apps))
@@ -403,11 +414,13 @@ private fun OverviewContent(
         Box(Modifier.fillMaxWidth().height(1.dp).background(pal.line))
         freeable(Modifier.fillMaxWidth())
     }
+    StorageState.cards.forEach { CardUsage(it, summary) }
     if (sessionRunning) {
         Spacer(Modifier.height(8.dp))
         Note(stringResource(R.string.storage_session_running))
     }
     DefaultStorageGroup()
+    CardGroup(sessionRunning)
     SharedStorageGroup()
     SectionTitle(stringResource(R.string.storage_where), null)
     val unused = report.unusedTools
@@ -442,10 +455,15 @@ private fun OverviewContent(
                 report.buckets.getValue(Bucket.STORES), m, onClick = openTile("stores"))
         },
         { m ->
-            BucketCard(Bucket.DESKTOP, Icons.Outlined.Monitor, stringResource(R.string.storage_desktop),
+            val detail = if (report.desktop > 0) {
+                "${stringResource(R.string.content_linux_desktop)} ${gb(report.desktop)} · " +
+                    pluralStringResource(R.plurals.storage_desktop_apps, report.flatpakApps, report.flatpakApps)
+            } else {
                 pluralStringResource(R.plurals.storage_desktop_apps, report.flatpakApps, report.flatpakApps) +
-                    " · " + stringResource(R.string.storage_desktop_shared, gb(report.flatpakShared)),
-                report.buckets.getValue(Bucket.DESKTOP), m, onClick = openTile("desktop"))
+                    " · " + stringResource(R.string.storage_desktop_shared, gb(report.flatpakShared))
+            }
+            BucketCard(Bucket.DESKTOP, Icons.Outlined.Monitor, stringResource(R.string.rail_desktop),
+                detail, report.buckets.getValue(Bucket.DESKTOP), m, onClick = openTile("desktop"))
         },
         { m ->
             val clearable = report.systemClearable + agentBytes().sumOf { it.second }
@@ -476,22 +494,52 @@ private fun bucketLabel(bucket: Bucket) = stringResource(when (bucket) {
     Bucket.TOOLS -> R.string.storage_legend_tools
     Bucket.COMPONENTS -> R.string.storage_legend_components
     Bucket.STORES -> R.string.storage_legend_stores
-    Bucket.DESKTOP -> R.string.storage_legend_desktop
+    Bucket.DESKTOP -> R.string.rail_desktop
     Bucket.SYSTEM -> R.string.storage_legend_system
     Bucket.DROIDDECK -> R.string.storage_legend_app
 })
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun UsageBar(report: StorageSummary, modifier: Modifier) {
-    val total = report.total.coerceAtLeast(1).toFloat()
-    val other = (report.total - report.free - report.droiddeck).coerceAtLeast(0)
+private fun VolumeTitle(name: String, used: Long, total: Long, free: Long, low: Boolean) {
+    FlowRow(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(name, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+        Text(stringResource(R.string.storage_used_of, gb(used), gb(total)), fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Pill(stringResource(R.string.storage_free, gb(free)), if (low) AttentionAmber else LocalPalette.current.good)
+    }
+}
+
+/** An SD card or a USB drive. What is on it shows once it is measured, which takes a while on a slow card. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CardUsage(card: CardVolume, modifier: Modifier) {
+    val sizes = card.sizes
+    Column(modifier.testTag("storage-card-usage")) {
+        VolumeTitle(card.name, card.used, card.total, card.free, card.free < ONE_GB)
+        val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(card.at))
+        Text(
+            if (sizes == null) stringResource(R.string.storage_measuring) else stringResource(R.string.storage_droiddeck_uses, gb(card.droiddeck), time),
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp),
+        )
+        UsageBar(sizes.orEmpty(), card.total, card.free, Modifier.padding(top = 12.dp, bottom = if (sizes == null) 0.dp else 10.dp))
+        if (sizes != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Bucket.entries.filter { it in sizes }.forEach { Legend(BucketColors.getValue(it), bucketLabel(it)) }
+            if (card.used > card.droiddeck) Legend(OtherApps, stringResource(R.string.storage_other_files))
+        }
+    }
+}
+
+@Composable
+private fun UsageBar(buckets: Map<Bucket, Long>, size: Long, free: Long, modifier: Modifier) {
+    val total = size.coerceAtLeast(1).toFloat()
+    val other = (size - free - buckets.values.sum()).coerceAtLeast(0)
     Row(modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp)).background(Color(0xFF0A0C0F))) {
         Bucket.entries.forEach { b ->
-            val v = report.buckets.getValue(b)
+            val v = buckets[b] ?: 0L
             if (v > 0) Box(Modifier.weight(v / total).fillMaxHeight().background(BucketColors.getValue(b)))
         }
         if (other > 0) Box(Modifier.weight(other / total).fillMaxHeight().background(OtherApps))
-        if (report.free > 0) Spacer(Modifier.weight(report.free / total))
+        if (free > 0) Spacer(Modifier.weight(free / total))
     }
 }
 
@@ -813,7 +861,6 @@ private fun ToolsView(report: StorageReport, sessionRunning: Boolean, onBack: ()
     }
     if (sessionRunning) { Note(stringResource(R.string.storage_session_running)); Spacer(Modifier.height(4.dp)) }
     ActionStatus()
-    ProtonCardGroup(sessionRunning)
     SectionTitle(stringResource(R.string.storage_in_use), null)
     ToolList(inUse, sessionRunning) { }
     if (unused.isNotEmpty()) {
@@ -851,18 +898,73 @@ private fun ToolsView(report: StorageReport, sessionRunning: Boolean, onBack: ()
     )
 }
 
+private class CardSwitch(val kind: CardCaches.Kind?, val label: Int, val hint: Int) {
+    val tag get() = kind?.key ?: "proton"
+}
+
+private val CARD_SWITCHES = listOf(
+    CardSwitch(null, R.string.storage_proton_card, R.string.storage_proton_card_hint),
+    CardSwitch(CardCaches.Kind.SHADERS, R.string.storage_card_shaders, R.string.storage_card_shaders_hint),
+    CardSwitch(CardCaches.Kind.GAME_CODE, R.string.storage_card_game_code, R.string.storage_card_game_code_hint),
+    CardSwitch(CardCaches.Kind.WINDOWS, R.string.storage_card_windows, R.string.storage_card_windows_hint),
+    CardSwitch(CardCaches.Kind.STEAM_UPDATES, R.string.storage_card_steam_updates, R.string.storage_card_steam_updates_hint),
+    CardSwitch(CardCaches.Kind.STEAM_ART, R.string.storage_card_steam_art, R.string.storage_card_steam_art_hint),
+    CardSwitch(CardCaches.Kind.STEAM_TOOLS, R.string.storage_card_steam_tools, R.string.storage_card_steam_tools_hint),
+    CardSwitch(CardCaches.Kind.PROGRAMS, R.string.storage_card_programs, R.string.storage_card_programs_hint),
+)
+
 @Composable
-private fun ProtonCardGroup(sessionRunning: Boolean) {
+private fun CardGroup(sessionRunning: Boolean) {
     val ctx = LocalContext.current
-    val card = remember { ProtonOnCard.card(ctx) }
-    var on by remember { mutableStateOf(SessionPrefs.protonOnCard(ctx)) }
-    if (card == null && !on) return
-    SettingsGroup(stringResource(R.string.gstore_sd_card)) {
-        SettingsRow(stringResource(R.string.storage_proton_card), stringResource(R.string.storage_proton_card_hint)) {
+    var changes by remember { mutableIntStateOf(0) }
+    val card = remember(changes, StorageState.mounts) { ProtonOnCard.card(ctx) } != null || StorageState.cards.isNotEmpty()
+    val states = remember(changes) {
+        CARD_SWITCHES.associateWith { s -> SessionPrefs.staysOnCard(ctx, s.kind) }
+            .filter { (s, on) -> s.kind != CardCaches.Kind.PROGRAMS || on || CardPrograms.offered(ctx) }
+    }
+    if (!card && states.keys.none { SessionPrefs.onCard(ctx, it.kind) }) return
+    val inside by produceState(emptyMap<CardSwitch, Long>(), changes) {
+        value = withContext(Dispatchers.IO) {
+            states.filterValues { !it }.keys.associateWith { runCatching { if (it.kind == null) ProtonOnCard.inside(ctx) else CardCaches.inside(ctx, it.kind) }.getOrDefault(0L) }
+        }
+    }
+    val labels = states.keys.map { stringResource(it.label) }
+    val jump = SettingsJump.target?.label
+    var open by remember { mutableStateOf(false) }
+    if (jump != null && jump in labels) SideEffect { open = true }
+
+    @Composable
+    fun row(label: Int, hint: Int, tag: String, on: Boolean, frees: Long, move: (Boolean, (Long?) -> Unit) -> Unit) {
+        val moving = StorageState.cardMove?.takeIf { it.tag == tag }
+        val problem = StorageState.lastError?.takeIf { StorageState.cardProblem == tag }
+        val size = if (frees >= ONE_MB) " " + stringResource(R.string.storage_card_frees, gb(frees)) else ""
+        val text = when {
+            moving != null -> StorageState.progress ?: stringResource(R.string.common_working)
+            !card -> stringResource(R.string.storage_card_insert)
+            problem != null -> stringResource(R.string.storage_failed, problem)
+            else -> stringResource(hint) + size
+        }
+        SettingsRow(stringResource(label), text) {
             ToggleSwitch(
-                on, enabled = !sessionRunning && !StorageState.busy && (card != null || on),
-                label = stringResource(R.string.storage_proton_card), modifier = Modifier.testTag("setting-proton-card"),
-            ) { StorageState.protonOnCard(ctx, it) { on = SessionPrefs.protonOnCard(ctx) } }
+                moving?.on ?: on, enabled = !sessionRunning && !StorageState.busy && card,
+                label = stringResource(label), modifier = Modifier.testTag("setting-$tag-card"),
+            ) { move(it) { changes++ } }
+        }
+    }
+    SettingsGroup(stringResource(R.string.gstore_sd_card)) {
+        row(
+            R.string.storage_card_all, R.string.storage_card_all_hint, "all", states.values.all { it },
+            states.filterValues { !it }.keys.sumOf { inside[it] ?: 0L },
+        ) { on, done -> StorageState.allOnCard(ctx, on, done) }
+        SettingsRow(stringResource(R.string.storage_card_choose), null) {
+            SecondaryButton(
+                stringResource(if (open) R.string.common_hide else R.string.setup_details), compact = true,
+                modifier = Modifier.testTag("card-choose"),
+            ) { open = !open }
+        }
+        // A move's progress, and what stopped it, stay in sight
+        for ((s, on) in states) if (open || s.tag == StorageState.cardMove?.tag || s.tag == StorageState.cardProblem) row(s.label, s.hint, s.tag, on, if (on) 0L else inside[s] ?: 0L) { to, done ->
+            if (s.kind == null) StorageState.protonOnCard(ctx, to, done) else StorageState.cacheOnCard(ctx, s.kind, to, done)
         }
     }
 }
@@ -940,6 +1042,8 @@ internal fun LowSpaceDialog(free: Long, warn: Boolean, onWarnChange: (Boolean) -
 
 @Composable
 private fun ActionStatus() {
+    // The switch that moves something to a card says so itself
+    if (StorageState.cardMove != null || StorageState.cardProblem != null) return
     val pal = LocalPalette.current
     val colors = MaterialTheme.colorScheme
     when {
@@ -1473,16 +1577,47 @@ internal fun ComponentsView(report: StorageReport, sessionRunning: Boolean, onBa
 }
 
 @Composable
-private fun DesktopView(report: StorageReport, sessionRunning: Boolean, onBack: () -> Unit) {
+internal fun DesktopView(report: StorageReport, s: FrontEndState, a: FrontEndActions, onBack: () -> Unit) {
     val ctx = LocalContext.current
-    val busy = sessionRunning || StorageState.busy
+    val busy = s.sessionRunning || s.busy || StorageState.busy
+    val desktopPresent = report.desktopPresent && s.desktopPresent
+    var confirmDesktop by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<com.droiddeck.launcher.storage.FlatpakUsage?>(null) }
     var confirmPrune by remember { mutableStateOf(false) }
-    SubHeader(stringResource(R.string.storage_desktop), stringResource(R.string.storage_desktop_detail, gb(report.flatpak)), onBack) {
+    val detail = if (desktopPresent) gb(report.desktopBytes + report.flatpak)
+    else stringResource(R.string.storage_desktop_detail, gb(report.flatpak))
+    SubHeader(stringResource(R.string.rail_desktop), detail, onBack) {
         PrimaryButton(stringResource(R.string.storage_desktop_prune), compact = true, enabled = !busy && report.flatpakRuntimes + report.flatpakCache >= ONE_MB) { confirmPrune = true }
     }
     ActionStatus()
-    if (sessionRunning) { Note(stringResource(R.string.storage_session_running)); Spacer(Modifier.height(4.dp)) }
+    if (s.busy && s.stage.isNotEmpty()) {
+        val pal = LocalPalette.current
+        val colors = MaterialTheme.colorScheme
+        Row(
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(Shape14).background(colors.surface).border(1.dp, pal.line, Shape14).padding(12.dp),
+        ) {
+            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp), color = pal.signal)
+            Text(
+                if (s.percent >= 0) stringResource(R.string.setup_runtime_progress, s.stage, s.percent) else s.stage,
+                fontSize = 13.sp, color = colors.onBackground,
+            )
+        }
+    }
+    if (s.sessionRunning) { Note(stringResource(R.string.storage_session_running)); Spacer(Modifier.height(4.dp)) }
+    if (desktopPresent) {
+        SectionTitle(stringResource(R.string.content_linux_desktop), gb(report.desktopBytes).takeIf { report.desktopBytes > 0 })
+        ListCard {
+            ItemRow(
+                stringResource(R.string.content_linux_desktop), stringResource(R.string.content_linux_desktop_hint), report.desktopBytes, true,
+                action = {
+                    SecondaryButton(stringResource(R.string.storage_uninstall), compact = true, enabled = !busy && !s.runtimeActionsBlocked) {
+                        confirmDesktop = true
+                    }
+                },
+            )
+        }
+    }
     SectionTitle(stringResource(R.string.storage_desktop_apps_title), null)
     ListCard {
         if (report.flatpakApps.isEmpty()) Text(stringResource(R.string.storage_desktop_none), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
@@ -1496,6 +1631,10 @@ private fun DesktopView(report: StorageReport, sessionRunning: Boolean, onBack: 
         ItemRow(stringResource(R.string.storage_desktop_runtimes), stringResource(R.string.storage_desktop_runtimes_detail), report.flatpakRuntimes, false)
         ItemRow(stringResource(R.string.storage_desktop_cache), stringResource(R.string.storage_desktop_cache_detail), report.flatpakCache, true)
     }
+    if (confirmDesktop) ConfirmDialog(
+        stringResource(R.string.desktop_uninstall_title), stringResource(R.string.desktop_remove_text),
+        stringResource(R.string.storage_uninstall), onConfirm = a.onRemoveDesktop, onDismiss = { confirmDesktop = false },
+    )
     confirm?.let { app ->
         ConfirmDialog(stringResource(R.string.storage_uninstall_title, app.name), stringResource(R.string.storage_flatpak_uninstall_body, gb(app.bytes)),
             stringResource(R.string.storage_uninstall), onConfirm = { StorageState.uninstallFlatpak(ctx, app.id) }, onDismiss = { confirm = null })

@@ -18,7 +18,7 @@ class NavTabsTest : NavTabsFixture() {
 
     @Test fun aFreshInstallShowsTheDefaultBarMoreAndHiddenTabs() {
         assertEquals(listOf("steam", "desktop", "games", "downloads", "setup", "updates", NavTabs.MORE), navigationKeys(state()))
-        assertEquals(listOf("frozen", "stores", "recomps", "soundtracks", "components", "storage", "sync", "decky", "boot-movies", "npu"), NavTabs.more(state()))
+        assertEquals(listOf("terminal", "frozen", "stores", "recomps", "soundtracks", "components", "files", "storage", "sync", "decky", "boot-movies", "npu", "remote-controller", "mods"), NavTabs.more(state()))
         assertEquals(TabPlace.HIDDEN, NavTabs.place(state(), "android-apps"))
         assertEquals(TabPlace.HIDDEN, NavTabs.place(state(), "agent"))
         assertFalse(com.droiddeck.launcher.agent.AgentTab.shown)
@@ -49,7 +49,7 @@ class NavTabsTest : NavTabsFixture() {
     @Test fun shelvedTabsLeaveTheBarAndAddMoreAtTheEnd() {
         place("desktop", TabPlace.MORE)
         val s = state()
-        assertEquals(listOf("desktop", "frozen", "stores", "recomps", "soundtracks", "components", "storage", "sync", "decky", "boot-movies", "npu"), NavTabs.more(s))
+        assertEquals(listOf("desktop", "terminal", "frozen", "stores", "recomps", "soundtracks", "components", "files", "storage", "sync", "decky", "boot-movies", "npu", "remote-controller", "mods"), NavTabs.more(s))
         assertEquals(NavTabs.MORE, navigationKeys(s).last())
         assertFalse("desktop" in navigationKeys(s))
     }
@@ -89,7 +89,7 @@ class NavTabsTest : NavTabsFixture() {
         NavTabs.load(ctx)
         val s = state()
         assertEquals(listOf("steam", "games", "desktop", "components", "setup", "updates", NavTabs.MORE), navigationKeys(s))
-        assertEquals(listOf("frozen", "recomps", "storage", "sync", "decky", "boot-movies", "npu"), NavTabs.more(s))
+        assertEquals(listOf("frozen", "recomps", "terminal", "files", "storage", "sync", "decky", "boot-movies", "npu", "remote-controller", "mods"), NavTabs.more(s))
         listOf("stores", "downloads", "soundtracks", "android-apps", "agent").forEach { assertEquals(it, TabPlace.HIDDEN, NavTabs.place(s, it)) }
         val prefs = ctx.getSharedPreferences("session", Context.MODE_PRIVATE)
         assertFalse(prefs.contains("gameStoresEnabled"))
@@ -128,7 +128,7 @@ class NavTabsTest : NavTabsFixture() {
         assertEquals(TabPlace.HIDDEN, NavTabs.place(state(), "stores"))
         assertEquals(TabPlace.MORE, NavTabs.place(state(), "components"))
         assertEquals(TabPlace.BAR, NavTabs.place(state(), "downloads"))
-        assertEquals(listOf("frozen", "recomps", "components", "storage", "sync", "decky", "boot-movies", "npu"), NavTabs.more(state()))
+        assertEquals(listOf("terminal", "frozen", "recomps", "components", "files", "storage", "sync", "decky", "boot-movies", "npu", "remote-controller", "mods"), NavTabs.more(state()))
     }
 
     @Test fun movingSwapsWithTheNextVisibleTabAndPersists() {
@@ -139,23 +139,42 @@ class NavTabsTest : NavTabsFixture() {
     }
 
     @Test fun tabsMissingFromASavedOrderSlotInAfterTheirDefaultNeighbour() {
-        assertEquals(listOf("updates", "stores", "recomps", "soundtracks", "components", "storage", "sync", "decky", "boot-movies", "npu", "companions", "nexus", "android-apps", "agent", "steam", "desktop", "games", "frozen", "downloads", "setup"),
+        assertEquals(listOf("updates", "stores", "recomps", "soundtracks", "components", "files", "storage", "sync", "decky", "boot-movies", "npu", "companions", "remote-controller", "mods", "android-apps", "agent", "steam", "desktop", "terminal", "games", "frozen", "downloads", "setup"),
             NavTabs.arrange(listOf("updates", "steam")))
-        assertEquals(listOf("games", "frozen", "downloads", "steam", "setup", "stores", "recomps", "soundtracks", "desktop", "components", "storage", "sync", "decky", "boot-movies", "npu", "companions", "nexus", "android-apps", "agent", "updates"),
+        assertEquals(listOf("games", "frozen", "downloads", "steam", "setup", "stores", "recomps", "soundtracks", "desktop", "terminal", "components", "files", "storage", "sync", "decky", "boot-movies", "npu", "companions", "remote-controller", "mods", "android-apps", "agent", "updates"),
             NavTabs.arrange(listOf("games", "steam", "setup", "stores", "desktop", "components", "android-apps", "updates", "bogus")))
     }
 
-    @Test fun nexusIsListedOnlyWithAnOAuthClient() {
+    @Test fun modsIsListedWithoutAnOAuthClientAndNexusJoinsItWithOne() {
+        assertTrue(MODS_TAB in NavTabs.listed(state()))
         assertFalse(NEXUS_TAB in NavTabs.listed(state()))
-        assertFalse(NEXUS_TAB in NavTabs.listed(dualScreen()))
+        assertFalse(ModsSection.NEXUS in ModsSection.listed())
         com.droiddeck.launcher.nexus.NexusOAuth.client = "test-client"
-        assertTrue(NEXUS_TAB in NavTabs.listed(state()))
-        assertTrue(NEXUS_TAB in NavTabs.listed(dualScreen()))
+        assertEquals(ModsSection.NEXUS, ModsSection.listed().first())
+        assertFalse(NEXUS_TAB in NavTabs.listed(state()))
+    }
+
+    @Test fun aSavedNexusTabBecomesModsInItsPlace() {
+        ctx.getSharedPreferences("session", Context.MODE_PRIVATE).edit()
+            .putInt("navTabLayout", 3)
+            .putString("navTabOrder", "steam,nexus,games,desktop,downloads,setup,updates,frozen,stores,recomps,soundtracks,components,storage,sync,decky,boot-movies,android-apps,agent")
+            .putString("navTabShelved", "frozen,stores").commit()
+        NavTabs.load(ctx)
+        assertEquals(listOf("steam", "mods", "games"), NavTabs.order.take(3))
+        assertEquals(TabPlace.BAR, NavTabs.place(state(), MODS_TAB))
+        ctx.getSharedPreferences("session", Context.MODE_PRIVATE).edit().putString("navTabHidden", "nexus,agent").commit()
+        NavTabs.load(ctx)
+        assertEquals(TabPlace.HIDDEN, NavTabs.place(state(), MODS_TAB))
+    }
+
+    @Test fun aRestoredNexusSelectionOpensMods() {
+        assertEquals(MODS_TAB, NavTabs.renamed("nexus"))
+        assertEquals("games", NavTabs.renamed("games"))
     }
 
     @Test fun companionsSitInMoreOnDualScreenDevicesOnly() {
         assertFalse("companions" in NavTabs.listed(state()))
-        assertEquals(listOf("frozen", "stores", "recomps", "soundtracks", "components", "storage", "sync", "decky", "boot-movies", "npu", "companions"),
+        assertEquals(listOf("terminal", "frozen", "stores", "recomps", "soundtracks", "components", "files", "storage", "sync", "decky", "boot-movies", "npu", "companions", "remote-controller", "mods"),
             NavTabs.more(dualScreen()))
         ctx.getSharedPreferences("session", Context.MODE_PRIVATE).edit()
             .putInt("navTabLayout", 3)
@@ -171,7 +190,7 @@ class NavTabsTest : NavTabsFixture() {
             .putString("navTabOrder", "steam,games,soundtracks,stores,desktop,agent,components,android-apps,setup,updates")
             .putString("navTabShelved", "soundtracks").commit()
         NavTabs.load(ctx)
-        assertEquals(listOf("frozen", "soundtracks", "recomps", "storage", "sync", "decky", "boot-movies", "npu"), NavTabs.more(state()))
+        assertEquals(listOf("frozen", "soundtracks", "recomps", "terminal", "files", "storage", "sync", "decky", "boot-movies", "npu", "remote-controller", "mods"), NavTabs.more(state()))
         place("sync", TabPlace.BAR)
         NavTabs.load(ctx)
         assertTrue("sync" in navigationKeys(state()))
@@ -187,6 +206,18 @@ class NavTabsTest : NavTabsFixture() {
         assertEquals(0, railCount(s, NavTabs.MORE))
         assertEquals(3, railCount(s, "downloads"))
         assertEquals(0, railCount(s, "stores"))
+    }
+
+    @Test fun aProtonUpdateMarksComponentsAndMoreUntilItIsInstalled() {
+        place("setup", TabPlace.BAR)
+        place("components", TabPlace.MORE)
+        assertTrue(railBadge(state(protonUpdates = true), "components"))
+        assertTrue(railBadge(state(protonUpdates = true), NavTabs.MORE))
+        assertFalse(railBadge(state(), "components"))
+        assertFalse(railBadge(state(), NavTabs.MORE))
+        place("components", TabPlace.BAR)
+        assertTrue(railBadge(state(protonUpdates = true), "components"))
+        assertFalse(railBadge(state(protonUpdates = true), NavTabs.MORE))
     }
 }
 
@@ -229,10 +260,10 @@ abstract class NavTabsFixture {
         steamGames = emptyList(), emulators = emptyList(), running = null, dualScreenDevice = true,
     )
 
-    protected fun state(downloads: Int = 0, setupReady: Boolean = true, snapshots: Boolean = true, navigate: String? = null) = FrontEndState(
+    protected fun state(downloads: Int = 0, setupReady: Boolean = true, snapshots: Boolean = true, navigate: String? = null, protonUpdates: Boolean = false) = FrontEndState(
         installed = "r9", ready = setupReady, available = null, busy = false, stage = "", percent = -1,
         desktopInstalled = true, offlineAccount = null, frameGenLabel = "", romsDir = null, logsEnabled = false,
         steamGames = emptyList(), emulators = emptyList(), running = null,
-        storeDownloadsActive = downloads, sessionSnapshots = snapshots, navigate = navigate,
+        storeDownloadsActive = downloads, sessionSnapshots = snapshots, navigate = navigate, protonUpdates = protonUpdates,
     )
 }

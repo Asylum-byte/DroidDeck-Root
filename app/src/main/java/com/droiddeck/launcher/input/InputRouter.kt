@@ -15,6 +15,16 @@ interface InputOutput {
     fun requestMotion()
 }
 
+/** A remote link carries controller states only: keys, mouse and app commands have nowhere to go. */
+internal object PadOnlyOutput : InputOutput {
+    override fun key(code: Int, down: Boolean) = Unit
+    override fun button(code: Int, down: Boolean) = Unit
+    override fun pointer(dx: Float, dy: Float) = Unit
+    override fun scroll(steps: Int) = Unit
+    override fun command(command: InputCommand) = Unit
+    override fun requestMotion() = Unit
+}
+
 class InputRouter @JvmOverloads constructor(
     private val output: InputOutput,
     private val momentum: () -> Boolean = { true },
@@ -47,8 +57,8 @@ class InputRouter @JvmOverloads constructor(
     }
 
     @Synchronized
-    fun setProfile(next: InputProfile) {
-        if (profile == next) return
+    fun setProfile(next: InputProfile): Boolean {
+        if (profile == next) return false
         for (snapshot in snapshots) snapshot()
         for (pad in pads) pad.snapshot()
         profile = next
@@ -57,6 +67,7 @@ class InputRouter @JvmOverloads constructor(
         wheel = 0f
         horizontalWheel = 0f
         moving = false
+        return true
     }
 
     @JvmOverloads

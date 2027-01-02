@@ -85,7 +85,7 @@ void *dlmopen(Lmid_t lmid, const char *filename, int flags) {
     if (!filename) return orig_dlmopen ? orig_dlmopen(lmid, NULL, flags) : NULL;
 
     char buf[PATH_MAX];
-    const char *target = rewrite_path(filename, buf, sizeof(buf));
+    const char *target = rewrite_path_follow(filename, buf, sizeof(buf));
     return orig_dlmopen ? orig_dlmopen(lmid, target, flags) : NULL;
 }
 
@@ -319,6 +319,11 @@ static int open_or_reopen_memfd(int fd, const char *path, int flags) {
     return -1;
 }
 
+static int refused_card_file(int dirfd, const char *host, int flags) {
+    char file[PATH_MAX];
+    return errno == ELOOP && (flags & O_NOFOLLOW) && leads_to_card_file(dirfd, host, file);
+}
+
 // Hook open
 int open(const char *pathname, int flags, ...) {
     static int (*orig_open)(const char *, int, ...) = NULL;
@@ -340,19 +345,29 @@ int open(const char *pathname, int flags, ...) {
     int status_fd = open_proc_status(pathname, flags);
     if (status_fd != -2) return status_fd;
     char buf[PATH_MAX];
-    const char *target = proc_root_host(pathname, buf, sizeof(buf), !(flags & O_NOFOLLOW), !(flags & O_NOFOLLOW));
-    if (!target) target = ((flags & O_NOFOLLOW) ? rewrite_real_path : rewrite_real_path_follow)(pathname, buf, sizeof(buf));
+    const char *target = proc_root_host(pathname, buf, sizeof(buf), !(flags & O_NOFOLLOW), !opens_last_link(flags));
+    if (!target) target = (opens_last_link(flags) ? rewrite_real_path : rewrite_real_path_follow)(pathname, buf, sizeof(buf));
+    char reached[PATH_MAX];
+    if (!opens_last_link(flags)) target = card_link_reached(AT_FDCWD, target, reached, sizeof(reached));
+    if (!target || refuses_card_link(target, flags) || writes_proton_on_card(AT_FDCWD, target, flags)) return -1;
+    if ((flags & O_NOFOLLOW) && (flags & O_PATH) && leads_to_card_file(AT_FDCWD, target, reached)) flags &= ~O_NOFOLLOW;
     if (open_needs_mode(flags)) {
         va_list args;
         va_start(args, flags);
         mode_t mode = va_arg(args, mode_t);
         va_end(args);
         int fd = orig_open(target, flags, mode);
+        if (fd < 0 && refused_card_file(AT_FDCWD, target, flags)) fd = orig_open(target, flags &= ~O_NOFOLLOW, mode);
         if (fd < 0 && (flags & O_CREAT) && refused_in_repaired_dir(AT_FDCWD, target)) fd = orig_open(target, flags, mode);
         forget_proc_root_fd(fd);
         return fd;
     }
-    int fd = open_or_reopen_memfd(orig_open(target, flags), pathname, flags);
+    char near_buf[PATH_MAX];
+    const char *near = reads_last_link(flags) ? near_card_file(target, near_buf) : NULL;
+    int fd = near ? orig_open(near, flags) : -1;
+    if (fd < 0) fd = orig_open(target, flags);
+    if (fd < 0 && refused_card_file(AT_FDCWD, target, flags)) fd = orig_open(target, flags &= ~O_NOFOLLOW);
+    fd = open_or_reopen_memfd(fd, pathname, flags);
     remember_proc_root_fd(fd, pathname);
     return fd;
 }
@@ -379,19 +394,29 @@ int openat(int dirfd, const char *pathname, int flags, ...) {
     int status_fd = (pathname && pathname[0] == '/') ? open_proc_status(pathname, flags) : open_proc_status_at(dirfd, pathname, flags);
     if (status_fd != -2) return status_fd;
     char buf[PATH_MAX];
-    const char *target = proc_root_host(pathname, buf, sizeof(buf), !(flags & O_NOFOLLOW), !(flags & O_NOFOLLOW));
-    if (!target) target = (pathname && pathname[0] == '/') ? ((flags & O_NOFOLLOW) ? rewrite_real_path : rewrite_real_path_follow)(pathname, buf, sizeof(buf)) : pathname;
+    const char *target = proc_root_host(pathname, buf, sizeof(buf), !(flags & O_NOFOLLOW), !opens_last_link(flags));
+    if (!target) target = (pathname && pathname[0] == '/') ? (opens_last_link(flags) ? rewrite_real_path : rewrite_real_path_follow)(pathname, buf, sizeof(buf)) : pathname;
+    char reached[PATH_MAX];
+    if (!opens_last_link(flags)) target = card_link_reached(dirfd, target, reached, sizeof(reached));
+    if (!target || refuses_card_link(target, flags) || writes_proton_on_card(dirfd, target, flags)) return -1;
+    if ((flags & O_NOFOLLOW) && (flags & O_PATH) && leads_to_card_file(dirfd, target, reached)) flags &= ~O_NOFOLLOW;
     if (open_needs_mode(flags)) {
         va_list args;
         va_start(args, flags);
         mode_t mode = va_arg(args, mode_t);
         va_end(args);
         int fd = orig_openat(dirfd, target, flags, mode);
+        if (fd < 0 && refused_card_file(dirfd, target, flags)) fd = orig_openat(dirfd, target, flags &= ~O_NOFOLLOW, mode);
         if (fd < 0 && (flags & O_CREAT) && refused_in_repaired_dir(dirfd, target)) fd = orig_openat(dirfd, target, flags, mode);
         forget_proc_root_fd(fd);
         return fd;
     }
-    int fd = open_or_reopen_memfd(orig_openat(dirfd, target, flags), (pathname && pathname[0] == '/') ? pathname : NULL, flags);
+    char near_buf[PATH_MAX];
+    const char *near = reads_last_link(flags) ? near_card_file(target, near_buf) : NULL;
+    int fd = near ? orig_openat(AT_FDCWD, near, flags) : -1;
+    if (fd < 0) fd = orig_openat(dirfd, target, flags);
+    if (fd < 0 && refused_card_file(dirfd, target, flags)) fd = orig_openat(dirfd, target, flags &= ~O_NOFOLLOW);
+    fd = open_or_reopen_memfd(fd, (pathname && pathname[0] == '/') ? pathname : NULL, flags);
     remember_proc_root_fd(fd, pathname);
     return fd;
 }
@@ -418,6 +443,12 @@ struct ddnatv_open_how {
     uint64_t mode;
     uint64_t resolve;
 };
+#ifndef RESOLVE_NO_MAGICLINKS
+#define RESOLVE_NO_MAGICLINKS 0x02
+#endif
+#ifndef RESOLVE_NO_SYMLINKS
+#define RESOLVE_NO_SYMLINKS 0x04
+#endif
 #ifndef RESOLVE_BENEATH
 #define RESOLVE_BENEATH 0x08
 #endif
@@ -452,6 +483,85 @@ static int openat2_or_reopen_memfd(int fd, const char *pathname, const struct dd
     return open_or_reopen_memfd(fd, pathname, (int)how->flags);
 }
 
+static int ends_at_card_link(const char *path, char *buf, size_t size) {
+#if defined(__aarch64__)
+    if (!card_links_exist()) return 0;
+    char name[PATH_MAX];
+    const char *own = rewrite_path(path, name, sizeof(name));
+    struct stat st;
+    if (raw_fstatat(AT_FDCWD, own, &st, AT_SYMLINK_NOFOLLOW) != 0 || !(S_ISLNK(st.st_mode) || S_ISREG(st.st_mode))) return 0;
+    if (S_ISREG(st.st_mode)) {
+        long len = card_link_size(own, buf, size);
+        if (len < 0 && len != -EACCES) {
+            errno = (int)-len;
+            return -1;
+        }
+        if (len <= 0) return 0;
+    }
+    unsigned followed = t_card_links_followed;
+    const char *target = rewrite_path_follow(path, buf, size);
+    if (t_card_link_error) {
+        errno = t_card_link_error;
+        return -1;
+    }
+    if (followed == t_card_links_followed) return 0;
+    if (target != buf) ddnatv_copy_cstr(buf, size, target);
+    return 1;
+#else
+    (void)path; (void)buf; (void)size;
+    return 0;
+#endif
+}
+
+static const char *metadata_target(int dirfd, const char *path, int flags, char *buf, size_t size) {
+    forget_card_error();
+    if (path && path[0] == '/') return ((flags & AT_SYMLINK_NOFOLLOW) ? rewrite_path : rewrite_path_follow)(path, buf, size);
+    const char *reached = (flags & AT_SYMLINK_NOFOLLOW) ? path : card_link_reached(dirfd, path, buf, size);
+    return reached ? reached : path_after_failure(path, buf, size);
+}
+
+static int rewrite_for_metadata(int dirfd, const char **path, int flags, char *buf, size_t size) {
+    if (!*path) return 1;
+    int whole = (*path)[0] == '/' || dirfd == AT_FDCWD;
+    const char *own = whole ? rewrite_path(*path, buf, size) : *path;
+#if defined(__aarch64__)
+    if (!(flags & AT_SYMLINK_NOFOLLOW) && card_links_exist()) {
+        int ends = whole ? ends_at_card_link(*path, buf, size) : 0;
+        if (ends > 0) *path = buf;
+        else if (ends == 0) *path = card_link_reached(dirfd, *path, buf, size);
+        if (ends < 0 || !*path) return 0;
+        if (ends > 0 || *path == buf) return 1;
+        own = whole ? rewrite_path(*path, buf, size) : *path;
+    }
+#else
+    (void)flags;
+#endif
+    *path = own;
+    return 1;
+}
+
+static const char *rewrite_card_open(const char *path, const struct ddnatv_open_how *how, char *buf, size_t size) {
+#if defined(__aarch64__)
+    unsigned followed = t_card_links_followed + t_folder_links_removed, magic = t_magic_links_removed;
+    const char *target = rewrite_path(path, buf, size);
+    if (!how || !card_links_exist()) return target;
+    if (!opens_last_link((int)how->flags)) {
+        int ends = ends_at_card_link(path, buf, size);
+        if (ends < 0) return NULL;
+        target = ends ? buf : rewrite_path(path, buf, size);
+    }
+    if (((how->resolve & RESOLVE_NO_SYMLINKS) && followed != t_card_links_followed + t_folder_links_removed) ||
+        ((how->resolve & RESOLVE_NO_MAGICLINKS) && magic != t_magic_links_removed)) {
+        errno = ELOOP;
+        return NULL;
+    }
+    return target;
+#else
+    (void)how;
+    return rewrite_path(path, buf, size);
+#endif
+}
+
 // Hook openat2 (used by GNU tar 1.35+/gnulib for RESOLVE_BENEATH traversal).
 // Rewrites absolute paths like openat, then delegates; on ENOSYS (kernels
 // without openat2, e.g. Android < 5.6) emulates with plain openat instead of
@@ -466,7 +576,7 @@ int openat2(int dirfd, const char *pathname, struct ddnatv_open_how *how, size_t
     const char *given = pathname;
     DDNATV_AT_REMAP(dirfd, pathname);
     // a remapped path is absolute, which RESOLVE_BENEATH and the like refuse: the caller walks it itself
-    if (pathname != given && how && how->resolve != 0) {
+    if (pathname != given && how && usize >= sizeof(*how) && how->resolve != 0) {
         errno = ENOSYS;
         return -1;
     }
@@ -479,7 +589,26 @@ int openat2(int dirfd, const char *pathname, struct ddnatv_open_how *how, size_t
         }
     }
     char buf[PATH_MAX];
-    const char *target = (pathname[0] == '/') ? rewrite_path(pathname, buf, sizeof(buf)) : pathname;
+    const char *target = (pathname[0] == '/') ? rewrite_card_open(pathname, usize < sizeof(*how) ? NULL : how, buf, sizeof(buf)) : pathname;
+    if (!target) return -1;
+    char reached[PATH_MAX];
+    if (how && usize >= sizeof(*how) && !opens_last_link((int)how->flags)) {
+        const char *end = card_link_reached(dirfd, target, reached, sizeof(reached));
+        if (!end) return -1;
+        if (end != target && how->resolve != 0) {
+            errno = (how->resolve & RESOLVE_NO_SYMLINKS) ? ELOOP : ENOSYS;
+            return -1;
+        }
+        target = end;
+    }
+    if (how && usize >= sizeof(*how) &&
+        (refuses_card_link(target, (int)how->flags) || writes_proton_on_card(dirfd, target, (int)how->flags))) return -1;
+    struct ddnatv_open_how file_how;
+    if (how && usize == sizeof(*how) && !how->resolve && (how->flags & O_NOFOLLOW) && leads_to_card_file(dirfd, target, reached)) {
+        file_how = *how;
+        file_how.flags &= ~(unsigned long long)O_NOFOLLOW;
+        how = &file_how;
+    }
     if (orig_openat2) {
         int ret = orig_openat2(dirfd, target, how, usize);
         if (ret >= 0 || errno != ENOSYS) return openat2_or_reopen_memfd(ret, pathname, how);
@@ -490,7 +619,7 @@ int openat2(int dirfd, const char *pathname, struct ddnatv_open_how *how, size_t
         return openat2_or_reopen_memfd((int)sret, pathname, how);
     }
 #endif
-    if (!how || usize < 16) {
+    if (!how || usize < sizeof(*how)) {
         errno = EINVAL;
         return -1;
     }
@@ -522,8 +651,10 @@ int fchmodat2(int dirfd, const char *pathname, mode_t mode, int flags) {
         errno = EFAULT;
         return -1;
     }
+    DDNATV_AT_REMAP(dirfd, pathname);
     char buf[PATH_MAX];
-    const char *target = (pathname[0] == '/') ? rewrite_path(pathname, buf, sizeof(buf)) : pathname;
+    const char *target = pathname;
+    if (!rewrite_for_metadata(dirfd, &target, flags, buf, sizeof(buf))) return -1;
     if (orig_fchmodat2) {
         int ret = orig_fchmodat2(dirfd, target, mode, flags);
         if (ret == 0 || errno != ENOSYS) return ret;
@@ -537,6 +668,21 @@ int fchmodat2(int dirfd, const char *pathname, mode_t mode, int flags) {
     return fchmodat(dirfd, target, mode, 0);
 }
 
+
+static int mode_makes_new_file(const char *mode) {
+    return mode && mode[0] != 'r' && mode[strcspn(mode, "x,")] == 'x';
+}
+
+static int mode_writes_proton_on_card(const char *target, const char *mode, FILE *reopened) {
+    if (!mode || (mode[0] == 'r' && mode[strcspn(mode, "+,")] != '+')) return 0;
+    char own[32];
+    int fd = !target && reopened ? fileno(reopened) : -1;
+    if (fd >= 0) {
+        snprintf(own, sizeof(own), "/proc/self/fd/%d", fd);
+        target = own;
+    }
+    return writes_proton_on_card(AT_FDCWD, target, O_RDWR | (mode[0] == 'r' ? 0 : O_CREAT) | (mode_makes_new_file(mode) ? O_EXCL : 0));
+}
 
 // Hook fopen
 FILE *fopen(const char *pathname, const char *mode) {
@@ -556,7 +702,12 @@ FILE *fopen(const char *pathname, const char *mode) {
         if (status_fd == -1) return NULL;
     }
     char buf[PATH_MAX];
-    const char *target = rewrite_real_path_follow(pathname, buf, sizeof(buf));
+    const char *target = mode_makes_new_file(mode) ? rewrite_real_path(pathname, buf, sizeof(buf))
+                                                   : rewrite_real_path_follow(pathname, buf, sizeof(buf));
+    char reached[PATH_MAX];
+    if (!mode_makes_new_file(mode)) target = card_link_reached(AT_FDCWD, target, reached, sizeof(reached));
+    if (pathname && !target) return NULL;
+    if ((!mode_makes_new_file(mode) && refuses_card_link(target, 0)) || mode_writes_proton_on_card(target, mode, NULL)) return NULL;
     return orig_fopen(target, mode);
 }
 
@@ -565,7 +716,17 @@ FILE *freopen(const char *pathname, const char *mode, FILE *stream) {
     static FILE *(*orig_freopen)(const char *, const char *, FILE *) = NULL;
     if (!orig_freopen) orig_freopen = (FILE *(*)(const char *, const char *, FILE *))dlsym(RTLD_NEXT, "freopen");
     char buf[PATH_MAX];
-    const char *target = rewrite_path_follow(pathname, buf, sizeof(buf));
+    const char *target = mode_makes_new_file(mode) ? rewrite_path(pathname, buf, sizeof(buf))
+                                                   : rewrite_path_follow(pathname, buf, sizeof(buf));
+    char reached[PATH_MAX];
+    if (!mode_makes_new_file(mode)) target = card_link_reached(AT_FDCWD, target, reached, sizeof(reached));
+    if ((pathname && !target) || (!mode_makes_new_file(mode) && refuses_card_link(target, 0)) ||
+        mode_writes_proton_on_card(target, mode, stream)) {
+        int refused = errno;
+        fclose(stream);
+        errno = refused;
+        return NULL;
+    }
     return orig_freopen(target, mode, stream);
 }
 
@@ -756,7 +917,10 @@ int stat(const char *pathname, struct stat *statbuf) {
     if (!orig_stat) orig_stat = (int (*)(const char *, struct stat *))dlsym(RTLD_NEXT, "stat");
     char buf[PATH_MAX];
     const char *target = rewrite_path_follow(pathname, buf, sizeof(buf));
-    int ret = orig_stat ? orig_stat(target, statbuf) : -1;
+    char near_buf[PATH_MAX];
+    const char *near = near_card_file(target, near_buf);
+    int ret = near && orig_stat ? orig_stat(near, statbuf) : -1;
+    if (ret != 0) ret = with_card_error(orig_stat ? orig_stat(target, statbuf) : -1);
     if (ret != 0 && errno == ENOENT) {
         char alt[PATH_MAX];
         const char *retry = usrmerge_retry_path(target, alt, sizeof(alt));
@@ -794,6 +958,8 @@ int lstat(const char *pathname, struct stat *statbuf) {
             }
         }
     }
+    if (ret == 0) present_card_file(AT_FDCWD, target, statbuf);
+    if (ret == 0) ret = present_card_link(target, statbuf);
     if (ret == 0) apply_stat_emulation(statbuf);
     return ret;
 }
@@ -805,8 +971,11 @@ int fstatat(int dirfd, const char *pathname, struct stat *statbuf, int flags) {
     const char *given = pathname;
     DDNATV_AT_LOOKUP(dirfd, pathname, 1);
     char buf[PATH_MAX];
-    const char *target = (pathname && pathname[0] == '/') ? ((flags & AT_SYMLINK_NOFOLLOW) ? rewrite_path : rewrite_path_follow)(pathname, buf, sizeof(buf)) : pathname;
-    int ret = orig_fstatat ? orig_fstatat(dirfd, target, statbuf, flags) : -1;
+    const char *target = metadata_target(dirfd, pathname, flags, buf, sizeof(buf));
+    char near_buf[PATH_MAX];
+    const char *near = flags & AT_SYMLINK_NOFOLLOW ? NULL : near_card_file(target, near_buf);
+    int ret = near && orig_fstatat ? orig_fstatat(AT_FDCWD, near, statbuf, flags) : -1;
+    if (ret != 0) ret = with_card_error(orig_fstatat ? orig_fstatat(dirfd, target, statbuf, flags) : -1);
     char alt[PATH_MAX];
     if (ret != 0 && errno == ENOENT && pathname && pathname[0] == '/') {
         const char *retry = usrmerge_retry_path(target, alt, sizeof(alt));
@@ -828,6 +997,8 @@ int fstatat(int dirfd, const char *pathname, struct stat *statbuf, int flags) {
             }
         }
     }
+    if (ret == 0 && (flags & AT_SYMLINK_NOFOLLOW)) present_card_file(dirfd, target, statbuf);
+    if (ret == 0 && (flags & AT_SYMLINK_NOFOLLOW)) ret = present_card_link(target, statbuf);
     if (ret == 0) apply_stat_emulation(statbuf);
     return ret;
 }
@@ -849,7 +1020,7 @@ int __xstat(int ver, const char *pathname, struct stat *statbuf) {
     if (!orig___xstat) orig___xstat = (int (*)(int, const char *, struct stat *))dlsym(RTLD_NEXT, "__xstat");
     if (!orig___xstat) return stat(pathname, statbuf);
     char buf[PATH_MAX];
-    int ret = orig___xstat(ver, rewrite_path_follow(pathname, buf, sizeof(buf)), statbuf);
+    int ret = with_card_error(orig___xstat(ver, rewrite_path_follow(pathname, buf, sizeof(buf)), statbuf));
     if (ret == 0) apply_stat_emulation(statbuf);
     return ret;
 }
@@ -859,7 +1030,7 @@ int __xstat64(int ver, const char *pathname, struct stat64 *statbuf) {
     if (!orig___xstat64) orig___xstat64 = (int (*)(int, const char *, struct stat64 *))dlsym(RTLD_NEXT, "__xstat64");
     if (!orig___xstat64) return stat(pathname, (struct stat *)statbuf);
     char buf[PATH_MAX];
-    int ret = orig___xstat64(ver, rewrite_path_follow(pathname, buf, sizeof(buf)), statbuf);
+    int ret = with_card_error(orig___xstat64(ver, rewrite_path_follow(pathname, buf, sizeof(buf)), statbuf));
     if (ret == 0) apply_stat_emulation((struct stat *)statbuf);
     return ret;
 }
@@ -869,7 +1040,10 @@ int __lxstat(int ver, const char *pathname, struct stat *statbuf) {
     if (!orig___lxstat) orig___lxstat = (int (*)(int, const char *, struct stat *))dlsym(RTLD_NEXT, "__lxstat");
     if (!orig___lxstat) return lstat(pathname, statbuf);
     char buf[PATH_MAX];
-    int ret = orig___lxstat(ver, rewrite_path(pathname, buf, sizeof(buf)), statbuf);
+    const char *target = rewrite_path(pathname, buf, sizeof(buf));
+    int ret = orig___lxstat(ver, target, statbuf);
+    if (ret == 0) present_card_file(AT_FDCWD, target, statbuf);
+    if (ret == 0) ret = present_card_link(target, statbuf);
     if (ret == 0) apply_stat_emulation(statbuf);
     return ret;
 }
@@ -879,7 +1053,10 @@ int __lxstat64(int ver, const char *pathname, struct stat64 *statbuf) {
     if (!orig___lxstat64) orig___lxstat64 = (int (*)(int, const char *, struct stat64 *))dlsym(RTLD_NEXT, "__lxstat64");
     if (!orig___lxstat64) return lstat(pathname, (struct stat *)statbuf);
     char buf[PATH_MAX];
-    int ret = orig___lxstat64(ver, rewrite_path(pathname, buf, sizeof(buf)), statbuf);
+    const char *target = rewrite_path(pathname, buf, sizeof(buf));
+    int ret = orig___lxstat64(ver, target, statbuf);
+    if (ret == 0) present_card_file(AT_FDCWD, target, (struct stat *)statbuf);
+    if (ret == 0) ret = present_card_link(target, (struct stat *)statbuf);
     if (ret == 0) apply_stat_emulation((struct stat *)statbuf);
     return ret;
 }
@@ -908,8 +1085,10 @@ int __fxstatat(int ver, int dirfd, const char *pathname, struct stat *statbuf, i
     if (!orig___fxstatat) return fstatat(dirfd, pathname, statbuf, flags);
     DDNATV_AT_REMAP(dirfd, pathname);
     char buf[PATH_MAX];
-    const char *target = (pathname && pathname[0] == '/') ? ((flags & AT_SYMLINK_NOFOLLOW) ? rewrite_path : rewrite_path_follow)(pathname, buf, sizeof(buf)) : pathname;
-    int ret = orig___fxstatat(ver, dirfd, target, statbuf, flags);
+    const char *target = metadata_target(dirfd, pathname, flags, buf, sizeof(buf));
+    int ret = with_card_error(orig___fxstatat(ver, dirfd, target, statbuf, flags));
+    if (ret == 0 && (flags & AT_SYMLINK_NOFOLLOW)) present_card_file(dirfd, target, statbuf);
+    if (ret == 0 && (flags & AT_SYMLINK_NOFOLLOW)) ret = present_card_link(target, statbuf);
     if (ret == 0) apply_stat_emulation(statbuf);
     return ret;
 }
@@ -920,8 +1099,10 @@ int __fxstatat64(int ver, int dirfd, const char *pathname, struct stat64 *statbu
     if (!orig___fxstatat64) return fstatat(dirfd, pathname, (struct stat *)statbuf, flags);
     DDNATV_AT_REMAP(dirfd, pathname);
     char buf[PATH_MAX];
-    const char *target = (pathname && pathname[0] == '/') ? ((flags & AT_SYMLINK_NOFOLLOW) ? rewrite_path : rewrite_path_follow)(pathname, buf, sizeof(buf)) : pathname;
-    int ret = orig___fxstatat64(ver, dirfd, target, statbuf, flags);
+    const char *target = metadata_target(dirfd, pathname, flags, buf, sizeof(buf));
+    int ret = with_card_error(orig___fxstatat64(ver, dirfd, target, statbuf, flags));
+    if (ret == 0 && (flags & AT_SYMLINK_NOFOLLOW)) present_card_file(dirfd, target, (struct stat *)statbuf);
+    if (ret == 0 && (flags & AT_SYMLINK_NOFOLLOW)) ret = present_card_link(target, (struct stat *)statbuf);
     if (ret == 0) apply_stat_emulation((struct stat *)statbuf);
     return ret;
 }
@@ -936,8 +1117,29 @@ int statx(int dirfd, const char *pathname, int flags, unsigned int mask, struct 
     if (!orig_statx) orig_statx = (int (*)(int, const char *, int, unsigned int, struct statx *))dlsym(RTLD_NEXT, "statx");
     DDNATV_AT_REMAP(dirfd, pathname);
     char buf[PATH_MAX];
-    const char *target = (pathname && pathname[0] == '/') ? ((flags & AT_SYMLINK_NOFOLLOW) ? rewrite_path : rewrite_path_follow)(pathname, buf, sizeof(buf)) : pathname;
-    int ret = orig_statx ? orig_statx(dirfd, target, flags, mask, statxbuf) : -1;
+    const char *target = metadata_target(dirfd, pathname, flags, buf, sizeof(buf));
+    char near_buf[PATH_MAX];
+    const char *near = flags & AT_SYMLINK_NOFOLLOW ? NULL : near_card_file(target, near_buf);
+    int ret = near && orig_statx ? orig_statx(AT_FDCWD, near, flags, mask, statxbuf) : -1;
+    if (ret != 0) ret = with_card_error(orig_statx ? orig_statx(dirfd, target, flags, mask, statxbuf) : -1);
+    char file[PATH_MAX];
+    if (ret == 0 && statxbuf && (flags & AT_SYMLINK_NOFOLLOW) && S_ISLNK(statxbuf->stx_mode) &&
+        may_lead_to_card_file(target, (long long)statxbuf->stx_size) && leads_to_card_file(dirfd, target, file)) {
+        struct statx seen;
+        if (orig_statx(AT_FDCWD, file, flags & ~AT_SYMLINK_NOFOLLOW, mask, &seen) == 0) *statxbuf = seen;
+    }
+    if (ret == 0 && statxbuf && (flags & AT_SYMLINK_NOFOLLOW)) {
+        struct stat st = { .st_mode = statxbuf->stx_mode, .st_size = (off_t)statxbuf->stx_size };
+        if (S_ISLNK(st.st_mode) && g_ddnatv_root[0] != '\0' && readlink_result_may_change(pathname, (long long)st.st_size)) {
+            char link_buf[PATH_MAX];
+            ssize_t n = call_orig_syscall(SYS_readlinkat, (unsigned long)dirfd, (unsigned long)target, (unsigned long)link_buf, sizeof(link_buf) - 1, 0, 0);
+            if (n > 0) n = postprocess_readlink(pathname, link_buf, n, sizeof(link_buf));
+            if (n > 0) st.st_size = n;
+        }
+        ret = present_card_link(target, &st);
+        statxbuf->stx_mode = (uint16_t)st.st_mode;
+        statxbuf->stx_size = (uint64_t)st.st_size;
+    }
     if (ret == 0 && statxbuf && hardlinks_maybe_any()) {
         const unsigned int needed = STATX_INO | STATX_NLINK | STATX_MTIME;
         struct statx full;

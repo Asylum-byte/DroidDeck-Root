@@ -26,12 +26,14 @@ class EffectsSourceResolutionTest(unittest.TestCase):
         header = (REPO / 'app/src/main/cpp/waylandcomp/src/vk_present.h').read_text()
         effects = (REPO / 'app/src/main/cpp/waylandcomp/src/effects_chain.c').read_text()
         functions = '\n'.join(function(source, signature) for signature in (
-            'static int foreign_image(', 'static void release_external_client_image(', 'static void release_external_client_draws(',
+            'static int foreign_image(', 'static void release_external_client_image(', 'static void release_direct_input(', 'static void release_external_client_draws(',
             'static int map_draw(', 'static int draw_to_blit(',
             'static int draw_to_scene_blit(', 'static int find_opaque_cover(',
             'static int scene_fully_replaced(', 'static int upscale_after_generation(', 'static int effects_source_draw(',
             'static void effects_source_note(',
-            'static void effects_overlay_draws(',
+            'static void effects_overlay_draws(', 'static VkImage run_effects(',
+            'static void shm_draws_in_general(', 'static void moved_add(', 'static void moved_submitted(',
+            'static int record_draw_barriers(', 'static void acquire_direct_input(',
             'static int render_impl(', 'static int pass_begin_impl(', 'static int pass_finish(', 'int vkp_pass_copy_generated(',
             'int vkp_pass_t2_size('))
         # The lines of effects_run that decide whether a chain runs. One that runs hands back its target, made at the
@@ -89,11 +91,26 @@ class EffectsSourceResolutionTest(unittest.TestCase):
     def test_ineligible_compositions_keep_the_logical_scene(self):
         self.check_case('rejections')
 
+    def test_a_picture_with_bars_keeps_the_shape_of_the_scene(self):
+        self.check_case('bars')
+
+    def test_batched_barriers_keep_each_image_once_across_batch_boundaries(self):
+        self.check_case('barriers')
+
     def test_swapchain_path_uses_the_game_buffer_as_effects_input(self):
         self.check_case('render')
 
+    def test_a_frame_the_effects_lose_does_not_keep_its_screen_image(self):
+        self.check_case('lost-frame')
+
+    def test_nothing_is_recorded_once_the_effects_wait_for_the_gpu_failed(self):
+        self.check_case('begin-frame-quarantine')
+
     def test_offscreen_pass_uses_the_game_buffer_as_effects_input(self):
         self.check_case('pass')
+
+    def test_zero_fg_direct_input_skips_scene_composition(self):
+        self.check_case('direct-input')
 
     def test_hdr_and_non_upscaling_effects_keep_the_logical_scene(self):
         self.check_case('gates')
@@ -144,7 +161,7 @@ TYPES = r'''
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-typedef int VkImage, VkDeviceMemory, VkFormat, VkCommandBuffer, VkResult, VkFilter, VkBuffer;
+typedef int VkImage, VkImageView, VkDeviceMemory, VkFormat, VkCommandBuffer, VkResult, VkFilter, VkBuffer;
 typedef int VkImageLayout, VkPipelineStageFlags, VkImageUsageFlags;
 typedef uint64_t VkDeviceSize;
 typedef struct { unsigned width, height; } VkExtent2D;
@@ -192,6 +209,8 @@ typedef struct {
 #define VKP_FX_FG_ORDER_BEFORE 1
 #define VKP_FX_FG_ORDER_AFTER 2
 #define VKP_FG_MAX_GENERATIONS 3
+#define VKP_FG_ENGINE_ZEROFG 2
+#define VKP_MOD_QCOM_COMPRESSED 0x0500000000000001ULL
 #define HDRC_OUT_PQ 1
 #define HDRC_OUT_SDR 2
 #define droiddeck_log(...) ((void)0)
@@ -213,15 +232,17 @@ STUBS = r'''
 static void zfg_discard_history_update(void) {}
 static void zfg_commit_history_update(void) {}
 static void stage_linear_dmabufs(VkCommandBuffer cmd, const struct vkp_draw *draws, int count) { (void)cmd; (void)draws; (void)count; }
+static int refresh_linear_dmabufs(const struct vkp_draw *draws, int count) { (void)draws; (void)count; return 0; }
 static int vkp_linear_dmabuf_foreign_image(int dmabuf, int staged) { return dmabuf && !staged; }
 static void quarantine_pending_work(VkResult result, const char *where) { (void)result; (void)where; }
 static int noop(int handle, ...) { return VK_SUCCESS; }
 static VkImageMemoryBarrier recorded_barriers[64];
-static int barrier_count;
+static int barrier_count, barrier_calls;
 static int note_barriers(int cmd, int src_stage, int dst_stage, int flags,
                           unsigned memory_count, const VkMemoryBarrier *memory,
                           unsigned buffer_count, const void *buffers,
                           unsigned image_count, const VkImageMemoryBarrier *images) {
+    if (image_count) barrier_calls++;
     for (unsigned i = 0; i < image_count; i++) {
         assert(barrier_count < 64);
         recorded_barriers[barrier_count++] = images[i];
@@ -241,7 +262,8 @@ static int g_colorspace_ext, g_swap_hdr_unavailable, g_swap_is_hdr, g_swap_hdr_w
 static enum { PLAIN_NONE, PLAIN_BLACK, PLAIN_BACKDROP } g_plain_frame;
 static int g_first_frame_done, g_base_black, g_fifo_backdrop, g_fifo_fault;
 #define VKP_FIFO_DECLINED 1
-static int vkp_fifo_available(void) { return 0; }
+static int fifo_available;
+static int vkp_fifo_available(void) { return fifo_available; }
 static int64_t g_backdrop_retry_ns;
 static int64_t g_surface_checked_ns;
 static int g_qfam, g_queue, g_dev, g_fence, g_swap_fmt = SCENE_FMT;
@@ -252,7 +274,9 @@ static struct { float kx, ky, off_x, off_y; int rx, ry, rw, rh; } g_map;
 static struct { VkImage img; int w, h; } g_scene;
 struct vkp_img_slot { VkImage img; int w, h; };
 static struct vkp_img_slot g_hdrscene, g_fgscene;
-static struct { int active, rw, rh, ow, oh, post_upscale, ngen, from_queue, queueable, direct_gens; VkImage result; VkImage gens[VKP_FG_MAX_GENERATIONS]; VkImage direct_dst[VKP_FG_MAX_GENERATIONS]; } g_pass;
+static unsigned g_device_generation;
+static int g_effects_cmd_ended;
+static struct { int active, rw, rh, ow, oh, post_upscale, ngen, from_queue, queueable, direct_gens, outputs_safe_to_release; unsigned device_generation; VkImage result; VkImage gens[VKP_FG_MAX_GENERATIONS]; VkImage direct_dst[VKP_FG_MAX_GENERATIONS]; struct vkp_image *direct_input; } g_pass;
 #define VKP_FX_QUEUED_SLOT (VKP_FG_MAX_GENERATIONS + 1)
 static struct queued_upscale { int w, h, ow, oh; } g_queued_upscale;
 static struct { int64_t present_ns, present_max_ns; unsigned presents; } g_perf;
@@ -269,12 +293,20 @@ static VkImage recorded_targets[16];
 static int recorded_after_effects[16], recorded_barrier_marks[16];
 static void vkp_apply_window_request(void) {}
 static void sc_layer_hide_base(void) {}
+static void sc_layer_share_npu(void) {}
 static void check_surface_changed(int defer) {}
 static int dev_init(void) { return 0; }
-static int vkp_framegen_extra_images(void) { return 0; }
-static void destroy_swapchain(void) {}
+static int extra_images;
+static int vkp_framegen_extra_images(void) { return extra_images; }
+static int swapchains_destroyed, lose_frame;
+static const struct vkp_draw *g_effects_draws;
+static int g_effects_draw_count;
+static struct vkp_image *g_moved;
+static const struct vkp_draw *effects_got_draws;
+static int effects_got_count;
+static void destroy_swapchain(void) { swapchains_destroyed++; }
 static int acquire_image(int k, int wait, uint32_t *image, VkResult *result, int poll_only) {
-    assert(!poll_only);
+    assert(!poll_only || fifo_available);
     *image = 0; *result = VK_SUCCESS; return 0;
 }
 static void update_map(int w, int h) {
@@ -295,6 +327,9 @@ static int pass_fail(VkCommandBuffer cmd, int from_queue) { return -1; }
 static int vkp_cardboard_active(void) { return cardboard; }
 static void vkp_cardboard_begin_frame(void) {}
 static int vkp_framegen_format_ok(VkFormat format) { return 0; }
+static int vkp_framegen_engine_kind(void) { return 2; }
+static VkImageView vkp_image_storage_view(struct vkp_image *img) { return img && img->storage_ok ? 99 : 0; }
+static VkImageView vkp_image_sampled_view(struct vkp_image *img) { return img && img->sampled ? 99 : 0; }
 static int ensure_img(struct vkp_img_slot *slot, int w, int h, int format, int usage, const char *name) {
     slot->img = 3; slot->w = w; slot->h = h; return 0;
 }
@@ -305,6 +340,8 @@ static int ensure_scene_image(int w, int h) {
 }
 static VkFilter vkp_effects_blit_filter(void) { return 0; }
 static void blendp_begin_frame(void) {}
+static int begin_frame_quarantines;
+static void vkp_effects_begin_frame(void) { if (begin_frame_quarantines) g_dev_state = -3; }
 static int record_bars_clear(int cmd, int target, const VkImageBlit *blit) { return 1; }
 static int compose_hdr(int cmd, const struct vkp_draw *draws, int n, const struct vkp_hdr_frame *hdr,
                        int w, int h, int target, int format, int output) {
@@ -324,7 +361,10 @@ static int chain_rule;
 static int chain_runs(int scene_w, int scene_h, int out_w, int out_h);
 static VkImage vkp_effects_run(int cmd, int source, int w, int h, int ow, int oh, int *rw, int *rh) {
     effects_count++; effects_w = w; effects_h = h; output_w = ow; output_h = oh;
-    if (!hdr_count) assert(g_scene.w == w && g_scene.h == h);
+    if (effects_active && !hdr_count) assert(g_scene.w == w && g_scene.h == h);
+    effects_got_draws = g_effects_draws; effects_got_count = g_effects_draw_count;
+    if (!effects_active) { *rw = w; *rh = h; return source; }
+    if (lose_frame) return VK_NULL_HANDLE;
     if (fail_effects || (chain_rule && !chain_runs(w, h, ow, oh))) { *rw = w; *rh = h; return source; }
     *rw = ow; *rh = oh; return 4;
 }
@@ -336,11 +376,20 @@ static VkImage vkp_effects_run_before_generated(int cmd, int source, int w, int 
     return vkp_effects_run(cmd, source, w, h, w, h, rw, rh);
 }
 static int generations, post_count, fg_w, fg_h;
+static int direct_calls, direct_scene, direct_scene_view;
 static int post_sources[4], screen_widths[4], screen_heights[4], screen_images[4];
 static int vkp_framegen_run(int cmd, int result, int depth, int w, int h, int format, int *generated) {
     fg_w = w; fg_h = h;
     for (int i = 0; i < generations; i++) generated[i] = 20 + i;
     return generations;
+}
+static int vkp_framegen_run_direct(int cmd, int scene, int scene_view, int w, int h, int fmt,
+                                   const int *dst_images, const int *dst_views, int dst_count, int *generated) {
+    (void)cmd; (void)dst_views;
+    direct_calls++; direct_scene = scene; direct_scene_view = scene_view;
+    int count = generations < dst_count ? generations : dst_count;
+    for (int i = 0; i < count; i++) generated[i] = dst_images[i];
+    return count;
 }
 static void vkp_effects_release_generated_sources(void) {}
 static void vkp_framegen_set_layer_timing(int layer) {}
@@ -397,12 +446,15 @@ static void reset(void) {
     framegen = cardboard = fail_scene = fail_effects = postprocessing = g_plain_frame = chain_rule = 0;
     g_pass.active = 0; g_extent = (VkExtent2D){1920, 1080};
     generations = post_count = fg_w = fg_h = 0;
+    direct_calls = direct_scene = direct_scene_view = extra_images = 0;
+    g_pass.direct_input = NULL;
     image.w = 1280; image.h = 720;
 }
+static int in_w, in_h;
 static void check_helper(void) {
     struct vkp_draw original = fullscreen(), before = original, selected;
     struct vkp_image image_before = image;
-    assert(effects_source_draw(1920, 1080, &original, 1, &selected));
+    assert(effects_source_draw(1920, 1080, &original, 1, &selected, &in_w, &in_h));
     assert(memcmp(&original, &before, sizeof(original)) == 0);
     assert(memcmp(&image, &image_before, sizeof(image)) == 0);
     assert(selected.img == original.img && selected.sw == 1280 && selected.sh == 720);
@@ -415,23 +467,24 @@ static void check_helper(void) {
     assert(blit.dstOffsets[1].x == 1280 && blit.dstOffsets[1].y == 720);
     image.w = 1920; image.h = 720;
     original = fullscreen();
-    assert(effects_source_draw(1920, 1080, &original, 1, &selected));
+    assert(effects_source_draw(1920, 1080, &original, 1, &selected, &in_w, &in_h));
     assert(selected.dw == 1920 && selected.dh == 720);
 }
 static void rejected(struct vkp_draw draw, int n) {
     struct vkp_draw selected = {0}, before = selected;
-    assert(!effects_source_draw(1920, 1080, &draw, n, &selected));
+    assert(!effects_source_draw(1920, 1080, &draw, n, &selected, &in_w, &in_h));
     assert(memcmp(&selected, &before, sizeof(selected)) == 0);
 }
 static void check_rejections(void) {
     struct vkp_draw draw = fullscreen(), unused;
-    assert(!effects_source_draw(1920, 1080, NULL, 1, &unused));
+    assert(!effects_source_draw(1920, 1080, NULL, 1, &unused, &in_w, &in_h));
     rejected(draw, 0); rejected(draw, -1);
     draw.img = NULL; rejected(draw, 1);
     draw = fullscreen(); draw.blend = 1; rejected(draw, 1);
     draw = fullscreen(); draw.dx = 1; rejected(draw, 1);
     draw = fullscreen(); draw.dy = -1; rejected(draw, 1);
-    draw = fullscreen(); draw.dw--; rejected(draw, 1);
+    draw = fullscreen(); draw.dw--; draw.dh--; rejected(draw, 1);
+    draw = fullscreen(); draw.dx = 1; draw.dh--; rejected(draw, 1);
     draw = fullscreen(); draw.dh++; rejected(draw, 1);
     draw = fullscreen(); draw.sx = 1; rejected(draw, 1);
     draw = fullscreen(); draw.sy = 0.5f; rejected(draw, 1);
@@ -445,41 +498,107 @@ static void check_rejections(void) {
     struct vkp_image native = {.image = 13, .w = 1920, .h = 1080};
     struct vkp_draw layers[] = {fullscreen(), fullscreen()};
     layers[1].img = &native; layers[1].sw = 1920; layers[1].sh = 1080;
-    assert(!effects_source_draw(1920, 1080, layers, 2, &unused));
+    assert(!effects_source_draw(1920, 1080, layers, 2, &unused, &in_w, &in_h));
     layers[1] = fullscreen(); layers[1].sx = 1; layers[1].sw--;
-    assert(!effects_source_draw(1920, 1080, layers, 2, &unused));
+    assert(!effects_source_draw(1920, 1080, layers, 2, &unused, &in_w, &in_h));
     struct vkp_image pixel = {.image = 14, .w = 1, .h = 1};
     layers[0] = fullscreen(); layers[0].img = &pixel; layers[0].sw = 1; layers[0].sh = 1;
     layers[1] = fullscreen(); layers[1].dx = 240; layers[1].dw = 1440;
-    assert(!effects_source_draw(1920, 1080, layers, 2, &unused));
+    assert(!effects_source_draw(1920, 1080, layers, 2, &unused, &in_w, &in_h));
     layers[1] = fullscreen(); layers[1].dx = 320; layers[1].dy = 180; layers[1].dw = 1280; layers[1].dh = 720;
-    assert(!effects_source_draw(1920, 1080, layers, 2, &unused));
+    assert(!effects_source_draw(1920, 1080, layers, 2, &unused, &in_w, &in_h));
     layers[0] = fullscreen();
     layers[1] = fullscreen(); layers[1].dx = 10; layers[1].dy = 10; layers[1].dw = 24; layers[1].dh = 24;
-    assert(effects_source_draw(1920, 1080, layers, 2, &unused) == 1);
+    assert(effects_source_draw(1920, 1080, layers, 2, &unused, &in_w, &in_h) == 1);
+}
+static void check_bars(void) {
+    image.w = 960; image.h = 540;
+    struct vkp_draw draw = {.img = &image, .sw = 960, .sh = 540, .dx = 263, .dw = 2162, .dh = 1216}, selected;
+    assert(effects_source_draw(2688, 1216, &draw, 1, &selected, &in_w, &in_h) == 1);
+    assert(in_w == 1194 && in_h == 540);
+    assert(selected.dx == 117 && selected.dy == 0 && selected.dw == 960 && selected.dh == 540);
+    image.w = 800; image.h = 500;
+    draw = (struct vkp_draw){.img = &image, .sw = 800, .sh = 500, .dy = 40, .dw = 1600, .dh = 1000};
+    assert(effects_source_draw(1600, 1080, &draw, 1, &selected, &in_w, &in_h) == 1);
+    assert(in_w == 800 && in_h == 540 && selected.dx == 0 && selected.dy == 20);
+    draw.dx = 100; draw.dw = 1400;
+    assert(!effects_source_draw(1600, 1080, &draw, 1, &selected, &in_w, &in_h));
 }
 static void check_near_full_source(void) {
     struct vkp_draw draw = fullscreen(), selected;
     draw.sw = 1279.5f;
-    assert(effects_source_draw(1920, 1080, &draw, 1, &selected));
+    assert(effects_source_draw(1920, 1080, &draw, 1, &selected, &in_w, &in_h));
     assert(selected.dw == 1280 && selected.dh == 720 && selected.sw == 1279.5f);
     draw = fullscreen(); draw.sh = 720.5f;
-    assert(effects_source_draw(1920, 1080, &draw, 1, &selected));
+    assert(effects_source_draw(1920, 1080, &draw, 1, &selected, &in_w, &in_h));
 }
 static void run_path(int offscreen, const struct vkp_draw *draw, int n, const struct vkp_hdr_frame *hdr) {
     struct vkp_draw before[4];
     assert(n > 0 && n <= 4);
     memcpy(before, draw, n * sizeof(*draw));
     int rw = 0, rh = 0;
-    assert((offscreen ? pass_begin_impl(1920, 1080, draw, n, hdr, 0, &rw, &rh)
+    assert((offscreen ? pass_begin_impl(1920, 1080, draw, n, hdr, 0, NULL, 0, &rw, &rh)
                       : render_impl(1920, 1080, draw, n, hdr, NULL, 0)) == 0);
     assert(memcmp(draw, before, n * sizeof(*draw)) == 0);
     if (offscreen) assert(rw == (fail_effects ? effects_w : (int)g_extent.width) &&
                           rh == (fail_effects ? effects_h : (int)g_extent.height));
 }
+static void check_lost_frame(void) {
+    struct vkp_draw draw = fullscreen();
+    lose_frame = 1;
+    swapchains_destroyed = 0;
+    assert(render_impl(1920, 1080, &draw, 1, NULL, NULL, 0) == -1);
+    assert(swapchains_destroyed == 1 && !g_fifo_fault && screen_count == 0);
+    /* A split frame gives back the images of this frame, and knows of none once the effects are recorded. */
+    assert(effects_got_draws == &draw && effects_got_count == 1 && !g_effects_draws && !g_effects_draw_count);
+    fifo_available = 1;
+    assert(render_impl(1920, 1080, &draw, 1, NULL, NULL, 1) == -1);
+    assert(swapchains_destroyed == 1 && g_fifo_fault);
+    int rw, rh;
+    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 0, NULL, 0, &rw, &rh) == -1 && swapchains_destroyed == 1);
+}
+static void check_begin_frame_quarantine(void) {
+    struct vkp_draw draw = fullscreen();
+    int rw, rh;
+    begin_frame_quarantines = 1;
+    assert(render_impl(1920, 1080, &draw, 1, NULL, NULL, 0) == -1);
+    assert(g_dev_state == -3 && !effects_count && !copy_count && !screen_count);
+    g_dev_state = 1;
+    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 0, NULL, 0, &rw, &rh) == -1);
+    assert(g_dev_state == -3 && !effects_count && !copy_count);
+}
 static void check_input(int w, int h) {
     assert(effects_count == 1 && effects_w == w && effects_h == h);
     assert(output_w == (int)g_extent.width && output_h == (int)g_extent.height);
+}
+static void check_direct_input(void) {
+    reset();
+    effects_active = 0; framegen = 1; extra_images = 1; generations = 1;
+    image = (struct vkp_image){.image = 10, .w = 1920, .h = 1080, .dmabuf = 1,
+                               .fmt = SCENE_FMT, .sampled = 1,
+                               .source_modifier = VKP_MOD_QCOM_COMPRESSED};
+    struct vkp_draw draw = fullscreen();
+    struct vkp_image dst = {.image = 30, .w = 1920, .h = 1080, .blit_dst = 1,
+                            .storage_ok = 1, .fmt = SCENE_FMT};
+    struct vkp_image *dsts[] = {&dst};
+    int rw = 0, rh = 0;
+    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, dsts, 1, &rw, &rh) == 0);
+    assert(direct_calls == 1 && direct_scene == image.image && direct_scene_view == 99);
+    assert(copy_count == 0 && g_pass.direct_input == &image);
+    assert(effects_count == 0 && g_pass.result == image.image && g_pass.rw == 1920 && g_pass.rh == 1080);
+    assert(g_pass.direct_gens == 1 && g_pass.direct_dst[0] == dst.image);
+
+    /* Input zero-copy must remain available when output slots cannot be reserved. */
+    reset();
+    effects_active = 0; framegen = 1; extra_images = 1; generations = 1;
+    image = (struct vkp_image){.image = 10, .w = 1920, .h = 1080, .dmabuf = 1,
+                               .fmt = SCENE_FMT, .sampled = 1,
+                               .source_modifier = VKP_MOD_QCOM_COMPRESSED};
+    draw = fullscreen();
+    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, NULL, 0, &rw, &rh) == 0);
+    assert(direct_calls == 0 && g_pass.direct_input == &image);
+    assert(effects_count == 0 && g_pass.result == image.image && g_pass.rw == 1920 && g_pass.rh == 1080);
+    assert(copy_count == 0 && g_pass.ngen == 1);
 }
 static void check_path(int offscreen) {
     struct vkp_draw draw = fullscreen();
@@ -496,7 +615,7 @@ static void check_path(int offscreen) {
     run_path(offscreen, &draw, 1, NULL); check_input(1280, 720);
     reset(); draw = fullscreen(); draw.dw = 1280; draw.dh = 720;
     int rw, rh;
-    assert((offscreen ? pass_begin_impl(1280, 720, &draw, 1, NULL, 0, &rw, &rh)
+    assert((offscreen ? pass_begin_impl(1280, 720, &draw, 1, NULL, 0, NULL, 0, &rw, &rh)
                       : render_impl(1280, 720, &draw, 1, NULL, NULL, 0)) == 0);
     check_input(1280, 720);
 }
@@ -552,7 +671,7 @@ static void check_occlusion(void) {
     struct vkp_draw layers[] = {background_draw(), fullscreen()}, selected;
     struct vkp_draw before[2];
     memcpy(before, layers, sizeof(layers));
-    assert(effects_source_draw(1920, 1080, layers, 2, &selected) == 2);
+    assert(effects_source_draw(1920, 1080, layers, 2, &selected, &in_w, &in_h) == 2);
     assert(selected.img == &image && selected.dw == 1280 && selected.dh == 720);
     assert(memcmp(layers, before, sizeof(layers)) == 0);
     for (int offscreen = 0; offscreen < 2; offscreen++) {
@@ -566,7 +685,12 @@ static void check_occlusion(void) {
         if (!offscreen) assert(logical_w == 1920 && logical_h == 1080);
         reset(); g_cur.scaling = 6;
         run_path(offscreen, layers, 2, NULL); check_input(1920, 1080);
-        assert(copy_count == 2);
+        assert(copy_count == 1 && recorded_draws[0].img == &image);
+        reset(); g_cur.scaling = 6;
+        layers[1].blend = 1;
+        run_path(offscreen, layers, 2, NULL);
+        assert(copy_count == 2 && recorded_draws[0].img == &background);
+        layers[1].blend = 0;
         reset();
         struct vkp_hdr_frame hdr = {0};
         run_path(offscreen, layers, 2, &hdr); check_input(1920, 1080);
@@ -579,7 +703,7 @@ static void check_overlay(void) {
             reset();
             if (larger_output) g_extent = (VkExtent2D){2560, 1440};
             struct vkp_draw layers[] = {background_draw(), fullscreen(), cursor_draw()}, selected;
-            assert(effects_source_draw(1920, 1080, layers, 3, &selected) == 2);
+            assert(effects_source_draw(1920, 1080, layers, 3, &selected, &in_w, &in_h) == 2);
             run_path(offscreen, layers, 3, NULL); check_input(1280, 720);
             assert(copy_count == 2 && recorded_draws[0].img == &image);
             assert(!recorded_after_effects[0] && recorded_targets[0] == g_scene.img);
@@ -643,6 +767,13 @@ static void check_overlay_barriers(void) {
         int last_cursor_draw = -1;
         for (int i = 0; i < copy_count; i++) if (recorded_draws[i].img == &cursor) last_cursor_draw = i;
         assert(last_cursor_draw >= 0 && released >= recorded_barrier_marks[last_cursor_draw]);
+        reset(); g_cur.scaling = 6;
+        struct vkp_draw hidden[] = {cursor_draw(), fullscreen()};
+        run_path(offscreen, hidden, 2, NULL);
+        assert(copy_count == 1 && recorded_draws[0].img == &image);
+        acquired = find_barrier(cursor.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        released = find_barrier(cursor.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL);
+        assert(acquired >= 0 && released > acquired);
     }
 }
 static void check_postprocessing(void) {
@@ -650,10 +781,10 @@ static void check_postprocessing(void) {
         reset(); postprocessing = 1;
         struct vkp_draw layers[] = {background_draw(), fullscreen(), cursor_draw()}, selected;
         assert(vkp_effects_postprocessing());
-        assert(effects_source_draw(1920, 1080, layers, 2, &selected) == 2);
-        assert(!effects_source_draw(1920, 1080, layers, 3, &selected));
+        assert(effects_source_draw(1920, 1080, layers, 2, &selected, &in_w, &in_h) == 2);
+        assert(!effects_source_draw(1920, 1080, layers, 3, &selected, &in_w, &in_h));
         run_path(offscreen, layers, 3, NULL); check_input(1920, 1080);
-        assert(copy_count == 3);
+        assert(copy_count == 2 && recorded_draws[0].img == &image && recorded_draws[1].img == &cursor);
         for (int i = 0; i < copy_count; i++)
             assert(!recorded_after_effects[i] && recorded_targets[i] == g_scene.img);
     }
@@ -662,13 +793,16 @@ static void check_allocation(void) {
     fail_scene = 1;
     struct vkp_draw layers[] = {background_draw(), fullscreen()};
     run_path(0, layers, 2, NULL);
-    assert(effects_count == 0 && copy_count == 2);
-    assert(recorded_draws[0].img == &background && recorded_draws[1].img == &image);
-    assert(recorded_draws[0].dw == 640 && recorded_draws[0].dh == 480);
-    assert(recorded_draws[1].dw == 1920 && recorded_draws[1].dh == 1080);
-    assert(recorded_blits[0].dstOffsets[0].x == 40 && recorded_blits[0].dstOffsets[0].y == 30);
-    assert(recorded_blits[1].dstOffsets[1].x == 1920 && recorded_blits[1].dstOffsets[1].y == 1080);
+    assert(effects_count == 0 && copy_count == 1 && recorded_draws[0].img == &image);
+    assert(recorded_draws[0].dw == 1920 && recorded_draws[0].dh == 1080);
+    assert(recorded_blits[0].dstOffsets[1].x == 1920 && recorded_blits[0].dstOffsets[1].y == 1080);
     assert(target_w == 1920 && target_h == 1080);
+    reset(); fail_scene = 1;
+    layers[1].dw--;
+    run_path(0, layers, 2, NULL);
+    assert(effects_count == 0 && copy_count == 2 && recorded_draws[0].img == &background);
+    assert(recorded_draws[0].dw == 640 && recorded_draws[0].dh == 480);
+    assert(recorded_blits[0].dstOffsets[0].x == 40 && recorded_blits[0].dstOffsets[0].y == 30);
 }
 static void check_framegen_output(int scaling, int cas, int grading, int panel, int post_upscale) {
     reset(); framegen = 1; postprocessing = grading;
@@ -731,7 +865,7 @@ static void check_framegen_layer_upscale(void) {
     reset(); framegen = 1; generations = 2;
     struct vkp_draw draw = fullscreen();
     int rw = 0, rh = 0;
-    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, &rw, &rh) == 0);
+    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, NULL, 0, &rw, &rh) == 0);
     assert(effects_count == 1 && output_w == 1280 && output_h == 720);
     assert(fg_w == 1280 && fg_h == 720);
     assert(g_pass.post_upscale && g_pass.rw == 1280 && g_pass.rh == 720);
@@ -754,19 +888,19 @@ static void check_framegen_layer_upscale(void) {
     }
     reset(); framegen = 1; postprocessing = 1;
     draw = fullscreen();
-    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, &rw, &rh) == 0);
+    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, NULL, 0, &rw, &rh) == 0);
     assert(!g_pass.post_upscale && rw == g_pass.rw && rh == g_pass.rh);
     reset(); framegen = 1;
     draw = fullscreen();
-    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 0, &rw, &rh) == 0);
+    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 0, NULL, 0, &rw, &rh) == 0);
     assert(!g_pass.post_upscale);
     reset(); framegen = 1; npu = 1;
     draw = fullscreen();
-    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, &rw, &rh) == 0);
+    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, NULL, 0, &rw, &rh) == 0);
     assert(!g_pass.post_upscale && rw == g_pass.rw && rh == g_pass.rh);
     run_path(0, &draw, 1, NULL); assert(post_count == 0);
     reset(); framegen = 1; npu = 1; g_cur.scaling = 3;
-    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, &rw, &rh) == 0);
+    assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, NULL, 0, &rw, &rh) == 0);
     assert(g_pass.post_upscale && g_pass.rw == 1280 && g_pass.rh == 720 && rw == 1920 && rh == 1080);
     g_pass.active = 0;
     run_path(0, &draw, 1, NULL); assert(post_count == 1);
@@ -786,7 +920,7 @@ static void check_framegen_order(void) {
             assert(post_count == 0 && fg_w == 1920 && fg_h == 1080);
             reset(); framegen = 1; npu = use_npu;
             g_cur = (struct fx_settings){spatials[i], 0, 0, VKP_FX_FG_ORDER_BEFORE};
-            assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, &rw, &rh) == 0);
+            assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, NULL, 0, &rw, &rh) == 0);
             assert(!g_pass.post_upscale && fg_w == 1920 && fg_h == 1080 && rw == 1920 && rh == 1080);
         }
     }
@@ -800,7 +934,7 @@ static void check_framegen_order(void) {
             assert(post_count == 3 && fg_w == 1280 && fg_h == 720);
             reset(); framegen = 1; npu = use_npu; generations = 2;
             g_cur = (struct fx_settings){spatials[i], 0, 0, VKP_FX_FG_ORDER_AFTER};
-            assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, &rw, &rh) == 0);
+            assert(pass_begin_impl(1920, 1080, &draw, 1, NULL, 1, NULL, 0, &rw, &rh) == 0);
             assert(g_pass.post_upscale && fg_w == 1280 && fg_h == 720 && rw == 1920 && rh == 1080);
         }
     }
@@ -834,7 +968,7 @@ static void check_tier2_size(void) {
         struct vkp_draw draw = {.img = &image, .sw = image.w, .sh = image.h, .dw = sw, .dh = sh};
         int t2_w = 0, t2_h = 0, rw = 0, rh = 0;
         const int asked = vkp_pass_t2_size(sw, sh, &draw, 1, &t2_w, &t2_h);
-        assert(pass_begin_impl(sw, sh, &draw, 1, NULL, 1, &rw, &rh) == 0);
+        assert(pass_begin_impl(sw, sh, &draw, 1, NULL, 1, NULL, 0, &rw, &rh) == 0);
         assert(asked == !g_pass.post_upscale);
         g_pass.active = 0;
         if (!asked) { not_asked++; continue; }
@@ -850,11 +984,37 @@ static void check_tier2_size(void) {
     fflush(stdout);
     assert(compared > 300 && not_asked > 0 && !unequal);
 }
+static void check_barriers(void) {
+    for (int n = 0; n <= 32; ++n) {
+        struct vkp_image imgs[32] = {0};
+        struct vkp_draw draws[64] = {0};
+        for (int i = 0; i < n; ++i) {
+            imgs[i].image = 100 + i;
+            draws[i].img = draws[n + i].img = &imgs[i];
+        }
+        VkImageMemoryBarrier target = {.image = 42};
+        barrier_count = barrier_calls = 0;
+        assert(record_draw_barriers(1, draws, n * 2, target, VK_PIPELINE_STAGE_HOST_BIT, 1) == (n > 0));
+        assert(barrier_count == n + 1 && recorded_barriers[0].image == 42);
+        if (n <= 8) assert(barrier_calls == 1);
+        for (int i = 0; i < n; ++i) {
+            assert(recorded_barriers[1 + i].image == 100 + i);
+            assert(!imgs[i].in_general);
+        }
+        moved_submitted();
+        barrier_count = 0;
+        assert(!record_draw_barriers(1, draws, n * 2, target, VK_PIPELINE_STAGE_HOST_BIT, 0));
+        assert(barrier_count == 1);
+    }
+}
 int main(int argc, char **argv) {
     assert(argc == 2); reset();
     if (!strcmp(argv[1], "helper")) check_helper();
+    else if (!strcmp(argv[1], "direct-input")) check_direct_input();
     else if (!strcmp(argv[1], "near-full")) check_near_full_source();
     else if (!strcmp(argv[1], "rejections")) check_rejections();
+    else if (!strcmp(argv[1], "bars")) check_bars();
+    else if (!strcmp(argv[1], "barriers")) check_barriers();
     else if (!strcmp(argv[1], "render")) check_path(0);
     else if (!strcmp(argv[1], "pass")) check_path(1);
     else if (!strcmp(argv[1], "gates")) check_gates();
@@ -870,6 +1030,8 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[1], "framegen-layer-upscale")) check_framegen_layer_upscale();
     else if (!strcmp(argv[1], "framegen-order")) check_framegen_order();
     else if (!strcmp(argv[1], "tier2-size")) check_tier2_size();
+    else if (!strcmp(argv[1], "lost-frame")) check_lost_frame();
+    else if (!strcmp(argv[1], "begin-frame-quarantine")) check_begin_frame_quarantine();
     else assert(0);
     puts("PASS");
 }

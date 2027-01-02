@@ -1,4 +1,6 @@
 #!/usr/bin/python3
+import contextlib
+import glob
 import hashlib
 import io
 import json
@@ -33,6 +35,11 @@ FEX_DEPENDENCIES = (FEX_APPID, SNIPER_APPID, SLR4_APPID)
 REQUIRED_TOOLS = (PROTON_ARM64_APPID,) + FEX_DEPENDENCIES
 ARM64_TOOL_DEPENDENCIES = (("1826330", "Proton EasyAntiCheat Runtime"),
                            ("1070560", "Steam Linux Runtime 1.0 (scout)"))
+ANTICHEAT_RUNTIMES = (("1826330", "easyanticheat_x64.so"), ("1161040", "beclient_x64.so"))
+# Valve's Linux-only tools. A client that starts without a readable appinfo.vdf (an older client cannot
+# read a newer one's) records them in compat.vdf as Windows titles, then deletes their Linux depots.
+LINUX_ONLY_TOOLS = REQUIRED_TOOLS + tuple(app for app, _ in ARM64_TOOL_DEPENDENCIES + ANTICHEAT_RUNTIMES) + (
+    "1391110", "4185400", "4628740")
 # "0" = the app's "Valve Proton only when needed": Valve's ARM64 Proton is fetched only for a title or
 # default set to a tool built from it, or while no own Proton build is installed.
 VALVE_PROTON_ENV = "DD_VALVE_PROTON"
@@ -495,6 +502,7 @@ dd_anticheat() {
   dd_game_cpus
   declare -F dd_components >/dev/null && dd_components "$tool"
   if declare -F dd_store_launch >/dev/null; then
+    DD_RUN_PROTON="$tool/proton"; export DD_RUN_PROTON
     dd_store_launch "$@"
     DD_STORE_ARGS=("$@")
   fi
@@ -599,8 +607,15 @@ dd_directaudio() {
     if [ "$(readlink "$pfx/drive_c/windows/system32/winedirectaudio.drv" 2>/dev/null)" != "$da/lib/wine/aarch64-windows/winedirectaudio.drv" ]; then
       echo "droiddeck-proton: DirectAudio could not be placed in the prefix; Proton's own audio stays" >&2
     elif ! DD_KEY="$key" awk 'index($0, "[") == 1 { inside = index($0, ENVIRON["DD_KEY"] " ") == 1 } inside && index($0, "\\"Audio\\"=") == 1 { last = $0 } END { exit last != "\\"Audio\\"=\\"directaudio,pulse\\"" }' "$reg" 2>/dev/null; then
-      printf '\\n%s %s\\n"Audio"="directaudio,pulse"\\n' "$key" "$(date +%s)" >> "$reg"
-      echo "droiddeck-proton: DirectAudio selected in the prefix" >&2
+      {
+        flock 7 2>/dev/null
+        if [ -e "$pfx/.droiddeck-registry-repair.zip" ] || [ -n "$(tail -c 1 "$reg" 2>/dev/null)" ]; then
+          echo "droiddeck-proton: DirectAudio waits for the registry to be repaired; it is selected at the next launch" >&2
+        else
+          printf '\\n%s %s\\n"Audio"="directaudio,pulse"\\n' "$key" "$(date +%s)" >> "$reg"
+          echo "droiddeck-proton: DirectAudio selected in the prefix" >&2
+        fi
+      } 7< "$pfx"
       srv="${DD_WINE_SERVER_BASE:-/tmp/.wine-$(id -u)}/server-$(printf '%x-%x' $(stat -c '%d %i' "$pfx" 2>/dev/null || echo 0 0))/socket"
       if [ -S "$srv" ]; then
         echo "droiddeck-proton: a wineserver is already running for this prefix; DirectAudio may only engage on the next launch" >&2
@@ -720,6 +735,7 @@ fi
 dd_light
 if dd_x86_64_proton "$here"; then
   dd_arm64_store_proton "$here"
+  DD_RUN_PROTON="$here/%s"; export DD_RUN_PROTON
   dd_game_cpus
   dd_store_launch "$@"
   DD_STORE_ARGS=("$@")
@@ -781,7 +797,7 @@ DD_ARM64_STORE_PROTON_SETUP = DD_ARM64_STORE_PROTON_TEMPLATE % " ".join('"%s"' %
 
 
 def extra_wrapper_sh(entry_point):
-    return (EXTRA_WRAPPER_SH % (entry_point, entry_point)).replace(
+    return (EXTRA_WRAPPER_SH % (entry_point, entry_point, entry_point)).replace(
         "here=. ;; esac\n",
         "here=. ;; esac\n" + DD_UNPACK_GAME + DD_ANTICHEAT_SETUP + DD_ARM64_STORE_PROTON_SETUP + DD_BIONIC_PROOT_FALLBACK + DD_DRIVER_QUERY_SKIP + DD_DESKTOP_GPU_SETUP + DD_DIRECTAUDIO_SETUP + DD_GAME_CPUS_SETUP
         + DD_IDTECH3_SETUP + DD_VACDIAG_SETUP + DD_COMPONENTS_SETUP + DD_LIBPATH_SETUP + DD_LIGHT_SETUP + DD_STORE_SETUP, 1)
@@ -910,6 +926,9 @@ if [ "${SteamAppId:-}" = 1091500 ]; then
   fi
 fi
 mkdir -p "$data/logs"
+# Machlator's Linux builds refuse graphics memory while less than an eighth of the RAM is free, which its Android builds
+# do not. On an 8 GB device a heavy game runs below that, and its textures turn magenta.
+export MACHLATOR_MEM_RESERVE_MIB=${MACHLATOR_MEM_RESERVE_MIB:-0}
 if [ -z "${MACHLATOR_STEAM_LIBDIR:-}" ] && [ -f "${STEAM_COMPAT_CLIENT_INSTALL_PATH:-$HOME/.local/share/Steam}/linuxarm64/steamclient.so" ]; then
   export MACHLATOR_STEAM_LIBDIR=${STEAM_COMPAT_CLIENT_INSTALL_PATH:-$HOME/.local/share/Steam}/linuxarm64
 fi
@@ -921,33 +940,95 @@ if [ -z "$account" ]; then
     "$store" "$@"
     case $? in 10) synced=1 ;; 11) exit 0 ;; 12) exit 1 ;; esac
   fi
-  [ -z "$app" ] ||
-    echo "$app $$ $(sed 's/.*) //' /proc/$$/stat | cut -d' ' -f20)" >> "${DD_MACHLATOR_APPS:-/tmp/droiddeck-machlator-apps}"
-  if [ -n "$synced" ]; then
-    trap : TERM INT HUP
-    "${DD_TASKSET[@]}" @RUNTIME@ --data "$data" "$@" > "$data/logs/last-run.txt" 2>&1
-    rc=$?
-    "$store" --exited --code "$rc" "$@" || true
-    exit "$rc"
+  if [ -n "$synced" ] || [ "${SteamAppId:-0}" = 0 ]; then
+    [ -z "$app" ] ||
+      echo "$app $$ $(sed 's/.*) //' /proc/$$/stat | cut -d' ' -f20)" >> "${DD_MACHLATOR_APPS:-/tmp/droiddeck-machlator-apps}"
+    if [ -n "$synced" ]; then
+      trap : TERM INT HUP
+      "${DD_TASKSET[@]}" @RUNTIME@ --data "$data" "$@" > "$data/logs/last-run.txt" 2>&1
+      rc=$?
+      "$store" --exited --code "$rc" "$@" || true
+      exit "$rc"
+    fi
+    exec "${DD_TASKSET[@]}" @RUNTIME@ --data "$data" "$@" > "$data/logs/last-run.txt" 2>&1
   fi
-  exec "${DD_TASKSET[@]}" @RUNTIME@ --data "$data" "$@" > "$data/logs/last-run.txt" 2>&1
 fi
 # A stop reaches whichever of the sync, the game or the sync after it is running.
 child=
 stopped=
-trap 'stopped=1; [ -z "$child" ] || kill -TERM "$child" 2>/dev/null' TERM INT HUP
+asked=
+trap 'stopped=1; woken=1; [ -z "$child" ] || ! kill -0 "$child" 2>/dev/null || { asked=1; kill -TERM %% 2>/dev/null; }' TERM INT HUP
 started() {
   child=$1
-  [ -z "$stopped" ] || kill -TERM "$child" 2>/dev/null
+  asked=$stopped
+  [ -z "$stopped" ] || kill -TERM %% 2>/dev/null
 }
 reap() {
   while :; do
+    woken=
     wait "$child"
     rc=$?
-    kill -0 "$child" 2>/dev/null || break
+    [ -n "$woken" ] || break
   done
   child=
 }
+launching() { :; }
+play() {
+  last="$data/logs/last-run.txt"
+  for log in "$data"/logs/.last-run.*; do
+    left=${log##*/.last-run.}
+    [ -d "/proc/${left%%.*}" ] || rm -f "$log"
+  done 2>/dev/null
+  log="$data/logs/.last-run.$$.$RANDOM"
+  shared=
+  unlogged=
+  if { rm -f "$log" && exec 8>> "$log"; } 2>/dev/null; then
+    flock -n 8 2>/dev/null
+  elif { exec 8>> "$last"; } 2>/dev/null && flock -n 8 2>/dev/null; then
+    shared=1
+  else
+    { exec 8>&1; } 2>/dev/null || exec 8> /dev/null
+    unlogged=1
+  fi
+  notified=
+  { exec 7<> <(:); } 2>/dev/null && notified=1
+  # droiddeck-session passes touches through to the games listed here while their process lives (Machlator makes a
+  # finger the mouse). The game's pid and its start time (/proc/<pid>/stat field 22) tell it from a later process given
+  # the same pid.
+  (
+    game=$BASHPID
+    read -r -a stat <<< "$(sed 's/.*) //' "/proc/$game/stat" 2>/dev/null)"
+    start=${stat[19]}
+    trap 'stopped=1' TERM INT HUP
+    wanted() { [ -z "$stopped" ] && grep -q "^PPid:[[:space:]]*$$\\$" "/proc/$game/status" 2>/dev/null; }
+    wanted || exit 143
+    [ -z "$notified" ] || echo started >&7
+    launching
+    mv -fT "$log" "$last" 2>/dev/null
+    [ -z "$shared" ] || : > "/proc/$game/fd/8"
+    [ -z "$app" ] || [ -z "$start" ] ||
+      echo "$app $game $start" >> "${DD_MACHLATOR_APPS:-/tmp/droiddeck-machlator-apps}"
+    trap - TERM INT HUP
+    wanted || kill -TERM "$game"
+    exec "${DD_TASKSET[@]}" @RUNTIME@ --data "$data" "$@" >&8 2>&1 7>&- 8>&- 9>&-
+  ) &
+  started $!
+  reap
+  if [ -n "$notified" ]; then
+    read -r -t 0 <&7 || { rm -f "$log"; exit "$rc"; }
+    exec 7>&-
+  fi
+  ended="exit code $rc"
+  [ "$rc" -le 128 ] || ended="$ended (signal $((rc - 128)) if it was killed)"
+  [ -n "$unlogged" ] || printf '\\nmachlator: the game ended with %s%s\\n' "$ended" "${asked:+ after a stop request}" >&8
+  [ ! -s "$log" ] || timeout 5 cat "$log" 2>/dev/null
+  rm -f "$log"
+  exec 8>&-
+}
+if [ -z "$account" ]; then
+  play "$@"
+  exit "$rc"
+fi
 windows_cloud() {
   [ -n "${SteamAppId:-}" ] && [ -x "$cloud" ] || return 0
   env LD_PRELOAD= "$cloud" sync "$@" "$data" "$SteamAppId" >> "$data/logs/windows-cloud.txt" 2>&1 9>&- &
@@ -975,30 +1056,25 @@ fi
 [ -z "$stopped" ] || exit 143
 # This launcher's pid and start time (/proc/<pid>/stat field 22): while that process lives, the game is being played.
 playing=$(sed 's/.*) //' "/proc/$$/stat" 2>/dev/null | cut -d' ' -f20)
-[ -z "$playing" ] || [ -z "${SteamAppId:-}" ] || : > "$data/logs/windows-cloud.playing.$$.$playing"
-if [ -n "${DD_LAUNCH_DIR:-}" ] && [ -s "$data/windows-cloud/account" ]; then
-  printf %s "$data" > "$DD_LAUNCH_DIR/machlator-cloud-pending"
-fi
-"${DD_TASKSET[@]}" @RUNTIME@ --data "$data" "$@" > "$data/logs/last-run.txt" 2>&1 9>&- &
-started $!
-# droiddeck-session passes touches through to the games listed here while their process lives (Machlator makes a
-# finger the mouse). The game's pid and its start time (/proc/<pid>/stat field 22) tell it from a later process given
-# the same pid.
-start=$(sed 's/.*) //' "/proc/$child/stat" 2>/dev/null | cut -d' ' -f20)
-[ -z "${SteamAppId:-}" ] || [ -z "$start" ] ||
-  echo "$SteamAppId $child $start" >> "${DD_MACHLATOR_APPS:-/tmp/droiddeck-machlator-apps}"
-reap
+marker="$data/logs/windows-cloud.playing.$$.$playing"
+launching() {
+  { [ -z "$playing" ] || [ -z "${SteamAppId:-}" ] || : > "$marker"; } 2>/dev/null
+  if [ -n "${DD_LAUNCH_DIR:-}" ] && [ -s "$data/windows-cloud/account" ]; then
+    printf %s "$data" > "$DD_LAUNCH_DIR/machlator-cloud-pending"
+  fi
+}
+play "$@"
 game_rc=$rc
 # Steam stops this launcher together with the game, so the saves are not sent from here: the session's Steam helper
 # sees that the launcher a windows-cloud.playing file names is gone, however it ended, and runs the sync. That helper
 # follows only folders whose account a sync has written down; without it, or for another folder, the sync runs here,
 # and a stop can end it.
 stopped=
-if [ -s "$data/windows-cloud/account" ] && pgrep -f droiddeck-steam-compat > /dev/null 2>&1; then
+if [ -f "$marker" ] && [ -s "$data/windows-cloud/account" ] && pgrep -f droiddeck-steam-compat > /dev/null 2>&1; then
   exit "$game_rc"
 fi
 windows_cloud
-[ "$rc" != 0 ] || rm -f "$data/logs/windows-cloud.playing.$$.$playing"
+[ "$rc" != 0 ] || rm -f "$marker"
 exit "$game_rc"
 """.replace("@RUNTIME@", MAC_RUNTIME)
 
@@ -1129,6 +1205,39 @@ def manifest_entry_point(path):
     return None
 
 
+WINETRICKS = ("protonfixes/winetricks", "protonfixes/files/bin/winetricks")
+WINETRICKS_SELF_CHECK = b"""    case "${W_PLATFORM}" in
+        windows_cmd)
+            ;;
+        *)
+            if grep '[^"]$' "${file}"; then
+                w_die "bug: w_metadata ${_W_md_cmd} corrupt, might need forward slashes?"
+            fi
+            ;;
+    esac
+"""
+
+
+def drop_winetricks_self_check(tool_dir):
+    """winetricks starts grep once per verb to check its own text, 460 emulated processes before it installs anything."""
+    for name in WINETRICKS:
+        path = os.path.join(tool_dir, name)
+        try:
+            with open(path, "rb") as f:
+                text = f.read()
+                mode = stat.S_IMODE(os.fstat(f.fileno()).st_mode)
+            if text.count(WINETRICKS_SELF_CHECK) != 1:
+                continue
+            tmp = path + ".droiddeck"
+            with open(tmp, "wb") as f:
+                f.write(text.replace(WINETRICKS_SELF_CHECK, b""))
+            os.chmod(tmp, mode)
+            os.replace(tmp, path)
+        except OSError as e:
+            if not isinstance(e, FileNotFoundError):
+                print("steam-compatibility: could not speed up %s (%s)" % (path, e))
+
+
 def adopt_extras(tools):
     adopted = {}
     try:
@@ -1173,6 +1282,7 @@ def adopt_extras(tools):
         except OSError as e:
             print("steam-compatibility: could not adopt %s (%s)" % (entry, e))
             continue
+        drop_winetricks_self_check(tool_dir)
         adopted[name] = entry
     return adopted
 
@@ -1227,6 +1337,12 @@ _UNPACK_I32 = struct.Struct("<i").unpack_from
 _UNPACK_U64 = struct.Struct("<Q").unpack_from
 _UNPACK_I64 = struct.Struct("<q").unpack_from
 _UNPACK_ENTRY = struct.Struct("<II").unpack_from
+# Steam clients from December 2026 replace appinfo.vdf with appinfo/appinfo_00.vdf to appinfo_ff.vdf, each
+# a header, a table of (app, offset, length, ...) records and its own strings, then per app the SHA-1 and
+# binary section that also end an appinfo.vdf record.
+APPINFO_SHARD = 0x0756442A
+_UNPACK_SHARD = struct.Struct("<9I").unpack_from
+_SHARD_HEADER = 44
 
 _APPINFO_COMMON_SPEC = {
     b"name": False,
@@ -1470,80 +1586,116 @@ def _build_appinfo_entry(app, info):
     return entry
 
 
-def appinfo_entries(path, wanted=None):
-    """Read metadata for all apps, or only the requested app-id strings."""
-    if wanted is not None:
-        wanted = set(wanted)
-        if not wanted:
-            return {}
-    cached = APPINFO_CACHE.get(path)
-    source_id = None
-    st = None
-    stamp = None
-    if cached is not None:
-        try:
-            st = os.stat(path)
-            stamp = st.st_mtime_ns
-        except OSError:
-            return {}
-        if cached[0] == stamp:
-            covered = cached[2]
-            if covered is None or (wanted is not None and wanted <= covered):
-                return cached[1] if wanted is None else {app: cached[1][app] for app in wanted if app in cached[1]}
-            data = cached[3]
-            source_id = cached[4] if len(cached) > 4 else None
-            needed = None if wanted is None else wanted - covered
+def appinfo_shards(path):
+    """(file, mtime, size) of the client's split appinfo, or nothing while `path` is the newer copy."""
+    shards = []
+    try:
+        with os.scandir(os.path.splitext(path)[0]) as entries:
+            for entry in entries:
+                if entry.name.startswith("appinfo_") and entry.name.endswith(".vdf"):
+                    st = entry.stat()
+                    shards.append((entry.path, st.st_mtime_ns, st.st_size))
+    except OSError:
+        return []
+    try:
+        if shards and os.stat(path).st_mtime_ns > max(shard[1] for shard in shards):
+            return []
+    except OSError:
+        pass
+    return sorted(shards)
+
+
+def appinfo_image(source, needed):
+    """A shard as the single file older clients wrote; anything else unchanged."""
+    header = source.read(_SHARD_HEADER)
+    if len(header) < _SHARD_HEADER or _UNPACK_U32(header, 0)[0] != APPINFO_SHARD:
+        source.seek(0)
+        return source.read()
+    size = os.fstat(source.fileno()).st_size
+    _, universe, _, _, count, table, string_count, strings_size, _ = _UNPACK_SHARD(header)
+    base = _SHARD_HEADER + table + strings_size
+    if not count or table < count * 12 or base > size:
+        return b""
+    index = source.read(table)
+    step = table // count
+    strings = source.read(strings_size) if needed is None else None
+    data = source.read() if needed is None else None
+    records = []
+    for i in range(count):
+        app, offset, length = struct.unpack_from("<III", index, i * step)
+        if not app:
+            break
+        if needed is not None and app not in needed:
+            continue
+        if base + offset + length > size:
+            continue
+        if data is None:
+            if strings is None:
+                strings = source.read(strings_size)
+            source.seek(base + offset)
+            chunk = source.read(length)
         else:
-            cached = None
-    if cached is None:
-        needed = wanted
+            chunk = data[offset:offset + length]
+        if len(chunk) == length:
+            records.append(struct.pack("<II", app, 40 + length) + bytes(40) + chunk)
+    if not records:
+        return b""
+    body = b"".join(records) + bytes(4)
+    return (struct.pack("<IIq", 0x07564429, universe, 16 + len(body)) + body
+            + struct.pack("<I", string_count) + strings)
+
+
+def appinfo_images(path, shards=None, wanted=None):
+    needed = None if wanted is None else {int(a) for a in wanted if _canonical_uint32(a)}
+    for shard, _, _ in shards or appinfo_shards(path) or [(path, 0, 0)]:
         try:
-            with open(path, "rb") as f:
-                try:
-                    fd = f.fileno()
-                except (AttributeError, OSError, io.UnsupportedOperation):
-                    fd = None
-                if fd is not None:
-                    st = os.fstat(fd)
-                    stamp = st.st_mtime_ns
-                    if stat.S_ISREG(st.st_mode):
-                        fp = appinfo_fd_fingerprint(fd, st.st_size)
-                        if fp is not None:
-                            disk_entries = read_appinfo_disk_cache(
-                                path, (stamp, st.st_ctime_ns, st.st_size, st.st_ino, fp))
-                            if disk_entries is not None:
-                                APPINFO_CACHE[path] = (stamp, disk_entries, None, None)
-                                return (disk_entries if wanted is None
-                                        else {app: disk_entries[app] for app in wanted if app in disk_entries})
-                        data = f.read()
-                        st_after = os.fstat(fd)
-                        if (len(data) == st.st_size
-                                and (st_after.st_mtime_ns, st_after.st_ctime_ns, st_after.st_size, st_after.st_ino)
-                                == (stamp, st.st_ctime_ns, st.st_size, st.st_ino)):
-                            source_id = (stamp, st.st_ctime_ns, st.st_size, st.st_ino)
-                    else:
-                        data = f.read()
-                else:
-                    st = os.stat(path)
-                    stamp = st.st_mtime_ns
-                    data = f.read()
-        except OSError:
-            return {}
+            with open(shard, "rb") as f:
+                image = appinfo_image(f, needed)
+                if image:
+                    yield image
+        except (OSError, struct.error):
+            continue
+
+
+def sharded_appinfo_entries(path, shards, wanted):
+    stamp = hashlib.sha256(repr(shards).encode("utf-8", "surrogateescape")).hexdigest()[:16]
+    cached = APPINFO_CACHE.get(path)
+    if cached is None or cached[0] != stamp:
+        cached = (stamp, {}, set())
+        saved = read_appinfo_disk_cache(path, (stamp, 0, 0, 0, stamp))
+        if saved is not None:
+            cached = (stamp, saved, None)
+    covered = cached[2]
+    if covered is not None and (wanted is None or not wanted <= covered):
+        found = {}
+        needed = None if wanted is None else wanted - covered
+        for data in appinfo_images(path, shards, needed):
+            found.update(parse_appinfo(data, needed) or {})
+        if wanted is None:
+            cached = (stamp, found, None)
+            write_appinfo_disk_cache(path, (stamp, 0, 0, 0, stamp), found)
+        else:
+            cached = (stamp, {**cached[1], **found}, covered | wanted)
+    APPINFO_CACHE[path] = cached
+    return cached[1] if wanted is None else {app: cached[1][app] for app in wanted if app in cached[1]}
+
+
+def parse_appinfo(data, needed=None):
     data_len = len(data)
     if data_len < 8:
-        return {}
+        return None
     magic = _UNPACK_U32(data, 0)[0]
     if magic not in (0x07564427, 0x07564428, 0x07564429):
-        return {}
+        return None
     offset = 8
     table = -1
     if magic == 0x07564429:
         if data_len < 16:
-            return {}
+            return None
         table = _UNPACK_I64(data, offset)[0]
         offset += 8
         if table < 0 or table + 4 > data_len:
-            return {}
+            return None
     header = 4 + 4 + 8 + 20 + 4 + (20 if magic >= 0x07564428 else 0)
     unpack_entry = _UNPACK_ENTRY
 
@@ -1568,7 +1720,7 @@ def appinfo_entries(path, wanted=None):
             string_count = _UNPACK_U32(data, table)[0]
             raw_strings = data[table + 4:].split(b"\0", string_count)
             if len(raw_strings) <= string_count:
-                return {}
+                return None
             raw_strings.pop()
             if not isinstance(data, bytes):
                 raw_strings = [bytes(s) for s in raw_strings]
@@ -1750,6 +1902,75 @@ def appinfo_entries(path, wanted=None):
                 found[str(app)] = _build_appinfo_entry(app, info)
         # The recursive function closes over itself, the whole VDF and its string table.
         del section, skip_section
+    return found
+
+
+def appinfo_entries(path, wanted=None):
+    """Read metadata for all apps, or only the requested app-id strings."""
+    if wanted is not None:
+        wanted = set(wanted)
+        if not wanted:
+            return {}
+    shards = appinfo_shards(path)
+    if shards:
+        return sharded_appinfo_entries(path, shards, wanted)
+    cached = APPINFO_CACHE.get(path)
+    source_id = None
+    st = None
+    stamp = None
+    if cached is not None:
+        try:
+            st = os.stat(path)
+            stamp = st.st_mtime_ns
+        except OSError:
+            return {}
+        if cached[0] == stamp:
+            covered = cached[2]
+            if covered is None or (wanted is not None and wanted <= covered):
+                return cached[1] if wanted is None else {app: cached[1][app] for app in wanted if app in cached[1]}
+            data = cached[3]
+            source_id = cached[4] if len(cached) > 4 else None
+            needed = None if wanted is None else wanted - covered
+        else:
+            cached = None
+    if cached is None:
+        needed = wanted
+        try:
+            with open(path, "rb") as f:
+                try:
+                    fd = f.fileno()
+                except (AttributeError, OSError, io.UnsupportedOperation):
+                    fd = None
+                if fd is not None:
+                    st = os.fstat(fd)
+                    stamp = st.st_mtime_ns
+                    if stat.S_ISREG(st.st_mode):
+                        fp = appinfo_fd_fingerprint(fd, st.st_size)
+                        if fp is not None:
+                            disk_entries = read_appinfo_disk_cache(
+                                path, (stamp, st.st_ctime_ns, st.st_size, st.st_ino, fp))
+                            if disk_entries is not None:
+                                APPINFO_CACHE[path] = (stamp, disk_entries, None, None)
+                                return (disk_entries if wanted is None
+                                        else {app: disk_entries[app] for app in wanted if app in disk_entries})
+                        data = f.read()
+                        st_after = os.fstat(fd)
+                        if (len(data) == st.st_size
+                                and (st_after.st_mtime_ns, st_after.st_ctime_ns, st_after.st_size, st_after.st_ino)
+                                == (stamp, st.st_ctime_ns, st.st_size, st.st_ino)):
+                            source_id = (stamp, st.st_ctime_ns, st.st_size, st.st_ino)
+                    else:
+                        data = f.read()
+                else:
+                    st = os.stat(path)
+                    stamp = st.st_mtime_ns
+                    data = f.read()
+        except OSError:
+            return {}
+    data_len = len(data)
+    found = parse_appinfo(data, needed)
+    if found is None:
+        return {}
     covered = wanted
     if cached is not None and wanted is not None:
         cached[1].update(found)
@@ -1826,7 +2047,7 @@ def native_targets(steam_root, apps):
     return targets
 
 
-def linux_build_needs_fex(steam_root, app):
+def linux_build_needs_fex(steam_root, app, directory=None):
     entry = appinfo_entries(os.path.join(steam_root, "appcache", "appinfo.vdf"), [app]).get(app)
     if not entry or not entry["installdir"]:
         return False
@@ -1836,9 +2057,31 @@ def linux_build_needs_fex(steam_root, app):
         folder = os.path.join(os.path.dirname(manifest), "common", entry["installdir"])
         found = [path for path in (os.path.join(folder, program) for program in programs) if os.path.isfile(path)]
         if os.path.isfile(manifest) and found:
-            fex = runpy.run_path(os.path.join(os.path.dirname(os.path.realpath(__file__)), "droiddeck-fex"))
-            return all(fex["needs_fex"](path) for path in found)
+            return installed_build_needs_fex(manifest, found, directory)
     return False
+
+
+def installed_build_needs_fex(manifest, programs, directory=None):
+    """Remembered per installed build: a game started by a script has its whole folder looked through."""
+    try:
+        with open(manifest, encoding="utf-8", errors="replace") as f:
+            tokens = tokenize(f.read())
+    except OSError:
+        tokens = []
+    build = manifest_number(tokens, "buildid") if manifest_flags(tokens) == FULLY_INSTALLED else 0
+    key = [build, manifest_number(tokens, "LastUpdated"), programs]
+    path = state_path("needs-fex.json", directory)
+    known = read_json(path)
+    entry = known.get(manifest)
+    if build and isinstance(entry, dict) and entry.get("key") == key:
+        return entry.get("fex") is True
+    fex = runpy.run_path(os.path.join(os.path.dirname(os.path.realpath(__file__)), "droiddeck-fex"))
+    unread = []
+    needed = all(fex["needs_fex"](program, unread) for program in programs)
+    if build and not unread:
+        with contextlib.suppress(OSError):
+            write_json(path, dict(known, **{manifest: {"key": key, "fex": needed}}))
+    return needed
 
 
 def manifest_text(appid, name, installdir, bare=False):
@@ -1864,17 +2107,26 @@ def app_manifest(steam_root, app):
     return None
 
 
-def manifest_number(tokens, key):
+def manifest_string(tokens, key):
     quoted = '"%s"' % key.lower()
     for i in range(len(tokens) - 1):
         if tokens[i].lower() == quoted:
-            value = tokens[i + 1].strip('"')
-            return int(value) if value.isdigit() else 0
-    return 0
+            return tokens[i + 1].strip('"')
+    return ""
+
+
+def manifest_number(tokens, key):
+    value = manifest_string(tokens, key)
+    return int(value) if value.isdigit() else 0
 
 
 def manifest_flags(tokens):
     return manifest_number(tokens, "StateFlags")
+
+
+def depots_removed(tokens):
+    lowered = [token.lower() for token in tokens]
+    return any(lowered[i:i + 3] == ['"installeddepots"', "{", "}"] for i in range(len(lowered)))
 
 
 def installed_manifest(path):
@@ -1928,6 +2180,27 @@ def seed_unavailable_arm64_tools(steam_root):
     return seeded
 
 
+def drop_tool_platform_overrides(steam_root):
+    entry = re.compile(r'[ \t]*"(%s)"\s*\{[^{}]*\}[ \t]*\r?\n?' % "|".join(LINUX_ONLY_TOOLS))
+    dropped = set()
+    for path in glob.glob(os.path.join(glob.escape(steam_root), "userdata", "*", "config", "compat.vdf")):
+        try:
+            with open(path, encoding="utf-8", errors="surrogateescape", newline="") as f:
+                text = f.read()
+            apps = [m.group(1) for m in entry.finditer(text)]
+            if not apps:
+                continue
+            tmp = path + ".droiddeck"
+            with open(tmp, "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
+                f.write(entry.sub("", text))
+            os.replace(tmp, path)
+        except OSError as e:
+            print("steam-compatibility: could not repair %s (%s)" % (path, e))
+            continue
+        dropped.update(apps)
+    return sorted(dropped)
+
+
 def valve_proton_on_demand():
     return os.environ.get(VALVE_PROTON_ENV) == "0"
 
@@ -1956,9 +2229,32 @@ def tool_downloads(steam_root, valve_needed=None):
                     valve_proton_needed(steam_root) if valve_needed is None else valve_needed):
                 continue
             wanted.append((app, "install"))
-        elif not manifest_flags(tokens) & FULLY_INSTALLED or manifest_flags(tokens) & UPDATE_REQUIRED:
+        elif (not manifest_flags(tokens) & FULLY_INSTALLED or manifest_flags(tokens) & UPDATE_REQUIRED
+              or depots_removed(tokens)):
             wanted.append((app, "update"))
-    return wanted
+    return wanted + anticheat_runtime_downloads(steam_root)
+
+
+def holds_file(folder, name):
+    name = name.lower()
+    return any(name in (f.lower() for f in files) for _, _, files in os.walk(folder))
+
+
+def anticheat_runtime_downloads(steam_root):
+    wanted = []
+    for app, bridge in ANTICHEAT_RUNTIMES:
+        for path in manifest_paths(steam_root, app):
+            try:
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    installdir = manifest_string(tokenize(f.read()), "installdir")
+            except OSError:
+                continue
+            if not installdir or not holds_file(os.path.join(os.path.dirname(path), "common", installdir), bridge):
+                wanted.append((app, "update"))
+            break
+    if wanted and any(t.get("x86_64") and t["dir"].startswith(OWN_PROTON) for t in tool_catalog(steam_root)):
+        return wanted
+    return []
 
 
 def fex_missing(steam_root):
@@ -2008,7 +2304,7 @@ def read_json(path):
     try:
         with open(path, encoding="utf-8") as f:
             value = json.load(f)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return {}
     return value if isinstance(value, dict) else {}
 
@@ -2270,8 +2566,9 @@ def previous_game_requests(requests, state):
     return dict(requests) if "tools" in state else {}
 
 
-def settle_game_requests(requests, state, current, catalog, missing_is_cleared=False, removed=()):
+def settle_game_requests(requests, state, current, catalog, missing_is_cleared=False, removed=(), mac=None):
     applied = previous_game_requests(requests, state)
+    mac = set(mac or ()) | set(state["mac"] if isinstance(state.get("mac"), list) else ())
     by_name = {t["name"]: t for t in catalog}
     gone = removed_dirs(state, removed)
     out = dict(requests)
@@ -2294,7 +2591,7 @@ def settle_game_requests(requests, state, current, catalog, missing_is_cleared=F
         else:
             continue
         # A macOS build runs on Machlator whatever is saved; the choice waits for the Windows build.
-        if picked == wanted or picked == MAC_TOOL:
+        if picked == wanted or picked == MAC_TOOL and app in mac:
             continue
         tool = by_name.get(picked)
         if tool and tool["dir"]:
@@ -2304,10 +2601,10 @@ def settle_game_requests(requests, state, current, catalog, missing_is_cleared=F
     return out, out != requests
 
 
-def settled_game_requests(state, current, catalog, missing_is_cleared=False, directory=None, removed=()):
+def settled_game_requests(state, current, catalog, missing_is_cleared=False, directory=None, removed=(), mac=None):
     for _ in range(2):
         requests, text = read_game_requests(directory)
-        settled, moved = settle_game_requests(requests, state, current, catalog, missing_is_cleared, removed)
+        settled, moved = settle_game_requests(requests, state, current, catalog, missing_is_cleared, removed, mac)
         if not moved or write_game_requests(settled, text, directory):
             return settled
     return None
@@ -2669,7 +2966,8 @@ def register_default(config_path, apps=(), protect=(), default=None, catalog=Non
             current.update(moved)
         steam_root = os.path.dirname(os.path.dirname(os.path.abspath(config_path)))
         removed = removed_tools(state, catalog, os.path.join(steam_root, "compatibilitytools.d"))
-        requests = settled_game_requests(state, current, catalog, not steam_running(), directory, removed)
+        requests = settled_game_requests(state, current, catalog, not steam_running(), directory, removed,
+                                         mac_shortcuts() if mac is None else mac)
         overrides = requested_games(requests or {}, catalog)
         managed = state.get("auto", {}).keys() if isinstance(state.get("auto"), dict) else ()
         native_choices = state.get("native_choices", ())
@@ -2688,7 +2986,7 @@ def register_default(config_path, apps=(), protect=(), default=None, catalog=Non
         changes, auto = plan_mapping(
             current, apps, names, default, followers(state, current), native, picks,
             overrides, managed, native_choices, tool_platforms(steam_root), removed,
-            (lambda app: linux_build_needs_fex(steam_root, app)) if linux_tool == FEX_TOOL else None,
+            (lambda app: linux_build_needs_fex(steam_root, app, directory)) if linux_tool == FEX_TOOL else None,
             valve_proton_picks(steam_root))
         set_mappings(tokens, mapping, changes)
         text = serialize(tokens)
@@ -2829,7 +3127,7 @@ def x64_repoint(steam_root, tool, live=False, arm_root=None):
     if mapping is None:
         return []
     if arm_root is None:
-        arm_root = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share"), "Steam")
+        arm_root = os.path.join(data_home(), "Steam")
     keep = local_tools(steam_root)
     depotless = depotless_x64_tools(arm_root)
     moved = []
@@ -2855,6 +3153,104 @@ def x64_repoint(steam_root, tool, live=False, arm_root=None):
     return moved
 
 
+OVERLAY_LAYER_FILE = "usr/share/vulkan/implicit_layer.d/droiddeck_steam_overlay.json"
+
+
+def data_home(home=None):
+    base = None if home else os.environ.get("XDG_DATA_HOME")
+    return base or os.path.join(home or os.path.expanduser("~"), ".local", "share")
+
+
+def arm64_library(path):
+    try:
+        with open(path, "rb") as f:
+            head = f.read(64)
+            size = os.fstat(f.fileno()).st_size
+            if len(head) < 64 or head[:6] != b"\x7fELF\x02\x01" or head[18:20] != b"\xb7\x00":
+                return False
+            programs, sections = struct.unpack_from("<QQ", head, 32)
+            program_entry, program_count, section_entry, section_count = struct.unpack_from("<HHHH", head, 54)
+            if sections and section_count and sections + section_entry * section_count > size:
+                return False
+            if not programs or not program_count or program_entry != 56 or programs + 56 * program_count > size:
+                return False
+            f.seek(programs)
+            table = f.read(56 * program_count)
+    except OSError:
+        return False
+    return len(table) == 56 * program_count and all(
+        offset + length <= size for offset, length in
+        ((struct.unpack_from("<Q", table, at + 8)[0], struct.unpack_from("<Q", table, at + 32)[0])
+         for at in range(0, len(table), 56)))
+
+
+def loader_accepts_layer(layer):
+    fields = ("name", "type", "api_version", "implementation_version", "description", "library_path")
+    if any(not isinstance(layer.get(field), str) for field in fields):
+        return False
+    if any(len(layer[field].encode("utf-8", "surrogatepass")) >= 256 for field in ("name", "description")):
+        return False
+    version = [part for part in re.split(r'[."\n\r]', layer["api_version"]) if part]
+    variant = re.match(r"\s*[+-]?[0-9]+", version[0]) if len(version) > 3 else None
+    if variant and int(variant.group()) % 8:
+        return False
+    arch = layer.get("library_arch")
+    if isinstance(arch, str) and arch.startswith("32"):
+        return False
+    disable = layer.get("disable_environment")
+    return (layer["type"] in ("GLOBAL", "INSTANCE") and "component_layers" not in layer and
+            isinstance(disable, dict) and isinstance(next(iter(disable.values()), None), str))
+
+
+def steam_layer_libraries(home=None):
+    directory = os.path.join(data_home(home), "vulkan", "implicit_layer.d")
+    try:
+        names = os.listdir(directory)
+    except OSError:
+        return []
+    found = []
+    for name in sorted(names):
+        manifest = read_json(os.path.join(directory, name)) if name.endswith(".json") else {}
+        if not isinstance(manifest, dict) or not isinstance(manifest.get("file_format_version"), str):
+            continue
+        layers = manifest.get("layers", [manifest.get("layer")])
+        for layer in layers if isinstance(layers, list) else []:
+            if not isinstance(layer, dict):
+                break
+            if loader_accepts_layer(layer) and "/" in layer["library_path"]:
+                try:
+                    found.append(os.path.realpath(os.path.join(directory, layer["library_path"])))
+                except ValueError:
+                    continue
+    return found
+
+
+def register_overlay_layer(steam_root, home=None, root="/"):
+    library = os.path.join(steam_root, "steamrtarm64", "steamoverlayvulkanlayer.so")
+    target = os.path.join(root, OVERLAY_LAYER_FILE)
+    if not arm64_library(library) or os.path.realpath(library) in steam_layer_libraries(home):
+        try:
+            os.unlink(target)
+        except FileNotFoundError:
+            pass
+        return False
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    write_changed(target, json.dumps({
+        "file_format_version": "1.0.0",
+        "layer": {
+            "name": "VK_LAYER_VALVE_steam_overlay_arm64",
+            "type": "GLOBAL",
+            "library_path": library,
+            "api_version": "1.3.207",
+            "implementation_version": "1",
+            "description": "Steam Overlay Layer",
+            "enable_environment": {"ENABLE_VK_LAYER_VALVE_steam_overlay_1": "1"},
+            "disable_environment": {"DISABLE_VK_LAYER_VALVE_steam_overlay_1": "1"},
+        },
+    }, indent=2) + "\n")
+    return True
+
+
 def main():
     steam_root = sys.argv[1]
     if "--valve-proton-needed" in sys.argv[2:]:
@@ -2863,6 +3259,9 @@ def main():
         seeded = seed_unavailable_arm64_tools(steam_root)
         if seeded:
             print("steam-compatibility: marked unavailable ARM64 tool(s) installed: %s" % ", ".join(seeded))
+        dropped = [] if steam_running() else drop_tool_platform_overrides(steam_root)
+        if dropped:
+            print("steam-compatibility: Steam had Linux tool(s) down as Windows titles: %s" % ", ".join(dropped))
         return
     if "--x64" in sys.argv[2:]:
         x64_repoint(steam_root, os.environ.get("DD_COMPAT_TOOL"), "--live" in sys.argv[2:])
@@ -2888,6 +3287,11 @@ def main():
     print("steam-compatibility: registered %s" % FEX_TOOL)
     if place_mac_tool(tools):
         print("steam-compatibility: registered %s" % MAC_TOOL)
+    try:
+        if register_overlay_layer(steam_root):
+            print("steam-compatibility: registered the ARM64 Vulkan overlay layer")
+    except OSError as e:
+        print("steam-compatibility: the ARM64 Vulkan overlay layer was not registered (%s)" % e)
     extras = adopt_extras(tools)
     for name, directory in sorted(extras.items()):
         print("steam-compatibility: adopted %s as %s" % (directory, name))

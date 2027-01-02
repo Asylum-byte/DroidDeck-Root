@@ -114,7 +114,13 @@ internal fun Pane(
         val backdropArt: File? = when {
             s.pageKey != null && page != null -> null
             selected.startsWith("app:") -> s.steamGames.firstOrNull { "app:${it.appId}" == selected }?.art
-            selected == "games" -> s.steamGames.maxByOrNull { it.lastPlayed }?.art
+            selected == "games" -> {
+                val context = LocalContext.current
+                remember { LibraryHidden.loadOnce(context) }
+                remember(s.steamGames, LibraryHidden.keys, LibraryHidden.steam, LibraryHidden.known) {
+                    s.steamGames.takeIf { LibraryHidden.known }?.filterNot { LibraryHidden.isHidden(hideKey(it), it) }?.maxByOrNull { it.lastPlayed }?.art
+                }
+            }
             selected.startsWith("sound:") -> s.soundtracks.firstOrNull { "sound:${it.appId}" == selected }?.let { it.hero ?: it.art }
             selected.startsWith("rom:") -> romFor(s, selected)?.second?.art
             else -> null
@@ -259,6 +265,10 @@ private fun Content(
         DownloadsPage(s, a, modifier.padding(horizontal = padH).padding(top = padV))
         return
     }
+    if (selected == "files") {
+        com.droiddeck.launcher.files.FilesPage({ a.onAddGameExe(it.path) }, { a.onRunProgram(null, it) }, modifier)
+        return
+    }
     if (selected == "storage") {
         StorageTabPage(s, a, modifier.padding(horizontal = padH).padding(top = padV))
         return
@@ -275,8 +285,12 @@ private fun Content(
         SteamTabPage(selected, a, modifier.padding(horizontal = padH).padding(top = padV))
         return
     }
-    if (selected == NEXUS_TAB) {
-        NexusPage(s, modifier.padding(horizontal = padH).padding(top = padV))
+    if (selected == MODS_TAB) {
+        ModsPage(s, modifier.padding(horizontal = padH).padding(top = padV))
+        return
+    }
+    if (selected == "remote-controller") {
+        RemoteControllerPage(modifier.padding(horizontal = padH).padding(top = padV))
         return
     }
     if (selected == COMPANIONS_TAB) {
@@ -315,6 +329,10 @@ private fun Content(
     }
     if (selected == "desktop") {
         DesktopPage(s, a, modifier, onSelect)
+        return
+    }
+    if (selected == "terminal") {
+        TerminalPage(s, a, modifier.padding(horizontal = padH).padding(top = padV))
         return
     }
     if (selected == NavTabs.MORE) {

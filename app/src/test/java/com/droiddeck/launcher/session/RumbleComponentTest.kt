@@ -121,6 +121,21 @@ class RumbleComponentTest {
         assertFalse(pad.vibrating)
     }
 
+    @Test fun playersPastTheMouseFeelTheirOwnEffects() {
+        val pads = mapOf(PAD_ID to FakeMotors(), SECOND_PAD_ID to FakeMotors(), THIRD_PAD_ID to FakeMotors())
+        rumble.controllerMotors = { pads[it] }
+        activeController(PAD_ID, slot = 3)
+        activeController(SECOND_PAD_ID, slot = 4)
+        activeController(THIRD_PAD_ID, slot = PadBridge.SLOTS - 1)
+        effect(slot = 5)
+        assertEquals(listOf(false, true, false), pads.values.map { it.vibrating })
+        effect(slot = 5, strong = 0, weak = 0)
+        effect(slot = PadBridge.SLOTS)
+        assertEquals(listOf(false, false, true), pads.values.map { it.vibrating })
+        effect(slot = 3)
+        assertEquals(listOf(true, false, true), pads.values.map { it.vibrating })
+    }
+
     @Test fun aHeldEffectStopsWhenTheProcessThatStartedItIsGone() {
         val pad = FakeMotors()
         var alive = true
@@ -563,6 +578,56 @@ class RumbleComponentTest {
         assertTrue(first.vibrating)
         effect(strong = 300, weak = 0, slot = 16)
         assertEquals(Triple(300, 0, 5000L), second.played.last())
+        assertFalse(shadowOf(vibrator).isVibrating)
+    }
+
+    @Test fun unaffiliatedSteamVirtualEffectDoesNotBuzzTheHandheldWhenNativeBleOwnsInput() {
+        activeController(PadBridge.NO_CONTROLLER)
+        val ble = FakeMotors()
+        rumble.nativeSteamMotors = ble
+        rumble.nativeSteamControllerActive = { true }
+        effect(slot = 16)
+        assertEquals(1, ble.played.size)
+        assertFalse(shadowOf(vibrator).isVibrating)
+        activeController(PAD_ID)
+        effect(slot = 16)
+        assertTrue(ble.vibrating)
+        activeController(PadBridge.NO_CONTROLLER)
+        rumble.nativeSteamControllerActive = { false }
+        effect(slot = 16)
+        assertFalse(ble.vibrating)
+        assertTrue(shadowOf(vibrator).isVibrating)
+    }
+
+    @Test fun theSteamControllerFollowsTheSavedMotorLimits() {
+        val sent = mutableListOf<Triple<Int, Int, Long>>()
+        rumble.nativeSteamRumble = { strong, weak, ms -> sent += Triple(strong, weak, ms) }
+        rumble.nativeSteamControllerActive = { true }
+        effect(strong = 65535, weak = 65535, slot = 16)
+        idle(200)
+        assertEquals(65535 to 65535, sent.last().let { it.first to it.second })
+        ControllerPrefs.setRumbleLeftRange(context, 0, 0)
+        ControllerPrefs.setRumbleRightRange(context, 0, 100)
+        idle(200)
+        effect(strong = 65535, weak = 65534, slot = 16)
+        idle(200)
+        assertEquals(0 to 99 * 257, sent.last().let { it.first to it.second })
+        effect(strong = 0, weak = 0, slot = 16)
+        idle(200)
+        assertEquals(Triple(0, 0, 0L), sent.last())
+    }
+
+    @Test fun nativeHoldStopsAfterAnotherControllerBecomesEligible() {
+        val ble = FakeMotors()
+        var soleNativeController = true
+        rumble.nativeSteamMotors = ble
+        rumble.nativeSteamControllerActive = { soleNativeController }
+        effect(slot = 16, ms = RumbleComponent.HOLD_MS)
+        assertTrue(ble.vibrating)
+        soleNativeController = false
+        idle(RumbleComponent.KEEPALIVE_MS + 100)
+        assertFalse(ble.vibrating)
+        assertEquals(1, ble.played.size)
         assertFalse(shadowOf(vibrator).isVibrating)
     }
 

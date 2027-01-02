@@ -37,7 +37,11 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
     private val thread = HandlerThread("steam-controller-ble").apply { start() }
     private val handler = Handler(thread.looper)
     private val outputReports = mutableMapOf<Int, UUID>()
-    private val queuedWrites = ArrayDeque<Pair<UUID, ByteArray?>>()
+    private val queuedWrites = ArrayDeque<OutputWrite>()
+    private data class OutputWrite(val uuid: UUID, val value: ByteArray?, val kind: OutputKind = OutputKind.OTHER)
+    internal enum class OutputKind { OTHER, NATIVE_RUMBLE, FALLBACK_RUMBLE;
+        val retry get() = this != FALLBACK_RUMBLE
+    }
     private var gatt: BluetoothGatt? = null
     private var running = false
     private var input: UUID? = null
@@ -51,8 +55,15 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
     private var pendingFeatureCmd2015 = 0
     private var lastImuModeCmd2015: ByteArray? = null
     private var lastStateEmitMs = 0L
+    private val connectTask = Runnable { connect() }
     private val keepAliveTask = Runnable { keepAlive2015() }
     private val lizardRetryTask = Runnable { refreshLizardMode() }
+    private val outputPollTask: Runnable = Runnable { pollOutput() }
+    private var outputRetryPending = false
+    private val outputRetryTask: Runnable = Runnable {
+        outputRetryPending = false
+        writeNextOutput()
+    }
     private val fwTimestamp2015 by lazy { resolveFwTimestamp() }
     private var lizardOffSent = false
     private var lizardWriteInFlight = false
@@ -61,6 +72,11 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
     private var outputSequence = 0L
     private var outputWritePending = false
     private var featureRead = 0L
+    private var fallbackRumbleUntil = 0L
+    private var fallbackRumbleReport = rumblePacket(0, 0)
+    private var nextFallbackRumble = 0L
+    private var lastNativeRumble = -RUMBLE_TIMEOUT_MS
+
 
     fun start(): Unit = synchronized(inputLock) {
         if (stopped || started) return@synchronized
@@ -110,12 +126,25 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         }
     }
 
+    private fun retryConnection(why: String) {
+        if (gatt != null) disconnect(why) else Log.w(TAG, why)
+        if (running && !stopped && slotOwner === this) handler.postDelayed(connectTask, RETRY_MS)
+    }
+
     private fun connect() {
         if (stopped || slotOwner !== this || !running || gatt != null) return
         if (SessionState.suspended || !SteamIntegration.bluetoothAllowed(context)) {
-            handler.postDelayed(::connect, RETRY_MS)
+            handler.postDelayed(connectTask, RETRY_MS)
             return
         }
+        try {
+            connectPairedDevice()
+        } catch (e: SecurityException) {
+            retryConnection("Bluetooth permission lost during connection")
+        }
+    }
+
+    private fun connectPairedDevice() {
         val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
         val bonded = runCatching { adapter?.takeIf(BluetoothAdapter::isEnabled)?.bondedDevices }
             .onFailure { Log.w(TAG, "paired devices unreadable", it) }
@@ -127,12 +156,22 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
                 Log.i(TAG, "no paired Steam Controller (Bluetooth ${if (adapter?.isEnabled == true) "on" else "off"}; paired: " +
                     (bonded?.joinToString { "\"${it.name}\" type ${it.type}" } ?: "unreadable") + "); looking again every ${RETRY_MS / 1000} s")
             }
-            handler.postDelayed(::connect, RETRY_MS)
+            handler.postDelayed(connectTask, RETRY_MS)
             return
         }
         reportedNone = false
         Log.i(TAG, "connecting to \"${device.name}\"")
         gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, handler)
+        if (gatt == null) retryConnection("Bluetooth refused connection")
+    }
+
+    private fun discover(g: BluetoothGatt) {
+        if (g !== gatt || stopped || slotOwner !== this) return
+        try {
+            if (!g.discoverServices()) retryConnection("Bluetooth refused service discovery")
+        } catch (e: SecurityException) {
+            retryConnection("Bluetooth permission lost during service discovery")
+        }
     }
 
     private fun disconnect(why: String) {
@@ -144,6 +183,9 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         lizardWriteInFlight = false
         handler.removeCallbacks(keepAliveTask)
         handler.removeCallbacks(lizardRetryTask)
+        handler.removeCallbacks(outputPollTask)
+        handler.removeCallbacks(outputRetryTask)
+        outputRetryPending = false
         outputWritePending = false
         featureRead = 0L
         pendingFeatureCmd2015 = 0
@@ -151,6 +193,9 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         reassembler2015.reset()
         state2015.reset()
         queuedWrites.clear()
+        fallbackRumbleUntil = 0L
+        nextFallbackRumble = 0L
+        lastNativeRumble = -RUMBLE_TIMEOUT_MS
         outputReports.clear()
         synchronized(inputLock) {
             if (!stopped) {
@@ -174,18 +219,16 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
             if (g !== gatt) return
             SteamControllerDebug.log("GATT connection state change: status=$status newState=$newState")
             if (newState == BluetoothProfile.STATE_CONNECTED) {
-                g.discoverServices()
+                discover(g)
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                disconnect("link lost (status $status)")
-                if (running) handler.postDelayed(::connect, RETRY_MS)
+                retryConnection("link lost (status $status)")
             }
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             if (g !== gatt) return
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                disconnect("service discovery failed (status $status)")
-                if (running) handler.postDelayed(::connect, RETRY_MS)
+                retryConnection("service discovery failed (status $status)")
                 return
             }
             SteamControllerDebug.log("GATT services discovered, requesting MTU 517")
@@ -198,12 +241,18 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         }
 
         override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+            if (g !== gatt || descriptor.uuid != CCCD || descriptor.characteristic.uuid != input) return
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                retryConnection("notification subscription failed (status $status)")
+                return
+            }
             withSlot {
-                if (g !== gatt || descriptor.characteristic.uuid != input) return
+                if (connected) return
+                handler.removeCallbacks(outputPollTask)
                 Log.i(TAG, "subscribed to $model report 0x%02x (status %d)".format(reportId, status))
-                connected = status == BluetoothGatt.GATT_SUCCESS
-                activeModel = if (connected) model else null
-                FakeInputWriter.setTritonConnected(SLOT, connected)
+                connected = true
+                activeModel = model
+                FakeInputWriter.setTritonConnected(SLOT, true)
             }
             listener?.invoke()
             if (connected) {
@@ -272,17 +321,16 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
     }
 
     private fun subscribe(g: BluetoothGatt) {
-        if (stopped || slotOwner !== this) return
+        if (stopped || slotOwner !== this || g !== gatt || input != null) return
         val service = g.getService(SERVICE)
         if (service == null) {
             Log.w(TAG, "no Valve service on \"${g.device.name}\" (attempt ${discoveries + 1}); services: " +
                 g.services.joinToString { it.uuid.toString().take(8) })
             if (++discoveries < 3) {
                 refreshCache(g)
-                handler.postDelayed({ if (g === gatt) g.discoverServices() }, 500)
+                handler.postDelayed({ discover(g) }, 500)
             } else {
-                disconnect("no Valve service")
-                if (running) handler.postDelayed(::connect, RETRY_MS)
+                retryConnection("no Valve service")
             }
             return
         }
@@ -300,7 +348,7 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
             model = SteamControllerModel.ORIGINAL_2015
         }
         if (chr == null) {
-            disconnect("no state report characteristic")
+            retryConnection("no state report characteristic")
             return
         }
         outputReports.clear()
@@ -322,8 +370,8 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
             Log.i(TAG, "detected Steam Controller (2015 BLE) on characteristic ${chr.uuid.toString().take(8)}")
         }
         input = chr.uuid
-        g.setCharacteristicNotification(chr, true)
-        val cccd = chr.getDescriptor(CCCD) ?: return disconnect("state report cannot notify")
+        if (!g.setCharacteristicNotification(chr, true)) return retryConnection("Bluetooth refused notifications")
+        val cccd = chr.getDescriptor(CCCD) ?: return retryConnection("state report cannot notify")
         val useIndicate = chr.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY == 0 &&
             chr.properties and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0
         @Suppress("DEPRECATION")
@@ -333,7 +381,7 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
             BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
         }
         @Suppress("DEPRECATION")
-        g.writeDescriptor(cccd)
+        if (!g.writeDescriptor(cccd)) retryConnection("Bluetooth refused notification subscription")
     }
 
     private fun refreshCache(g: BluetoothGatt) {
@@ -345,7 +393,7 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         if (!connected) return@withSlot
         if (model == SteamControllerModel.ORIGINAL_2015) {
             if (lizardOffSent || lizardWriteInFlight ||
-                queuedWrites.any { it.first == REPORT && it.second?.contentEquals(SteamControllerUuids.VALVE_MODE_2015) == true }) {
+                queuedWrites.any { it.uuid == REPORT && it.value?.contentEquals(SteamControllerUuids.VALVE_MODE_2015) == true }) {
                 return@withSlot
             }
             enqueueOutput(REPORT, SteamControllerUuids.VALVE_MODE_2015.copyOf())
@@ -412,7 +460,9 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
     private fun consumeOutput() {
         FakeInputWriter.readTritonOutput(SLOT, outputSequence)?.let { output ->
             outputSequence = ByteBuffer.wrap(output, 0, 8).order(ByteOrder.LITTLE_ENDIAN).long
-            sendOutputReport(output[8] != 0.toByte(), output.copyOfRange(9, output.size))
+            val report = output.copyOfRange(9, output.size)
+            val feature = output[8] != 0.toByte()
+            sendOutputReport(feature, report, nativeOutputKind(feature, report))
         }
     }
 
@@ -432,11 +482,23 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
                 )
                 FakeInputWriter.writeTritonFeatureReply(SLOT, featureRead, reply)
             } else {
-                queuedWrites.addLast(REPORT to null)
+                queuedWrites.addLast(OutputWrite(REPORT, null))
                 writeNextOutput()
             }
         }
-        handler.postDelayed(::pollOutput, OUTPUT_POLL_MS)
+        if (fallbackRumbleUntil != 0L) pollFallbackRumble()
+        handler.postDelayed(outputPollTask, OUTPUT_POLL_MS)
+    }
+
+    private fun pollFallbackRumble() {
+        val now = SystemClock.uptimeMillis()
+        if (now >= fallbackRumbleUntil) fallbackRumbleUntil = 0L
+        if (!fallbackRumbleAllowed(now, fallbackRumbleUntil, nextFallbackRumble, lastNativeRumble) ||
+            outputWritePending || queuedWrites.isNotEmpty()) return
+        if (PadBridge.nativeSteamControllerPrimary() && !PadBridge.anyGuestControllerConnected()) {
+            sendOutputReport(false, fallbackRumbleReport, OutputKind.FALLBACK_RUMBLE)
+        }
+        nextFallbackRumble = now + RUMBLE_RESEND_MS
     }
 
     private fun resolveFwTimestamp(): Int {
@@ -464,7 +526,7 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         writeNextOutput()
     }
 
-    private fun sendOutputReport(feature: Boolean, report: ByteArray) {
+    private fun sendOutputReport(feature: Boolean, report: ByteArray, kind: OutputKind = OutputKind.OTHER) {
         if (report.size < 2) return
         if (model == SteamControllerModel.ORIGINAL_2015) {
             if (feature) {
@@ -485,18 +547,24 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
                 return
             }
         }
-        enqueueOutput(characteristic, report.copyOfRange(1, report.size - 1))
+        enqueueOutput(characteristic, report.copyOfRange(1, report.size - 1), kind)
     }
 
-    private fun enqueueOutput(characteristic: UUID, value: ByteArray?) {
-        queuedWrites.addLast(characteristic to value)
+    private fun enqueueOutput(characteristic: UUID, value: ByteArray?, kind: OutputKind = OutputKind.OTHER) {
+        queuedWrites.addLast(OutputWrite(characteristic, value, kind))
         writeNextOutput()
     }
 
+    private fun retryOutput(write: OutputWrite) {
+        queuedWrites.addFirst(write)
+        outputRetryPending = handler.postDelayed(outputRetryTask, OUTPUT_RETRY_MS)
+    }
+
     private fun writeNextOutput() = withSlot {
-        if (outputWritePending) return@withSlot
+        if (outputWritePending || outputRetryPending) return@withSlot
         val g = gatt ?: return@withSlot
-        val (uuid, value) = queuedWrites.pollFirst() ?: return@withSlot
+        val write = queuedWrites.pollFirst() ?: return@withSlot
+        val (uuid, value, kind) = write
         val characteristic = g.getService(SERVICE)?.getCharacteristic(uuid)
         if (characteristic == null) {
             Log.w(TAG, "BLE output characteristic $uuid disappeared")
@@ -506,8 +574,7 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
             if (g.readCharacteristic(characteristic)) {
                 outputWritePending = true
             } else {
-                queuedWrites.addFirst(uuid to null)
-                handler.postDelayed(::writeNextOutput, OUTPUT_RETRY_MS)
+                retryOutput(write)
             }
             return@withSlot
         }
@@ -517,9 +584,9 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         characteristic.value = value
         @Suppress("DEPRECATION")
         if (!g.writeCharacteristic(characteristic)) {
-            queuedWrites.addFirst(uuid to value)
-            handler.postDelayed(::writeNextOutput, OUTPUT_RETRY_MS)
+            if (kind.retry) retryOutput(write)
         } else {
+            if (kind == OutputKind.NATIVE_RUMBLE) lastNativeRumble = SystemClock.uptimeMillis()
             lizardWriteInFlight = uuid == REPORT && !lizardOffSent && (
                 model != SteamControllerModel.ORIGINAL_2015 ||
                     value.contentEquals(SteamControllerUuids.VALVE_MODE_2015)
@@ -539,6 +606,42 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         private const val OUTPUT_POLL_MS = 4L
         private const val OUTPUT_RETRY_MS = 10L
         private const val KEEPALIVE_2015_MS = 10L
+        private const val RUMBLE_REPORT = 0x80
+        private const val RUMBLE_RESEND_MS = 40L
+        private const val RUMBLE_TIMEOUT_MS = 50L
+
+        private val HAPTIC_REPORTS = 0x80..0x85
+        private val HAPTIC_FEATURES = setOf(0x8f, 0xea, 0xeb)
+
+        internal fun nativeOutputKind(feature: Boolean, report: ByteArray): OutputKind {
+            val haptic = if (feature) report.size > 1 && (report[1].toInt() and 0xff) in HAPTIC_FEATURES
+                else report.isNotEmpty() && (report[0].toInt() and 0xff) in HAPTIC_REPORTS
+            return if (haptic) OutputKind.NATIVE_RUMBLE else OutputKind.OTHER
+        }
+
+        internal fun rumblePacket(strong: Int, weak: Int): ByteArray =
+            ByteBuffer.allocate(10).order(ByteOrder.LITTLE_ENDIAN).apply {
+                put(0, RUMBLE_REPORT.toByte())
+                putShort(4, strong.coerceIn(0, 65535).toShort())
+                putShort(7, weak.coerceIn(0, 65535).toShort())
+            }.array()
+
+        internal fun fallbackRumbleAllowed(now: Long, until: Long, next: Long, lastNative: Long): Boolean =
+            now < until && now >= next && now - lastNative >= RUMBLE_TIMEOUT_MS
+
+        fun virtualRumble(strong: Int, weak: Int, durationMs: Long) {
+            val owner = slotOwner ?: return
+            owner.handler.post {
+                owner.withSlot {
+                    if (!connected || owner.gatt == null) return@withSlot
+                    val now = SystemClock.uptimeMillis()
+                    owner.fallbackRumbleReport = rumblePacket(strong, weak)
+                    owner.fallbackRumbleUntil = if (strong == 0 && weak == 0) 0L else now + durationMs.coerceIn(0L, 5000L)
+                    owner.nextFallbackRumble = now
+                }
+            }
+        }
+
         private const val FEATURE_BYTES = 62
         private const val STATE_BYTES = 45
         private const val OUTPUT_UUID_PREFIX = "100f6c"

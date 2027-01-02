@@ -23,11 +23,12 @@ enum class SecondScreenMode(val id: String, @StringRes val label: Int, val bindi
     COMPANION("companion", R.string.bottom_page_companion),
     STEAM_QAM("steam-qam", R.string.bottom_qam_title),
     ART("art", R.string.bottom_art_title),
+    FILES("files", R.string.fm_rail_title),
     DESKTOP("desktop", R.string.second_mode_desktop);
 
     val dashboardPanel: Boolean get() = this in dashboardPanels
 
-    val sessionPanel: Boolean get() = dashboardPanel || this == GUIDES || this == MIRROR || this == COMPANION || this == STEAM_QAM || this == ART
+    val sessionPanel: Boolean get() = dashboardPanel || this == GUIDES || this == FILES || this == MIRROR || this == COMPANION || this == STEAM_QAM || this == ART
 
     val controls: Boolean get() = this == CUSTOM_CONTROLS || bindings != null
 
@@ -78,8 +79,9 @@ object SecondScreenDisplays {
     fun selection(selected: Int, available: List<Int>, gameRequested: Boolean, save: (Int) -> Unit): Int =
         selection(selected, available, gameRequested).also { if (it != selected) save(it) }
 
-    fun keyboardOnPrimary(gameRequested: Boolean, selected: Int, available: List<Int>, visible: Boolean = true, taken: (Int) -> Boolean): Boolean =
-        visible && gameRequested && selected >= 0 && (selected !in available || taken(selected))
+    fun keyboardOnPrimary(gameRequested: Boolean, selected: Int, available: List<Int>, visible: Boolean = true,
+        externalSelected: Boolean = false, taken: (Int) -> Boolean): Boolean =
+        visible && selected >= 0 && (externalSelected || gameRequested && (selected !in available || taken(selected)))
 
     fun routeKeyboard(steam: Boolean, enabled: Boolean, panel: Boolean, dock: Boolean, primaryFallback: Boolean): Boolean =
         steam && enabled && (panel || dock || primaryFallback)

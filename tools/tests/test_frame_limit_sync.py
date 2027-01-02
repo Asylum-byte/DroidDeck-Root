@@ -16,6 +16,10 @@ let timers = new Map(), nextTimer = 0;
 globalThis.setTimeout = (callback, ms) => { timers.set(++nextTimer, callback); return nextTimer; };
 globalThis.clearTimeout = id => timers.delete(id);
 globalThis.setInterval = () => 0;
+const kept = new Map();
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+  getItem: key => kept.has(key) ? kept.get(key) : null, setItem: (key, value) => kept.set(key, String(value)),
+  removeItem: key => kept.delete(key) } });
 const fire = async () => {
   const pending = [...timers.values()]; timers = new Map();
   for (const callback of pending) await callback();
@@ -41,18 +45,16 @@ globalThis.SteamClient = { Settings: { SetSetting(encoded) {
   writes.push(value);
   settingsStore.clientSettings.gamescope_app_target_framerate = value;
 } } };
-const modules = {
-  1: { source: () => 'RegisterForNotifyStateChanged only', exports: { other: { GetState() {} } } },
-  2: { source: () => 'n.MX.SetBlurParams(); n.MX.RegisterForNotifyStateChanged()', exports: { hooks: () => {} } },
-  3: { source: () => 'SetBlurParams RegisterForNotifyStateChanged GetState', exports: { MX: service } },
-};
-const webpack = modules => { const require = id => modules[id].exports;
-  require.m = Object.fromEntries(Object.entries(modules).map(([id, m]) => [id, { toString: m.source }]));
-  return require; };
-globalThis.webpackChunksteamui = { push([, , callback]) { callback(webpack(modules)); } };
+const scope = { object: { broken: null, other: { GetState() {} }, hooks: () => {} } };
+Object.defineProperty(scope.object, 'unset', { get() { throw new ReferenceError('not initialised'); }, enumerable: true });
+scope.object.nF = service;
+const find = eval('(' + require('fs').readFileSync(process.argv[3], 'utf8') + ')');
 const script = require('fs').readFileSync(process.argv[2], 'utf8');
 const change = async next => { rates = next; notify.forEach(callback => callback()); };
 (async () => {
+  find.call({});
+  assert.strictEqual(eval(script), 'unavailable');
+  find.call(scope);
   assert.strictEqual(eval(script), 'installed');
   assert.strictEqual(eval(script), 'present');
   settingsStore.clientSettings.gamescope_enable_app_target_framerate = false;
@@ -132,21 +134,56 @@ const change = async next => { rates = next; notify.forEach(callback => callback
   await change([36, 48, 144]);
   await fire();
   assert.deepStrictEqual(writes, [...writesBeforeManual, 144], 'an unset limit takes the panel rate, not the lowest one');
-  delete window.__droiddeckFrameLimit;
-  webpackChunksteamui.push = ([, , callback]) => callback(webpack({ 1: modules[1], 2: modules[2] }));
-  assert.strictEqual(eval(script), 'unavailable');
+  for (const [wanted, offered, expected] of [[60, [24, 36, 48, 72, 144], 72], [30, [24, 36, 48, 72, 144], 36],
+                                             [40, [30, 45, 90], 45], [60, [30, 45, 90], 45], [40, [20, 30, 60], 30],
+                                             [20, [20, 24, 30, 60, 120], 20]]) {
+    settingsStore.clientSettings.gamescope_app_target_framerate = wanted;
+    await change(offered);
+    await fire();
+    assert.strictEqual(settingsStore.clientSettings.gamescope_app_target_framerate, expected, `${wanted} at ${offered}`);
+  }
+  settingsStore.clientSettings.gamescope_app_target_framerate = 60;
+  await change([30, 45, 90]);
+  await fire();
+  assert.strictEqual(settingsStore.clientSettings.gamescope_app_target_framerate, 45);
+  delete window.__droiddeckFrameLimit; notify.length = 0; timers.clear();
+  assert.strictEqual(eval(script), 'installed');
+  await change([24, 30, 40, 60, 120]);
+  await fire();
+  assert.strictEqual(settingsStore.clientSettings.gamescope_app_target_framerate, 60, 'the chosen limit returns in the next session');
+  delete window.__droiddeckFrameLimit; notify.length = 0; timers.clear();
+  settingsStore.clientSettings.gamescope_app_target_framerate = 40;
+  assert.strictEqual(eval(script), 'installed');
+  await fire();
+  assert.strictEqual(settingsStore.clientSettings.gamescope_app_target_framerate, 40, 'a limit chosen since then is kept');
+  settingsStore.clientSettings.gamescope_app_target_framerate = 120;
+  await change([36, 48, 72, 144]);
+  await fire();
+  assert.strictEqual(settingsStore.clientSettings.gamescope_app_target_framerate, 72);
+  for (const chosen of [48, 72]) {
+    settingsStore.clientSettings.gamescope_app_target_framerate = chosen;
+    await change([36, 48, 72, 144]);
+    await fire();
+  }
+  delete window.__droiddeckFrameLimit; notify.length = 0; timers.clear();
+  assert.strictEqual(eval(script), 'installed');
+  await change([24, 30, 40, 60, 120]);
+  await fire();
+  assert.strictEqual(settingsStore.clientSettings.gamescope_app_target_framerate, 60, 'a 72 the player chose stands for itself, not for the 120 before');
 })().catch(error => { console.error(error); process.exit(1); });
 """
 
 
 class FrameLimitSyncTest(unittest.TestCase):
-    def test_limit_is_kept_when_offered_and_lowered_to_the_nearest_offered_rate_otherwise(self):
+    def test_limit_is_kept_when_offered_and_moved_to_a_near_offered_rate_otherwise(self):
         with tempfile.TemporaryDirectory() as directory:
             script = Path(directory) / "frame_limit.js"
             script.write_text(LIVE["FRAME_LIMIT_JS"])
+            find = Path(directory) / "service.js"
+            find.write_text(LIVE["GAMESCOPE_SERVICE_JS"])
             test = Path(directory) / "test.js"
             test.write_text(HARNESS)
-            result = subprocess.run(["node", str(test), str(script)], capture_output=True, text=True, timeout=20)
+            result = subprocess.run(["node", str(test), str(script), str(find)], capture_output=True, text=True, timeout=20)
             self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_install_is_retried_until_steam_is_ready_and_reported_once_per_state(self):

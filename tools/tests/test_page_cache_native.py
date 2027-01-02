@@ -364,7 +364,7 @@ import java.util.Arrays;
 
 class ThreadSignals {
     static native byte[] getAffinity(int pid);
-    static native int setAffinity(byte[] mask);
+    static native int setAffinity(int tid, byte[] mask);
 
     static int firstAllowedCpu(byte[] mask) {
         for (int i = 0; i < mask.length; i++) {
@@ -385,8 +385,8 @@ class ThreadSignals {
         System.loadLibrary("sdnative");
         if (getAffinity(-1) != null || getAffinity(Integer.MAX_VALUE) != null)
             throw new AssertionError("invalid pid accepted");
-        if (setAffinity(null) == 0 || setAffinity(new byte[0]) == 0 || setAffinity(new byte[3]) == 0
-                || setAffinity(new byte[8]) == 0 || setAffinity(new byte[136]) == 0)
+        if (setAffinity(0, null) == 0 || setAffinity(0, new byte[0]) == 0 || setAffinity(0, new byte[3]) == 0
+                || setAffinity(0, new byte[8]) == 0 || setAffinity(0, new byte[136]) == 0)
             throw new AssertionError("invalid affinity mask accepted");
 
         byte[] original = getAffinity(0);
@@ -411,7 +411,7 @@ class ThreadSignals {
             if (!Arrays.equals(expected, peerMask))
                 throw new AssertionError("peer mask mismatch: " + Arrays.toString(peerMask));
 
-            int rc = setAffinity(peerMask);
+            int rc = setAffinity(0, peerMask);
             if (rc != 0) throw new AssertionError("setAffinity(peerMask) failed: " + rc);
             try {
                 if (!Arrays.equals(peerMask, getAffinity(0)))
@@ -422,7 +422,7 @@ class ThreadSignals {
                 ).inheritIO().start();
                 if (child.waitFor() != 0) throw new AssertionError("affinity not inherited across exec");
             } finally {
-                if (setAffinity(original) != 0) throw new AssertionError("restore affinity failed");
+                if (setAffinity(0, original) != 0) throw new AssertionError("restore affinity failed");
             }
             if (!Arrays.equals(original, getAffinity(0)))
                 throw new AssertionError("restored mask mismatch");
@@ -430,7 +430,7 @@ class ThreadSignals {
             // A mask with every bit gives a bound thread all the cores the kernel lets it use.
             byte[] every = new byte[original.length];
             Arrays.fill(every, (byte) -1);
-            if (setAffinity(peerMask) != 0 || setAffinity(every) != 0) throw new AssertionError("full mask refused");
+            if (setAffinity(0, peerMask) != 0 || setAffinity(0, every) != 0) throw new AssertionError("full mask refused");
             byte[] back = getAffinity(0);
             for (int i = 0; i < original.length; i++)
                 if ((original[i] & ~back[i]) != 0) throw new AssertionError("cores missing after a full mask");

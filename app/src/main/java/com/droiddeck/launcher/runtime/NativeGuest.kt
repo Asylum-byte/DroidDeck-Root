@@ -70,6 +70,12 @@ object NativeGuest {
     /** What starts the program at [path] from the host: nothing before it, or [execLoader] and the path. */
     fun execPrefix(path: String): List<String> = execLoader?.let { listOf(it, path) }.orEmpty()
 
+    /**
+     * Whether [execLoader] answers the system calls that programs make past their C library
+     * (tools/nativeguest/layer): FEX, Go and static programs, a C library other than glibc.
+     */
+    internal fun callLayer(): String = if (execLoader != null) "1" else ""
+
     fun init(context: Context) {
         execLoader = File(context.applicationInfo.nativeLibraryDir, "libddexec.so")
             .takeIf { android.os.Build.VERSION.SDK_INT >= 29 && it.isFile }?.path
@@ -107,6 +113,7 @@ object NativeGuest {
     fun environment(root: File, program: String, preload: List<String> = emptyList()): Map<String, String> = linkedMapOf(
         "DDNATV_ROOT" to root.path,
         "DDNATV_EXEC" to execLoader.orEmpty(),
+        "DDNATV_LAYER" to callLayer(),
         "DDNATV_REAL_EXE" to hostProgram(root, program).path,
         "LD_PRELOAD" to (preload.map { File(root, it.removePrefix("/")).path } + hook(root).path).joinToString(":"),
     ).filterValues { it.isNotEmpty() }
@@ -118,9 +125,12 @@ object NativeGuest {
     fun command(root: File, program: String, args: List<String>, libraryPath: String = libraryPath(root)): List<String> {
         val loader = checkNotNull(loader(root)) { "no glibc loader in ${root.path}" }
         val host = hostProgram(root, program)
-        val launch = listOf(loader.path, "--library-path", libraryPath, "--argv0", host.name, host.path) + args
-        return simulator(root)?.let { it + launch } ?: (execPrefix(loader.path) + launch)
+        return started(root, loader.path, listOf("--library-path", libraryPath, "--argv0", host.name, host.path) + args)
     }
+
+    /** The command line for the loader at host path [loader] with [args]. */
+    fun started(root: File, loader: String, args: List<String>): List<String> =
+        (simulator(root) ?: execPrefix(loader)) + loader + args
 
     private fun hostProgram(root: File, program: String): File = File(root, program.removePrefix("/"))
 
@@ -133,6 +143,7 @@ object NativeGuest {
         return linkedMapOf(
             "DDNATV_ROOT" to root.path,
             "DDNATV_EXEC" to execLoader.orEmpty(),
+            "DDNATV_LAYER" to callLayer(),
             "DDNATV_REAL_EXE" to hostProgram(root, program).path,
             "DDNATV_HOSTNAME" to hostname.orEmpty(),
             "DDNATV_BINDS" to binds.joinToString("|") { if (it.contains(':')) it else "$it:$it" },

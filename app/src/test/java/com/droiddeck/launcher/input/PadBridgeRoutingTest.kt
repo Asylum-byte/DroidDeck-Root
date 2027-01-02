@@ -6,7 +6,9 @@ import android.view.InputEvent
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
+import org.junit.After
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -20,11 +22,21 @@ import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.InputDeviceBuilder
 import org.robolectric.shadows.ShadowKeyEvent
 import org.robolectric.shadows.ShadowMotionEvent
+import java.util.function.LongSupplier
+import java.util.function.Supplier
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], manifest = Config.NONE, shadows = [PadBridgeRoutingTest.RegisteredKeyEvent::class,
-    PadBridgeRoutingTest.RegisteredMotionEvent::class])
+@Config(sdk = [34], manifest = Config.NONE, instrumentedPackages = ["com.droiddeck.launcher.input.FakeInputWriter"],
+    shadows = [PadBridgeRoutingTest.RegisteredKeyEvent::class, PadBridgeRoutingTest.RegisteredMotionEvent::class,
+        JoyConPadTest.RecordingWriter::class])
 class PadBridgeRoutingTest {
+    private val appMirroring = PadBridge.appMirroring
+    private val mirrorClock = PadBridge.mirrorClock
+
+    @Before fun noMirroredApp() { PadBridge.mirrorChecks.clear(); PadBridge.appMirroring = Supplier<Boolean?> { false } }
+
+    @After fun restoreMirrorCheck() { PadBridge.mirrorChecks.clear(); PadBridge.appMirroring = appMirroring; PadBridge.mirrorClock = mirrorClock }
+
     @Test fun aCompositeKeyboardDoesNotCountAsAConnectedPad() {
         val keyboard = device(COMPOSITE, InputDevice.KEYBOARD_TYPE_ALPHABETIC)
         assertFalse(PadBridge.isFromController(keyboard))
@@ -89,11 +101,160 @@ class PadBridgeRoutingTest {
             InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK, InputDevice.KEYBOARD_TYPE_NONE,
             name = "Microsoft X-Box 360 Pad", external = external, vendor = 0x045e, product = 0x028e,
         )
+        PadBridge.appMirroring = Supplier<Boolean?> { true }
         val mirrored = xbox(external = false)
         assertFalse(PadBridge.anyControllerConnected())
         assertFalse(PadBridge.isControllerKeyEvent(key(mirrored, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.ACTION_DOWN)))
         assertTrue(PadBridge.isFromController(xbox(external = true)))
         assertTrue(PadBridge.anyControllerConnected())
+    }
+
+    @Test fun nativeSteamControllerPrimarySuppressesOnlyHandheldControllers() {
+        val internal = device(InputDevice.SOURCE_GAMEPAD, InputDevice.KEYBOARD_TYPE_NON_ALPHABETIC,
+            name = "Odin Controller", external = false, vendor = 0x2020, product = 0x0111)
+        val sameModel = device(InputDevice.SOURCE_GAMEPAD, InputDevice.KEYBOARD_TYPE_NON_ALPHABETIC,
+            name = "Steam Controller", external = true, vendor = 0x28de, product = 0x1303)
+        val external = device(InputDevice.SOURCE_GAMEPAD, InputDevice.KEYBOARD_TYPE_NON_ALPHABETIC,
+            name = "External pad", external = true, vendor = 0x045e, product = 0x028e)
+        assertTrue(PadBridge.acceptsGuestController(internal))
+        PadBridge.setNativeSteamControllerPrimary(true)
+        steamControllerConnected(true)
+        try {
+            assertFalse(PadBridge.acceptsGuestController(internal))
+            assertTrue(PadBridge.acceptsGuestController(sameModel))
+            assertTrue(PadBridge.acceptsGuestController(external))
+            val bridge = PadBridge(java.io.File(RuntimeEnvironment.getApplication().cacheDir, "native-route"))
+            assertTrue(bridge.onKeyEvent(key(internal, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.ACTION_DOWN)))
+            val owners = PadBridge::class.java.getDeclaredField("owners").apply { isAccessible = true }.get(bridge) as IntArray
+            assertFalse(internal.id in owners)
+        } finally {
+            steamControllerConnected(false)
+            PadBridge.setNativeSteamControllerPrimary(false)
+        }
+        assertTrue(PadBridge.acceptsGuestController(internal))
+        assertTrue(PadBridge.acceptsGuestController(sameModel))
+    }
+
+    @Test fun aControllerReservedElsewhereIsNoGuestController() {
+        val reserved = device(InputDevice.SOURCE_GAMEPAD, InputDevice.KEYBOARD_TYPE_NON_ALPHABETIC)
+        val bridge = PadBridge(java.io.File(RuntimeEnvironment.getApplication().cacheDir, "reserved-route"))
+        val before = com.droiddeck.launcher.session.SessionState.padBridge
+        try {
+            com.droiddeck.launcher.session.SessionState.padBridge = bridge
+            assertTrue(PadBridge.anyGuestControllerConnected())
+            bridge.setExcluded { it == reserved.id }
+            assertFalse(PadBridge.anyGuestControllerConnected())
+        } finally {
+            com.droiddeck.launcher.session.SessionState.padBridge = before
+        }
+    }
+
+    @Test fun existingStartupOwnerMovesOutOfReservedSlotZero() {
+        val bridge = PadBridge(java.io.File(RuntimeEnvironment.getApplication().cacheDir, "startup-native-route"))
+        bridge.setBuiltinPad(false)
+        val external = device(InputDevice.SOURCE_GAMEPAD, InputDevice.KEYBOARD_TYPE_NON_ALPHABETIC)
+        val slotFor = PadBridge::class.java.getDeclaredMethod("slotFor", InputDevice::class.java).apply { isAccessible = true }
+        PadBridge.setFirstSlot(0)
+        try {
+            assertEquals(0, slotFor.invoke(bridge, external))
+            PadBridge.setNativeSteamControllerPrimary(true)
+            PadBridge.setFirstSlot(1)
+            bridge.reconcileGuestControllers()
+            val owners = PadBridge::class.java.getDeclaredField("owners").apply { isAccessible = true }.get(bridge) as IntArray
+            assertEquals(PadBridge.NO_CONTROLLER, owners[0])
+            assertEquals(external.id, owners[1])
+            assertEquals(1, slotFor.invoke(bridge, external))
+            val next = device(InputDevice.SOURCE_GAMEPAD, InputDevice.KEYBOARD_TYPE_NON_ALPHABETIC)
+            assertEquals(2, slotFor.invoke(bridge, next))
+        } finally {
+            PadBridge.setFirstSlot(0)
+            PadBridge.setNativeSteamControllerPrimary(false)
+        }
+    }
+
+    @Test fun handheldPlaysWhileThePairedSteamControllerIsOff() {
+        val bridge = PadBridge(java.io.File(RuntimeEnvironment.getApplication().cacheDir, "native-route-off"))
+        bridge.setBuiltinPad(false)
+        val internal = device(InputDevice.SOURCE_GAMEPAD, InputDevice.KEYBOARD_TYPE_NON_ALPHABETIC,
+            name = "Odin Controller", external = false, vendor = 0x2020, product = 0x0111)
+        val external = device(InputDevice.SOURCE_GAMEPAD, InputDevice.KEYBOARD_TYPE_NON_ALPHABETIC)
+        val slotFor = PadBridge::class.java.getDeclaredMethod("slotFor", InputDevice::class.java).apply { isAccessible = true }
+        val owners = PadBridge::class.java.getDeclaredField("owners").apply { isAccessible = true }.get(bridge) as IntArray
+        PadBridge.setNativeSteamControllerPrimary(true)
+        PadBridge.setFirstSlot(1)
+        try {
+            assertTrue(PadBridge.acceptsGuestController(internal))
+            assertTrue(PadBridge.anyGuestControllerConnected())
+            assertEquals(1, slotFor.invoke(bridge, internal))
+            assertEquals(2, slotFor.invoke(bridge, external))
+            steamControllerConnected(true)
+            bridge.reconcileGuestControllers()
+            assertFalse(PadBridge.acceptsGuestController(internal))
+            assertEquals(PadBridge.NO_CONTROLLER, owners[1])
+            assertEquals(external.id, owners[2])
+            steamControllerConnected(false)
+            bridge.reconcileGuestControllers()
+            assertEquals(1, slotFor.invoke(bridge, internal))
+            assertEquals(external.id, owners[2])
+            assertEquals(PadBridge.NO_CONTROLLER, owners[0])
+        } finally {
+            steamControllerConnected(false)
+            PadBridge.setFirstSlot(0)
+            PadBridge.setNativeSteamControllerPrimary(false)
+        }
+    }
+
+    private fun steamControllerConnected(on: Boolean) =
+        org.robolectric.util.ReflectionHelpers.setStaticField(SteamControllerBle::class.java, "connected", on)
+
+    @Test fun aScrcpyGamepadFromAComputerWorksAlsoBesideAMirroredApp() {
+        fun pad() = device(InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK, InputDevice.KEYBOARD_TYPE_NONE,
+            name = "Microsoft X-Box 360 Pad", external = false, vendor = 0x045e, product = 0x028e)
+        val own = pad()
+        assertTrue(PadBridge.isFromController(own))
+        assertTrue(PadBridge.isControllerKeyEvent(key(own, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.ACTION_DOWN)))
+        PadBridge.appMirroring = Supplier<Boolean?> { null }
+        val mirrored = pad()
+        assertFalse(PadBridge.isFromController(mirrored))
+        PadBridge.appMirroring = Supplier<Boolean?> { true }
+        assertFalse(PadBridge.isFromController(mirrored))
+        assertTrue(PadBridge.isFromController(own))
+        PadBridge.appMirroring = Supplier<Boolean?> { false }
+        assertFalse(PadBridge.isFromController(mirrored))
+    }
+
+    @Test fun aGamepadFirstSeenBesideAMirroredAppWorksOnceThatAppIsClosed() {
+        var now = 1000L
+        var checks = 0
+        PadBridge.mirrorClock = LongSupplier { now }
+        PadBridge.appMirroring = Supplier<Boolean?> { checks++; true }
+        val pad = device(InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK, InputDevice.KEYBOARD_TYPE_NONE,
+            name = "Microsoft X-Box 360 Pad", external = false, vendor = 0x045e, product = 0x028e)
+        repeat(3) { assertFalse(PadBridge.isFromController(pad)) }
+        assertEquals(1, checks)
+        now += PadBridge.MIRROR_RECHECK_MS
+        assertFalse(PadBridge.isFromController(pad))
+        assertEquals(2, checks)
+        PadBridge.appMirroring = Supplier<Boolean?> { false }
+        now += PadBridge.MIRROR_RECHECK_MS
+        assertTrue(PadBridge.isFromController(pad))
+        PadBridge.appMirroring = Supplier<Boolean?> { true }
+        now += PadBridge.MIRROR_RECHECK_MS
+        assertTrue(PadBridge.isFromController(pad))
+    }
+
+    @Test fun anUnreadableProcessListIsNotScannedAgainForEveryEvent() {
+        var now = 1000L
+        var checks = 0
+        PadBridge.mirrorClock = LongSupplier { now }
+        PadBridge.appMirroring = Supplier<Boolean?> { checks++; null }
+        val pad = device(InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK, InputDevice.KEYBOARD_TYPE_NONE,
+            name = "Microsoft X-Box 360 Pad", external = false, vendor = 0x045e, product = 0x028e)
+        repeat(5) { assertFalse(PadBridge.isFromController(pad)) }
+        assertEquals(1, checks)
+        PadBridge.appMirroring = Supplier<Boolean?> { false }
+        now += PadBridge.MIRROR_RECHECK_MS
+        assertTrue(PadBridge.isFromController(pad))
     }
 
     @Test fun homeShortcutsIgnoreHomeFromSystemKeys() {

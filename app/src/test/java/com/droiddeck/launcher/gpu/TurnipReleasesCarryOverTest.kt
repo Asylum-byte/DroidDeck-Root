@@ -2,6 +2,7 @@ package com.droiddeck.launcher.gpu
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.droiddeck.launcher.core.DownloadSource
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -52,6 +53,22 @@ class TurnipReleasesCarryOverTest {
         assertEquals(DriverPairs.DD_TURNIP, pick(assets, latest, emptyList()))
     }
 
+    private fun sourcesAfter(problem: Exception): List<String> {
+        val original = TurnipReleases.fetch
+        context.getSharedPreferences("turnip_releases", Context.MODE_PRIVATE).edit().putString("latest", previous().toString()).commit()
+        return try {
+            TurnipReleases.fetch = { _, _, url -> if ("The412Banner/Banners-Turnip" in url) throw problem else "[]" }
+            TurnipReleases.refresh(context).assets.map { it.source }.distinct()
+        } finally {
+            TurnipReleases.fetch = original
+        }
+    }
+
+    @Test fun aRepoThatNoLongerExistsStopsOfferingItsFiles() {
+        assertEquals(listOf("Banners-Turnip"), sourcesAfter(java.io.IOException("offline")))
+        assertEquals(emptyList<String>(), sourcesAfter(java.io.FileNotFoundException("GitHub answered HTTP 404")))
+    }
+
     @Test fun withNoEarlierCheckAFailedRepoContributesNothing() {
         val assets = JSONArray().apply { banner("r6").forEach(::put) }
         val latest = JSONArray()
@@ -99,5 +116,35 @@ class TurnipReleasesCarryOverTest {
             assertEquals(listOf("r5", "r5"), check.assets.map { it.tag })
             assertEquals(listOf("Banners-Turnip" to "r5"), check.latest)
         } finally { TurnipReleases.fetch = original }
+    }
+
+    private fun ddRelease(tag: String) = JSONArray().put(JSONObject().put("tag_name", tag).put("assets", JSONArray().put(
+        JSONObject().put("name", "$tag.zip").put("browser_download_url", "https://github.com/Droid-Deck/Drivers-CI/releases/download/$tag/$tag.zip")
+            .put("size", 1L).put("digest", "sha256:" + "0".repeat(64))))).toString()
+
+    private fun asked(answer: (String) -> String): Pair<List<String>, TurnipReleases.Check> {
+        val asked = ArrayList<String>()
+        val original = TurnipReleases.fetch
+        DownloadSource.useDefaultBackups()
+        TurnipReleases.fetch = { _, source, url ->
+            if ("Drivers-CI" in url) { asked.add(source); answer(source) } else "[]"
+        }
+        try { return TurnipReleases.refresh(context).let { asked to it } } finally { TurnipReleases.fetch = original }
+    }
+
+    @Test fun ddTurnipIsReadFromGitLabWithoutAskingGitHub() {
+        val (asked, check) = asked { ddRelease("DD-Turnip-v1.9.0") }
+        assertEquals(listOf("https://gitlab.com/droiddeck/DroidDeck-CI/-/raw/main/releases/Drivers-CI/all.json"), asked)
+        assertEquals(listOf("DD-Turnip-v1.9.0"), check.assets.map { it.tag })
+        assertEquals(DriverPairs.ddTurnip("DD-Turnip-v1.9.0"), DriverPairs.recommendedKey(a644, DriverPairs.from(check)))
+    }
+
+    @Test fun gitHubIsAskedWhenGitLabFailsOrAnswersWithoutAList() {
+        for (broken in listOf<() -> String>({ throw java.io.IOException("offline") }, { "<!DOCTYPE html>" }, { "" })) {
+            val (asked, check) = asked { if ("gitlab.com" in it) broken() else ddRelease("DD-Turnip-v1.9.0") }
+            assertEquals(listOf("gitlab.com", "api.github.com"), asked.map { java.net.URI(it).host })
+            assertEquals(emptyList<String>(), check.failed)
+            assertEquals(listOf("DD-Turnip-v1.9.0"), check.assets.map { it.tag })
+        }
     }
 }

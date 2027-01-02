@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slow_title">La velocidad puede estar limitada</string>
+    <string name="slow_saver_label">El Ahorro de batería está activado</string>
+    <string name="slow_saver_hint">El Ahorro de batería de Android puede reducir la velocidad. Desactívalo en los ajustes de batería de Android.</string>
+    <string name="slow_game_mode_label">Modo de juego: Ahorro de batería</string>
+    <string name="slow_game_mode_hint">El modo de juego “Ahorro de batería” para DroidDeck puede reducir la velocidad. Cámbialo para DroidDeck en los ajustes de juegos del teléfono.</string>
+    <string name="slow_toast_saver">El ahorro de batería puede ralentizar. Menú: Rendimiento.</string>
+    <string name="slow_toast_game_mode">El modo de juego puede ralentizar. Menú: Rendimiento.</string>
+    <string name="slow_toast_both">Ahorro y modo de juego pueden ralentizar. Menú: Rendimiento.</string>
+</resources>

@@ -65,6 +65,41 @@ def add_sets(archive, used=0, empty=0, dynamic=0, flags=0):
     archive.write_bytes(output)
 
 
+def link_hash(application, tag, name):
+    value = 0xcbf29ce484222325
+    for part in (application, application >> 32, tag, name, name >> 32):
+        value = (value * 0x100000001b3 & (1 << 64) - 1) ^ (part & 0xffffffff)
+    return value
+
+
+def entries(archive):
+    data, offset = archive.read_bytes(), 16
+    while offset < len(data):
+        end = offset + 56 + struct.unpack_from("<I", data, offset + 40)[0]
+        yield data[offset:offset + 40], data[offset:end]
+        offset = end
+
+
+def remove_links(archive):
+    kept = [entry for key, entry in entries(archive) if int(key[:24], 16) != 8]
+    archive.write_bytes(archive.read_bytes()[:16] + b"".join(kept))
+
+
+def add_linked(archive, *programs):
+    output = archive.read_bytes()
+    for source, application in programs:
+        for key, entry in list(entries(source)):
+            tag, name = int(key[:24], 16), int(key[24:], 16)
+            if source != archive:
+                output += entry
+            if tag == 7:
+                record = json.dumps({"version": 6, "link": {"application": f"{application:016x}", "tag": tag,
+                                                            "hash": f"{name:016x}"}}).encode()
+                output += f"{8:024x}{link_hash(application, tag, name):016x}".encode()
+                output += struct.pack("<4I", len(record), 1, zlib.crc32(record), len(record)) + record
+    archive.write_bytes(output)
+
+
 @unittest.skipUnless(os.environ.get("FOSSILIZE_CLI"), "requires a host Fossilize build")
 class RecordedApplicationTest(unittest.TestCase):
     environment = {}
@@ -158,9 +193,43 @@ void main() {{ result = uint({value}); }}
     def test_download_by_itself(self):
         self.assertEqual(self.replay(self.download), (3, 3, 0, 0))
 
+    def two_programs(self, first=1, second=3):
+        other = self.root / "other.foz"
+        self.local.rename(other)
+        set_profile(self.download, first, 1, application=7)
+        set_profile(other, second, 2, application=9)
+        return other
+
+    def test_download_uses_the_profile_that_made_most_pipelines(self):
+        add_linked(self.download, (self.download, 1), (self.two_programs(), 2))
+        self.assertEqual(self.application(self.download), 9)
+        self.assertEqual(self.replay(self.download), (11, 11, 0, 0))
+
+    def test_download_without_links_uses_its_first_profile(self):
+        other = self.two_programs()
+        remove_links(self.download)
+        remove_links(other)
+        self.download.write_bytes(self.download.read_bytes() + other.read_bytes()[16:])
+        self.assertEqual(self.application(self.download), 7)
+        self.assertEqual(self.replay(self.download), (3, 11, 8, 0))
+
+    def test_download_never_moves_to_an_older_profile(self):
+        add_linked(self.download, (self.download, 1), (self.two_programs(3, 1), 2))
+        self.assertEqual(self.application(self.download), 7)
+        self.assertEqual(self.replay(self.download), (11, 11, 0, 0))
+
+    def test_recording_selects_the_profile_over_links(self):
+        recording = self.root / "steamapprun_pipeline_cache.def.1.foz"
+        shutil.copyfile(self.local, recording)
+        set_profile(recording, 3, (1 << 64) - 1, application=5)
+        add_linked(self.download, (self.download, 1), (self.two_programs(), 2))
+        self.assertEqual(self.application(self.download, recording), 5)
+
     def test_recover_skipped_pipelines_without_clearing_the_cache(self):
         unmarked = self.root / "unmarked.foz"
         shutil.copyfile(self.local, unmarked)
+        remove_links(self.download)
+        remove_links(unmarked)
         self.assertEqual(self.replay(self.download, unmarked), (3, 11, 8, 0))
         self.assertEqual(self.replay(self.download, self.local), (8, 11, 0, 3))
         self.assertEqual(self.replay(self.download, self.local), (0, 11, 0, 11))

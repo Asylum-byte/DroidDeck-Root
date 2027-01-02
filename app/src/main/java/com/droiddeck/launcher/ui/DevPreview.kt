@@ -171,6 +171,7 @@ internal fun SessionDrawerPreview(secondScreens: List<SecondScreenDisplay>) {
     BackHandler { back() }
     var hud by remember { mutableStateOf(SessionPrefs.hudEnabled(ctx)) }
     var touch by remember { mutableStateOf(SessionPrefs.touchMode(ctx)) }
+    var touchpadClicks by remember { mutableStateOf(SessionPrefs.touchpadClicks(ctx)) }
     var osc by remember { mutableStateOf(SessionPrefs.oscMode(ctx)) }
     var fex by remember { mutableStateOf(SessionPrefs.fexPreset(ctx)) }
     var inverted by remember { mutableStateOf(SessionPrefs.backActionsInverted(ctx)) }
@@ -193,6 +194,8 @@ internal fun SessionDrawerPreview(secondScreens: List<SecondScreenDisplay>) {
         suspendPolicy = suspend, onSuspendPolicy = { suspend = it },
         backActionsInverted = inverted, onBackActionsInverted = { inverted = it },
         touchMode = touch, onTouch = { touch = it },
+        touchControls = TouchControlsMenu(touchpadClicks = touchpadClicks, onTouchpadClicks = { touchpadClicks = it }),
+        touchActive = if (touch == SessionPrefs.TOUCH_AUTO) (if (mode == DrawerPreview.DESKTOP) SessionPrefs.TOUCH_PAD else SessionPrefs.TOUCH_DIRECT) else touch,
         touchAuto = stringResource(R.string.session_touch_auto_direct),
         fexPreset = fex, onFexPreset = { fex = it },
         fpsLimit = fps, onFpsLimit = { fps = it },

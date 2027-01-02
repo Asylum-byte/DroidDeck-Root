@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +72,7 @@ import com.droiddeck.launcher.R
 import com.droiddeck.launcher.frontend.AddedGameArt
 import com.droiddeck.launcher.frontend.AddedGameEdits
 import com.droiddeck.launcher.frontend.AddedGames
+import com.droiddeck.launcher.frontend.AndroidGameArt
 import com.droiddeck.launcher.frontend.LogoPosition
 import com.droiddeck.launcher.frontend.SoundtrackCollectionArt
 import com.droiddeck.launcher.frontend.SteamGameArt
@@ -195,6 +197,16 @@ internal class ArtTarget(
             { _, _ -> false },
         )
 
+        fun of(app: com.droiddeck.launcher.HomeApp.LaunchableApp) = ArtTarget(
+            app.label,
+            { c, slot -> AndroidGameArt.chosenSource(c, app, slot).second },
+            { c, slot -> AndroidGameArt.choices(c, app, slot) },
+            { c, slot, option -> AndroidGameArt.choose(c, app, slot, option) },
+            { c, slot -> AndroidGameArt.reset(c, app, slot) },
+            { _ -> null },
+            { _, _ -> false },
+        )
+
         fun of(game: com.droiddeck.launcher.frontend.Library.SteamGame) = ArtTarget(
             game.name,
             { c, slot -> SteamGameArt.chosenSource(c, game.appId, slot).second },
@@ -222,6 +234,12 @@ internal fun CollectionArtEditor(id: Int, name: String, root: java.io.File? = nu
 }
 
 @Composable
+internal fun AndroidGameArtEditor(app: com.droiddeck.launcher.HomeApp.LaunchableApp, onClose: () -> Unit) {
+    val target = remember(app.key) { ArtTarget.of(app) }
+    ArtOnlyEditor(app.label, target, app.key, { AndroidGameArt.describe(it, app) }, onClose, {}, AndroidGameArt.SLOTS)
+}
+
+@Composable
 internal fun StoreGameArtEditor(folder: String, name: String, onClose: () -> Unit, onChanged: () -> Unit) {
     val app = LocalContext.current.applicationContext
     var game by remember(folder) { mutableStateOf<AddedGames.Game?>(null) }
@@ -241,7 +259,7 @@ private fun ArtOnlyEditor(
     val close = { shown.targetState = false }
     var version by remember { mutableIntStateOf(0) }
     var arts by remember { mutableStateOf<List<AddedGameArt.SlotState>>(emptyList()) }
-    var artSlot by remember { mutableStateOf<AddedGameArt.Slot?>(null) }
+    var artSlot by rememberSaveable { mutableStateOf<AddedGameArt.Slot?>(null) }
     var logoOpen by remember { mutableStateOf(false) }
     val position = rememberLogoPosition(target, version)
     LaunchedEffect(version, refresh) { if (target != null) arts = withContext(Dispatchers.IO) { describe(app) } }
@@ -515,18 +533,12 @@ internal fun AddedGameEditor(
     var version by remember { mutableIntStateOf(0) }
     var game by remember { mutableStateOf<AddedGames.Game?>(null) }
     var arts by remember { mutableStateOf<List<AddedGameArt.SlotState>>(emptyList()) }
-    // Read once, here: this list is the newest, and every edit saves it.
-    var trainers by remember { mutableStateOf(Trainers.load(app, folder)) }
-    var trainerOpen by remember { mutableStateOf<String?>(null) }
-    var trainerField by remember { mutableStateOf<String?>(null) }
-    var trainerAdd by remember { mutableStateOf(false) }
-    var replaceTarget by remember { mutableStateOf<String?>(null) }
     var ranked by remember { mutableStateOf<List<File>?>(null) }
     var targetOpen by remember { mutableStateOf(request.openTarget) }
     var armed by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<String?>(null) }
-    var otherExe by remember { mutableStateOf(false) }
-    var artSlot by remember { mutableStateOf<AddedGameArt.Slot?>(null) }
+    var otherExe by rememberSaveable { mutableStateOf(false) }
+    var artSlot by rememberSaveable { mutableStateOf<AddedGameArt.Slot?>(null) }
     var logoOpen by remember { mutableStateOf(false) }
     val artTarget = remember(game?.appId) { game?.let { ArtTarget.of(it) } }
     val position = rememberLogoPosition(artTarget, version)
@@ -594,15 +606,7 @@ internal fun AddedGameEditor(
             val launch = g?.launchOptions ?: preview.launchOptions
             FieldRow(stringResource(R.string.edit_launch_options), onClick = { editing = "launch" }) { ValueText(launch.ifEmpty { "—" }, muted = launch.isEmpty()) }
             Text(stringResource(R.string.trainer_title), fontSize = 12.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
-            for (trainer in trainers) key(trainer.exe) {
-                FieldRow(File(trainer.exe).name, onClick = { if (g != null) trainerOpen = trainer.exe }) {
-                    ValueText(
-                        if (trainer.enabled) stringResource(R.string.trainer_delay_value, trainer.delay) else stringResource(R.string.trainer_off),
-                        muted = !trainer.enabled,
-                    )
-                }
-            }
-            PickerRow(Icons.Filled.Add, stringResource(R.string.trainer_add), null, enabled = g != null) { replaceTarget = null; trainerAdd = true }
+            TrainerRows(File(folder), enabled = g != null)
             Text(stringResource(R.string.edit_artwork), fontSize = 12.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
             for (slot in AddedGameArt.Slot.values()) key(slot) {
                 val state = arts.firstOrNull { it.slot == slot }
@@ -645,10 +649,58 @@ internal fun AddedGameEditor(
             }
         }
     }
+    if (otherExe) ExePickerDialog(stringResource(R.string.games_pick_exe_title), start = g.folder, onDismiss = { otherExe = false }, onPick = { exe ->
+        targetOpen = false
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { AddedGameEdits.setExe(app, folder, exe) }
+            unreachable = !ok
+            version++
+            onChanged()
+        }
+    })
+    artSlot?.let { slot ->
+        val current = arts.firstOrNull { it.slot == slot }
+        ArtChooserDialog(ArtTarget.of(g), slot, current, onBack = { artSlot = null }, onCloseAll = { artSlot = null; close() }) { version++; onChanged() }
+    }
+    val logoTarget = artTarget
+    val loaded = position
+    if (logoOpen && logoTarget != null && loaded != null) LogoPositionHost(logoTarget, arts, loaded, onBack = { logoOpen = false }, onCloseAll = { logoOpen = false; close() }) { version++; onChanged() }
+}
+
+/** The programs that start after a game. [panel] draws them as the game page's own rows. */
+@Composable
+internal fun TrainerRows(folder: File, enabled: Boolean = true, panel: Boolean = false) {
+    val app = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    // Read once, here: this list is the newest, and every edit saves it.
+    var trainers by remember(folder.path) { mutableStateOf(Trainers.load(app, folder.path)) }
+    var trainerOpen by remember { mutableStateOf<String?>(null) }
+    var trainerField by remember { mutableStateOf<String?>(null) }
+    var trainerAdd by rememberSaveable { mutableStateOf(false) }
+    var replaceTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    if (panel) {
+        for (trainer in trainers) key(trainer.exe) {
+            MenuItem(
+                File(trainer.exe).name, checked = false,
+                detail = if (trainer.enabled) stringResource(R.string.trainer_delay_value, trainer.delay) else stringResource(R.string.trainer_off),
+            ) { trainerOpen = trainer.exe }
+        }
+        MenuItem(stringResource(R.string.trainer_add), checked = false) { replaceTarget = null; trainerAdd = true }
+    } else {
+        for (trainer in trainers) key(trainer.exe) {
+            FieldRow(File(trainer.exe).name, onClick = { if (enabled) trainerOpen = trainer.exe }) {
+                ValueText(
+                    if (trainer.enabled) stringResource(R.string.trainer_delay_value, trainer.delay) else stringResource(R.string.trainer_off),
+                    muted = !trainer.enabled,
+                )
+            }
+        }
+        PickerRow(Icons.Filled.Add, stringResource(R.string.trainer_add), null, enabled = enabled) { replaceTarget = null; trainerAdd = true }
+    }
     val updateTrainers: (List<Trainers.Trainer>) -> Unit = { list ->
         // At once, in the order they were made: the next edit builds on this list.
         trainers = list
-        AddedGameEdits.setTrainers(app, folder, list)
+        AddedGameEdits.setTrainers(app, folder.path, list)
     }
     val openTrainer = trainers.firstOrNull { it.exe == trainerOpen }
     if (openTrainer != null) {
@@ -689,7 +741,7 @@ internal fun AddedGameEditor(
     }
     if (trainerAdd) ExePickerDialog(
         stringResource(if (replaceTarget == null) R.string.trainer_add else R.string.trainer_program),
-        start = g.folder,
+        start = folder,
         onDismiss = { trainerAdd = false; replaceTarget = null },
         onPick = { exe ->
             val target = replaceTarget
@@ -705,22 +757,6 @@ internal fun AddedGameEditor(
             }
         },
     )
-    if (otherExe) ExePickerDialog(stringResource(R.string.games_pick_exe_title), start = g.folder, onDismiss = { otherExe = false }, onPick = { exe ->
-        targetOpen = false
-        scope.launch {
-            val ok = withContext(Dispatchers.IO) { AddedGameEdits.setExe(app, folder, exe) }
-            unreachable = !ok
-            version++
-            onChanged()
-        }
-    })
-    artSlot?.let { slot ->
-        val current = arts.firstOrNull { it.slot == slot }
-        ArtChooserDialog(ArtTarget.of(g), slot, current, onBack = { artSlot = null }, onCloseAll = { artSlot = null; close() }) { version++; onChanged() }
-    }
-    val logoTarget = artTarget
-    val loaded = position
-    if (logoOpen && logoTarget != null && loaded != null) LogoPositionHost(logoTarget, arts, loaded, onBack = { logoOpen = false }, onCloseAll = { logoOpen = false; close() }) { version++; onChanged() }
 }
 
 @Composable
@@ -836,7 +872,7 @@ private fun ArtChooserDialog(
     val back = { shown.targetState = false }
     var options by remember { mutableStateOf<List<AddedGameArt.Option>?>(null) }
     var sgdb by remember { mutableStateOf(SteamGridDb.Status.OK) }
-    var picking by remember { mutableStateOf(false) }
+    var picking by rememberSaveable { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
     val chosenRef = remember(current) { target.chosenRef(app, slot) }
     LaunchedEffect(slot) {

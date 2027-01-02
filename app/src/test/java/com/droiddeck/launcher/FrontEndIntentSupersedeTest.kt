@@ -220,6 +220,68 @@ class FrontEndIntentSupersedeTest {
         }
     }
 
+    @Test
+    fun startupLibraryResolvesToLibraryWithoutLaunchingASession() {
+        com.droiddeck.launcher.session.SessionPrefs.setStartupSession(activity, com.droiddeck.launcher.session.SessionPrefs.STARTUP_LIBRARY)
+        try {
+            activity.intent = Intent(Intent.ACTION_MAIN)
+            val target = ReflectionHelpers.callInstanceMethod<com.droiddeck.launcher.session.StartupTarget>(
+                activity,
+                "resolveStartupTarget",
+                ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType!!, true),
+                ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType!!, false),
+            )
+            assertEquals(com.droiddeck.launcher.session.StartupTarget.LIBRARY, target)
+
+            ReflectionHelpers.callInstanceMethod<Void>(
+                activity,
+                "startSteamAtStartupIfEnabled",
+                ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType!!, true),
+            )
+            assertNull(shadowOf(activity).nextStartedActivity)
+        } finally {
+            com.droiddeck.launcher.session.SessionPrefs.setStartupSession(activity, com.droiddeck.launcher.session.SessionPrefs.STARTUP_OFF)
+        }
+    }
+
+    @Test
+    fun startupLibraryDoesNotOverrideADeepLinkOrActiveSession() {
+        com.droiddeck.launcher.session.SessionPrefs.setStartupSession(activity, com.droiddeck.launcher.session.SessionPrefs.STARTUP_LIBRARY)
+        val wasRunning = com.droiddeck.launcher.session.SessionState.running
+        try {
+            val link = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("droiddeck://settings/launcher"))
+                .addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+            activity.intent = link
+            read(link)
+            val afterLink = ReflectionHelpers.callInstanceMethod<com.droiddeck.launcher.session.StartupTarget>(
+                activity,
+                "resolveStartupTarget",
+                ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType!!, true),
+                ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType!!, false),
+            )
+            assertEquals(com.droiddeck.launcher.session.StartupTarget.NONE, afterLink)
+
+            ReflectionHelpers.setField(activity, "shortcutLaunch", false)
+            ReflectionHelpers.callInstanceMethod<Void>(
+                activity,
+                "setNavRequest",
+                ReflectionHelpers.ClassParameter.from(String::class.java, null),
+            )
+            activity.intent = Intent(Intent.ACTION_MAIN)
+            com.droiddeck.launcher.session.SessionState.running = true
+            val whileRunning = ReflectionHelpers.callInstanceMethod<com.droiddeck.launcher.session.StartupTarget>(
+                activity,
+                "resolveStartupTarget",
+                ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType!!, true),
+                ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType!!, false),
+            )
+            assertEquals(com.droiddeck.launcher.session.StartupTarget.NONE, whileRunning)
+        } finally {
+            com.droiddeck.launcher.session.SessionState.running = wasRunning
+            com.droiddeck.launcher.session.SessionPrefs.setStartupSession(activity, com.droiddeck.launcher.session.SessionPrefs.STARTUP_OFF)
+        }
+    }
+
     /** Marked as coming from Recents, so the sign-in and update links are handled without going online. */
     private fun assertNoStartupSessionAfter(url: String) {
         com.droiddeck.launcher.session.SessionPrefs.setStartupSession(activity, com.droiddeck.launcher.session.SessionPrefs.STARTUP_STEAM)

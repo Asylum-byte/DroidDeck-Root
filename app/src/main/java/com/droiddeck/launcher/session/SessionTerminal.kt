@@ -13,6 +13,14 @@ object SessionTerminal {
     )
 
     @Volatile private var launch: Launch? = null
+    @Volatile private var shell: Int = -1
+
+    fun shellPid(): Int = shell
+
+    // The pid is only live after TerminalView lays out and the emulator forks it.
+    fun publishShellPid(pid: Int) {
+        if (pid > 1) shell = pid
+    }
 
     private class Kept(val session: TerminalSession, val generation: Int)
 
@@ -35,7 +43,9 @@ object SessionTerminal {
         return TerminalSession(
             current.command.first(), current.workingDirectory, current.command,
             current.hostEnvironment, 3000, client,
-        ).also { it.mSessionName = "DroidDeck Linux shell" }
+        ).also {
+            it.mSessionName = "DroidDeck Linux shell"
+        }
     }
 
     fun reuse(client: TerminalSessionClient): TerminalSession? {
@@ -61,6 +71,7 @@ object SessionTerminal {
         val current = launch ?: return
         if (generation == null || current.generation == generation) {
             launch = null
+            shell = -1
             kept?.session?.takeIf { it.pid > 0 }?.finishIfRunning()
             kept = null
         }
@@ -73,6 +84,7 @@ object SessionTerminal {
         launch = null
         val pid = kept?.session?.takeIf { it.isRunning && it.pid > 0 }?.pid
         kept = null
+        shell = -1
         return pid
     }
 }

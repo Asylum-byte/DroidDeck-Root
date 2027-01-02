@@ -119,6 +119,17 @@ class LseEmuTest(unittest.TestCase):
             ),
             "min/max must remain on the stack-safe trap path",
         )
+        sites = re.findall(r"trap-only pc=0x([0-9a-f]+) insn=0x([0-9a-f]+)", log.read_text())
+        self.assertEqual(len(sites), len({pc for pc, _ in sites}), "a trap-only site was logged twice")
+        trap_only = [int(insn, 16) for _, insn in sites]
+        self.assertTrue(
+            any((insn & 0xBFA07C00) == 0x08207C00 for insn in trap_only),
+            "CASP kept on the trap path was not logged",
+        )
+        self.assertFalse(
+            any((insn & 0x3FFFFC00) == 0x38BFC000 for insn in trap_only),
+            "LDAPR was logged as trap-only",
+        )
         self.assertNotRegex(result.stderr, r"unhandled pc=.*insn=0x(?!0000000000000000(?:\n|$))[0-9a-f]{16}")
 
     def test_patching_runs_every_form_on_an_armv8_0_cpu(self):
@@ -126,6 +137,17 @@ class LseEmuTest(unittest.TestCase):
 
     def test_patching_stays_atomic_across_threads(self):
         self.patched(threads=4)
+
+    def test_concurrent_traps_log_each_of_the_first_256_sites_once(self):
+        for patch, kind in [(0, "no-patch"), (1, "trap-only")]:
+            with self.subTest(patch=patch):
+                log = Path(self.tmp.name) / f"sites-{patch}.log"
+                result = self.run_on("cortex-a57", f"LD_PRELOAD={self.library}", "LSE_EMU=1",
+                                     f"LSE_EMU_PATCH={patch}", f"LSE_EMU_LOG={log}", program_args=["site-log"])
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                pcs = sorted(int(pc, 16) for pc in re.findall(rf"{kind} pc=0x([0-9a-f]+)", log.read_text()))
+                self.assertEqual(len(pcs), 256)
+                self.assertEqual(pcs, list(range(pcs[0], pcs[0] + 4 * 256, 4)))
 
     def test_it_stays_off_without_the_switch(self):
         result = self.run_on("cortex-a57", f"LD_PRELOAD={self.library}", "LSE_EMU=0", "LSE_EMU_PATCH=0")

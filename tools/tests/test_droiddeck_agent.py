@@ -15,7 +15,7 @@ import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import tracemalloc
 
 SCRIPT = Path(__file__).resolve().parents[1] / "linuxfs/overlay/usr/local/bin/droiddeck-agent"
@@ -253,6 +253,13 @@ class AgentTest(unittest.TestCase):
         win = {"window": 8, "map": "viewable", "class": "electron", "pid": 31}
         self.assertEqual(self.tag([win]), (True, ["3000000002"]))
 
+    def test_an_install_script_window_outside_the_reaper_takes_the_games_app_id(self):
+        self.fake_proc(31, 1, "EAappInstaller.", {"STEAM_COMPAT_APP_ID": "1237970"})
+        self.fake_proc(32, 1, "tool", {"SteamAppId": "0", "STEAM_COMPAT_APP_ID": "1237970"})
+        wins = [{"window": 8, "map": "viewable", "class": "eaappinstaller.exe", "pid": 31},
+                {"window": 9, "map": "viewable", "class": "tool", "pid": 32}]
+        self.assertEqual(self.tag(wins), (True, ["1237970"]))
+
     def test_windows_gamescope_already_resolves_are_left_alone(self):
         self.fake_proc(20, 1, "reaper", {})
         self.fake_proc(21, 20, "game", {"SteamAppId": "413150"})
@@ -271,6 +278,17 @@ class AgentTest(unittest.TestCase):
         wins = [{"window": 14, "map": "viewable", "class": "steam_app_2565121641", "pid": 50},
                 {"window": 15, "map": "viewable", "class": "steam_app_12200", "pid": 21}]
         self.assertEqual(self.tag(wins), (True, ["2565121641"]))
+
+    def test_x_reads_preserve_extra_bytes_across_split_packets_and_empty_bodies(self):
+        x = object.__new__(agent.X)
+        x.s = Mock()
+        x.s.recv.side_effect = [b"ab", b"cdefg", b""]
+        self.assertEqual(x._read(4), b"abcd")
+        self.assertEqual(x._read(0), b"")
+        self.assertEqual(x._read(3), b"efg")
+        self.assertEqual(x.s.recv.call_count, 2)
+        with self.assertRaisesRegex(OSError, "X connection closed"):
+            x._read(1)
 
     def test_property_batch_keeps_replies_aligned_across_events_errors_and_missing_atoms(self):
         x = object.__new__(agent.X)
@@ -298,20 +316,48 @@ class AgentTest(unittest.TestCase):
     def test_unmapped_windows_only_need_full_properties_when_tagged(self):
         x = object.__new__(agent.X)
         x.root = 1
-        x.children = lambda w: [2, 3]
-        x.attributes = lambda w: (0, 0, 1)
+        x.children = lambda w: [2, 3, 4]
+        x.s, server = socket.socketpair()
+        self.addCleanup(x.close)
+        self.addCleanup(server.close)
+        x.s.settimeout(2)
+        server.settimeout(2)
+        x.events = []
+        x._atoms = {"STEAM_GAME": 12}
+        hidden = struct.pack("<B3xI4xH12xBB16x", 1, 3, 1, 0, 0)
+        tag = struct.pack("<BBHIIII12xI", 1, 32, 4, 1, 6, 0, 1, 42)
+        event = bytes([28]) + bytes(31)
+        error = bytes(32)
+        server.sendall(hidden + bytes([1]) + bytes(31) + hidden + tag + event + error + error + tag)
         x.geometry = lambda w: None
         calls = []
 
         def properties(win, names):
             names = tuple(names)
             calls.append((win, names))
-            return {name: [42] if win == 3 and name == "STEAM_GAME" else None for name in names}
+            self.assertEqual(x.property_value(x.reply()), [42])
+            return dict.fromkeys(names)
 
         x.properties = properties
         self.assertEqual([(w["window"], w["appId"]) for w in agent.windows(x)], [(3, 42)])
-        self.assertEqual(calls, [(2, ("STEAM_GAME",)), (3, ("STEAM_GAME",)),
-                                 (3, tuple(n for n in agent.WINDOW_PROPS if n != "STEAM_GAME"))])
+        self.assertEqual(calls, [(3, agent.WINDOW_PROPS)])
+        self.assertNotIn("STEAM_GAME", agent.WINDOW_PROPS)
+        self.assertEqual(x.next_event(), event)
+        expected = b"".join(struct.pack("<BxHIBBHIIIII", 3, 2, w, 20, 0, 6, w, 12, 0, 0, 1) for w in (2, 3, 4))
+        x.s.shutdown(socket.SHUT_WR)
+        with server.makefile("rb") as stream:
+            self.assertEqual(stream.read(), expected)
+
+    def test_window_headers_bound_batches_and_keep_untagged_viewable_windows(self):
+        x = object.__new__(agent.X)
+        x.root = 1
+        x._atoms = {"STEAM_GAME": 0}
+        x.children = lambda w: list(range(2, 67))
+        writes = []
+        x.s = type("Socket", (), {"sendall": writes.append})()
+        x.reply = lambda: struct.pack("<B3xI4xH12xBB16x", 1, 3, 2, 2, 1)
+        self.assertEqual(list(x.window_headers()), [(w, (2, 1, 2), None) for w in range(2, 67)])
+        self.assertEqual([len(data) for data in writes], [256, 256, 8])
 
     def test_a_window_without_net_wm_pid_takes_its_client_pid_from_the_server(self):
         x = object.__new__(agent.X)
@@ -326,8 +372,7 @@ class AgentTest(unittest.TestCase):
 
         x.request = request
         x.root = 1
-        x.children = lambda w: [0x600004]
-        x.attributes = lambda w: (2, 0, 1)
+        x.window_headers = lambda: [(0x600004, (2, 0, 1), None)]
         x.geometry = lambda w: (0, 0, 1280, 720)
         x.properties = lambda w, names: dict.fromkeys(names)
         self.assertEqual(18054, agent.windows(x)[0]["pid"])
@@ -608,6 +653,7 @@ class AgentTest(unittest.TestCase):
         with patch.object(agent, "cdp_eval", return_value={"value": True}) as evaluate:
             self.assertTrue(agent.steam_ready(self.dir))
         self.assertIn("m_bIsInitialized", evaluate.call_args.args[1])
+        self.assertIn("GetServicesInitialized", evaluate.call_args.args[1])
         with patch.object(agent, "cdp_eval", return_value={"value": False}):
             self.assertFalse(agent.steam_ready(self.dir))
 
@@ -1534,6 +1580,113 @@ class RunProgramTest(unittest.TestCase):
             with patch.dict(os.environ, {"STEAM_COMPAT_CLIENT_INSTALL_PATH": steam}):
                 self.assertEqual(agent.resolve_exe(["taskmgr.exe"], None, "2876772396"),
                                  [str(found / "taskmgr.exe")])
+
+    def test_shortcut_app_id_reads_overlay_game_id_and_compatdata_fallback(self):
+        shortcut = 2661780583
+        overlay_game_id = str((shortcut << 32) | 0x02000000).encode()
+        self.assertEqual(
+            agent.shortcut_app_id({
+                b"SteamAppId": b"409720",
+                b"SteamGameId": b"409720",
+                b"SteamOverlayGameId": overlay_game_id,
+                b"STEAM_COMPAT_APP_ID": b"0",
+                b"STEAM_COMPAT_DATA_PATH": b"/root/.local/share/Steam/steamapps/compatdata/2661780583",
+            }),
+            shortcut,
+        )
+        # Fallback to STEAM_COMPAT_DATA_PATH when SteamOverlayGameId was stripped.
+        self.assertEqual(
+            agent.shortcut_app_id({
+                b"SteamAppId": b"409720",
+                b"STEAM_COMPAT_APP_ID": b"0",
+                b"STEAM_COMPAT_DATA_PATH": b"/root/.local/share/Steam/steamapps/compatdata/2661780583/",
+            }),
+            shortcut,
+        )
+        # Signed negative compatdata folder also normalizes to the unsigned shortcut id.
+        self.assertEqual(
+            agent.shortcut_app_id({
+                b"STEAM_COMPAT_APP_ID": b"0",
+                b"STEAM_COMPAT_DATA_PATH": b"/root/.local/share/Steam/steamapps/compatdata/-1633186713",
+            }),
+            shortcut,
+        )
+        # Real Steam games must never be aliased.
+        self.assertIsNone(agent.shortcut_app_id({
+            b"SteamAppId": b"409720",
+            b"SteamGameId": b"409720",
+            b"SteamOverlayGameId": b"409720",
+            b"STEAM_COMPAT_APP_ID": b"409720",
+            b"STEAM_COMPAT_DATA_PATH": b"/root/.local/share/Steam/steamapps/compatdata/409720",
+        }))
+
+    def test_focus_app_aliases_maps_shortcut_reporting_steam_appid(self):
+        shortcut = 2661780583
+        overlay_game_id = str((shortcut << 32) | 0x02000000).encode()
+        with tempfile.TemporaryDirectory() as proc_dir:
+            proc = Path(proc_dir)
+            (proc / "5755").mkdir()
+            (proc / "5755" / "environ").write_bytes(
+                b"SteamAppId=409720\0SteamOverlayGameId=" + overlay_game_id + b"\0STEAM_COMPAT_APP_ID=0\0"
+            )
+            (proc / "3171").mkdir()
+            (proc / "3171" / "environ").write_bytes(b"SteamAppId=769\0")
+            snap = {
+                "focusedApp": 409720,
+                "focusedWindow": 23068673,
+                "focusableApps": [769, 409720],
+                "focusableWindows": [
+                    {"window": 39845941, "appId": 769, "pid": 3171},
+                    {"window": 23068673, "appId": 409720, "pid": 5755},
+                ],
+                "displays": {
+                    ":1": [
+                        {"window": 23068673, "map": "viewable", "appId": 409720, "pid": 5755},
+                    ],
+                },
+            }
+            self.assertEqual(agent.focus_app_aliases(snap, proc=proc), {"409720": shortcut})
+
+            # Still resolves while Steam overlay (769) is focused in front of the game.
+            overlay_snap = dict(snap, focusedApp=769, focusedWindow=39845941, focusableApps=[409720])
+            self.assertEqual(agent.focus_app_aliases(overlay_snap, proc=proc), {"409720": shortcut})
+
+    def test_focus_app_aliases_handles_real_steam_game_and_conflicts(self):
+        shortcut = 2661780583
+        overlay_game_id = str((shortcut << 32) | 0x02000000).encode()
+        with tempfile.TemporaryDirectory() as proc_dir:
+            proc = Path(proc_dir)
+            (proc / "5755").mkdir()
+            (proc / "5755" / "environ").write_bytes(
+                b"SteamAppId=409720\0SteamOverlayGameId=" + overlay_game_id + b"\0STEAM_COMPAT_APP_ID=0\0"
+            )
+            (proc / "6000").mkdir()
+            (proc / "6000" / "environ").write_bytes(
+                b"SteamAppId=409720\0SteamOverlayGameId=409720\0STEAM_COMPAT_APP_ID=409720\0"
+            )
+            # Real Steam game alone produces no alias.
+            steam_snap = {
+                "focusedApp": 409720,
+                "focusedWindow": 100,
+                "focusableWindows": [{"window": 100, "appId": 409720, "pid": 6000}],
+                "displays": {":1": [{"window": 100, "map": "viewable", "appId": 409720, "pid": 6000}]},
+            }
+            self.assertEqual(agent.focus_app_aliases(steam_snap, proc=proc), {})
+
+            # When both Steam and GOG copies share appId 409720, focusedWindow disambiguates.
+            both = {
+                "focusedApp": 409720,
+                "focusedWindow": 100,
+                "focusableWindows": [
+                    {"window": 100, "appId": 409720, "pid": 6000},
+                    {"window": 200, "appId": 409720, "pid": 5755},
+                ],
+                "displays": {},
+            }
+            self.assertEqual(agent.focus_app_aliases(both, proc=proc), {})
+            self.assertEqual(agent.focus_app_aliases(dict(both, focusedWindow=200), proc=proc), {"409720": shortcut})
+            # Without focusedWindow matching either, conflicting processes stay unaliased.
+            self.assertEqual(agent.focus_app_aliases(dict(both, focusedWindow=999), proc=proc), {})
 
 
 if __name__ == "__main__":

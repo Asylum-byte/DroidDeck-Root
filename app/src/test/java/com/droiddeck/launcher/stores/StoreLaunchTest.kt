@@ -36,6 +36,31 @@ class StoreLaunchTest {
         assertTrue(added.guestExe.endsWith("/FSD/Binaries/WinGDK/FSD.exe"))
     }
 
+    @Test fun aBattleNetGameStartsItsArm64ClientOnlyUnderArm64Proton() {
+        val game = StoreGameSidecar(Store.BATTLENET, "wow_forever", "World of Warcraft: Forever", "_forever_/Wow.exe",
+            workdir = "_forever_", args = listOf("-launcherlogin", "-uid", "wowf"))
+        val lines = StoreLaunch.launcherText(game).lines()
+        val start = lines.indexOf("if /i not \"%PROCESSOR_IDENTIFIER:~0,3%\"==\"ARM\" goto run")
+        assertEquals(listOf(
+            "if not exist \"%~dp0_forever_\\Wow-arm64.exe\" goto run",
+            "\"%~dp0_forever_\\Wow-arm64.exe\" -launcherlogin -uid wowf",
+            "goto :eof",
+            ":run",
+            "\"%~dp0_forever_\\Wow.exe\" -launcherlogin -uid wowf",
+        ), lines.subList(start + 1, start + 6))
+        assertFalse("arm64" in StoreLaunch.launcherText(StoreGameSidecar(Store.AMAZON, "a", "A", "A.exe", args = listOf("-x"))))
+    }
+
+    @Test fun anEarlierBattleNetInstallGetsTheCurrentLauncher() {
+        val folder = File(app.filesDir, "Battle.net/World of Warcraft").apply { mkdirs() }
+        StoreGameSidecar(Store.BATTLENET, "wow", "World of Warcraft", "_retail_/WoW.exe", launcher = StoreLaunch.LAUNCHER,
+            workdir = "_retail_", args = listOf("-uid", "wow")).write(folder)
+        val sidecar = StoreGameSidecar.read(folder)!!
+        val launcher = File(folder, StoreLaunch.LAUNCHER).apply { writeText("old") }
+        assertTrue(StoreLaunch.refreshLauncher(app, folder, sidecar))
+        assertEquals(StoreLaunch.launcherText(sidecar), launcher.readText())
+    }
+
     @Test fun unfinishedPackagesCannotBecomePlayableThroughTheFallback() {
         for (state in listOf(StoreGameSidecar.STATE_INSTALLING, StoreGameSidecar.STATE_UPDATING)) {
             install(state)

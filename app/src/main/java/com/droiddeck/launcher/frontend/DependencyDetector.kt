@@ -1,5 +1,6 @@
 package com.droiddeck.launcher.frontend
 
+import com.droiddeck.launcher.files.PeImports
 import java.io.File
 import java.util.Locale
 
@@ -9,12 +10,15 @@ object DependencyDetector {
         BUNDLED,
         SHIPPED,
         STEAM,
+        /** A program of the game can't start without it. */
+        IMPORTED,
     }
 
     data class Recommendation(val componentName: String, val label: String, val reason: String, val kind: Kind = Kind.BUNDLED)
 
     private const val MAX_DEPTH = 5
     private const val MAX_ENTRIES = 8000
+    private const val MAX_PROGRAMS = 64
 
     private const val VCREDIST_LOOSE = "__vcredist_loose"
 
@@ -44,14 +48,19 @@ object DependencyDetector {
         "dotnet48" to ".NET Framework 4.8", "dotnet35" to ".NET Framework 3.5",
         "dotnetcoredesktop3" to ".NET Desktop 3", "dotnet50" to ".NET 5",
         "dotnetcoredesktop6" to ".NET Desktop 6", "dotnetcoredesktop7" to ".NET Desktop 7",
-        "dotnetcoredesktop8" to ".NET Desktop 8",
+        "dotnetcoredesktop8" to ".NET Desktop 8", "dotnetcoredesktop9" to ".NET Desktop 9",
+        "dotnetcoredesktop10" to ".NET Desktop 10", "vbrun6" to "Visual Basic 6 runtime",
     )
+
+    /** Runtimes Windows has and Wine does not, by the DLL a program imports. */
+    private val IMPORTS = mapOf("msvbvm60.dll" to "vbrun6")
 
     private val INSTALL_ORDER = listOf(
         "vcredist2005", "vcredist2008", "vcredist2010", "vcredist2012", "vcredist2013",
         "vcredist2015", "vcredist2019", "vcredist2022",
         "dotnet35", "dotnet40", "dotnet45", "dotnet452", "dotnet46", "dotnet472", "dotnet48",
         "dotnetcoredesktop3", "dotnet50", "dotnetcoredesktop6", "dotnetcoredesktop7", "dotnetcoredesktop8",
+        "dotnetcoredesktop9", "dotnetcoredesktop10",
         "d3dx9", "d3dx11", "xact", "xact_x64", "xna31", "xna40", "physx", "oalinst", "XLiveRedist",
     )
 
@@ -62,6 +71,7 @@ object DependencyDetector {
         val dotnetFiles = HashSet<String>()
         val ownVersion = HashSet<File>()
         var visited = 0
+        var programs = 0
 
         fun consider(f: File, isDir: Boolean, insideRedist: Boolean) {
             val name = f.name.lowercase(Locale.US)
@@ -90,6 +100,15 @@ object DependencyDetector {
             }
         }
 
+        fun imports(program: File) {
+            if (programs++ >= MAX_PROGRAMS) return
+            for (dll in PeImports.of(program)) {
+                val comp = IMPORTS[dll] ?: continue
+                if (comp in hits || program.parentFile?.list().orEmpty().any { it.equals(dll, ignoreCase = true) }) continue
+                hits[comp] = Recommendation(comp, LABELS[comp] ?: comp, relativeReason(gameDir, program), Kind.IMPORTED)
+            }
+        }
+
         fun walk(dir: File, depth: Int, insideRedist: Boolean) {
             if (depth > MAX_DEPTH || visited > MAX_ENTRIES) return
             val entries = dir.listFiles() ?: return
@@ -105,6 +124,7 @@ object DependencyDetector {
                 } else {
                     val ext = lower.substringAfterLast('.', "")
                     if (insideRedist || ext == "dll" || ext == "exe" || ext == "msi") consider(f, isDir = false, insideRedist = insideRedist)
+                    if (ext == "exe" && !insideRedist) imports(f)
                 }
             }
         }
@@ -176,7 +196,7 @@ object DependencyDetector {
         if (path.contains("openal") || name.startsWith("oalinst") || name == "openal32.dll" || name == "wrap_oal.dll") return listOf("oalinst")
         if (path.contains("physx") || name.startsWith("physx")) return listOf("physx")
         if (path.contains("xact") || name.startsWith("xactengine") || name.startsWith("x3daudio")) return listOf("xact", "xact_x64")
-        if (path.contains("xliveredist") || name.contains("xlive") || name.startsWith("gfwl") || name.startsWith("dbxlive")) {
+        if (path.contains("xliveredist") || (name.contains("xlive") && !name.contains("xboxlive")) || name.startsWith("gfwl") || name.startsWith("dbxlive")) {
             return listOf("XLiveRedist")
         }
         if (path.contains("xna")) return listOf(if (path.contains("3.1") || path.contains("3_1") || path.contains("v31")) "xna31" else "xna40")
@@ -208,6 +228,7 @@ object DependencyDetector {
     private val CORE_RUNTIME = Regex("""(?:windowsdesktop|dotnet)-runtime-(\d+)\.""")
     private val CORE_RUNTIMES = mapOf(
         "3" to "dotnetcoredesktop3", "5" to "dotnet50", "6" to "dotnetcoredesktop6", "7" to "dotnetcoredesktop7", "8" to "dotnetcoredesktop8",
+        "9" to "dotnetcoredesktop9", "10" to "dotnetcoredesktop10",
     )
 
     private fun isInstaller(name: String): Boolean = name.endsWith(".exe") || name.endsWith(".msi")

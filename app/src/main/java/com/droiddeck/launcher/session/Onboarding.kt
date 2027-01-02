@@ -64,6 +64,7 @@ object Onboarding {
             done = true
             prefs.edit().putBoolean(KEY_FIRST_RUN_DONE, true).apply()
         }
+        if (!done && runCatching { !LinuxRuntime.isInstalled(context) }.getOrDefault(false)) SessionPrefs.startOnCard(context)
         firstRun.value = !done
     }
 
@@ -81,7 +82,10 @@ object Onboarding {
         val live = firstRun.value && worked
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_FIRST_RUN_DONE, true).apply()
         firstRun.value = false
-        if (live) onFirstRunReady?.invoke()
+        if (live) {
+            Thread({ CardCaches.follow(context) }, "first-card-move").start()
+            onFirstRunReady?.invoke()
+        }
     }
 
     /** Keeps the process in the foreground, with one notification, from the first step until the last one is done or no longer retried. */
@@ -94,7 +98,7 @@ object Onboarding {
             if (hold == null) hold = RuntimeInstallService.holdForPackage(context, context.getString(R.string.onboarding_title))
             RuntimeInstallService.packageIdle(running.isEmpty() && retry.heldBack())
             val rows = rows(running, failed.value, facts.value)
-            RuntimeInstallService.packageProgress(running.values.firstOrNull()?.label ?: context.getString(R.string.onboarding_failed), overall(rows))
+            RuntimeInstallService.packageProgress(running.values.firstOrNull()?.label ?: context.getString(if (failed.value.isEmpty()) R.string.onboarding_title else R.string.onboarding_failed), overall(rows))
         } else if (hold != null && firstRun.value && worked && pending(rows(running, failed.value, facts.value))) {
             // The next step starts shortly, and Android would refuse a new foreground start from the background.
             if (!lettingGo) main.postDelayed(letGo, HAND_OVER_MS)
@@ -153,6 +157,13 @@ object Onboarding {
     fun cannotStart(step: Step) {
         worked = true
         fail(step, "")
+    }
+
+    fun postpone(step: Step) {
+        active.value = active.value - step
+        failed.value = failed.value - step
+        appContext?.takeIf { firstRun.value && worked }?.let { retry.failed(it, step) }
+        keepAlive()
     }
 
     fun fail(step: Step, message: String, again: Boolean = true) {

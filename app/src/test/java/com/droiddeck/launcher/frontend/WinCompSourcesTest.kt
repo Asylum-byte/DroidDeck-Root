@@ -379,6 +379,16 @@ class WinCompSourcesTest {
         assertEquals(AutoComponents.findings(app, game), AutoComponents.cachedFindings(app, AutoComponents.appKey(game)!!))
     }
 
+    @Test fun keepingOneGamesFindingsLeavesThoseSavedMeanwhileAlone() {
+        fun entry(id: String) = JSONObject().put("sig", "now").put("findings", JSONArray().put(
+            JSONObject().put("original", id).put("origin", WinCompSources.Origin.XBOX.name).put("auto", true).put("args", JSONArray())))
+        val start = java.util.concurrent.CountDownLatch(1)
+        val writers = (1..8).map { n -> kotlin.concurrent.thread { start.await(); AutoComponents.keepFindings(app, "game$n", entry("part$n")) } }
+        start.countDown()
+        writers.forEach { it.join() }
+        assertEquals((1..8).map { listOf("part$it") }, (1..8).map { n -> AutoComponents.cachedFindings(app, "game$n")?.map { it.original } })
+    }
+
     @Test fun steamworksSharedDepotsMapToComponents() {
         assertEquals(listOf("vcredist2015_dll" to "VC++ 2015", "d3dx9" to "DirectX (June 2010)"), WinCompSources.steamDepots(listOf("228986", "228990", "999")))
         // Hotline Miami's OpenAL depot: the DLL-copy entry, which installs without running anything.
@@ -430,6 +440,27 @@ class WinCompSourcesTest {
     private fun appinfo(file: File, appId: Int) = writeAppinfo(file, appId)
 
     companion object {
+    /** The shard layout of clients from December 2026, built from the single file's record and strings. */
+    fun writeShards(folder: File, appId: Int) {
+        val single = File(folder.parentFile, "single.vdf")
+        writeAppinfo(single, appId)
+        val bytes = single.readBytes()
+        single.delete()
+        val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        val table = b.getLong(8).toInt()
+        val strings = bytes.copyOfRange(table + 4, bytes.size)
+        val data = bytes.copyOfRange(16 + 8 + 40, 16 + 8 + b.getInt(20))
+        folder.mkdirs()
+        for (shard in 0..1) {
+            val count = shard
+            val head = ByteBuffer.allocate(44 + 80 * count).order(ByteOrder.LITTLE_ENDIAN)
+            intArrayOf(0x0756442A, 1, shard, 256, count, 80 * count, if (count == 0) 0 else b.getInt(table),
+                if (count == 0) 0 else strings.size, if (count == 0) 0 else data.size, 0, 0).forEach { head.putInt(it) }
+            if (count == 1) head.putInt(appId).putInt(0).putInt(data.size)
+            File(folder, "appinfo_%02x.vdf".format(shard)).writeBytes(head.array() + if (count == 0) ByteArray(0) else strings + data)
+        }
+    }
+
     fun writeAppinfo(file: File, appId: Int) {
         val strings = listOf("appinfo", "common", "name", "depots", "228986", "depotfromapp", "228990", "1001", "maxsize")
         fun key(s: String) = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(strings.indexOf(s)).array()
@@ -461,6 +492,26 @@ class WinCompSourcesTest {
         assertEquals("Some Game", info.name)
         assertEquals(listOf("228986", "228990"), info.sharedDepots)
         assertEquals(null, SteamAppInfo.read(file, 1))
+    }
+
+    @Test fun steamsAppInfoIsReadFromTheShardsOfNewerClients() {
+        val root = tmp.newFolder()
+        val single = File(root, "appcache/appinfo.vdf")
+        val shards = File(root, "appcache/appinfo")
+        assertEquals(single, SteamAppInfo.appinfoFile(root))
+        writeShards(shards, 1145360)
+        assertEquals(shards, SteamAppInfo.appinfoFile(root))
+        val info = SteamAppInfo.read(shards, 1145360)!!
+        assertEquals("Some Game", info.name)
+        assertEquals(listOf("228986", "228990"), info.sharedDepots)
+        assertEquals(null, SteamAppInfo.read(shards, 1))
+        assertEquals(true, SteamAppInfo.cached(shards, 1145360))
+        assertEquals(false, SteamAppInfo.cached(shards, 1))
+        appinfo(single, 1145360)
+        single.setLastModified(shards.lastModified() + 5000)
+        assertEquals(single, SteamAppInfo.appinfoFile(root))
+        File(shards, "appinfo_00.vdf").writeBytes(ByteArray(3))
+        assertEquals(null, SteamAppInfo.cached(shards, 1))
     }
 
     @Test fun customWithAnAppidInItsFilesIsCertainAndOnByItself() {

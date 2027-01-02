@@ -10,6 +10,7 @@ import com.droiddeck.launcher.core.FileUtils
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -85,6 +86,7 @@ object TurnipReleases {
         val assets = JSONArray()
         val latest = JSONArray()
         val failed = ArrayList<String>()
+        val gone = HashSet<String>()
         var lastError: Exception? = null
         val sources = sources()
         for (src in sources) {
@@ -92,7 +94,7 @@ object TurnipReleases {
                 // The non-Adreno repo keeps one release per driver plus many component builds (gamescope,
                 // Venus): its driver pairs fall past the first 15, so it is read in one full page.
                 val perPage = if (src.repo == NON_ADRENO_REPO) 100 else 15
-                val releases = JSONArray(get(context, "https://api.github.com/repos/${src.repo}/releases?per_page=$perPage"))
+                val releases = get(context, "https://api.github.com/repos/${src.repo}/releases?per_page=$perPage")
                 val found = JSONArray()
                 val seen = HashSet<String>()
                 var newest: String? = null
@@ -121,11 +123,13 @@ object TurnipReleases {
                 if (newest != null) latest.put(JSONObject().put("source", src.label).put("tag", newest))
             } catch (e: Exception) {
                 failed.add(src.label)
+                if (e is FileNotFoundException) gone.add(src.label)
                 lastError = e
             }
         }
         if (failed.size == sources.size) throw lastError ?: IOException("no source answered")
-        carryOver(failed, prefs(context).getString(KEY_RELEASE, null)?.let { runCatching { JSONObject(it) }.getOrNull() }, assets, latest)
+        // A repository that is gone cannot serve the files of its last list.
+        carryOver(failed - gone, prefs(context).getString(KEY_RELEASE, null)?.let { runCatching { JSONObject(it) }.getOrNull() }, assets, latest)
         val stored = JSONObject().put("assets", assets).put("latest", latest)
             .put("failed", JSONArray(failed)).put("checkedAt", System.currentTimeMillis())
         prefs(context).edit().putString(KEY_RELEASE, stored.toString()).apply()
@@ -142,20 +146,23 @@ object TurnipReleases {
         }
     }
 
-    private fun get(context: Context, url: String): String {
+    private fun get(context: Context, url: String): JSONArray {
         val sources = DownloadSource.candidates(url)
-        var last: IOException? = null
+        var last: Exception? = null
+        var missing = true
         for ((index, source) in sources.withIndex()) {
             try {
-                val body = fetch(context, source, url)
+                val releases = JSONArray(fetch(context, source, url))
                 DownloadSource.succeeded(source)
-                return body
-            } catch (e: IOException) {
+                return releases
+            } catch (e: Exception) {
                 last = e
+                missing = missing && e is FileNotFoundException
                 if (index < sources.lastIndex) Log.i(TAG, "retrying $url via $source")
             }
         }
         DownloadSource.failed()
+        if (!missing && last is FileNotFoundException) throw IOException(last.message, last)
         throw last ?: IOException(context.getString(R.string.turnip_github_http, 0))
     }
 
@@ -168,6 +175,7 @@ object TurnipReleases {
         try {
             val code = c.responseCode
             if (code == 403 || code == 429) throw IOException(context.getString(R.string.turnip_rate_limited))
+            if (code == 404) throw FileNotFoundException(context.getString(R.string.turnip_github_http, code))
             if (code != 200) throw IOException(context.getString(R.string.turnip_github_http, code))
             return c.inputStream.bufferedReader().use { it.readText() }
         } finally {

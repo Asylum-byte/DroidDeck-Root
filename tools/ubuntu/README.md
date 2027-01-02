@@ -8,7 +8,7 @@ Steam on the desktop). The app installs it into `files/linuxfs` and runs it unde
   packages: Mesa with `-Dfreedreno-kmds=msm,kgsl`, so Turnip and freedreno reach Android's
   `/dev/kgsl-3d0`, and KWin with `patches/kwin` (nested desktop scale, an explicit render node,
   scroll source/discrete forwarding). Both get a `+droiddeck` version. `patches/mesa` adds the KGSL
-  device numbers for WSI (from [Droid-Deck/Drivers](https://github.com/Droid-Deck/Drivers)).
+  device numbers for WSI (from [Droid-Deck/Drivers](https://gitlab.com/droiddeck/Drivers)).
   KGSL UBWC 5/6 and Icenowy Zheng's Zink fix that keeps the Imagination depth/stencil swizzle off
   colour views (Mesa d55418dae7) are in Ubuntu's Mesa 26.2 and no longer patched.
   Zink also reclaims the memory a client freed once it has been idle for a second: otherwise only its
@@ -19,6 +19,9 @@ Steam on the desktop). The app installs it into `files/linuxfs` and runs it unde
   Leon Seemann's upstream Zink fix (Mesa 6abefa5177) picks a new pipeline when only the vertex layout
   changes. Without it, OpenGL programs lose their text on drivers that do not offer Zink
   `VK_EXT_vertex_input_dynamic_state`.
+  It also skips dma-buf implicit sync when the driver cannot create an exportable semaphore.
+  Mesa's vertex upload helper passes every vertex buffer change on to the driver. It dropped the ones
+  that looked identical, and OpenGL programs then drew with the previous buffer (white bars for text).
 - The runtime's built-in Vulkan driver is DroidDeck's DD-Turnip Linux build (`DD_TURNIP_URL` and
   `DD_TURNIP_SHA256` in `base.env`): Ubuntu's Turnip is diverted to `libvulkan_freedreno.so.distrib`
   because it lacks the Adreno 8xx fixes. Zink, EGL and llvmpipe stay Ubuntu's.

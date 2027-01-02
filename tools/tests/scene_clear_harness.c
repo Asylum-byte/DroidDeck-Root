@@ -29,7 +29,13 @@ static int g_black_state;
 static VkImage g_black_img;
 static VkCommandBuffer g_cmds[1];
 static uint32_t g_qfam;
+static uint64_t g_flights_in;
 static int g_dev_state = 1;
+static const struct vkp_draw *g_effects_draws;
+static int g_effects_draw_count;
+static int g_effects_cmd_ended;
+static unsigned g_device_generation;
+static struct vkp_image *g_moved;
 static struct vkp_image inputs[3];
 static uint64_t trace;
 static int clears, blits, blends, frame_seed, ensure_fail, encode_fail, map_fail, blend_fail, effects_on;
@@ -186,6 +192,8 @@ static int ensure_img(struct vkp_img_slot *s, int w, int h, VkFormat fmt, VkImag
     return 0;
 }
 void blendp_begin_frame(void) { record(8); }
+void vkp_effects_begin_frame(void) {}
+void sc_layer_share_npu(void) {}
 int blendp_draw(VkCommandBuffer cmd, VkImage src, VkFormat sf, int sw, int sh, int general,
                 VkImage dst, VkFormat df, int dw, int dh, const VkImageBlit *b) {
     record(9); record(image_id(src)); record(sf); record(sw); record(sh); record(general);
@@ -267,6 +275,11 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int sw, int sh, int 
     return scene;
 }
 
+static int refresh_linear_dmabufs(const struct vkp_draw *draws, int count) {
+    for (int i = 0; i < count; i++) assert(!draws[i].img || !draws[i].img->cpu_src);
+    return 0;
+}
+
 #include "present_functions.inc"
 
 #if HAS_COVER_HELPERS
@@ -296,7 +309,14 @@ static void coverage_reference(void) {
         for (int pass = 0; pass <= 1; pass++) {
             VkImageBlit old, now;
             int a = legacy_cover(d, i % 4, 8, 6, pass, &old);
-            int b = find_opaque_cover(d, i % 4, 8, 6, pass, &now);
+            int first = -1;
+            int b = find_opaque_cover(d, i % 4, 8, 6, pass, &now, &first);
+            assert(first >= 0 && (first == 0 || first < i % 4));
+            if (first) {
+                assert(b && !d[first].blend && d[first].img);
+                assert(now.dstOffsets[0].x == 0 && now.dstOffsets[0].y == 0);
+                assert(now.dstOffsets[1].x == (pass ? 8 : 24) && now.dstOffsets[1].y == (pass ? 6 : 20));
+            }
             if (!pass) {
                 assert(a == b);
             } else {
@@ -338,13 +358,28 @@ static void coverage_reference(void) {
     };
     VkImageBlit cover;
     assert(!legacy_cover(halves, 2, 8, 6, 1, &cover));
-    assert(find_opaque_cover(halves, 2, 8, 6, 1, &cover));
+    int first = -1;
+    assert(find_opaque_cover(halves, 2, 8, 6, 1, &cover, &first) && first == 0);
     assert(cover.dstOffsets[0].x == 0 && cover.dstOffsets[0].y == 0 &&
            cover.dstOffsets[1].x == 8 && cover.dstOffsets[1].y == 6);
     halves[1].dx = 5; halves[1].dw = 3;
-    assert(!find_opaque_cover(halves, 2, 8, 6, 1, &cover));
+    assert(!find_opaque_cover(halves, 2, 8, 6, 1, &cover, &first) && first == 0);
     halves[1].dx = 4; halves[1].dw = 4; halves[1].blend = 1;
-    assert(!find_opaque_cover(halves, 2, 8, 6, 1, &cover));
+    assert(!find_opaque_cover(halves, 2, 8, 6, 1, &cover, &first) && first == 0);
+
+    struct vkp_draw stack[] = {
+        {.img = &inputs[0], .sw = 8, .sh = 6, .dw = 8, .dh = 6},
+        {.img = &inputs[1], .sw = 8, .sh = 6, .dw = 8, .dh = 6},
+        {.img = &inputs[2], .sw = 8, .sh = 6, .dw = 8, .dh = 6, .blend = 1},
+    };
+    assert(find_opaque_cover(stack, 3, 8, 6, 0, &cover, &first) && first == 1);
+    g_map.off_x = 1;
+    assert(find_opaque_cover(stack, 3, 8, 6, 0, &cover, &first) && first == 0);
+    assert(find_opaque_cover(stack, 3, 8, 6, 1, &cover, &first) && first == 1);
+    stack[1].sx = 8;
+    assert(find_opaque_cover(stack, 3, 8, 6, 1, &cover, &first) && first == 0);
+    stack[1].sx = 0; stack[1].dw--;
+    assert(find_opaque_cover(stack, 3, 8, 6, 1, &cover, &first) && first == 0);
 }
 #endif
 

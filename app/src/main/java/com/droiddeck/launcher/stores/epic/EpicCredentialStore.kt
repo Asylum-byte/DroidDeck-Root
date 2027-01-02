@@ -73,6 +73,7 @@ object EpicCredentialStore {
             expiresAt = result.expiresAt,
         )
         StoreAccounts.write(context.applicationContext, Store.EPIC, toJson(next))
+        if (!merge) EpicClient.forgetFailedSignIn(context)
     }
 
     fun isLoggedIn(context: Context): Boolean = load(context) != null
@@ -104,5 +105,15 @@ object EpicCredentialStore {
             save(context, result)
             return result.accessToken
         }
+    }
+
+    fun refreshNow(context: Context, rejectedToken: String): String? = synchronized(refreshLock) {
+        val current = load(context) ?: return null
+        if (current.accessToken != rejectedToken && fresh(current)) return current.accessToken
+        val refresh = current.refreshToken?.takeIf { it.isNotEmpty() } ?: return null
+        val answer = EpicNative.call("auth.refresh", JSONObject().put("refreshToken", refresh))
+        val result = answer?.let(TokenResult::from) ?: return null
+        save(context, result)
+        result.accessToken
     }
 }

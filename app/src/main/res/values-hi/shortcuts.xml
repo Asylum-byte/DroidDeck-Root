@@ -3,6 +3,8 @@
     <string name="shortcuts_title">भौतिक बटन शॉर्टकट</string>
     <string name="shortcuts_dd_menu">DroidDeck मेनू</string>
     <string name="input_corner_tap">गेम का मेन्यू खोलने के लिए ऊपर दाएँ कोने में दो बार टैप करें</string>
+    <string name="input_steam_menu_swipes">Steam के मेन्यू खोलने के लिए किनारों से अंदर की ओर स्वाइप करें</string>
+    <string name="input_steam_menu_swipes_hint">बाईं ओर से Steam मेन्यू, दाईं ओर से क्विक एक्सेस। किसी भी किनारे का ऊपरी एक-तिहाई हिस्सा DroidDeck का मेन्यू खोलता है। Steam खुला रहने पर यह Android के बैक जेस्चर की जगह लेता है।</string>
     <string name="input_trackpad_momentum">ट्रैकपैड मोमेंटम</string>
     <string name="input_trackpad_momentum_hint">तेज़ी से उँगली फेरने पर, उँगली उठाने के बाद भी पॉइंटर चलता रहता है</string>
     <string name="shortcuts_capture">असाइन करें: %1$s</string>

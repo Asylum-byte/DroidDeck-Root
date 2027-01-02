@@ -57,8 +57,10 @@ object SessionLogCapture {
 
     private fun startSyncing(dir: File): Thread = Thread({
         val changed = ChangedFiles()
+        val mainThread = MainThreadWatch()
         while (true) {
-            try { Thread.sleep(2000) } catch (e: InterruptedException) { break }
+            try { Thread.sleep(MainThreadWatch.TICK_MS) } catch (e: InterruptedException) { break }
+            mainThread.tick()
             changed.forEach(dir) { FileOutputStream(it, true).use { s -> s.fd.sync() } }
         }
     }, "session-log-sync").apply { isDaemon = true; start() }
