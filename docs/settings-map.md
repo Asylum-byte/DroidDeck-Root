@@ -161,5 +161,6 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | Background behavior | Steam or Desktop options (swipe up) › Session | sleep, background |
 | Hibernate in background | Steam or Desktop options (swipe up) › Session | steam, adaptive suspend, save states, background |
 | Hibernate early on low memory | Steam or Desktop options (swipe up) › Session | steam, adaptive suspend, ram |
+| Open at launch | Steam or Desktop options (swipe up) › Session | startup, launch, boot, steam, desktop, library |
 | Library | Steam or Desktop options (swipe up) › Library | second library, sd card, steam library |
 

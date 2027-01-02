@@ -189,6 +189,19 @@ private fun GameResolutionPickerPreviewContent(openKey: String = "game-settings-
 @DroidDeckPreviews @Composable private fun GameResolution20x9Preview() = GameResolutionPickerPreviewContent("game-settings-res-20:9")
 @DroidDeckPreviews @Composable private fun GameResolution21x9Preview() = GameResolutionPickerPreviewContent("game-settings-res-21:9")
 
+@Composable
+private fun StartupSessionSetting(open: Boolean = false) = PreviewHost {
+    val host = androidx.compose.runtime.remember(open) {
+        MenuHost().apply { if (open) this.open = "startup-session" }
+    }
+    Column(Modifier.padding(24.dp)) {
+        StartupSessionGroup(host, SessionPrefs.STARTUP_LIBRARY) {}
+    }
+}
+
+@DroidDeckPreviews @Composable private fun StartupSessionPreview() = StartupSessionSetting()
+@DroidDeckPreviews @Composable private fun StartupSessionOptionsPreview() = StartupSessionSetting(open = true)
+
 /** [content] over a stand-in wallpaper as the frost shows it, with see-through [cards] or solid ones. */
 @Composable
 private fun Frosted(transparency: Int = FROST_WALLPAPER_DEFAULT, cards: Boolean = false, cardTransparency: Int = FROST_DEFAULT, content: @Composable () -> Unit) =
@@ -463,6 +476,8 @@ internal val previewCases: List<PreviewCase> = com.droiddeck.launcher.files.expl
     PreviewCase("game-resolution-picker") { GameResolutionPickerPreviewContent() },
     PreviewCase("game-resolution-20x9") { GameResolutionPickerPreviewContent("game-settings-res-20:9") },
     PreviewCase("game-resolution-21x9") { GameResolutionPickerPreviewContent("game-settings-res-21:9") },
+    PreviewCase("startup-session") { StartupSessionSetting() },
+    PreviewCase("startup-session-options") { StartupSessionSetting(open = true) },
     PreviewCase("runtime-missing") { Launcher("setup", ready = false) },
     PreviewCase("frosted-steam-tab") { FrostedLauncher("steam") },
     PreviewCase("frosted-library", storesLoaded) { FrostedLauncher("games") },
