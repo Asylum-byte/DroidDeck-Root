@@ -240,6 +240,7 @@ object SessionPrefs {
     fun settleReplacedKeys(context: Context) {
         val p = prefs(context)
         if (p.contains("dualScreenLauncher")) setDualScreenMode(context, dualScreenMode(context))
+        if (p.getString("suspendPolicy.${SessionService.MODE_STEAM}", null) == LEGACY_SUSPEND_DOWNLOADS) setSteamDownloadsInBackground(context, true)
         if (p.contains("runSteamAtStartup")) setStartupSession(context, startupSession(context))
         if (p.contains("launcherFullscreen")) {
             setLauncherFullscreenMode(context, launcherFullscreenMode(context))

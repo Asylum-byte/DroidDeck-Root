@@ -367,6 +367,22 @@ class SettingsTransferTest {
         assertEquals("a choice the file does not have stays", sessions, SessionPrefs.dualScreenSessionMode(app))
     }
 
+    @Test fun theLauncherScreenModeLeavesTheSessionsAlone() {
+        val sessions = SessionPrefs.dualScreenSessionMode(app)
+        assertTrue(SettingsTransfer.apply(app, ready(file("""{"session":{"dualScreenMode":"off"}}"""))))
+        assertEquals("off", SessionPrefs.dualScreenMode(app))
+        assertEquals(sessions, SessionPrefs.dualScreenSessionMode(app))
+        assertTrue(SettingsTransfer.apply(app, ready(file("""{"session":{"dualScreenMode":"auto","dualScreenSessionMode":"off"}}"""))))
+        assertEquals("off", SessionPrefs.dualScreenSessionMode(app))
+    }
+
+    @Test fun theEarlierDownloadPolicyGivesWayToTheFile() {
+        session.edit().putString("suspendPolicy.steam", "downloads").commit()
+        assertTrue(SessionPrefs.steamDownloadsInBackground(app))
+        assertTrue(SettingsTransfer.apply(app, ready(file("""{"session":{"steamDownloadsInBackground":false}}"""))))
+        assertFalse(SessionPrefs.steamDownloadsInBackground(app))
+    }
+
     @Test fun anImportedShaderChoiceWaitsForSteam() {
         val config = File(SessionPrefs.steamRoot(app, SessionPrefs.steamClientArch(app)), "config/config.vdf").apply { parentFile!!.mkdirs(); writeText("") }
         val applied = File(com.droiddeck.launcher.runtime.LinuxRuntime.rootDir(app), "root/.dd-shader-precache-applied").apply { parentFile!!.mkdirs(); writeText("0") }

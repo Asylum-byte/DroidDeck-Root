@@ -71,7 +71,11 @@ internal object SettingsTransfer {
         SessionPrefs.settleReplacedKeys(context)
         content.values.forEach { (group, entries) ->
             part(group.name) {
-                if (group.prefs == "session") (entries["shaderPrecache"] as? Boolean)?.let { SessionPrefs.setShaderPrecache(context, it) }
+                if (group.prefs == "session") {
+                    (entries["shaderPrecache"] as? Boolean)?.let { SessionPrefs.setShaderPrecache(context, it) }
+                    // Sessions follow the launcher's mode until they have their own, which this setter stores.
+                    (entries["dualScreenMode"] as? String)?.let { SessionPrefs.setDualScreenMode(context, it) }
+                }
                 context.getSharedPreferences(group.prefs, Context.MODE_PRIVATE).edit().apply {
                     entries.forEach { (key, value) ->
                         when (value) {

@@ -120,14 +120,13 @@ object InputLibraries {
         if (!usable(context, raw)) return false
         val p = prefs(context)
         val own = read(context)
-        if (!p.edit().putString(KEY, raw).commit()) return false
-        val saved = read(context)
-        val merged = saved.withMissingFrom(own)
-        if (merged == saved) return true
-        val encoded = runCatching { encode(merged.validate()) }.getOrNull()?.takeIf { it.length <= 2_000_000 }
-        if (encoded != null) return p.edit().putString(KEY, encoded).commit()
         val kept = encode(own)
-        return p.edit().putString(RECOVERY + UUID.nameUUIDFromBytes(kept.toByteArray(Charsets.UTF_8)), kept).commit()
+        val recovery = RECOVERY + UUID.nameUUIDFromBytes(kept.toByteArray(Charsets.UTF_8))
+        val known = p.contains(recovery)
+        if (!commitWithBackup(p, kept, recovery, raw)) return false
+        val merged = runCatching { encode(read(context).withMissingFrom(own).validate()) }.getOrNull()?.takeIf { it.length <= 2_000_000 }
+            ?: return true
+        return p.edit().putString(KEY, merged).apply { if (!known) remove(recovery) }.commit()
     }
 
     fun usable(context: Context, raw: String): Boolean {
