@@ -88,6 +88,37 @@ class DdGitlabTest(unittest.TestCase):
 
         self.assertEqual('mine@example.com', git(self.checkout, 'config', '--local', 'user.email'))
 
+    def test_a_global_identity_is_kept(self):
+        gitconfig = self.env['GIT_CONFIG_GLOBAL']
+        git(self.root, 'config', '--file', gitconfig, 'user.name', 'Chosen Name')
+        git(self.root, 'config', '--file', gitconfig, 'user.email', 'chosen@example.com')
+
+        self.assertEqual(0, self.run_script('remotes').returncode)
+
+        local = subprocess.run(['git', '-C', str(self.checkout), 'config', '--local', 'user.email'], capture_output=True, text=True)
+        self.assertEqual('', local.stdout.strip())
+
+    def test_remotes_drop_a_fork_push_url_elsewhere(self):
+        git(self.checkout, 'remote', 'add', 'fork', 'https://github.com/someone/DroidDeck.git')
+        git(self.checkout, 'config', 'remote.fork.pushurl', 'https://github.com/someone/DroidDeck.git')
+
+        result = self.run_script('remotes')
+
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(str(self.fork), git(self.checkout, 'remote', 'get-url', '--push', 'fork'))
+
+    def test_merge_request_refuses_a_fork_that_pushes_elsewhere(self):
+        self.assertEqual(0, self.run_script('remotes').returncode)
+        git(self.checkout, 'config', 'remote.fork.pushurl', str(self.root / 'elsewhere.git'))
+        git(self.checkout, 'switch', '-q', '-c', 'fix-thing', 'origin/main')
+        git(self.checkout, 'commit', '-q', '--allow-empty', '-m', 'fix: a thing')
+
+        result = self.run_script('mr', 'fix-thing')
+
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('set up the remotes again', result.stderr)
+        self.assertNotIn('mr create', self.log.read_text())
+
     def test_remotes_need_a_fork_and_a_sign_in(self):
         self.forks.write_text('[]')
         result = self.run_script('remotes')

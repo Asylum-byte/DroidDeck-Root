@@ -36,4 +36,31 @@ class AgentDevTest {
         assertTrue(AgentDev.asksFirst("Enable Remote Control? (y/n)"))
         assertFalse(AgentDev.asksFirst("Connected · waiting for sessions"))
     }
+
+    @Test fun remoteControlsUnansweredQuestionIsRecognised() {
+        assertTrue(AgentDev.asksFirst("Remote Control did not start: \"Enable Remote Control?\" got no answer"))
+    }
+
+    @Test fun aQuestionWithoutANewlineStaysPendingUntilTheLineEnds() {
+        val pending = StringBuilder()
+
+        assertEquals(listOf("Remote Control lets you continue this session"), AgentDev.feed(pending, "\u001B[1mRemote Control lets you continue this session\u001B[0m\r\n\nEnable Remote"))
+        assertEquals(emptyList<String>(), AgentDev.feed(pending, " Control? (y/n) "))
+
+        assertTrue(AgentDev.asksFirst(AgentDev.plain(pending.toString())))
+    }
+
+    @Test fun pendingOutputIsBounded() {
+        val pending = StringBuilder()
+
+        AgentDev.feed(pending, "x".repeat(10_000))
+
+        assertEquals(4096, pending.length)
+    }
+
+    @Test fun onlyTheSameCommitIsCurrent() {
+        assertTrue(AgentDev.Checkout("abc1234", "abc1234def", 0, "", true).current)
+        assertFalse(AgentDev.Checkout("abc1234", "0123456789", 0, "", true).current)
+        assertFalse(AgentDev.Checkout("", "0123456789", null, "", true).current)
+    }
 }

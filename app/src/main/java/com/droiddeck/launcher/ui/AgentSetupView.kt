@@ -197,12 +197,26 @@ private fun DevelopmentCard() {
     val pal = LocalPalette.current
     val remotes = AgentSetup.status[Step.REMOTES]
     LaunchedEffect(remotes) { AgentDev.refresh(context) }
+    // Branches made in DroidDeck's terminal meanwhile show up on return; refresh skips a check already running.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        var left = false
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) left = true
+            if (event == Lifecycle.Event.ON_RESUME && left) {
+                left = false
+                AgentDev.refresh(context)
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     val checkout = AgentDev.checkout
     val running = AgentDev.running
     val detail = AgentDev.detail
-    val branchDetail = detail?.takeIf { it.first == AgentDev.Action.BRANCH }?.second
-    val requestDetail = detail?.takeIf { it.first == AgentDev.Action.MERGE_REQUEST }?.second
-    val checkDetail = detail?.takeIf { it.first == null }?.second
+    val branchResult = detail?.takeIf { it.action == AgentDev.Action.BRANCH }
+    val requestResult = detail?.takeIf { it.action == AgentDev.Action.MERGE_REQUEST }
+    val checkDetail = detail?.takeIf { it.action == null }?.text
     Column(Modifier.fillMaxWidth().clip(Shape14).background(colors.surface).border(1.dp, pal.line, Shape14)) {
         Text(
             stringResource(R.string.agent_dev_title), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground,
@@ -210,15 +224,20 @@ private fun DevelopmentCard() {
         )
         val installed = checkout?.installed?.take(7)
         val buildLine = when {
-            branchDetail != null -> branchDetail
+            branchResult != null -> branchResult.text
             checkout == null -> checkDetail ?: stringResource(R.string.common_checking)
             checkout.main.isEmpty() -> stringResource(R.string.agent_dev_no_main, installed.orEmpty())
             checkout.behind == null -> stringResource(R.string.agent_dev_build_unknown, installed.orEmpty(), checkout.main.take(7))
-            checkout.behind == 0 -> stringResource(R.string.agent_dev_build_current, installed.orEmpty())
+            checkout.current -> stringResource(R.string.agent_dev_build_current, installed.orEmpty())
+            checkout.behind == 0 -> stringResource(R.string.agent_dev_build_unknown, installed.orEmpty(), checkout.main.take(7))
             else -> stringResource(R.string.agent_dev_build_behind, installed.orEmpty(), checkout.main.take(7), checkout.behind)
         }
         CheckRow(
-            if (running == AgentDev.Action.BRANCH || AgentDev.checking) CheckState.BUSY else CheckState.OK,
+            when {
+                running == AgentDev.Action.BRANCH || AgentDev.checking -> CheckState.BUSY
+                branchResult?.ok == false || (checkout == null && checkDetail != null) -> CheckState.WARN
+                else -> CheckState.OK
+            },
             stringResource(R.string.agent_dev_build), buildLine,
         ) {
             SecondaryButton(stringResource(R.string.agent_dev_branch), enabled = running == null && installed != null, compact = true) {
@@ -228,7 +247,7 @@ private fun DevelopmentCard() {
         val signedIn = AgentSetup.status[Step.GITLAB] == Status.DONE
         val branch = checkout?.branch.orEmpty()
         val requestLine = when {
-            requestDetail != null -> requestDetail
+            requestResult != null -> requestResult.text
             !signedIn -> stringResource(R.string.agent_dev_mr_sign_in)
             checkout != null && !checkout.remotes -> stringResource(R.string.agent_dev_mr_remotes)
             branch.isEmpty() -> stringResource(R.string.agent_dev_mr_none)
@@ -238,7 +257,8 @@ private fun DevelopmentCard() {
         CheckRow(
             when {
                 running == AgentDev.Action.MERGE_REQUEST -> CheckState.BUSY
-                canOpen || requestDetail != null -> CheckState.OK
+                requestResult?.ok == false -> CheckState.WARN
+                canOpen || requestResult != null -> CheckState.OK
                 else -> CheckState.WARN
             },
             stringResource(R.string.agent_dev_mr), requestLine, divider = AgentHost.harness == ClaudeCode,
