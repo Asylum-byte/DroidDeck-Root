@@ -1272,6 +1272,12 @@ object SessionPrefs {
         prefs(context).edit().putBoolean("directAudio", on).apply()
     }
 
+    fun surroundSound(context: Context): Boolean = prefs(context).getBoolean("surroundSound", true)
+
+    fun setSurroundSound(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("surroundSound", on).apply()
+    }
+
     fun micEnabled(context: Context): Boolean = prefs(context).getBoolean("mic", false)
 
     fun micAsked(context: Context): Boolean = prefs(context).getBoolean("micAsked", false)

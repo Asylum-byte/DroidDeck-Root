@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
+import com.droiddeck.launcher.audio.SurroundSound
 import com.droiddeck.launcher.gpu.FrameGen
 import com.droiddeck.launcher.gpu.TurnipDriver
 import com.droiddeck.launcher.gpu.Lossless
@@ -225,6 +226,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     private var phantomProcessStatus by mutableStateOf(PhantomProcessStatus.NOT_APPLICABLE)
     private var showPhantomGate by mutableStateOf(false)
     private var directAudio by mutableStateOf(false)
+    private var surroundSound by mutableStateOf<Boolean?>(null)
     private var picturePositionLandscape by mutableStateOf("center")
     private var picturePositionPortrait by mutableStateOf("top")
     private var integerScaling by mutableStateOf(false)
@@ -3592,6 +3594,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                 backHold = backHold,
                 backActionsInverted = backActionsInverted,
                 directAudio = if (mode == SessionService.MODE_STEAM) directAudio else null,
+                surroundSound = if (mode == SessionService.MODE_STEAM) surroundSound else null,
                 picturePositionLandscape = picturePositionLandscape.takeIf { mode == SessionService.MODE_STEAM || mode == SessionService.MODE_DESKTOP },
                 picturePositionPortrait = picturePositionPortrait.takeIf { mode == SessionService.MODE_STEAM || mode == SessionService.MODE_DESKTOP },
                 integerScaling = if (mode == SessionService.MODE_STEAM) integerScaling else null,
@@ -3694,6 +3697,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                     backActionsInverted = inverted
                 },
                 onDirectAudio = { on -> SessionPrefs.setDirectAudio(this, on); directAudio = on },
+                onSurroundSound = { on -> SessionPrefs.setSurroundSound(this, on); surroundSound = on },
                 onPicturePosition = { portrait, value ->
                     SessionPrefs.setPicturePosition(this, portrait, value)
                     if (portrait) picturePositionPortrait = value else picturePositionLandscape = value
@@ -4080,6 +4084,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         backHold = SessionPrefs.backHold(this)
         backActionsInverted = SessionPrefs.backActionsInverted(this)
         directAudio = SessionPrefs.directAudio(this)
+        surroundSound = if (SurroundSound.supported(this)) SessionPrefs.surroundSound(this) else null
         loadPicturePositions()
         integerScaling = SessionPrefs.integerScaling(this)
         stretch16x9 = SessionPrefs.stretch16x9(this)

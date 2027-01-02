@@ -25,6 +25,7 @@ public class DirectAudioRelayComponent extends SessionPart {
     private boolean outputStopped;
     private final File micControl;
     private final File outputControl;
+    private File speakersControl;
     public java.util.function.Consumer<Boolean> onMicEnabled;
     public java.util.function.Consumer<String> onOutputLine;
 
@@ -37,6 +38,10 @@ public class DirectAudioRelayComponent extends SessionPart {
 
     public void setLogFile(File file) {
         this.logFile = file;
+    }
+
+    public void setSpeakersControl(File file) {
+        this.speakersControl = file;
     }
 
     @Override
@@ -76,6 +81,7 @@ public class DirectAudioRelayComponent extends SessionPart {
         command.append(" --socket ").append(socketPath.getAbsolutePath());
         command.append(" --log");
         command.append(" --output-control ").append(outputControl.getAbsolutePath());
+        if (speakersControl != null) command.append(" --speakers-control ").append(speakersControl.getAbsolutePath());
         final boolean withMic = micFifoPath != null && setMicEnabled(true);
         if (withMic) {
             command.append(" --mic-fifo ").append(micFifoPath.getAbsolutePath());

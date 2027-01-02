@@ -33,6 +33,8 @@ import android.widget.Toast
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.SessionActivity
 import com.droiddeck.launcher.audio.DirectAudioRelayComponent
+import com.droiddeck.launcher.audio.SurroundComponent
+import com.droiddeck.launcher.audio.SurroundSound
 import com.droiddeck.launcher.audio.PulseAudioComponent
 import com.droiddeck.launcher.core.CpuCores
 import com.droiddeck.launcher.core.DeviceReport
@@ -1749,9 +1751,16 @@ class SessionService : Service() {
         timing.attach(this)
         timing.publishInitial()
         components.add(timing)
+        val surround = if (!SessionPrefs.surroundSound(this)) null else
+            SurroundComponent(File(audioDir, SurroundSound.FILE_NAME), probe = { SurroundSound.current(this) },
+                outputs = { SurroundSound.outputs(this) }, onSpeakers = timing::onSpeakers)
+        surround?.attach(this)
+        surround?.publish()
+        surround?.let { components.add(it) }
         val pulse = PulseAudioComponent(this, micFifo?.absolutePath)
         pulse.onOutputLine = java.util.function.Consumer { timing.onLogLine(it) }
         pulse.setLogFile(audioLog)
+        pulse.setSurround(surround)
         pulse.attach(this)
         guest.add("PULSE_SERVER=unix:" + pulse.socket().absolutePath)
         components.add(pulse)
@@ -1768,6 +1777,7 @@ class SessionService : Service() {
                 }
             }
             relay.setLogFile(audioLog)
+            relay.setSpeakersControl(surround?.control)
             relay.attach(this)
             components.add(relay)
         }

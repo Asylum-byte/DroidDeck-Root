@@ -39,6 +39,7 @@ public class PulseAudioComponent extends SessionPart {
     private File logFile;
     private CappedLogWriter log;
     private final String micFifoPath;
+    private SurroundComponent surround;
     private final HostLifecycle host = new HostLifecycle(Process::killProcess);
     public java.util.function.Consumer<String> onOutputLine;
 
@@ -197,6 +198,17 @@ public class PulseAudioComponent extends SessionPart {
         this.logFile = file;
     }
 
+    public void setSurround(SurroundComponent surround) {
+        this.surround = surround;
+    }
+
+    /** The sink keeps its layout until it is loaded again: PulseAudio cannot change a sink's channels under its clients. */
+    static java.util.List<String> speakerArguments(SurroundComponent surround) {
+        if (surround == null || surround.getSpeakers() == SurroundSound.STEREO) return java.util.Collections.emptyList();
+        return java.util.Arrays.asList("speakers=" + surround.getSpeakers(),
+                "speakers_control=" + surround.getControl().getAbsolutePath());
+    }
+
     public File socket() {
         return new File(workingDir, SOCKET_NAME);
     }
@@ -239,12 +251,14 @@ public class PulseAudioComponent extends SessionPart {
         }
         boolean standardMode = host.preferStandardPerformanceMode();
         String initialPerformanceMode = standardMode ? "0" : "1";
+        StringBuilder speakers = new StringBuilder();
+        for (String argument : speakerArguments(surround)) speakers.append(' ').append(argument);
         ArrayList<String> config = new ArrayList<>();
         config.add("load-module module-native-protocol-unix auth-anonymous=1 auth-cookie-enabled=0 socket=\""
                 + socket().getAbsolutePath() + "\"");
         config.add(".nofail");
         config.add("load-module module-directaudio-native-sink sink_name=DirectAudio performance_mode="
-                + initialPerformanceMode + " adaptive=1 decay=0 limiter=1 watchdog=1 volume=1.0 control_dir=" + deviceControls);
+                + initialPerformanceMode + " adaptive=1 decay=0 limiter=1 watchdog=1 volume=1.0 control_dir=" + deviceControls + speakers);
         config.add("set-default-sink DirectAudio");
         // Direct relay clients bypass PulseAudio. Otherwise its idle sink still renders silence to AAudio.
         config.add("load-module module-suspend-on-idle timeout=5");
@@ -255,12 +269,16 @@ public class PulseAudioComponent extends SessionPart {
             config.add("set-default-source " + MIC_SOURCE);
         }
         FileUtils.writeString(new File(workingDir, "default.pa"), String.join("\n", config));
+        // A stereo stream plays from the front pair of a surround sink instead of being copied to every speaker.
+        File daemonConfig = new File(workingDir, "daemon.conf");
+        FileUtils.writeString(daemonConfig, "remixing-use-all-sink-channels = no\n");
 
         File modules = new File(workingDir, "modules/arm64");
         ArrayList<String> env = new ArrayList<>();
         env.add("LD_LIBRARY_PATH=/system/lib64:" + modules + ":" + workingDir.getAbsolutePath());
         env.add("HOME=" + workingDir);
         env.add("TMPDIR=" + workingDir);
+        env.add("PULSE_CONFIG=" + daemonConfig);
         // The daemon closes every fd at start but this one; in a worker process it is the binder
         // fd whose closing Android takes for the process's death.
         env.add("PULSE_PASSED_FD=" + com.droiddeck.launcher.runtime.GuestWorker.BINDER_FD_TOKEN);
@@ -306,9 +324,11 @@ public class PulseAudioComponent extends SessionPart {
 
     private boolean loadDirectAudioSink(long token, String performanceMode) {
         if ("0".equals(performanceMode)) pactlOk(token, "unload-module", "module-directaudio-native-sink");
-        String loaded = pactlFor(token, "load-module", "module-directaudio-native-sink", "sink_name=DirectAudio",
-                "performance_mode=" + performanceMode,
-                "adaptive=1", "decay=0", "limiter=1", "watchdog=1", "volume=1.0", "control_dir=" + deviceControls);
+        ArrayList<String> load = new ArrayList<>(java.util.Arrays.asList("load-module", "module-directaudio-native-sink",
+                "sink_name=DirectAudio", "performance_mode=" + performanceMode,
+                "adaptive=1", "decay=0", "limiter=1", "watchdog=1", "volume=1.0", "control_dir=" + deviceControls));
+        load.addAll(speakerArguments(surround));
+        String loaded = pactlFor(token, load.toArray(new String[0]));
         if (loaded == null) return false;
         if (pactlOk(token, "set-default-sink", "DirectAudio")) return true;
         String moduleId = loaded.trim();
