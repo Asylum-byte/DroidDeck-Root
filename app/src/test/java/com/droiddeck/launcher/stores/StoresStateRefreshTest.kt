@@ -50,6 +50,7 @@ class StoresStateRefreshTest {
     }
 
     @After fun tearDown() {
+        StoresState.resetRefreshForTest()
         StoreAccounts.keys = plain
         for (store in Store.entries) StoreAccounts.clear(app, store)
         StoreAccounts.keys = CredentialCipher.Keystore
@@ -123,5 +124,115 @@ class StoresStateRefreshTest {
         StoresState.refresh(app)
         awaitRefreshDone()
         assertEquals("Someone", StoresState.accounts[Store.EPIC])
+    }
+
+    @Test fun refreshLibrariesForcesSignedInStoresAndTracksActiveSyncs() {
+        val prevEpic = StoresState.backend(Store.EPIC)
+        val prevEa = StoresState.backend(Store.EA)
+        val epicStarted = CountDownLatch(1)
+        val releaseEpic = CountDownLatch(1)
+        val synced = java.util.Collections.synchronizedList(ArrayList<Pair<Store, Boolean>>())
+        fun fakeBackend(store: Store, gate: Boolean = false) = object : StoreBackend {
+            override val store = store
+            override fun signIn(context: android.content.Context) {}
+            override fun signOut(context: android.content.Context) {}
+            override fun syncLibrary(context: android.content.Context, force: Boolean) {
+                StoresState.launchLibrarySync(store, force, "test-${store.id}") { runForce ->
+                    synced += store to runForce
+                    if (gate) {
+                        epicStarted.countDown()
+                        releaseEpic.await(5, TimeUnit.SECONDS)
+                    }
+                }
+            }
+            override fun loadShelves(context: android.content.Context, force: Boolean) {}
+            override fun install(context: android.content.Context, item: CatalogItem, root: java.io.File) {}
+            override fun uninstall(context: android.content.Context, game: InstalledStoreGame) {}
+        }
+        try {
+            StoreAccounts.write(app, Store.EA, JSONObject().put("access_token", "ea-token").put("display_name", "EA Player"))
+            StoresState.accounts[Store.EPIC] = "Someone"
+            StoresState.register(fakeBackend(Store.EPIC, gate = true))
+            StoresState.register(fakeBackend(Store.EA))
+
+            StoresState.refreshLibraries(app, store = null)
+            assertTrue(epicStarted.await(5, TimeUnit.SECONDS))
+            awaitRefreshDone()
+            assertTrue(StoresState.isRefreshingLibrary(null))
+            assertTrue(StoresState.isRefreshingLibrary(Store.EPIC))
+            assertEquals(setOf(Store.EPIC to true, Store.EA to true), synced.toSet())
+
+            releaseEpic.countDown()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (StoresState.syncingLibraries.isNotEmpty() && System.nanoTime() < deadline) {
+                Thread.sleep(10)
+                ShadowLooper.idleMainLooper()
+            }
+            ShadowLooper.idleMainLooper()
+            assertTrue(!StoresState.isRefreshingLibrary(null))
+
+            synced.clear()
+            StoresState.register(fakeBackend(Store.EPIC, gate = false))
+            StoresState.refreshLibraries(app, store = Store.EPIC)
+            awaitRefreshDone()
+            val singleDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (StoresState.syncingLibraries.isNotEmpty() && System.nanoTime() < singleDeadline) {
+                Thread.sleep(10)
+                ShadowLooper.idleMainLooper()
+            }
+            ShadowLooper.idleMainLooper()
+            assertEquals(listOf(Store.EPIC to true), synced.toList())
+            assertTrue(!StoresState.isRefreshingLibrary(Store.EPIC))
+        } finally {
+            releaseEpic.countDown()
+            StoresState.restoreBackendForTest(Store.EPIC, prevEpic)
+            StoresState.restoreBackendForTest(Store.EA, prevEa)
+        }
+    }
+
+    @Test fun forcedSyncQueuedDuringAnInFlightUnforcedSyncRunsBeforeClearingRefreshState() {
+        val prevEpic = StoresState.backend(Store.EPIC)
+        val firstEntered = CountDownLatch(1)
+        val releaseFirst = CountDownLatch(1)
+        val runs = java.util.Collections.synchronizedList(ArrayList<Boolean>())
+        val backend = object : StoreBackend {
+            override val store = Store.EPIC
+            override fun signIn(context: android.content.Context) {}
+            override fun signOut(context: android.content.Context) {}
+            override fun syncLibrary(context: android.content.Context, force: Boolean) {
+                StoresState.launchLibrarySync(store, force, "test-epic-queue") { runForce ->
+                    runs += runForce
+                    if (!runForce) {
+                        firstEntered.countDown()
+                        releaseFirst.await(5, TimeUnit.SECONDS)
+                    }
+                }
+            }
+            override fun loadShelves(context: android.content.Context, force: Boolean) {}
+            override fun install(context: android.content.Context, item: CatalogItem, root: java.io.File) {}
+            override fun uninstall(context: android.content.Context, game: InstalledStoreGame) {}
+        }
+        try {
+            StoresState.accounts[Store.EPIC] = "Someone"
+            StoresState.register(backend)
+            backend.syncLibrary(app, force = false)
+            assertTrue(firstEntered.await(5, TimeUnit.SECONDS))
+
+            StoresState.refreshLibraries(app, store = Store.EPIC)
+            assertTrue(StoresState.isRefreshingLibrary(Store.EPIC))
+            releaseFirst.countDown()
+            awaitRefreshDone()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (StoresState.syncingLibraries.isNotEmpty() && System.nanoTime() < deadline) {
+                Thread.sleep(10)
+                ShadowLooper.idleMainLooper()
+            }
+            ShadowLooper.idleMainLooper()
+            assertEquals(listOf(false, true), runs.toList())
+            assertTrue(!StoresState.isRefreshingLibrary(Store.EPIC))
+        } finally {
+            releaseFirst.countDown()
+            StoresState.restoreBackendForTest(Store.EPIC, prevEpic)
+        }
     }
 }

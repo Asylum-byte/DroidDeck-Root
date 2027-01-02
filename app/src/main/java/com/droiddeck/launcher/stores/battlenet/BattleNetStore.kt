@@ -221,11 +221,16 @@ object BattleNetBackend : StoreBackend {
 
     override fun syncLibrary(context: Context, force: Boolean) {
         val app = context.applicationContext
-        Thread({
+        StoresState.launchLibrarySync(store, force, "battlenet-library") { runForce ->
             val generation = BattleNetAuth.generation
-            val owned = ownedFor(app, force)
-            publishLibrary(app, generation, owned)
-        }, "battlenet-library").start()
+            if (runForce) StoresState.post { if (generation == BattleNetAuth.generation) StoresState.status[store] = app.getString(R.string.stores_sync_library) }
+            try {
+                val owned = ownedFor(app, runForce)
+                publishLibrary(app, generation, owned)
+            } finally {
+                StoresState.post { StoresState.status.remove(store) }
+            }
+        }
     }
 
     /**

@@ -24,14 +24,18 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.swipeDown
 import com.droiddeck.launcher.frontend.Library
 import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.stores.CatalogItem
 import com.droiddeck.launcher.stores.CredentialCipher
+import com.droiddeck.launcher.stores.InstalledStoreGame
 import com.droiddeck.launcher.stores.Store
 import com.droiddeck.launcher.stores.StoreAccounts
+import com.droiddeck.launcher.stores.StoreBackend
 import com.droiddeck.launcher.stores.StoresState
 import com.droiddeck.launcher.stores.xbox.XboxLibraryFilter
 import org.json.JSONObject
@@ -77,6 +81,7 @@ class LibraryVisibilityTest {
 
     @After fun clear() {
         Steps.drop()
+        StoresState.resetRefreshForTest()
         XboxLibraryFilter.set(ctx, XboxLibraryFilter.ALL)
         for (store in listOf(Store.GOG, Store.EPIC)) StoreAccounts.clear(ctx, store)
         StoreAccounts.keys = CredentialCipher.Keystore
@@ -305,6 +310,125 @@ class LibraryVisibilityTest {
         compose.onNodeWithContentDescription("Random game").assertDoesNotExist()
     }
 
+    @Test fun pullingDownOnAllGamesForceSyncsSignedInStoresAndRevealsNewlyAddedGames() {
+        val prevGog = StoresState.backend(Store.GOG)
+        val prevEpic = StoresState.backend(Store.EPIC)
+        val synced = java.util.Collections.synchronizedList(ArrayList<Pair<Store, Boolean>>())
+        var localRefreshes = 0
+        fun recordingBackend(store: Store, addedTitle: String? = null) = object : StoreBackend {
+            override val store = store
+            override fun signIn(context: android.content.Context) {}
+            override fun signOut(context: android.content.Context) {}
+            override fun syncLibrary(context: android.content.Context, force: Boolean) {
+                StoresState.launchLibrarySync(store, force, "test-${store.id}") { runForce ->
+                    synced += store to runForce
+                    if (runForce && addedTitle != null) {
+                        StoresState.post {
+                            StoresState.library[store] = StoresState.library[store].orEmpty() +
+                                CatalogItem(store, "freebie", addedTitle, null, owned = true, sizeBytes = 2048)
+                        }
+                    }
+                }
+            }
+            override fun loadShelves(context: android.content.Context, force: Boolean) {}
+            override fun install(context: android.content.Context, item: CatalogItem, root: java.io.File) {}
+            override fun uninstall(context: android.content.Context, game: InstalledStoreGame) {}
+        }
+        try {
+            StoresState.register(recordingBackend(Store.GOG))
+            StoresState.register(recordingBackend(Store.EPIC, addedTitle = "Another Crab's Treasure"))
+            show(frontActions = actions(onRefreshLibrary = { localRefreshes++ }))
+            synced.clear()
+
+            compose.onNodeWithTag("library-grid").performTouchInput {
+                swipeDown(startY = top + 120f, endY = bottom - 80f, durationMillis = 200)
+            }
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.mainClock.advanceTimeBy(50)
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+                synced.contains(Store.EPIC to true) && synced.contains(Store.GOG to true) && !StoresState.isRefreshingLibrary(null)
+            }
+            compose.mainClock.advanceTimeBy(1_000)
+            assertEquals(1, localRefreshes)
+            compose.onNodeWithTag("library-pull-refresh").assertDoesNotExist()
+            compose.onNodeWithText("NOT INSTALLED  ·  3").assertExists()
+            toggleNotInstalled(true)
+            compose.onNodeWithText("Another Crab's Treasure").assertExists()
+        } finally {
+            StoresState.restoreBackendForTest(Store.GOG, prevGog)
+            StoresState.restoreBackendForTest(Store.EPIC, prevEpic)
+        }
+    }
+
+    @Test fun pullingDownOnASingleStoreTabOnlyForceSyncsThatStoreEvenWithoutInstalledGames() {
+        val prevGog = StoresState.backend(Store.GOG)
+        val prevEpic = StoresState.backend(Store.EPIC)
+        val synced = java.util.Collections.synchronizedList(ArrayList<Pair<Store, Boolean>>())
+        val started = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        fun recordingBackend(store: Store, hold: Boolean = false) = object : StoreBackend {
+            override val store = store
+            override fun signIn(context: android.content.Context) {}
+            override fun signOut(context: android.content.Context) {}
+            override fun syncLibrary(context: android.content.Context, force: Boolean) {
+                StoresState.launchLibrarySync(store, force, "test-${store.id}") { runForce ->
+                    synced += store to runForce
+                    if (runForce && hold) {
+                        started.countDown()
+                        release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                    }
+                }
+            }
+            override fun loadShelves(context: android.content.Context, force: Boolean) {}
+            override fun install(context: android.content.Context, item: CatalogItem, root: java.io.File) {}
+            override fun uninstall(context: android.content.Context, game: InstalledStoreGame) {}
+        }
+        try {
+            StoresState.register(recordingBackend(Store.GOG))
+            StoresState.register(recordingBackend(Store.EPIC, hold = true))
+            LibraryView.source = Store.EPIC.id
+            show()
+            synced.clear()
+
+            compose.onNodeWithTag("library-grid").performTouchInput {
+                swipeDown(startY = top + 120f, endY = bottom - 80f, durationMillis = 200)
+            }
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.mainClock.advanceTimeBy(50)
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+                started.count == 0L
+            }
+            compose.mainClock.advanceTimeBy(200)
+            compose.onNodeWithTag("library-pull-refresh").assertExists()
+            assertEquals(listOf(Store.EPIC to true), synced.toList())
+
+            release.countDown()
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.mainClock.advanceTimeBy(50)
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+                !StoresState.isRefreshingLibrary(Store.EPIC)
+            }
+            compose.mainClock.advanceTimeBy(1_000)
+            compose.onNodeWithTag("library-pull-refresh").assertDoesNotExist()
+            assertEquals(listOf(Store.EPIC to true), synced.toList())
+        } finally {
+            release.countDown()
+            StoresState.restoreBackendForTest(Store.GOG, prevGog)
+            StoresState.restoreBackendForTest(Store.EPIC, prevEpic)
+        }
+    }
+
+    @Test fun pullingDownIsDisabledInSoundtracksAndShortcutPicker() {
+        var refreshes = 0
+        show(frontActions = actions(onRefreshLibrary = { refreshes++ }), selected = "soundtracks")
+        compose.onNodeWithTag("library-grid").performTouchInput {
+            swipeDown(startY = top + 120f, endY = bottom - 80f, durationMillis = 200)
+        }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithTag("library-pull-refresh").assertDoesNotExist()
+        assertEquals(0, refreshes)
+    }
+
     private fun show(frontActions: FrontEndActions = actions(), frontState: FrontEndState = state(), selected: String = "games", onSelect: (String) -> Unit = {}) {
         compose.mainClock.autoAdvance = false
         compose.setContent { key(generation) {
@@ -335,8 +459,9 @@ class LibraryVisibilityTest {
         emulators = emptyList(), running = null, shortcutPicker = shortcutPicker,
     )
 
-    private fun actions(onBattleNet: () -> Unit = {}, onSteamGame: (Library.SteamGame) -> Unit = {}) = FrontEndActions(
+    private fun actions(onBattleNet: () -> Unit = {}, onSteamGame: (Library.SteamGame) -> Unit = {}, onRefreshLibrary: () -> Unit = {}) = FrontEndActions(
         onBattleNet = onBattleNet,
+        onRefreshLibrary = onRefreshLibrary,
         onPlay = {}, onPlayDesktopUi = {}, onSteamGame = onSteamGame, onDesktop = {}, onEmulator = {},
         onRom = {}, onResume = {}, onSteamSettings = {}, onDesktopSettings = {},
         onInstallPackage = {}, onRemovePackage = {}, onRuntime = {}, onFrameGenPick = {},

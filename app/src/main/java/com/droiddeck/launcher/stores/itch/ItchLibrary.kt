@@ -16,9 +16,15 @@ internal object ItchLibrary {
     private const val KEY_CACHE = "library_cache"
     private const val KEY_AT = "library_synced_at"
     private const val MAX_PAGES = 20
-    private const val THROTTLE_MS = 6 * 60 * 60 * 1000L
+    private const val THROTTLE_MS = 10 * 60 * 1000L
 
     private val running = AtomicBoolean(false)
+    @Volatile private var checkedAt = 0L
+
+    fun forget(context: Context) {
+        checkedAt = 0L
+        ItchPrefs.get(context).edit().remove(KEY_CACHE).remove(KEY_AT).apply()
+    }
 
     fun cached(context: Context): List<CatalogItem> {
         val raw = ItchPrefs.get(context).getString(KEY_CACHE, null) ?: return emptyList()
@@ -41,7 +47,7 @@ internal object ItchLibrary {
                 return
             }
             val quiet = cache.isNotEmpty() && !force
-            if (quiet && System.currentTimeMillis() - prefs.getLong(KEY_AT, 0L) < THROTTLE_MS) {
+            if (quiet && System.currentTimeMillis() - checkedAt in 0 until THROTTLE_MS) {
                 StoresState.post { StoresState.library[Store.ITCH] = cache }
                 return
             }
@@ -55,9 +61,11 @@ internal object ItchLibrary {
                 }
                 return
             }
+            val now = System.currentTimeMillis()
+            checkedAt = now
             prefs.edit()
                 .putString(KEY_CACHE, ItchCatalog.array(items).toString())
-                .putLong(KEY_AT, System.currentTimeMillis())
+                .putLong(KEY_AT, now)
                 .apply()
             StoresState.post {
                 StoresState.status.remove(Store.ITCH)

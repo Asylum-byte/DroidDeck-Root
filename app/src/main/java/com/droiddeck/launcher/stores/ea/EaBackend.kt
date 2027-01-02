@@ -50,7 +50,7 @@ object EaBackend : StoreBackend {
     override fun syncLibrary(context: Context, force: Boolean) {
         val app = context.applicationContext
         this.app = app
-        Thread({ EaLibrary.sync(app, force) }, "ea-sync").start()
+        StoresState.launchLibrarySync(store, force, "ea-sync") { runForce -> EaLibrary.sync(app, runForce) }
     }
 
     override fun loadShelves(context: Context, force: Boolean) {

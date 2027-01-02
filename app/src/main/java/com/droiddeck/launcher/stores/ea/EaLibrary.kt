@@ -76,17 +76,19 @@ data class EaGame(
 object EaLibrary {
     private const val KEY_CACHE = "library_cache_v3"
     private const val KEY_SYNCED_AT = "library_synced_at_v3"
-    private const val THROTTLE_MS = 6 * 60 * 60 * 1000L
+    private const val THROTTLE_MS = 10 * 60 * 1000L
     private const val ART_TTL_MS = 7 * 24 * 60 * 60 * 1000L
     private const val ART_THREADS = 4
     const val STORE_URL = "https://www.ea.com/ea-app/library"
     private val gate = SyncGate()
     private val generation = java.util.concurrent.atomic.AtomicInteger()
+    @Volatile private var checkedAt = 0L
 
     /** Drops the cache and makes any sync already running drop its results, in one step. */
     fun reset(context: Context) {
         synchronized(cacheLock) {
             generation.incrementAndGet()
+            checkedAt = 0L
             EaPrefs.get(context).edit().remove(KEY_CACHE).remove(KEY_SYNCED_AT).commit()
         }
     }
@@ -236,7 +238,6 @@ object EaLibrary {
 
     private fun syncOnce(app: Context, force: Boolean) {
         val (gen, cache) = snapshot(app)
-        val prefs = EaPrefs.get(app)
         val quiet = cache.isNotEmpty() && !force
         fun status(id: Int) { if (!quiet) StoresState.post { StoresState.status[store] = app.getString(id) } }
         fun problem(text: String?) {
@@ -247,7 +248,7 @@ object EaLibrary {
         }
         try {
             if (cache.isNotEmpty()) publish(app, cache, gen)
-            if (!force && cache.isNotEmpty() && System.currentTimeMillis() - prefs.getLong(KEY_SYNCED_AT, 0L) in 0 until THROTTLE_MS) {
+            if (!force && cache.isNotEmpty() && System.currentTimeMillis() - checkedAt in 0 until THROTTLE_MS) {
                 return problem(null)
             }
             status(R.string.stores_sync_sign_in)
@@ -289,6 +290,7 @@ object EaLibrary {
                 )
             }
             if (!storeCache(app, games, gen)) return
+            checkedAt = System.currentTimeMillis()
             posters(app, games, gen)
             if (gen != generation.get()) return
             publish(app, games, gen)

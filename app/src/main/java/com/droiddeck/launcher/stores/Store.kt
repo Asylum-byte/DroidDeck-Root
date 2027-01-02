@@ -22,6 +22,8 @@ enum class Store(val id: String, val label: String, val shortLabel: String) {
     companion object {
         fun byId(id: String?): Store? = entries.firstOrNull { it.id == id }
 
+        fun byLibrarySource(source: String?): Store? = entries.firstOrNull { it.librarySource == source || it.id == source }
+
         /** The stores with a tab of their own; Steam's games list in the Library's Steam tab. */
         val tabbed: List<Store> get() = entries - STEAM
     }
