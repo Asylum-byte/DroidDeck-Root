@@ -237,6 +237,7 @@ NOW=5; dd_memory_tick
     RELIEVE = '''
 step() { echo "step:$*"; }
 dd_session_others() { echo others; _dd_session=(70 80); }
+dd_memory_top() { printf 'game 900 MB'; }
 dd_zram_usage() { _dd_anon=0; }
 dd_zram_trim() { echo "trim:$1:$(($2 / 1024)):${*:3}"; _dd_trimmed=${paged:-$2}; }
 relieve() { dd_memory_read; _dd_returned=${returned:-0}; _dd_rate=$((${2:-0} * 1024)) _dd_target=$((_dd_floor + ${2:-0} * 10240)); dd_memory_need; dd_memory_relieve; }
@@ -356,8 +357,20 @@ _dd_pids=(10 20) _dd_client=(10 20) _dd_game=1 _dd_focus=0 _dd_saving=500
             self.sample(available=200, zram=(6144, 4200)) +
             'dd_memory_read; _dd_psi=500; _dd_rate=0 _dd_target=$_dd_floor; dd_memory_need; dd_memory_relieve\n'))
 
+    def test_the_largest_processes_keep_their_whole_names(self):
+        with tempfile.TemporaryDirectory() as proc:
+            for pid, name, mb, swap in ((900001, 'small', 10, 0), (900002, 'Game Name.exe', 48, 2000), (900003, 'steam', 300, 0),
+                                        (900004, 'a', 200, 0), (900005, 'b', 100, 0), (900006, 'kthread', None, 0)):
+                folder = Path(proc, str(pid))
+                folder.mkdir()
+                resident = '' if mb is None else f'VmRSS:\t{mb * 1024:8} kB\nVmSwap:\t{swap * 1024:8} kB\n'
+                (folder / 'status').write_text(f'Name:\t{name}\nUid:\t1\t1\n{resident}Threads:\t1\n')
+            Path(proc, '900007').mkdir()
+            self.assertEqual(['Game Name.exe 2048 MB, steam 300 MB, a 200 MB, b 100 MB'],
+                             self.run_policy(f'dd_memory_top {proc}; echo\n', 'dd_memory_top'))
+
     def test_small_trims_are_not_logged(self):
-        self.assertEqual(['step:memory: available 1000 MB, falling 30 MB/s, compressed 20 MB of the client and 0 MB of the session'],
+        self.assertEqual(['step:memory: available 1000 MB, falling 30 MB/s, compressed 20 MB of the client and 0 MB of the session; largest: game 900 MB'],
                          [line for line in self.relieve(
                              self.sample(available=1000) + f'returned={255 * MB} paged={10 * MB}\nrelieve 1000 30; dd_memory_note\n'
                              'NOW=1; relieve 1000 30; dd_memory_note\nNOW=2; dd_memory_note\n')

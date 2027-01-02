@@ -405,7 +405,10 @@ int fge_generate(VkCommandBuffer cmd, uint32_t g, uint32_t count, VkImage img, V
 
 void fge_set_layer_timing(int layer) { zfg_set_layer_timing(layer); }
 
-void fge_set_phases(const float *phases, uint32_t count) { zfg_set_phases(phases, count); }
+void fge_set_phases(const float *phases, uint32_t count) {
+    zfg_set_phases(phases, count);
+    if (g_ddfg) g_ddfg->setPhases(phases, count);
+}
 
 float fge_phase(uint32_t index, uint32_t count) {
     if (g_kind == 2) return zfg_phase(index, count);
@@ -456,6 +459,10 @@ void fge_pacer_reset(void) {
 void fge_forget_targets(void) {
     if (g_kind == 2) { zfg_forget_targets(); return; }
     if (g_lsfg) g_lsfg->forgetTargets();
+}
+
+void fge_history_lost(void) {
+    if (g_kind == 0 && g_lsfg) g_lsfg->historyLost();
 }
 
 void fge_timing_submitted(void) {

@@ -24,6 +24,7 @@ class PowerManagerPollingTest {
     fun tearDown() {
         SessionState.suspended = false
         PowerManager.ui.sleep = false
+        PowerManager.ui.menus = false
         PowerManager.screenOnOverride = null
         PowerManager.onSessionStop(RuntimeEnvironment.getApplication())
         PowerManager.writer = null
@@ -288,6 +289,232 @@ class PowerManagerPollingTest {
         assertEquals(PowerPause.SOMETHING_ELSE, PowerManager.ui.paused)
         assertEquals(1_200_000, curMax)
         assertFalse(scripts.any { "echo 2000000 >" in it })
+        assertNull(PowerStore.snapshot(context))
+    }
+
+    @Test
+    fun wakeFromSuspendedSleepRestoresEvenWhenPausedAfterRefusedWrites() {
+        val context = RuntimeEnvironment.getApplication()
+        val hw = Hardware(
+            listOf(
+                Cluster(0, "0-3", listOf(500_000, 1_200_000, 2_000_000)),
+                Cluster(4, "4-7", listOf(500_000, 1_200_000, 2_000_000)),
+            ),
+            null,
+            emptyList(),
+        )
+        val curMax = mutableMapOf(0 to 2_000_000, 4 to 2_000_000)
+        var screenOn = false
+        var failCluster4Write = true
+        val scripts = mutableListOf<String>()
+        val fakeFs = object : SysFs {
+            override fun read(path: String): String? = when (path) {
+                PowerNodes.scalingMax(0) -> curMax.getValue(0).toString()
+                PowerNodes.scalingMax(4) -> curMax.getValue(4).toString()
+                PowerNodes.scalingMin(0), PowerNodes.scalingMin(4) -> "500000"
+                else -> null
+            }
+            override fun list(path: String): List<String> = emptyList()
+        }
+        val fakeWriter = object : PowerWriter {
+            override val access = PowerAccess.ROOT
+            override fun exec(command: String): String? = ""
+            override fun run(script: String): Boolean {
+                scripts += script
+                for (policy in listOf(0, 4)) {
+                    val node = PowerNodes.scalingMax(policy)
+                    if (node in script) {
+                        val value = Regex("echo (\\d+) > ${Regex.escape(node)}").find(script)
+                            ?.groupValues?.get(1)?.toIntOrNull()
+                        if (value != null && !(failCluster4Write && policy == 4 && value == 500_000)) {
+                            curMax[policy] = value
+                        }
+                    }
+                }
+                return true
+            }
+            override fun readMany(paths: List<String>, op: String): Map<String, String?> =
+                paths.associateWith { if (op.startsWith("stat")) "644" else fakeFs.read(it) }
+        }
+
+        PowerManager.appContext = context
+        PowerManager.fs = fakeFs
+        PowerManager.writer = fakeWriter
+        PowerManager.ui.hardware = hw
+        PowerManager.ui.sleep = true
+        PowerManager.ui.paused = null
+        PowerManager.ui.foreignPending = false
+        PowerManager.screenOnOverride = { screenOn }
+        SessionState.suspended = true
+
+        PowerManager.step()
+        PowerManager.step()
+        PowerManager.step()
+        assertEquals(PowerPause.REFUSED, PowerManager.ui.paused)
+        assertEquals(500_000, curMax[0])
+        assertEquals(2_000_000, curMax[4])
+
+        // While paused and display still off, no further limit writes occur.
+        scripts.clear()
+        PowerManager.step()
+        assertTrue(scripts.isEmpty())
+
+        // On wake, cleanup still restores the saved ceiling and clears sleep state while preserving pause.
+        failCluster4Write = false
+        screenOn = true
+        PowerManager.step()
+        assertEquals(2_000_000, curMax[0])
+        assertEquals(2_000_000, curMax[4])
+        assertEquals(PowerPause.REFUSED, PowerManager.ui.paused)
+        assertFalse(PowerManager.ui.asleep)
+        assertFalse(PowerManager.ui.active)
+        assertNull(PowerStore.snapshot(context))
+    }
+
+    @Test
+    fun sessionStopDuringSuspendedSleepPreservesForeignCeilingAndRestoresOwnedCeiling() {
+        val context = RuntimeEnvironment.getApplication()
+        val hw = Hardware(listOf(Cluster(0, "0-3", listOf(500_000, 1_200_000, 2_000_000))), null, emptyList())
+        var curMax = 2_000_000
+        val scripts = mutableListOf<String>()
+        val fakeFs = object : SysFs {
+            override fun read(path: String): String? = when (path) {
+                PowerNodes.scalingMax(0) -> curMax.toString()
+                PowerNodes.scalingMin(0) -> "500000"
+                else -> null
+            }
+            override fun list(path: String): List<String> = emptyList()
+        }
+        val fakeWriter = object : PowerWriter {
+            override val access = PowerAccess.ROOT
+            override fun exec(command: String): String? = ""
+            override fun run(script: String): Boolean {
+                scripts += script
+                if (PowerNodes.scalingMax(0) in script) {
+                    Regex("echo (\\d+) > ${Regex.escape(PowerNodes.scalingMax(0))}").find(script)
+                        ?.groupValues?.get(1)?.toIntOrNull()?.let { curMax = it }
+                }
+                return true
+            }
+            override fun readMany(paths: List<String>, op: String): Map<String, String?> =
+                paths.associateWith { if (op.startsWith("stat")) "644" else fakeFs.read(it) }
+        }
+
+        // Case 1: another tuner changes the ceiling while asleep, then session stops without waking.
+        PowerManager.appContext = context
+        PowerManager.fs = fakeFs
+        PowerManager.writer = fakeWriter
+        PowerManager.ui.hardware = hw
+        PowerManager.ui.sleep = true
+        PowerManager.ui.paused = null
+        PowerManager.ui.foreignPending = false
+        PowerManager.screenOnOverride = { false }
+        SessionState.suspended = true
+
+        PowerManager.step()
+        assertEquals(500_000, curMax)
+        curMax = 1_200_000
+        scripts.clear()
+        PowerManager.onSessionStop(context)
+        assertEquals(1_200_000, curMax)
+        assertFalse(scripts.any { "echo 2000000 >" in it })
+        assertNull(PowerStore.snapshot(context))
+
+        // Case 2: ceiling still matches what DroidDeck applied, so session stop restores stock.
+        curMax = 2_000_000
+        scripts.clear()
+        PowerManager.appContext = context
+        PowerManager.fs = fakeFs
+        PowerManager.writer = fakeWriter
+        PowerManager.ui.hardware = hw
+        PowerManager.ui.sleep = true
+        PowerManager.ui.paused = null
+        PowerManager.step()
+        assertEquals(500_000, curMax)
+        PowerManager.onSessionStop(context)
+        assertEquals(2_000_000, curMax)
+        assertNull(PowerStore.snapshot(context))
+    }
+
+    @Test
+    fun wakeSeenAfterTheSessionResumedRestoresAfterRefusedWrites() {
+        val context = RuntimeEnvironment.getApplication()
+        val hw = Hardware(
+            listOf(
+                Cluster(0, "0-3", listOf(500_000, 1_200_000, 2_000_000)),
+                Cluster(4, "4-7", listOf(500_000, 1_200_000, 2_000_000)),
+            ),
+            null,
+            emptyList(),
+        )
+        val curMax = mutableMapOf(0 to 2_000_000, 4 to 2_000_000)
+        var screenOn = false
+        var failCluster4Write = true
+        val scripts = mutableListOf<String>()
+        val fakeFs = object : SysFs {
+            override fun read(path: String): String? = when (path) {
+                PowerNodes.scalingMax(0) -> curMax.getValue(0).toString()
+                PowerNodes.scalingMax(4) -> curMax.getValue(4).toString()
+                PowerNodes.scalingMin(0), PowerNodes.scalingMin(4) -> "500000"
+                else -> null
+            }
+            override fun list(path: String): List<String> = emptyList()
+        }
+        val fakeWriter = object : PowerWriter {
+            override val access = PowerAccess.ROOT
+            override fun exec(command: String): String? = ""
+            override fun run(script: String): Boolean {
+                scripts += script
+                for (policy in listOf(0, 4)) {
+                    val node = PowerNodes.scalingMax(policy)
+                    if (node in script) {
+                        val value = Regex("echo (\\d+) > ${Regex.escape(node)}").find(script)
+                            ?.groupValues?.get(1)?.toIntOrNull()
+                        if (value != null && !(failCluster4Write && policy == 4 && value == 500_000)) {
+                            curMax[policy] = value
+                        }
+                    }
+                }
+                return true
+            }
+            override fun readMany(paths: List<String>, op: String): Map<String, String?> =
+                paths.associateWith { if (op.startsWith("stat")) "644" else fakeFs.read(it) }
+        }
+
+        PowerManager.appContext = context
+        PowerManager.fs = fakeFs
+        PowerManager.writer = fakeWriter
+        PowerManager.ui.hardware = hw
+        PowerManager.ui.sleep = true
+        PowerManager.ui.paused = null
+        PowerManager.ui.foreignPending = false
+        PowerManager.screenOnOverride = { screenOn }
+        SessionState.suspended = true
+
+        PowerManager.step()
+        PowerManager.step()
+        PowerManager.step()
+        assertEquals(PowerPause.REFUSED, PowerManager.ui.paused)
+        assertEquals(500_000, curMax[0])
+        assertEquals(2_000_000, curMax[4])
+
+        // While paused and display still off, no further limit writes occur.
+        scripts.clear()
+        PowerManager.step()
+        assertTrue(scripts.isEmpty())
+
+        // On wake, cleanup still restores the saved ceiling and clears sleep state while preserving pause.
+        failCluster4Write = false
+        screenOn = true
+        SessionState.suspended = false
+        SessionState.mode = com.droiddeck.launcher.session.SessionService.MODE_STEAM
+        PowerManager.ui.menus = true
+        PowerManager.step()
+        assertEquals(2_000_000, curMax[0])
+        assertEquals(2_000_000, curMax[4])
+        assertEquals(PowerPause.REFUSED, PowerManager.ui.paused)
+        assertFalse(PowerManager.ui.asleep)
+        assertFalse(PowerManager.ui.active)
         assertNull(PowerStore.snapshot(context))
     }
 }

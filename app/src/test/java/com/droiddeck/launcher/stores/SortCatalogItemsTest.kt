@@ -61,6 +61,19 @@ class SortCatalogItemsTest {
         )
     }
 
+    @Test fun storyLengthSortsPutGamesWithoutATimeLast() {
+        val items = listOf(item("1", "Zelda"), item("2", "alpha"), item("3", "Beta"), item("4", "Gamma"))
+        val mainStory = mapOf("gog:2" to 21_600, "gog:3" to 72_000, "gog:4" to 21_600)
+        assertEquals(
+            listOf("alpha", "Gamma", "Beta", "Zelda"),
+            sortGames(items, "storyAsc", { it.title }, { "" }, mainStory = { mainStory[it.key] ?: 0 }).map { it.title },
+        )
+        assertEquals(
+            listOf("Beta", "alpha", "Gamma", "Zelda"),
+            sortGames(items, "storyDesc", { it.title }, { "" }, mainStory = { mainStory[it.key] ?: 0 }).map { it.title },
+        )
+    }
+
     @Test fun unknownSortKeepsTheCatalogsOwnOrder() {
         val items = listOf(item("1", "Zelda"), item("2", "alpha"))
         assertEquals(listOf("Zelda", "alpha"), sortCatalogItems(items, "whatever").map { it.title })

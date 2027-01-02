@@ -82,6 +82,8 @@ class DirectAudioOutputTest {
         }
         val control = File(folder.root, "output-enabled").apply { writeText("0") }
         val relay = DirectAudioRelayComponent(File(folder.root, "relay.sock"), null)
+        val speakers = File(folder.root, SurroundSound.FILE_NAME)
+        relay.setSpeakersControl(speakers)
         relay.attach(context)
         try {
             info.nativeLibraryDir = nativeDir.path
@@ -94,6 +96,7 @@ class DirectAudioOutputTest {
             val at = command.indexOf("--output-control")
             assertTrue(at >= 0)
             assertEquals(control.absolutePath, command[at + 1])
+            assertEquals(speakers.absolutePath, command[command.indexOf("--speakers-control") + 1])
             assertFalse(command.contains("--mic-fifo"))
         } finally {
             info.nativeLibraryDir = previous

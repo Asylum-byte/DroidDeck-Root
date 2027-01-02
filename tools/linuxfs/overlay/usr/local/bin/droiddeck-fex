@@ -34,6 +34,9 @@ OWN_FEX = "/usr/local"
 OWN_FEX_TAG = os.path.join(OWN_FEX, "share", "fex-emu", ".droiddeck-tag")
 SNIPER_APPID = "1628350"
 SLR4_APPID = "4183110"
+SCOUT_APPID = "1070560"
+# Left 4 Dead 2 needs these i386 names from Steam's scout runtime; the sniper runtime lacks some of them.
+SCOUT_NAMES = ("libpng12.so.0", "libgcrypt.so.11", "libgtk-x11-2.0.so.0", "libgdk-x11-2.0.so.0")
 INSTALL_DIRS = {FEX_APPID: "FEX-Emu", SNIPER_APPID: "SteamLinuxRuntime_sniper", SLR4_APPID: "SteamLinuxRuntime_4"}
 RUNTIMES = {SNIPER_APPID: ("sniper_platform_", "Steam Linux Runtime 3.0 (sniper"),
             SLR4_APPID: ("steamrt4_platform_", "Steam Linux Runtime 4.0 (steamrt4")}
@@ -95,6 +98,10 @@ STEAM_VERBS = ("run", "waitforexitandrun")
 ESCAPE = re.compile(rb"\\([0-7]{3})")
 DEVICE_FONTS = "/usr/local/share/fonts/android"
 FONT_RULES = "/etc/fonts/conf.d/66-droiddeck-device-fonts.conf"
+PROC_MAPS = "/proc/self/maps"
+JVM_DEPTH = 6
+X86_ZGC_ADDRESS_BITS = 45
+WITHOUT_ZGC = "-XX:+IgnoreUnrecognizedVMOptions -XX:+UnlockExperimentalVMOptions -XX:-UseZGC"
 CPUINFO = "/proc/cpuinfo"
 
 
@@ -872,6 +879,68 @@ def vulkan_thunk_loads(fex, folder):
     return True
 
 
+def host_address_bits():
+    try:
+        with open(PROC_MAPS) as maps:
+            ends = [int(line.split("-", 1)[1].split(None, 1)[0], 16) for line in maps if "-" in line]
+    except (OSError, ValueError, IndexError):
+        return None
+    return max(ends).bit_length() if ends else None
+
+
+def bundled_zgc_jvm(folder):
+    seen = 0
+    base = folder.rstrip("/").count("/")
+    for directory, dirs, files in os.walk(folder):
+        seen += 1
+        if seen > SCAN_LIMIT:
+            return None
+        if directory.count("/") - base >= JVM_DEPTH:
+            dirs[:] = []
+        jvm = os.path.join(directory, "libjvm.so")
+        if "libjvm.so" in files and elf_arch(jvm) == "x86_64":
+            try:
+                with open(jvm, "rb") as f:
+                    if b"UseZGC" in f.read():
+                        return jvm
+            except OSError:
+                pass
+    return None
+
+
+def scout_libraries(rootfs):
+    folder = os.path.join(STATE, "scout-i386")
+    os.makedirs(folder, exist_ok=True)
+    tool = app_dir(SCOUT_APPID)
+    sources = [os.path.join(tool, "steam-runtime")] if tool else []
+    sources.append(os.path.join(STEAM_ROOT, "ubuntu12_32", "steam-runtime"))
+    for name in SCOUT_NAMES:
+        link = os.path.join(folder, name)
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(link)
+        if any(os.path.lexists(os.path.join(rootfs, top, "i386-linux-gnu", name)) for top in ("lib", "usr/lib")):
+            continue
+        found = [path for path in (os.path.join(source, top, "i386-linux-gnu", name)
+                                   for source in sources for top in ("lib", "usr/lib")) if os.path.exists(path)]
+        if found:
+            os.symlink(found[0], link)
+        else:
+            say("%s is in neither the x86 runtime nor Steam's scout runtime" % name)
+    return folder
+
+
+def without_zgc(guest, folder):
+    bits = host_address_bits()
+    if bits is None or bits >= X86_ZGC_ADDRESS_BITS:
+        return
+    jvm = bundled_zgc_jvm(folder)
+    if not jvm:
+        return
+    guest["_JAVA_OPTIONS"] = " ".join(part for part in (guest.get("_JAVA_OPTIONS"), WITHOUT_ZGC) if part)
+    say("%s: ZGC cannot reserve its x86 heap in this device's %d-bit address space, so Java uses its default collector"
+        % (jvm, bits))
+
+
 def required_runtime(program):
     folder = os.path.dirname(program)
     for name in ("toolmanifest.vdf.droiddeck-orig", "toolmanifest.vdf"):
@@ -903,13 +972,20 @@ def launch(command, env, mode, decide=None, keep_compat=False, ready=None):
     folder = decide if decide and os.path.isdir(decide) else os.path.dirname(program)
     if thunks == "on" and x86_64 and os.path.isfile(os.path.join(PRELOADS, "x86_64", VULKAN_PIN)) \
             and vulkan_thunk_loads(fex, folder):
-        guest["LD_LIBRARY_PATH"] = ":".join(["/usr/" + VULKAN_PIN_DIR] + split_paths(guest.get("LD_LIBRARY_PATH")))
+        guest["LD_LIBRARY_PATH"] = ":".join(filter(None, ("/usr/" + VULKAN_PIN_DIR, guest.get("LD_LIBRARY_PATH"))))
         thunks = "on, its own Vulkan loader too"
+    if not keep_compat and env.get("SteamAppId") == "550" and guest.get("FEX_ROOTFS"):
+        try:
+            guest["LD_LIBRARY_PATH"] = ":".join(filter(None, (guest.get("LD_LIBRARY_PATH"),
+                                                              scout_libraries(guest["FEX_ROOTFS"]))))
+        except OSError as error:
+            say("scout libraries were not added (%s)" % error)
+    without_zgc(guest, folder)
     say("running %s with %s (runtime %s, thunks %s)" % (program, fex["bin"], guest.get("FEX_ROOTFS", "none"), thunks))
     return os.execve(fex["bin"], [fex["bin"], program] + command[1:], guest)
 
 
-def game_environment(env, command, proton=None):
+def game_environment(env, command, proton=None, extra=None):
     try:
         game_env = runpy.run_path(os.path.join(BIN_DIR, "droiddeck-game-env"))
         env = game_env["game_gpu"](env)
@@ -924,6 +1000,10 @@ def game_environment(env, command, proton=None):
             found = check(game)
             if found and found[0]:
                 fixes.update(found[0])
+                say(found[2])
+            # Only this fix's arguments are for a native game; the others name Windows builds' options.
+            if found and extra is not None and check.__name__ == "left_4_dead_2_vulkan":
+                extra.extend(found[1])
                 say(found[2])
         try:
             with open(GAME_ENVIRONMENT, encoding="utf-8") as source:
@@ -1148,7 +1228,7 @@ def parse_run(args):
 
 def main(argv):
     if not argv:
-        say("usage: droiddeck-fex steam VERB CMD... | proton PROTON VERB CMD... | run [--mode auto|on|off] [--for PATH] [--] CMD... | needs PATH | extract IMAGE | prepare | update | status")
+        say("usage: droiddeck-fex steam VERB CMD... | native CMD... | proton PROTON VERB CMD... | run [--mode auto|on|off] [--for PATH] [--] CMD... | needs PATH | extract IMAGE | prepare | update | status")
         return 2
     action, args = argv[0], list(argv[1:])
     if action == "steam":
@@ -1159,7 +1239,13 @@ def main(argv):
             return 0
         if not command:
             return 2
-        return launch(command, game_environment(dict(os.environ), command), os.environ.get("DROIDDECK_FEX", "auto"))
+        extra = []
+        env = game_environment(dict(os.environ), command, extra=extra if verb == "waitforexitandrun" else None)
+        return launch(command + extra, env, os.environ.get("DROIDDECK_FEX", "auto"))
+    if action == "native":
+        if not args:
+            return 2
+        return os.execvpe(args[0], args, game_environment(dict(os.environ), args))
     if action == "proton":
         if len(args) < 2:
             return 2

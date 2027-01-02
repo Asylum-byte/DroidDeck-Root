@@ -135,7 +135,13 @@ static pthread_mutex_t bind_lock;
 static pthread_mutex_t long_lock;
 static pthread_mutex_t dir_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t cpu_lock = PTHREAD_MUTEX_INITIALIZER;
-static void after_fork(void) { pthread_mutex_init(&cache_lock, NULL); pthread_mutex_init(&bind_lock, NULL); pthread_mutex_init(&long_lock, NULL); pthread_mutex_init(&dir_lock, NULL); pthread_mutex_init(&cpu_lock, NULL); }
+static pthread_mutex_t passwd_lock = PTHREAD_MUTEX_INITIALIZER;
+static int passwd_cached_files;
+static long long passwd_cached_files_at;
+static char passwd_cached_buf[16384];
+static long passwd_cached_len = -1;
+static long long passwd_cached_at;
+static void after_fork(void) { pthread_mutex_init(&cache_lock, NULL); pthread_mutex_init(&bind_lock, NULL); pthread_mutex_init(&long_lock, NULL); pthread_mutex_init(&dir_lock, NULL); pthread_mutex_init(&cpu_lock, NULL); pthread_mutex_init(&passwd_lock, NULL); passwd_cached_files_at = 0; passwd_cached_at = 0; passwd_cached_len = -1; }
 
 static int traced_by_match(const char *key) {
   static char buf[32768];
@@ -2082,10 +2088,42 @@ static int passwd_line(char *file, const char *name, uid_t uid, char **f, size_t
 static int own_passwd(const char *name, uid_t uid, struct passwd *pw, char *buf, size_t buflen) {
   char file[16384], *f[7];
   size_t longest;
-  if (!fp_ready() || !passwd_is_files(file, sizeof file)) return 0;
-  long n = read_small("/etc/passwd", file, sizeof file - 1);
-  if (n < 0) return 0;
-  file[n] = 0;
+  if (!fp_ready()) return 0;
+  long long now = ttl_ns > 0 ? now_ns() : 0;
+  int is_files = -1;
+  long n = -1;
+  if (ttl_ns > 0 && pthread_mutex_trylock(&passwd_lock) == 0) {
+    if (passwd_cached_files_at > 0 && now - passwd_cached_files_at < ttl_ns) is_files = passwd_cached_files;
+    if (is_files == 1 && passwd_cached_len >= 0 && passwd_cached_at > 0 && now - passwd_cached_at < ttl_ns) {
+      n = passwd_cached_len;
+      memcpy(file, passwd_cached_buf, (size_t)n + 1);
+    }
+    pthread_mutex_unlock(&passwd_lock);
+  }
+  if (is_files < 0) {
+    is_files = passwd_is_files(file, sizeof file);
+    if (ttl_ns > 0 && pthread_mutex_trylock(&passwd_lock) == 0) {
+      if (now >= passwd_cached_files_at) {
+        passwd_cached_files = is_files;
+        passwd_cached_files_at = now;
+      }
+      pthread_mutex_unlock(&passwd_lock);
+    }
+  }
+  if (is_files != 1) return 0;
+  if (n < 0) {
+    n = read_small("/etc/passwd", file, sizeof file - 1);
+    if (n < 0) return 0;
+    file[n] = 0;
+    if (ttl_ns > 0 && pthread_mutex_trylock(&passwd_lock) == 0) {
+      if (now >= passwd_cached_at) {
+        memcpy(passwd_cached_buf, file, (size_t)n + 1);
+        passwd_cached_len = n;
+        passwd_cached_at = now;
+      }
+      pthread_mutex_unlock(&passwd_lock);
+    }
+  }
   if (passwd_line(file, name, uid, f, &longest) != 1 || longest + 3 > buflen) return 0;
   size_t off = 0;
   char *s[7];

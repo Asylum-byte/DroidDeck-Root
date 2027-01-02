@@ -50,14 +50,14 @@ internal object SteamStore {
 
     class Plan(
         val installDir: String, val downloadBytes: Long, val installBytes: Long, val buildId: String, val linuxBuild: Boolean,
-        val linuxArm64: Boolean = false,
+        val linuxArm64: Boolean = false, val music: Boolean = false,
     ) {
         companion object {
             fun of(json: JSONObject): Plan? {
                 if (!json.optBoolean("ok")) return null
                 val dir = json.optString("installDir").takeIf { SteamStore.validDir(it) } ?: return null
                 return Plan(dir, json.optLong("downloadBytes"), json.optLong("installBytes"), json.optString("buildId"), json.optBoolean("linuxBuild"),
-                    json.optBoolean("linuxArm64"),
+                    json.optBoolean("linuxArm64"), json.optBoolean("music"),
                 )
             }
         }
@@ -194,6 +194,7 @@ internal object SteamStore {
                     val answer = SteamEngine.library(app)
                     if (!answer.optBoolean("ok")) {
                         val error = answer.optString("error")
+                        StoresState.logLine("Steam: the library could not be read ($error)")
                         post(gen) { StoresState.status.remove(Store.STEAM) }
                         if (isSignInError(error)) signInFailed(app, error)
                         else post(gen) {
@@ -224,21 +225,22 @@ internal object SteamStore {
 
     private fun post(gen: Int, block: () -> Unit) = StoresState.post { if (accountGeneration.get() == gen) block() }
 
-    private fun items(games: JSONArray?, art: Map<Int, File>): List<CatalogItem> {
+    internal fun items(games: JSONArray?, art: Map<Int, File>): List<CatalogItem> {
         val out = ArrayList<CatalogItem>()
         for (i in 0 until (games?.length() ?: 0)) {
             val game = games?.optJSONObject(i) ?: continue
             val id = game.optInt("appId").takeIf { it > 0 } ?: continue
             val type = game.optString("type").lowercase()
-            if (type.isNotEmpty() && type != "game") continue
+            if (type.isNotEmpty() && type != "game" && type != "music") continue
             val name = game.optString("name").takeIf { it.isNotBlank() } ?: continue
             out += CatalogItem(
                 Store.STEAM, id.toString(), name,
                 imageUrl = "$CDN$id/header.jpg",
-                tallImageUrl = art[id]?.let { Uri.fromFile(it).toString() } ?: "$CDN$id/library_600x900.jpg",
+                tallImageUrl = art[id]?.let { Uri.fromFile(it).toString() } ?: "$CDN$id/library_600x900.jpg".takeIf { type != "music" },
                 isFree = game.optBoolean("free"),
                 storeUrl = "https://store.steampowered.com/app/$id/",
                 owned = true,
+                extra = if (type == "music") mapOf("type" to "music") else emptyMap(),
             )
         }
         return out.distinctBy { it.id }.sortedBy { it.title.lowercase() }
@@ -263,8 +265,8 @@ internal object SteamStore {
 
     internal enum class LinuxBuildRoute { PROTON, DEFAULT_PROTON, REFUSE }
 
-    /** A per-game request the guest has not applied yet: none, follow the default, or a Proton it lists or does not. */
-    internal enum class PendingPick { NONE, DEFAULT, LISTED, UNLISTED }
+    /** A per-game request: none, follow the default, a Proton the guest lists or does not, or the game's own Linux build. */
+    internal enum class PendingPick { NONE, DEFAULT, LISTED, UNLISTED, NATIVE }
 
     /**
      * The engine installs the Windows depots; a game with a Linux build gets those from the client only when it is mapped
@@ -273,6 +275,7 @@ internal object SteamStore {
      * mapping from a game whose Linux build runs natively on arm64.
      */
     internal fun linuxBuildRoute(mapping: String?, pick: PendingPick, arm64Client: Boolean, arm64Build: Boolean): LinuxBuildRoute = when {
+        pick == PendingPick.NATIVE -> LinuxBuildRoute.REFUSE
         mapping?.contains("proton", ignoreCase = true) == true -> LinuxBuildRoute.PROTON
         !arm64Client || pick == PendingPick.UNLISTED -> LinuxBuildRoute.REFUSE
         pick == PendingPick.LISTED -> LinuxBuildRoute.PROTON
@@ -292,6 +295,7 @@ internal object SteamStore {
     private fun pendingPick(context: Context, scope: String): PendingPick {
         if (!ProtonDefault.hasGameRequest(context, scope)) return PendingPick.NONE
         val choice = ProtonDefault.gameChoice(context, scope) ?: return PendingPick.DEFAULT
+        if (choice.native) return PendingPick.NATIVE
         return if (ProtonDefault.listed(ProtonDefault.state(context), choice)) PendingPick.LISTED else PendingPick.UNLISTED
     }
 
@@ -441,10 +445,29 @@ internal object SteamStore {
         app.delete()
     }
 
-    /** The folder name and token a download recorded for the game folder it made. */
+    /** The relative folder path and token a download recorded for the folder it made. */
     private fun claimRecord(context: Context, appId: Int, guest: String): Pair<String, String?>? =
         runCatching { createdMarker(context, appId, guest).readText() }.getOrNull()
-            ?.let { it.substringBefore('\n') to it.substringAfter('\n', "").ifEmpty { null } }
+            ?.let { text ->
+                val path = text.substringBefore('\n').ifEmpty { return@let null }
+                val token = text.substringAfter('\n', "").ifEmpty { null }
+                // Markers written before music support held only the folder name under common.
+                (if ('/' in path) path else "common/$path") to token
+            }
+
+    private fun claimedFolder(apps: File, relative: String): File? {
+        val parts = relative.split('/')
+        if (parts.size != 2) return null
+        val namespace = parts[0]
+        val name = parts[1]
+        if (namespace != "common" && namespace != "music") return null
+        if (!validDir(name)) return null
+        return File(apps, "$namespace/$name")
+    }
+
+    /** Where another app of the same folder name is when no manifest records it; games share folders, soundtracks do not. */
+    private fun otherNamespace(apps: File, dir: String, ours: String?): String? =
+        "common".takeIf { ours == "music" && File(apps, "common/$dir").isDirectory }
 
     /** False for a folder put there since, even under the recorded name. */
     private fun holds(folder: File, token: String?): Boolean =
@@ -469,9 +492,10 @@ internal object SteamStore {
     /** Whether this download made [folder]: decided by its first attempt and kept for every resume. */
     internal fun claimFolder(context: Context, appId: Int, guest: String, folder: File): Boolean {
         val marker = createdMarker(context, appId, guest)
+        val relative = "${folder.parentFile?.name}/${folder.name}"
         if (marker.isFile) {
             val (name, token) = claimRecord(context, appId, guest) ?: return false
-            if (name != folder.name || token == null) return false
+            if (name != relative || token == null) return false
             if (!folder.exists()) stamp(folder, token)
             return holds(folder, token)
         }
@@ -480,7 +504,7 @@ internal object SteamStore {
         marker.parentFile?.mkdirs()
         // A download that cannot record its folder fails here: it could neither clean up nor tell its folder on a resume.
         try {
-            marker.writeText("${folder.name}\n$token")
+            marker.writeText("$relative\n$token")
             if (stamp(folder, token)) return true
         } catch (e: java.io.IOException) {
             marker.delete()
@@ -503,16 +527,22 @@ internal object SteamStore {
         val acf = File(apps, "appmanifest_$appId.acf")
         val manifest = acf.takeIf { it.isFile }?.let { f -> runCatching { SteamStorage.parseManifest(f, f.readText()) }.getOrNull() }
         val record = claimRecord(context, appId, guest)
-        val dir = record?.first?.takeIf { validDir(it) }
-        val folder = dir?.let { File(apps, "common/$it") }
+        val folder = record?.first?.let { claimedFolder(apps, it) }
+        val dir = folder?.name
         val ours = folder != null && holds(folder, record?.second)
         if (manifest?.installed == true) {
             if (ours) File(folder, CLAIM).delete()
             forgetJournal(context, appId, guest)
             return
         }
+        val namespace = record?.first?.substringBefore('/')
         val shared = dir != null && apps.listFiles { f -> f.name.startsWith("appmanifest_") && f.name != acf.name }.orEmpty().any { f ->
-            runCatching { SteamStorage.parseManifest(f, f.readText()) }.getOrNull()?.installDir == dir
+            val text = runCatching { f.readText() }.getOrDefault("")
+            if (SteamStorage.parseManifest(f, text)?.installDir != dir) return@any false
+            // Our claim names the folder this download made; another app's namespace comes from its
+            // manifest when it records one, and otherwise from the folder left outside our own.
+            val other = SteamStorage.namespace(text) ?: otherNamespace(apps, dir, namespace)
+            other == null || other == namespace
         }
         if (ours) {
             if (shared) File(folder, CLAIM).delete() else StoreInstalls.deleteTree(folder!!)

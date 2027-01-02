@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sets up the on-device agent inside DroidDeck's Linux userland: Claude Code, git and gh, loopback
+# Sets up the on-device agent inside DroidDeck's Linux userland: Claude Code, git, gh and glab, loopback
 # adb for droiddeckctl, and the toolchain dd-lab-build uses to build Lab builds on the device.
 # Run it from the DroidDeck terminal, inside a checkout of the DroidDeck repository.
 set -euo pipefail
@@ -15,10 +15,11 @@ command -v claude >/dev/null || [ -x "$HOME/.local/bin/claude" ] ||
   { curl -fsSL -o "$tmp/install-claude.sh" https://claude.ai/install.sh && bash "$tmp/install-claude.sh"; }
 
 mkdir -p "$HOME/.local/bin"
-for tool in dd-agent dd-lab-build dd-gh-login android-open; do install -m755 "$here/$tool" "$HOME/.local/bin/$tool"; done
+for tool in dd-agent dd-lab-build dd-gh-login dd-gitlab android-open; do install -m755 "$here/$tool" "$HOME/.local/bin/$tool"; done
 if gh auth status >/dev/null 2>&1 && ! "$here/dd-gh-login" --git; then
   echo "setup: git could not use the GitHub sign-in; run dd-gh-login --git" >&2
 fi
+"$here/dd-gitlab" install || echo "setup: glab could not be installed; the Agent tab's GitLab row tries again" >&2
 # DroidDeck passes the live loopback adb port; a fixed one here would go stale whenever wireless debugging is toggled.
 sed -i 's|ADB_SERIAL=127.0.0.1:5555 |ADB_SERIAL="${ADB_SERIAL:-127.0.0.1:5555}" |' "$HOME/.bashrc" 2>/dev/null || true
 grep -q 'droiddeck-agent-path' "$HOME/.bashrc" 2>/dev/null ||

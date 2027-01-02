@@ -58,7 +58,7 @@
 
 These apply only where `dd-lab-build` exists. Agents on a dev host use `tools/quick_deploy.sh` instead.
 
-- `dd-lab-build` builds only committed work. Check `git status` and `gh api user` for the identity before committing; if `git config user.name` is empty, use the `gh` login's name and noreply email for this repo, never a guess.
+- `dd-lab-build` builds only committed work. Check `git status` and `glab api user` for the identity before committing; if `git config user.name` is empty, use the GitLab login's name and noreply email (`<id>-<username>@users.noreply.gitlab.com`) for this repo, never a guess.
 - Do not commit or start a build in the same step: a build started next to a failed commit fails too. Commit first, check it, then build.
 - Uncommitted changes in the tree may not be yours. Read `git diff` before committing them and tell the user what they do.
 - If `dd-lab-build` says "could not read DroidDeck's state", loopback adb is down and `$ADB_SERIAL` is stale. Run `adb devices`; the port changes whenever wireless debugging is toggled. Ask the user to turn it on rather than retrying.

@@ -4134,7 +4134,7 @@ static void create_objects(void) {
 #define DA_RING_MAGIC 0x44415247u
 #define DA_HELLO_MAGIC 0x44414831u
 #define DA_RESUME_MAGIC 0x44415231u
-#define DA_RING_HEADER 76u  // struct da_ring before its samples
+#define DA_RING_HEADER 76u  // struct da_ring before its samples; its words are magic, version, frames, rate, channels
 #define DA_HELLO_SIZE 376u  // struct da_hello
 
 static void resume_directaudio(void) {
@@ -4148,7 +4148,7 @@ static void resume_directaudio(void) {
       uint32_t head[5], hello[DA_HELLO_SIZE / 4];
       if (pread(obj_fd(r), head, sizeof(head), 0) != (ssize_t)sizeof(head) || head[0] != DA_RING_MAGIC || head[1] != 1 || !head[2])
         continue;
-      off_t at = (off_t)DA_RING_HEADER + (off_t)head[2] * 2 * sizeof(float);
+      off_t at = (off_t)DA_RING_HEADER + (off_t)head[2] * head[4] * sizeof(float);
       if (pread(obj_fd(r), hello, sizeof(hello), at) != (ssize_t)sizeof(hello) || hello[0] != DA_HELLO_MAGIC) continue;
       hello[0] = DA_RESUME_MAGIC;
       struct iovec iov = {hello, sizeof(hello)};

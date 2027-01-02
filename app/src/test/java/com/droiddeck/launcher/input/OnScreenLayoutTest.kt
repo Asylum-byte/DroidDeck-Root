@@ -49,6 +49,29 @@ class OnScreenLayoutTest {
         }
     }
 
+    @Test @Config(qualifiers = "w800dp-h450dp-land-320dpi")
+    fun savedAndGeneratedShouldersMoveTogetherAtEitherCutout() {
+        SessionPrefs.setSteamController(context, SessionPrefs.CONTROLLER_DECK)
+        val stock = gamepad()
+        val rendered = OnScreenLayout.editorElements(context, stock, 1600, 900)
+        val saved = stock.derived("copy", "123").copy(elements = rendered, aspect = 1600f / 900)
+        for (layout in listOf(saved, stock, stock.copy(scale = 1.25f), saved.copy(safeArea = InputSafeArea(marginDp = 36)))) {
+            for (cutout in listOf(Rect(75, 0, 0, 0), Rect(0, 0, 75, 0))) {
+                val placed = OnScreenLayout.elements(context, layout, 1320, 608, cutout)
+                assertInside(placed, 1320, 608, cutout)
+                assertEquals(placed, OnScreenLayout.editorElements(context, layout, 1320, 608, safe = cutout))
+                val keys = placed.associateBy { it.id }
+                for ((left, right) in listOf("legacy:lt" to "legacy:lb", "legacy:rb" to "legacy:rt")) {
+                    val first = keys.getValue(left)
+                    assertTrue(first.x + first.width < keys.getValue(right).x)
+                }
+            }
+        }
+        val pair = rendered.filter { it.id == "legacy:lt" || it.id == "legacy:lb" }.map { it.copy(x = .02f) }
+        val fitted = OnScreenLayout.fit(pair, 1600f, 900f, 1320, 608, Rect(75, 0, 0, 0))
+        assertEquals(fitted.first().x, fitted.last().x, .0001f)
+    }
+
     @Test fun anOversizedTouchingGroupShrinksUniformlyInsideBothSafeInsets() {
         val controls = listOf(
             InputSurfaceElement(InputControl.A, 0f, .2f, .5f, .5f),
@@ -444,6 +467,36 @@ class OnScreenLayoutTest {
         assertNotEquals(OnScreenLayout.elements(context, gamepad(), 2400, 1080, Rect()), generated)
         val edge = SavedInputLayout("edited", "Edited", listOf(InputSurfaceElement(InputControl.B, 0f, .9f, .05f, .1f)), aspect = 2400f / 1080)
         assertInside(OnScreenLayout.elements(context, edge, 2400, 1080, safe), 2400, 1080, safe)
+    }
+
+    @Test fun turningOffCutoutAvoidanceLetsButtonsReachTheEdgeInTheEditorAndInPlay() {
+        val side = Rect(120, 0, 0, 0)
+        val edge = SavedInputLayout("edited", "Edited", listOf(InputSurfaceElement(InputControl.A, 0f, 0f, .05f, .1f)), aspect = 2f)
+        for ((area, inset) in listOf(InputSafeArea() to 120f, InputSafeArea(false) to 0f,
+            InputSafeArea(false, 12) to 12f * density, InputSafeArea(true, 12) to 120f)) {
+            val layout = edge.copy(safeArea = area)
+            val playing = OnScreenLayout.elements(context, layout, 2000, 1000, side).single()
+            assertEquals(inset, playing.x * 2000, .5f)
+            assertEquals(area.marginDp * density, playing.y * 1000, .5f)
+            assertEquals(playing, OnScreenLayout.editorElements(context, layout, 2000, 1000, safe = side).single())
+        }
+    }
+
+    @Test fun eachEdgeCanOverrideTheSharedMarginAndCutoutIndependently() {
+        val cutout = Rect(120, 0, 90, 0)
+        val area = InputSafeArea(true, 6).withMargin(SafeEdge.LEFT, 0).withMargin(SafeEdge.BOTTOM, 14)
+            .withCutout(SafeEdge.LEFT, false)
+        val safe = OnScreenLayout.safeBounds(context, area, 2000, 1000, cutout)
+        assertEquals(0, safe.left)
+        assertEquals(6 * density, safe.top.toFloat(), .5f)
+        assertEquals(90, safe.right)
+        assertEquals(14 * density, safe.bottom.toFloat(), .5f)
+        val layout = SavedInputLayout("edge", "Edge", listOf(InputSurfaceElement(InputControl.A, 0f, 0f, .05f, .1f)),
+            aspect = 2f, safeArea = area)
+        val playing = OnScreenLayout.elements(context, layout, 2000, 1000, cutout)
+        assertEquals(0f, playing.single().x, .0001f)
+        assertEquals(playing, OnScreenLayout.editorElements(context, layout, 2000, 1000, safe = cutout))
+        assertEquals(InputSafeArea(false, 4), area.withMargin(null, 4).withCutout(null, false))
     }
 
     @Test fun steamAndQamOnlyModePutsLargeButtonsInTheBottomCornersAndTheKeyboardBetween() {

@@ -369,6 +369,7 @@ static int pf_kernel_sigaction(int sig, const struct sigaction *act, struct siga
     in.handler = (uint64_t)(uintptr_t)act->sa_sigaction;
     in.flags = (unsigned)act->sa_flags;
     memcpy(&in.mask, &act->sa_mask, sizeof(in.mask));
+    in.mask &= ~(1ULL << (SIGSYS - 1));  // a call the layer traps inside the handler would end the process
   }
   long r = pf_sys(134, sig, act ? (long)&in : 0, old ? (long)&out : 0, 8);
   if (r < 0) {

@@ -24,7 +24,7 @@ import org.robolectric.annotation.GraphicsMode
 class CornerTapPreviewTest {
     @get:Rule val compose = createRobolectricComposeRule()
 
-    @Test fun narrowPaneStacksTheSwitchEvenOnAWideScreen() = checkLayout(411)
+    @Test fun narrowPaneKeepsTheSwitchBesideItsName() = checkLayout(411)
     @Test fun fullWidthRowStartsAtThePaneBreakpoint() = checkLayout(520)
 
     private fun checkLayout(width: Int) {
@@ -33,7 +33,6 @@ class CornerTapPreviewTest {
         val title = RuntimeEnvironment.getApplication().getString(R.string.input_corner_tap)
         val label = compose.onNodeWithText(title).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val toggle = compose.onNodeWithTag("setting-corner-tap").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        if (width.dp < NarrowPaneWidth) assertTrue(toggle.top >= label.bottom)
-        else assertTrue(toggle.left >= label.right)
+        assertTrue(toggle.left >= label.right)
     }
 }

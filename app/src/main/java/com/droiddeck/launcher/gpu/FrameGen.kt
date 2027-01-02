@@ -108,13 +108,19 @@ object FrameGen {
             .putBoolean("npu", mode.npu).putBoolean("npu_hud_hold", mode.npuHudHold).apply()
     }
 
-    fun pacerEnabled(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("pacer", false)
+    /** DD-FG has its own switch, so turning ZeroPacer on for ZeroFG does not turn it on there. */
+    private fun pacerKey(engine: String) = if (engine == ENGINE_DDFG) "pacer_ddfg" else "pacer"
 
-    fun setPacer(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("pacer", enabled).apply()
-        WaylandCompositor.nativeSetFrameGenPacer(enabled)
+    fun pacerEnabled(context: Context, engine: String): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(pacerKey(engine), false)
+
+    fun setPacer(context: Context, engine: String, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(pacerKey(engine), enabled).apply()
+        pushPacer(context)
     }
+
+    private fun pushPacer(context: Context) =
+        WaylandCompositor.nativeSetFrameGenPacer(pacerEnabled(context, ENGINE_ZEROFG), pacerEnabled(context, ENGINE_DDFG))
 
     fun clearGlobal(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -161,14 +167,13 @@ object FrameGen {
     fun label(context: Context, mode: Mode): String = when {
         mode.engine == ENGINE_DDFG -> context.getString(R.string.frame_gen_ddfg, mode.multiplier)
         mode.engine == ENGINE_LSFG && mode.target > 0 ->
-            context.getString(R.string.frame_gen_lsfg_adaptive, mode.target) + npuTag(context, mode)
-        mode.engine == ENGINE_LSFG -> context.getString(R.string.frame_gen_lsfg, mode.multiplier) + npuTag(context, mode)
+            context.getString(R.string.frame_gen_lsfg_adaptive, mode.target) + npuTag(mode)
+        mode.engine == ENGINE_LSFG -> context.getString(R.string.frame_gen_lsfg, mode.multiplier) + npuTag(mode)
         mode.engine == ENGINE_ZEROFG -> context.getString(R.string.frame_gen_zerofg, mode.multiplier)
         else -> context.getString(R.string.frame_gen_off)
     }
 
-    private fun npuTag(context: Context, mode: Mode) =
-        if (mode.npu && lsfgModel(context) != LSFG_MODEL_4) " · NPU" else ""
+    private fun npuTag(mode: Mode) = if (mode.npu) " · NPU" else ""
 
     data class PreparedApply internal constructor(
         val mode: Mode,
@@ -182,7 +187,10 @@ object FrameGen {
         if (mode.engine != ENGINE_LSFG) return PreparedApply(mode)
         val status = Lossless.sync(context)
         val cachePath = Lossless.cacheFile(context)?.absolutePath
-        if (mode.npu) LsfgNpu.install(context)
+        if (mode.npu) {
+            LsfgNpu.install(context)
+            LsfgNpu.learnDsp(context)
+        }
         return PreparedApply(mode, status, cachePath)
     }
 
@@ -200,7 +208,7 @@ object FrameGen {
         model: Int = lsfgModel(context),
     ): String? {
         val mode = prepared.mode
-        WaylandCompositor.nativeSetFrameGenPacer(pacerEnabled(context))
+        pushPacer(context)
         when (mode.engine) {
             ENGINE_LSFG -> {
                 val status = prepared.lsfgStatus ?: LsfgNative.STATUS_NOT_INSTALLED

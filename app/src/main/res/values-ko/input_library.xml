@@ -142,4 +142,13 @@
     <string name="input_button_style">채우기</string>
     <string name="input_button_style_solid">채움</string>
     <string name="input_button_style_outline">외곽선</string>
+    <string name="input_button_style_glass">유리</string>
+    <string name="input_label_size">글자 크기</string>
+    <string name="input_label_bold">굵게</string>
+    <string name="input_label_italic">기울임꼴</string>
+    <string name="input_label_color">글자 색상</string>
+    <string name="input_keyboard_key">키보드 키</string>
+    <string name="input_key_combo">조합 키</string>
+    <string name="input_avoid_cutout">화면 컷아웃 피하기</string>
+    <string name="input_safe_margin">안전 여백</string>
 </resources>

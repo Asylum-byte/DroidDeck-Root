@@ -369,6 +369,24 @@ class AddedExesTest {
         assertTrue(!File(AddedGames.writeListing(app, listOf(game), emptyList()).path).readText().contains("route"))
     }
 
+    @Test fun aLinkToAReleasedSteamImportFindsTheAddedGame() {
+        noGamesFolders()
+        val main = onStorage("Games2/Example/Example.exe")
+        AddedExes.put(app, AddedExes.Entry(main.parent!!, main.path))
+        val game = AddedGames.scan(app).single()
+        val library = listOf(Library.SteamGame(game.appId.toInt(), game.name, null, Library.ADDED, game.gameId))
+        val link = GameRequest("250900")
+        assertNull(link.find(library))
+        assertNull(AddedGames.released(app, link))
+        File(SessionPrefs.activeSteamRoot(app), "steamapps/.droiddeck-released.json").apply { parentFile!!.mkdirs() }
+            .writeText("{\"250900\": ${game.appId}}")
+        assertEquals(game.gameId, AddedGames.released(app, link)?.find(library)?.gameId)
+        assertNull(AddedGames.released(app, GameRequest("250901")))
+        assertNull(AddedGames.released(app, GameRequest("250900", "gog")))
+        File(SessionPrefs.activeSteamRoot(app), "steamapps/appmanifest_250900.acf").writeText("")
+        assertNull(AddedGames.released(app, link))
+    }
+
     @Test fun aDifferentGameWithANumberedNameIsNotTakenAsAnotherBuild() {
         noGamesFolders()
         val held = onStorage("Games2/id/Doom/Doom.exe")
@@ -485,5 +503,109 @@ class AddedExesTest {
         assertEquals(0, AddedGames.scan(app).size)
         assertTrue(AddedGames.addExe(app, pick) is AddedGames.AddResult.Switched)
         assertEquals(1, AddedGames.scan(app).size)
+    }
+
+    @Test fun aPickedBatchScriptBecomesAGameAndSwitchesCleanlyWithExes() {
+        noGamesFolders()
+        val bat = onStorage("Download/RetroPack/Launch.bat")
+        val added = AddedGames.addExe(app, bat)
+        assertTrue(added is AddedGames.AddResult.Added)
+        val game = (added as AddedGames.AddResult.Added).game
+        assertEquals("RetroPack", game.name)
+        assertEquals(bat.path, game.exe.path)
+        assertEquals("/root/Storage/Download/RetroPack/Launch.bat", game.guestExe)
+        assertEquals("/root/Storage/Download/RetroPack", game.guestDir)
+        assertTrue(!game.linux)
+        assertEquals(listOf(bat.path), AddedExes.list(app).map { it.exe })
+        assertEquals(bat.path, AddedGames.scan(app).single().exe.path)
+        assertTrue(File(app.filesDir, "session/added-games.json").readText().contains("Launch.bat"))
+
+        val cmd = onStorage("Download/RetroPack/bin/RetroPack.cmd")
+        val switched = AddedGames.addExe(app, cmd)
+        assertTrue(switched is AddedGames.AddResult.Switched)
+        val after = (switched as AddedGames.AddResult.Switched).game
+        assertEquals(game.appId, after.appId)
+        assertEquals(cmd.path, after.exe.path)
+        assertEquals("/root/Storage/Download/RetroPack/bin/RetroPack.cmd", after.guestExe)
+        assertEquals("/root/Storage/Download/RetroPack/bin", after.guestDir)
+        assertEquals(1, AddedGames.scan(app).size)
+    }
+
+    @Test fun addFolderDiscoversBatchOnlySingleAndContainerGames() {
+        noGamesFolders()
+        val singleDir = File(tmp.newFolder("single"), "DosPack").apply {
+            exe(File(this, "DosPack.bat"))
+        }
+        val singleResult = AddedGames.addFolder(app, singleDir)
+        assertEquals(listOf("DosPack"), singleResult.added.map { it.name })
+        assertEquals("DosPack.bat", singleResult.added.single().exe.name)
+
+        val container = tmp.newFolder("mixed")
+        exe(File(container, "Alpha/Alpha.bat"))
+        exe(File(container, "Beta/Beta.cmd"))
+        exe(File(container, "Gamma/Gamma.exe"))
+        exe(File(container, "Gamma/Gamma.bat"))
+        val containerResult = AddedGames.addFolder(app, container)
+        assertEquals(listOf("Alpha" to "Alpha.bat", "Beta" to "Beta.cmd", "Gamma" to "Gamma.exe"),
+            containerResult.added.map { it.name to it.exe.name })
+    }
+
+    @Test fun installerScriptAtRootDoesNotCollapseSubfolderGames() {
+        val collection = tmp.newFolder("Collection")
+        exe(File(collection, "install.bat"))
+        exe(File(collection, "Alpha/Alpha.exe"))
+        exe(File(collection, "Beta/Beta.exe"))
+        val expanded = AddedGames.groupGames(collection)
+        assertEquals(listOf("Alpha", "Beta"), expanded?.map { it.name })
+    }
+
+    @Test fun aStrayScriptNeitherJoinsNorSplitsGames() {
+        val games = tmp.newFolder("Games")
+        exe(File(games, "backup.bat"))
+        exe(File(games, "Alpha/Alpha.exe"))
+        exe(File(games, "Beta/Beta.exe"))
+        exe(File(games, "Scripts/fix.bat"))
+        assertEquals(listOf("Alpha", "Beta"), AddedGames.groupGames(games)?.map { it.name })
+        val one = tmp.newFolder("One")
+        exe(File(one, "Build/Game.exe"))
+        exe(File(one, "Scripts/fix.bat"))
+        assertEquals(null, AddedGames.groupGames(one))
+    }
+
+    @Test fun switchingTargetThroughAddExeUpdatesRunningSteamShortcut() {
+        noGamesFolders()
+        val first = onStorage("Download/LiveSwitch/LiveSwitch.exe")
+        val second = onStorage("Download/LiveSwitch/bin/Launch.bat")
+        val added = (AddedGames.addExe(app, first) as AddedGames.AddResult.Added).game
+        val prevRunning = com.droiddeck.launcher.session.SessionState.running
+        val prevMode = com.droiddeck.launcher.session.SessionState.mode
+        val prevSuspended = com.droiddeck.launcher.session.SessionState.suspended
+        val prevEval = com.droiddeck.launcher.stores.SteamLiveShortcuts.steamEval
+        val scripts = ArrayList<String>()
+        try {
+            com.droiddeck.launcher.session.SessionState.running = true
+            com.droiddeck.launcher.session.SessionState.mode = com.droiddeck.launcher.session.SessionService.MODE_STEAM
+            com.droiddeck.launcher.session.SessionState.suspended = false
+            com.droiddeck.launcher.stores.SteamLiveShortcuts.steamEval = { _, js, _ ->
+                scripts.add(js)
+                org.json.JSONObject().put("ok", true).put("value", """{"added":0,"missed":0}""")
+            }
+            val switched = AddedGames.addExe(app, second)
+            assertTrue(switched is AddedGames.AddResult.Switched)
+            assertEquals(added.appId, (switched as AddedGames.AddResult.Switched).game.appId)
+        } finally {
+            com.droiddeck.launcher.session.SessionState.running = prevRunning
+            com.droiddeck.launcher.session.SessionState.mode = prevMode
+            com.droiddeck.launcher.session.SessionState.suspended = prevSuspended
+            com.droiddeck.launcher.stores.SteamLiveShortcuts.steamEval = prevEval
+        }
+        assertTrue(scripts.any {
+            it.contains("SetShortcutExe") &&
+                it.contains(org.json.JSONObject.quote("\"/root/Storage/Download/LiveSwitch/bin/Launch.bat\""))
+        })
+        assertTrue(scripts.any {
+            it.contains("SetShortcutStartDir") &&
+                it.contains(org.json.JSONObject.quote("\"/root/Storage/Download/LiveSwitch/bin\""))
+        })
     }
 }

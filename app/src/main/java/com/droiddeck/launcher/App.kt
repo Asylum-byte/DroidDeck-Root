@@ -115,6 +115,7 @@ class App : Application(), ImageLoaderFactory {
             runCatching { com.droiddeck.launcher.core.PhantomProcessLimit.disableWithRootIfNeeded(this) }
         }, "root-startup").start()
         com.droiddeck.launcher.input.UsbMouse.returnLeftover(this)
+        com.droiddeck.launcher.input.SteamControllerUsb.returnLeftover(this)
         com.droiddeck.launcher.glasses.Glasses.init(this)
         com.droiddeck.launcher.glasses.GlassesMenuMirror.initialize(this)
         BwrapSpawner.start(this)

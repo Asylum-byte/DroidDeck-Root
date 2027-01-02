@@ -259,12 +259,16 @@ def initialize_screensaver_choice(steam_root):
                      '== steam: bouncing logo screensaver')
 
 
+def game_width(width, height):
+    """The width of 720 lines in the output's shape, cut to even as the app sizes the session, never narrower than 16:9."""
+    return max(GAME_LINES * width // height & ~1, (GAME_LINES * 16 + 4) // 9 // 2 * 2)
+
+
 def game_resolution(width, height):
     """Steam's Maximum Game Resolution for a session output: 720 lines in its shape, never narrower than 16:9."""
     if width < height or height <= GAME_LINES:
         return None
-    width = max(round(GAME_LINES * width / height / 2) * 2, (GAME_LINES * 16 + 4) // 9 // 2 * 2)
-    return f'{width}x{GAME_LINES}'
+    return f'{game_width(width, height)}x{GAME_LINES}'
 
 
 def account_dir(steam_root):

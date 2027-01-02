@@ -48,7 +48,7 @@ internal enum class PadKit(val face: FaceGlyphs, val dpad: DpadStyle, val stick:
     fun native(element: InputSurfaceElement) = element.id == "legacy:${element.control.id}" && element.icon == 0 &&
         (element.name == element.control.label || element.name == name(element.control))
 
-    fun artwork(element: InputSurfaceElement) = element.image.isEmpty() && element.showLabel &&
+    fun artwork(element: InputSurfaceElement) = element.usesDefaultArt && element.image.isEmpty() && element.showLabel &&
         (native(element) || element.id == "builtin:keyboard" && element.icon == InputButtonIcons.KEYBOARD)
 
     companion object {

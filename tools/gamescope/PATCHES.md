@@ -81,8 +81,10 @@ The system PowerVR driver uses the existing SDL/Wayland swapchain backend. Its a
 - `0922-powervr-linear-dmabuf-import.patch`: retain the explicit linear layout when PowerVR
   rejects the mutable-format query, and intersect imported-image and FD memory-type masks.
 - `0923-powervr-rgba-copy-surface.patch`: require an advertised RGBA SDR copy surface matching
-  the shader's `rgba8` storage view. The tested workaround leaves other vendors, HDR and direct
-  composition unchanged; it does not restrict game-facing BGRA formats.
+  the shader's `rgba8` storage view, on every GPU that composes offscreen and copies. Writing
+  through a BGRA view of that image swapped red and blue on PowerVR and on the Xclipse 950's
+  system driver; libhybris always offers RGBA next to BGRA. HDR and direct composition keep the
+  existing selector; it does not restrict game-facing BGRA formats.
 - `0924-sdl-preserve-explicit-refresh.patch` and `0925-sdl-wait-before-present.patch`: preserve
   configured refresh across SDL events and finish composition before presenting without a
   render-finished semaphore. The build runs the focused capability, format and refresh tests.
@@ -812,6 +814,33 @@ dropdown, every menu in FL Studio.
 
 A window without an app now takes the one set on another window of the same process, as it would under `reaper`. Steam's
 own process is left out. `tools/gamescope/tests/app-of-process.cpp` checks the rule.
+
+## 0168 Steam's overscan scale applies only to an external screen
+
+Steam publishes `STEAM_SCREEN_SCALE` on the root window to shrink the picture inside a TV's overscan. gamescope
+multiplied every window's scale by it on any screen. The nested Wayland backend always reports an internal screen,
+and Steam offers no control there to put the value back, so a value Steam had stored (0.86 on an AYN Odin 3, 0.98
+in armada-os/armada#557) kept the Steam UI and every game inset with black borders on all four sides. The value now
+counts only while the current screen is external, and it is read again whenever the screen type differs from the one
+it was last read for, including after a connector change made inside a failed present, so moving between a built-in
+and an external DRM screen applies or drops it. Magnification (`STEAM_SCREEN_MAGNIFICATION`)
+is read as before. `tools/tests/test_gamescope_overscan_screen_type.py` covers the rule and every place that sets it.
+
+## 0169 wlserver: a finger shows the cursor only while the app's Touch cursor is on
+
+With `gamescope_cursor_composite=2` gamescope paints the pointer itself and the app only receives an empty cursor, so
+the app's "Touch cursor" switch (off by default) no longer hid anything: in the touch click modes every finger warp
+and the X pointer move that follows it cleared `bCursorHidden`, and a game's own cursor image appeared under the
+finger. The new int convar `touch_cursor` (default 1, upstream behaviour; an int because the environment override goes
+through Lua, where 0 is true) is set from that switch, at session start through `gamescope_touch_cursor` and live
+through `gamescopectl`. At 0 a finger warp keeps the cursor hidden and marks it `bCursorHiddenByTouch`; a warp that
+moves the pointer also stamps `ulLastHiddenTouchMoveTime`. X cannot say who moved its pointer, so
+`MouseCursor::UpdatePosition` leaves the cursor hidden for an X pointer move within `TouchPointerMoveWindow` (500 ms)
+of that stamp, which covers Xwayland's lag and coalesced warps without counting them, and forced relative mouse no
+longer re-shows a cursor a finger hid. Both checks run under `wlserver_lock`, which finger warps hold. Mouse motion,
+button presses and nested pointer warps clear both and show the cursor; controller cursors moved through XTest and the
+game's own warps show it and clear both once the window has passed, and right away after a tap that did not move the
+pointer. Passthrough, which Big Picture uses, never warps the pointer for a finger and is unchanged.
 
 ## 1000 Wayland backend skips repeated detaches of empty child planes
 

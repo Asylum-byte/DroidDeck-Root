@@ -344,6 +344,32 @@ class AntiCheatRoutingTest(unittest.TestCase):
                 self.assertIn("anti-cheat scan failed with status %d;" % status, result.stderr)
                 self.assertIn(reason, result.stderr)
 
+    def chosen_x86_64(self, verb="waitforexitandrun"):
+        script = SETUP + ('verb=$1; shift\ndd_anticheat_x86_64 "$@"\n'
+                          'echo "${PROTON_EAC_RUNTIME:-}|${PROTON_BATTLEYE_RUNTIME:-}"\n')
+        env = {"PATH": os.environ["PATH"], "HOME": str(self.root),
+               "STEAM_COMPAT_INSTALL_PATH": str(self.game), "STEAM_COMPAT_CLIENT_INSTALL_PATH": str(self.steam)}
+        result = subprocess.run(["bash", "-c", script.replace("/usr/local/bin/droiddeck-anticheat-scan", str(self.scanner)),
+                                 "launcher", verb, str(self.game / "game.exe")],
+                                env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.strip(), result.stderr
+
+    def test_a_chosen_x86_64_tool_gets_the_installed_runtime(self):
+        self.file("EasyAntiCheat/Settings.json")
+        out, err = self.chosen_x86_64()
+        self.assertEqual("|", out)
+        self.assertIn("its Proton runtime is not installed", err)
+        runtime = self.runtime("Proton EasyAntiCheat Runtime", "easyanticheat_x64.so")
+        out, err = self.chosen_x86_64()
+        self.assertEqual("%s|" % runtime, out)
+        self.assertIn("this x86-64 tool runs with its Proton runtime", err)
+        self.assertEqual("|", self.chosen_x86_64(verb="getcompatpath")[0])
+
+    def test_a_chosen_x86_64_tool_leaves_games_without_anti_cheat_alone(self):
+        self.runtime("Proton EasyAntiCheat Runtime", "easyanticheat_x64.so")
+        self.assertEqual(("|", ""), self.chosen_x86_64())
+
     def test_battleye_sets_its_own_runtime(self):
         self.file("BattlEye/BEClient_x64.so")
         tool = self.tool("DroidDeck-Proton-11.0-1-x86_64")
@@ -549,6 +575,9 @@ class AntiCheatRoutingTest(unittest.TestCase):
         branch = wrapper[wrapper.index('if dd_x86_64_proton "$here"; then'):]
         branch = branch[:branch.index('\nfi\n')]
         self.assertIn('dd_arm64_store_proton "$here"', branch)
+        self.assertIn('dd_anticheat_x86_64 "$@"', branch)
+        self.assertLess(branch.index('dd_libpath'), branch.index('dd_run '))
+        self.assertIn('declare -F dd_libpath >/dev/null && dd_libpath', COMPAT["DD_ANTICHEAT_SETUP"])
         self.assertIn('dd_store_launch "$@"', branch)
         self.assertLess(branch.index('dd_arm64_store_proton "$here"'), branch.index('dd_store_launch "$@"'))
         self.assertIn('dd_run "${DD_TASKSET[@]}" /usr/local/bin/droiddeck-fex proton "$here/proton"', branch)

@@ -160,6 +160,15 @@ done(28 if end < len(data) else 0)
             CDNS[1] + '/linux_arm64_stable.zip',
         ])
 
+    def test_a_network_that_blocks_steamstatic_gets_the_client_under_another_name(self):
+        manifest = '/steam_client_linux_arm64_stable_linuxarm64'
+        other = 'https://media.steampowered.com/client'
+        self.assert_installed(fail_host='steamstatic.com', expected=[cdn + manifest for cdn in CDNS] + [
+            other + manifest, other + '/linux_arm64_stable.zip'])
+        self.assertEqual([other + '/linux_arm64_stable.zip',
+                          'https://steamcdn-a.akamaihd.net/client/linux_arm64_stable.zip'], self.probed())
+        self.assertEqual('media.steampowered.com/client/\n', (self.steam / 'package/droiddeck-cdn').read_text())
+
     def test_an_install_from_another_branch_is_left_for_steam_to_move(self):
         self.assert_installed()
         requests = self.requests.read_text()

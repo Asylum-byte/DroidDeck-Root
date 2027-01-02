@@ -33,6 +33,8 @@ import android.widget.Toast
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.SessionActivity
 import com.droiddeck.launcher.audio.DirectAudioRelayComponent
+import com.droiddeck.launcher.audio.SurroundComponent
+import com.droiddeck.launcher.audio.SurroundSound
 import com.droiddeck.launcher.audio.PulseAudioComponent
 import com.droiddeck.launcher.core.CpuCores
 import com.droiddeck.launcher.core.DeviceReport
@@ -47,6 +49,7 @@ import com.droiddeck.launcher.core.HostProcess
 import com.droiddeck.launcher.frontend.GameLaunchLink
 import com.droiddeck.launcher.input.FakeInputWriter
 import com.droiddeck.launcher.input.SteamControllerBle
+import com.droiddeck.launcher.input.SteamControllerUsb
 import com.droiddeck.launcher.npu.NpuGuestBridge
 import com.droiddeck.launcher.runtime.BwrapSpawner
 import com.droiddeck.launcher.runtime.LinuxNetworkLinkComponent
@@ -945,6 +948,7 @@ class SessionService : Service() {
             (gen == sessionGen && SessionState.running).also {
                 if (it) {
                     SessionState.deckPad = false
+                    SessionState.tritonPad = false
                     com.droiddeck.launcher.input.PadBridge.setNativeSteamControllerPrimary(false)
                     deckBinds = emptyList()
                     inputSysfs = null
@@ -995,10 +999,14 @@ class SessionService : Service() {
         var ownWorkers = 0
         if (com.droiddeck.launcher.runtime.GuestWorkers.enabled(this)) {
             val fenceWorker = com.droiddeck.launcher.runtime.FrameAcquireWorkerProbe
-            val preparedFence = if (steamHere && !systemVulkan && !VenusComponent.wanted(this) &&
+            val preparedFence = if (!systemVulkan && !VenusComponent.wanted(this) &&
                 SessionPrefs.zeroCopy(this, MODE_STEAM) && SessionPrefs.producerAcquireFences(this) &&
                 nextAgentEnvironment.isSuccess && fenceWorker.validEnvironment(agentEnvironment, customEnvironment)
-            ) fenceWorker.prepare(this, launchSteamUrl, frontendSteamGame) else null
+            ) when {
+                steamHere -> fenceWorker.prepare(this, launchSteamUrl, frontendSteamGame)
+                noSteamGame -> fenceWorker.prepareDirect(this, SessionState.gameId, SessionState.program, SessionState.programArgs)
+                else -> null
+            } else null
             var fenceArmed = false
             // Under the lock a stop takes its number with: a stop either comes first (and this session
             // starts no workers) or owns them
@@ -1118,10 +1126,13 @@ class SessionService : Service() {
         synchronized(stopLock) {
             if (gen == sessionGen && SessionState.running) com.droiddeck.launcher.runtime.NativeGuest.sessionMode = nativeUserland
         }
+        val sharedBindSpecs = LinuxRuntime.binds(this, sessionRoot, runtimeDir, sharedStorage, binds)
+        LinuxRuntime.rememberSessionBinds(sharedBindSpecs)
+        val sessionBindSpecs = SteamDeckIdentity.sessionBinds(
+            this, sharedBindSpecs, SessionState.mode, SessionState.steamClientArch, restoring != null, fastPath,
+        )
         val fastPathKey = if (fastPath) {
-            val prootBinds = LinuxRuntime.binds(
-                this, sessionRoot, runtimeDir, sharedStorage, binds,
-            )
+            val prootBinds = sessionBindSpecs
             val root = LinuxRuntime.rootDir(this)
             ProotFastPath.key(root, prootBinds)?.also { key ->
                 val env = ProotFastPath.guestEnv(root, prootBinds, key)
@@ -1134,14 +1145,12 @@ class SessionService : Service() {
             }
         } else null
 
-        val sessionBindSpecs = LinuxRuntime.binds(this, sessionRoot, runtimeDir, sharedStorage, binds)
         val command = if (nativeUserland) {
-            LinuxRuntime.rememberSessionBinds(sessionBindSpecs)
             com.droiddeck.launcher.runtime.NativeGuest.command(root, guest.first(), guest.drop(1))
         } else {
             val reason = if (NativeGuest.loader(root) == null) "missing glibc loader" else "missing native hook"
             Log.i(TAG, "guest runtime: using PRoot ($reason)")
-            LinuxRuntime.command(this, sessionRoot, runtimeDir, sharedStorage, binds, guest)
+            LinuxRuntime.commandWithBinds(this, root, sessionBindSpecs, guest)
         }
 
         val prootEnv = HostEnvironment()
@@ -1155,7 +1164,7 @@ class SessionService : Service() {
         val prootLibs = LinuxRuntime.prootLibraryPath(this)
         if (prootLibs.isNotEmpty()) prootEnv["LD_LIBRARY_PATH"] = prootLibs
 
-        val drives = com.droiddeck.launcher.runtime.NativeGuest.relinkPrefixDrives(root, sessionBindSpecs)
+        val drives = com.droiddeck.launcher.runtime.NativeGuest.relinkPrefixDrives(root, sharedBindSpecs)
         if (drives > 0) Log.i(TAG, "$drives Wine drive links given their guest paths back")
         val hostEnv = if (nativeUserland) HostEnvironment().also { env ->
             Log.i(TAG, "native userland: no proot (${sessionBindSpecs.size} mounts)")
@@ -1172,7 +1181,7 @@ class SessionService : Service() {
         val terminalCommand = if (nativeUserland) {
             com.droiddeck.launcher.runtime.NativeGuest.command(root, shellGuest.first(), shellGuest.drop(1))
         } else {
-            LinuxRuntime.command(this, sessionRoot, runtimeDir, sharedStorage, binds, shellGuest)
+            LinuxRuntime.commandWithBinds(this, root, sessionBindSpecs, shellGuest)
         }
         val terminalHostEnvironment = LinkedHashMap(System.getenv())
         hostEnv.asArray().forEach { entry ->
@@ -1666,6 +1675,7 @@ class SessionService : Service() {
             guest.add("DD_CURSOR_SIZE_PERCENT=${SessionPrefs.cursorSizePercent(this)}")
         }
         relativeMouseForSession().takeIf { it != 0 }?.let { guest.add("gamescope_relative_mouse=$it") }
+        if (SessionState.mode == MODE_STEAM) guest.add("gamescope_touch_cursor=" + com.droiddeck.launcher.input.TouchGestureConfig.gamescopeTouchCursor(SessionPrefs.directCursor(this)))
         if (com.droiddeck.launcher.core.ZramSupport.supported()) {
             guest.add("DD_ZRAM=1")
         }
@@ -1749,6 +1759,7 @@ class SessionService : Service() {
         bridge.attach(this)
         components.add(bridge)
         guest.add("DD_VKBRIDGE=1")
+        guest.addAll(com.droiddeck.launcher.gpu.VkBridgeComponent.GUEST_ENV)
         // The Mali compat layer (an implicit layer for the Venus route, on in every Wine process) stays out of bridge sessions:
         // it would sit over the bridge's own ICD. The loader does not load it at all.
         MaliCompatLayer.env(true).forEach { guest.add(it) }
@@ -1787,9 +1798,16 @@ class SessionService : Service() {
         timing.attach(this)
         timing.publishInitial()
         components.add(timing)
+        val surround = if (!SessionPrefs.surroundSound(this)) null else
+            SurroundComponent(File(audioDir, SurroundSound.FILE_NAME), probe = { SurroundSound.current(this) },
+                outputs = { SurroundSound.outputs(this) }, onSpeakers = timing::onSpeakers)
+        surround?.attach(this)
+        surround?.publish()
+        surround?.let { components.add(it) }
         val pulse = PulseAudioComponent(this, micFifo?.absolutePath)
         pulse.onOutputLine = java.util.function.Consumer { timing.onLogLine(it) }
         pulse.setLogFile(audioLog)
+        pulse.setSurround(surround)
         pulse.attach(this)
         guest.add("PULSE_SERVER=unix:" + pulse.socket().absolutePath)
         components.add(pulse)
@@ -1806,6 +1824,7 @@ class SessionService : Service() {
                 }
             }
             relay.setLogFile(audioLog)
+            relay.setSpeakersControl(surround?.control)
             relay.attach(this)
             components.add(relay)
         }
@@ -1831,9 +1850,9 @@ class SessionService : Service() {
         val wantsDeck = nativePads && builtinPad
         val wantsTouch = wantsDeck && !File(Environment.getExternalStorageDirectory(), NO_STEAM_TOUCH_SWITCH).exists()
         val rings = FakeInputWriter.getRingEnv(fakeInputDir)
-        // Slot zero's auxiliary block carries the Bluetooth Steam Controller independently of evdev player slots.
+        // Slot zero's auxiliary block carries the physical Steam Controller (BLE or USB) independently of evdev player slots.
         val tritonRing = SteamDeckPad.pairedControllerRing(rings, nativePads,
-            nativePads && SteamControllerBle.hasPairedController(this))
+            nativePads && (SteamControllerBle.hasPairedController(this) || SteamControllerUsb.hasController(this)))
         val wantsTriton = tritonRing != null
         deckBinds = if (wantsDeck || wantsTriton) SteamDeckPad.prepare(this, fakeInputDir.parentFile!!.parentFile!!,
             wantsTouch, wantsTriton, SessionPrefs.padType(SessionPrefs.steamController(this)), builtin = wantsDeck) else emptyList()
@@ -1844,6 +1863,7 @@ class SessionService : Service() {
             (nativeSteamControllerPrimary || !com.droiddeck.launcher.input.PadBridge.anyControllerConnected())
         synchronized(stopLock) {
             if (gen != sessionGen || !SessionState.running) return false
+            SessionState.tritonPad = tritonAvailable
             com.droiddeck.launcher.input.PadBridge.setNativeSteamControllerPrimary(nativeSteamControllerPrimary)
             com.droiddeck.launcher.input.PadBridge.setFirstSlot(if (hiddenPad) 1 else 0)
             SessionState.padBridge?.reconcileGuestControllers()
@@ -3468,6 +3488,7 @@ class SessionService : Service() {
         }
         SessionState.micAvailable = false
         SessionState.micEnabled = false
+        SessionState.tritonPad = false
         com.droiddeck.launcher.agent.AgentInput.clear()
         com.droiddeck.launcher.discord.DiscordPresence.stop()
         xrActivityVisible = false

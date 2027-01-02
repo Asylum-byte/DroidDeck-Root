@@ -102,12 +102,13 @@
     <string name="lsfg_npu_failed">The NPU engine didn\'t start</string>
     <string name="lsfg_npu_lower_flow">Not enough memory to start NPU frame generation. Try lowering the flow scale to %1$d%%. This may not reduce memory requirements.</string>
     <string name="lsfg_npu_lower_resolution">Not enough memory to start NPU frame generation. Try lowering the game resolution.</string>
+    <string name="lsfg_npu_flow_room">At this game\'s resolution the NPU has memory for a flow scale of %1$d%%. Higher settings run at that.</string>
     <string name="lsfg_npu_hud_hold_title">HUD hold (BacterIA)</string>
     <string name="lsfg_npu_hud_hold_hint">Protects static HUD elements from warping using the BacterIA neural model on the NPU.</string>
     <string name="lsfg_flow_scale">Flow scale %1$d%%</string>
     <string name="lsfg_flow_scale_hint">Applies to all games. Higher shows fewer artifacts and uses more GPU</string>
     <string name="lsfg_model_title" translatable="false">LSFG 4</string>
-    <string name="lsfg_model_hint">Lossless Scaling\'s newer frame generation model, with less ghosting in fast motion. Applies to all games. Runs on the GPU only.</string>
+    <string name="lsfg_model_hint">Lossless Scaling\'s newer frame generation model, with less ghosting in fast motion. Applies to all games.</string>
     <string name="lsfg_model_needs_update">Needs Lossless Scaling 3.3 or later. Update it in Steam.</string>
     <string name="hud_fg_unsupported">%1$s: unsupported</string>
     <string name="hud_fg_failed">%1$s: engine failed</string>
@@ -505,6 +506,9 @@
     <string name="mode_audio">Audio</string>
     <string name="mode_directaudio">DirectAudio for games</string>
     <string name="mode_directaudio_hint">Bypasses PulseAudio for lower latency.</string>
+    <string name="mode_surround">Surround sound</string>
+    <string name="mode_surround_hint">Gives games 5.1 or 7.1 when Android\'s spatial audio is on for this output.</string>
+    <string name="mode_surround_directaudio">Windows games stay in stereo while DirectAudio is on.</string>
     <string name="mode_mic">Microphone</string>
     <string name="mode_mic_hint">For voice chat.</string>
     <string name="drawer_mic_hint">Turn microphone capture on or off for this session.</string>
@@ -1748,6 +1752,30 @@
     <string name="agent_key_save">Save</string>
     <string name="agent_step_sign_in_key_hint">Free models, or a key from your provider</string>
     <string name="agent_step_free_models">Free models · add a key for more</string>
+    <string name="agent_step_gitlab" translatable="false">GitLab</string>
+    <string name="agent_remote_control" translatable="false">Remote Control</string>
+    <string name="agent_dev_build_unknown" translatable="false">%1$s · origin/main %2$s</string>
+    <string name="agent_dev_build_behind" translatable="false">%1$s · origin/main %2$s (+%3$d)</string>
+    <string name="agent_step_gitlab_hint">Optional, to push and open merge requests</string>
+    <string name="agent_step_remotes">Git remotes</string>
+    <string name="agent_step_remotes_hint">origin on GitLab, and your fork as fork</string>
+    <string name="agent_action_set_up">Set up</string>
+    <string name="agent_dev_title">DroidDeck source</string>
+    <string name="agent_dev_check_failed">Couldn\'t read the checkout</string>
+    <string name="agent_dev_build">Installed build</string>
+    <string name="agent_dev_no_main">%1$s · origin/main not fetched yet</string>
+    <string name="agent_dev_build_current">%1$s · same as origin/main</string>
+    <string name="agent_dev_branch">Branch from it</string>
+    <string name="agent_dev_mr">Merge request</string>
+    <string name="agent_dev_mr_sign_in">Sign in to GitLab first</string>
+    <string name="agent_dev_mr_remotes">Set up the Git remotes first</string>
+    <string name="agent_dev_mr_none">No branch with commits on origin/main</string>
+    <string name="agent_dev_mr_branch">%1$s · pushes it to your fork and opens GitLab\'s form</string>
+    <string name="agent_dev_mr_open">Open</string>
+    <string name="agent_dev_failed">Didn\'t finish</string>
+    <string name="agent_remote_control_hint">Shows this Claude Code session in the Claude app</string>
+    <string name="agent_remote_control_starting">Starting…</string>
+    <string name="agent_remote_control_first">Run claude remote-control once in DroidDeck\'s terminal, in %1$s, and answer its questions</string>
     <string name="upd_pr">PR #%1$d</string>
     <string name="upd_not_built">Not built for this copy of DroidDeck</string>
     <string name="upd_updated">Updated %1$s</string>
@@ -3585,7 +3613,7 @@
     <string name="display_preserve">Keep proportions</string>
     <string name="display_stretch">Stretch to display</string>
     <string name="display_image_scaling">Image scaling</string>
-    <string name="game_zoom_hint">Adjust game magnification from 100% to 300%</string>
+    <string name="game_zoom_hint" formatted="false">Adjust game magnification from 100% to 300%</string>
     <string name="game_zoom_title">Game zoom</string>
     <string name="game_zoom_value">%1$d%%</string>
     <string name="frame_gen_engine">Engine</string>
@@ -3596,7 +3624,7 @@
     <string name="display_filter">Scaling filter</string>
     <string name="display_filter_hint">Shared by Steam and Desktop.</string>
     <string name="display_filter_live">Applies live. Shared by Steam and Desktop.</string>
-    <string name="display_filter_note">FSR, GSR and NIS apply when enlarging the session image. Sharpen only also works without enlargement.</string>
+    <string name="display_filter_note">FSR, GSR, NIS and NPU super resolution apply when enlarging the session image. They do not generate frames. Sharpen only also works without enlargement.</string>
     <string name="display_filter_game_profile">Using %1$s profile: %2$s</string>
     <string name="display_filter_default_profile">Using Default profile: %1$s</string>
     <string name="display_sharpness">Filter sharpness</string>
@@ -3760,6 +3788,8 @@
     <string name="stores_sort_release_date">Release date</string>
     <string name="stores_sort_metacritic">Metacritic score</string>
     <string name="stores_sort_steam_rating">Steam rating</string>
+    <string name="stores_sort_story_asc">Main story: shortest</string>
+    <string name="stores_sort_story_desc">Main story: longest</string>
     <string name="stores_view_list">List view</string>
     <string name="stores_view_cards">Card view</string>
     <string name="stores_view_capsules">Capsule view</string>
@@ -4205,6 +4235,8 @@
     <string name="stores_sync_gog_unreachable">Couldn\'t reach GOG</string>
     <string name="stores_sync_gog_unreadable">Could not read your GOG library</string>
     <string name="stores_registering">Registering with Steam…</string>
+    <string name="mode_steam_deck_identity">Let Steam identify this device as a Steam Deck</string>
+    <string name="mode_steam_deck_identity_hint">Applies next session. Friends can see the Steam Deck icon. Games may also use Steam Deck settings.</string>
     <string name="mode_client_arch">Steam client</string>
     <string name="mode_client_arch_fex">FEX %1$s</string>
     <string name="mode_client_arch_arm64">ARM64</string>
@@ -5038,6 +5070,14 @@
     <string name="epic_client_install">Install</string>
     <string name="library_filter_added">Added</string>
     <string name="library_filter">Filter</string>
+    <string name="library_tags">Tags</string>
+    <string name="library_tags_manage">Manage tags</string>
+    <string name="library_tags_manage_hint">Rename or delete the tags of your games.</string>
+    <string name="library_tags_search">Search or type a new tag</string>
+    <string name="library_tags_delete_body">It comes off every game that has it. The games stay.</string>
+    <string name="library_tags_clear">Clear all</string>
+    <string name="library_tags_match_all">Games with all the chosen tags</string>
+    <string name="library_tags_match_any">Games with any of the chosen tags</string>
     <string name="library_random">Random game</string>
     <string name="library_filter_installed">Installed only</string>
     <string name="library_filter_all_owned">All owned games</string>
@@ -5397,7 +5437,7 @@
     <string name="steam_store_session_wait">Pause the Steam download first</string>
     <string name="steam_store_linux_build">This game installs its Linux build. Install it from Steam.</string>
     <string name="producer_acquire_fences">Direct game frames (experimental)</string>
-    <string name="producer_acquire_fences_summary">With Zero-copy enabled, compatible Steam games can avoid a frame copy. Takes effect next session.</string>
+    <string name="producer_acquire_fences_summary">With Zero-copy enabled, compatible games can avoid a frame copy. Takes effect next session.</string>
     <string name="setup_launcher_tab_layout">Tab layout</string>
     <string name="setup_launcher_tab_layout_hint">When to use dropdowns in Settings, Library, Stores, and the Steam and Desktop swipe-up menus.</string>
     <string name="setup_launcher_tab_auto">Automatic</string>
@@ -5790,4 +5830,9 @@
     <string name="tasks_switch_failed">Could not switch to that window</string>
     <string name="perf_cursor_size">Mouse cursor size</string>
     <string name="perf_cursor_size_hint">Scale the Gamescope cursor in Steam sessions. Desktop mode uses Plasma\'s cursor size. Applies to new sessions.</string>
+    <string name="comp_game_native">Native Linux build</string>
+    <string name="comp_game_native_hint">The game\'s own Linux build, without Proton: ARM64 builds run directly, x86 ones through FEX.</string>
+    <string name="comp_game_native_saved">%1$s now runs its own Linux build. Steam downloads it in place of the Windows build before it starts.</string>
+    <string name="comp_game_native_next">%1$s now runs its own Linux build. Restart Steam before launching the game.</string>
+    <string name="sprefs_upscaler_npu">NPU super resolution (QuickSRNet)</string>
 </resources>

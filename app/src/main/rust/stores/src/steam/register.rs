@@ -62,7 +62,17 @@ impl LibraryRoot {
     }
 
     pub fn common_dir(&self, install_dir: &str) -> PathBuf {
-        self.steamapps().join("common").join(install_dir)
+        self.content_dir(install_dir, false)
+    }
+
+    pub fn music_dir(&self, install_dir: &str) -> PathBuf {
+        self.content_dir(install_dir, true)
+    }
+
+    pub fn content_dir(&self, install_dir: &str, music: bool) -> PathBuf {
+        self.steamapps()
+            .join(if music { "music" } else { "common" })
+            .join(install_dir)
     }
 }
 
@@ -142,7 +152,7 @@ pub fn takeover(
 /// their final offsets) into the install folder where that file is not there yet, so resuming
 /// verifies their chunks instead of fetching them again. What stays behind goes with the takeover.
 /// Returns how many files were moved.
-pub fn adopt_staged(library: &LibraryRoot, app_id: u32, install_dir: &str) -> usize {
+pub fn adopt_staged(library: &LibraryRoot, app_id: u32, install_dir: &str, music: bool) -> usize {
     if !is_plain_name(install_dir) {
         return 0;
     }
@@ -155,7 +165,7 @@ pub fn adopt_staged(library: &LibraryRoot, app_id: u32, install_dir: &str) -> us
     let Ok(from) = Root::open(&staging, false) else {
         return 0;
     };
-    let Ok(to) = Root::open(&library.common_dir(install_dir), true) else {
+    let Ok(to) = Root::open(&library.content_dir(install_dir, music), true) else {
         return 0;
     };
     from.files()
@@ -269,6 +279,7 @@ pub fn write_game_acf(library: &LibraryRoot, reg: &GameRegistration<'_>) -> Resu
     kv::set(&mut root, "name", reg.plan.name.as_str());
     kv::set(&mut root, "StateFlags", "4");
     kv::set(&mut root, "installdir", reg.plan.install_dir.as_str());
+    kv::set(&mut root, NAMESPACE, if reg.plan.music { "music" } else { "common" });
     kv::set(&mut root, "LastUpdated", reg.now.to_string());
     set_default(&mut root, "LastPlayed", "0");
     kv::set(&mut root, "SizeOnDisk", size_on_disk.to_string());
@@ -358,6 +369,7 @@ pub fn write_started_acf(
     kv::set(&mut root, "name", plan.name.as_str());
     kv::set(&mut root, "StateFlags", "1026");
     kv::set(&mut root, "installdir", plan.install_dir.as_str());
+    kv::set(&mut root, NAMESPACE, if plan.music { "music" } else { "common" });
     kv::set(&mut root, "LastUpdated", now.to_string());
     kv::set(&mut root, "LastPlayed", "0");
     kv::set(&mut root, "SizeOnDisk", "0");
@@ -691,23 +703,52 @@ pub fn install_dir_in_use(manifests: &[KVNode], install_dir: &str) -> bool {
     })
 }
 
-fn matching_common_dirs(
-    game_library: &LibraryRoot,
-    install_dir: &str,
-) -> Result<Vec<PathBuf>, String> {
-    let exact = game_library.common_dir(install_dir);
+/// The key DroidDeck writes into an app manifest to record whether its files sit in
+/// `steamapps/common` or `steamapps/music`, which a Steam manifest does not say.
+const NAMESPACE: &str = "DroidDeckNamespace";
+
+/// The namespace an app manifest records for its files, when DroidDeck installed it.
+fn recorded_namespace(acf: &KVNode) -> Option<&'static str> {
+    match kv::get_str(acf, NAMESPACE)?.trim() {
+        "common" => Some("common"),
+        "music" => Some("music"),
+        _ => None,
+    }
+}
+
+/// Whether a same-named install of another app may hold its files in `namespace`. Its manifest
+/// decides when it records one, and otherwise the folder left outside `namespace` does, keeping
+/// it when nothing tells the two apart.
+fn uses_namespace(acf: &KVNode, install_dir: &str, namespace: &str, outside_exists: bool) -> bool {
+    match kv::get_str(acf, "installdir") {
+        Some(dir) if is_plain_name(&dir) && is_plain_name(dir.trim()) => {
+            if fold_case(&dir) != fold_case(install_dir) {
+                return false;
+            }
+            match recorded_namespace(acf) {
+                Some(ns) => ns == namespace,
+                // Games share install folders, as Half-Life 2 and its episodes do; soundtracks do not.
+                None => namespace == "common" || !outside_exists,
+            }
+        }
+        _ => true,
+    }
+}
+
+fn matching_dirs(game_library: &LibraryRoot, namespace: &str, install_dir: &str) -> Result<Vec<PathBuf>, String> {
+    let exact = game_library.steamapps().join(namespace).join(install_dir);
     let want = fold_case(install_dir);
-    let common = game_library.steamapps().join("common");
-    let entries = match fs::read_dir(&common) {
+    let dir = game_library.steamapps().join(namespace);
+    let entries = match fs::read_dir(&dir) {
         Ok(entries) => entries,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
             return Ok(if exact.exists() { vec![exact] } else { Vec::new() });
         }
-        Err(err) => return Err(format!("read '{}': {err}", common.display())),
+        Err(err) => return Err(format!("read '{}': {err}", dir.display())),
     };
     let mut dirs = Vec::new();
     for entry in entries {
-        let entry = entry.map_err(|err| format!("read '{}': {err}", common.display()))?;
+        let entry = entry.map_err(|err| format!("read '{}': {err}", dir.display()))?;
         let file_name = entry.file_name();
         let Some(name) = file_name.to_str() else {
             continue;
@@ -767,11 +808,40 @@ pub fn uninstall(
         std::slice::from_ref(game_library),
         std::slice::from_ref(&acf_path),
     );
-    // Keep the shared folder when another app in the same library uses it or a manifest could not be read.
-    let keep_game_dir =
-        !same_lib_complete || install_dir_in_use(&same_lib_others, &install_dir);
+    // Keep the shared folder when another app in the same library could hold files in it, or a
+    // manifest could not be read. A manifest that records no namespace of its own is placed in
+    // the folder left outside ours, and keeps ours when nothing tells the two apart.
+    let namespace = recorded_namespace(&acf);
+    let keep_game_dir = !same_lib_complete || match namespace {
+        None => install_dir_in_use(&same_lib_others, &install_dir),
+        Some(ns) => {
+            let outside_exists = matching_dirs(
+                game_library,
+                if ns == "music" { "common" } else { "music" },
+                &install_dir,
+            )
+            .map(|dirs| !dirs.is_empty())
+            .unwrap_or(true);
+            same_lib_others
+                .iter()
+                .any(|other| uses_namespace(other, &install_dir, ns, outside_exists))
+        }
+    };
     if !keep_game_dir {
-        for game_dir in matching_common_dirs(game_library, &install_dir)? {
+        // Without a recorded namespace, delete only when one of the two folders holds the name.
+        let dirs = match namespace {
+            Some(ns) => matching_dirs(game_library, ns, &install_dir)?,
+            None => {
+                let common = matching_dirs(game_library, "common", &install_dir)?;
+                let music = matching_dirs(game_library, "music", &install_dir)?;
+                if common.is_empty() || music.is_empty() {
+                    common.into_iter().chain(music).collect()
+                } else {
+                    Vec::new()
+                }
+            }
+        };
+        for game_dir in dirs {
             if game_dir.exists() {
                 fs::remove_dir_all(&game_dir)
                     .map_err(|err| format!("remove '{}': {err}", game_dir.display()))?;
@@ -1088,7 +1158,11 @@ mod tests {
         register_brawlhalla(&fx);
 
         let acf = fs::read_to_string(fx.sd.acf_path(291550)).unwrap();
-        assert_eq!(acf, BRAWLHALLA_ACF);
+        // The client's own manifest, plus the namespace DroidDeck records next to the installdir.
+        assert_eq!(
+            acf.replace(&format!("\t\"{NAMESPACE}\"\t\t\"common\"\n"), ""),
+            BRAWLHALLA_ACF
+        );
 
         let redist = kv::parse_file(&fx.internal.acf_path(228980)).unwrap();
         assert_eq!(kv::get_u64(&redist, "SizeOnDisk"), 143055920 + 29212173);
@@ -1117,10 +1191,7 @@ mod tests {
         }
         // Registering twice changes nothing.
         register_brawlhalla(&fx);
-        assert_eq!(
-            fs::read_to_string(fx.sd.acf_path(291550)).unwrap(),
-            BRAWLHALLA_ACF
-        );
+        assert_eq!(fs::read_to_string(fx.sd.acf_path(291550)).unwrap(), acf);
         let redist = kv::parse_file(&fx.internal.acf_path(228980)).unwrap();
         assert_eq!(kv::get_u64(&redist, "SizeOnDisk"), 143055920 + 29212173);
         let _ = fs::remove_dir_all(&fx.base);
@@ -1373,14 +1444,72 @@ mod tests {
         let common = library.common_dir("Game");
         fs::create_dir_all(&common).unwrap();
         fs::write(common.join("a.bin"), b"ours").unwrap();
-        assert_eq!(adopt_staged(&library, 42, "Game"), 1);
+        assert_eq!(adopt_staged(&library, 42, "Game", false), 1);
         assert_eq!(fs::read(common.join("a.bin")).unwrap(), b"ours");
         assert_eq!(fs::read(common.join("sub/b.bin")).unwrap(), b"client");
-        assert_eq!(adopt_staged(&library, 42, ".."), 0);
+        assert_eq!(adopt_staged(&library, 42, "..", false), 0);
         fs::write(staging.join("c.bin"), b"client").unwrap();
         fs::write(library.acf_path(42), "\"AppState\"\n{\n\t\"StateFlags\"\t\t\"6\"\n}\n").unwrap();
-        assert_eq!(adopt_staged(&library, 42, "Game"), 0);
+        assert_eq!(adopt_staged(&library, 42, "Game", false), 0);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn staged_client_files_move_into_the_music_folder_for_soundtracks() {
+        let dir = std::env::temp_dir().join(format!("dd-adopt-music-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let library = LibraryRoot { host: dir.clone(), guest: "/lib".to_string() };
+        let staging = library.steamapps().join("downloading/42");
+        fs::create_dir_all(&staging).unwrap();
+        fs::write(staging.join("track.flac"), b"client").unwrap();
+        assert_eq!(adopt_staged(&library, 42, "Soundtrack", true), 1);
+        assert_eq!(fs::read(library.music_dir("Soundtrack").join("track.flac")).unwrap(), b"client");
+        assert!(!library.common_dir("Soundtrack").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn uninstall_removes_a_music_install_dir() {
+        let fx = Fixture::new("uninstall_music");
+        let music = fx.sd.music_dir("Soundtrack");
+        fs::create_dir_all(&music).unwrap();
+        fs::write(music.join("track.flac"), b"x").unwrap();
+        fs::write(fx.sd.acf_path(42), BRAWLHALLA_ACF.replace("291550", "42").replace("\"Brawlhalla\"", "\"Soundtrack\"")).unwrap();
+        update_libraryfolders(&fx.steam_root, &fx.sd.guest, 42, true).unwrap();
+        uninstall(42, &fx.steam_root, &fx.sd, &fx.libraries(), &|_, _, _| None).unwrap();
+        assert!(!music.exists());
+        assert!(!fx.sd.acf_path(42).exists());
+        let _ = fs::remove_dir_all(&fx.base);
+    }
+    #[test]
+    fn uninstall_takes_only_the_namespace_it_recorded() {
+        let fx = Fixture::new("namespace_pair");
+        let game = BRAWLHALLA_ACF
+            .replace("291550", "7")
+            .replace("\"installdir\"\t\t\"Brawlhalla\"", "\"installdir\"\t\t\"Pair\"");
+        let music = BRAWLHALLA_ACF
+            .replace("291550", "42")
+            .replace("\"name\"\t\t\"Brawlhalla\"", "\"name\"\t\t\"Soundtrack\"")
+            .replace("\"installdir\"\t\t\"Brawlhalla\"", "\"installdir\"\t\t\"Pair\"")
+            .replace(
+                "\"StateFlags\"\t\t\"4\"",
+                "\"StateFlags\"\t\t\"4\"\n\t\"DroidDeckNamespace\"\t\t\"music\"",
+            );
+        fs::write(fx.sd.acf_path(7), game).unwrap();
+        fs::write(fx.sd.acf_path(42), music).unwrap();
+        update_libraryfolders(&fx.steam_root, &fx.sd.guest, 7, true).unwrap();
+        update_libraryfolders(&fx.steam_root, &fx.sd.guest, 42, true).unwrap();
+        let game_dir = fx.sd.common_dir("Pair");
+        let music_dir = fx.sd.music_dir("Pair");
+        fs::create_dir_all(&game_dir).unwrap();
+        fs::write(game_dir.join("game.exe"), b"x").unwrap();
+        fs::create_dir_all(&music_dir).unwrap();
+        fs::write(music_dir.join("track.flac"), b"x").unwrap();
+        uninstall(42, &fx.steam_root, &fx.sd, &fx.libraries(), &|_, _, _| None).unwrap();
+        assert!(!music_dir.exists());
+        assert!(game_dir.join("game.exe").exists());
+        assert!(fx.sd.acf_path(7).exists());
+        let _ = fs::remove_dir_all(&fx.base);
     }
 
     #[test]
@@ -1389,7 +1518,7 @@ mod tests {
         let hl = BRAWLHALLA_ACF
             .replace("291550", "70")
             .replace("\"Brawlhalla\"", "\"Half-Life\"")
-            .replace("\t\"SharedDepots\"\n\t{\n\t\t\"228988\"\t\t\"228980\"\n\t}\n", "");
+            .replace("\t\"SharedDepots\"\n\t{\n\t\t\"228988\"\t\t\"228980\"\n\t}\n", "\t\"DroidDeckNamespace\"\t\t\"common\"\n");
         let cs = BRAWLHALLA_ACF
             .replace("291550", "10")
             .replace("\"name\"\t\t\"Brawlhalla\"", "\"name\"\t\t\"Counter-Strike\"")
@@ -1402,11 +1531,14 @@ mod tests {
         let game_dir = fx.sd.common_dir("Half-Life");
         fs::create_dir_all(&game_dir).unwrap();
         fs::write(game_dir.join("hl.exe"), b"x").unwrap();
+        // A soundtrack folder of that name says nothing about where the other game is.
+        fs::create_dir_all(fx.sd.music_dir("Half-Life")).unwrap();
 
         uninstall(70, &fx.steam_root, &fx.sd, &fx.libraries(), &|_, _, _| None).unwrap();
         assert!(!fx.sd.acf_path(70).exists());
         assert!(fx.sd.acf_path(10).exists());
         assert!(game_dir.join("hl.exe").exists());
+        fs::remove_dir(fx.sd.music_dir("Half-Life")).unwrap();
 
         uninstall(10, &fx.steam_root, &fx.sd, &fx.libraries(), &|_, _, _| None).unwrap();
         assert!(!fx.sd.acf_path(10).exists());

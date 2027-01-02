@@ -15,9 +15,9 @@ Java_com_droiddeck_launcher_wayland_WaylandCompositor_nativeSetFrameGenArmed(JNI
 }
 
 JNIEXPORT void JNICALL
-Java_com_droiddeck_launcher_wayland_WaylandCompositor_nativeSetFrameGenPacer(JNIEnv *env, jclass clazz, jboolean on) {
+Java_com_droiddeck_launcher_wayland_WaylandCompositor_nativeSetFrameGenPacer(JNIEnv *env, jclass clazz, jboolean zeroFg, jboolean ddfg) {
     (void)env; (void)clazz;
-    vkp_framegen_set_pacer(on ? 1 : 0);
+    vkp_framegen_set_pacer(zeroFg ? 1 : 0, ddfg ? 1 : 0);
 }
 
 JNIEXPORT void JNICALL

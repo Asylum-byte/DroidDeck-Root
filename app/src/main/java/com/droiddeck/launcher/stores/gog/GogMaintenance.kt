@@ -918,8 +918,8 @@ internal object GogMaintenance {
                         depotManifests = arrayOf(fallbackPlan.toString()),
                         cdnBases = emptyArray(),
                         folder = proposal.folder,
-                        workers = 1,
-                        processWorkers = 1,
+                        workers = workers,
+                        processWorkers = process.coerceIn(2, 32),
                         sortLargestFirst = false,
                         label = "gog maintenance fallback",
                         stop = stop,
@@ -955,6 +955,11 @@ internal object GogMaintenance {
                     file.put("sha256", GogFiles.hash(GogFiles.inside(proposal.folder, file.getString("path")), "SHA-256"))
                 return
             }
+            val tier = StoreDownloadTier.current(context)
+            val workers = tier.networkWindow.coerceIn(1, 128)
+            val process = tier.processWorkers.coerceIn(2, 32)
+            handle?.log("gog: maintenance tier=${tier.id} window=$workers process_workers=$process")
+            callback?.onLog("gog: maintenance tier=${tier.id} window=$workers process_workers=$process")
             val plan = JSONObject().put("files", proposal.target.files).put("oldFiles", proposal.before.files)
                 .put("patches", patches).put("links", links).put("patchLinks", patchLinks).put("downloadBytes", proposal.downloadBytes)
             val outcome = runNative(
@@ -963,8 +968,8 @@ internal object GogMaintenance {
                 depotManifests = arrayOf(plan.toString()),
                 cdnBases = emptyArray(),
                 folder = proposal.folder,
-                workers = 1,
-                processWorkers = 1,
+                workers = workers,
+                processWorkers = process,
                 sortLargestFirst = false,
                 label = "gog maintenance",
                 stop = stop,

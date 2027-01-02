@@ -142,4 +142,13 @@
     <string name="input_button_style">Vulling</string>
     <string name="input_button_style_solid">Effen</string>
     <string name="input_button_style_outline">Omtrek</string>
+    <string name="input_button_style_glass">Glas</string>
+    <string name="input_label_size">Tekstgrootte</string>
+    <string name="input_label_bold">Vet</string>
+    <string name="input_label_italic">Cursief</string>
+    <string name="input_label_color">Tekstkleur</string>
+    <string name="input_keyboard_key">Toetsenbordtoets</string>
+    <string name="input_key_combo">Combinatie</string>
+    <string name="input_avoid_cutout">Schermuitsparing vermijden</string>
+    <string name="input_safe_margin">Veilige marge</string>
 </resources>

@@ -26,6 +26,7 @@ class SteamStoreDiscardTest {
     private val context = RuntimeEnvironment.getApplication()
     private val guest = "/root/.local/share/Steam"
     private val common get() = File(LinuxRuntime.rootDir(context), "root/.local/share/Steam/steamapps/common")
+    private val music get() = File(LinuxRuntime.rootDir(context), "root/.local/share/Steam/steamapps/music")
 
     @Before
     fun clean() {
@@ -35,6 +36,64 @@ class SteamStoreDiscardTest {
     }
 
     private fun game(name: String) = File(common, name).apply { mkdirs(); File(this, "game.exe").writeText("x") }
+    private fun installed(appId: Int, installdir: String, namespace: String? = null) {
+        val text = buildString {
+            append("\"AppState\"\n{\n")
+            append("\t\"appid\"\t\t\"$appId\"\n")
+            append("\t\"name\"\t\t\"$installdir\"\n")
+            append("\t\"StateFlags\"\t\t\"4\"\n")
+            append("\t\"installdir\"\t\t\"$installdir\"\n")
+            if (namespace != null) append("\t\"DroidDeckNamespace\"\t\t\"$namespace\"\n")
+            append("}\n")
+        }
+        File(common.parentFile, "appmanifest_$appId.acf").writeText(text)
+    }
+
+    @Test
+    fun aCancelledMusicDownloadRemovesItsMusicFolder() {
+        val folder = File(music, "Soundtrack")
+        assertTrue(SteamStore.claimFolder(context, 8, guest, folder))
+        File(folder, "track.flac").writeText("x")
+        SteamStore.discardPartial(context, 8, guest)
+        assertFalse(folder.exists())
+        assertFalse(File(common, "Soundtrack").exists())
+    }
+
+    @Test
+    fun aMusicFolderDoesNotMatchARecordForTheGameFolderWithTheSameName() {
+        assertTrue(SteamStore.claimFolder(context, 7, guest, File(common, "Same")))
+        assertFalse(SteamStore.claimFolder(context, 7, guest, File(music, "Same")))
+        SteamStore.discardPartial(context, 7, guest)
+        assertFalse(File(common, "Same").exists())
+        assertFalse(File(music, "Same").exists())
+    }
+    @Test
+    fun aPartialSoundtrackGoesWhenAGameOfTheSameNameIsInstalled() {
+        game("Soundtrack")
+        installed(9, "Soundtrack")
+        val folder = File(music, "Soundtrack")
+        assertTrue(SteamStore.claimFolder(context, 8, guest, folder))
+        File(folder, "track.flac").writeText("x")
+        SteamStore.discardPartial(context, 8, guest)
+        assertFalse(folder.exists())
+        assertTrue(File(common, "Soundtrack/game.exe").isFile)
+    }
+    @Test
+    fun aPartialSoundtrackGoesWhenAnotherAppRecordsTheCommonFolder() {
+        installed(9, "Soundtrack", namespace = "common")
+        val folder = File(music, "Soundtrack")
+        assertTrue(SteamStore.claimFolder(context, 8, guest, folder))
+        SteamStore.discardPartial(context, 8, guest)
+        assertFalse(folder.exists())
+    }
+    @Test
+    fun aPartialSoundtrackStaysWhenNothingTellsTheFoldersApart() {
+        installed(9, "Soundtrack")
+        val folder = File(music, "Soundtrack")
+        assertTrue(SteamStore.claimFolder(context, 8, guest, folder))
+        SteamStore.discardPartial(context, 8, guest)
+        assertTrue(folder.exists())
+    }
 
     @Test
     fun aCancelledDownloadRemovesTheFolderItMade() {

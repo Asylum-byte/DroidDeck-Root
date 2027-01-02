@@ -127,12 +127,18 @@ internal class ControllerOverlayGeometry(
         }
     }
 
-    private fun shoulders() = mapOf(
-        InputControl.LT to Box(x(120f), y(96f), 80f, 34f),
-        InputControl.LB to Box(x(310f), y(96f), 80f, 34f),
-        InputControl.RB to Box(x(1290f), y(96f), 80f, 34f),
-        InputControl.RT to Box(x(1480f), y(96f), 80f, 34f),
-    )
+    private fun shoulders(): Map<InputControl, Box> {
+        val outer = Box(x(120f), y(96f), 80f, 34f)
+        val spacing = outer.width + 12f * unit
+        val left = max(x(120f), safe.left + outer.width / 2f)
+        val right = min(x(1480f), w - safe.right - outer.width / 2f)
+        return mapOf(
+            InputControl.LT to outer.at(left),
+            InputControl.LB to outer.at(max(x(310f), left + spacing)),
+            InputControl.RB to outer.at(min(x(1290f), right - spacing)),
+            InputControl.RT to outer.at(right),
+        )
+    }
 
     private fun face(cx: Float, cy: Float, offset: Float) = mapOf(
         InputControl.Y to Box(x(cx), y(cy) - offset * size, 58f),

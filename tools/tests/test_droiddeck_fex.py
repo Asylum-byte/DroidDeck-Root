@@ -52,6 +52,7 @@ class FexTestCase(unittest.TestCase):
             "FONT_RULES": str(self.tmp / "66-droiddeck-device-fonts.conf"),
             "OWN_FEX": str(self.tmp / "own"),
             "OWN_FEX_TAG": str(self.tmp / "own/share/fex-emu/.droiddeck-tag"),
+            "PROC_MAPS": str(self.tmp / "maps"),
             "CPUINFO": str(self.tmp / "cpuinfo"),
         }
         patcher = mock.patch.dict(G, patches)
@@ -1641,6 +1642,51 @@ class LaunchTest(FexTestCase):
         native.assert_called_once()
         emulated.assert_not_called()
 
+    def test_a_bundled_java_runtime_leaves_zgc_when_its_x86_heap_cannot_fit(self):
+        self.fex_tool()
+        self.runtime()
+        maps = self.tmp / "maps"
+
+        def host(top):
+            maps.write_text("5580000000-5580001000 r-xp 00000000 fe:00 1 /usr/bin/python3\n"
+                            "%x-%x rw-p 00000000 00:00 0 [stack]\n" % (top - 0x21000, top))
+
+        def app(name, jvm=elf(62) + b"\0UseZGC\0UseG1GC\0", where="usr/lib/game/runtime/lib/server"):
+            run = self.write(self.tmp / name / "AppRun", "#!/bin/sh\n", 0o755)
+            if jvm is not None:
+                self.write(self.tmp / name / where / "libjvm.so", jvm)
+            return run
+
+        def started(program, env=None):
+            with mock.patch("os.execve") as emulated:
+                _, said = self.quiet(FEX["launch"], [str(program)], dict(env or {}), "on")
+            return emulated.call_args[0][2], said
+
+        host(0x7FFFFFF000)
+        env, said = started(app("zgc"))
+        self.assertEqual(env["_JAVA_OPTIONS"], "-XX:+IgnoreUnrecognizedVMOptions -XX:+UnlockExperimentalVMOptions -XX:-UseZGC")
+        self.assertIn("39-bit address space", said)
+        env, _ = started(app("zgc"), {"_JAVA_OPTIONS": "-Xmx2g"})
+        self.assertEqual(env["_JAVA_OPTIONS"], "-Xmx2g -XX:+IgnoreUnrecognizedVMOptions -XX:+UnlockExperimentalVMOptions -XX:-UseZGC")
+        env, _ = started(app("jdk8", where="jre/lib/amd64/server", jvm=elf(62) + b"\0UseG1GC\0"))
+        self.assertNotIn("_JAVA_OPTIONS", env)
+        app("mixed", where="jre8/lib/amd64/server", jvm=elf(62) + b"\0UseG1GC\0")
+        env, _ = started(app("mixed", where="jre17/lib/server"))
+        self.assertEqual(env["_JAVA_OPTIONS"], "-XX:+IgnoreUnrecognizedVMOptions -XX:+UnlockExperimentalVMOptions -XX:-UseZGC")
+        env, _ = started(app("arm-jvm", jvm=elf(183) + b"\0UseZGC\0"))
+        self.assertNotIn("_JAVA_OPTIONS", env)
+        env, said = started(app("no-java", jvm=None), {"_JAVA_OPTIONS": "-Xmx2g"})
+        self.assertEqual(env["_JAVA_OPTIONS"], "-Xmx2g")
+        self.assertNotIn("ZGC", said)
+        env, _ = started(app("too-deep", where="a/b/c/d/e/f/g/server"))
+        self.assertNotIn("_JAVA_OPTIONS", env)
+        host(0xFFFFFFFFF000)
+        env, _ = started(app("zgc"))
+        self.assertNotIn("_JAVA_OPTIONS", env)
+        maps.unlink()
+        env, _ = started(app("zgc"))
+        self.assertNotIn("_JAVA_OPTIONS", env)
+
     def test_programs_that_bring_a_new_enough_runtime_get_the_vulkan_thunk(self):
         tool = self.fex_tool()
         self.runtime()
@@ -1672,6 +1718,8 @@ class LaunchTest(FexTestCase):
         self.assertIn("thunks on, its own Vulkan loader too", said)
         env, _ = started(app("kept"), {"LD_LIBRARY_PATH": "/game/lib"})
         self.assertEqual(env["LD_LIBRARY_PATH"], pinned + ":/game/lib")
+        env, _ = started(app("spaced"), {"LD_LIBRARY_PATH": "/Left 4 Dead 2/bin"})
+        self.assertEqual(env["LD_LIBRARY_PATH"], pinned + ":/Left 4 Dead 2/bin")
         env, _ = started(self.write(self.tmp / "elsewhere/run.sh", "#!/bin/sh\n", 0o755), decide=str(self.tmp / "new"))
         self.assertEqual(search(env), pinned)
         env, said = started(app("old-cxx", glibcxx=b"GLIBCXX_3.4.28"))
@@ -1696,6 +1744,16 @@ class LaunchTest(FexTestCase):
             FEX["main"](["steam", "waitforexitandrun", "/game/run.sh", "-a"])
             command, env, mode = G["launch"].call_args[0]
             self.assertEqual((command, mode), (["/game/run.sh", "-a"], "auto"))
+
+    def test_an_arm64_game_starts_directly_with_its_settings(self):
+        config = self.home / ".config/droiddeck/game-environment.json"
+        self.write(config, json.dumps({"version": 1, "games": {"20": {"MY_SETTING": "1"}}}))
+        game = self.write(self.tmp / "Native/game.sh", b"#!/bin/sh\n", 0o755)
+        with mock.patch.dict(G, {"GAME_ENVIRONMENT": str(config)}), mock.patch("os.execvpe") as started, \
+                mock.patch.dict(os.environ, {"SteamAppId": "20"}, clear=True):
+            FEX["main"](["native", str(game), "-a"])
+        program, command, env = started.call_args[0]
+        self.assertEqual((program, command, env.get("MY_SETTING")), (str(game), [str(game), "-a"], "1"))
 
     def test_steam_games_get_their_settings_and_linux_unity_keeps_tso(self):
         config = self.home / ".config/droiddeck/game-environment.json"
@@ -1722,6 +1780,30 @@ class LaunchTest(FexTestCase):
         config.unlink()
         self.assertEqual(started(unity, "10")[:2], ("1", None))
         self.assertEqual(started(other, "10")[:2], (None, None))
+
+    def test_native_left_4_dead_2_gets_vulkan_and_scout_libraries(self):
+        game = self.tmp / "Left 4 Dead 2"
+        run = self.write(game / "hl2.sh", "#!/bin/sh\n", 0o755)
+        self.write(game / "bin/libdxvk_d3d9.so", elf(3))
+        (game / "left4dead2").mkdir()
+
+        def started(*args):
+            with mock.patch.dict(G, {"launch": mock.Mock(return_value=0), "GAME_ENVIRONMENT": str(self.tmp / "none")}), \
+                    mock.patch.dict(os.environ, {"SteamAppId": "550"}, clear=True):
+                self.quiet(FEX["main"], ["steam", "waitforexitandrun", str(run), *args])
+                return G["launch"].call_args[0][0][1:]
+
+        self.assertEqual(started("-steam"), ["-steam", "-vulkan"])
+        self.assertEqual(started("-gl"), ["-gl"])
+
+        rootfs = self.tmp / "rootfs"
+        self.write(rootfs / "lib/i386-linux-gnu/libgcrypt.so.11", elf(3))
+        scout = Path(G["STEAM_ROOT"]) / "ubuntu12_32/steam-runtime"
+        for name in ("libpng12.so.0", "libgcrypt.so.11"):
+            self.write(scout / "lib/i386-linux-gnu" / name, elf(3))
+        folder, said = self.quiet(FEX["scout_libraries"], str(rootfs))
+        self.assertEqual(os.listdir(folder), ["libpng12.so.0"])
+        self.assertIn("libgtk-x11-2.0.so.0", said)
 
     def test_x86_64_proton_launches_keep_the_game_debug_and_graphics_logs(self):
         config = self.home / ".config/droiddeck/game-environment.json"

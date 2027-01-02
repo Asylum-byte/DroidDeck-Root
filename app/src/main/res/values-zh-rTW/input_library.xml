@@ -141,5 +141,14 @@
     <string name="input_dpad_style_buttons">分離按鍵</string>
     <string name="input_button_style">填充</string>
     <string name="input_button_style_solid">實心</string>
-    <string name="input_button_style_outline">描邊</string>
+    <string name="input_button_style_outline">空心</string>
+    <string name="input_button_style_glass">原生玻璃</string>
+    <string name="input_label_size">文字大小</string>
+    <string name="input_label_bold">粗體</string>
+    <string name="input_label_italic">斜體</string>
+    <string name="input_label_color">文字顏色</string>
+    <string name="input_keyboard_key">鍵盤按鍵</string>
+    <string name="input_key_combo">組合鍵</string>
+    <string name="input_avoid_cutout">避開螢幕缺口</string>
+    <string name="input_safe_margin">安全邊距</string>
 </resources>

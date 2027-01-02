@@ -14,6 +14,7 @@
 static pthread_mutex_t global_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct instance *instances;
 static struct device *devices;
+static struct device *single_device;
 
 void layer_log(const char *format, ...)
 {
@@ -46,6 +47,9 @@ struct instance *instance_from_handle(const void *dispatchable)
 struct device *device_from_handle(const void *dispatchable)
 {
     void *key = dispatch_key(dispatchable);
+    struct device *single = __atomic_load_n(&single_device, __ATOMIC_ACQUIRE);
+    if (single && single->key == key)
+        return single;
     pthread_mutex_lock(&global_lock);
     struct device *dev = devices;
     while (dev && dev->key != key)
@@ -679,6 +683,7 @@ static VKAPI_ATTR VkResult VKAPI_CALL CreateDevice(VkPhysicalDevice physical_dev
     pthread_mutex_lock(&global_lock);
     dev->next = devices;
     devices = dev;
+    __atomic_store_n(&single_device, devices && !devices->next ? devices : NULL, __ATOMIC_RELEASE);
     pthread_mutex_unlock(&global_lock);
 
     if (requested) {
@@ -708,8 +713,10 @@ static VKAPI_ATTR void VKAPI_CALL DestroyDevice(VkDevice device, const VkAllocat
     while (*link && (*link)->key != key)
         link = &(*link)->next;
     struct device *dev = *link;
-    if (dev)
+    if (dev) {
         *link = dev->next;
+        __atomic_store_n(&single_device, devices && !devices->next ? devices : NULL, __ATOMIC_RELEASE);
+    }
     pthread_mutex_unlock(&global_lock);
     if (!dev)
         return;

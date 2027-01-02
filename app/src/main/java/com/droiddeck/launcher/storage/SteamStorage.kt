@@ -31,6 +31,7 @@ object SteamStorage {
     private val APP_ID = Regex("^\\s*\"appid\"\\s*\"(\\d+)\"", RegexOption.MULTILINE)
     private val NAME = Regex("^\\s*\"name\"\\s*\"([^\"]*)\"", RegexOption.MULTILINE)
     private val INSTALL_DIR = Regex("^\\s*\"installdir\"\\s*\"([^\"]*)\"", RegexOption.MULTILINE)
+    private val NAMESPACE = Regex("^\\s*\"DroidDeckNamespace\"\\s*\"([^\"]*)\"", RegexOption.MULTILINE)
     private val STATE = Regex("^\\s*\"StateFlags\"\\s*\"(\\d+)\"", RegexOption.MULTILINE)
     private val LAST_PLAYED = Regex("^\\s*\"LastPlayed\"\\s*\"(\\d+)\"", RegexOption.MULTILINE)
     private val MAPPING = Regex("\"(\\d+)\"\\s*\\{\\s*\"name\"\\s*\"([^\"]*)\"")
@@ -54,6 +55,10 @@ object SteamStorage {
             LAST_PLAYED.find(text)?.groupValues?.get(1)?.toLongOrNull() ?: 0L,
         )
     }
+
+    /** The `common` vs `music` folder the install put this app in, when our install recorded one. */
+    fun namespace(manifestText: String): String? =
+        NAMESPACE.find(manifestText)?.groupValues?.get(1)?.takeIf { it == "common" || it == "music" }
 
     fun x64ClientPresent(root: File): Boolean = File(root, "steamrt64/steam").isFile ||
         File(root, "package/droiddeck-installed").isFile || File(root, "steamapps").isDirectory

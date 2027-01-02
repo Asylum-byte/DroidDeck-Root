@@ -32,8 +32,31 @@ int sc_layer_present(struct vkp_image *src, int src_fence, int scene_w, int scen
 int64_t sc_layer_copy_ns(void);
 
 int sc_layer_present_pass(const struct vkp_draw *draws, int n, int scene_w, int scene_h);
+/* For a queued GPU pass, fill in the returned feedback before the next game-layer operation.
+ * Discard runs on the compositor thread. Completion can run on any thread and hands off the present fence. */
+struct sc_layer_feedback {
+    const void *owner;
+    int cancelled, redraw;
+    uint64_t revision;   /* changes with the selected buffer or its geometry */
+    void (*discard)(void *data);
+    void (*complete)(void *data, uint64_t serial, int64_t completed_ns, int fence);
+    uint64_t serial;
+    void *data;
+};
+void sc_layer_surface_gone(const void *owner);
+void sc_layer_select_surface(const void *owner);
+
+struct sc_layer_submission {
+    int wait_for_gpu;   /* input: the compositor could not track a queued picture */
+    struct sc_layer_feedback feedback;
+    struct sc_layer_feedback *queued;
+    int submitted;   /* the original went straight to Android with its completion callback */
+    int dropped;
+    int use_compositor;   /* use the full scene if the display layer cannot track an original */
+};
 int sc_layer_present_generated(const struct vkp_draw *draws, int n_draws, const struct vkp_hdr_frame *hf,
-                               int scene_w, int scene_h, int composed, const struct droiddeck_color *color);
+                               int scene_w, int scene_h, int composed, const struct droiddeck_color *color,
+                               struct sc_layer_submission *submission);
 
 int sc_layer_present_hdr_scene(const struct vkp_draw *draws, int n, const struct vkp_hdr_frame *hf,
                                int scene_w, int scene_h, const struct droiddeck_color *color);
@@ -51,9 +74,14 @@ int sc_layer_present_overlay(struct vkp_image *src, const int geo[8], int transl
 
 /* Shows the queued frames (vk_present.h) that can be shown. With make_room the engine's answer for the oldest one is waited
  * for when the queue is full. Pictures that the display has no place for yet hold it up for 100 ms at most. queue_fd is
- * readable when the pictures that go to the display next are finished (-1: there are none). */
+ * readable when the next pictures are finished (-1 when empty or waiting on the retry timer). */
 void sc_layer_queue_pump(int make_room);
 int sc_layer_queue_fd(void);
+int sc_layer_queue_needs_retry(void);
+int sc_layer_original_waits(void);
+int sc_layer_room_fd(void);
+uint64_t sc_layer_queue_serial(void);
+void sc_layer_wait_pictures(void);
 /* At the start of a frame: frame generation takes the part of the NPU that the scaling filter leaves it. */
 void sc_layer_share_npu(void);
 

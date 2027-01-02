@@ -28,7 +28,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.droiddeck.launcher.PairingGuideActivity
 import com.droiddeck.launcher.R
+import com.droiddeck.launcher.agent.AgentDev
 import com.droiddeck.launcher.agent.AgentHarness
+import com.droiddeck.launcher.agent.ClaudeCode
 import com.droiddeck.launcher.agent.AgentHost
 import com.droiddeck.launcher.agent.AgentSetup
 import com.droiddeck.launcher.agent.AgentStorage
@@ -90,6 +92,7 @@ internal fun AgentSetupView(modifier: Modifier, firstControl: Modifier = Modifie
         val summary = if (AgentSetup.ready) buildList {
             add(stringResource(R.string.agent_summary_signed_in, AgentHost.harness.name))
             if (AgentSetup.status[Step.GITHUB] == Status.DONE) add(stringResource(R.string.agent_step_github))
+            if (AgentSetup.status[Step.GITLAB] == Status.DONE) add(stringResource(R.string.agent_step_gitlab))
             if (AgentSetup.status[Step.BUILD_TOOLS] == Status.DONE) add(stringResource(R.string.agent_summary_lab))
             if (AgentSetup.status[Step.PREPARE] == Status.DONE) add(stringResource(R.string.agent_summary_fast))
         }.joinToString(" · ") else steps.firstOrNull { it.required && AgentSetup.status[it] != Status.DONE }?.let { labels(it, AgentHost.harness.name).first }.orEmpty()
@@ -130,8 +133,9 @@ internal fun AgentSetupView(modifier: Modifier, firstControl: Modifier = Modifie
                     title, detail, divider = index < steps.lastIndex && !showKey,
                     detailLines = if (questConnection) Int.MAX_VALUE else 2,
                 ) {
-                    val blocked = (step in setOf(Step.SIGN_IN, Step.GITHUB, Step.BUILD_TOOLS) && AgentSetup.status[Step.INSTALL] != Status.DONE) ||
-                        (step == Step.PREPARE && AgentSetup.status[Step.BUILD_TOOLS] != Status.DONE)
+                    val blocked = (step in setOf(Step.SIGN_IN, Step.GITHUB, Step.GITLAB, Step.BUILD_TOOLS) && AgentSetup.status[Step.INSTALL] != Status.DONE) ||
+                        (step in setOf(Step.PREPARE, Step.REMOTES) && AgentSetup.status[Step.BUILD_TOOLS] != Status.DONE) ||
+                        (step == Step.REMOTES && AgentSetup.status[Step.GITLAB] != Status.DONE)
                     if (keyed) {
                         if (pending && harness.free) SecondaryButton(stringResource(R.string.agent_action_free), compact = true) { AgentSetup.useFree(context) }
                         else if (status == Status.DONE) {
@@ -158,6 +162,8 @@ internal fun AgentSetupView(modifier: Modifier, firstControl: Modifier = Modifie
                 }
             }
         }
+        // Also while Remote Control runs, so its switch stays reachable if the build tools go.
+        if (AgentSetup.status[Step.BUILD_TOOLS] == Status.DONE || AgentDev.remoteControl) DevelopmentCard()
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.agent_drawer_inline), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground)
@@ -181,6 +187,102 @@ internal fun AgentSetupView(modifier: Modifier, firstControl: Modifier = Modifie
             },
             onDismiss = { signOutTarget = null },
         )
+    }
+}
+
+/** The installed build against origin/main, the merge request form and Remote Control, once the checkout is there. */
+@Composable
+private fun DevelopmentCard() {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    val pal = LocalPalette.current
+    val remotes = AgentSetup.status[Step.REMOTES]
+    LaunchedEffect(remotes) { AgentDev.refresh(context) }
+    // Branches made in DroidDeck's terminal meanwhile show up on return; refresh skips a check already running.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        var left = false
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) left = true
+            if (event == Lifecycle.Event.ON_RESUME && left) {
+                left = false
+                AgentDev.refresh(context)
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    val checkout = AgentDev.checkout
+    val running = AgentDev.running
+    val detail = AgentDev.detail
+    val branchResult = detail?.takeIf { it.action == AgentDev.Action.BRANCH }
+    val requestResult = detail?.takeIf { it.action == AgentDev.Action.MERGE_REQUEST }
+    val checkDetail = detail?.takeIf { it.action == null }?.text
+    Column(Modifier.fillMaxWidth().clip(Shape14).background(colors.surface).border(1.dp, pal.line, Shape14)) {
+        Text(
+            stringResource(R.string.agent_dev_title), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground,
+            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp),
+        )
+        val installed = checkout?.installed?.take(7)
+        val buildLine = when {
+            branchResult != null -> branchResult.text
+            checkout == null -> checkDetail ?: stringResource(R.string.common_checking)
+            checkout.main.isEmpty() -> stringResource(R.string.agent_dev_no_main, installed.orEmpty())
+            checkout.behind == null -> stringResource(R.string.agent_dev_build_unknown, installed.orEmpty(), checkout.main.take(7))
+            // Without a fresh fetch, main may be old: no claim that the build matches it or how far behind it is.
+            !checkout.fetched -> stringResource(R.string.agent_dev_build_unknown, installed.orEmpty(), checkout.main.take(7))
+            checkout.current -> stringResource(R.string.agent_dev_build_current, installed.orEmpty())
+            checkout.behind == 0 -> stringResource(R.string.agent_dev_build_unknown, installed.orEmpty(), checkout.main.take(7))
+            else -> stringResource(R.string.agent_dev_build_behind, installed.orEmpty(), checkout.main.take(7), checkout.behind)
+        }
+        CheckRow(
+            when {
+                running == AgentDev.Action.BRANCH || AgentDev.checking -> CheckState.BUSY
+                branchResult?.ok == false || (checkout == null && checkDetail != null) || checkout?.fetched == false -> CheckState.WARN
+                else -> CheckState.OK
+            },
+            stringResource(R.string.agent_dev_build), buildLine,
+        ) {
+            SecondaryButton(stringResource(R.string.agent_dev_branch), enabled = running == null && installed != null, compact = true) {
+                AgentDev.branchFromInstalled(context)
+            }
+        }
+        val signedIn = AgentSetup.status[Step.GITLAB] == Status.DONE
+        val branch = checkout?.branch.orEmpty()
+        val requestLine = when {
+            requestResult != null -> requestResult.text
+            !signedIn -> stringResource(R.string.agent_dev_mr_sign_in)
+            checkout != null && !checkout.remotes -> stringResource(R.string.agent_dev_mr_remotes)
+            branch.isEmpty() -> stringResource(R.string.agent_dev_mr_none)
+            else -> stringResource(R.string.agent_dev_mr_branch, branch)
+        }
+        // Kept while it runs after a switch to another agent, so it can still be turned off.
+        val showRemoteControl = AgentHost.harness == ClaudeCode || AgentDev.remoteControl
+        val canOpen = running == null && signedIn && checkout?.remotes == true && branch.isNotEmpty()
+        CheckRow(
+            when {
+                running == AgentDev.Action.MERGE_REQUEST -> CheckState.BUSY
+                requestResult?.ok == false -> CheckState.WARN
+                canOpen || requestResult != null -> CheckState.OK
+                else -> CheckState.WARN
+            },
+            stringResource(R.string.agent_dev_mr), requestLine, divider = showRemoteControl,
+        ) {
+            SecondaryButton(stringResource(R.string.agent_dev_mr_open), enabled = canOpen, compact = true) { AgentDev.openMergeRequest(context, branch) }
+        }
+        if (showRemoteControl) {
+            val signedInClaude = AgentSetup.status[Step.SIGN_IN] == Status.DONE
+            CheckRow(
+                if (AgentDev.remoteControl) CheckState.OK else CheckState.WARN,
+                stringResource(R.string.agent_remote_control), AgentDev.remoteControlDetail ?: stringResource(R.string.agent_remote_control_hint),
+                divider = false, detailLines = 3,
+            ) {
+                ToggleSwitch(
+                    AgentDev.remoteControl, enabled = signedInClaude || AgentDev.remoteControl, label = stringResource(R.string.agent_remote_control),
+                    modifier = Modifier.testTag("setting-agent-remote-control"),
+                ) { AgentDev.setRemoteControl(context, it) }
+            }
+        }
     }
 }
 
@@ -295,15 +397,18 @@ private fun labels(step: Step, harness: String, keyed: Boolean = false): Pair<St
     Step.INSTALL -> stringResource(R.string.agent_step_install, harness) to stringResource(R.string.agent_step_install_hint)
     Step.SIGN_IN -> stringResource(R.string.agent_step_sign_in, harness) to stringResource(if (keyed) R.string.agent_step_sign_in_key_hint else R.string.agent_step_sign_in_hint)
     Step.GITHUB -> stringResource(R.string.agent_step_github) to stringResource(R.string.agent_step_github_hint)
+    Step.GITLAB -> stringResource(R.string.agent_step_gitlab) to stringResource(R.string.agent_step_gitlab_hint)
     Step.BUILD_TOOLS -> stringResource(R.string.agent_step_build) to stringResource(R.string.agent_step_build_hint)
+    Step.REMOTES -> stringResource(R.string.agent_step_remotes) to stringResource(R.string.agent_step_remotes_hint)
     Step.PREPARE -> stringResource(R.string.agent_step_prepare) to stringResource(R.string.agent_step_prepare_hint)
 }
 
 private fun action(step: Step): Int = when (step) {
     Step.CONNECTION -> if (QuestExperimental.isSupported()) R.string.agent_action_allow else R.string.agent_action_pair
     Step.INSTALL -> R.string.agent_action_install
-    Step.SIGN_IN, Step.GITHUB -> R.string.agent_action_sign_in
+    Step.SIGN_IN, Step.GITHUB, Step.GITLAB -> R.string.agent_action_sign_in
     Step.BUILD_TOOLS -> R.string.agent_action_install
+    Step.REMOTES -> R.string.agent_action_set_up
     Step.PREPARE -> R.string.agent_action_prepare
 }
 

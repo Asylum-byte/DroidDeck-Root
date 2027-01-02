@@ -3,6 +3,9 @@ package com.droiddeck.launcher.frontend
 import android.content.Context
 import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.stores.SteamLiveShortcuts
+import com.droiddeck.launcher.stores.Store
+import com.droiddeck.launcher.stores.StoreGameSidecar
+import com.droiddeck.launcher.stores.StoreLaunch
 import java.io.File
 
 object AddedGameEdits {
@@ -30,6 +33,9 @@ object AddedGameEdits {
     }
 
     fun setLaunchOptions(context: Context, folder: String, options: String): AddedGames.Game? {
+        // A wrapper written by an earlier version may not forward them yet. EA's is rewritten by the scan.
+        StoreGameSidecar.read(File(folder))?.takeIf { it.isInstalled && it.store != Store.EA && it.store.supportsLaunchOptions }
+            ?.let { runCatching { StoreLaunch.refreshLauncher(File(folder), it) } }
         SessionPrefs.setAddedGameLaunch(context, folder, options)
         return apply(context, folder)
     }

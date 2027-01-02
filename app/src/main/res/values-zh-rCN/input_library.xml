@@ -22,7 +22,7 @@
     <string name="input_empty_elements">先往布局里添加控件，再为它们指定动作。</string>
     <string name="input_save_failed">无法保存输入设置</string>
     <string name="input_name">名称</string>
-    <string name="input_start_from">起始自</string>
+    <string name="input_start_from">基于配置</string>
     <string name="input_element_button">按键</string>
     <string name="input_element_stick">摇杆</string>
     <string name="input_element_trackpad">触控板</string>
@@ -52,7 +52,7 @@
     <string name="input_screen_visibility">显示</string>
     <string name="input_visibility_shared">对所有配置生效。游戏模式下没接手柄时，Auto 会显示主屏控制。</string>
     <string name="input_edit_layout">在屏幕上编辑</string>
-    <string name="input_saved_layouts">已保存的布局…</string>
+    <string name="input_saved_layouts">布局库</string>
     <string name="input_saved_layouts_hint">选择一个布局或自建一个</string>
     <string name="input_assign_actions">按键动作</string>
     <string name="input_shared_with">与 %1$s 共享。修改也会应用到这些配置。</string>
@@ -141,5 +141,14 @@
     <string name="input_dpad_style_buttons">分离按键</string>
     <string name="input_button_style">填充</string>
     <string name="input_button_style_solid">实心</string>
-    <string name="input_button_style_outline">描边</string>
+    <string name="input_button_style_outline">空心</string>
+    <string name="input_button_style_glass">原生玻璃</string>
+    <string name="input_label_size">字号</string>
+    <string name="input_label_bold">粗体</string>
+    <string name="input_label_italic">斜体</string>
+    <string name="input_label_color">文字颜色</string>
+    <string name="input_keyboard_key">键盘按键</string>
+    <string name="input_key_combo">组合键</string>
+    <string name="input_avoid_cutout">避开屏幕缺口</string>
+    <string name="input_safe_margin">安全边距</string>
 </resources>

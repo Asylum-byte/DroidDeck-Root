@@ -35,7 +35,8 @@ Fixed: a crash in the Venus guest driver, about 20 s after launch, with a black 
 Other open problems:
 - Steam's UI blocks 30 s at a time on `IClientFriends::GetVoiceMicrophoneVolume`. A launch looks stuck on "Launching" even after the game died.
 - The render server aborts ("pthread_mutex_lock called on a destroyed mutex") when a context dies after an error. Not fixed.
-- The phone runs short of memory: about 1-2 GB free during a session. BC decoding makes textures 4-8x bigger.
+- The phone runs short of memory: about 1-2 GB free during a session. BC1-BC5 uploads are re-encoded to
+  ETC2/EAC compressed formats (same block sizes as BC) instead of inflating to RGBA8/RGBA16F.
 - Prototype 13 is not debuggable, so private-storage access through `adb run-as` is unavailable.
   - To debug again: add `debuggable true` to the `release` build type in `app/build.gradle`, rebuild, reinstall. Keep it out of commits.
   - A debuggable build shows a harmless "not 16 KB-compatible" dialog.
@@ -118,10 +119,14 @@ What it does, per feature:
   - DXVK passes shader code inline (`VkShaderModuleCreateInfo` in the stage), so its pipelines qualify.
   - Mali has no `graphicsPipelineLibraryIndependentInterpolationDecoration`, so DXVK compiles whole pipelines and the layer sees both stages.
 - `shaderCullDistance`: dropped.
-- `textureCompressionBC`: BC1-BC7 images are created as RGBA8, R8, RG8 or RGBA16F.
-  - Every upload into one is decoded on the CPU with `bcdec` while the copy is recorded.
+- `textureCompressionBC`: BC1-BC5 images are created as ETC2/EAC compressed formats, so textures keep
+  their compressed size instead of inflating 4-8x (BC1_RGB → ETC2_R8G8B8, BC1_RGBA → ETC2_R8G8B8A1,
+  BC2/BC3 → ETC2_R8G8B8A8, BC4 → EAC_R11, BC5 → EAC_R11G11, signed BC4/5 → signed EAC).
+  BC6H stays RGBA16F, and BC7 stays RGBA8 so that UI and gradients lose nothing.
+  - Every upload into one is decoded on the CPU with `bcdec` and re-encoded to ETC2/EAC while the
+    copy is recorded.
   - The source must be memory the application has mapped; DXVK's staging memory is.
-  - Decoded texels go through the layer's own staging buffers, recycled when the command buffer is reset.
+  - Encoded blocks go through the layer's own staging buffers, recycled when the command buffer is reset.
   - Copies from a BC image into a buffer, and between BC and uncompressed images, are skipped with a warning.
 - `dualSrcBlend`: reports maxFragmentDualSrcAttachments 1. DXVK 2.x and 3.x require it for D3D11.
   - Fragment outputs with `Index 1` become Private, in shader modules and in inline stage code.
@@ -188,7 +193,7 @@ Files:
 - `layer.c`: loader plumbing, feature and limit reporting, device creation, the hook table.
 - `pipeline.c`: pipelines, shader modules, viewports.
 - `spirv.c`: the SPIR-V rewriter for clip and cull distances and the second blend source, and the version cap.
-- `bc.c`: BC formats, images and uploads.
+- `bc.c`, `bc_etc.h`: BC formats, images and CPU re-encoding to ETC2/EAC blocks.
 - `VkLayer_droiddeck_mali_compat.json`: implicit layer manifest.
 
 When it is active:
@@ -241,6 +246,10 @@ App (Kotlin/C):
 - `vn_queue_submission_init_syncs` submits only the sync slots it filled.
 - Timeline semaphores free all `queue_count + 1` renderer syncs. Upstream freed one too few and leaked a vtest sync each.
 - `vn_queue_submit` runs under a per-queue `submit_mutex`. The async present thread raced the app's submits; see Status.
+- Pipelines are created synchronously under vtest, on the thread that created the device too.
+  - Upstream sends that thread's creates without waiting and assumes they succeed. A phone's Mali driver can refuse one, and the render server then has no object for the id.
+  - The next command that names it, such as `vkCmdBindPipeline`, is fatal to the whole context. A Mali-G52 MC2 lost Steam's web helper this way two seconds after Big Picture appeared.
+  - Waiting returns the driver's error to the application, and Venus frees the failed handles.
 - WSI's CPU readback buffer goes to Mali's hidden cached memory type; see Performance.
   - `vn_physical_device`: keeps the renderer's real memory flags, and picks the hidden type under vtest.
   - `vn_renderer_vtest.c`: flush and invalidate of incoherent memory are `DMA_BUF_IOCTL_SYNC` on the bo's dma-buf.
@@ -261,6 +270,8 @@ App (Kotlin/C):
 - Image and buffer queries report "importable dma-buf" as exportable too. gamescope keeps only exportable modifiers.
 - Exports of any memory type go through that allocator.
 - Logs what the driver reports, and failed allocations.
+
+`tools/venus/virglrenderer-log-refused-pipeline.patch`: when the driver refuses a graphics or compute pipeline, the render server logs the `VkResult` and the number of pipelines.
 
 `tools/gamescope/patches/0927-shm-buffers-upload-every-commit.patch`:
 - Xwayland has no glamor here, so it reuses about three wl_shm buffers with new pixels.

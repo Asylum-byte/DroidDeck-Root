@@ -36,7 +36,7 @@ class ExplorerPickTest {
 
     private fun gameFolder(path: String = "Rom/Game"): File = File(Environment.getExternalStorageDirectory(), path).apply {
         mkdirs()
-        listOf("game.exe", "Other.EXE", "notes.txt", "cover.jpg").forEach { File(this, it).writeText("x") }
+        listOf("game.exe", "Other.EXE", "Launch.bat", "Play.CMD", "notes.txt", "cover.jpg").forEach { File(this, it).writeText("x") }
     }
 
     private fun allFilesAccess(granted: Boolean) {
@@ -56,11 +56,16 @@ class ExplorerPickTest {
         val folder = gameFolder()
         show(folder) { picked = it }
         compose.onNodeWithText("Other.EXE").assertExists()
+        compose.onNodeWithText("Launch.bat").assertExists()
+        compose.onNodeWithText("Play.CMD").assertExists()
         compose.onNodeWithText("notes.txt").assertDoesNotExist()
         compose.onNodeWithText("cover.jpg").assertDoesNotExist()
         compose.onNodeWithText("game.exe").performClick()
         compose.waitForIdle()
         assertEquals(File(folder, "game.exe"), picked)
+        compose.onNodeWithText("Launch.bat").performClick()
+        compose.waitForIdle()
+        assertEquals(File(folder, "Launch.bat"), picked)
     }
 
     @Test fun `the whole folder can be added at once`() {

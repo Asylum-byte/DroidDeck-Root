@@ -428,14 +428,13 @@ dd_anticheat_files() {
   printf '%s' "$markers"
 }
 
-dd_anticheat() {
-  case ${verb:-} in waitforexitandrun | run) ;; *) return 0 ;; esac
-  case ${DROIDDECK_ANTICHEAT:-auto} in off | 0 | false) return 0 ;; esac
-  local game=${STEAM_COMPAT_INSTALL_PATH:-} found markers= near= near_markers= marker eac= battleye= tool runtime= up=0
+dd_anticheat_search() {
+  local markers= near= near_markers= marker up=0
+  game=${STEAM_COMPAT_INSTALL_PATH:-}
   if [ ! -d "$game" ] || [ "$game" = / ]; then
     game=$(dirname -- "${1:-}")
-    [ -d "$game" ] && [ "$game" != / ] || return 0
-    game=$(CDPATH= cd -P -- "$game" 2>/dev/null && pwd -P) || return 0
+    [ -d "$game" ] && [ "$game" != / ] || return 1
+    game=$(CDPATH= cd -P -- "$game" 2>/dev/null && pwd -P) || return 1
     while :; do
       if [ -f "$game/.droiddeck-store.json" ]; then markers=$(dd_anticheat_files "$game" 45; printf '\\n%s' "$near_markers"); break; fi
       if [ -z "$near_markers" ]; then
@@ -464,7 +463,40 @@ dd_anticheat() {
     esac
   done <<< "$markers"
   found=${eac:-$battleye}
-  [ -n "$found" ] || return 0
+  [ -n "$found" ]
+}
+
+dd_anticheat_bridge() {
+  local runtime
+  if [ -n "$eac" ] && runtime=$(dd_anticheat_runtime "${PROTON_EAC_RUNTIME:-}" "Proton EasyAntiCheat Runtime" easyanticheat_x64.so); then
+    export PROTON_EAC_RUNTIME="$runtime"
+    found=$eac
+  elif [ -n "$battleye" ] && runtime=$(dd_anticheat_runtime "${PROTON_BATTLEYE_RUNTIME:-}" "Proton BattlEye Runtime" beclient_x64.so); then
+    export PROTON_BATTLEYE_RUNTIME="$runtime"
+    found=$battleye
+  else
+    return 1
+  fi
+}
+
+dd_anticheat_x86_64() {
+  case ${verb:-} in waitforexitandrun | run) ;; *) return 0 ;; esac
+  case ${DROIDDECK_ANTICHEAT:-auto} in off | 0 | false) return 0 ;; esac
+  local game found eac= battleye=
+  dd_anticheat_search "$@" || return 0
+  DD_AC_ROOT=${STEAM_COMPAT_CLIENT_INSTALL_PATH:-${XDG_DATA_HOME:-$HOME/.local/share}/Steam}
+  if dd_anticheat_bridge; then
+    echo "droiddeck-proton: anti-cheat files in ${found#$game/}; this x86-64 tool runs with its Proton runtime" >&2
+  else
+    echo "droiddeck-proton: anti-cheat files in ${found#$game/}; its Proton runtime is not installed" >&2
+  fi
+}
+
+dd_anticheat() {
+  case ${verb:-} in waitforexitandrun | run) ;; *) return 0 ;; esac
+  case ${DROIDDECK_ANTICHEAT:-auto} in off | 0 | false) return 0 ;; esac
+  local game found eac= battleye= tool
+  dd_anticheat_search "$@" || return 0
   case ${DD_AC_TOOL:-DroidDeck-Proton} in
     DroidDeck-Proton*) ;;
     *)
@@ -486,21 +518,13 @@ dd_anticheat() {
     echo "droiddeck-proton: anti-cheat files in ${found#$game/}; no x86-64 DroidDeck-Proton is installed, so this launch stays on ARM64 and the x86-64 build is queued for download" >&2
     return 0
   fi
-  if [ -n "$eac" ] && runtime=$(dd_anticheat_runtime "${PROTON_EAC_RUNTIME:-}" "Proton EasyAntiCheat Runtime" easyanticheat_x64.so); then
-    export PROTON_EAC_RUNTIME="$runtime"
-    found=$eac
-  elif [ -n "$battleye" ] && runtime=$(dd_anticheat_runtime "${PROTON_BATTLEYE_RUNTIME:-}" "Proton BattlEye Runtime" beclient_x64.so); then
-    export PROTON_BATTLEYE_RUNTIME="$runtime"
-    found=$battleye
-  else
-    runtime=
-  fi
-  if [ -z "$runtime" ]; then
+  if ! dd_anticheat_bridge; then
     echo "droiddeck-proton: anti-cheat files in ${found#$game/}; its Proton runtime is not installed, so this launch stays on ARM64" >&2
     return 0
   fi
   dd_game_cpus
   declare -F dd_components >/dev/null && dd_components "$tool"
+  declare -F dd_libpath >/dev/null && dd_libpath
   if declare -F dd_store_launch >/dev/null; then
     DD_RUN_PROTON="$tool/proton"; export DD_RUN_PROTON
     dd_store_launch "$@"
@@ -735,8 +759,10 @@ fi
 dd_light
 if dd_x86_64_proton "$here"; then
   dd_arm64_store_proton "$here"
+  dd_anticheat_x86_64 "$@"
   DD_RUN_PROTON="$here/%s"; export DD_RUN_PROTON
   dd_game_cpus
+  dd_libpath
   dd_store_launch "$@"
   DD_STORE_ARGS=("$@")
   dd_run "${DD_TASKSET[@]}" /usr/local/bin/droiddeck-fex proton "$here/%s" "$verb" "$@"
@@ -2344,6 +2370,8 @@ def app_order(app):
 
 DEFERRED_GAME_TOOL = object()
 NATIVE_CHOICE = object()
+# The player asked DroidDeck for the game's own Linux build: no compatibility tool, or FEX when that build is x86 only.
+NATIVE_REQUEST = object()
 
 
 def plan_mapping(current, installed, runnable, default, auto, native=None, picks=(), overrides=None, managed=None,
@@ -2369,7 +2397,7 @@ def plan_mapping(current, installed, runnable, default, auto, native=None, picks
                     changes[app] = None
                 continue
             if app in overrides:
-                target = overrides[app]
+                target = None if overrides[app] is NATIVE_REQUEST else overrides[app]
                 if target is not DEFERRED_GAME_TOOL and (target or None) != (name or None):
                     changes[app] = target or None
             elif name and (name == auto.get(app) or unrunnable(name, runnable) or name.lower() in removed):
@@ -2378,6 +2406,12 @@ def plan_mapping(current, installed, runnable, default, auto, native=None, picks
         if app in overrides:
             target = overrides[app]
             if target is DEFERRED_GAME_TOOL:
+                continue
+            if target is NATIVE_REQUEST:
+                # Without a tool, Steam runs a game that Valve gave a Proton with that Proton, so its Linux build never downloads.
+                wanted = FEX_TOOL if app in proton_picks or needs_fex and needs_fex(app) else ""
+                if name != wanted:
+                    changes[app] = wanted or None
                 continue
             target = target or default
             if name != target:
@@ -2553,9 +2587,13 @@ def write_game_requests(requests, original, directory=None):
         return write_json(path, {"version": 1, "games": requests})
 
 
+def native_request(request):
+    return isinstance(request, dict) and request.get("native") is True
+
+
 def valid_game_request(app, request):
     return (isinstance(app, str) and re.fullmatch(r"[1-9][0-9]*", app) is not None and int(app) <= 0xFFFFFFFF and
-            (request is None or isinstance(request, dict) and isinstance(request.get("dir"), str) and
+            (request is None or native_request(request) or isinstance(request, dict) and isinstance(request.get("dir"), str) and
              request["dir"] != "" and isinstance(request.get("valve"), bool)))
 
 
@@ -2566,7 +2604,30 @@ def previous_game_requests(requests, state):
     return dict(requests) if "tools" in state else {}
 
 
-def settle_game_requests(requests, state, current, catalog, missing_is_cleared=False, removed=(), mac=None):
+def native_selections(requests, state, current, live, saved, valve_tools):
+    """Steam answers for a game without a tool with the one it would inherit. For an applied native request that is a
+    player's pick only when Steam's config names it after having been seen without one; otherwise nothing is picked."""
+    applied = previous_game_requests(requests, state)
+    before = state.get("native_cleared") if isinstance(state.get("native_cleared"), list) else []
+    cleared = set()
+    for app, request in requests.items():
+        if not native_request(request) or applied.get(app) != request:
+            continue
+        written = None if saved is None else saved.get(app, "")
+        if app in before or written in ("", FEX_TOOL):
+            cleared.add(app)
+        # Steam writes its config later than it changes a game's tool, so the config can still hold the old Proton.
+        if app in live and live[app] in ("", None, FEX_TOOL):
+            current[app] = live[app] or ""
+            continue
+        inherited = {VALVE_DEPOTS.get(name, name) for name in (current.get("0"), valve_tools.get(app))}
+        if app in live and VALVE_DEPOTS.get(live[app], live[app]) in inherited and not (app in cleared and written == live[app]):
+            current[app] = ""
+    state["native_cleared"] = sorted(cleared, key=app_order)
+
+
+def settle_game_requests(requests, state, current, catalog, missing_is_cleared=False, removed=(), mac=None, saved=False):
+    """saved: current was read from Steam's config, which can still hold a tool that a native request cleared live."""
     applied = previous_game_requests(requests, state)
     mac = set(mac or ()) | set(state["mac"] if isinstance(state.get("mac"), list) else ())
     by_name = {t["name"]: t for t in catalog}
@@ -2577,6 +2638,12 @@ def settle_game_requests(requests, state, current, catalog, missing_is_cleared=F
             del out[app]
             continue
         if not valid_game_request(app, request) or app not in applied or applied[app] != request:
+            continue
+        if native_request(request):
+            tool = by_name.get(current.get(app)) or by_name.get(built_from(current.get(app), catalog))
+            if (tool and tool["dir"] and tool["name"] not in (FEX_TOOL, MAC_TOOL) and
+                    (not saved or app in state.get("native_cleared", ()))):
+                out[app] = {"valve": tool["valve"], "dir": tool["dir"]}
             continue
         if request is None:
             del out[app]
@@ -2604,7 +2671,7 @@ def settle_game_requests(requests, state, current, catalog, missing_is_cleared=F
 def settled_game_requests(state, current, catalog, missing_is_cleared=False, directory=None, removed=(), mac=None):
     for _ in range(2):
         requests, text = read_game_requests(directory)
-        settled, moved = settle_game_requests(requests, state, current, catalog, missing_is_cleared, removed, mac)
+        settled, moved = settle_game_requests(requests, state, current, catalog, missing_is_cleared, removed, mac, saved=True)
         if not moved or write_game_requests(settled, text, directory):
             return settled
     return None
@@ -2628,6 +2695,9 @@ def requested_games(requests, catalog, runnable=None):
             continue
         if request is None:
             resolved[app] = None
+            continue
+        if native_request(request):
+            resolved[app] = NATIVE_REQUEST
             continue
         if (not isinstance(request, dict) or not isinstance(request.get("dir"), str) or
                 not request["dir"] or not isinstance(request.get("valve"), bool)):
@@ -2971,7 +3041,8 @@ def register_default(config_path, apps=(), protect=(), default=None, catalog=Non
         overrides = requested_games(requests or {}, catalog)
         managed = state.get("auto", {}).keys() if isinstance(state.get("auto"), dict) else ()
         native_choices = state.get("native_choices", ())
-        native = native_targets(steam_root, set(apps) | set(picks) | set(managed) | set(native_choices))
+        native = native_targets(steam_root, set(apps) | set(picks) | set(managed) | set(native_choices) | set(overrides))
+        state["linux_builds"] = sorted(native, key=app_order)
         if linux_tool != FEX_TOOL:
             native = {app: linux_tool if tool == FEX_TOOL else tool for app, tool in native.items()}
         if linux is not None:
@@ -2996,6 +3067,7 @@ def register_default(config_path, apps=(), protect=(), default=None, catalog=Non
         state["native_choices"] = sorted(app for app, tool in auto.items() if tool is NATIVE_CHOICE)
         state["picked"] = picked_after(current, changes)
         state["games_applied"] = applied_game_requests(requests, overrides, state)
+        state["native_cleared"] = sorted((app for app, tool in overrides.items() if tool is NATIVE_REQUEST), key=app_order)
         if linux is not None:
             state["linux"] = sorted(set(linux), key=app_order)
         state.pop("native", None)

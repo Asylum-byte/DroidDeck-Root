@@ -110,6 +110,7 @@ class ModeSettings(
     val backHold: Boolean = true,
     val backActionsInverted: Boolean = false,
     val directAudio: Boolean?,
+    val surroundSound: Boolean? = null,
     val mic: Boolean?,
     val gameStorage: String? = null,
     val storageOptions: List<com.droiddeck.launcher.session.GameStorage.Option> = emptyList(),
@@ -183,6 +184,7 @@ class ModeSettingsActions(
     val onBackHold: (Boolean) -> Unit = {},
     val onBackActionsInverted: (Boolean) -> Unit = {},
     val onDirectAudio: (Boolean) -> Unit,
+    val onSurroundSound: (Boolean) -> Unit = {},
     val onMic: (Boolean) -> Unit,
     val onGameStorage: (path: String, label: String) -> Unit = { _, _ -> },
     val onPickGameStorageFolder: () -> Unit = {},
@@ -378,10 +380,7 @@ fun ModeSheetRows(s: ModeSettings, a: ModeSettingsActions, tab: String, extras: 
             if (SessionPrefs.upscalerIsSpatial(s.upscaler) && s.frameGen.engine != FrameGen.ENGINE_OFF) {
                 // This dialog reads no session's state, so the line states Auto's rule and names no order in use.
                 val orderHint = if (s.upscaleFrameGenOrder == SessionPrefs.UPSCALE_ORDER_AUTO) {
-                    stringResource(SessionPrefs.autoUpscaleOrderRule(
-                        s.upscaler, s.frameGen,
-                        lsfg4 = FrameGen.lsfgModel(LocalContext.current) == FrameGen.LSFG_MODEL_4,
-                    ))
+                    stringResource(SessionPrefs.autoUpscaleOrderRule(s.upscaler, s.frameGen))
                 } else null
                 ChoiceRow(
                     host, "upscale-framegen-order", stringResource(R.string.display_upscale_order), orderHint,
@@ -493,6 +492,10 @@ fun ModeSheetRows(s: ModeSettings, a: ModeSettingsActions, tab: String, extras: 
     if (tab == SheetTab.AUDIO && steam) {
         if (s.directAudio != null && s.mic != null) SettingsGroup(stringResource(R.string.mode_audio)) {
             ToggleRow(host, "da", stringResource(R.string.mode_directaudio), stringResource(R.string.mode_directaudio_hint), s.directAudio, onChange = a.onDirectAudio)
+            if (s.surroundSound != null) {
+                val stereo = if (s.surroundSound && s.directAudio) "\n" + stringResource(R.string.mode_surround_directaudio) else ""
+                ToggleRow(host, "surround", stringResource(R.string.mode_surround), stringResource(R.string.mode_surround_hint) + stereo, s.surroundSound, onChange = a.onSurroundSound)
+            }
             ToggleRow(host, "mic", stringResource(R.string.mode_mic), stringResource(R.string.mode_mic_hint), s.mic, onChange = a.onMic)
         }
     }
@@ -652,6 +655,15 @@ fun ModeSheetRows(s: ModeSettings, a: ModeSettingsActions, tab: String, extras: 
                 stringResource(if (s.steamRepairQueued) R.string.mode_steam_repair_queued else R.string.mode_steam_repair_hint),
             ) {
                 SecondaryButton(stringResource(R.string.mode_steam_repair_button), enabled = !s.steamRepairQueued, onClick = a.onSteamRepair)
+            }
+            val context = LocalContext.current
+            var deckIdentity by remember(context) { mutableStateOf(SessionPrefs.steamDeckIdentity(context)) }
+            ToggleRow(
+                host, "steam-deck-identity", stringResource(R.string.mode_steam_deck_identity),
+                stringResource(R.string.mode_steam_deck_identity_hint), deckIdentity,
+            ) { enabled ->
+                SessionPrefs.setSteamDeckIdentity(context, enabled)
+                deckIdentity = enabled
             }
             if (s.steamClientArch != null) ChoiceRow(
                 host, "clientArch", stringResource(R.string.mode_client_arch),

@@ -142,4 +142,13 @@
     <string name="input_button_style">Kiểu tô</string>
     <string name="input_button_style_solid">Đặc</string>
     <string name="input_button_style_outline">Viền</string>
+    <string name="input_button_style_glass">Kính</string>
+    <string name="input_label_size">Cỡ chữ</string>
+    <string name="input_label_bold">In đậm</string>
+    <string name="input_label_italic">In nghiêng</string>
+    <string name="input_label_color">Màu chữ</string>
+    <string name="input_keyboard_key">Phím bàn phím</string>
+    <string name="input_key_combo">Tổ hợp phím</string>
+    <string name="input_avoid_cutout">Tránh phần khuyết màn hình</string>
+    <string name="input_safe_margin">Lề an toàn</string>
 </resources>

@@ -66,11 +66,12 @@
     <string name="lsfg_npu_failed">NPU 엔진이 시작되지 않았습니다</string>
     <string name="lsfg_npu_lower_flow">메모리가 부족해 NPU 프레임 생성을 시작할 수 없습니다. 플로우 스케일을 %1$d%%로 낮춰 보세요. 필요한 메모리 용량이 줄어들지 않을 수도 있습니다.</string>
     <string name="lsfg_npu_lower_resolution">메모리가 부족해 NPU 프레임 생성을 시작할 수 없습니다. 게임 해상도를 낮춰 보세요.</string>
+    <string name="lsfg_npu_flow_room">이 게임의 해상도에서 NPU 메모리로 가능한 플로우 스케일은 %1$d%%입니다. 더 높은 설정은 이 값으로 실행됩니다.</string>
     <string name="lsfg_npu_hud_hold_title">HUD 고정 (BacterIA)</string>
     <string name="lsfg_npu_hud_hold_hint">NPU의 BacterIA 신경망 모델을 사용해 고정된 HUD 요소가 왜곡되지 않도록 보호합니다.</string>
     <string name="lsfg_flow_scale">플로우 스케일 %1$d%%</string>
     <string name="lsfg_flow_scale_hint">모든 게임에 적용됩니다. 높을수록 아티팩트가 줄고 GPU 사용량이 늘어납니다</string>
-    <string name="lsfg_model_hint">Lossless Scaling의 새로운 프레임 생성 모델로, 빠른 움직임에서 잔상이 적습니다. 모든 게임에 적용됩니다. GPU에서만 실행됩니다.</string>
+    <string name="lsfg_model_hint">Lossless Scaling의 새로운 프레임 생성 모델로, 빠른 움직임에서 잔상이 적습니다. 모든 게임에 적용됩니다.</string>
     <string name="lsfg_model_needs_update">Lossless Scaling 3.3 이상이 필요합니다. Steam에서 업데이트하세요.</string>
     <string name="hud_fg_unsupported">%1$s: 지원되지 않음</string>
     <string name="hud_fg_failed">%1$s: 엔진 실패</string>
@@ -446,6 +447,9 @@
     <string name="mode_audio">오디오</string>
     <string name="mode_directaudio">게임에서 DirectAudio 사용</string>
     <string name="mode_directaudio_hint">PulseAudio를 우회하여 지연 시간을 줄입니다.</string>
+    <string name="mode_surround">서라운드 사운드</string>
+    <string name="mode_surround_hint">이 출력에서 Android 공간 음향이 켜져 있으면 게임에 5.1 또는 7.1을 제공합니다.</string>
+    <string name="mode_surround_directaudio">DirectAudio가 켜져 있는 동안 Windows 게임은 스테레오로 유지됩니다.</string>
     <string name="mode_mic">마이크</string>
     <string name="mode_mic_hint">음성 채팅에 사용됩니다.</string>
     <string name="drawer_mic_hint">이 세션의 마이크 캡처를 켜거나 끕니다.</string>
@@ -2864,6 +2868,8 @@
     <string name="stores_sort_release_date">출시일</string>
     <string name="stores_sort_metacritic">Metacritic 점수</string>
     <string name="stores_sort_steam_rating">Steam 평가</string>
+    <string name="stores_sort_story_asc">메인 스토리: 짧은 순</string>
+    <string name="stores_sort_story_desc">메인 스토리: 긴 순</string>
     <string name="stores_view_list">목록 보기</string>
     <string name="stores_view_cards">카드 보기</string>
     <string name="stores_view_capsules">표지 보기</string>
@@ -3262,6 +3268,8 @@
     <string name="stores_sync_gog_unreachable">GOG에 연결할 수 없습니다</string>
     <string name="stores_sync_gog_unreadable">GOG 라이브러리를 읽을 수 없습니다</string>
     <string name="stores_registering">Steam에 등록 중…</string>
+    <string name="mode_steam_deck_identity">Steam에서 이 기기를 Steam Deck으로 인식하도록 허용</string>
+    <string name="mode_steam_deck_identity_hint">다음 세션부터 적용됩니다. 친구에게 Steam Deck 아이콘이 표시되고 게임에 Steam Deck 설정이 적용될 수 있습니다.</string>
     <string name="mode_client_arch">Steam 클라이언트</string>
     <string name="mode_client_arch_fex">FEX %1$s</string>
     <string name="mode_client_arch_arm64">ARM64</string>
@@ -4144,6 +4152,14 @@
     <string name="stores_owned_in_library">라이브러리의 보유 게임</string>
     <string name="library_filter_added">추가됨</string>
     <string name="library_filter">필터</string>
+    <string name="library_tags">태그</string>
+    <string name="library_tags_manage">태그 관리</string>
+    <string name="library_tags_manage_hint">게임의 태그 이름을 바꾸거나 삭제합니다.</string>
+    <string name="library_tags_search">검색하거나 새 태그 입력</string>
+    <string name="library_tags_delete_body">이 태그가 있는 모든 게임에서 제거됩니다. 게임은 그대로 유지됩니다.</string>
+    <string name="library_tags_clear">모두 지우기</string>
+    <string name="library_tags_match_all">선택한 태그가 모두 있는 게임</string>
+    <string name="library_tags_match_any">선택한 태그 중 하나라도 있는 게임</string>
     <string name="library_random">무작위 게임</string>
     <string name="library_filter_installed">설치된 게임만</string>
     <string name="library_filter_all_owned">보유한 모든 게임</string>
@@ -4466,7 +4482,7 @@
     <string name="steam_store_session_wait">먼저 Steam 다운로드를 일시 중지하세요</string>
     <string name="steam_store_linux_build">이 게임은 Linux 버전을 설치합니다. Steam에서 설치하세요.</string>
     <string name="game_zoom_title">게임 확대</string>
-    <string name="game_zoom_hint">게임 확대율을 100%에서 300%까지 조정합니다</string>
+    <string name="game_zoom_hint" formatted="false">게임 확대율을 100%에서 300%까지 조정합니다</string>
     <string name="glasses_shortcut_group">게임 내 바로가기</string>
     <string name="glasses_show_shortcut">Smart Glasses 바로가기 표시</string>
     <string name="glasses_show_shortcut_hint">게임 위에 떠 있는 Smart Glasses 버튼을 표시합니다.</string>
@@ -4617,6 +4633,26 @@
     <string name="agent_key_save">저장</string>
     <string name="agent_step_sign_in_key_hint">무료 모델, 또는 사용하는 제공업체의 키</string>
     <string name="agent_step_free_models">무료 모델 · 키를 추가하면 더 쓸 수 있습니다</string>
+    <string name="agent_step_gitlab_hint">선택 사항, push 및 병합 요청 생성용</string>
+    <string name="agent_step_remotes">Git 원격 저장소</string>
+    <string name="agent_step_remotes_hint">GitLab의 origin, 그리고 내 포크를 fork로</string>
+    <string name="agent_action_set_up">설정</string>
+    <string name="agent_dev_title">DroidDeck 소스</string>
+    <string name="agent_dev_check_failed">체크아웃을 읽을 수 없습니다</string>
+    <string name="agent_dev_build">설치된 빌드</string>
+    <string name="agent_dev_no_main">%1$s · origin/main을 아직 가져오지 않음</string>
+    <string name="agent_dev_build_current">%1$s · origin/main과 같음</string>
+    <string name="agent_dev_branch">여기서 브랜치 만들기</string>
+    <string name="agent_dev_mr">병합 요청</string>
+    <string name="agent_dev_mr_sign_in">먼저 GitLab에 로그인하세요</string>
+    <string name="agent_dev_mr_remotes">먼저 Git 원격 저장소를 설정하세요</string>
+    <string name="agent_dev_mr_none">origin/main 위에 커밋이 있는 브랜치가 없습니다</string>
+    <string name="agent_dev_mr_branch">%1$s · 내 포크에 push하고 GitLab 양식을 엽니다</string>
+    <string name="agent_dev_mr_open">열기</string>
+    <string name="agent_dev_failed">완료되지 않음</string>
+    <string name="agent_remote_control_hint">이 Claude Code 세션을 Claude 앱에 표시합니다</string>
+    <string name="agent_remote_control_starting">시작하는 중…</string>
+    <string name="agent_remote_control_first">DroidDeck 터미널의 %1$s에서 claude remote-control을 한 번 실행하고 질문에 답하세요</string>
     <string name="gate_notifications_toast">페어링 코드는 알림에 표시됩니다. DroidDeck 알림을 켠 뒤 다시 시도하세요.</string>
     <string name="gate_other_toggle">컴퓨터 ADB</string>
     <string name="gate_other_no_toggle">컴퓨터 ADB, 개발자 옵션</string>
@@ -4794,7 +4830,7 @@
     <string name="onboarding_button_getting_ready">준비 중 · %1$d%%</string>
     <string name="onboarding_button_finish">설정 완료 · %1$d%%</string>
     <string name="producer_acquire_fences">게임 프레임 직접 (실험적)</string>
-    <string name="producer_acquire_fences_summary">제로 복사를 켜면 호환되는 Steam 게임이 프레임 복사 한 번을 건너뜁니다. 다음 세션부터 적용됩니다.</string>
+    <string name="producer_acquire_fences_summary">제로 복사를 켜면 호환되는 게임이 프레임 복사 한 번을 건너뜁니다. 다음 세션부터 적용됩니다.</string>
     <string name="agent_action_manage_keys">API 키 관리</string>
     <string name="agent_action_sign_out">로그아웃</string>
     <string name="agent_sign_out_title">%1$s에서 로그아웃할까요?</string>
@@ -5408,4 +5444,8 @@
     <string name="fx_view">정렬 및 보기</string>
     <string name="perf_cursor_size">마우스 커서 크기</string>
     <string name="perf_cursor_size_hint">Steam 세션에서 Gamescope 커서 크기를 조정합니다. 데스크톱 모드에서는 Plasma의 커서 크기 설정을 사용합니다. 새 세션부터 적용됩니다。</string>
+    <string name="comp_game_native">네이티브 Linux 빌드</string>
+    <string name="comp_game_native_hint">Proton 없이 게임 자체의 Linux 빌드를 사용합니다. ARM64 빌드는 바로 실행되고, x86 빌드는 FEX를 통해 실행됩니다.</string>
+    <string name="comp_game_native_saved">이제 %1$s은(는) 자체 Linux 빌드로 실행됩니다. 시작하기 전에 Steam이 Windows 빌드 대신 이 빌드를 다운로드합니다.</string>
+    <string name="comp_game_native_next">이제 %1$s은(는) 자체 Linux 빌드로 실행됩니다. 게임을 실행하기 전에 Steam을 다시 시작하세요.</string>
 </resources>

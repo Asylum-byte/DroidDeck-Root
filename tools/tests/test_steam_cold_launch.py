@@ -70,6 +70,18 @@ class SteamColdLaunchTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         return result
 
+    def test_a_launch_of_a_released_import_starts_its_shortcut(self):
+        helper = self.bin / "droiddeck-steam-games"
+        helper.write_text("#!/bin/sh\n[ \"$1 $3\" = \"target 42\" ] && echo %s\n" % SHORTCUT)
+        helper.chmod(0o755)
+        self.block = 'steam_root="$HOME"\n' + self.block.replace("/usr/local/bin/droiddeck-steam-games", str(helper))
+        (self.root / "steamapps").mkdir()
+        (self.root / "steamapps/.droiddeck-released.json").write_text('{"42": 3551182975}')
+        self.assertIn("requested game " + SHORTCUT, self.hand_offs(self.run_launch("42", focus="769 769 42"))[0])
+        (self.launch_dir / "steam-game").unlink()
+        self.focus_count.unlink()
+        self.assertTrue(self.hand_offs(self.run_launch("420"))[0].endswith("requested game 420"))
+
     def hand_offs(self, result):
         return [l for l in result.stdout.splitlines() if "launching the requested game" in l]
 

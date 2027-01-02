@@ -1,6 +1,8 @@
 #!/bin/bash
 set -eu
 cdn_list="https://client-update.steamstatic.com https://client-update.akamai.steamstatic.com https://client-update.fastly.steamstatic.com"
+# Valve serves the same files under other names, for networks that block steamstatic.com.
+other_cdns="https://media.steampowered.com/client https://steamcdn-a.akamaihd.net/client"
 steam_root=${XDG_DATA_HOME:-$HOME/.local/share}/Steam
 branch_file=$steam_root/package/beta
 branch_chosen=$steam_root/package/droiddeck-linux-arm64
@@ -320,9 +322,17 @@ run_parallel() {
 
 fetch_manifest() {
   local http
+  sources=$cdn_list
   cdn=""
   manifest_missing=""
-  for candidate in $cdn_list; do
+  for candidate in $cdn_list $other_cdns; do
+    case " $cdn_list " in
+      *" $candidate "*) ;;
+      *)
+        [ -z "$manifest_missing" ] || break
+        sources=$other_cdns
+        ;;
+    esac
     if http=$(curl -fsSL --connect-timeout 10 --max-time 30 --retry 2 --retry-connrefused --retry-delay 3 \
         -w '%{http_code}' "$candidate/$manifest" -o "$work/manifest"); then
       cdn=$candidate
@@ -336,7 +346,7 @@ fetch_manifest() {
     exit 1
   fi
   cdn_order=("$cdn")
-  for candidate in $cdn_list; do
+  for candidate in $sources; do
     [ "$candidate" = "$cdn" ] || cdn_order+=("$candidate")
   done
   version=$(awk -F'"' '$2 == "version" { print $4; exit }' "$work/manifest")
@@ -357,7 +367,7 @@ rank_cdns() {
   local probe_file fastest="" fastest_speed=0 candidate speed
 
   probe_file=$(sort -k4 -rn "$work/parts" | head -1 | awk '{ print $2 }')
-  for candidate in $cdn_list; do
+  for candidate in $sources; do
     # Exit 28 is the time limit: a slow source still reports what it moved.
     speed=$(curl -fsSL --connect-timeout 8 --max-time 8 -r 0-2097151 -o /dev/null \
       -w '%{speed_download}' "$candidate/$probe_file" 2>/dev/null) || [ $? = 28 ] || speed=0
@@ -371,7 +381,7 @@ rank_cdns() {
   [ -n "$fastest" ] || fastest=$cdn
   echo "steam client source: ${fastest#https://} ($((fastest_speed / 1024)) KB/s)"
   cdn_order=("$fastest")
-  for candidate in $cdn_list; do
+  for candidate in $sources; do
     [ "$candidate" = "$fastest" ] || cdn_order+=("$candidate")
   done
 }

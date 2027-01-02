@@ -45,6 +45,21 @@ class DirectAudioTimingTest {
     }
 
     @Test
+    fun aGameIsToldItsSpeakersOnlyWhenTheyAreMoreThanStereo() {
+        val output = DirectAudioTiming.Output(lowLatency = true)
+        assertEquals(mapOf("AUDIO_DIRECT_SPEAKERS" to "1599"),
+            DirectAudioTiming.sessionVariables(output, directAudio = true, speakers = SurroundSound.SEVEN_ONE))
+        assertTrue(DirectAudioTiming.sessionVariables(output, directAudio = true, speakers = SurroundSound.STEREO).isEmpty())
+        assertTrue(DirectAudioTiming.sessionVariables(output, directAudio = false, speakers = SurroundSound.SEVEN_ONE).isEmpty())
+    }
+
+    @Test
+    fun aSurroundStreamDoesNotSetTheTimingOfTheStereoOne() {
+        assertNull(DirectAudioTiming.parseOpenLine("directaudio-native-sink: surround open #3: device buffer 3840 frames (80 ms), burst 1920, capacity 4800, performance mode 12 (asked 12), ring target 3840 frames"))
+        assertNull(DirectAudioTiming.parseOpenLine("DA-Relay: [4242] surround open: buffer 3840 frames (80 ms) burst 1920 cap 4800 perf 12 sharing req=1 got=1 ring target 3840"))
+    }
+
+    @Test
     fun highBurstHeadphoneOutputScalesBufferAboveTwoBursts() {
         val headphones = DirectAudioTiming.Output(lowLatency = false, burstFrames = 2400, bufferFrames = 4800)
         assertEquals(50, headphones.burstMs)

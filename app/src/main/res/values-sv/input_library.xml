@@ -142,4 +142,13 @@
     <string name="input_button_style">Fyllning</string>
     <string name="input_button_style_solid">Solid</string>
     <string name="input_button_style_outline">Kontur</string>
+    <string name="input_button_style_glass">Glas</string>
+    <string name="input_label_size">Textstorlek</string>
+    <string name="input_label_bold">Fetstil</string>
+    <string name="input_label_italic">Kursiv</string>
+    <string name="input_label_color">Textfärg</string>
+    <string name="input_keyboard_key">Tangentbordstangent</string>
+    <string name="input_key_combo">Kombination</string>
+    <string name="input_avoid_cutout">Undvik skärmutskärningen</string>
+    <string name="input_safe_margin">Säkerhetsmarginal</string>
 </resources>
