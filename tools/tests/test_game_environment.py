@@ -1023,6 +1023,13 @@ class ReplayEnvRecordTest(unittest.TestCase):
                              "MESA_SHADER_CACHE_DIR=%s\nTU_DEBUG=sysmem\nVK_DRIVER_FILES=/drivers/icd.json\n" % tmp)
             self.assertEqual(execute.call_args.args[2], env)
 
+    def test_a_bionic_proton_launch_records_only_that_it_is_bionic(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "droiddeck-replay-own.env").write_text("old\n")
+            self.launch(Path(tmp), ["/tools/DroidDeck-Bionic-12.8-r41-Proton/proton", "waitforexitandrun", "game.exe"])
+            self.assertEqual((Path(tmp) / "droiddeck-replay.env").read_text(), "DD_REPLAY_BIONIC=1\n")
+            self.assertFalse((Path(tmp) / "droiddeck-replay-own.env").exists())
+
     def test_steam_cache_folder_wins_when_the_library_folder_is_missing(self):
         with tempfile.TemporaryDirectory() as tmp:
             cache = Path(tmp) / "internal"
