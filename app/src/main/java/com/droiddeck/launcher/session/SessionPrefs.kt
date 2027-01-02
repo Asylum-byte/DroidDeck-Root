@@ -1249,6 +1249,18 @@ object SessionPrefs {
     private fun steamConfig(context: Context) =
         java.io.File(steamRoot(context, steamClientArch(context)), "config/config.vdf")
 
+    @Volatile private var steamShaderPrecacheRead: Pair<String, Boolean>? = null
+
+    /** Steam's own stored choice, which replaces the one from [setShaderPrecache] once a session has applied that. */
+    fun steamShaderPrecache(context: Context): Boolean? {
+        val config = steamConfig(context)
+        if (!config.exists()) return null
+        val state = "$config ${config.length()} ${config.lastModified()}"
+        steamShaderPrecacheRead?.takeIf { it.first == state }?.let { return it.second }
+        return runCatching { com.droiddeck.launcher.storage.SteamStorage.shaderPrecache(config.readText()) }.getOrNull()
+            ?.also { steamShaderPrecacheRead = state to it }
+    }
+
     fun shaderPrecache(context: Context): Boolean = pendingShaderPrecache(context)
         ?: runCatching { com.droiddeck.launcher.storage.SteamStorage.shaderPrecache(
             steamConfig(context).readText()) }.getOrDefault(true)

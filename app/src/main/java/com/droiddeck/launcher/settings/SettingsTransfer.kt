@@ -6,6 +6,7 @@ import android.util.Log
 import com.droiddeck.launcher.BuildConfig
 import com.droiddeck.launcher.input.InputLibraries
 import com.droiddeck.launcher.session.GameEnvironmentStore
+import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.stores.xbox.XboxCloudSettings
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -21,11 +22,17 @@ internal object SettingsTransfer {
         val environment = GameEnvironmentStore.read(context)
         return SettingsFile.write(
             device(), BuildConfig.VERSION_NAME, System.currentTimeMillis(), install,
-            stored = { context.getSharedPreferences(it, Context.MODE_PRIVATE).all },
+            stored = { stored(context, it) },
             environment = GameEnvironmentStore.encode(environment).takeIf { environment.shared.isNotEmpty() || environment.games.isNotEmpty() },
             controls = runCatching { JSONObject(InputLibraries.stored(context)) }.onFailure { Log.w(TAG, "Could not export the controls", it) }.getOrNull(),
             xboxCloud = XboxCloudSettings.load(context).takeIf { it != XboxCloudSettings() }?.let { JSONObject(it.toJson()) },
         )
+    }
+
+    private fun stored(context: Context, prefs: String): Map<String, *> {
+        val values = context.getSharedPreferences(prefs, Context.MODE_PRIVATE).all
+        if (prefs != "session" || "shaderPrecache" in values) return values
+        return SessionPrefs.steamShaderPrecache(context)?.let { values + ("shaderPrecache" to it) } ?: values
     }
 
     fun read(context: Context, input: InputStream): SettingsRead {

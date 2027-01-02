@@ -300,6 +300,22 @@ class SettingsTransferTest {
         assertTrue(read(copy.readText()) is SettingsRead.Ready)
     }
 
+    @Test fun shaderPrecachingIsExportedFromSteamOnceApplied() {
+        fun exported() = SettingsTransfer.export(app).getJSONObject("settings").optJSONObject("session")?.opt("shaderPrecache")
+        assertNull(exported())
+        val config = File(SessionPrefs.steamRoot(app, SessionPrefs.steamClientArch(app)), "config/config.vdf").apply { parentFile!!.mkdirs() }
+        try {
+            config.writeText(
+                """"InstallConfigStore" { "Software" { "Valve" { "Steam" { "ShaderCacheManager" { "DisableShaderCache" "1" } } } } }""",
+            )
+            assertEquals(false, exported())
+            SessionPrefs.setShaderPrecache(app, true)
+            assertEquals(true, exported())
+        } finally {
+            config.delete()
+        }
+    }
+
     @Test fun listsAreSortedSoThatFilesCompare() {
         session.edit().putStringSet("libraryHidden", linkedSetOf("9", "10", "2")).commit()
         val stored = SettingsTransfer.export(app).getJSONObject("settings").getJSONObject("session").get("libraryHidden") as JSONArray

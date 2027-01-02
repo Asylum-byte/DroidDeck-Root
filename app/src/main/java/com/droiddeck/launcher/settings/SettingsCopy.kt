@@ -95,7 +95,8 @@ internal object SettingsCopy {
         write(context, file, SettingsTransfer.export(context, install(context)))
     }
 
-    private fun settings(json: JSONObject) = JSONObject(json.toString()).apply { remove("savedAt") }.toString()
+    private fun settings(json: JSONObject) =
+        JSONObject(json, json.keys().asSequence().filter { it != "savedAt" }.toList().toTypedArray()).toString()
 
     private fun state(file: File) = "${file.length()} ${file.lastModified()}"
 
