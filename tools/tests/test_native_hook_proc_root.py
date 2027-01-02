@@ -161,6 +161,12 @@ class NativeHookProcRootTest(unittest.TestCase):
         got = self.probe(*paths)
         self.assertEqual(["sandbox", "bound", "sandbox"], [got[p] for p in paths])
 
+    def test_proc_self_root_is_the_session_root(self):
+        paths = ("/proc/self/root/etc/os-release", "at:/proc/self/root/etc/os-release",
+                 "/proc/thread-self/root/etc/os-release")
+        got = self.probe(*paths)
+        self.assertEqual(["session"] * 3, [got[p] for p in paths])
+
     def test_a_program_in_the_session_with_a_bound_flatpak_info_shows_it(self):
         pid = self.start({"DDNATV_ROOT": str(self.session), "DDNATV_BINDS": f"/proc:/proc|{self.info}:/.flatpak-info"})
         at, path = f"at:/proc/{pid}/root/.flatpak-info", f"/proc/{pid}/root/.flatpak-info"
