@@ -85,6 +85,10 @@ class SteamControllerUsb(
     private var featureSeenDeadlineMs = 0L
     private var lastFeatureCmd = 0
     private var lastReportId = REPORT_ID_STATE_BLE
+    private var fallbackRumbleUntil = 0L
+    private var fallbackRumbleReport = SteamControllerBle.rumblePacket(0, 0)
+    private var nextFallbackRumble = 0L
+    private var lastNativeRumble = -FALLBACK_RUMBLE_QUIET_MS
 
     private val pollTask = Runnable { pollAndMaintain() }
     private val scanTask = Runnable { scan() }
@@ -635,6 +639,7 @@ class SteamControllerUsb(
                     sendLizardOff(session, slotId)
                 }
             }
+            pollFallbackRumble(session, slotId)
         }
         handler?.postDelayed(pollTask, OUTPUT_POLL_MS)
     }
@@ -686,8 +691,23 @@ class SteamControllerUsb(
             } else if (isHapticReport(report)) {
                 session.transport.writeOutput(slotId, report, OUTPUT_TIMEOUT_MS)
             }
+            if (SteamControllerBle.nativeOutputKind(feature, report) == SteamControllerBle.OutputKind.NATIVE_RUMBLE) {
+                lastNativeRumble = SystemClock.uptimeMillis()
+            }
         }
         return wroteFeature
+    }
+
+    /** Rumble for a game that drives another pad, held back while Steam sends haptics of its own. */
+    private fun pollFallbackRumble(session: DeviceSession, slotId: Int) {
+        if (fallbackRumbleUntil == 0L) return
+        val now = SystemClock.uptimeMillis()
+        if (now >= fallbackRumbleUntil) fallbackRumbleUntil = 0L
+        if (!SteamControllerBle.fallbackRumbleAllowed(now, fallbackRumbleUntil, nextFallbackRumble, lastNativeRumble)) return
+        if (PadBridge.nativeSteamControllerPrimary() && !PadBridge.anyGuestControllerConnected()) {
+            session.transport.writeOutput(slotId, fallbackRumbleReport, OUTPUT_TIMEOUT_MS)
+        }
+        nextFallbackRumble = now + FALLBACK_RUMBLE_RESEND_MS
     }
 
     private fun sendLizardOff(session: DeviceSession, slotId: Int) {
@@ -912,6 +932,8 @@ class SteamControllerUsb(
         /** Held for the moment in which interfaces of one device are claimed, here or by [returnLeftover]. */
         private val claimLock = Any()
 
+        private const val FALLBACK_RUMBLE_RESEND_MS = 40L
+        private const val FALLBACK_RUMBLE_QUIET_MS = 50L
         private const val TAG = "SteamControllerUsb"
         private const val SLOT = TritonSlot.SLOT
         private const val RETRY_MS = 2_000L
@@ -1143,6 +1165,16 @@ class SteamControllerUsb(
             if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
             else @Suppress("DEPRECATION") (intent.getParcelableExtra<Parcelable>(UsbManager.EXTRA_DEVICE) as? UsbDevice)
         }.getOrNull()
+
+        fun virtualRumble(strong: Int, weak: Int, durationMs: Long) {
+            val owner = slotOwner ?: return
+            owner.postIfWorker {
+                val now = SystemClock.uptimeMillis()
+                owner.fallbackRumbleReport = SteamControllerBle.rumblePacket(strong, weak)
+                owner.fallbackRumbleUntil = if (strong == 0 && weak == 0) 0L else now + durationMs.coerceIn(0L, 5000L)
+                owner.nextFallbackRumble = now
+            }
+        }
 
         fun returnLeftover(context: Context) {
             Thread({

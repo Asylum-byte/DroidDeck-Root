@@ -9252,6 +9252,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     // The USB driver also reports a device or interface that it gives back. The USB mouse fallback may have been
     // refused that one while it was reserved, so it looks again.
     private val steamControllerUsbListener: () -> Unit = {
+        padBridge?.reconcileGuestControllers()
         uiHandler.post {
             updatePadMotion()
             refreshControls()
