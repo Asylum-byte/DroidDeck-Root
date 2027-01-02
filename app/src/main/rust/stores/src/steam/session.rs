@@ -16,7 +16,7 @@ use crate::steam::pb::ccontentserverdirectory::{
 };
 use crate::steam::pb::cmsg_client_get_depot_decryption_key::CMsgClientGetDepotDecryptionKeyResponse;
 use crate::steam::pb::cmsg_client_pics::{
-    CMsgClientPICSAccessTokenResponse, CMsgClientPICSProductInfoResponse, PicsAppInfoReq, PicsAppInfoResp,
+    CMsgClientPICSAccessTokenResponse, CMsgClientPICSProductInfoResponse, PicsAppInfoReq,
     PicsPackageInfoReq,
 };
 use crate::steam::pb::cmsg_client_request_free_license::CMsgClientRequestFreeLicenseResponse;
@@ -246,11 +246,6 @@ pub(crate) fn connect_and_logon(
 }
 
 /// Runs `fetch` for every target on a few threads; none is started once `stop` says so.
-/// Steam knows the app and sent only the hash its appinfo is downloaded by.
-fn needs_download(app: &PicsAppInfoResp) -> bool {
-    !app.missing_token && app.buffer.is_empty() && !app.sha.is_empty()
-}
-
 fn fetch_each(
     targets: Vec<usize>,
     stop: &(dyn Fn() -> bool + Sync),
@@ -446,45 +441,21 @@ impl Session {
         apps: Vec<PicsAppInfoReq>,
         stop: &(dyn Fn() -> bool + Sync),
     ) -> Option<CMsgClientPICSProductInfoResponse> {
-        let mut response = self.ask_product_info(packages, apps.clone(), 0, stop)?;
-        self.hydrate_http_appinfo(&mut response, stop);
-        let without: Vec<PicsAppInfoReq> = apps
-            .into_iter()
-            .filter(|app| response.apps.iter().any(|a| a.appid == app.appid && needs_download(a)))
-            .collect();
-        if !without.is_empty() && !stop() {
-            // Steam sends the appinfo itself once a download of it failed.
-            let asked = without.len();
-            if let Some(again) = self.ask_product_info(Vec::new(), without, 1, stop) {
-                let sent: Vec<_> = again.apps.into_iter().filter(|a| !a.buffer.is_empty()).collect();
-                crate::steam::log(&format!("appinfo: {asked} not downloaded, {} sent by Steam", sent.len()));
-                for app in sent {
-                    if let Some(slot) = response.apps.iter_mut().find(|a| a.appid == app.appid) {
-                        *slot = app;
-                    }
-                }
-            }
+        let (eresult, body) = self.proto_response_until(Duration::from_secs(60), stop, |core, job| {
+            core.build_pics_product_info(packages, apps, false, job)
+        })?;
+        if eresult <= 0 {
+            return None;
         }
+        let mut response = CMsgClientPICSProductInfoResponse::deserialize(&body)?;
+        if stop() {
+            return None;
+        }
+        self.hydrate_http_appinfo(&mut response, stop);
         if stop() {
             return None;
         }
         Some(response)
-    }
-
-    fn ask_product_info(
-        &self,
-        packages: Vec<PicsPackageInfoReq>,
-        apps: Vec<PicsAppInfoReq>,
-        failed: u32,
-        stop: &(dyn Fn() -> bool + Sync),
-    ) -> Option<CMsgClientPICSProductInfoResponse> {
-        let (eresult, body) = self.proto_response_until(Duration::from_secs(60), stop, |core, job| {
-            core.build_pics_product_info(packages, apps, failed, job)
-        })?;
-        if eresult <= 0 || stop() {
-            return None;
-        }
-        CMsgClientPICSProductInfoResponse::deserialize(&body)
     }
 
     fn hydrate_http_appinfo(
@@ -497,7 +468,7 @@ impl Session {
             .apps
             .iter()
             .enumerate()
-            .filter(|(_, app)| needs_download(app))
+            .filter(|(_, app)| !app.missing_token && app.buffer.is_empty() && !app.sha.is_empty())
             .map(|(idx, _)| idx)
             .collect();
         if targets.is_empty() {
