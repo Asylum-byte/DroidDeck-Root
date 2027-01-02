@@ -62,7 +62,17 @@ impl LibraryRoot {
     }
 
     pub fn common_dir(&self, install_dir: &str) -> PathBuf {
-        self.steamapps().join("common").join(install_dir)
+        self.content_dir(install_dir, false)
+    }
+
+    pub fn music_dir(&self, install_dir: &str) -> PathBuf {
+        self.content_dir(install_dir, true)
+    }
+
+    pub fn content_dir(&self, install_dir: &str, music: bool) -> PathBuf {
+        self.steamapps()
+            .join(if music { "music" } else { "common" })
+            .join(install_dir)
     }
 }
 
@@ -142,7 +152,7 @@ pub fn takeover(
 /// their final offsets) into the install folder where that file is not there yet, so resuming
 /// verifies their chunks instead of fetching them again. What stays behind goes with the takeover.
 /// Returns how many files were moved.
-pub fn adopt_staged(library: &LibraryRoot, app_id: u32, install_dir: &str) -> usize {
+pub fn adopt_staged(library: &LibraryRoot, app_id: u32, install_dir: &str, music: bool) -> usize {
     if !is_plain_name(install_dir) {
         return 0;
     }
@@ -155,7 +165,7 @@ pub fn adopt_staged(library: &LibraryRoot, app_id: u32, install_dir: &str) -> us
     let Ok(from) = Root::open(&staging, false) else {
         return 0;
     };
-    let Ok(to) = Root::open(&library.common_dir(install_dir), true) else {
+    let Ok(to) = Root::open(&library.content_dir(install_dir, music), true) else {
         return 0;
     };
     from.files()
@@ -691,23 +701,20 @@ pub fn install_dir_in_use(manifests: &[KVNode], install_dir: &str) -> bool {
     })
 }
 
-fn matching_common_dirs(
-    game_library: &LibraryRoot,
-    install_dir: &str,
-) -> Result<Vec<PathBuf>, String> {
-    let exact = game_library.common_dir(install_dir);
+fn matching_dirs(game_library: &LibraryRoot, namespace: &str, install_dir: &str) -> Result<Vec<PathBuf>, String> {
+    let exact = game_library.steamapps().join(namespace).join(install_dir);
     let want = fold_case(install_dir);
-    let common = game_library.steamapps().join("common");
-    let entries = match fs::read_dir(&common) {
+    let dir = game_library.steamapps().join(namespace);
+    let entries = match fs::read_dir(&dir) {
         Ok(entries) => entries,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
             return Ok(if exact.exists() { vec![exact] } else { Vec::new() });
         }
-        Err(err) => return Err(format!("read '{}': {err}", common.display())),
+        Err(err) => return Err(format!("read '{}': {err}", dir.display())),
     };
     let mut dirs = Vec::new();
     for entry in entries {
-        let entry = entry.map_err(|err| format!("read '{}': {err}", common.display()))?;
+        let entry = entry.map_err(|err| format!("read '{}': {err}", dir.display()))?;
         let file_name = entry.file_name();
         let Some(name) = file_name.to_str() else {
             continue;
@@ -771,7 +778,16 @@ pub fn uninstall(
     let keep_game_dir =
         !same_lib_complete || install_dir_in_use(&same_lib_others, &install_dir);
     if !keep_game_dir {
-        for game_dir in matching_common_dirs(game_library, &install_dir)? {
+        let common = matching_dirs(game_library, "common", &install_dir)?;
+        let music = matching_dirs(game_library, "music", &install_dir)?;
+        // An app manifest does not record which namespace holds its files; if both hold a folder
+        // with this name, leave them rather than risk deleting the wrong app's data.
+        let dirs = if common.is_empty() || music.is_empty() {
+            common.into_iter().chain(music).collect()
+        } else {
+            Vec::new()
+        };
+        for game_dir in dirs {
             if game_dir.exists() {
                 fs::remove_dir_all(&game_dir)
                     .map_err(|err| format!("remove '{}': {err}", game_dir.display()))?;
@@ -1373,14 +1389,42 @@ mod tests {
         let common = library.common_dir("Game");
         fs::create_dir_all(&common).unwrap();
         fs::write(common.join("a.bin"), b"ours").unwrap();
-        assert_eq!(adopt_staged(&library, 42, "Game"), 1);
+        assert_eq!(adopt_staged(&library, 42, "Game", false), 1);
         assert_eq!(fs::read(common.join("a.bin")).unwrap(), b"ours");
         assert_eq!(fs::read(common.join("sub/b.bin")).unwrap(), b"client");
-        assert_eq!(adopt_staged(&library, 42, ".."), 0);
+        assert_eq!(adopt_staged(&library, 42, "..", false), 0);
         fs::write(staging.join("c.bin"), b"client").unwrap();
         fs::write(library.acf_path(42), "\"AppState\"\n{\n\t\"StateFlags\"\t\t\"6\"\n}\n").unwrap();
-        assert_eq!(adopt_staged(&library, 42, "Game"), 0);
+        assert_eq!(adopt_staged(&library, 42, "Game", false), 0);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn staged_client_files_move_into_the_music_folder_for_soundtracks() {
+        let dir = std::env::temp_dir().join(format!("dd-adopt-music-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let library = LibraryRoot { host: dir.clone(), guest: "/lib".to_string() };
+        let staging = library.steamapps().join("downloading/42");
+        fs::create_dir_all(&staging).unwrap();
+        fs::write(staging.join("track.flac"), b"client").unwrap();
+        assert_eq!(adopt_staged(&library, 42, "Soundtrack", true), 1);
+        assert_eq!(fs::read(library.music_dir("Soundtrack").join("track.flac")).unwrap(), b"client");
+        assert!(!library.common_dir("Soundtrack").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn uninstall_removes_a_music_install_dir() {
+        let fx = Fixture::new("uninstall_music");
+        let music = fx.sd.music_dir("Soundtrack");
+        fs::create_dir_all(&music).unwrap();
+        fs::write(music.join("track.flac"), b"x").unwrap();
+        fs::write(fx.sd.acf_path(42), BRAWLHALLA_ACF.replace("291550", "42").replace("\"Brawlhalla\"", "\"Soundtrack\"")).unwrap();
+        update_libraryfolders(&fx.steam_root, &fx.sd.guest, 42, true).unwrap();
+        uninstall(42, &fx.steam_root, &fx.sd, &fx.libraries(), &|_, _, _| None).unwrap();
+        assert!(!music.exists());
+        assert!(!fx.sd.acf_path(42).exists());
+        let _ = fs::remove_dir_all(&fx.base);
     }
 
     #[test]

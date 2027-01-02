@@ -225,7 +225,7 @@ pub fn run(
     if !register::library_registered(&req.steam_root, &req.game_library.guest) {
         return fail("library_not_in_libraryfolders");
     }
-    let adopted = register::adopt_staged(&req.game_library, req.app_id, &plan.install_dir);
+    let adopted = register::adopt_staged(&req.game_library, req.app_id, &plan.install_dir, plan.music);
     if adopted > 0 {
         log(&format!("adopted {adopted} file(s) the client had staged"));
     }
@@ -365,7 +365,7 @@ pub fn run(
         return fail(format!("app manifest: {err}"));
     }
     progress.phase(PHASE_DOWNLOADING);
-    let game_dir = req.game_library.common_dir(&plan.install_dir);
+    let game_dir = req.game_library.content_dir(&plan.install_dir, plan.music);
     for (prepared, _) in &game_depots {
         if journal.is_installed(prepared.depot_id, prepared.manifest_id) {
             progress.finish_depot(depot_bytes(prepared));

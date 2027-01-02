@@ -56,6 +56,8 @@ pub struct AppPlan {
     pub linux_build: bool,
     /// `common.osarch` names arm64: on an arm64 device the client runs that Linux build natively.
     pub linux_arm64: bool,
+    /// Soundtrack apps install under `steamapps/music` instead of `steamapps/common`.
+    pub music: bool,
     pub depots: Vec<PlannedDepot>,
     pub shared_refs: Vec<SharedRef>,
     pub shared: Vec<SharedDepot>,
@@ -82,6 +84,7 @@ impl AppPlan {
             "language": self.language,
             "linuxBuild": self.linux_build,
             "linuxArm64": self.linux_arm64,
+            "music": self.music,
             "downloadBytes": self.download_bytes(),
             "installBytes": self.install_bytes(),
             "depots": self.depots.iter().map(|d| json!({
@@ -333,6 +336,7 @@ pub fn plan_app_for(
             let arch = str_at(appinfo, &["common", "osarch"]).to_ascii_lowercase();
             arch.contains("arm64") || arch.contains("aarch64")
         },
+        music: app_type(appinfo).eq_ignore_ascii_case("music"),
         ..Default::default()
     };
     if plan.install_dir.is_empty() {
@@ -713,6 +717,18 @@ pub mod tests {
         assert_eq!(plan.depots[0].depot_id, 1);
         assert_eq!(plan.depots[0].manifest_id, 5);
         assert_eq!(plan.depots[0].size, 10);
+    }
+
+    #[test]
+    fn music_apps_are_planned_as_music() {
+        let info = parse(
+            r#""appinfo" { "common" { "name" "Soundtrack" "type" "Music" } "config" { "installdir" "Soundtrack" } "depots" { "1" { "manifests" { "public" { "gid" "5" "size" "10" "download" "8" } } } "branches" { "public" { "buildid" "7" } } } }"#,
+        );
+        let plan = plan_app(1, &info, &HashSet::new(), None, "english").unwrap();
+        assert!(plan.music);
+        assert!(plan.to_json()["music"].as_bool().unwrap());
+        let game = plan_app(1, &parse(BRAWLHALLA), &HashSet::new(), None, "english").unwrap();
+        assert!(!game.music);
     }
 
     #[test]

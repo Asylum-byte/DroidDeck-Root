@@ -112,7 +112,8 @@ internal class SteamInstallJob(
         val (plan, planned) = SteamStore.plan(app, appId, language, cancelled)
         if (cancelled.get()) return null
         if (plan == null) failed(planned)
-        val folder = File(target.second, "steamapps/common/${plan.installDir}")
+        val namespace = if (plan.music) "music" else "common"
+        val folder = File(target.second, "steamapps/$namespace/${plan.installDir}")
         SteamStore.claimFolder(app, appId, libraryGuest, folder)
         if (plan.installBytes > 0) handle.diskSize(plan.installBytes)
         if (cancelled.get()) return null
@@ -195,7 +196,7 @@ internal class SteamInstallJob(
         if (succeeded.get() && result.optBoolean("ok", true)) {
             File(folder, SteamStore.CLAIM).delete()
             SteamStore.forgetJournal(app, appId, libraryGuest, target.first.guest)
-            return File(target.first.host, "steamapps/common/${plan.installDir}").path
+            return File(target.first.host, "steamapps/$namespace/${plan.installDir}").path
         }
         if (cancelled.get() || result.optString("error") == "cancelled") return null
         failed(result)
