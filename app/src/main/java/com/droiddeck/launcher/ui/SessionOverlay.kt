@@ -182,6 +182,7 @@ import com.droiddeck.launcher.gpu.SteamVr
 import com.droiddeck.launcher.gpu.ScreenEffects
 import com.droiddeck.launcher.session.DesktopKeyboard
 import com.droiddeck.launcher.session.FullscreenMode
+import com.droiddeck.launcher.session.SessionDisplay
 import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.session.SlowMode
 import com.droiddeck.launcher.session.SlowModes
@@ -257,6 +258,12 @@ data class AirTriggerMenu(
     val enabled: Boolean, val selected: Map<AirTrigger, String>, val buttons: List<Pair<String, String>>,
     val vibration: Boolean = false, val screenLight: Boolean = false, val led: AirTriggerLed = AirTriggerLed.STEADY,
     val actions: Map<AirTrigger, AirTriggerAction> = emptyMap(), val rates: Map<AirTrigger, RapidFireRate> = emptyMap(),
+)
+
+data class MonitorMenu(
+    val size: Pair<Int, Int>,
+    val resolution: String? = null,
+    val onResolution: (String) -> Unit = {},
 )
 
 class DrawerActions(
@@ -336,6 +343,7 @@ class DrawerActions(
     val gameSwapAvailable: Boolean = false,
     val gameSwapBuiltIn: Boolean = true,
     val onGameOnBottom: (Boolean) -> Unit = {},
+    val monitor: MonitorMenu? = null,
     val sessionPanelsAvailable: Boolean = false,
     val desktopAvailable: Boolean = false,
     val secondScreenDisplays: List<SecondScreenDisplay>,
@@ -2124,6 +2132,18 @@ private fun SecondScreenGroup(host: MenuHost, a: DrawerActions, track: (String) 
         if (choosesDisplay) ChoiceRow(host, "second-screen-display", stringResource(R.string.drawer_page_display), null,
             a.secondScreenDisplays.map { it.id to it.label }, a.selectedSecondScreenDisplay,
             chipModifier = track("second-screen-display"), onPick = a.onSecondScreenDisplay)
+        a.monitor?.let { monitor ->
+            val choices = SessionDisplay.monitorChoices(monitor.size)
+            val selected = SessionDisplay.monitorSelection(monitor.size, monitor.resolution)
+            ChoiceRow(host, "monitor-resolution", stringResource(R.string.monitor_resolution),
+                if (a.steam) stringResource(R.string.monitor_resolution_hint) else null,
+                choices.map {
+                    val size = SessionDisplay.externalMonitorSize(monitor.size, it)
+                    it to if (it == SessionDisplay.MONITOR_DEFAULT)
+                        "${stringResource(R.string.game_settings_default)} (${size.first}×${size.second})"
+                    else "${size.first}×${size.second}"
+                }, selected, chipModifier = track("monitor-resolution"), onPick = monitor.onResolution)
+        }
     }
 }
 /** A launcher program (emulator, Proton run, Flatpak) keys the gestures of every game it runs; only a Steam app id is one game. */

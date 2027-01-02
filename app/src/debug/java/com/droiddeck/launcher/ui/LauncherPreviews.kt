@@ -269,6 +269,13 @@ private fun SessionMenu(
 @DroidDeckPreviews @Composable private fun SessionMenuDesktopDisplayPreview() =
     SessionMenu(SessionDrawerPage.DISPLAY, steam = false, desktop = true, openSections = listOf("display"), picturePosition = "top")
 
+/** The Display page while the game shows on an external monitor, with its Second screen group open. */
+@DroidDeckPreviews @Composable private fun SessionMenuMonitorPreview() = PreviewHost {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    remember { DrawerSectionState.openForPreview(context, listOf("display-second")) }
+    SessionDrawer(true, SessionDrawerPage.DISPLAY, controllerActive = true, onPageChange = {}, a = sampleDrawerActions(monitor = true))
+}
+
 /** The in-game menu docked on the bottom screen, with the screen picker in its header. */
 @Composable
 private fun DockedMenu(page: SessionDrawerPage) = PreviewHost {
@@ -469,6 +476,7 @@ internal val previewCases: List<PreviewCase> = com.droiddeck.launcher.files.expl
     PreviewCase("session-menu-session") { SessionMenu(SessionDrawerPage.SESSION) },
     PreviewCase("session-menu-save-state") { SessionMenu(SessionDrawerPage.SESSION, saveStates = true) },
     PreviewCase("session-menu-desktop") { SessionMenu(SessionDrawerPage.CONTROLLER, steam = false, desktop = true) },
+    PreviewCase("session-menu-monitor") { SessionMenuMonitorPreview() },
     PreviewCase("session-menu-desktop-display") {
         SessionMenu(SessionDrawerPage.DISPLAY, steam = false, desktop = true, openSections = listOf("display"), picturePosition = "top")
     },
