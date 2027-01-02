@@ -1700,11 +1700,18 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         finish()
     }
 
+    private fun ownsTask(): Boolean = com.droiddeck.launcher.core.AppTasks.find(this, taskId) != null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         restoreSavePickerOwner(savedInstanceState)
         setTheme(R.style.AppTheme)
         super.onCreate(savedInstanceState)
         if (isFinishing) return
+        if (com.droiddeck.launcher.frontend.LauncherReopen.revealsTask(intent.action, intent.categories, isTaskRoot,
+                savedInstanceState != null, SessionState.pipActive, ::ownsTask)) {
+            finish()
+            return
+        }
         SessionPrefs.sessionPrefs(this).registerOnSharedPreferenceChangeListener(suspendPrefListener)
         drivers.restartBlocked = ::appRestartBlocked
         drivers.onRouteChanged = { ui.post { refreshSteamGpuDrawing() } }
