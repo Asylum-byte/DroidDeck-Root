@@ -12,6 +12,11 @@ emulators and multiplayer fixes use in place of the game) identifies nothing; th
 launcher's artwork matching ignores it too. Matching also accepts the terminal Windows Edition and INTERGRADE suffixes;
 multiple matches still remain unresolved. Artwork's fuzzy matching is deliberately not
 used for identity. Ambiguous or unresolved titles remain non-Steam games.
+A folder that carries another store's own files (GOG's `goggame-*.info`, Epic's `.egstore`)
+is that store's copy and stays a non-Steam game, like an install made by DroidDeck's store
+pages; Steam would download its own build over it. An import such a folder already had is
+released, and the shortcut takes over the saves prefix it was played with unless it has its
+own. A folder that a Steam manifest lists as its install stays a Steam game.
 
 Ownership comes from the running native ARM64 client's `BIsSubscribedApp`, through
 versioned SteamClient020 / SteamUser021 / STEAMAPPS_INTERFACE_VERSION008 interfaces. The
@@ -47,11 +52,13 @@ the earlier importer are migrated, with the matching source symlink still presen
 registration fails, the game remains a shortcut. Once Steam takes over an install,
 manage it in Steam; forgetting an Added Games folder only removes its shortcuts.
 
-An import is undone (its symlink and manifest, never the folder) when the folder was
-imported as Spacewar, or when a snapshot of the folder's current files names another app.
+An import is undone (its symlink and manifest, never the folder) when the folder is another
+store's copy, was imported as Spacewar, or when a snapshot of the folder's current files names another app.
 The folder is then imported as that app if the account owns it, else it is a shortcut
-again. A failed title lookup undoes nothing. The launcher likewise drops artwork it
-fetched for the app the files named before and fetches it again; pictures the user chose
+again. A failed title lookup undoes nothing. Releasing another store's copy is recorded in
+`steamapps/.droiddeck-released.json`, so launches and home screen shortcuts that still name
+the Steam app start the added game for as long as no Steam library lists that app.
+The launcher likewise drops artwork it fetched for the app the files named before and fetches it again; pictures the user chose
 are kept.
 
 A game that stays a shortcut but sits in a Steam install directory with a single matching

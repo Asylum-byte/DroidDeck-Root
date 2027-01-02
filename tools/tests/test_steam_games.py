@@ -297,6 +297,88 @@ class ImportsTest(unittest.TestCase):
         self.assertTrue(unrelated.is_file())
         self.assertEqual(b'game', self.exe.read_bytes())
 
+    def test_copies_from_another_store_added_by_hand_are_released_and_stay_shortcuts(self):
+        folder = Path(self.game['folder'])
+        for marker in ('goggame-1207658000.info', '.egstore'):
+            with self.subTest(marker):
+                self.snapshot()
+                self.assertEqual({str(self.game['appid']): 42}, imports.route(self.steam, self.acct, [self.game])[1])
+                (folder / marker).write_text('{}')
+                games, routes = imports.route(self.steam, self.acct, [self.game])
+                self.assertEqual(([self.game], {}), (games, routes))
+                self.assertFalse((self.steam / 'steamapps/appmanifest_42.acf').exists())
+                self.assertFalse(os.path.lexists(self.steam / 'steamapps/common/DroidDeck-42'))
+                self.assertEqual(b'game', self.exe.read_bytes())
+                listing = self.root / 'games.json'
+                listing.write_text(json.dumps([self.game]))
+                with patch.object(imports, 'identify') as identify:
+                    imports.watch(str(self.steam), str(listing))
+                identify.assert_not_called()
+                (folder / marker).unlink()
+
+    def released_import(self):
+        self.snapshot()
+        imports.route(self.steam, self.acct, [self.game])
+        (Path(self.game['folder']) / 'goggame-1207658000.info').write_text('{}')
+        played = self.steam / 'steamapps/compatdata/42'
+        (played / 'pfx/drive_c').mkdir(parents=True)
+        (played / 'pfx/drive_c/save.dat').write_text('progress')
+        return played, self.steam / 'steamapps/compatdata' / str(self.game['appid'] & 0xFFFFFFFF)
+
+    def test_a_released_import_keeps_its_saves(self):
+        played, shortcut = self.released_import()
+        for _ in range(2):
+            imports.route(self.steam, self.acct, [self.game])
+            self.assertEqual(str(played), os.readlink(shortcut))
+            self.assertEqual('progress', (shortcut / 'pfx/drive_c/save.dat').read_text())
+        played.rename(played.with_name('moved'))
+        imports.route(self.steam, self.acct, [self.game])
+        self.assertFalse(os.path.lexists(shortcut))
+
+    def test_a_released_import_never_replaces_the_shortcuts_own_saves(self):
+        played, shortcut = self.released_import()
+        (shortcut / 'pfx/drive_c').mkdir(parents=True)
+        imports.route(self.steam, self.acct, [self.game])
+        self.assertFalse(shortcut.is_symlink())
+        self.assertTrue((played / 'pfx/drive_c/save.dat').is_file())
+
+    def test_a_failed_saves_link_is_tried_again(self):
+        played, shortcut = self.released_import()
+        with patch.object(Path, 'symlink_to', side_effect=OSError('full')):
+            imports.route(self.steam, self.acct, [self.game])
+        self.assertFalse(os.path.lexists(shortcut))
+        imports.route(self.steam, self.acct, [self.game])
+        self.assertEqual(str(played), os.readlink(shortcut))
+
+    def test_an_import_stays_until_its_release_is_recorded(self):
+        played, shortcut = self.released_import()
+        link = self.steam / 'steamapps/common/DroidDeck-42'
+        with patch.object(imports, 'remember_released', side_effect=OSError('full')):
+            imports.route(self.steam, self.acct, [self.game])
+        self.assertTrue(link.is_symlink())
+        imports.route(self.steam, self.acct, [self.game])
+        self.assertFalse(link.is_symlink())
+
+    def test_a_launch_of_a_released_import_starts_the_shortcut(self):
+        self.released_import()
+        self.assertEqual('42', imports.launch_target(self.steam, '42'))
+        imports.route(self.steam, self.acct, [self.game])
+        self.assertEqual(str(self.game['appid'] << 32 | 0x02000000), imports.launch_target(self.steam, '42'))
+        self.assertEqual('43', imports.launch_target(self.steam, '43'))
+        (self.steam / 'steamapps/appmanifest_42.acf').write_text('"AppState" { "installdir" "Example" }')
+        self.assertEqual('42', imports.launch_target(self.steam, '42'))
+
+    def test_a_steam_install_that_ships_a_gog_file_is_a_steam_game(self):
+        library = self.root / 'library/steamapps'
+        folder = library / 'common/Game'
+        folder.mkdir(parents=True)
+        (folder / 'goggame-1207658000.info').write_text('{}')
+        (library / 'appmanifest_42.acf').write_text('"AppState" { "installdir" "Game" }')
+        game = dict(self.game, folder=str(folder), exe=str(folder / 'game.exe'))
+        self.assertIsNone(imports.store_source(game))
+        (library / 'appmanifest_42.acf').unlink()
+        self.assertEqual('gog', imports.store_source(game))
+
     def test_watch_never_looks_up_store_installs(self):
         listing = self.root / 'games.json'
         listing.write_text(json.dumps([dict(self.game, store='gog')]))

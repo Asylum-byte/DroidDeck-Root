@@ -792,6 +792,13 @@ object AddedGames {
         JSONObject(File(config, ".droiddeck-routes.json").readText()).optInt(appId.toString()).takeIf { it > 0 }
     }.getOrNull()
 
+    fun released(context: Context, request: GameRequest): GameRequest? = runCatching {
+        if (request.source != Library.SOURCE_STEAM || request.id == null) return null
+        if (Library.steamLibraries(context).any { (root, _) -> File(root, "steamapps/appmanifest_${request.id}.acf").isFile }) return null
+        JSONObject(File(SessionPrefs.activeSteamRoot(context), "steamapps/.droiddeck-released.json").readText())
+            .optLong(request.id).takeIf { it > 0 }?.let { GameRequest(java.lang.Long.toUnsignedString((it shl 32) or 0x02000000L)) }
+    }.getOrNull()
+
     fun inSteam(context: Context, appId: Long): Boolean =
         accountConfig(SessionPrefs.activeSteamRoot(context))?.let { shortcutRecord(it, appId) } != null
 

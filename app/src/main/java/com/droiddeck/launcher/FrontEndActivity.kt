@@ -1656,6 +1656,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             return
         }
         val game = request.find(games, byTitle = scanned)
+            ?: com.droiddeck.launcher.frontend.AddedGames.released(this, request)?.find(games)
         if (!scanned && game == null) return
         gameLinkTried = true
         ui.postDelayed({
