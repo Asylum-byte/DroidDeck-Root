@@ -32,7 +32,7 @@ if [ "${1:-}" = --build ]; then
 fi
 reaches_valve() {
   local host
-  for host in $cdn_list $other_cdns; do
+  for host in $cdn_list; do
     curl -fsS --connect-timeout 3 --max-time 5 -o /dev/null "$host/steam_client_${steam_channel}_linuxarm64" 2>/dev/null && return 0
   done
   return 1
@@ -321,7 +321,8 @@ run_parallel() {
 }
 
 fetch_manifest() {
-  local http sources=$cdn_list
+  local http
+  sources=$cdn_list
   cdn=""
   manifest_missing=""
   for candidate in $cdn_list $other_cdns; do
@@ -344,9 +345,8 @@ fetch_manifest() {
     [ -z "$sync" ] || return 1
     exit 1
   fi
-  cdn_list=$sources
   cdn_order=("$cdn")
-  for candidate in $cdn_list; do
+  for candidate in $sources; do
     [ "$candidate" = "$cdn" ] || cdn_order+=("$candidate")
   done
   version=$(awk -F'"' '$2 == "version" { print $4; exit }' "$work/manifest")
@@ -367,7 +367,7 @@ rank_cdns() {
   local probe_file fastest="" fastest_speed=0 candidate speed
 
   probe_file=$(sort -k4 -rn "$work/parts" | head -1 | awk '{ print $2 }')
-  for candidate in $cdn_list; do
+  for candidate in $sources; do
     # Exit 28 is the time limit: a slow source still reports what it moved.
     speed=$(curl -fsSL --connect-timeout 8 --max-time 8 -r 0-2097151 -o /dev/null \
       -w '%{speed_download}' "$candidate/$probe_file" 2>/dev/null) || [ $? = 28 ] || speed=0
@@ -381,7 +381,7 @@ rank_cdns() {
   [ -n "$fastest" ] || fastest=$cdn
   echo "steam client source: ${fastest#https://} ($((fastest_speed / 1024)) KB/s)"
   cdn_order=("$fastest")
-  for candidate in $cdn_list; do
+  for candidate in $sources; do
     [ "$candidate" = "$fastest" ] || cdn_order+=("$candidate")
   done
 }
