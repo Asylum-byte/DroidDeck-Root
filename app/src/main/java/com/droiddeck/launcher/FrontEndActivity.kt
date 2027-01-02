@@ -196,6 +196,8 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     private var offlineMode by mutableStateOf(OfflineMode.Mode.AUTO)
     private var showPerformance by mutableStateOf(false)
     private var clientOverride by mutableStateOf(false)
+    private var displayFollows by mutableStateOf(true)
+    private var displayCores by mutableStateOf(emptySet<Int>())
     private var clientCores by mutableStateOf<Set<Int>>(emptySet())
     private var gameCores by mutableStateOf<Set<Int>>(emptySet())
     private var tuSysmem by mutableStateOf(false)
@@ -700,7 +702,14 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             adaptiveDelay = SessionPrefs.adaptiveSuspendDelaySeconds(this)
             adaptiveLowMemory = SessionPrefs.adaptiveSuspendOnLowMemory(this)
         }
+        if (SessionPrefs.isDisplayCoresKey(key)) ui.post(::readDisplayCores)
     }
+
+    private fun readDisplayCores() {
+        displayFollows = !SessionPrefs.displayCpusOwn(this)
+        displayCores = CpuCores.parse(SessionPrefs.displayCpus(this)).ifEmpty { CpuCores.all.toSet() }
+    }
+
     private var resolution by mutableStateOf(com.droiddeck.launcher.session.SessionDisplay.DEFAULT_RESOLUTION)
     private var resolutionPortrait by mutableStateOf(com.droiddeck.launcher.session.SessionDisplay.LINK_LANDSCAPE)
     private var fexPreset by mutableStateOf("")
@@ -3741,7 +3750,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         if (embedded) androidx.compose.runtime.LaunchedEffect(Unit) { refreshCores() }
         PerformancePage(
             cores = CpuCores.all.map { c -> CoreRow(c, "cpu$c" + (CpuCores.maxGhz(c)?.let { String.format(java.util.Locale.US, " · %.1f GHz", it) } ?: "")) },
-            clientOverride = clientOverride, clientCores = clientCores, gameCores = gameCores, paceCores = paceCores, steamSleep = steamSleep.takeIf { steamClientArch != "x86_64" },
+            clientOverride = clientOverride, clientCores = clientCores, gameCores = gameCores, displayFollows = displayFollows, displayCores = displayCores, paceCores = paceCores, steamSleep = steamSleep.takeIf { steamClientArch != "x86_64" },
             tuSysmem = tuSysmem, zinkLazy = zinkLazy, glThread = glThread, noGlError = noGlError, noXalia = noXalia,
             fastSync = fastSync,
             syncFallback = syncFallback,
@@ -3777,6 +3786,11 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             onGameCore = { core, on ->
                 gameCores = if (on) gameCores + core else gameCores - core
                 SessionPrefs.setGameCpus(this, CpuCores.format(gameCores))
+            },
+            onDisplayFollows = { on -> SessionPrefs.setDisplayCpusOwn(this, !on); displayFollows = on },
+            onDisplayCore = { core, on ->
+                displayCores = if (on) displayCores + core else displayCores - core
+                SessionPrefs.setDisplayCpus(this, CpuCores.format(displayCores))
             },
             onDismiss = { showPerformance = false },
             embedded = embedded,
@@ -4111,6 +4125,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         noGlError = SessionPrefs.noGlError(this)
         clientCores = CpuCores.parse(SessionPrefs.clientCpus(this)).ifEmpty { CpuCores.all.toSet() }
         gameCores = CpuCores.parse(SessionPrefs.gameCpus(this)).ifEmpty { CpuCores.all.toSet() }
+        readDisplayCores()
         tuSysmem = SessionPrefs.tuSysmem(this)
         zinkLazy = SessionPrefs.zinkLazy(this)
         vkBridge = SessionPrefs.vkBridge(this)

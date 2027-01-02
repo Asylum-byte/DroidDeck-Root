@@ -630,6 +630,10 @@
     <string name="perf_game_cores_group">Teras permainan</string>
     <string name="perf_game_cores">Teras permainan</string>
     <string name="perf_game_cores_hint">Teras untuk permainan. Dengan semua dipilih, Android menjadualkan secara bebas.</string>
+    <string name="perf_display_follows">Paparan menggunakan teras permainan</string>
+    <string name="perf_display_cores">Teras paparan</string>
+    <string name="perf_display_crowded">Permainan ini memenuhi terasnya, jadi gambar boleh tersekat. Benarkan paparan menggunakan semua teras?</string>
+    <string name="perf_display_ignore">Abaikan</string>
     <string name="perf_steam_sleep">Bebaskan memori Steam semasa bermain</string>
     <string name="perf_steam_sleep_hint">Menyimpan menu Steam selepas seminit bermain. Menu Steam kemudian dibuka sedikit lewat.</string>
     <string name="perf_pace_cores">Jimat kuasa dalam permainan yang stabil</string>

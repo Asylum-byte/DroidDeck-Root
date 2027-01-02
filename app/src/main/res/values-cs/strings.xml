@@ -636,6 +636,10 @@
     <string name="perf_game_cores_group">Jádra pro hru</string>
     <string name="perf_game_cores">Jádra pro hru</string>
     <string name="perf_game_cores_hint">Jádra pro hry. Se všemi vybranými plánuje Android volně.</string>
+    <string name="perf_display_follows">Obraz používá jádra pro hry</string>
+    <string name="perf_display_cores">Jádra pro obraz</string>
+    <string name="perf_display_crowded">Tato hra plně vytěžuje svá jádra a obraz se může opožďovat. Povolit obrazu všechna jádra?</string>
+    <string name="perf_display_ignore">Ignorovat</string>
     <string name="perf_steam_sleep">Uvolnit paměť Steam během hraní</string>
     <string name="perf_steam_sleep_hint">Minutu po spuštění hry odloží nabídky Steam. Nabídka Steam se pak otevře o něco později.</string>
     <string name="perf_pace_cores">Šetřit energii u stabilních her</string>

@@ -138,9 +138,9 @@ Java_com_droiddeck_launcher_session_ThreadSignals_getAffinity(JNIEnv *env, jclas
 }
 
 JNIEXPORT jint JNICALL
-Java_com_droiddeck_launcher_session_ThreadSignals_setAffinity(JNIEnv *env, jclass clazz, jbyteArray affinity) {
+Java_com_droiddeck_launcher_session_ThreadSignals_setAffinity(JNIEnv *env, jclass clazz, jint tid, jbyteArray affinity) {
     (void)clazz;
-    if (!affinity) return EINVAL;
+    if (tid < 0 || !affinity) return EINVAL;
     jsize len = (*env)->GetArrayLength(env, affinity);
     if (len <= 0 || (size_t)len > MAX_AFFINITY_BYTES || ((size_t)len % sizeof(unsigned long)) != 0) return EINVAL;
     unsigned long mask[MAX_AFFINITY_BYTES / sizeof(unsigned long)];
@@ -156,7 +156,7 @@ Java_com_droiddeck_launcher_session_ThreadSignals_setAffinity(JNIEnv *env, jclas
         }
     }
     if (!any) return EINVAL;
-    return syscall(SYS_sched_setaffinity, (pid_t)0, (size_t)len, mask) == 0 ? 0 : errno;
+    return syscall(SYS_sched_setaffinity, (pid_t)tid, (size_t)len, mask) == 0 ? 0 : errno;
 }
 
 // Sends a launch to a waiting worker (worker/ddworker.c), its fds with the first bytes. Returns 0 or the errno.

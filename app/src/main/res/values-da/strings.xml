@@ -632,6 +632,10 @@
     <string name="perf_game_cores_group">Spilkerner</string>
     <string name="perf_game_cores">Spilkerner</string>
     <string name="perf_game_cores_hint">Kerner til spil. Med alle valgt planlægger Android frit.</string>
+    <string name="perf_display_follows">Skærmen bruger spilkernerne</string>
+    <string name="perf_display_cores">Skærmkerner</string>
+    <string name="perf_display_crowded">Spillet fylder sine kerner, så billedet kan halte. Må skærmen bruge alle kerner?</string>
+    <string name="perf_display_ignore">Ignorer</string>
     <string name="perf_steam_sleep">Frigør Steams hukommelse under spil</string>
     <string name="perf_steam_sleep_hint">Lægger Steams menuer væk et minut inde i et spil. Steam-menuen åbner så lidt senere.</string>
     <string name="perf_pace_cores">Spar strøm i stabile spil</string>

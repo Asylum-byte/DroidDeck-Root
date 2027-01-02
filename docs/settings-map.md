@@ -13,6 +13,7 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | Steam account | Settings › Overview (`droiddeck://settings/overview`) | steam, login, sign in |
 | Override Steam's core choice | Settings › Performance (`droiddeck://settings/performance`) | steam client cores, cpu |
 | Game cores | Settings › Performance (`droiddeck://settings/performance`) | cpu, pin, cores, affinity |
+| Display uses the game cores | Settings › Performance (`droiddeck://settings/performance`) | cpu, prime, gamescope, affinity |
 | Save power on steady games | Settings › Performance (`droiddeck://settings/performance`) | cpu |
 | Free Steam’s memory while playing | Settings › Performance (`droiddeck://settings/performance`) | ram, memory |
 | Threaded GL | Settings › Performance (`droiddeck://settings/performance`) | opengl, gl |
