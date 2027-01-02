@@ -58,10 +58,10 @@ class CardVolumesTest {
 
     @Test fun movedFilesCountUnderWhatTheyBelongTo() {
         val card = card()
-        for (f in listOf("proton/build/a", "caches/tools/1/a", "caches/art/1/a", "caches/steam.zip.1-2/a", "caches/shadercache-1/a", "caches/windows-10/1/a", "steam/steamapps/a")) {
+        for (f in listOf("proton/build/a", "programs/1a2b-libbig.so", "caches/tools/1/a", "caches/art/1/a", "caches/steam.zip.1-2/a", "caches/shadercache-1/a", "caches/windows-10/1/a", "steam/steamapps/a")) {
             File(card.appFolder, f).apply { parentFile!!.mkdirs(); writeText("x") }
         }
-        assertEquals(mapOf(Bucket.TOOLS to 20L, Bucket.SYSTEM to 20L, Bucket.GAME_DATA to 20L), CardVolumes.moved(card) { 10 })
+        assertEquals(mapOf(Bucket.TOOLS to 20L, Bucket.SYSTEM to 30L, Bucket.GAME_DATA to 20L), CardVolumes.moved(card) { 10 })
     }
 
     @Test fun aCardWithNothingOnItIsEmptyAndOneThatCannotBeReadIsUnknown() {

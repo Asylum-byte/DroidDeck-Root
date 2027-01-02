@@ -43,6 +43,50 @@ class CardCachesTest {
         assertEquals(listOf("Steam/appcache/librarycache/10/abc/library_hero.jpg"), names(CardCaches.Kind.STEAM_ART))
     }
 
+    @Test fun onlyGamesNotPlayedForWeeksLoseTheirImageCache() {
+        val now = System.currentTimeMillis()
+        val (old, recent, never) = listOf("10", "20", "30").map { tmp.newFolder(it) }
+        for (p in listOf(old, recent, never)) file(File(p, "pfx/.image-cache/a"))
+        file(File(old, "pfx/system.reg")).setLastModified(now - 20L * 86_400_000)
+        file(File(recent, "pfx/system.reg")).setLastModified(now - 3L * 86_400_000)
+        CardCaches.clearImageCaches(listOf(old, recent, never), now)
+        assertEquals(listOf(false, true, true), listOf(old, recent, never).map { File(it, "pfx/.image-cache/a").exists() })
+    }
+
+    @Test fun theMainSwitchLeadsUntilOneIsSetByItself() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        assertFalse(SessionPrefs.cacheOnCard(app, CardCaches.Kind.PROGRAMS))
+        SessionPrefs.setOnCard(app, CardCaches.Kind.SHADERS, false)
+        SessionPrefs.setAllOnCard(app, true)
+        assertTrue(SessionPrefs.protonOnCard(app) && CardCaches.Kind.entries.all { SessionPrefs.cacheOnCard(app, it) })
+        SessionPrefs.setOnCard(app, CardCaches.Kind.SHADERS, false)
+        assertEquals(CardCaches.Kind.entries - CardCaches.Kind.SHADERS, CardCaches.Kind.entries.filter { SessionPrefs.cacheOnCard(app, it) })
+        SessionPrefs.setAllOnCard(app, false)
+        assertFalse(SessionPrefs.protonOnCard(app) || CardCaches.Kind.entries.any { SessionPrefs.cacheOnCard(app, it) })
+        SessionPrefs.startOnCard(app)
+        assertFalse(SessionPrefs.allOnCard(app))
+    }
+
+    @Test fun aSwitchThatWasTurnedOffSaysSoWhileItsFilesAreOnTheWay() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val shaders = CardCaches.Kind.SHADERS
+        fun says(kind: CardCaches.Kind?) = listOf(SessionPrefs.onCard(app, kind), SessionPrefs.returning(app, kind), SessionPrefs.staysOnCard(app, kind))
+        SessionPrefs.setAllOnCard(app, true)
+        SessionPrefs.returnFromCard(app, shaders)
+        assertEquals(listOf(true, true, false), says(shaders))
+        assertEquals(listOf(true, false, true), says(null))
+        SessionPrefs.setOnCard(app, shaders, false)
+        assertEquals(listOf(false, false, false), says(shaders))
+        SessionPrefs.returnAllFromCard(app)
+        assertFalse(SessionPrefs.allOnCard(app))
+        assertEquals(listOf(true, true, false), says(null))
+        assertEquals(listOf(false, true, false), says(shaders))
+        SessionPrefs.setOnCard(app, null, true)
+        assertEquals(listOf(true, false, true), says(null))
+        SessionPrefs.setAllOnCard(app, false)
+        assertFalse(CardCaches.switches(app).any { SessionPrefs.onCard(app, it) || SessionPrefs.returning(app, it) })
+    }
+
     @Test fun onlyProtonsOwnCopiesLeaveAPrefix() {
         assumeTrue(symlinks())
         val files = tmp.newFolder("pfx-files")

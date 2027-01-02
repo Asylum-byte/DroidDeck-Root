@@ -3441,6 +3441,12 @@
     <string name="storage_default_hint">Instalasi toko baru akan disimpan di lokasi yang dipilih. Game yang sudah ada tetap di lokasinya. Library Steam memakai pengaturannya sendiri.</string>
     <string name="storage_shared_mount">Penyimpanan ponsel di Linux</string>
     <string name="storage_shared_mount_hint">Memasang penyimpanan internal ponsel Anda di /root/Storage. Jika nonaktif, hanya folder game yang Anda tambahkan dari sana yang dipasang. Kartu SD tidak terpengaruh. Berlaku pada sesi berikutnya.</string>
+    <string name="storage_card_all">Simpan sebanyak mungkin di kartu SD</string>
+    <string name="storage_card_all_hint">Steam, Proton, dan data game pindah ke kartu, dan file baru mengikuti. Data simpanan tetap di perangkat. Steam dan game perlu sedikit lebih lama untuk dimulai dan memerlukan kartu itu.</string>
+    <string name="storage_card_choose">Pilih yang disimpan di kartu</string>
+    <string name="storage_card_insert">Pasang kartu SD untuk mengubah ini.</string>
+    <string name="storage_card_format">Kartu SD ini tidak dapat menyimpan Steam dan sistem Linux. Format sebagai exFAT untuk memindahkannya ke sana.</string>
+    <string name="storage_card_held">Sesi tersimpan masih memakai file ini. File akan dipindahkan setelah sesi itu tidak ada.</string>
     <string name="storage_proton_card">Simpan Proton di kartu SD</string>
     <string name="storage_proton_card_hint">Memindahkan file Windows Proton ke kartu, sekitar 1,5 GB per versi. Game membutuhkan waktu beberapa detik lebih lama untuk mulai dan kartu harus terpasang.</string>
     <string name="storage_proton_card_moving">Memindahkan Proton… %1$d%%</string>
@@ -3458,6 +3464,9 @@
     <string name="storage_card_steam_art_hint">Steam mulai sama cepatnya. Tanpa kartu, Steam mengunduh gambarnya lagi.</string>
     <string name="storage_card_steam_tools">Simpan runtime Linux dan penginstal Steam di kartu SD</string>
     <string name="storage_card_steam_tools_hint">Game dimulai sama cepatnya, tetapi beberapa perlu waktu lebih lama satu kali. Tanpa kartu, beberapa game mungkin tidak dapat dimulai.</string>
+    <string name="storage_card_programs">Simpan Steam dan sistem Linux di kartu SD</string>
+    <string name="storage_card_programs_hint">Steam dan game perlu sedikit lebih lama untuk dimulai. Tanpa kartu, tidak ada yang bisa dimulai.</string>
+    <string name="storage_card_programs_missing">Steam dan sistem Linux ada di kartu SD yang tidak terpasang. Pasang kartunya, atau perbaiki runtime untuk mengunduhnya lagi.</string>
     <string name="storage_card_frees">Mengosongkan %1$s.</string>
     <string name="storage_card_moving">Memindahkan file… %1$d%%</string>
     <string name="storage_card_no_space">Ruang kosong tidak cukup: memindahkan file ini membutuhkan sekitar %1$s</string>

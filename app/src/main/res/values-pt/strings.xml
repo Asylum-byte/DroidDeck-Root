@@ -3519,6 +3519,12 @@
     <string name="storage_default_hint">Novas instalações das lojas vão para o local selecionado. Jogos existentes ficam onde estão. As bibliotecas da Steam mantêm a própria configuração.</string>
     <string name="storage_shared_mount">Armazenamento do celular no Linux</string>
     <string name="storage_shared_mount_hint">Monta o armazenamento interno do celular em /root/Storage. Desativado, só as pastas de jogos que você adicionou dele são montadas. Cartões SD não são afetados. Vale a partir da próxima sessão.</string>
+    <string name="storage_card_all">Manter o máximo possível no cartão SD</string>
+    <string name="storage_card_all_hint">O Steam, o Proton e os dados dos jogos vão para o cartão, e os novos arquivos também. Os jogos salvos ficam no aparelho. O Steam e os jogos demoram um pouco mais para iniciar e precisam do cartão.</string>
+    <string name="storage_card_choose">Escolher o que vai para o cartão</string>
+    <string name="storage_card_insert">Insira o cartão SD para mudar isto.</string>
+    <string name="storage_card_format">Este cartão SD não pode guardar o Steam e o sistema Linux. Formate-o como exFAT para movê-los para lá.</string>
+    <string name="storage_card_held">Uma sessão salva ainda usa estes arquivos. Eles serão movidos quando ela não existir mais.</string>
     <string name="storage_proton_card">Manter o Proton no cartão SD</string>
     <string name="storage_proton_card_hint">Move os arquivos do Windows do Proton para o cartão, cerca de 1,5 GB por versão. Os jogos iniciam alguns segundos mais devagar e precisam que o cartão esteja inserido.</string>
     <string name="storage_proton_card_moving">Movendo o Proton… %1$d%%</string>
@@ -3536,6 +3542,9 @@
     <string name="storage_card_steam_art_hint">O Steam inicia com a mesma rapidez. Sem o cartão, o Steam baixa as imagens de novo.</string>
     <string name="storage_card_steam_tools">Manter os ambientes Linux e os instaladores do Steam no cartão SD</string>
     <string name="storage_card_steam_tools_hint">Os jogos iniciam com a mesma rapidez, mas alguns demoram mais uma única vez. Sem o cartão, alguns jogos podem não iniciar.</string>
+    <string name="storage_card_programs">Manter o Steam e o sistema Linux no cartão SD</string>
+    <string name="storage_card_programs_hint">O Steam e os jogos demoram um pouco mais para iniciar. Nada inicia sem o cartão.</string>
+    <string name="storage_card_programs_missing">O Steam e o sistema Linux estão em um cartão SD que não está inserido. Insira-o ou repare o ambiente para baixá-los novamente.</string>
     <string name="storage_card_frees">Libera %1$s.</string>
     <string name="storage_card_moving">Movendo arquivos… %1$d%%</string>
     <string name="storage_card_no_space">Espaço livre insuficiente: mover esses arquivos precisa de cerca de %1$s</string>

@@ -97,6 +97,11 @@ public final class LinuxRuntimeInstaller {
         return v == null ? null : v.trim();
     }
 
+    /** Makes the runtime count as not installed until an install finishes. */
+    public static void forgetVersion(Context context) {
+        new File(LinuxRuntime.rootDir(context), VERSION_FILE).delete();
+    }
+
     private static String catalogUrl() {
         if (!com.droiddeck.launcher.BuildConfig.DEBUG) return CATALOG_URL;
         try {

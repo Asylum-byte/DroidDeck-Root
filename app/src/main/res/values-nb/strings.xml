@@ -3467,6 +3467,12 @@
     <string name="storage_default_hint">Nye butikkinstallasjoner havner på valgt plassering. Eksisterende spill blir der de er. Steam-biblioteker beholder sin egen innstilling.</string>
     <string name="storage_shared_mount">Telefonlagring i Linux</string>
     <string name="storage_shared_mount_hint">Monterer telefonens interne lagring på /root/Storage. Når det er av, monteres bare spillmapper du har lagt til derfra. SD-kort påvirkes ikke. Gjelder fra neste økt.</string>
+    <string name="storage_card_all">Behold så mye som mulig på SD-kortet</string>
+    <string name="storage_card_all_hint">Steam, Proton og spilldata flyttes til kortet, og nye filer følger etter. Lagrede spill blir på enheten. Steam og spill bruker litt lengre tid på å starte og trenger kortet.</string>
+    <string name="storage_card_choose">Velg hva som ligger på kortet</string>
+    <string name="storage_card_insert">Sett inn SD-kortet for å endre dette.</string>
+    <string name="storage_card_format">Dette SD-kortet kan ikke lagre Steam og Linux-systemet. Formater det som exFAT for å flytte dem dit.</string>
+    <string name="storage_card_held">En lagret økt bruker fortsatt disse filene. De flyttes når den er borte.</string>
     <string name="storage_proton_card">Behold Proton på SD-kortet</string>
     <string name="storage_proton_card_hint">Flytter Protons Windows-filer til kortet, omtrent 1,5 GB per versjon. Spill starter noen sekunder tregere og krever at kortet er satt inn.</string>
     <string name="storage_proton_card_moving">Flytter Proton… %1$d%%</string>
@@ -3484,6 +3490,9 @@
     <string name="storage_card_steam_art_hint">Steam starter like raskt. Uten kortet laster Steam ned bildene igjen.</string>
     <string name="storage_card_steam_tools">Behold Steams Linux-miljøer og installasjonsprogrammer på SD-kortet</string>
     <string name="storage_card_steam_tools_hint">Spill starter like raskt, men noen få bruker lengre tid én gang. Uten kortet kan det hende at noen spill ikke starter.</string>
+    <string name="storage_card_programs">Behold Steam og Linux-systemet på SD-kortet</string>
+    <string name="storage_card_programs_hint">Steam og spill bruker litt lengre tid på å starte. Ingenting starter uten kortet.</string>
+    <string name="storage_card_programs_missing">Steam og Linux-systemet ligger på et SD-kort som ikke er satt inn. Sett det inn, eller reparer kjøremiljøet for å laste dem ned på nytt.</string>
     <string name="storage_card_frees">Frigjør %1$s.</string>
     <string name="storage_card_moving">Flytter filer… %1$d%%</string>
     <string name="storage_card_no_space">Ikke nok ledig plass: flytting av disse filene krever omtrent %1$s</string>

@@ -3467,6 +3467,12 @@
     <string name="storage_default_hint">Neue Store-Installationen landen am ausgewählten Ort. Vorhandene Spiele bleiben, wo sie sind. Steam-Bibliotheken behalten ihre eigene Einstellung.</string>
     <string name="storage_shared_mount">Telefonspeicher in Linux</string>
     <string name="storage_shared_mount_hint">Bindet den internen Speicher deines Telefons unter /root/Storage ein. Wenn aus, werden nur Spielordner eingebunden, die du daraus hinzugefügt hast. SD-Karten sind nicht betroffen. Gilt ab der nächsten Sitzung.</string>
+    <string name="storage_card_all">So viel wie möglich auf der SD-Karte behalten</string>
+    <string name="storage_card_all_hint">Steam, Proton und Spieldaten ziehen auf die Karte um, neue Dateien folgen. Spielstände bleiben im Gerät. Steam und Spiele brauchen etwas länger zum Starten und benötigen die Karte.</string>
+    <string name="storage_card_choose">Auswählen, was auf die Karte kommt</string>
+    <string name="storage_card_insert">Lege die SD-Karte ein, um das zu ändern.</string>
+    <string name="storage_card_format">Diese SD-Karte kann Steam und das Linux-System nicht aufnehmen. Formatiere sie als exFAT, um beide dorthin zu verschieben.</string>
+    <string name="storage_card_held">Eine gespeicherte Sitzung verwendet diese Dateien noch. Sie werden verschoben, sobald sie weg ist.</string>
     <string name="storage_proton_card">Proton auf der SD-Karte behalten</string>
     <string name="storage_proton_card_hint">Verschiebt die Windows-Dateien von Proton auf die Karte, etwa 1,5 GB pro Version. Spiele starten einige Sekunden langsamer und brauchen die eingelegte Karte.</string>
     <string name="storage_proton_card_moving">Proton wird verschoben… %1$d%%</string>
@@ -3484,6 +3490,9 @@
     <string name="storage_card_steam_art_hint">Steam startet genauso schnell. Ohne die Karte lädt Steam die Grafiken erneut herunter.</string>
     <string name="storage_card_steam_tools">Linux-Laufzeitumgebungen und Installationsprogramme von Steam auf der SD-Karte behalten</string>
     <string name="storage_card_steam_tools_hint">Spiele starten genauso schnell, nur wenige brauchen einmalig länger. Ohne die Karte starten manche Spiele eventuell nicht.</string>
+    <string name="storage_card_programs">Steam und das Linux-System auf der SD-Karte behalten</string>
+    <string name="storage_card_programs_hint">Steam und Spiele brauchen etwas länger zum Starten. Ohne die Karte startet nichts.</string>
+    <string name="storage_card_programs_missing">Steam und das Linux-System liegen auf einer SD-Karte, die nicht eingelegt ist. Lege sie ein oder repariere die Laufzeitumgebung, um sie erneut herunterzuladen.</string>
     <string name="storage_card_frees">Gibt %1$s frei.</string>
     <string name="storage_card_moving">Dateien werden verschoben… %1$d%%</string>
     <string name="storage_card_no_space">Nicht genug freier Speicher: Zum Verschieben dieser Dateien werden etwa %1$s benötigt</string>

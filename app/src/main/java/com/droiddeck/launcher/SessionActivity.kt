@@ -1659,8 +1659,9 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                     title = loadingTitle(), steam = activeSessionMode() == SessionService.MODE_STEAM,
                     onCancel = { SessionService.cancelThaw(this@SessionActivity); finish() },
                     endedDetail = loading.endedDetail,
-                    onRetry = { retrySession() },
+                    onRetry = { if (!repairing) retrySession() },
                     onRepair = if (repairOffered) ({ repairRuntime() }) else null,
+                    retryFirst = cardMissing(),
                     onAppInfo = if (appInfoOffered) ({ openAppInfo() }) else null,
                     onShareLogs = { shareCurrentSessionLogs() },
                     onClose = { finish() },
@@ -3547,6 +3548,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private var localInstalling = false
     private val installingRuntime get() = localInstalling || SessionState.installing != null
     private var repairOffered by mutableStateOf(false)
+    private var repairing = false
     private var appInfoOffered by mutableStateOf(false)
 
     private fun installThenStart(runtime: Boolean, desktop: Boolean, proton: Boolean = false, resume: Boolean = false) {
@@ -4560,10 +4562,21 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     }
 
     private fun repairRuntime() {
-        val again = Intent(intent).putExtra(EXTRA_REPAIR_RUNTIME, true)
-        closeAtOnce = true
-        finish()
-        startActivity(again)
+        val operation = com.droiddeck.launcher.runtime.LinuxRuntimeInstaller.beginMaintenance(this, getString(R.string.store_starting)) ?: return
+        repairOffered = false
+        repairing = true
+        Thread({
+            val ok = operation.run(null) { com.droiddeck.launcher.session.CardPrograms.giveUp(this); null }
+            runOnUiThread {
+                repairing = false
+                repairOffered = !ok
+                if (!ok || isFinishing || isDestroyed) return@runOnUiThread
+                val again = Intent(intent).putExtra(EXTRA_REPAIR_RUNTIME, true)
+                closeAtOnce = true
+                finish()
+                startActivity(again)
+            }
+        }, "runtime-repair").start()
     }
 
     private fun restartForUnusableDisplay() {
@@ -4604,7 +4617,11 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
 
     private class EndHint(val text: String, val evenOnSuccess: Boolean = false, val repair: Boolean = false, val appInfo: Boolean = false)
 
+    private fun cardMissing() = SessionState.failureCode == com.droiddeck.launcher.session.CardPrograms.FAILURE_CODE
+
     private fun runtimeDamageHint(): EndHint? {
+        // Its libraries are on the card: putting that back repairs it
+        if (cardMissing()) return startFailureHint()
         val broken = runCatching { com.droiddeck.launcher.runtime.RuntimeHealth.brokenLibraryLinks(this) }.getOrDefault(emptyList())
         if (broken.isEmpty()) return null
         Log.w(TAG, "runtime has ${broken.size} broken library link(s): ${broken.take(8).joinToString()}")
@@ -4638,7 +4655,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         val code = SessionState.failureCode ?: return null
         if (code == "GUEST_EXIT") return null
         val message = SessionState.failureMessage ?: return null
-        return EndHint(message, appInfo = code == com.droiddeck.launcher.session.InetSocketProbe.FAILURE_CODE)
+        return EndHint(message, repair = code == com.droiddeck.launcher.session.CardPrograms.FAILURE_CODE, appInfo = code == com.droiddeck.launcher.session.InetSocketProbe.FAILURE_CODE)
     }
 
     private fun presentationFaultHint(): EndHint? = presentationFault()?.let {

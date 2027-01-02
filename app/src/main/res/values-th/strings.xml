@@ -3440,6 +3440,12 @@
     <string name="storage_default_hint">การติดตั้งใหม่จากสโตร์จะไปยังตำแหน่งที่เลือก เกมที่มีอยู่จะอยู่ที่เดิม ไลบรารี Steam ใช้การตั้งค่าของตัวเอง</string>
     <string name="storage_shared_mount">ที่เก็บข้อมูลโทรศัพท์ใน Linux</string>
     <string name="storage_shared_mount_hint">เมานต์ที่เก็บข้อมูลภายในของโทรศัพท์ไว้ที่ /root/Storage เมื่อปิด จะเมานต์เฉพาะโฟลเดอร์เกมที่คุณเพิ่มจากที่นั่น ไม่มีผลกับการ์ด SD มีผลในเซสชันถัดไป</string>
+    <string name="storage_card_all">เก็บไว้ในการ์ด SD ให้มากที่สุด</string>
+    <string name="storage_card_all_hint">Steam, Proton และข้อมูลเกมจะย้ายไปที่การ์ด และไฟล์ใหม่จะตามไปด้วย เซฟเกมยังอยู่ในเครื่อง Steam และเกมจะใช้เวลาเริ่มนานขึ้นเล็กน้อยและต้องใช้การ์ด</string>
+    <string name="storage_card_choose">เลือกสิ่งที่จะเก็บในการ์ด</string>
+    <string name="storage_card_insert">ใส่การ์ด SD เพื่อเปลี่ยนการตั้งค่านี้</string>
+    <string name="storage_card_format">การ์ด SD นี้เก็บ Steam และระบบ Linux ไม่ได้ ฟอร์แมตเป็น exFAT เพื่อย้ายไปไว้ที่นั่น</string>
+    <string name="storage_card_held">เซสชันที่บันทึกไว้ยังใช้ไฟล์เหล่านี้อยู่ ไฟล์จะย้ายเมื่อเซสชันนั้นไม่อยู่แล้ว</string>
     <string name="storage_proton_card">เก็บ Proton ไว้ในการ์ด SD</string>
     <string name="storage_proton_card_hint">ย้ายไฟล์ Windows ของ Proton ไปยังการ์ด ประมาณ 1.5 GB ต่อเวอร์ชัน เกมจะเริ่มช้ากว่าเดิมไม่กี่วินาที และต้องใส่การ์ดไว้</string>
     <string name="storage_proton_card_moving">กำลังย้าย Proton… %1$d%%</string>
@@ -3457,6 +3463,9 @@
     <string name="storage_card_steam_art_hint">Steam เริ่มได้เร็วเท่าเดิม หากไม่มีการ์ด Steam จะดาวน์โหลดภาพใหม่</string>
     <string name="storage_card_steam_tools">เก็บรันไทม์ Linux และตัวติดตั้งของ Steam ไว้ใน SD การ์ด</string>
     <string name="storage_card_steam_tools_hint">เกมเริ่มได้เร็วเท่าเดิม แต่บางเกมใช้เวลานานขึ้นหนึ่งครั้ง หากไม่มีการ์ด บางเกมอาจไม่เริ่มทำงาน</string>
+    <string name="storage_card_programs">เก็บ Steam และระบบ Linux ไว้ในการ์ด SD</string>
+    <string name="storage_card_programs_hint">Steam และเกมจะใช้เวลาเริ่มนานขึ้นเล็กน้อย หากไม่มีการ์ดจะไม่มีอะไรเริ่มทำงาน</string>
+    <string name="storage_card_programs_missing">Steam และระบบ Linux อยู่ในการ์ด SD ที่ไม่ได้ใส่อยู่ ใส่การ์ด หรือซ่อมแซมรันไทม์เพื่อดาวน์โหลดอีกครั้ง</string>
     <string name="storage_card_frees">เพิ่มพื้นที่ว่าง %1$s</string>
     <string name="storage_card_moving">กำลังย้ายไฟล์… %1$d%%</string>
     <string name="storage_card_no_space">พื้นที่ว่างไม่พอ การย้ายไฟล์เหล่านี้ต้องใช้ประมาณ %1$s</string>

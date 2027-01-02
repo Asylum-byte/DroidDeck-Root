@@ -484,6 +484,11 @@ ssize_t readlink(const char *pathname, char *buf, size_t bufsiz) {
         if (len > 0) return copy_readlink_result(buf, bufsiz, out, (ssize_t)len);
         errno = len < 0 ? (int)-len : EINVAL;
     }
+    char file[PATH_MAX];
+    if (ret > 0 && may_lead_to_card_file(target, ret) && leads_to_card_file(AT_FDCWD, target, file)) {
+        errno = EINVAL;
+        return -1;
+    }
     return copy_readlink_result(buf, bufsiz, out, postprocess_readlink(pathname, out, ret, outsiz));
 }
 
@@ -520,6 +525,11 @@ ssize_t readlinkat(int dirfd, const char *pathname, char *buf, size_t bufsiz) {
         long len = card_link_size(target, out, outsiz);
         if (len > 0) return copy_readlink_result(buf, bufsiz, out, (ssize_t)len);
         errno = len < 0 ? (int)-len : EINVAL;
+    }
+    char file[PATH_MAX];
+    if (ret > 0 && may_lead_to_card_file(target, ret) && leads_to_card_file(dirfd, target, file)) {
+        errno = EINVAL;
+        return -1;
     }
     return copy_readlink_result(buf, bufsiz, out, postprocess_named_readlink(pathname, pathname == given ? pathname : NULL, out, ret, outsiz));
 }
@@ -857,6 +867,31 @@ char *__getcwd_chk(char *buf, size_t size, size_t buflen) {
     return getcwd(buf, size);
 }
 
+// Hook readdir
+struct dirent *readdir(DIR *dir) {
+    static struct dirent *(*orig_readdir)(DIR *) = NULL;
+    if (!orig_readdir) orig_readdir = (struct dirent *(*)(DIR *))dlsym(RTLD_NEXT, "readdir");
+    // Nothing of a prefix is among the app's files, and Wine lists its system folder for each DLL it looks for
+    static __thread struct { DIR *dir; int prefix; } listed;
+    if (g_card_programs && dir && dir == listed.dir && telldir(dir) == 0) listed.dir = NULL;
+    struct dirent *entry = orig_readdir ? orig_readdir(dir) : NULL;
+    char file[PATH_MAX];
+    if (g_card_programs && entry && entry->d_type == DT_LNK) {
+        int kept = errno;
+        if (dir != listed.dir) {
+            char link[32];
+            snprintf(link, sizeof(link), "/proc/self/fd/%d", dirfd(dir));
+            long n = raw_readlinkat(AT_FDCWD, link, file, sizeof(file) - 1);
+            file[n > 0 ? n : 0] = '\0';
+            listed.dir = dir;
+            listed.prefix = in_wine_prefix(file);
+        }
+        if (!listed.prefix && leads_to_card_file(dirfd(dir), entry->d_name, file)) entry->d_type = DT_REG;
+        errno = kept;
+    }
+    return entry;
+}
+
 // Hook realpath and canonicalize_file_name
 char *realpath(const char *path, char *resolved_path) {
     static char *(*orig_realpath)(const char *, char *) = NULL;
@@ -885,9 +920,14 @@ char *realpath(const char *path, char *resolved_path) {
     if (!rewrite_for_metadata(AT_FDCWD, &target, 0, pbuf, sizeof(pbuf))) return NULL;
     // libc walks the path again for each of its folders, and on a memory card every folder of every walk is a
     // question to Android's storage service: 9 ms for a DLL of Proton's there, with wineserver asking for each one.
-    char real[PATH_MAX];
+    char real[PATH_MAX], whole[PATH_MAX];
+    const char *from = target;
+    // real_place() drops a slash at the end, and with it that the path must be a folder
+    if (g_card_programs && target[0] && target[0] != '/' && target[strlen(target) - 1] != '/' &&
+        real_place(AT_FDCWD, target, whole, sizeof(whole))) from = whole;
     char *res;
-    size_t real_len = ddnatv_kernel_realpath(target, real) ? strlen(real) : 0;
+    size_t real_len = ddnatv_kernel_realpath(from, real) ? strlen(real) : 0;
+    if (real_len > 0 && is_card_file(real) && card_file_place(from, real)) real_len = strlen(real);
     if (real_len > 0 && !(real_len > 10 && strcmp(real + real_len - 10, " (deleted)") == 0)) {
         res = resolved_path ? memcpy(resolved_path, real, real_len + 1) : strdup(real);
     } else {
@@ -938,6 +978,7 @@ int scandir(const char *dirp, struct dirent ***namelist,
 // calls from libraries compiled with LFS (such as libstdc++ calling fopen64) are intercepted.
 __asm__(
     ".globl open64\n"        ".set open64, open\n"
+    ".globl readdir64\n"     ".set readdir64, readdir\n"
     ".globl openat64\n"      ".set openat64, openat\n"
     ".globl __open64_2\n"    ".set __open64_2, __open_2\n"
     ".globl __openat64_2\n"  ".set __openat64_2, __openat_2\n"
