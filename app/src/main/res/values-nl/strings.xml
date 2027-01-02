@@ -66,11 +66,12 @@
     <string name="lsfg_npu_failed">De NPU-engine is niet gestart</string>
     <string name="lsfg_npu_lower_flow">Onvoldoende geheugen om frames te genereren met de NPU. Probeer de flowschaal te verlagen naar %1$d%%. Mogelijk is er nog steeds evenveel geheugen nodig.</string>
     <string name="lsfg_npu_lower_resolution">Onvoldoende geheugen om frames te genereren met de NPU. Probeer de resolutie van het spel te verlagen.</string>
+    <string name="lsfg_npu_flow_room">Bij de resolutie van dit spel heeft de NPU geheugen voor een flowschaal van %1$d%%. Hogere instellingen draaien op die waarde.</string>
     <string name="lsfg_npu_hud_hold_title">HUD-vergrendeling (BacterIA)</string>
     <string name="lsfg_npu_hud_hold_hint">Beschermt statische HUD-elementen tegen vervorming met het neurale BacterIA-model op de NPU.</string>
     <string name="lsfg_flow_scale">Flowschaal %1$d%%</string>
     <string name="lsfg_flow_scale_hint">Geldt voor alle games. Hoger geeft minder artefacten en gebruikt meer GPU</string>
-    <string name="lsfg_model_hint">Het nieuwere framegeneratiemodel van Lossless Scaling, met minder ghosting bij snelle bewegingen. Geldt voor alle games. Draait alleen op de GPU.</string>
+    <string name="lsfg_model_hint">Het nieuwere framegeneratiemodel van Lossless Scaling, met minder ghosting bij snelle bewegingen. Geldt voor alle games.</string>
     <string name="lsfg_model_needs_update">Vereist Lossless Scaling 3.3 of nieuwer. Werk het bij in Steam.</string>
     <string name="hud_fg_unsupported">%1$s: niet ondersteund</string>
     <string name="hud_fg_failed">%1$s: engine mislukt</string>

@@ -66,11 +66,12 @@
     <string name="lsfg_npu_failed">NPU इंजन शुरू नहीं हुआ</string>
     <string name="lsfg_npu_lower_flow">NPU से फ़्रेम जनरेट करने के लिए पर्याप्त मेमोरी नहीं है। फ़्लो स्केल घटाकर %1$d%% करके देखें। फिर भी उतनी ही मेमोरी की ज़रूरत पड़ सकती है।</string>
     <string name="lsfg_npu_lower_resolution">NPU से फ़्रेम जनरेट करने के लिए पर्याप्त मेमोरी नहीं है। गेम का रिज़ॉल्यूशन घटाकर देखें।</string>
+    <string name="lsfg_npu_flow_room">इस गेम के रिज़ॉल्यूशन पर NPU की मेमोरी %1$d%% फ़्लो स्केल के लिए काफ़ी है। इससे ऊँची सेटिंग भी इसी मान पर चलती हैं।</string>
     <string name="lsfg_npu_hud_hold_title">HUD होल्ड (BacterIA)</string>
     <string name="lsfg_npu_hud_hold_hint">NPU पर BacterIA न्यूरल मॉडल का उपयोग करके स्थिर HUD तत्वों को विकृत होने से बचाता है।</string>
     <string name="lsfg_flow_scale">फ़्लो स्केल %1$d%%</string>
     <string name="lsfg_flow_scale_hint">सभी गेम पर लागू होता है। अधिक मान पर कम आर्टिफ़ैक्ट दिखते हैं और GPU का उपयोग बढ़ता है</string>
-    <string name="lsfg_model_hint">Lossless Scaling का नया फ़्रेम जनरेशन मॉडल, जिसमें तेज़ गति में कम घोस्टिंग होती है। सभी गेम पर लागू होता है। केवल GPU पर चलता है।</string>
+    <string name="lsfg_model_hint">Lossless Scaling का नया फ़्रेम जनरेशन मॉडल, जिसमें तेज़ गति में कम घोस्टिंग होती है। सभी गेम पर लागू होता है।</string>
     <string name="lsfg_model_needs_update">Lossless Scaling 3.3 या नया संस्करण आवश्यक है। इसे Steam में अपडेट करें।</string>
     <string name="hud_fg_unsupported">%1$s: असमर्थित</string>
     <string name="hud_fg_failed">%1$s: इंजन विफल</string>

@@ -254,7 +254,10 @@ void vkp_framegen_set_lsfg_npu(int on, const char *dsp_dir, const char *params_d
     changed |= replace_text(&g_npu_params_dir, params_dir);
     pthread_mutex_unlock(&g_lock);
     on = on ? 1 : 0;
-    if (atomic_exchange(&g_lsfg_npu, on) != on || changed) atomic_store(&g_cfg_dirty, 1);
+    const int switched = atomic_exchange(&g_lsfg_npu, on) != on;
+    /* The NPU has a chain of its own: one that could not be built says nothing about the GPU's. */
+    if (switched) atomic_fetch_add(&g_flow_gen, 1);
+    if (switched || changed) atomic_store(&g_cfg_dirty, 1);
 }
 
 void vkp_framegen_set_lsfg_npu_hud_hold(int on) {
@@ -273,8 +276,7 @@ void vkp_framegen_set_lsfg_game(unsigned generation) {
 unsigned vkp_framegen_applied_lsfg_game(void) { return g_applied_lsfg_game; }
 
 int vkp_framegen_lsfg_npu(void) {
-    /* LSFG 4 has no NPU path; the engine keeps the request for 3.1. */
-    return atomic_load(&g_lsfg_npu) && atomic_load(&g_kind) == VKP_FG_ENGINE_LSFG && atomic_load(&g_lsfg_model) != 4;
+    return atomic_load(&g_lsfg_npu) && atomic_load(&g_kind) == VKP_FG_ENGINE_LSFG;
 }
 
 void vkp_framegen_set_tuning(float flow_scale, float refresh_hz) {
@@ -915,6 +917,8 @@ int vkp_framegen_t2_supported(int w, int h) {
     if (!armed || !engine_usable() || kind != VKP_FG_ENGINE_LSFG ||
         !vkp_framegen_lsfg_npu() || w <= 0 || h <= 0)
         return 0;
+    /* LSFG 4's generated frames are always the GPU's. */
+    if (atomic_load(&g_lsfg_model) == 4) return 0;
     /* Before anything that builds or asks: off, Tier 1 alone runs, as if this were never called. */
     if (!atomic_load(&g_t2_on)) {
         if (!atomic_exchange(&g_t2_said, 1))

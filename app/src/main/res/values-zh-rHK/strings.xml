@@ -66,11 +66,12 @@
     <string name="lsfg_npu_failed">NPU 引擎未能啟動</string>
     <string name="lsfg_npu_lower_flow">啟動 NPU 補幀時記憶體不足。可嘗試將光流比例降至 %1$d%%，但所需記憶體可能不會減少。</string>
     <string name="lsfg_npu_lower_resolution">可用記憶體不足，NPU 補幀未能啟動。建議嘗試降低遊戲解像度。</string>
+    <string name="lsfg_npu_flow_room">在此遊戲的解像度下，NPU 記憶體最多支援 %1$d%% 的光流比例。更高的設定會按此比例執行。</string>
     <string name="lsfg_npu_hud_hold_title">HUD 鎖定（BacterIA）</string>
     <string name="lsfg_npu_hud_hold_hint">使用 NPU 上的 BacterIA 神經網絡模型保護靜態 HUD 元素免受變形。</string>
     <string name="lsfg_flow_scale">光流比例 %1$d%%</string>
     <string name="lsfg_flow_scale_hint">適用於所有遊戲。數值越高，偽影越少，GPU 用量越高</string>
-    <string name="lsfg_model_hint">Lossless Scaling 較新的幀生成模型，快速移動時重影更少。適用於所有遊戲。僅在 GPU 上運行。</string>
+    <string name="lsfg_model_hint">Lossless Scaling 較新的幀生成模型，快速移動時重影更少。適用於所有遊戲。</string>
     <string name="lsfg_model_needs_update">需要 Lossless Scaling 3.3 或更新版本。請在 Steam 中更新。</string>
     <string name="hud_fg_unsupported">%1$s：不支援</string>
     <string name="hud_fg_failed">%1$s：引擎故障</string>

@@ -124,9 +124,10 @@ internal fun FrameGenMenu(
         }
         onDispose { stop() }
     }
-    val npu = if (selectedEngine == FrameGen.ENGINE_LSFG && lsfgModel != FrameGen.LSFG_MODEL_4) {
-        val live = liveProfile?.matches(gameProfileId, mode, lsfgModel) == true
-        rememberLsfgNpuState(mode.npu, flowPercent, gameProfileId, live)
+    val live = selectedEngine == FrameGen.ENGINE_LSFG && liveProfile?.matches(gameProfileId, mode, lsfgModel) == true
+    var flowRoom by remember(live && mode.npu, gameProfileId) { mutableStateOf<Int?>(null) }
+    val npu = if (selectedEngine == FrameGen.ENGINE_LSFG) {
+        rememberLsfgNpuState(mode.npu, flowPercent, gameProfileId, live, lsfgModel) { flowRoom = it }
     } else null
     val pickFlow: (Int) -> Unit = { percent ->
         FrameGen.setLsfgFlowPercent(context, percent)
@@ -165,7 +166,7 @@ internal fun FrameGenMenu(
                     ),
                 ) { Text(FrameGen.label(context, option)) }
             }
-            LsfgSettings(mode, pickMode, flowPercent, pickFlow, lossless.ready, npu, lsfgModel, pickModel, listLayout = true)
+            LsfgSettings(mode, pickMode, flowPercent, pickFlow, lossless.ready, npu, lsfgModel, pickModel, listLayout = true, flowRoom = flowRoom)
             if (selectedEngine == FrameGen.ENGINE_LSFG && !lossless.ready) {
                 Text(
                     need,
@@ -329,7 +330,7 @@ internal fun FrameGenMenu(
         }
 
         if (selectedEngine == FrameGen.ENGINE_LSFG) {
-            LsfgSettings(mode, pickMode, flowPercent, pickFlow, lossless.ready, npu, lsfgModel, pickModel, listLayout, sessionHost)
+            LsfgSettings(mode, pickMode, flowPercent, pickFlow, lossless.ready, npu, lsfgModel, pickModel, listLayout, sessionHost, flowRoom = flowRoom)
         }
 
         if (sessionHost == null && selectedEngine == FrameGen.ENGINE_LSFG && !lossless.ready) {
@@ -360,14 +361,22 @@ internal fun FrameGenMenu(
     }
 }
 
+/** How often the shader cache was built or replaced since the menu opened. */
+@Composable
+private fun rememberLosslessChanges(): Int {
+    val app = LocalContext.current.applicationContext
+    var changes by remember { mutableIntStateOf(0) }
+    DisposableEffect(app) {
+        val stop = Lossless.watchCache(app) { changes++ }
+        onDispose { stop() }
+    }
+    return changes
+}
+
 @Composable
 private fun LsfgModelRow(model: Int, losslessReady: Boolean, onPick: (Int) -> Unit) {
     val context = LocalContext.current
-    var cacheChanges by remember { mutableIntStateOf(0) }
-    DisposableEffect(Unit) {
-        val stop = Lossless.watchCache(context.applicationContext) { cacheChanges++ }
-        onDispose { stop() }
-    }
+    val cacheChanges = rememberLosslessChanges()
     var available by remember(losslessReady) { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(losslessReady, cacheChanges) {
         available = withContext(Dispatchers.IO) { Lossless.hasLsfg4(context.applicationContext) }
@@ -384,11 +393,15 @@ private fun LsfgModelRow(model: Int, losslessReady: Boolean, onPick: (Int) -> Un
 }
 
 @Composable
-private fun rememberLsfgNpuState(on: Boolean, percent: Int, game: String?, live: Boolean): LsfgNpu.State {
+private fun rememberLsfgNpuState(
+    on: Boolean, percent: Int, game: String?, live: Boolean, model: Int, onFlowRoom: (Int?) -> Unit,
+): LsfgNpu.State {
     val app = LocalContext.current.applicationContext
     val liveFlow = if (live && on) percent else 0
-    var current by remember(on, liveFlow, game) { mutableStateOf(LsfgNpu.State.NONE) }
-    LaunchedEffect(on, liveFlow, game) {
+    // A refused Lossless.dll that is replaced while the menu is open is checked again.
+    val cacheChanges = rememberLosslessChanges()
+    var current by remember(on, liveFlow, game, model, cacheChanges) { mutableStateOf(LsfgNpu.State.NONE) }
+    LaunchedEffect(on, liveFlow, game, model, cacheChanges) {
         var poll = LsfgNpu.Poll(liveFlow)
         while (true) {
             poll.next(app) { flow ->
@@ -398,7 +411,9 @@ private fun rememberLsfgNpuState(on: Boolean, percent: Int, game: String?, live:
             }
             if (poll.generation != LsfgNpu.reportGeneration) poll = LsfgNpu.Poll(liveFlow)
             current = poll.current
+            if (liveFlow > 0) onFlowRoom(withContext(Dispatchers.IO) { LsfgNpu.flowRoom() })
             if (poll.finished) break
+            // A clock and not an event: an engine that has not opened for ten seconds is one of the answers.
             delay(1000)
         }
     }
@@ -417,14 +432,13 @@ internal fun LsfgSettings(
     pickModel: (Int) -> Unit,
     listLayout: Boolean = false,
     sessionHost: MenuHost? = null,
+    flowRoom: Int? = null,
 ) {
-    if (mode.engine == FrameGen.ENGINE_LSFG && model == FrameGen.LSFG_MODEL_4) {
-        LsfgModelRow(model, enabled, pickModel)
-        return
-    }
+    val lsfg4 = mode.engine == FrameGen.ENGINE_LSFG && model == FrameGen.LSFG_MODEL_4
     val colors = MaterialTheme.colorScheme
     val memory = mode.npu && enabled && npu?.status == LsfgNpu.FLOW_MEMORY
-    val suggested = if (memory) LsfgNpu.lowerFlow(flowPercent) else null
+    val room = flowRoom?.takeIf { mode.npu && enabled } ?: 100
+    val suggested = if (memory) LsfgNpu.lowerFlow(minOf(flowPercent, room)) else null
     @Composable fun ScaleButton(percent: Int, modifier: Modifier) {
         val selected = percent == flowPercent
         val pick = { pickFlow(percent) }
@@ -437,25 +451,40 @@ internal fun LsfgSettings(
                 else ButtonDefaults.outlinedButtonBorder,
             colors = ButtonDefaults.outlinedButtonColors(
                 containerColor = if (selected) colors.secondary.copy(alpha = 0.18f) else colors.surface,
-                contentColor = if (selected) colors.secondary else colors.onSurface,
+                contentColor = when {
+                    selected -> colors.secondary
+                    percent > room -> colors.onSurface.copy(alpha = 0.5f)
+                    else -> colors.onSurface
+                },
             ),
         ) { Text(stringResource(R.string.lsfg_flow_scale, percent)) }
     }
-    if (listLayout) {
-        Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            FrameGen.LSFG_FLOW_PERCENTS.forEach { ScaleButton(it, Modifier.fillMaxWidth()) }
+    // On the GPU LSFG 4 runs at one flow scale below all of these.
+    if (!lsfg4 || mode.npu) {
+        if (listLayout) {
+            Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FrameGen.LSFG_FLOW_PERCENTS.forEach { ScaleButton(it, Modifier.fillMaxWidth()) }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FrameGen.LSFG_FLOW_PERCENTS.forEach { ScaleButton(it, Modifier.weight(1f)) }
+            }
         }
-    } else {
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FrameGen.LSFG_FLOW_PERCENTS.forEach { ScaleButton(it, Modifier.weight(1f)) }
+        Text(
+            stringResource(R.string.lsfg_flow_scale_hint),
+            color = colors.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        if (FrameGen.LSFG_FLOW_PERCENTS.any { it > room }) {
+            Text(
+                stringResource(R.string.lsfg_npu_flow_room, room),
+                color = colors.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 6.dp),
+            )
         }
     }
-    Text(
-        stringResource(R.string.lsfg_flow_scale_hint),
-        color = colors.onSurfaceVariant,
-        style = MaterialTheme.typography.bodySmall,
-        modifier = Modifier.padding(top = 6.dp),
-    )
     if (mode.engine == FrameGen.ENGINE_LSFG) LsfgModelRow(model, enabled, pickModel)
     if (npu == null) return
     val context = LocalContext.current
@@ -472,7 +501,7 @@ internal fun LsfgSettings(
             modifier = Modifier.testTag("setting-lsfg-npu"),
         ) { on -> onPick(mode.copy(npu = on)) }
     }
-    if (mode.npu) {
+    if (mode.npu && !lsfg4) {
         val hudTitle = stringResource(R.string.lsfg_npu_hud_hold_title)
         SettingsRow(hudTitle, stringResource(R.string.lsfg_npu_hud_hold_hint)) {
             ToggleSwitch(

@@ -66,11 +66,12 @@
     <string name="lsfg_npu_failed">NPU 엔진이 시작되지 않았습니다</string>
     <string name="lsfg_npu_lower_flow">메모리가 부족해 NPU 프레임 생성을 시작할 수 없습니다. 플로우 스케일을 %1$d%%로 낮춰 보세요. 필요한 메모리 용량이 줄어들지 않을 수도 있습니다.</string>
     <string name="lsfg_npu_lower_resolution">메모리가 부족해 NPU 프레임 생성을 시작할 수 없습니다. 게임 해상도를 낮춰 보세요.</string>
+    <string name="lsfg_npu_flow_room">이 게임의 해상도에서 NPU 메모리로 가능한 플로우 스케일은 %1$d%%입니다. 더 높은 설정은 이 값으로 실행됩니다.</string>
     <string name="lsfg_npu_hud_hold_title">HUD 고정 (BacterIA)</string>
     <string name="lsfg_npu_hud_hold_hint">NPU의 BacterIA 신경망 모델을 사용해 고정된 HUD 요소가 왜곡되지 않도록 보호합니다.</string>
     <string name="lsfg_flow_scale">플로우 스케일 %1$d%%</string>
     <string name="lsfg_flow_scale_hint">모든 게임에 적용됩니다. 높을수록 아티팩트가 줄고 GPU 사용량이 늘어납니다</string>
-    <string name="lsfg_model_hint">Lossless Scaling의 새로운 프레임 생성 모델로, 빠른 움직임에서 잔상이 적습니다. 모든 게임에 적용됩니다. GPU에서만 실행됩니다.</string>
+    <string name="lsfg_model_hint">Lossless Scaling의 새로운 프레임 생성 모델로, 빠른 움직임에서 잔상이 적습니다. 모든 게임에 적용됩니다.</string>
     <string name="lsfg_model_needs_update">Lossless Scaling 3.3 이상이 필요합니다. Steam에서 업데이트하세요.</string>
     <string name="hud_fg_unsupported">%1$s: 지원되지 않음</string>
     <string name="hud_fg_failed">%1$s: 엔진 실패</string>

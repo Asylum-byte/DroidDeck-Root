@@ -1,12 +1,16 @@
 """The queue of frames for the compute DSP: lsfg_npu_host.cpp and the engine's worker as they are, without a GPU or a DSP."""
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
 import unittest
 
-from test_vk_terminal_callers import vulkan_include
+if __package__:
+    from .test_vk_terminal_callers import vulkan_include
+else:
+    from test_vk_terminal_callers import vulkan_include
 
 LSFG = Path(__file__).resolve().parents[2] / 'app/src/main/cpp/framegen/lsfg'
 
@@ -27,6 +31,7 @@ public:
     VkExtent2D extent{};
     uintptr_t id{};
     VkImageLayout layout{};
+    uint8_t byte{};
     bool linearHost{};
     uint32_t rowPitch{};
     std::vector<uint8_t> linearBuf;
@@ -75,11 +80,14 @@ namespace lsfg {
 class LsfgShaders;
 class LsfgChain {
 public:
-    LsfgImage flow[2][7], motion[3], input[2], queued[6], levels[6][7];
+    LsfgImage flow[2][7], motion[11], input[2], queued[6], levels[6][7];
+    bool lsfg4{};
     uint64_t shown{};
     uint32_t queueDrops{};
     bool linearMips{}, linearQueuedMips{};
     int queuedGenCalls{};
+    uint32_t drawn{};
+    int step{}, picture{}, generate{};   // the order of the recorded commands: the last image copied, a frame's first generate pass
     LsfgChain() {
         for (int s = 0; s < 2; s++)
             for (int i = 0; i < 7; i++) flow[s][i].extent = {std::max(1u, 64u >> i), std::max(1u, 32u >> i)};
@@ -93,12 +101,32 @@ public:
         linearQueuedMips = true;
         for (int i = 0; i < 6; i++)
             for (int l = 0; l < 7; l++) {
-                uint32_t w = levels[i][l].extent.width, h = levels[i][l].extent.height;
+                uint32_t w = levels[i][l].extent.width * (lsfg4 ? 4 : 1), h = levels[i][l].extent.height;
                 levels[i][l].linearHost = true;
                 levels[i][l].rowPitch = (w + 63u) & ~63u;
-                levels[i][l].linearBuf.assign((size_t)levels[i][l].rowPitch * h, (uint8_t)(0x40 + i));
+                levels[i][l].linearBuf.assign((size_t)levels[i][l].rowPitch * h, 0);
             }
     }
+    // LSFG 4's images for a flow of w x h: levels rounded up, and the 11 the generate pass reads.
+    void UseLsfg4(uint32_t w, uint32_t h) {
+        lsfg4 = true;
+        const auto up = [](uint32_t v, int l) { return std::max(1u, (v + (1u << l) - 1) >> l); };
+        for (int l = 0; l < 7; l++) {
+            const VkExtent2D size{up(w, l), up(h, l)};
+            for (int s = 0; s < 2; s++) flow[s][l].extent = size;
+            flow[0][l].id = 1000 + l;
+            for (int i = 0; i < 6; i++) {
+                levels[i][l].extent = size;
+                levels[i][l].id = 2000 + 10 * i + l;
+            }
+        }
+        for (int i = 0; i < 11; i++) {
+            motion[i].extent = {up(w, i < 10 ? 2 : 1), up(h, i < 10 ? 2 : 1)};
+            motion[i].id = 3000 + i;
+        }
+    }
+    bool IsLsfg4() const { return lsfg4; }
+    size_t MotionImages() const { return lsfg4 ? 11 : 3; }
     LsfgImage& FlowLevel(size_t l, size_t s = 0) { return flow[linearMips ? (s % 2) : 0][l]; }
     bool HasLinearMips() const { return linearMips; }
     bool HasLinearQueuedMips() const { return linearQueuedMips; }
@@ -108,17 +136,38 @@ public:
     LsfgImage& QueuedLevel(size_t s, size_t l) { return levels[s][l]; }
     bool MakeQueue(const Device&, const LsfgShaders&, VkFormat) { return true; }
     void DropQueue() { ++queueDrops; }
-    void DispatchQueued(VkCommandBuffer, size_t) {}
-    void DispatchMipmaps(VkCommandBuffer, uint64_t) {}
+    // Each frame's pyramid has bytes of its own: the frame in the upper five bits, the level in the lower three.
+    void Draw(LsfgImage& image, size_t level) {
+        image.byte = (uint8_t)(drawn * 8 + level);
+        std::fill(image.linearBuf.begin(), image.linearBuf.end(), image.byte);
+    }
+    void DispatchQueued(VkCommandBuffer, size_t s) {
+        ++drawn;
+        for (size_t l = 0; l < 7; l++) Draw(levels[s][l], l);
+    }
+    void DispatchMipmaps(VkCommandBuffer, uint64_t n) {
+        ++drawn;
+        for (size_t l = 0; l < 7; l++) Draw(FlowLevel(l, n), l);
+    }
     void SetTarget(const Device&, size_t, size_t, uint32_t, VkImageView) {}
-    void DispatchGenerate(VkCommandBuffer, uint64_t, size_t, size_t, uint32_t, VkImage, VkExtent2D) {}
-    void DispatchGenerateQueued(const Device&, VkCommandBuffer, size_t, size_t, size_t, VkImage, VkImageView, VkExtent2D) {
+    void DispatchGenerate(VkCommandBuffer, uint64_t, size_t, size_t g, uint32_t, VkImage, VkExtent2D) {
+        if (g == 0) generate = ++step;
+    }
+    void DispatchGenerateQueued(const Device&, VkCommandBuffer, size_t, size_t, size_t g, VkImage, VkImageView, VkExtent2D) {
         queuedGenCalls++;
+        if (g == 0) generate = ++step;
     }
 };
 }
 ''',
 }
+
+
+def engine_function(file, name):
+    found = re.search(rf'^int {name}\(.*?^}}\n', (LSFG / 'npu' / file).read_text(encoding='utf-8'), re.M | re.S)
+    if not found:
+        raise AssertionError(f'{file} has no {name}')
+    return found[0]
 
 
 class LsfgNpuQueueTest(unittest.TestCase):
@@ -139,11 +188,19 @@ class LsfgNpuQueueTest(unittest.TestCase):
         for file in ('lsfg_npu_host.hpp', 'lsfg_npu_host.cpp', 'lsfg_bacteria_vk.hpp', 'lsfg_bacteria_spv.hpp'):
             shutil.copy(LSFG / file, tmp)
         shutil.copy(Path(__file__).with_name('lsfg_npu_queue_harness.cpp'), tmp)
+        # The flow sizes are the engine's own answer. The rest of these two files needs a DSP.
+        (tmp / 'fits.c').write_text(
+            '#include "npu/lsfg_npu_engine.h"\n#include "npu/lsfg_npu_local.h"\n#include "npu/lsfg_npu_vtcm.h"\n'
+            + engine_function('lsfg_npu_engine.c', 'lsfg_npu_engine_workers')
+            + '#define lsfg_npu_local_flow_fits engine_flow_fits\n'
+            + engine_function('lsfg_npu_local.c', 'lsfg_npu_local_flow_fits'), encoding='utf-8')
         include = ['-I', str(tmp), '-idirafter', str(headers)]
         cls.binary = tmp / 'queue'
         for command in ([cc, '-std=gnu11', '-g', '-c', str(LSFG / 'npu/lsfg_npu_pipe.c'), '-o', str(tmp / 'pipe.o')],
+                        [cc, '-std=gnu11', '-g', '-c', str(LSFG / 'npu/lsfg_npu_vtcm.c'), '-o', str(tmp / 'vtcm.o')],
+                        [cc, '-std=gnu11', '-g', '-I', str(tmp), '-c', str(tmp / 'fits.c'), '-o', str(tmp / 'fits.o')],
                         [cxx, '-std=c++17', '-g', '-Wall', '-Wextra', '-Wno-unused-parameter', '-UNDEBUG', '-Dclock_gettime=test_clock', *include,
-                         str(tmp / 'lsfg_npu_host.cpp'), str(tmp / 'lsfg_npu_queue_harness.cpp'), str(tmp / 'pipe.o'),
+                         str(tmp / 'lsfg_npu_host.cpp'), str(tmp / 'lsfg_npu_queue_harness.cpp'), str(tmp / 'pipe.o'), str(tmp / 'vtcm.o'), str(tmp / 'fits.o'),
                          '-pthread', '-o', str(cls.binary)]):
             built = subprocess.run(command, capture_output=True, text=True)
             if built.returncode:
@@ -177,6 +234,18 @@ class LsfgNpuQueueTest(unittest.TestCase):
     def test_no_more_images_are_asked_for_than_the_panel_has_refreshes(self):
         self.check('fit')
 
+    def test_a_flow_is_no_larger_than_the_dsp_has_room_for(self):
+        self.check('room')
+
+    def test_an_open_without_enough_dsp_memory_says_how_large_a_flow_may_be(self):
+        self.check('room_refused')
+
+    def test_a_flow_fits_beside_the_npu_scaling_filter(self):
+        self.check('room-shared')
+
+    def test_an_offered_flow_is_for_its_own_model(self):
+        self.check('offered')
+
     def test_an_engine_that_does_not_open_is_reported(self):
         self.check('unopened')
 
@@ -191,6 +260,34 @@ class LsfgNpuQueueTest(unittest.TestCase):
 
     def test_tier1_linear_r8_mipmaps_skip_copy_to_buffer(self):
         self.check('linear_mips')
+
+    def test_lsfg4_images_reach_the_service_and_its_answer_every_generated_frame(self):
+        self.check('lsfg4')
+
+    def test_lsfg4_reads_linear_mipmaps_in_place(self):
+        self.check('lsfg4_linear')
+
+    def test_lsfg4_frames_that_are_not_queued(self):
+        self.check('lsfg4_waited')
+
+    def test_lsfg4_and_lsfg31_never_share_an_engine(self):
+        self.check('lsfg4_switch')
+
+    def test_lsfg4_does_not_inherit_a_refusal_of_lsfg31(self):
+        self.check('lsfg4_refused')
+
+    def test_lsfg4_has_no_tier2_and_no_hud_hold(self):
+        self.check('lsfg4_tier1')
+
+    def test_lsfg4_images_of_another_size_are_refused(self):
+        self.check('lsfg4_shape')
+
+    def test_exchange_buffers_without_memory_are_tried_again(self):
+        self.check('memory')
+        self.check('lsfg4_memory')
+
+    def test_the_dll_is_checked_for_the_model_in_use(self):
+        self.check('lsfg4_dll')
 
     def test_tier2_submit_take_and_forget_fd(self):
         self.check('tier2')

@@ -66,11 +66,12 @@
     <string name="lsfg_npu_failed">Enjin NPU tidak bermula</string>
     <string name="lsfg_npu_lower_flow">Memori tidak mencukupi untuk menjana bingkai dengan NPU. Cuba turunkan skala aliran kepada %1$d%%. Jumlah memori yang diperlukan mungkin kekal sama.</string>
     <string name="lsfg_npu_lower_resolution">Memori tidak mencukupi untuk menjana bingkai dengan NPU. Cuba turunkan resolusi permainan.</string>
+    <string name="lsfg_npu_flow_room">Pada resolusi permainan ini, memori NPU mencukupi untuk skala aliran %1$d%%. Tetapan yang lebih tinggi berjalan pada nilai itu.</string>
     <string name="lsfg_npu_hud_hold_title">Tahan HUD (BacterIA)</string>
     <string name="lsfg_npu_hud_hold_hint">Melindungi elemen HUD statik daripada herotan menggunakan model neural BacterIA pada NPU.</string>
     <string name="lsfg_flow_scale">Skala aliran %1$d%%</string>
     <string name="lsfg_flow_scale_hint">Digunakan untuk semua permainan. Nilai lebih tinggi memaparkan kurang artifak dan menggunakan lebih banyak GPU</string>
-    <string name="lsfg_model_hint">Model penjanaan bingkai terbaharu Lossless Scaling, dengan kurang bayangan dalam pergerakan pantas. Digunakan untuk semua permainan. Berjalan pada GPU sahaja.</string>
+    <string name="lsfg_model_hint">Model penjanaan bingkai terbaharu Lossless Scaling, dengan kurang bayangan dalam pergerakan pantas. Digunakan untuk semua permainan.</string>
     <string name="lsfg_model_needs_update">Memerlukan Lossless Scaling 3.3 atau lebih baharu. Kemas kininya dalam Steam.</string>
     <string name="hud_fg_unsupported">%1$s: tidak disokong</string>
     <string name="hud_fg_failed">%1$s: enjin gagal</string>
