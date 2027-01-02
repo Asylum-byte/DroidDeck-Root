@@ -358,10 +358,16 @@ _dd_pids=(10 20) _dd_client=(10 20) _dd_game=1 _dd_focus=0 _dd_saving=500
             'dd_memory_read; _dd_psi=500; _dd_rate=0 _dd_target=$_dd_floor; dd_memory_need; dd_memory_relieve\n'))
 
     def test_the_largest_processes_keep_their_whole_names(self):
-        statuses = ''.join(f'/proc/{pid}/status:Name:\\t{name}\\n/proc/{pid}/status:VmRSS:\\t {mb * 1024} kB\\n' for pid, name, mb in (
-            (900001, 'small', 10), (900002, 'Game Name.exe', 2048), (900003, 'steam', 300), (900004, 'a', 200), (900005, 'b', 100)))
-        self.assertEqual(['Game Name.exe 2048 MB, steam 300 MB, a 200 MB, b 100 MB'], self.run_policy(
-            f"grep() {{ printf '{statuses}'; }}\ndd_memory_top; echo\n", 'dd_memory_top'))
+        with tempfile.TemporaryDirectory() as proc:
+            for pid, name, mb in ((900001, 'small', 10), (900002, 'Game Name.exe', 2048), (900003, 'steam', 300),
+                                  (900004, 'a', 200), (900005, 'b', 100), (900006, 'kthread', None)):
+                folder = Path(proc, str(pid))
+                folder.mkdir()
+                resident = '' if mb is None else f'VmRSS:\t{mb * 1024:8} kB\n'
+                (folder / 'status').write_text(f'Name:\t{name}\nUid:\t1\t1\n{resident}Threads:\t1\n')
+            Path(proc, '900007').mkdir()
+            self.assertEqual(['Game Name.exe 2048 MB, steam 300 MB, a 200 MB, b 100 MB'],
+                             self.run_policy(f'dd_memory_top {proc}; echo\n', 'dd_memory_top'))
 
     def test_small_trims_are_not_logged(self):
         self.assertEqual(['step:memory: available 1000 MB, falling 30 MB/s, compressed 20 MB of the client and 0 MB of the session; largest: game 900 MB'],

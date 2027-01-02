@@ -1811,18 +1811,37 @@ case $mode in
         }
         # The four biggest processes this user runs, the phone app among them, with the GPU memory the kernel counts for each.
         dd_memory_top() {
-          local _rss _name _pid _gpu _f _v _out=""
-          while IFS=$'\t' read -r _rss _pid _name; do
+          local _proc=${1:-/proc} _dir _key _value _name _rss _i _j _gpu _f _v _out="" _sizes=(0 0 0 0) _names=() _pids=()
+          for _dir in "$_proc"/[0-9]*; do
+            _name="" _rss=0
+            { while IFS=$'\t' read -r _key _value; do
+                case $_key in
+                  Name:) _name=$_value ;;
+                  VmRSS:) read -r _rss _ <<< "$_value"; break ;;
+                esac
+              done < "$_dir/status"; } 2>/dev/null
+            case $_rss in ''|*[!0-9]*) continue ;; esac
+            for _i in 0 1 2 3; do
+              [ "$_rss" -gt "${_sizes[_i]}" ] || continue
+              for _j in 3 2 1; do
+                [ "$_j" -gt "$_i" ] || break
+                _sizes[_j]=${_sizes[_j-1]} _names[_j]=${_names[_j-1]:-} _pids[_j]=${_pids[_j-1]:-}
+              done
+              _sizes[_i]=$_rss _names[_i]=$_name _pids[_i]=${_dir##*/}
+              break
+            done
+          done
+          for _i in 0 1 2 3; do
+            [ "${_sizes[_i]}" -gt 0 ] || break
             _gpu=0
-            for _f in /sys/class/kgsl/kgsl/proc/"$_pid"/gpumem_mapped /sys/class/kgsl/kgsl/proc/"$_pid"/gpumem_unmapped; do
+            for _f in /sys/class/kgsl/kgsl/proc/"${_pids[_i]}"/gpumem_mapped /sys/class/kgsl/kgsl/proc/"${_pids[_i]}"/gpumem_unmapped; do
               [ -r "$_f" ] && read -r _v < "$_f" || continue
               case $_v in ''|*[!0-9]*) continue ;; esac
               _gpu=$((_gpu + _v / 1048576))
             done
-            _out+="${_out:+, }$_name $((_rss / 1024)) MB"
+            _out+="${_out:+, }${_names[_i]} $((_sizes[_i] / 1024)) MB"
             [ "$_gpu" = 0 ] || _out+=" + GPU $_gpu MB"
-          done < <(grep -HE '^(Name|VmRSS):' /proc/[0-9]*/status 2>/dev/null |
-            awk -F '\t' '{ split($1, a, "/") } $1 ~ /:Name:$/ { n[a[3]] = $2 } $1 ~ /:VmRSS:$/ { print $2 + 0 "\t" a[3] "\t" n[a[3]] }' | sort -rn | head -4)
+          done
           printf '%s' "$_out"
         }
         dd_memory_note() {
