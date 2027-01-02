@@ -520,6 +520,14 @@ const void *vkp_framegen_device_features(VkInstance i, PFN_vkGetInstanceProcAddr
 void vkp_framegen_device_ready(VkDevice d, VkQueue q, uint32_t f, int e) {}
 void vkp_framegen_device_lost(void) {}
 int vkp_framegen_active(void) { return engine_on; }
+/* The direct ZeroFG route has its own test (test_framegen_storage_views). */
+int vkp_framegen_engine_kind(void) { return VKP_FG_ENGINE_LSFG; }
+int vkp_framegen_pacer_needs_pass(void) { return 0; }
+int vkp_framegen_run_direct(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view, int w, int h, VkFormat fmt,
+                            const VkImage *dst_images, const VkImageView *dst_views, int dst_count,
+                            VkImage gens[VKP_FG_MAX_GENERATIONS]) {
+    abort();
+}
 void vkp_framegen_set_layer_timing(int layer) {}
 void vkp_framegen_completed(void) {}
 void vkp_framegen_pacer_abort(void) {}
