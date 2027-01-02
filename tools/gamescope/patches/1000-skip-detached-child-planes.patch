@@ -1,0 +1,34 @@
+diff --git a/src/Backends/WaylandBackend.cpp b/src/Backends/WaylandBackend.cpp
+--- a/src/Backends/WaylandBackend.cpp
++++ b/src/Backends/WaylandBackend.cpp
+@@ -313,2 +313,4 @@ namespace gamescope
+         bool m_bNeedsDecorCommit = false;
++        enum class PlaneState { Active, Detaching, Empty, Unchanged };
++        PlaneState m_ePlaneState = PlaneState::Active;
+         uint32_t m_uFractionalScale = 120;
+@@ -1702,4 +1704,13 @@ namespace gamescope
+     void CWaylandPlane::Present( std::optional<WaylandPlaneState> oState )
+     {
++        if ( m_pSubsurface )
++        {
++            if ( !oState && ( m_ePlaneState == PlaneState::Empty || m_ePlaneState == PlaneState::Unchanged ) )
++            {
++                m_ePlaneState = PlaneState::Unchanged;
++                return;
++            }
++            m_ePlaneState = oState ? PlaneState::Active : PlaneState::Detaching;
++        }
+         {
+             std::unique_lock lock( m_PlaneStateLock );
+@@ -1884,4 +1895,11 @@ namespace gamescope
+     void CWaylandPlane::Commit()
+     {
++        if ( m_ePlaneState == PlaneState::Unchanged )
++        {
++            m_ePlaneState = PlaneState::Empty;
++            return;
++        }
++        if ( m_ePlaneState == PlaneState::Detaching )
++            m_ePlaneState = PlaneState::Empty;
+         droiddeck::frame_trace::Record( droiddeck::frame_trace::Event::OutputCommit );
+         if ( m_bNeedsDecorCommit )

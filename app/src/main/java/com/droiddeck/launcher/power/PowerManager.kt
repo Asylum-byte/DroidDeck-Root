@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.droiddeck.launcher.hud.MangoReadings
 import com.droiddeck.launcher.runtime.LinuxRuntime
+import com.droiddeck.launcher.session.GpuClockPin
 import com.droiddeck.launcher.session.SessionService
 import com.droiddeck.launcher.session.SessionState
 import com.droiddeck.launcher.wayland.WaylandCompositor
@@ -103,6 +104,7 @@ object PowerManager {
     @Volatile private var frameTask: ScheduledFuture<*>? = null
     @Volatile internal var appContext: Context? = null
     @Volatile private var steamGame: String? = null
+    @Volatile private var directGame: String? = null
     private var lastScene = PowerScene.NONE
     private var sleepApplied = false
     private var ownershipLost = false
@@ -167,6 +169,11 @@ object PowerManager {
     fun setSteamGame(id: String?) {
         steamGame = id
         appContext?.let { GameSpaceFan.update(it, gameRunning()) }
+        post {
+            if (sessionActive && SessionState.mode == SessionService.MODE_STEAM) {
+                appContext?.let { GpuClockPin.switchGame(it, steamGame) }?.let { Log.i(TAG, it) }
+            }
+        }
     }
 
     fun syncGameSpaceFan(context: Context) {
@@ -178,7 +185,7 @@ object PowerManager {
         SessionState.running && (SessionState.mode != SessionService.MODE_STEAM || steamGame != null)
 
     private fun currentGame(): String? =
-        if (SessionState.mode == SessionService.MODE_RUN) SessionState.gameId else steamGame
+        if (SessionState.mode == SessionService.MODE_RUN) directGame else steamGame
 
     internal enum class LiveReadMode { NONE, THERMAL_ONLY, FULL }
 
@@ -238,8 +245,9 @@ object PowerManager {
         }
     }
 
-    fun onSessionStart(context: Context) {
+    fun onSessionStart(context: Context, directGame: String? = SessionState.gameId) {
         appContext = context.applicationContext
+        this.directGame = directGame
         steamGame = null
         synchronized(scheduleLock) {
             sessionActive = true
@@ -264,6 +272,7 @@ object PowerManager {
 
     /** Puts everything back before the session goes; waits a few seconds at most for the device service. */
     fun onSessionStop(context: Context) {
+        directGame = null
         steamGame = null
         sessionShown = { true }
         GameSpaceFan.update(context, gameRunning = false, now = true)
@@ -705,7 +714,7 @@ object PowerManager {
     private fun pauseOwnBoosts(context: Context) {
         pausedBoosts = true
         runCatching { com.droiddeck.launcher.session.GameThreadHints.stop() }
-        runCatching { com.droiddeck.launcher.session.GpuClockPin.stop(context) }
+        runCatching { GpuClockPin.stop(context) }
     }
 
     private fun resumeOwnBoosts(context: Context) {
@@ -713,7 +722,7 @@ object PowerManager {
         pausedBoosts = false
         if (!SessionState.running) return
         runCatching { com.droiddeck.launcher.session.GameThreadHints.start(context) }
-        runCatching { com.droiddeck.launcher.session.GpuClockPin.start(context) }
+        runCatching { GpuClockPin.start(context, currentGame()) }
     }
 
     private fun merge(old: Limits, ceilings: Limits): Limits = Limits(

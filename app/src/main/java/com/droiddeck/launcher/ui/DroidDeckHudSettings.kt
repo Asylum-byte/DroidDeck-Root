@@ -61,7 +61,7 @@ internal fun DroidDeckHudSettings(host: MenuHost, a: DrawerActions, track: (Stri
         ToggleRow(host, "hud-snap", stringResource(R.string.hud_snap), stringResource(R.string.hud_snap_hint), on("hudSnap"),
             chipModifier = track("hud-snap")) { a.onHudSetting("hudSnap", flag(it)) }
     }
-    if (GpuClockPin.supported) GpuClockGroup(host, a.gpuClockPin, track("gpuclock"), a.onGpuClockPin)
+    if (GpuClockPin.supported) GpuClockGroup(host, a.gpuClockPin, track("gpuclock"), onChange = a.onGpuClockPin)
     if (a.sessionPanelsAvailable && a.secondScreenDisplays.isNotEmpty()) BottomStatsSettings(host, track)
     if (!a.hudOn) return
 

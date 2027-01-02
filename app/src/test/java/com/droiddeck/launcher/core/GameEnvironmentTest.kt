@@ -20,6 +20,21 @@ class GameEnvironmentTest {
         assertEquals("1", GameEnvironment.effective(config, "", "43", forceSsbs = true)[GameEnvironment.FORCE_SSBS])
     }
 
+    @Test fun gpuTopClockCanInheritTheSharedProfileOrUseThePerformanceDefault() {
+        val key = "DROIDDECK_GPU_TOP_CLOCK"
+        assertEquals(listOf("0", "1"), GameEnvironmentOptions.find(key)?.choices)
+        val config = GameEnvironment.Config(shared = mapOf(key to "1"))
+            .withEntries("42", mapOf(key to "0"))
+            .withEntries("43", mapOf(key to null))
+            .withEntries("44", mapOf(key to "invalid"))
+        assertEquals(false, GameEnvironment.gameGpuTopClock(config, "42"))
+        assertNull(GameEnvironment.gameGpuTopClock(config, "43"))
+        assertNull(GameEnvironment.gameGpuTopClock(config, "44"))
+        assertEquals(true, GameEnvironment.gameGpuTopClock(config, "45"))
+        assertNull(GameEnvironment.gameGpuTopClock(config, ""))
+        assertNull(GameEnvironment.gameGpuTopClock(GameEnvironment.Config(), "42"))
+    }
+
     @Test fun knownGameFixesBeatSharedSettingsButNotTheGamesOwn() {
         val shared = GameEnvironment.Config(shared = mapOf("FEX_X87REDUCEDPRECISION" to "1"))
         assertEquals("0", GameEnvironment.effective(shared, "PERFORMANCE_TSO", "12100")["FEX_X87REDUCEDPRECISION"])

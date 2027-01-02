@@ -2555,6 +2555,12 @@ build_triton_report(uint8_t *report, uint32_t packet, uint64_t elapsed_us, uint3
   }
 }
 
+static bool triton_pad_at_rest(const uint8_t *state) {
+  // Both grip sensors are always touched on the emulated controller.
+  return zero_bytes(state + 1, 3) && state[4] == ((TRITON_LGRIP_TOUCH | TRITON_RGRIP_TOUCH) >> 24) &&
+         zero_bytes(state + 5, 24);
+}
+
 __attribute__((visibility("hidden"))) static void *triton_pad_thread(void *arg) {
   auto *holder = static_cast<std::shared_ptr<DeckHidraw> *>(arg);
   std::shared_ptr<DeckHidraw> self = *holder;
@@ -2565,7 +2571,12 @@ __attribute__((visibility("hidden"))) static void *triton_pad_thread(void *arg) 
   int32_t axes[8] = {};
   DeckExtras extras;
   const uint64_t start_us = monotonic_us();
-  while (live_pad_type() == PAD_TYPE_STEAM) {
+  // The timestamp between controls and motion changes even when the pad is still.
+  QuietReports quiet(33, 33, 39, 45, 16);
+  const auto *imu = deck_imu(*self);
+  for (;;) {
+    int32_t signal = imu ? __atomic_load_n(&imu->report_signal, __ATOMIC_ACQUIRE) : 0;
+    if (live_pad_type() != PAD_TYPE_STEAM) break;
     bool fresh = read_snapshot(self->ring, snap);
     if (fresh && snap.generation == ring_generation(self->ring)) {
       buttons = snap.buttons;
@@ -2574,7 +2585,15 @@ __attribute__((visibility("hidden"))) static void *triton_pad_thread(void *arg) 
     read_deck_extras(*self, extras);
     uint8_t report[TRITON_REPORT_ID_BYTES + TRITON_STATE_BYTES];
     report[0] = TRITON_STATE_WIRED;
-    build_triton_report(report + 1, ++packet, monotonic_us() - start_us, buttons, axes, extras);
+    auto now = monotonic_us();
+    auto *state = report + TRITON_REPORT_ID_BYTES;
+    build_triton_report(state, packet + 1, now - start_us, buttons, axes, extras);
+    if (quiet.skip(state, TRITON_STATE_BYTES, signal >= 0 && triton_pad_at_rest(state), now)) {
+      if (fresh && wait_quiet_report(imu, signal, quiet)) continue;
+      report_wait(self->ring, fresh, snap.write_seq, controller_report_interval_us(TRITON_REPORT_INTERVAL_US));
+      continue;
+    }
+    packet++;
     if (!send_pad_report(*self, report, sizeof(report), fresh, snap.write_seq, TRITON_REPORT_INTERVAL_US)) break;
   }
   self->close_peer();
