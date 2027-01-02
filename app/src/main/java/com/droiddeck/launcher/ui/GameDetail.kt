@@ -24,6 +24,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -311,7 +312,8 @@ internal fun GameDetail(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Spacer(Modifier.height(if (stacked) StackedArtRoom else 12.dp))
                     GameTitle(title, game?.logo ?: item?.logoUrl, if (stacked) 30.sp else 34.sp)
-                    GameStatusLine(source, game, item, installed, download?.location ?: failed?.location, steamRecord?.updateWaiting == true)
+                    GameStatusLine(source, game, item, installed, download?.location ?: failed?.location, steamRecord?.updateWaiting == true,
+                        tags = favoriteKey.takeIf { !s.shortcutPicker && (game != null || installed != null || item?.accessible == true) })
                     if (!failed?.error.isNullOrBlank()) Text(
                         failed!!.error!!, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis,
@@ -406,8 +408,12 @@ internal fun SourceBadge(source: String) {
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun GameStatusLine(source: String, game: Library.SteamGame?, item: CatalogItem?, installed: InstalledStoreGame?, downloadAt: String?, updateWaiting: Boolean = false) {
+private fun GameStatusLine(
+    source: String, game: Library.SteamGame?, item: CatalogItem?, installed: InstalledStoreGame?, downloadAt: String?,
+    updateWaiting: Boolean = false, tags: String? = null,
+) {
     val ctx = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val pal = LocalPalette.current
@@ -426,19 +432,17 @@ private fun GameStatusLine(source: String, game: Library.SteamGame?, item: Catal
     }
     val size = if (folder != null && (installed != null || game != null)) diskSize(installed, folder) else catalogSize(item).takeIf { it > 0 }
     val where = state.filter { it.isNotBlank() }.joinToString(" · ").replaceFirstChar { it.uppercase() }
-    Row(
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-    ) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
         SourceBadge(source)
         if (where.isNotBlank()) StatusChip(where)
         if (size != null && size > 0) StatusChip(formatBytes(size))
         if (updateWaiting) StatusChip(stringResource(R.string.upd_available), Icons.Outlined.Download, pal.signal)
+        if (tags != null) TagChips(tags)
     }
 }
 
 @Composable
-private fun StatusChip(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, tint: Color? = null) {
+internal fun StatusChip(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, tint: Color? = null) {
     val colors = MaterialTheme.colorScheme
     Row(
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),

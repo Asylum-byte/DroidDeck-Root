@@ -4252,6 +4252,14 @@
     <string name="stores_owned_in_library">Ваші ігри в бібліотеці</string>
     <string name="library_filter_added">Додані</string>
     <string name="library_filter">Фільтр</string>
+    <string name="library_tags">Теги</string>
+    <string name="library_tags_manage">Керування тегами</string>
+    <string name="library_tags_manage_hint">Перейменуйте або видаліть теги своїх ігор.</string>
+    <string name="library_tags_search">Знайдіть або введіть новий тег</string>
+    <string name="library_tags_delete_body">Його буде знято з усіх ігор, де він є. Самі ігри залишаться.</string>
+    <string name="library_tags_clear">Зняти всі</string>
+    <string name="library_tags_match_all">Ігри з усіма вибраними тегами</string>
+    <string name="library_tags_match_any">Ігри з будь-яким із вибраних тегів</string>
     <string name="library_random">Випадкова гра</string>
     <string name="library_filter_installed">Лише встановлені</string>
     <string name="library_filter_all_owned">Усі придбані ігри</string>

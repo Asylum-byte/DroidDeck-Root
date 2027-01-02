@@ -4326,6 +4326,14 @@
     <string name="stores_owned_in_library">الألعاب المملوكة في المكتبة</string>
     <string name="library_filter_added">مُضافة</string>
     <string name="library_filter">تصفية</string>
+    <string name="library_tags">الوسوم</string>
+    <string name="library_tags_manage">إدارة الوسوم</string>
+    <string name="library_tags_manage_hint">أعد تسمية وسوم ألعابك أو احذفها.</string>
+    <string name="library_tags_search">ابحث أو اكتب وسمًا جديدًا</string>
+    <string name="library_tags_delete_body">سيُزال من كل لعبة تحمله. ستبقى الألعاب.</string>
+    <string name="library_tags_clear">مسح الكل</string>
+    <string name="library_tags_match_all">الألعاب التي تحمل كل الوسوم المختارة</string>
+    <string name="library_tags_match_any">الألعاب التي تحمل أيًا من الوسوم المختارة</string>
     <string name="library_random">لعبة عشوائية</string>
     <string name="library_filter_installed">المثبَّتة فقط</string>
     <string name="library_filter_all_owned">كل الألعاب المملوكة</string>

@@ -4253,6 +4253,14 @@
     <string name="stores_owned_in_library">Ваши игры в библиотеке</string>
     <string name="library_filter_added">Добавленные</string>
     <string name="library_filter">Фильтр</string>
+    <string name="library_tags">Теги</string>
+    <string name="library_tags_manage">Управление тегами</string>
+    <string name="library_tags_manage_hint">Переименуйте или удалите теги своих игр.</string>
+    <string name="library_tags_search">Найдите или введите новый тег</string>
+    <string name="library_tags_delete_body">Он будет снят со всех игр, где он есть. Сами игры останутся.</string>
+    <string name="library_tags_clear">Снять все</string>
+    <string name="library_tags_match_all">Игры со всеми выбранными тегами</string>
+    <string name="library_tags_match_any">Игры с любым из выбранных тегов</string>
     <string name="library_random">Случайная игра</string>
     <string name="library_filter_installed">Только установленные</string>
     <string name="library_filter_all_owned">Все ваши игры</string>

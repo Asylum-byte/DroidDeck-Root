@@ -4239,6 +4239,14 @@
     <string name="stores_owned_in_library">Jogos comprados na Biblioteca</string>
     <string name="library_filter_added">Adicionados</string>
     <string name="library_filter">Filtro</string>
+    <string name="library_tags">Tags</string>
+    <string name="library_tags_manage">Gerenciar tags</string>
+    <string name="library_tags_manage_hint">Renomeie ou exclua as tags dos seus jogos.</string>
+    <string name="library_tags_search">Pesquise ou digite uma nova tag</string>
+    <string name="library_tags_delete_body">Ela será removida de todos os jogos que a têm. Os jogos permanecem.</string>
+    <string name="library_tags_clear">Limpar tudo</string>
+    <string name="library_tags_match_all">Jogos com todas as tags escolhidas</string>
+    <string name="library_tags_match_any">Jogos com alguma das tags escolhidas</string>
     <string name="library_random">Jogo aleatório</string>
     <string name="library_filter_installed">Só instalados</string>
     <string name="library_filter_all_owned">Todos os jogos que você tem</string>

@@ -4151,6 +4151,14 @@
     <string name="stores_owned_in_library">라이브러리의 보유 게임</string>
     <string name="library_filter_added">추가됨</string>
     <string name="library_filter">필터</string>
+    <string name="library_tags">태그</string>
+    <string name="library_tags_manage">태그 관리</string>
+    <string name="library_tags_manage_hint">게임의 태그 이름을 바꾸거나 삭제합니다.</string>
+    <string name="library_tags_search">검색하거나 새 태그 입력</string>
+    <string name="library_tags_delete_body">이 태그가 있는 모든 게임에서 제거됩니다. 게임은 그대로 유지됩니다.</string>
+    <string name="library_tags_clear">모두 지우기</string>
+    <string name="library_tags_match_all">선택한 태그가 모두 있는 게임</string>
+    <string name="library_tags_match_any">선택한 태그 중 하나라도 있는 게임</string>
     <string name="library_random">무작위 게임</string>
     <string name="library_filter_installed">설치된 게임만</string>
     <string name="library_filter_all_owned">보유한 모든 게임</string>

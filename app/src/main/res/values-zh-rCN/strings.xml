@@ -4155,6 +4155,14 @@
     <string name="stores_owned_in_library">游戏库中已拥有的游戏</string>
     <string name="library_filter_added">已添加</string>
     <string name="library_filter">筛选</string>
+    <string name="library_tags">标签</string>
+    <string name="library_tags_manage">管理标签</string>
+    <string name="library_tags_manage_hint">重命名或删除游戏的标签。</string>
+    <string name="library_tags_search">搜索或输入新标签</string>
+    <string name="library_tags_delete_body">它会从所有带此标签的游戏中移除，游戏本身保留。</string>
+    <string name="library_tags_clear">全部清除</string>
+    <string name="library_tags_match_all">包含所有所选标签的游戏</string>
+    <string name="library_tags_match_any">包含任一所选标签的游戏</string>
     <string name="library_random">随机选择游戏</string>
     <string name="library_filter_installed">仅已安装</string>
     <string name="library_filter_all_owned">所有已拥有的游戏</string>

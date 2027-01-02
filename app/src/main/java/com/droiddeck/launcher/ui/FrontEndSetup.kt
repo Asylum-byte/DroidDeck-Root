@@ -729,6 +729,7 @@ internal fun SetupPanel(
                                     stringResource(R.string.mode_sgdb_key), if (s.sgdbUserKey) stringResource(R.string.mode_sgdb_key_yours) else null,
                                     stringResource(R.string.mode_sgdb_edit), onClick = { editSgdbKey = true },
                                 )
+                                ManageTagsRow()
                             }
                         }
                         val download: @Composable () -> Unit = {
