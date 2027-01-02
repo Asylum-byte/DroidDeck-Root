@@ -1335,7 +1335,7 @@ static void ref_decode_eac_r11_block(const uint8_t *src, uint8_t out[16], bool i
                 out[y * 4 + x] = (uint8_t)(int8_t)val;
             } else {
                 color = ref_clamp11(color);
-                out[y * 4 + x] = (uint8_t)((color + 4) >> 3);
+                out[y * 4 + x] = (uint8_t)ref_clamp8((color + 4) >> 3);
             }
         }
     }
