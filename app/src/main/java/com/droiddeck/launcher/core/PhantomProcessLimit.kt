@@ -92,8 +92,15 @@ object PhantomProcessLimit {
         return at >= 0 && at == installedAt(context)
     }
 
-    private fun installedAt(context: Context): Long =
-        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }.getOrDefault(0L)
+    @Volatile private var cachedInstalledAt: Long = -1L
+
+    private fun installedAt(context: Context): Long {
+        val cached = cachedInstalledAt
+        if (cached >= 0L) return cached
+        val value = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }.getOrDefault(-1L)
+        if (value >= 0L) cachedInstalledAt = value
+        return if (value >= 0L) value else 0L
+    }
 
     /** What Android reads, in its order: the global setting, else the property the developer switch writes. */
     fun rawValues(context: Context): String {
