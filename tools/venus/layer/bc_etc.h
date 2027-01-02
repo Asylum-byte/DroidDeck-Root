@@ -311,6 +311,14 @@ static void dd_encode_etc_rgb(const uint8_t rgba[64], bool punchthrough, uint8_t
     out[7] = (uint8_t)pix;
 }
 
+/* One value for all 16 texels; multiplier 0 adds the table entry unscaled. */
+static void dd_eac_solid(uint8_t base, int table, int index, uint8_t out[8])
+{
+    uint64_t d = ((uint64_t)base << 56) | ((uint64_t)table << 48) | ((uint64_t)index * 0x249249249249ull);
+    for (int j = 0; j < 8; j++)
+        out[j] = (uint8_t)(d >> (56 - 8 * j));
+}
+
 /* Encode 16 EAC R11 UNORM values, in column-major (x * 4 + y) order, to an 8-byte block. */
 static void dd_eac_encode_r11(const uint8_t vals[16], uint8_t out[8])
 {
@@ -325,8 +333,10 @@ static void dd_eac_encode_r11(const uint8_t vals[16], uint8_t out[8])
             max = vals[i];
     }
     if (solid) {
-        out[0] = vals[0];
-        memset(out + 1, 0, 7);
+        if (vals[0] == 255)
+            dd_eac_solid(255, 6, 4, out);
+        else
+            dd_eac_solid(vals[0], vals[0] ? 0 : 6, 0, out);
         return;
     }
 
@@ -384,70 +394,6 @@ static void dd_eac_encode_r11(const uint8_t vals[16], uint8_t out[8])
         out[j] = (uint8_t)((d >> (56 - 8 * j)) & 0xff);
 }
 
-static inline float dd_half_to_float(uint16_t h)
-{
-    uint32_t sign = (uint32_t)(h & 0x8000u) << 16;
-    uint32_t exp = (h >> 10) & 0x1fu;
-    uint32_t mant = h & 0x3ffu;
-    uint32_t bits;
-    if (exp == 0) {
-        if (mant == 0) {
-            bits = sign;
-        } else {
-            exp = 1;
-            while (!(mant & 0x400u)) {
-                mant <<= 1;
-                exp--;
-            }
-            mant &= 0x3ffu;
-            bits = sign | ((exp + 112u) << 23) | (mant << 13);
-        }
-    } else if (exp == 31) {
-        bits = sign | 0x7f800000u | (mant << 13);
-    } else {
-        bits = sign | ((exp + 112u) << 23) | (mant << 13);
-    }
-    float f;
-    memcpy(&f, &bits, sizeof(f));
-    return f;
-}
-
-/* Unsigned 5-bit-exponent float field used by VK_FORMAT_B10G11R11_UFLOAT_PACK32. */
-static inline uint32_t dd_pack_ufloat_field(float f, int mantissa_bits)
-{
-    uint32_t bits;
-    memcpy(&bits, &f, sizeof(bits));
-    uint32_t exp_bits = (bits >> 23) & 0xffu;
-    if (f <= 0.0f || exp_bits == 0)
-        return 0;
-    if (exp_bits == 0xffu)
-        return (30u << mantissa_bits) | ((1u << mantissa_bits) - 1u);
-    int exp = (int)exp_bits - 127;
-    uint32_t mant = bits & 0x7fffffu;
-    int e = exp + 15;
-    if (e <= 0)
-        return 0;
-    int shift = 23 - mantissa_bits;
-    uint32_t m = (mant + (1u << (shift - 1))) >> shift;
-    if (m >= (1u << mantissa_bits)) {
-        m = 0;
-        e++;
-    }
-    if (e >= 31) {
-        e = 30;
-        m = (1u << mantissa_bits) - 1u;
-    }
-    return ((uint32_t)e << mantissa_bits) | m;
-}
-
-static inline uint32_t dd_pack_r11g11b10(uint16_t r, uint16_t g, uint16_t b)
-{
-    uint32_t rv = dd_pack_ufloat_field(dd_half_to_float(r), 6);
-    uint32_t gv = dd_pack_ufloat_field(dd_half_to_float(g), 6);
-    uint32_t bv = dd_pack_ufloat_field(dd_half_to_float(b), 5);
-    return (rv & 0x7ffu) | ((gv & 0x7ffu) << 11) | ((bv & 0x3ffu) << 22);
-}
-
 /* Encode 16 signed EAC R11 SNORM values (two's complement bytes) to an 8-byte block. */
 static void dd_eac_encode_r11_signed(const uint8_t vals[16], uint8_t out[8])
 {
@@ -466,8 +412,10 @@ static void dd_eac_encode_r11_signed(const uint8_t vals[16], uint8_t out[8])
             max = v[i];
     }
     if (solid) {
-        out[0] = (uint8_t)(int8_t)v[0];
-        memset(out + 1, 0, 7);
+        if (v[0] == 127 || v[0] == -127)
+            dd_eac_solid((uint8_t)v[0], 6, v[0] > 0 ? 6 : 1, out);
+        else
+            dd_eac_solid((uint8_t)v[0], v[0] ? 0 : 13, v[0] ? 0 : 4, out);
         return;
     }
 

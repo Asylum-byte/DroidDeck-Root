@@ -1254,69 +1254,6 @@ static int ref_clamp11(int v)
     return v < 0 ? 0 : (v > 2047 ? 2047 : v);
 }
 
-static float ref_half_to_float(uint16_t h)
-{
-    uint32_t sign = (uint32_t)(h & 0x8000u) << 16;
-    uint32_t exp = (h >> 10) & 0x1fu;
-    uint32_t mant = h & 0x3ffu;
-    uint32_t bits;
-    if (exp == 0) {
-        if (mant == 0) {
-            bits = sign;
-        } else {
-            exp = 1;
-            while (!(mant & 0x400u)) {
-                mant <<= 1;
-                exp--;
-            }
-            mant &= 0x3ffu;
-            bits = sign | ((exp + 112u) << 23) | (mant << 13);
-        }
-    } else if (exp == 31) {
-        bits = sign | 0x7f800000u | (mant << 13);
-    } else {
-        bits = sign | ((exp + 112u) << 23) | (mant << 13);
-    }
-    float f;
-    memcpy(&f, &bits, sizeof(f));
-    return f;
-}
-
-static uint32_t ref_pack_ufloat(float f, int mantissa_bits)
-{
-    uint32_t bits;
-    memcpy(&bits, &f, sizeof(bits));
-    uint32_t exp_bits = (bits >> 23) & 0xffu;
-    if (f <= 0.0f || exp_bits == 0)
-        return 0;
-    if (exp_bits == 0xffu)
-        return (30u << mantissa_bits) | ((1u << mantissa_bits) - 1u);
-    int exp = (int)exp_bits - 127;
-    uint32_t mant = bits & 0x7fffffu;
-    int e = exp + 15;
-    if (e <= 0)
-        return 0;
-    int shift = 23 - mantissa_bits;
-    uint32_t m = (mant + (1u << (shift - 1))) >> shift;
-    if (m >= (1u << mantissa_bits)) {
-        m = 0;
-        e++;
-    }
-    if (e >= 31) {
-        e = 30;
-        m = (1u << mantissa_bits) - 1u;
-    }
-    return ((uint32_t)e << mantissa_bits) | m;
-}
-
-static uint32_t ref_pack_r11g11b10(uint16_t r, uint16_t g, uint16_t b)
-{
-    uint32_t rv = ref_pack_ufloat(ref_half_to_float(r), 6);
-    uint32_t gv = ref_pack_ufloat(ref_half_to_float(g), 6);
-    uint32_t bv = ref_pack_ufloat(ref_half_to_float(b), 5);
-    return (rv & 0x7ffu) | ((gv & 0x7ffu) << 11) | ((bv & 0x3ffu) << 22);
-}
-
 /* Reference decoder for the ETC2 RGB/RGB8_A1 blocks this layer emits (differential/individual). */
 static void ref_decode_etc_rgb_block(const uint8_t *src, bool punchthrough, uint8_t out[64])
 {
@@ -1486,10 +1423,10 @@ static void test_bc_decode(void)
         {VK_FORMAT_BC4_SNORM_BLOCK, 8, 1, VK_FORMAT_EAC_R11_SNORM_BLOCK, 8},
         {VK_FORMAT_BC5_UNORM_BLOCK, 16, 2, VK_FORMAT_EAC_R11G11_UNORM_BLOCK, 16},
         {VK_FORMAT_BC5_SNORM_BLOCK, 16, 2, VK_FORMAT_EAC_R11G11_SNORM_BLOCK, 16},
-        {VK_FORMAT_BC6H_UFLOAT_BLOCK, 16, 8, VK_FORMAT_B10G11R11_UFLOAT_PACK32, 0},
+        {VK_FORMAT_BC6H_UFLOAT_BLOCK, 16, 8, VK_FORMAT_R16G16B16A16_SFLOAT, 0},
         {VK_FORMAT_BC6H_SFLOAT_BLOCK, 16, 8, VK_FORMAT_R16G16B16A16_SFLOAT, 0},
-        {VK_FORMAT_BC7_UNORM_BLOCK, 16, 4, VK_FORMAT_ETC2_R8G8B8A8_UNORM_BLOCK, 16},
-        {VK_FORMAT_BC7_SRGB_BLOCK, 16, 4, VK_FORMAT_ETC2_R8G8B8A8_SRGB_BLOCK, 16},
+        {VK_FORMAT_BC7_UNORM_BLOCK, 16, 4, VK_FORMAT_R8G8B8A8_UNORM, 0},
+        {VK_FORMAT_BC7_SRGB_BLOCK, 16, 4, VK_FORMAT_R8G8B8A8_SRGB, 0},
     };
     static const struct {
         uint32_t w, h, layers, row_len, img_h;
@@ -1539,20 +1476,7 @@ static void test_bc_decode(void)
             ref_decode_region(fmts[fi].fmt, fmts[fi].block_bytes, fmts[fi].texel_bytes, src, ref,
                               cases[ci].w, cases[ci].h, cases[ci].layers, cases[ci].row_len, cases[ci].img_h);
             const uint8_t *staging = driver_copy_src + driver_copy_region.bufferOffset;
-            if (fmts[fi].substitute == VK_FORMAT_B10G11R11_UFLOAT_PACK32) {
-                for (uint32_t layer = 0; layer < cases[ci].layers; layer++) {
-                    for (uint32_t y = 0; y < cases[ci].h; y++) {
-                        for (uint32_t x = 0; x < cases[ci].w; x++) {
-                            size_t px = ((size_t)layer * cases[ci].h + y) * cases[ci].w + x;
-                            const uint16_t *src_half = (const uint16_t *)(ref + px * 8);
-                            uint32_t want = ref_pack_r11g11b10(src_half[0], src_half[1], src_half[2]);
-                            uint32_t got;
-                            memcpy(&got, staging + px * 4, 4);
-                            assert(got == want);
-                        }
-                    }
-                }
-            } else if (fmts[fi].target_block_bytes == 0) {
+            if (fmts[fi].target_block_bytes == 0) {
                 VkDeviceSize out_size = (VkDeviceSize)cases[ci].w * cases[ci].h * cases[ci].layers * fmts[fi].texel_bytes;
                 assert(!memcmp(staging, ref, out_size));
             } else {
@@ -1647,6 +1571,35 @@ static void test_bc_decode(void)
             assert(reset_cmd(cmd, 0) == VK_SUCCESS);
             destroy_image(device, img, NULL);
         }
+    }
+
+    /* Solid black, white and zero must survive EAC exactly (11 bits, not the rounded 8). */
+    static const struct {
+        VkFormat fmt;
+        uint8_t value;
+        int decoded;
+    } solids[] = {
+        {VK_FORMAT_BC4_UNORM_BLOCK, 0, 0},    {VK_FORMAT_BC4_UNORM_BLOCK, 255, 2047},
+        {VK_FORMAT_BC4_SNORM_BLOCK, 0, 0},    {VK_FORMAT_BC4_SNORM_BLOCK, 127, 1023},
+        {VK_FORMAT_BC4_SNORM_BLOCK, 0x81, -1023},
+    };
+    for (size_t i = 0; i < sizeof(solids) / sizeof(solids[0]); i++) {
+        memset(src, 0, 8);
+        src[0] = src[1] = solids[i].value;
+        VkImageCreateInfo ici = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D,
+                                 .format = solids[i].fmt, .extent = {4, 4, 1}, .mipLevels = 1, .arrayLayers = 1};
+        VkImage img;
+        assert(create_image(device, &ici, NULL, &img) == VK_SUCCESS);
+        VkBufferImageCopy r = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .imageExtent = {4, 4, 1}};
+        copy_b2i(cmd, src_buf, img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
+        const uint8_t *out = driver_copy_src + driver_copy_region.bufferOffset;
+        bool is_signed = solids[i].fmt == VK_FORMAT_BC4_SNORM_BLOCK;
+        assert(!(out[1] >> 4));
+        int mod = ref_eac_mods[out[1] & 15][out[2] >> 5];
+        int decoded = is_signed ? (int8_t)out[0] * 8 + mod : ref_clamp11(out[0] * 8 + 4 + mod);
+        assert(decoded == solids[i].decoded);
+        assert(reset_cmd(cmd, 0) == VK_SUCCESS);
+        destroy_image(device, img, NULL);
     }
 
     free(ref);
