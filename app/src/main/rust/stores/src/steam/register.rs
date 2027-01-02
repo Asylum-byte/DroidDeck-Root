@@ -727,7 +727,8 @@ fn uses_namespace(acf: &KVNode, install_dir: &str, namespace: &str, outside_exis
             }
             match recorded_namespace(acf) {
                 Some(ns) => ns == namespace,
-                None => !outside_exists,
+                // Games share install folders, as Half-Life 2 and its episodes do; soundtracks do not.
+                None => namespace == "common" || !outside_exists,
             }
         }
         _ => true,
@@ -1517,7 +1518,7 @@ mod tests {
         let hl = BRAWLHALLA_ACF
             .replace("291550", "70")
             .replace("\"Brawlhalla\"", "\"Half-Life\"")
-            .replace("\t\"SharedDepots\"\n\t{\n\t\t\"228988\"\t\t\"228980\"\n\t}\n", "");
+            .replace("\t\"SharedDepots\"\n\t{\n\t\t\"228988\"\t\t\"228980\"\n\t}\n", "\t\"DroidDeckNamespace\"\t\t\"common\"\n");
         let cs = BRAWLHALLA_ACF
             .replace("291550", "10")
             .replace("\"name\"\t\t\"Brawlhalla\"", "\"name\"\t\t\"Counter-Strike\"")
@@ -1530,11 +1531,14 @@ mod tests {
         let game_dir = fx.sd.common_dir("Half-Life");
         fs::create_dir_all(&game_dir).unwrap();
         fs::write(game_dir.join("hl.exe"), b"x").unwrap();
+        // A soundtrack folder of that name says nothing about where the other game is.
+        fs::create_dir_all(fx.sd.music_dir("Half-Life")).unwrap();
 
         uninstall(70, &fx.steam_root, &fx.sd, &fx.libraries(), &|_, _, _| None).unwrap();
         assert!(!fx.sd.acf_path(70).exists());
         assert!(fx.sd.acf_path(10).exists());
         assert!(game_dir.join("hl.exe").exists());
+        fs::remove_dir(fx.sd.music_dir("Half-Life")).unwrap();
 
         uninstall(10, &fx.steam_root, &fx.sd, &fx.libraries(), &|_, _, _| None).unwrap();
         assert!(!fx.sd.acf_path(10).exists());
