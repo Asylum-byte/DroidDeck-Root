@@ -137,10 +137,17 @@ internal object CardPrograms {
      * One folder for all: exFAT reads a whole folder the first time anything looks in it. It also takes names that
      * differ only in case for one, so the number in front comes from the whole path.
      */
-    fun place(card: File, file: String): File {
+    fun place(card: File, file: String, turn: Int = 0): File {
         val path = File(file).invariantSeparatorsPath
-        val hash = CRC32().apply { update(path.toByteArray()) }.value
+        val hash = CRC32().apply { update((if (turn == 0) path else "$path/$turn").toByteArray()) }.value
         return File(card, "${hash.toString(16)}-${path.substringAfterLast('/')}")
+    }
+
+    /** As [place], but never where a link of [links] leads: a program may have renamed the link and made a new file under the old name. */
+    fun freePlace(card: File, links: () -> Links): (String) -> File {
+        val known by lazy(links)
+        val used by lazy { known.found.mapNotNullTo(HashSet(), ::onCard) }
+        return { file -> generateSequence(0) { it + 1 }.map { place(card, file, it) }.first { !it.exists() || known.whole && it !in used } }
     }
 
     /**
@@ -217,6 +224,10 @@ internal object CardPrograms {
         if (!links.whole) return
         val linked = links.found.mapNotNullTo(HashSet(), ::onCard)
         left.filter { it !in linked }.forEach { CardFolders.clear(it, cancelled) }
+        // An update of the runtime may have replaced the file that stands for all
+        val sample = File(files, SAMPLE)
+        if (!sample.isFile || File(sample.readText()).exists()) return
+        (linked.firstOrNull(File::exists) ?: linked.firstOrNull())?.let { sample.writeText(it.path) } ?: sample.delete()
     }
 
     internal class Links(val found: List<File>, val whole: Boolean)

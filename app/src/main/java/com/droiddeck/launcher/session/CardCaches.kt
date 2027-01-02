@@ -196,8 +196,9 @@ object CardCaches {
             if (programs && !CardPrograms.keepsTimes(card)) throw CardFolders.WrongFormat()
             val inside = all.filter { CardFolders.stopIf(cancelled); CardFolders.size(it) > 0 && (kind.kept || CardFolders.canMove(it)) }.map { it.relativeTo(files).path }
             if (programs && inside.isNotEmpty()) CardPrograms.starting(files, LinuxRuntime.rootDir(context), card)
+            val places = if (programs) CardPrograms.freePlace(card) { CardPrograms.linksBelow(files, cancelled) } else { file -> place(card, file) }
             try {
-                return@synchronized CardFolders.moveOut(files, inside, card, { if (programs) CardPrograms.place(card, it) else place(card, it) }, cancelled, counted)
+                return@synchronized CardFolders.moveOut(files, inside, card, places, cancelled, counted)
             } finally {
                 if (programs) CardPrograms.settled(files, LinuxRuntime.rootDir(context), all, true)
                 if (kind == Kind.WINDOWS) clearImageCaches(prefixes(clients(context) + libraries(context)))

@@ -190,6 +190,41 @@ class CardProgramsTest {
         assertEquals(setOf(lib, game), links.found.toSet())
     }
 
+    @Test fun aFileThatWasRenamedAsideKeepsItsContents() {
+        val s = setup()
+        val lib = file(File(s.root, "usr/lib/liba.so"), 300_000, library)
+        s.moveOut()
+        val aside = File(s.root, "usr/lib/liba.so.bak")
+        Files.move(lib.toPath(), aside.toPath())
+        file(lib, 400_000, library)
+        val rel = lib.relativeTo(s.files).path
+        CardFolders.moveOut(s.files, listOf(rel), s.card, CardPrograms.freePlace(s.card) { CardPrograms.linksBelow(s.files) { false } })
+        assertEquals(300_000L, aside.length())
+        assertEquals(400_000L, lib.length())
+        // Nothing needs the first one any more, so its place is used again
+        aside.delete()
+        lib.delete()
+        file(lib, 500_000, library)
+        CardFolders.moveOut(s.files, listOf(rel), s.card, CardPrograms.freePlace(s.card) { CardPrograms.linksBelow(s.files) { false } })
+        assertEquals(CardPrograms.place(s.card, rel), CardPrograms.onCard(lib))
+        assertEquals(500_000L, lib.length())
+    }
+
+    @Test fun theTidyUpDoesNotTakeAnUpdatedFileForAMissingCard() {
+        val s = setup()
+        val first = file(File(s.root, "usr/lib/liba.so"), 300_000, library)
+        val second = file(File(s.root, "usr/lib/libb.so"), 300_000, library)
+        s.moveOut()
+        CardPrograms.settled(s.files, s.root, listOf(first, second), true)
+        first.delete()
+        file(first, 300_000, library)
+        CardPrograms.prune(s.card, s.files, { listOf(second) }) { false }
+        assertEquals(1, s.card.list()!!.size)
+        assertFalse(s.missing())
+        s.card.renameTo(File(s.card.parentFile, "away"))
+        assertTrue(s.missing())
+    }
+
     @Test fun downloadsThatLostFilesAreFetchedAgain() {
         val s = setup()
         val steam = File(s.root, "root/.local/share/Steam")
