@@ -1767,7 +1767,7 @@ def sign_in_url(url):
     except ValueError:
         return False
     return parts.scheme == "https" and parts.hostname in ("www.epicgames.com", "epicgames.com") \
-        and parts.path.startswith("/id/authorize") and redirect.scheme == "http" \
+        and parts.path.startswith("/id/") and redirect.scheme == "http" \
         and redirect.hostname in ("127.0.0.1", "localhost") and redirect.port is not None
 
 

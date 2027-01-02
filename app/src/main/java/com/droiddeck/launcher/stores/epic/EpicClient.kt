@@ -355,7 +355,7 @@ object EpicClient {
 
     fun redirectOf(url: String): String? {
         val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return null
-        if (uri.scheme != "https" || uri.host !in SIGN_IN_HOSTS || uri.path?.startsWith("/id/authorize") != true) return null
+        if (uri.scheme != "https" || uri.host !in SIGN_IN_HOSTS || uri.path?.startsWith("/id/") != true) return null
         val redirect = runCatching { uri.getQueryParameter("redirect_uri") }.getOrNull() ?: return null
         return redirect.takeIf { loopback(it) }
     }
