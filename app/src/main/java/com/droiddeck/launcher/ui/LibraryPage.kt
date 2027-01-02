@@ -399,12 +399,14 @@ internal fun LibraryPage(
     val entryNames = EntryNames.names
     var appMenu by remember { mutableStateOf<LibraryEntry?>(null) }
     var renaming by remember { mutableStateOf<LibraryEntry?>(null) }
-    val all = remember(soundMode, s.steamGames, s.soundtracks, s.soundtracksEnabled, cloudRows, owned, installedStore, savedSnapshot, favoritesLabel, preview, androidApps, androidAdded, androidRemoved, entryNames) {
+    remember { AndroidGamesVisibilityState.load(ctx) }
+    val showAndroidGames = AndroidGamesVisibilityState.shown
+    val all = remember(soundMode, s.steamGames, s.soundtracks, s.soundtracksEnabled, cloudRows, owned, installedStore, savedSnapshot, favoritesLabel, preview, androidApps, androidAdded, androidRemoved, entryNames, showAndroidGames) {
         if (soundMode) s.soundtracks.map { LibraryEntry("sound:${it.appId}", it.source, it.name, it, null, true) } +
             (if (s.soundtracks.isEmpty() && savedSnapshot.favorites.isEmpty() && savedSnapshot.collections.isEmpty()) emptyList() else SoundtrackCollections.games(ctx, favoritesLabel, skipEmptyFavorites = true))
                 .map { LibraryEntry("sound:${it.appId}", it.source, it.name, it, null, true) }
         else (libraryEntries(s.steamGames + cloudRows + if (s.soundtracksEnabled) emptyList() else s.soundtracks.filter { it.library != Library.ADDED }, owned, installedStore) +
-            renamedEntries(androidEntries(androidApps, androidAdded, androidRemoved), entryNames))
+            if (showAndroidGames) renamedEntries(androidEntries(androidApps, androidAdded, androidRemoved), entryNames) else emptyList())
             .let { rows -> if (preview == LibraryPreview.NOTHING_INSTALLED) rows.map { LibraryEntry(it.key, it.source, it.title, it.game, it.item, false, it.app) } else rows }
     }
     var addingSoundtrack by remember { mutableStateOf(false) }
@@ -630,7 +632,7 @@ internal fun LibraryPage(
         grid = {
             StoreTheme(Store.byId(source)) { LibraryGrid(
                 s, a, grid, visible, split, visible.size, sources, source, sortPending, syncing,
-                showUninstalled = listUninstalled.takeIf { !s.shortcutPicker },onShowUninstalled = setShowUninstalled,
+                showUninstalled = listUninstalled.takeIf { !s.shortcutPicker }, onShowUninstalled = setShowUninstalled,
                 hiddenUninstalled = hiddenUninstalled,
                 nonSteam = NonSteamSection(nonSteamStart, nonSteamTotal, nonSteamExpanded) { show ->
                     showNonSteam = show
@@ -730,7 +732,8 @@ internal class NonSteamSection(val start: Int, val total: Int, val expanded: Boo
 private fun LibraryGrid(
     s: FrontEndState, a: FrontEndActions, grid: LazyGridState, visible: List<LibraryEntry>, split: Int, total: Int,
     sources: List<String>, source: String, sortPending: Boolean, syncing: List<Pair<Store, String>>,
-    showUninstalled: Boolean?, onShowUninstalled: (Boolean) -> Unit, hiddenUninstalled: Int, nonSteam: NonSteamSection,
+    showUninstalled: Boolean?, onShowUninstalled: (Boolean) -> Unit,
+    hiddenUninstalled: Int, nonSteam: NonSteamSection,
     onSource: (String) -> Unit, onCycle: (Int) -> Unit, onOpen: (String) -> Unit, onFocus: (Boolean) -> Unit, searchCleared: Boolean,
     soundMode: Boolean = false, emptyText: Int = R.string.stores_nothing_matches, onAddSoundtrack: () -> Unit = {},
     onCollections: () -> Unit = {}, trackHits: List<SoundtrackIndex.Hit> = emptyList(), onPlayHit: (SoundtrackIndex.Hit) -> Unit = {},
