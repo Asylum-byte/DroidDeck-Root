@@ -541,6 +541,19 @@ class AddedExesTest {
         assertEquals(listOf("Alpha", "Beta"), expanded?.map { it.name })
     }
 
+    @Test fun aStrayScriptNeitherJoinsNorSplitsGames() {
+        val games = tmp.newFolder("Games")
+        exe(File(games, "backup.bat"))
+        exe(File(games, "Alpha/Alpha.exe"))
+        exe(File(games, "Beta/Beta.exe"))
+        exe(File(games, "Scripts/fix.bat"))
+        assertEquals(listOf("Alpha", "Beta"), AddedGames.groupGames(games)?.map { it.name })
+        val one = tmp.newFolder("One")
+        exe(File(one, "Build/Game.exe"))
+        exe(File(one, "Scripts/fix.bat"))
+        assertEquals(null, AddedGames.groupGames(one))
+    }
+
     @Test fun switchingTargetThroughAddExeUpdatesRunningSteamShortcut() {
         noGamesFolders()
         val first = onStorage("Download/LiveSwitch/LiveSwitch.exe")

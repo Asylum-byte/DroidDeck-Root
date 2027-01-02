@@ -62,6 +62,16 @@ object AddedGames {
         return WORD.findAll(base).any { it.value.lowercase() in SKIP_WORDS }
     }
 
+    private fun hasDirectProgram(files: Array<File>): Boolean =
+        files.any { it.isFile && it.name.endsWith(".exe", ignoreCase = true) && !skipExe(it.name) }
+
+    /** A folder with only scripts is a game of its own only where no folder beside it has a program. */
+    private fun gameDirs(dirs: List<File>, programsOnly: Boolean, reuse: Boolean = false): List<File> {
+        val (programs, scripts) = dirs.map { it to rank(it, reuse).exes.firstOrNull() }.filter { it.second != null }
+            .partition { !GameExePicker.isBatchScript(it.second!!.name) }
+        return (if (programs.isNotEmpty() || programsOnly) programs else scripts).map { it.first }
+    }
+
     private fun hasDirectLaunchable(files: Array<File>): Boolean =
         files.any { it.isFile && !it.name.startsWith(".") && GameExePicker.isLaunchable(it.name) && !skipExe(it.name) }
 
@@ -197,11 +207,11 @@ object AddedGames {
 
     internal fun groupGames(folder: File, reuse: Boolean = false): List<File>? {
         val files = folder.listFiles() ?: return null
-        if (hasDirectLaunchable(files)) return null
+        if (hasDirectProgram(files)) return null
         if (declaredExes(folder).isNotEmpty()) return null
         val dirs = files.filter { it.isDirectory && !it.name.startsWith(".") && !isSteamLibraryFolder(it.name) }.sortedBy { it.name.lowercase() }
         if (dirs.any { it.name.lowercase() in GAME_PARTS || GameExePicker.auxiliaryDir(it) }) return null
-        return dirs.filter { rank(it, reuse).exes.isNotEmpty() }.takeIf { it.size >= 2 }
+        return gameDirs(dirs, programsOnly = hasDirectLaunchable(files), reuse).takeIf { it.size >= 2 }
     }
 
     private fun expand(folder: File, entries: Set<String>, reuse: Boolean = false): List<File> =
@@ -553,7 +563,7 @@ object AddedGames {
         val hasDirectExe = hasDirectLaunchable(files)
         val dirs = files.filter { it.isDirectory && !it.name.startsWith(".") && !isSteamLibraryFolder(it.name) }
         if (hasDirectExe) {
-            val gameSubdirs = dirs.filter { it.name.lowercase() !in GAME_PARTS && !GameExePicker.auxiliaryDir(it) && rank(it).exes.isNotEmpty() }
+            val gameSubdirs = gameDirs(dirs.filter { it.name.lowercase() !in GAME_PARTS && !GameExePicker.auxiliaryDir(it) }, programsOnly = true)
             val unrealBootstrap = dirs.any { it.name.equals("engine", ignoreCase = true) } &&
                 gameSubdirs.size == 1 && isUnrealProjectSubdir(gameSubdirs.single())
             if (gameSubdirs.isNotEmpty() && !unrealBootstrap) return null
@@ -562,7 +572,7 @@ object AddedGames {
         if (hasDirectExe) return if (rank(dir).exes.isNotEmpty()) SingleTarget() else null
         if (dirs.none { it.name.lowercase() in GAME_PARTS }) return null
         unrealPreferredExe(dir)?.let { return SingleTarget(preferredExe = it) }
-        val only = dirs.filter { !GameExePicker.auxiliaryDir(it) && rank(it).exes.isNotEmpty() }.singleOrNull() ?: return null
+        val only = gameDirs(dirs.filter { !GameExePicker.auxiliaryDir(it) }, programsOnly = false).singleOrNull() ?: return null
         if (only.name.lowercase() !in GAME_PARTS) return null
         return SingleTarget(fallbackExe = rank(only).exes.firstOrNull())
     }
