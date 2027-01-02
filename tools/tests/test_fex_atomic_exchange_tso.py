@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-PATCH = Path(__file__).resolve().parents[1] / "fex/patches/0069-Frontend-Force-TSO-in-atomic-exchange-multiblocks.patch"
+PATCH = Path(__file__).resolve().parents[1] / "fex/patches/0076-Frontend-Force-TSO-around-guest-locks-when-TSO-is-disabled.patch"
 
 HARNESS = r"""
 #include <array>
@@ -249,7 +249,7 @@ int main() {
     assert(HasForceTSO(I0[3]));
     assert(HasForceTSO(I0[4]));
     assert(!HasForceTSO(I0[5]));
-    assert(!HasForceTSO(I0[6]));
+    assert(HasForceTSO(I0[6]));
     assert(!HasForceTSO(I0[7]));
     assert(!HasForceTSO(I0[8]));
     assert(!HasForceTSO(I0[9]));
@@ -355,56 +355,24 @@ int main() {
 
 
 def extract_method(patch_text: str) -> str:
-    added = []
-    in_fn = False
-    for line in patch_text.splitlines():
-        if line.startswith("+void Decoder::MarkAtomicExchangeMultiblocks() {"):
-            in_fn = True
-        if in_fn:
-            if not line.startswith("+"):
-                break
-            added.append(line[1:])
-            if line == "+}":
-                break
-    return "\n".join(added)
+    added = "\n".join(line[1:] for line in patch_text.splitlines() if line.startswith("+") and not line.startswith("+++"))
+    helpers = added[added.index("static bool IsStackReg("):added.index("void Decoder::MarkAtomicExchangeMultiblocks() {")]
+    method = re.search(r"void Decoder::MarkAtomicExchangeMultiblocks\(\) \{.*?\n\}", added, re.S).group(0)
+    return helpers + method
 
 
 class FexAtomicExchangeTsoTest(unittest.TestCase):
-    def test_patch_scope_and_diskcache_bump(self) -> None:
+    def test_patch_scope(self) -> None:
         text = PATCH.read_text()
         files = re.findall(r"^\+\+\+ b/(.+)$", text, re.MULTILINE)
-        self.assertEqual(
-            files,
-            [
-                "FEXCore/Source/Interface/Core/DiskCache.h",
-                "FEXCore/Source/Interface/Core/Frontend.cpp",
-                "FEXCore/Source/Interface/Core/Frontend.h",
-            ],
-        )
-        self.assertIn("-  static constexpr uint16_t FormatVersion = 0x8000 | (2 << 8) | 52;", text)
-        self.assertIn("+  static constexpr uint16_t FormatVersion = 0x8000 | (3 << 8) | 52;", text)
-        self.assertIn("+  if (!CTX->IsAtomicTSOEnabled()) {\n+    MarkAtomicExchangeMultiblocks();\n+  }", text)
-
-    def test_no_comments_added(self) -> None:
-        text = PATCH.read_text()
-        in_hunk = False
-        for line in text.splitlines():
-            if line.startswith("@@ "):
-                in_hunk = True
-                continue
-            if line.startswith("diff --git "):
-                in_hunk = False
-                continue
-            if in_hunk and line.startswith("+") and not line.startswith("+++"):
-                stripped = line[1:].lstrip()
-                self.assertFalse(stripped.startswith("//") or stripped.startswith("/*"), line)
+        self.assertEqual(files, ["FEXCore/Source/Interface/Core/Frontend.cpp", "FEXCore/Source/Interface/Core/Frontend.h"])
+        self.assertIn("+  if (!CTX->IsAtomicTSOEnabled()) {\n+    MarkAtomicExchangeMultiblocks();\n+    MarkSpinUnlockStores();\n+  }", text)
 
     def test_mark_atomic_exchange_multiblocks_behavior(self) -> None:
         compiler = shutil.which("g++") or shutil.which("clang++")
         if not compiler:
             self.skipTest("no C++ compiler available")
         method = extract_method(PATCH.read_text())
-        self.assertTrue(method.startswith("void Decoder::MarkAtomicExchangeMultiblocks()"))
         source = HARNESS.replace("__METHOD_IMPL__", method)
         with tempfile.TemporaryDirectory() as tmp:
             cpp = Path(tmp) / "test.cpp"

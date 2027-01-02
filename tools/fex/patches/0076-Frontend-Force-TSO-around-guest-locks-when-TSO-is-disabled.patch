@@ -1,48 +1,118 @@
-From d3478b83b4725e98e5ad2f143a20c91ddda71802 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: K11MCH1 <81425424+K11MCH1@users.noreply.github.com>
-Date: Thu, 31 Dec 2026 15:55:49 +0900
-Subject: [PATCH] Frontend: Force TSO on spin-unlock zero stores when TSO is
- disabled
+Date: Fri, 1 Jan 2027 15:35:52 +0900
+Subject: [PATCH] Frontend: Force TSO around guest locks when TSO is disabled
 
-Games and middleware compiled for x86 TSO (such as FromSoftware's
-Dantelion2 DLSpinLock::Unlock in Sekiro) acquire spinlocks with LOCK BTS,
-LOCK CMPXCHG, or XCHG and release them with a plain zero store. Under
-FEX_TSOENABLED=0 (Performance preset), lowering that unlock store to an
-unordered STR lets critical-section accesses reorder past the lock
-release and corrupt shared job pools and allocators.
+Code written for x86 ordering pairs locked operations with plain loads and
+stores. With FEX_TSOENABLED=0 those become unordered, which crashes lock-free
+queues (Unreal Engine 5, STAR WARS: Galactic Racer) and lets a spinlock's
+critical section pass its release (Sekiro).
 
-When atomic TSO is disabled, mark non-stack GPR zero stores in
-RET-terminated unlock blocks and zero stores matching a locked indirect
-displacement in the same multiblock with FLAG_FORCE_TSO so they emit
-store-release ordering. Bump DiskCache::FormatVersion so pre-existing
-non-TSO disk caches prune stale unordered unlock blocks automatically.
+In a multiblock with LOCK CMPXCHG or a memory XCHG, force TSO on the non-stack
+scalar accesses. Elsewhere, force it on the zero store that releases a lock:
+one matching a locked address in the multiblock, or the only store of a block
+that returns.
 ---
- FEXCore/Source/Interface/Core/DiskCache.h  |   2 +-
- FEXCore/Source/Interface/Core/Frontend.cpp | 212 +++++++++++++++++++++
- FEXCore/Source/Interface/Core/Frontend.h   |   1 +
- 3 files changed, 214 insertions(+), 1 deletion(-)
+ FEXCore/Source/Interface/Core/Frontend.cpp | 281 +++++++++++++++++++++
+ FEXCore/Source/Interface/Core/Frontend.h   |   2 +
+ 2 files changed, 283 insertions(+)
 
-diff --git a/FEXCore/Source/Interface/Core/DiskCache.h b/FEXCore/Source/Interface/Core/DiskCache.h
-index 5ead0bc..78e5d5b 100644
---- a/FEXCore/Source/Interface/Core/DiskCache.h
-+++ b/FEXCore/Source/Interface/Core/DiskCache.h
-@@ -291,7 +291,7 @@ namespace DiskCache {
-   // The current version of the diskcache.
-   // This must be changed any time codegen changes occur!
-   // Be aware of the impact of changing this frequently!
--  static constexpr uint16_t FormatVersion = 0x8000 | (1 << 8) | 52;
-+  static constexpr uint16_t FormatVersion = 0x8000 | (2 << 8) | 52;
- 
-   static constexpr uint32_t LOOKUP_KEY_MAX_BUCKET_DEPTH = 500;
- 
 diff --git a/FEXCore/Source/Interface/Core/Frontend.cpp b/FEXCore/Source/Interface/Core/Frontend.cpp
-index 6265b08..d3c1a7a 100644
+index 6265b08..aaeefba 100644
 --- a/FEXCore/Source/Interface/Core/Frontend.cpp
 +++ b/FEXCore/Source/Interface/Core/Frontend.cpp
-@@ -1594,6 +1594,214 @@ void Decoder::PruneInlinedBranchDataMasks() {
+@@ -1594,6 +1594,282 @@ void Decoder::PruneInlinedBranchDataMasks() {
    }
  }
  
++// RBP is an ordinary pointer register in code built without frame pointers.
++static bool IsStackReg(uint8_t GPR) {
++  return GPR == FEXCore::X86State::REG_RSP;
++}
++
++static bool IsNonStackMem(const X86Tables::DecodedOperand& Op) {
++  switch (Op.Type) {
++  case X86Tables::DecodedOperand::OpType::GPRDirect: return !IsStackReg(Op.Data.GPR.GPR);
++  case X86Tables::DecodedOperand::OpType::GPRIndirect:
++  case X86Tables::DecodedOperand::OpType::GPRIndirectRelocation: return !IsStackReg(Op.Data.GPRIndirect.GPR);
++  case X86Tables::DecodedOperand::OpType::SIB:
++  case X86Tables::DecodedOperand::OpType::SIBRelocation: return !IsStackReg(Op.Data.SIB.Base);
++  case X86Tables::DecodedOperand::OpType::RIPRelative:
++  case X86Tables::DecodedOperand::OpType::RIPRelativeRelocation: return true;
++  default: return false;
++  }
++}
++
++void Decoder::MarkAtomicExchangeMultiblocks() {
++  const auto MovOffset = &IR::OpDispatchBuilder::MOVOffsetOp;
++  const auto Lea = &IR::OpDispatchBuilder::LEAOp;
++  const auto Nop = &IR::OpDispatchBuilder::NOPOp;
++  const auto Xchg = &IR::OpDispatchBuilder::XCHGOp;
++  const auto Cmpxchg = &IR::OpDispatchBuilder::CMPXCHGOp;
++  const auto CmpxchgPair = &IR::OpDispatchBuilder::CMPXCHGPairOp;
++
++  auto IsScalarSize = [](uint32_t Flags) {
++    switch (X86Tables::DecodeFlags::GetSizeDstFlags(Flags)) {
++    case X86Tables::DecodeFlags::SIZE_8BIT:
++    case X86Tables::DecodeFlags::SIZE_16BIT:
++    case X86Tables::DecodeFlags::SIZE_32BIT:
++    case X86Tables::DecodeFlags::SIZE_64BIT:
++      return true;
++    default:
++      return false;
++    }
++  };
++
++  bool HasAtomicExchange = false;
++  for (const auto& Block : BlockInfo.Blocks) {
++    if (Block.BlockStatus != DecodedBlockStatus::SUCCESS) {
++      continue;
++    }
++    for (size_t i = 0; i < Block.NumInstructions; ++i) {
++      const auto& Inst = Block.DecodedInstructions[i];
++      if (!Inst.TableInfo) {
++        continue;
++      }
++      const auto Dispatch = Inst.TableInfo->OpcodeDispatcher.OpDispatch;
++      if (((Inst.Flags & X86Tables::DecodeFlags::FLAG_LOCK) && (Dispatch == Cmpxchg || Dispatch == CmpxchgPair)) ||
++          (Dispatch == Xchg && (IsNonStackMem(Inst.Dest) || IsNonStackMem(Inst.Src[0])))) {
++        HasAtomicExchange = true;
++        break;
++      }
++    }
++    if (HasAtomicExchange) {
++      break;
++    }
++  }
++
++  if (!HasAtomicExchange) {
++    return;
++  }
++
++  for (auto& Block : BlockInfo.Blocks) {
++    if (Block.BlockStatus != DecodedBlockStatus::SUCCESS) {
++      continue;
++    }
++    for (size_t i = 0; i < Block.NumInstructions; ++i) {
++      auto& Inst = Block.DecodedInstructions[i];
++      if (!Inst.TableInfo || (Inst.Flags & X86Tables::DecodeFlags::FLAG_LOCK)) {
++        continue;
++      }
++      const auto Dispatch = Inst.TableInfo->OpcodeDispatcher.OpDispatch;
++      if (Dispatch == Xchg || Dispatch == Lea || Dispatch == Nop || !IsScalarSize(Inst.Flags)) {
++        continue;
++      }
++      if (Inst.TableInfo->Flags & (X86Tables::InstFlags::FLAGS_CALL | X86Tables::InstFlags::FLAGS_BLOCK_END)) {
++        continue;
++      }
++      const bool IsMoffs = Dispatch == MovOffset && (Inst.OP == 0xA0 || Inst.OP == 0xA1 || Inst.OP == 0xA2 || Inst.OP == 0xA3);
++      if (IsMoffs || IsNonStackMem(Inst.Dest) || IsNonStackMem(Inst.Src[0]) || IsNonStackMem(Inst.Src[1]) || IsNonStackMem(Inst.Src[2])) {
++        Inst.Flags |= X86Tables::DecodeFlags::FLAG_FORCE_TSO;
++      }
++    }
++  }
++}
++
 +void Decoder::MarkSpinUnlockStores() {
 +  const auto Mov0 = &IR::OpDispatchBuilder::Bind<&IR::OpDispatchBuilder::MOVGPROp, 0>;
 +  const auto Mov1 = &IR::OpDispatchBuilder::Bind<&IR::OpDispatchBuilder::MOVGPROp, 1>;
@@ -73,28 +143,6 @@ index 6265b08..d3c1a7a 100644
 +  const auto Int = &IR::OpDispatchBuilder::INTOp;
 +  const auto Iret = &IR::OpDispatchBuilder::IRETOp;
 +
-+  auto IsStackReg = [](uint8_t GPR) {
-+    return GPR == FEXCore::X86State::REG_RSP || GPR == FEXCore::X86State::REG_RBP;
-+  };
-+
-+  auto IsNonStackMem = [&](const X86Tables::DecodedOperand& Op) {
-+    switch (Op.Type) {
-+    case X86Tables::DecodedOperand::OpType::GPRDirect:
-+      return !IsStackReg(Op.Data.GPR.GPR);
-+    case X86Tables::DecodedOperand::OpType::GPRIndirect:
-+    case X86Tables::DecodedOperand::OpType::GPRIndirectRelocation:
-+      return !IsStackReg(Op.Data.GPRIndirect.GPR);
-+    case X86Tables::DecodedOperand::OpType::SIB:
-+    case X86Tables::DecodedOperand::OpType::SIBRelocation:
-+      return !IsStackReg(Op.Data.SIB.Base);
-+    case X86Tables::DecodedOperand::OpType::RIPRelative:
-+    case X86Tables::DecodedOperand::OpType::RIPRelativeRelocation:
-+      return true;
-+    default:
-+      return false;
-+    }
-+  };
-+
 +  auto DstByteSize = [](const X86Tables::DecodedInst& Inst) -> uint8_t {
 +    switch (X86Tables::DecodeFlags::GetSizeDstFlags(Inst.Flags)) {
 +    case X86Tables::DecodeFlags::SIZE_8BIT: return 1;
@@ -105,18 +153,20 @@ index 6265b08..d3c1a7a 100644
 +    }
 +  };
 +
-+  auto UnpatchedIndirectDisp = [&](const X86Tables::DecodedInst& Inst) -> std::optional<int64_t> {
-+    if (Inst.Dest.IsGPRDirect() && !IsStackReg(Inst.Dest.Data.GPR.GPR)) {
++  // What a lock and the store releasing it share: the offset from a pointer register, or the address of a global.
++  auto LockAddress = [&](const X86Tables::DecodedInst& Inst, const X86Tables::DecodedOperand& Op) -> std::optional<int64_t> {
++    if (Op.IsRIPRelative() || Op.IsRIPRelativeRelocation()) {
++      // RIP relative in 64-bit code, absolute in 32-bit code.
++      const int64_t Value = Op.Data.RIPLiteral.Value;
++      return BlockInfo.Is64BitMode ? static_cast<int64_t>(Inst.PC + Inst.InstSize) + Value : static_cast<int64_t>(static_cast<uint32_t>(Value));
++    }
++    if (!IsNonStackMem(Op)) {
++      return std::nullopt;
++    }
++    if (Op.IsGPRDirect()) {
 +      return 0;
 +    }
-+    if (Inst.Dest.IsGPRIndirect() && !IsStackReg(Inst.Dest.Data.GPRIndirect.GPR) &&
-+        (Inst.Flags & X86Tables::DecodeFlags::FLAG_DECODED_MODRM)) {
-+      X86Tables::ModRMDecoded ModRM {.Hex = Inst.ModRM};
-+      if (ModRM.mod == 0b01) {
-+        return Inst.Dest.Data.GPRIndirect.Displacement;
-+      }
-+    }
-+    return std::nullopt;
++    return Op.IsSIB() || Op.IsSIBRelocation() ? Op.Data.SIB.Offset : Op.Data.GPRIndirect.Displacement;
 +  };
 +
 +  std::array<int64_t, 16> LockedDisps {};
@@ -129,7 +179,7 @@ index 6265b08..d3c1a7a 100644
 +      }
 +      const auto Dispatch = Inst.TableInfo->OpcodeDispatcher.OpDispatch;
 +      if ((Inst.Flags & X86Tables::DecodeFlags::FLAG_LOCK) || Dispatch == Xchg) {
-+        if (auto Disp = UnpatchedIndirectDisp(Inst)) {
++        if (auto Disp = LockAddress(Inst, Inst.Dest)) {
 +          bool Seen = false;
 +          for (size_t k = 0; k < NumLockedDisps; ++k) {
 +            if (LockedDisps[k] == *Disp) {
@@ -184,7 +234,7 @@ index 6265b08..d3c1a7a 100644
 +                               (IsImmZeroStore || IsRegZeroStore || IsMoffsZeroStore);
 +
 +      if (IsZeroStore && NumLockedDisps != 0) {
-+        if (auto Disp = UnpatchedIndirectDisp(Inst)) {
++        if (auto Disp = IsMoffsStore ? std::optional<int64_t>(Inst.Src[0].Data.Literal.Value) : LockAddress(Inst, Inst.Dest)) {
 +          for (size_t k = 0; k < NumLockedDisps; ++k) {
 +            if (LockedDisps[k] == *Disp) {
 +              Inst.Flags |= X86Tables::DecodeFlags::FLAG_FORCE_TSO;
@@ -254,29 +304,28 @@ index 6265b08..d3c1a7a 100644
  void Decoder::DecodeLoop(const uint8_t* _InstStream, uint64_t GuestSizePause) {
    // counter-intuitively, the masks are also needed for lookup on anon prefix decodes, not just stores
    bool WantsDataMasks = CTX->DiskCache.IsReadingDiskCache() || CTX->DiskCache.IsWritingDiskCache();
-@@ -1808,6 +2016,10 @@ void Decoder::DecodeLoop(const uint8_t* _InstStream, uint64_t GuestSizePause) {
+@@ -1808,6 +2084,11 @@ void Decoder::DecodeLoop(const uint8_t* _InstStream, uint64_t GuestSizePause) {
    if (WantsDataMasks) {
      PruneInlinedBranchDataMasks();
    }
 +
 +  if (!CTX->IsAtomicTSOEnabled()) {
++    MarkAtomicExchangeMultiblocks();
 +    MarkSpinUnlockStores();
 +  }
  }
  
  void Decoder::SetupDecodeInstructionsAtEntry(FEXCore::Core::InternalThreadState* Thread, uint64_t PC, uint64_t MaxInst) {
 diff --git a/FEXCore/Source/Interface/Core/Frontend.h b/FEXCore/Source/Interface/Core/Frontend.h
-index 6d279b2..b34367f 100644
+index 6d279b2..386a921 100644
 --- a/FEXCore/Source/Interface/Core/Frontend.h
 +++ b/FEXCore/Source/Interface/Core/Frontend.h
-@@ -121,6 +121,7 @@ private:
+@@ -121,6 +121,8 @@ private:
  
    void DetectDataMasks(uint64_t OpAddress, DecodedBlocks& Block);
    void PruneInlinedBranchDataMasks();
++  void MarkAtomicExchangeMultiblocks();
 +  void MarkSpinUnlockStores();
  
    // Check for the number of bytes that are able to be decoded as executable
    // Size: Returns Size if able to decode all bytes.
--- 
-2.43.0
-

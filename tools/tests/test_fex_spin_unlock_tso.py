@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-PATCH = Path(__file__).resolve().parents[1] / "fex/patches/0069-Frontend-Force-TSO-on-spin-unlock-zero-stores.patch"
+PATCH = Path(__file__).resolve().parents[1] / "fex/patches/0076-Frontend-Force-TSO-around-guest-locks-when-TSO-is-disabled.patch"
 
 HARNESS = r"""
 #include <array>
@@ -128,6 +128,10 @@ struct DecodedOperand {
   bool IsGPR() const { return Type == OpType::GPR; }
   bool IsGPRDirect() const { return Type == OpType::GPRDirect; }
   bool IsGPRIndirect() const { return Type == OpType::GPRIndirect; }
+  bool IsRIPRelative() const { return Type == OpType::RIPRelative; }
+  bool IsRIPRelativeRelocation() const { return Type == OpType::RIPRelativeRelocation; }
+  bool IsSIB() const { return Type == OpType::SIB; }
+  bool IsSIBRelocation() const { return Type == OpType::SIBRelocation; }
   bool IsLiteral() const { return Type == OpType::Literal; }
   uint64_t Literal() const { return Data.Literal.Value; }
 
@@ -209,6 +213,7 @@ public:
 
   struct {
     std::vector<DecodedBlocks> Blocks;
+    bool Is64BitMode {};
   } BlockInfo;
 
   void MarkSpinUnlockStores();
@@ -527,7 +532,7 @@ int main() {
     RunSingleBlock(b1);
     RunSingleBlock(b2);
     assert(!HasForceTSO(b1[0]));
-    assert(!HasForceTSO(b2[0]));
+    assert(HasForceTSO(b2[0]));
   }
 
   {
@@ -562,6 +567,61 @@ int main() {
     assert(!HasForceTSO(b[0]));
   }
 
+  // A lock and its release at a 32-bit offset, indexed, and on a global.
+  {
+    auto lock = [](DecodedOperand op, uint64_t pc) {
+      DecodedInst i {};
+      i.PC = pc;
+      i.InstSize = 8;
+      i.TableInfo = &SecondaryOps[S_BTS];
+      i.Flags = DecodeFlags::GenSizeDstSize(DecodeFlags::SIZE_32BIT) | DecodeFlags::FLAG_LOCK;
+      i.Dest = op;
+      return i;
+    };
+    auto unlock = [](DecodedOperand op, uint64_t pc) {
+      DecodedInst i {};
+      i.PC = pc;
+      i.InstSize = 10;
+      i.TableInfo = &PrimaryInstGroupOps[G_MOV1];
+      i.Flags = DecodeFlags::GenSizeDstSize(DecodeFlags::SIZE_32BIT);
+      i.Dest = op;
+      i.Src[1] = OpLit(0);
+      return i;
+    };
+    auto indirect = [](uint8_t reg, int64_t disp) {
+      DecodedOperand o = OpDisp8(reg, 0);
+      o.Data.GPRIndirect.Displacement = disp;
+      return o;
+    };
+    auto global = [](int64_t value) {
+      DecodedOperand o {};
+      o.Type = DecodedOperand::OpType::RIPRelative;
+      o.Data.RIPLiteral.Value = value;
+      return o;
+    };
+    auto run = [](std::vector<DecodedInst>& b, bool is64) {
+      Frontend::Decoder dec;
+      dec.BlockInfo.Is64BitMode = is64;
+      dec.BlockInfo.Blocks.push_back({.Entry = 0x1000, .Size = 32, .NumInstructions = b.size(), .DecodedInstructions = b.data()});
+      dec.MarkSpinUnlockStores();
+      return HasForceTSO(b[1]);
+    };
+    DecodedInst nop {};
+    nop.TableInfo = &BaseOps[B_NOP];
+
+    std::vector<DecodedInst> disp32 {lock(indirect(X86State::REG_RCX, 0x1200), 0x1000), unlock(indirect(X86State::REG_RBX, 0x1200), 0x1008), nop};
+    assert(run(disp32, true));
+    std::vector<DecodedInst> indexed {lock(OpSIB(X86State::REG_RCX, 0x40), 0x1000), unlock(OpSIB(X86State::REG_RCX, 0x40), 0x1008), nop};
+    assert(run(indexed, true));
+    // Both name 0x5000: relative to the next instruction in 64-bit code, absolute in 32-bit code.
+    std::vector<DecodedInst> rip {lock(global(0x5000 - 0x1008), 0x1000), unlock(global(0x5000 - 0x1012), 0x1008), nop};
+    assert(run(rip, true));
+    std::vector<DecodedInst> abs32 {lock(global(0x5000), 0x1000), unlock(global(0x5000), 0x1008), nop};
+    assert(run(abs32, false));
+    std::vector<DecodedInst> other {lock(global(0x5000), 0x1000), unlock(global(0x6000), 0x1008), nop};
+    assert(!run(other, false));
+  }
+
   std::puts("ALL_OK");
   return 0;
 }
@@ -583,41 +643,15 @@ def after_lines(section):
 
 
 class FexSpinUnlockTsoTest(unittest.TestCase):
-    def test_patch_touches_frontend_bumps_diskcache_version_and_adds_no_comments(self):
-        text = PATCH.read_text()
-        sections = file_sections(text)
-        self.assertEqual(
-            list(sections),
-            [
-                "FEXCore/Source/Interface/Core/DiskCache.h",
-                "FEXCore/Source/Interface/Core/Frontend.cpp",
-                "FEXCore/Source/Interface/Core/Frontend.h",
-            ],
-        )
-        added = [
-            line[1:]
-            for line in text.splitlines()
-            if line.startswith("+") and not line.startswith("+++ ")
-        ]
-        self.assertTrue(added)
-        for line in added:
-            self.assertNotIn("//", line)
-            self.assertNotIn("/*", line)
-
-        diskcache_after = after_lines(sections["FEXCore/Source/Interface/Core/DiskCache.h"])
-        self.assertIn("static constexpr uint16_t FormatVersion = 0x8000 | (2 << 8) | 52;", diskcache_after)
-
-        cpp_after = after_lines(sections["FEXCore/Source/Interface/Core/Frontend.cpp"])
-        self.assertIn("if (!CTX->IsAtomicTSOEnabled()) {\n    MarkSpinUnlockStores();\n  }", cpp_after)
-
     @unittest.skipUnless(shutil.which("g++"), "needs a C++ compiler")
     def test_mark_spin_unlock_stores_covers_unlock_shapes_and_rejects_non_unlocks(self):
         sections = file_sections(PATCH.read_text())
         cpp_after = after_lines(sections["FEXCore/Source/Interface/Core/Frontend.cpp"])
+        helpers = cpp_after[cpp_after.index("static bool IsStackReg("):cpp_after.index("void Decoder::MarkAtomicExchangeMultiblocks() {")]
         match = re.search(r"void Decoder::MarkSpinUnlockStores\(\) \{.*?\n\}", cpp_after, re.S)
         self.assertIsNotNone(match)
 
-        src = HARNESS.replace("@METHOD_BODY@", match.group(0))
+        src = HARNESS.replace("@METHOD_BODY@", helpers + match.group(0))
         with tempfile.TemporaryDirectory() as tmp:
             cpp = Path(tmp) / "harness.cpp"
             exe = Path(tmp) / "harness"
