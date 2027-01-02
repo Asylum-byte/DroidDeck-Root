@@ -49,6 +49,50 @@ class SessionEfficiencyTest(unittest.TestCase):
         self.assertEqual(result["groups"]["display"]["core_pct"], 4)
         self.assertEqual(result["services"]["system_server"]["core_pct"], 7)
 
+    def test_cpu_residency_uses_only_elapsed_ticks(self):
+        record = sample()
+        self.assertEqual(meter.analyze(record)["cpu_residency"], {})
+        record["trace"] += """
+R BEGIN
+R policy0 1000000 300
+R policy0 2000000 250
+R policy3 2500000 2
+R END
+R BEGIN
+R policy3 2500000 102
+R policy0 2000000 260
+R policy0 1000000 330
+R END"""
+        result = meter.analyze(record)
+        self.assertEqual(result["cpu_residency"]["policy0"],
+                         dict(mean_mhz=1250, highest_listed_mhz=2000, at_highest_pct=25))
+        self.assertEqual(result["cpu_residency"]["policy3"]["at_highest_pct"], 100)
+        self.assertAlmostEqual(result["usb_mj_per_frame"], 500)
+
+    @unittest.skipUnless(shutil.which("sh") and shutil.which("awk"), "needs sh and awk")
+    def test_clocks_outside_sampler_and_missing_stats(self):
+        script = meter.script_for(b"unused", 10001, 8, ["surface"])
+        self.assertLess(script.index("\nclocks\n"), script.index("pid=$!"))
+        self.assertGreater(script.rindex("\nclocks\n"), script.index('wait "$pid" || result'))
+        fn = script[script.index("clocks()"):script.index("condition()")]
+        fn = fn.replace("/sys/devices/system/cpu/cpufreq/", "./")
+        with tempfile.TemporaryDirectory() as folder:
+            stats = Path(folder) / "policy3" / "stats"
+            stats.mkdir(parents=True)
+            def run():
+                return subprocess.run(["sh", "-eu", "-c", fn + "\nclocks"], text=True, capture_output=True,
+                                      cwd=folder, check=True, timeout=5).stdout.splitlines()
+            self.assertEqual(run(), ["R BEGIN", "R END"])
+            (stats / "time_in_state").write_text("300000 50\n800000 23\n")
+            self.assertEqual(run(), ["R BEGIN", "R policy3 300000 50", "R policy3 800000 23", "R END"])
+
+    def test_reset_incomplete_duplicate_or_changed_frequency_counters(self):
+        table = ["R BEGIN", "R policy0 1000000 5", "R END"]
+        for other in ([], table, table[:2], ["R BEGIN", "R policy0 1000000 4", "R END"],
+                      ["R BEGIN", "R policy0 2000000 9", "R END"],
+                      ["R BEGIN", "R policy0 1000000 6", "R policy0 1000000 8", "R END"]):
+            self.assertEqual(meter.cpu_residency(table + other), {})
+
     def test_game_worker_load_is_separate_from_background_work(self):
         record = sample()
         for tid, name in ((11, "Job.Worker 0"), (12, "Job.Worker 1"), (13, "dxvk-cs"), (14, "Job.Worker test")):
