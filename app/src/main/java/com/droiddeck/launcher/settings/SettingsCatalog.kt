@@ -102,7 +102,7 @@ internal object SettingsCatalog {
                 componentMode.* fexPreset guestHostname steamUiLite steamDownloadPause gamepadLeft gamepadRight
                 """,
             )
-            lists("libraryFavorites libraryHidden telemetryOff")
+            lists("libraryFavorites libraryHidden libraryTags libraryTagNames telemetryOff")
             onSameDevice {
                 flags(
                     """
