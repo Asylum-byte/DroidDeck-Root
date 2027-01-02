@@ -144,7 +144,8 @@ object AgentDev {
         if (!remoteWanted) stop(child)
         var question = false
         var last = ""
-        try {
+        // Reading can fail once the process is stopped; that must not reach the thread's uncaught handler.
+        runCatching {
             // Its questions end without a newline, so the unfinished line is checked as it arrives.
             // Its input stays open: nothing says how the server takes its input closing.
             val reader = child.inputStream.bufferedReader()
@@ -165,10 +166,9 @@ object AgentDev {
                 if (question) stop(child)
             }
             plain(pending.toString()).takeIf { it.isNotEmpty() && !question }?.let { last = it; question = asksFirst(it) }
-            child.waitFor()
-        } finally {
-            OrphanReaper.release(pid)
         }
+        runCatching { child.waitFor() }
+        OrphanReaper.release(pid)
         if (remoteProcess === child) remoteProcess = null
         main.post {
             remoteControl = false

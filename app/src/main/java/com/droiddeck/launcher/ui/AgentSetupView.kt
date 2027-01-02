@@ -253,6 +253,8 @@ private fun DevelopmentCard() {
             branch.isEmpty() -> stringResource(R.string.agent_dev_mr_none)
             else -> stringResource(R.string.agent_dev_mr_branch, branch)
         }
+        // Kept while it runs after a switch to another agent, so it can still be turned off.
+        val showRemoteControl = AgentHost.harness == ClaudeCode || AgentDev.remoteControl
         val canOpen = running == null && signedIn && checkout?.remotes == true && branch.isNotEmpty()
         CheckRow(
             when {
@@ -261,11 +263,11 @@ private fun DevelopmentCard() {
                 canOpen || requestResult != null -> CheckState.OK
                 else -> CheckState.WARN
             },
-            stringResource(R.string.agent_dev_mr), requestLine, divider = AgentHost.harness == ClaudeCode,
+            stringResource(R.string.agent_dev_mr), requestLine, divider = showRemoteControl,
         ) {
             SecondaryButton(stringResource(R.string.agent_dev_mr_open), enabled = canOpen, compact = true) { AgentDev.openMergeRequest(context, branch) }
         }
-        if (AgentHost.harness == ClaudeCode) {
+        if (showRemoteControl) {
             val signedInClaude = AgentSetup.status[Step.SIGN_IN] == Status.DONE
             CheckRow(
                 if (AgentDev.remoteControl) CheckState.OK else CheckState.WARN,
@@ -273,7 +275,7 @@ private fun DevelopmentCard() {
                 divider = false, detailLines = 3,
             ) {
                 ToggleSwitch(
-                    AgentDev.remoteControl, enabled = signedInClaude, label = stringResource(R.string.agent_remote_control),
+                    AgentDev.remoteControl, enabled = signedInClaude || AgentDev.remoteControl, label = stringResource(R.string.agent_remote_control),
                     modifier = Modifier.testTag("setting-agent-remote-control"),
                 ) { AgentDev.setRemoteControl(context, it) }
             }
