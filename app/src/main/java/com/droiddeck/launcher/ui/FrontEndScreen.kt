@@ -62,6 +62,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -599,7 +600,8 @@ internal fun tabForRequest(target: String): String? = when (target) {
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Composable () -> Unit)?, frontFocus: FrontFocus) {
-    var selected by rememberSaveable {
+    // A tab saved by an older build may have been renamed since, as Nexus Mods became Mods.
+    var selected by rememberSaveable(stateSaver = Saver<String, String>({ it }, { NavTabs.renamed(it) })) {
         mutableStateOf(if (s.shortcutPicker) "games" else s.navigate?.let(::tabForRequest) ?: if (NavTabs.place(s, "steam") == TabPlace.HIDDEN) navigationKeys(s).first { it != "components" } else "steam")
     }
     LaunchedEffect(s.shortcutPicker) { if (s.shortcutPicker) selected = "games" }
@@ -803,6 +805,7 @@ private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Com
                 ComponentsEntry.asks++
                 a.onComponentsTab(subtab)
             } else {
+                if (key == MODS_TAB && (ModsSection.of(subtab) != null || subtab == MODS_SETTINGS)) subtab?.let(ModsView::show)
                 showRailPage(key, true)
             }
         }

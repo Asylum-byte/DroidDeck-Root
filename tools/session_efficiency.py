@@ -46,7 +46,7 @@ def scheduler(lines, uid, game, host=HOST):
         elif name.startswith(("AudioTrack", "directaudio-nat")):
             roles.setdefault((u, p), "audio")
 
-    groups, services, threads = {}, {}, []
+    groups, services, threads, game_threads = {}, {}, [], {}
     for key in sorted(stable):
         u, p, t = key
         proc = leaders.get((u, p))
@@ -80,11 +80,20 @@ def scheduler(lines, uid, game, host=HOST):
         entry = totals.setdefault(group, {"core_pct": 0, "dispatch_s": 0})
         entry["core_pct"] += cpu
         entry["dispatch_s"] += runs
-        if u == uid and proc != game:
+        if u == uid and proc == game:
+            label = "Job.Worker" if re.fullmatch(r"Job\.Worker [0-9]+", name) else name
+            row = game_threads.setdefault(label, dict(thread=label, count=0, core_pct=0, dispatch_s=0))
+            row["count"] += 1
+            row["core_pct"] += cpu
+            row["dispatch_s"] += runs
+        elif u == uid:
             threads.append(dict(process=proc, thread=name, core_pct=cpu, dispatch_s=runs))
     if groups["game"]["core_pct"] == 0:
         raise ValueError("no measured game CPU")
     return dict(groups=groups, services=services,
+                game_threads=sorted(game_threads.values(), key=lambda x: -x["core_pct"])[:10],
+                game_by_dispatch=sorted(game_threads.values(), key=lambda x: -x["dispatch_s"])[:10],
+                outside_by_dispatch=sorted(threads, key=lambda x: -x["dispatch_s"])[:10],
                 outside_core_pct=sum(v["core_pct"] for k, v in groups.items() if k != "game"),
                 outside_dispatch_s=sum(v["dispatch_s"] for k, v in groups.items() if k != "game"),
                 unmatched_threads=len(first.keys() | last.keys()) - len(stable),
@@ -123,9 +132,12 @@ def display(lines, count, start, end):
         raise ValueError("stale or non-overlapping display history")
     if max(b - a for a, b in zip([start] + frames, frames + [end])) > 500_000_000:
         raise ValueError("gap in display history")
-    intervals = [(b - a) / 1e6 for a, b in zip(frames, frames[1:])]
+    intervals = sorted((b - a) / 1e6 for a, b in zip(frames, frames[1:]))
+    percentiles = statistics.quantiles(intervals, n=100, method="inclusive")
+    tail = (len(intervals) + 99) // 100
     return dict(layer=index, frames=len(frames), fps=len(frames) * 1e9 / (end - start),
-                p99_ms=statistics.quantiles(intervals, n=100, method="inclusive")[98])
+                p95_ms=percentiles[94], p99_ms=percentiles[98],
+                low_1pct_fps=1000 / statistics.fmean(intervals[-tail:]))
 
 
 def usb_joules(samples):
@@ -161,7 +173,13 @@ def analyze(record):
         result.update(display(lines, len(record["layers"]), start, end))
     except ValueError as error:
         flags.append(str(error))
-        result.update(layer=None, frames=None, fps=None, p99_ms=None)
+        result.update(layer=None, frames=None, fps=None, p95_ms=None, p99_ms=None, low_1pct_fps=None)
+    fps = result["fps"]
+    game = result["groups"]["game"]
+    result.update(game_cpu_ms_per_frame=10 * game["core_pct"] / fps if fps else None,
+                  game_dispatch_per_frame=game["dispatch_s"] / fps if fps else None,
+                  outside_cpu_ms_per_frame=10 * result["outside_core_pct"] / fps if fps else None,
+                  outside_dispatch_per_frame=result["outside_dispatch_s"] / fps if fps else None)
     conditions = [line for line in lines if line.startswith("P ")]
     if (len(conditions) != 2 or conditions[0] != conditions[1] or
             not re.fullmatch(r"P \d+( activeModeId=\d+)+", conditions[0])):
@@ -180,7 +198,8 @@ def analyze(record):
     return dict(**result, flags=flags, seconds=seconds, usb_j=joules,
                 usb_w_4hz_by_phase=phase_watts(power) if joules else None,
                 usb_w=joules / seconds if joules else None,
-                frames_per_usb_j=result["frames"] / joules if joules else None)
+                frames_per_usb_j=result["frames"] / joules if joules else None,
+                usb_mj_per_frame=1000 * joules / result["frames"] if joules else None)
 
 
 def ctl(*args, timeout=60):

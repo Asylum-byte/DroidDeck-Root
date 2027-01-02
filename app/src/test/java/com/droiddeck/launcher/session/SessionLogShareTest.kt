@@ -299,6 +299,21 @@ class SessionLogShareTest {
         assertNull(SessionArtifacts.sameContents(left, right) { true })
     }
 
+    @Test fun aNotRespondingTraceIsSavedUpToItsLimitAndSharedUnderItsName() {
+        val folder = File(RuntimeEnvironment.getApplication().cacheDir, "2026-10-08-07-steam").apply { deleteRecursively(); mkdirs() }
+        val target = File(folder, "not-responding.txt")
+        SessionArtifacts.saveTrace(ByteArray(0).inputStream(), target)
+        assertFalse(target.exists())
+        SessionArtifacts.saveTrace("main thread, other threads".byteInputStream(), target, limit = 11)
+        assertEquals("main thread", target.readText())
+        assertTrue(zip(folder).containsKey("not-responding.txt"))
+
+        val events = File(folder, "events.jsonl")
+        assertEquals(null, SessionArtifacts.startOf(events))
+        events.writeText("{\"t\":1798787730357,\"event\":\"session.created\"}\n{\"t\":1798787752282}\n")
+        assertEquals(1798787730357L, SessionArtifacts.startOf(events))
+    }
+
     @Test fun recoveryRetryKeepsItsSteamLogsWhenALaterSessionLeftNoFolder() {
         val context: android.content.Context = RuntimeEnvironment.getApplication()
         val folder = File(com.droiddeck.launcher.runtime.LinuxRuntime.logDir(context), "2026-10-08-01-steam").apply { mkdirs() }

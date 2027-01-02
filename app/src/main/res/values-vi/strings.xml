@@ -1641,7 +1641,6 @@
     <string name="pip_not_ready">Hình trong hình chỉ khả dụng khi phiên đã sẵn sàng.</string>
     <string name="pip_permission">Cho phép hình trong hình cho DroidDeck trong thiết lập Android.</string>
     <string name="pip_unavailable">Android không thể mở hình trong hình.</string>
-    <string name="game_more">Thêm</string>
     <string name="game_edit_art">Sửa ảnh bìa</string>
     <string name="game_unhide">Bỏ ẩn</string>
     <string name="game_hide_failed">Không thể đồng bộ với Steam. Hãy đóng Steam rồi thử lại.</string>
@@ -3426,6 +3425,7 @@
     <string name="storage_droiddeck_uses">DroidDeck dùng %1$s. Đo trên %2$s.</string>
     <string name="storage_rescanning">đang quét lại…</string>
     <string name="storage_other_apps">Ứng dụng Android khác</string>
+    <string name="storage_other_files">Tệp khác</string>
     <string name="storage_safe_now">Có thể dọn ngay</string>
     <string name="storage_safe_hint">Runtime không dùng, phần còn lại, log cũ</string>
     <string name="storage_safe_hint_protected">Ước tính không bao gồm các tiền tố trò chơi còn lại được bảo vệ; hộp thoại dọn dẹp hiển thị dung lượng có thể giải phóng khi bật chế độ bảo vệ.</string>
@@ -3451,6 +3451,8 @@
     <string name="storage_card_steam_updates_hint">Steam vẫn khởi động nhanh như cũ. Không có thẻ, Steam sẽ tải lại các tệp này khi cập nhật.</string>
     <string name="storage_card_steam_art">Giữ hình ảnh trò chơi của Steam trên thẻ SD</string>
     <string name="storage_card_steam_art_hint">Steam vẫn khởi động nhanh như cũ. Không có thẻ, Steam sẽ tải lại hình ảnh.</string>
+    <string name="storage_card_steam_tools">Giữ môi trường Linux và trình cài đặt của Steam trên thẻ SD</string>
+    <string name="storage_card_steam_tools_hint">Trò chơi khởi động nhanh như cũ, nhưng một vài trò chơi mất nhiều thời gian hơn một lần. Khi không có thẻ, một số trò chơi có thể không khởi động được.</string>
     <string name="storage_card_frees">Giải phóng %1$s.</string>
     <string name="storage_card_moving">Đang chuyển tệp… %1$d%%</string>
     <string name="storage_card_no_space">Không đủ dung lượng trống: chuyển các tệp này cần khoảng %1$s</string>
@@ -4068,7 +4070,15 @@
     <string name="game_resource_steam_cloud_detail">Cho game có bản lưu trong tài khoản Steam của bạn</string>
     <string name="game_resource_search">Tìm kiếm trên web</string>
     <string name="game_tab_addons">Addon</string>
-    <string name="game_tab_install">Cài đặt</string>
+    <string name="game_stat_playtime">Thời gian chơi</string>
+    <string name="game_deck_playable">Chơi được</string>
+    <string name="game_deck_unsupported">Không hỗ trợ</string>
+    <string name="game_fact_genres">Thể loại</string>
+    <string name="game_fact_modes">Người chơi</string>
+    <string name="game_pad_full">Hỗ trợ đầy đủ</string>
+    <string name="game_pad_partial">Hỗ trợ một phần</string>
+    <string name="game_details_from_steam">Nội dung và hình ảnh từ Steam</string>
+    <string name="achievements_partial">Steam chỉ giữ một số trên thiết bị. Tất cả hiện ra khi Steam đang chạy.</string>
     <string name="game_install_location">Vị trí</string>
     <string name="game_install_folder">Thư mục</string>
     <string name="game_install_size">Dung lượng trên đĩa</string>

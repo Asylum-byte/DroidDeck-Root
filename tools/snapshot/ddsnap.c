@@ -53,6 +53,7 @@
 #include <unistd.h>
 
 #include "../linuxfs/preload/pidmap.h"
+#include "../nativeguest/layer/layer_abi.h"
 #include "step.h"
 
 #define SNAP_MAGIC 0x33706e7364644444ULL  // "DDdsnp3"
@@ -1044,6 +1045,12 @@ static void release_process(pid_t pid) {
   }
 }
 
+// Whether the process being saved runs under the system call layer (tools/nativeguest/layer).
+static int target_layered(void) {
+  struct ddl_shared shared;
+  return peek_mem(DDL_SHARED, &shared, sizeof(shared)) == (long)sizeof(shared) && shared.version == DDL_VERSION && shared.on;
+}
+
 static int find_svc(void) {
   char path[64], line[1024];
   snprintf(path, sizeof(path), "/proc/%d/maps", target);
@@ -1051,10 +1058,13 @@ static int find_svc(void) {
   if (!f) die("open %s", path);
   uint32_t buf[4096];
   svc_addr = 0;
+  // from inside the system call layer's window when the process has one: its filter would trap the call
+  int layered = target_layered();
   while (!svc_addr && fgets(line, sizeof(line), f)) {
     uint64_t s, e;
     char perms[8];
     if (sscanf(line, "%" SCNx64 "-%" SCNx64 " %7s", &s, &e, perms) != 3 || perms[2] != 'x' || perms[0] != 'r') continue;
+    if (layered && (s < DDL_BASE || s >= DDL_BASE + DDL_WINDOW)) continue;
     for (uint64_t a = s; a < e && !svc_addr; a += sizeof(buf)) {
       size_t len = e - a < sizeof(buf) ? e - a : sizeof(buf);
       if (peek_mem(a, buf, len) != (long)len) break;
@@ -2164,6 +2174,9 @@ static void dump_memory(struct snap_proc *p, int data) {
       if (v->obj < 0) v->obj = memfile_of_mapping(v, devno, ino, buf, 0);
       v->kind = v->obj >= 0 && objs[v->obj].kind == OBJ_MEMFILE ? VMA_PRIVATE_OBJ : VMA_ANON;
       if (v->kind == VMA_ANON) v->obj = -1;
+    } else if (v->start >= DDL_LOADER && v->start < DDL_BASE + DDL_WINDOW && strstr(v->path, "/libddexec.so")) {
+      // The system call layer goes on running in the restored process, whatever file an update of the app put there
+      v->kind = VMA_ANON;
     } else if (named_file && !strstr(v->path, "(deleted)") && strncmp(v->path, "/dev/", 5)) {
       v->kind = VMA_FILE_PRIVATE;
       if (v->offset == 0 && strstr(v->path, "libddsession.so"))
@@ -2205,10 +2218,9 @@ static void dump_memory(struct snap_proc *p, int data) {
       off += len;
     }
     int place_only = shared && (gpu_mapping(v->path) || (dmabuf_places && dmabuf_mapping(v->path)));
-    // A copy of a deleted file's private view takes every page: one never touched has no entry in the page
-    // table, and would come back as zeros instead of the file's bytes.
-    int file_copy = v->kind == VMA_ANON && ino != 0 && strstr(v->path, "(deleted)") && strncmp(v->path, "/dev/", 5) &&
-                    (v->prot & PROT_READ);
+    // A copy of a file's private view (a deleted one's, the system call layer's) takes every page: one never
+    // touched has no entry in the page table, and would come back as zeros instead of the file's bytes.
+    int file_copy = v->kind == VMA_ANON && ino != 0 && strncmp(v->path, "/dev/", 5) && (v->prot & PROT_READ);
     if (!place_only && (v->kind == VMA_ANON || v->kind == VMA_FILE_PRIVATE || v->kind == VMA_PRIVATE_OBJ)) {
       for (uint64_t a = v->start; a < v->end;) {
         check_dump_cancelled();
@@ -3434,7 +3446,7 @@ static int cmd_dump(const char *dir, enum dump_mode mode, pid_t *roots, int nroo
 
 struct frame {
   uint64_t robust_head, robust_len;
-  uint64_t go_addr, pad;
+  uint64_t go_addr, leave;  // leave: the layer's rt_sigreturn, when the process has its filter
   siginfo_t info;
   ucontext_t uc;
 };
@@ -3475,7 +3487,11 @@ __asm__(".text\n"
         "  mov x8, #99\n"
         "  svc #0\n"
         "4:\n"
+        "  ldr x9, [sp, #24]\n"
         "  add sp, sp, #32\n"
+        "  cbz x9, 5f\n"
+        "  br x9\n"
+        "5:\n"
         "  mov x8, #139\n"
         "  svc #0\n"
         "  brk #0\n"
@@ -5111,6 +5127,15 @@ static void restore_in_place(int index) {
     if (r->regs[8] == 86 && !value[0] && !value[1]) continue;  // a zero it_value disarms the timer: no deadline
     deadline_add((int64_t *)(uintptr_t)at, set.shift_ns[kind] - clock_shift[kind]);
   }
+  // The process had a filter that hands its own calls to the layer: it goes in before the first of its threads
+  // runs, and from here this restorer's calls that it would trap are made by the layer.
+  const struct ddl_shared *layer = (const struct ddl_shared *)(uintptr_t)DDL_SHARED;
+  if (!writable(DDL_SHARED, sizeof(*layer)) || layer->version != DDL_VERSION || !layer->on) layer = NULL;
+  if (layer) {
+    int64_t r = layer->install();
+    if (r != 0) die("no system call filter for process %d: %lld", p->vpid, (long long)r);
+    for (int i = 0; i < nthreads; i++) frames[i].leave = (uint64_t)(uintptr_t)layer->leave;
+  }
   for (int i = 0; i < nthreads; i++) {
     if (i == main_index) continue;
     struct snap_thread *t = &threads[i];
@@ -5135,7 +5160,8 @@ static void restore_in_place(int index) {
     if (t->comm[0]) {
       char cp[64];
       snprintf(cp, sizeof(cp), "/proc/self/task/%ld/comm", r);
-      long fd = syscall(SYS_openat, AT_FDCWD, cp, O_WRONLY, 0);
+      long fd = layer ? layer->raw(SYS_openat, AT_FDCWD, (int64_t)(uintptr_t)cp, O_WRONLY, 0, 0, 0)
+                      : syscall(SYS_openat, AT_FDCWD, cp, O_WRONLY, 0);
       if (fd >= 0) {
         syscall(SYS_write, fd, t->comm, strlen(t->comm));
         syscall(SYS_close, fd);

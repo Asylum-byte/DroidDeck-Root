@@ -79,9 +79,11 @@ import java.util.Date
 
 private val TrophyGold = Color(0xFFF5C542)
 
-internal class AchievementsState(val list: List<Achievement>?, val reason: Reason?, val reading: Boolean) {
-    val done: Int get() = list?.count { it.unlocked } ?: 0
-    val all: Boolean get() = !list.isNullOrEmpty() && list.all { it.unlocked }
+/** [counted] is unlocked and total when [list] holds only some of the achievements. */
+internal class AchievementsState(val list: List<Achievement>?, val reason: Reason?, val reading: Boolean, val counted: Pair<Int, Int>? = null) {
+    val done: Int get() = counted?.first ?: list?.count { it.unlocked } ?: 0
+    val total: Int get() = counted?.second ?: list?.size ?: 0
+    val all: Boolean get() = total > 0 && done >= total
 
     companion object { val READING = AchievementsState(null, null, true) }
 }
@@ -122,14 +124,14 @@ internal fun AchievementsProgress(state: AchievementsState, compact: Boolean = f
     val colors = MaterialTheme.colorScheme
     val pal = LocalPalette.current
     val list = state.list ?: return
-    if (list.isEmpty()) return
+    if (list.isEmpty() && state.counted == null) return
     Column(verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.achievements_count, state.done, list.size), fontSize = 13.sp, color = colors.onSurfaceVariant)
+            Text(stringResource(R.string.achievements_count, state.done, state.total), fontSize = 13.sp, color = colors.onSurfaceVariant)
             if (state.all) Trophy(16.dp)
         }
         LinearProgressIndicator(
-            progress = { state.done / list.size.toFloat() },
+            progress = { state.done / state.total.toFloat() },
             color = pal.signal, trackColor = pal.line,
             modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
         )
@@ -260,13 +262,21 @@ internal fun AchievementsTab(label: String, state: AchievementsState, modifier: 
     val colors = MaterialTheme.colorScheme
     val list = state.list
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier.fillMaxWidth().tabPanel()) {
-        if (list.isNullOrEmpty()) {
+        if (list.isNullOrEmpty() && state.counted == null) {
             Text(achievementsNote(state, label).orEmpty(), fontSize = 13.sp, color = colors.onSurfaceVariant, modifier = Modifier.readable().padding(4.dp))
             return@Column
         }
         Box(Modifier.fillMaxWidth().readable().padding(4.dp)) { AchievementsProgress(state) }
-        for ((group, items) in groups(list)) {
-            AchievementGroupLabel(stringResource(group, items.size))
+        if (state.counted != null) Text(stringResource(R.string.achievements_partial), fontSize = 12.sp, lineHeight = 16.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+        val shown = if (state.counted == null) groups(list.orEmpty()).map { (group, items) -> Triple(group, items.size, items) } else {
+            val (open, locked) = list.orEmpty().partition { it.unlocked }
+            listOf(
+                Triple(R.string.achievements_group_unlocked, state.done, open.sortedByDescending { it.unlockedAt }),
+                Triple(R.string.achievements_group_locked, state.total - state.done, locked),
+            ).filter { it.third.isNotEmpty() }
+        }
+        for ((group, size, items) in shown) {
+            AchievementGroupLabel(stringResource(group, size))
             for (a in items) androidx.compose.runtime.key(a.id) { AchievementRow(a, compact = true) }
         }
     }

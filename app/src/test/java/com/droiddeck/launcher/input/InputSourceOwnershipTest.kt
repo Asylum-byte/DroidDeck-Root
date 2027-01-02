@@ -201,7 +201,7 @@ class InputSourceOwnershipTest {
         assertEquals(DeckControls.L4, JoyConPadTest.RecordingWriter.grips)
     }
 
-    private class RecordingOutput : InputOutput {
+    internal class RecordingOutput : InputOutput {
         val events = mutableListOf<String>()
         override fun key(code: Int, down: Boolean) { events += "key $code $down" }
         override fun button(code: Int, down: Boolean) { events += "button $code $down" }

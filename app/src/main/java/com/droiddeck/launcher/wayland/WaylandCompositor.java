@@ -9,6 +9,12 @@ public final class WaylandCompositor {
 
     private WaylandCompositor() {}
 
+    /**
+     * Loads the library for the other classes that use it. They must not load it themselves: its JNI_OnLoad waits for
+     * this class to be initialized, and this class's initializer waits for a load already running on another thread.
+     */
+    public static void load() {}
+
     public static native boolean frameWorkerProbeEnabled();
     public static native boolean frameWorkerProbeGrant(int owner, int pid, long expires, String path, long dev, long ino, long startTicks);
     public static native void frameWorkerProbeRevoke(int owner, int pid);

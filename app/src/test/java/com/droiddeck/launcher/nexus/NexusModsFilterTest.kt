@@ -18,6 +18,22 @@ class NexusModsFilterTest {
     private val skyrim = NexusGames.Game(1704, "skyrimspecialedition", "Skyrim Special Edition")
 
     @Test
+    fun aCacheFileThatCannotBeWrittenDoesNotThrow() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val file = java.io.File(context.filesDir, "nexus/games.json")
+        file.deleteRecursively()
+        assertTrue(file.mkdirs())
+        try {
+            assertFalse(NexusGames.keep(context, org.json.JSONObject().put("489830", org.json.JSONObject().put("missed", 1L))))
+        } finally {
+            file.deleteRecursively()
+        }
+        assertTrue(NexusGames.keep(context, org.json.JSONObject()))
+        assertEquals("{}", file.readText())
+        file.delete()
+    }
+
+    @Test
     fun adultModsAreLeftOutUnlessAskedFor() {
         assertEquals(false, adultFilter(NexusMods.filter(skyrim, "")))
         assertEquals(false, adultFilter(NexusMods.filter(skyrim, "skse")))

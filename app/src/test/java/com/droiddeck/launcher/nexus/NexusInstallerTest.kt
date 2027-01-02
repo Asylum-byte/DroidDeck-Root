@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.apache.commons.compress.archivers.sevenz.SevenZOutputFile
 import org.json.JSONArray
+import com.droiddeck.launcher.mods.ThunderstoreRules
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -96,6 +97,41 @@ class NexusInstallerTest {
     }
 
     private val plugins get() = File(prefix, "drive_c/users/steamuser/AppData/Local/Skyrim Special Edition/Plugins.txt")
+
+    private val rules = ThunderstoreRules.parse("""{"games":{"sample":{"r2modman":[{"gameInstanceType":"game","packageLoader":"bepinex","exeNames":["Sample.exe"],
+        "distributions":[{"platform":"steam","identifier":"489830"}],"installRules":[
+        {"route":"BepInEx/plugins","defaultFileExtensions":[".dll"],"trackingMethod":"subdir","isDefaultLocation":true},
+        {"route":"BepInEx/config","defaultFileExtensions":[],"trackingMethod":"none","isDefaultLocation":false}]}]}},
+        "modloaderPackages":[{"packageId":"Team-LoaderPack","rootFolder":"LoaderPack","loader":"bepinex"}]}""")
+
+    private fun put(name: String, version: String, files: Map<String, Any>) {
+        val mod = NexusInstaller.Installed(0, "", 0, 0, 0, name, "Team-$name", version, emptyList(), 0, 0, site = "thunderstore", siteMod = "Team/$name")
+        val p = NexusInstaller.Package(mod, "https://example.com/") { paths -> rules.plan(rules.game("sample")!!, "Team-$name", paths) }
+        NexusInstaller.placePackage(context, target, p, zip("$name.zip", files), tmp.newFolder())
+    }
+
+    @Test
+    fun aLoaderAndItsModGoInAsPackagesOfTheirOwnAndComeOutAgain() {
+        put("LoaderPack", "5.4.0", mapOf("LoaderPack/winhttp.dll" to "proxy", "LoaderPack/BepInEx/core/BepInEx.dll" to "core", "icon.png" to "i"))
+        put("Lights", "1.0.0", mapOf("Lights.dll" to "one", "config/lights.cfg" to "default", "manifest.json" to "{}"))
+        assertEquals("proxy", File(game, "winhttp.dll").readText())
+        assertEquals("core", File(game, "BepInEx/core/BepInEx.dll").readText())
+        assertEquals("one", File(game, "BepInEx/plugins/Team-Lights/Lights.dll").readText())
+        assertFalse(File(game, "icon.png").exists())
+
+        // The settings the user changed stay through an update, which replaces the version before it.
+        File(game, "BepInEx/config/lights.cfg").writeText("brighter")
+        put("Lights", "1.1.0", mapOf("Lights.dll" to "two", "config/lights.cfg" to "default"))
+        assertEquals("two", File(game, "BepInEx/plugins/Team-Lights/Lights.dll").readText())
+        assertEquals("brighter", File(game, "BepInEx/config/lights.cfg").readText())
+        assertFalse(File(game, "BepInEx/plugins/Team-Lights/manifest.json").exists())
+        assertEquals(listOf("5.4.0", "1.1.0"), NexusInstaller.installed(context).map { it.version })
+
+        for (m in NexusInstaller.installed(context)) NexusInstaller.uninstall(context, m, game)
+        assertFalse(File(game, "winhttp.dll").exists())
+        assertFalse(File(game, "BepInEx").exists())
+        assertTrue(File(game, "SkyrimSE.exe").exists())
+    }
 
     @Test
     fun aScriptExtenderLandsInTheGameFolderAndComesOutAgain() {
@@ -316,5 +352,38 @@ class NexusInstallerTest {
 
         assertFalse(File(game, "Data/SkyUI_SE.esp").exists())
         assertTrue(NexusInstaller.installed(context).none { it.modId == 12604 })
+    }
+
+    @Test
+    fun filesFromAnotherSiteAreRecordsOfTheirOwn() {
+        val until = System.currentTimeMillis() + 30_000
+        fun installFrom(siteMod: String, esp: String) {
+            assertTrue(NexusInstaller.installFile(context, target, "skyrimspecialedition", 0, "Mod $siteMod",
+                zip("mod.zip", mapOf(esp to plugin("Skyrim.esm"))), "gamebanana", siteMod))
+            while ((NexusInstaller.busy != null || NexusInstaller.note == null) && System.currentTimeMillis() < until) Thread.sleep(50)
+        }
+        installFrom("1", "One.esp")
+        installFrom("2", "Two.esp")
+        installFrom("1", "OneAgain.esp")
+
+        assertEquals(listOf("1", "2"), NexusInstaller.installed(context).filter { it.site == "gamebanana" }.map { it.siteMod }.sorted())
+        assertTrue(File(game, "Data/OneAgain.esp").isFile && File(game, "Data/Two.esp").isFile)
+        assertFalse(File(game, "Data/One.esp").exists())
+    }
+
+    @Test
+    fun aDownloadSavedUnderANumberedNameReplacesTheFileOfItsNameOnTheSite() {
+        val until = System.currentTimeMillis() + 30_000
+        fun install(saved: String, esp: String) {
+            assertTrue(NexusInstaller.installFile(context, target, "skyrimspecialedition", 0, "Mod",
+                zip(saved, mapOf(esp to plugin("Skyrim.esm"))), "sample", "https://example.com/files/1-mod/", fileName = "mod.zip", siteFile = esp))
+            while ((NexusInstaller.busy != null || NexusInstaller.note == null) && System.currentTimeMillis() < until) Thread.sleep(50)
+        }
+        install("mod.zip", "Old.esp")
+        install("mod (2).zip", "New.esp")
+
+        assertEquals(listOf("mod.zip" to "New.esp"), NexusInstaller.installed(context).filter { it.site == "sample" }.map { it.fileName to it.siteFile })
+        assertTrue(File(game, "Data/New.esp").isFile)
+        assertFalse(File(game, "Data/Old.esp").exists())
     }
 }

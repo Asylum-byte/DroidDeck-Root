@@ -26,13 +26,15 @@ internal object DeveloperTools {
 
 internal object NavTabs {
     const val MORE = "more"
-    val ALL = listOf("steam", "desktop", "terminal", "games", "frozen", "downloads", "setup", "updates", "stores", "recomps", "soundtracks", "components", "files", "storage", "sync", "decky", "boot-movies", "npu", "companions", "remote-controller", "nexus", "android-apps", "agent")
-    val DEFAULT_SHELVED = setOf("terminal", "frozen", "stores", "recomps", "soundtracks", "components", "files", "storage", "sync", "decky", "boot-movies", "npu", "companions", "remote-controller", "nexus", "agent")
+    val ALL = listOf("steam", "desktop", "terminal", "games", "frozen", "downloads", "setup", "updates", "stores", "recomps", "soundtracks", "components", "files", "storage", "sync", "decky", "boot-movies", "npu", "companions", "remote-controller", "mods", "android-apps", "agent")
+    val DEFAULT_SHELVED = setOf("terminal", "frozen", "stores", "recomps", "soundtracks", "components", "files", "storage", "sync", "decky", "boot-movies", "npu", "companions", "remote-controller", "mods", "agent")
     val DEFAULT_HIDDEN = setOf("android-apps", "agent")
-    private val SHELVED_WHEN_NEW = setOf("terminal", "frozen", "recomps", "files", "storage", "sync", "decky", "boot-movies", "npu", "companions", "remote-controller", "nexus", "agent")
+    private val SHELVED_WHEN_NEW = setOf("terminal", "frozen", "recomps", "files", "storage", "sync", "decky", "boot-movies", "npu", "companions", "remote-controller", "mods", "agent")
     private val OLD_ORDER = listOf("steam", "games", "soundtracks", "stores", "downloads", "desktop", "agent", "components", "android-apps", "storage", "sync", "setup", "updates")
     private val OLD_SHELVED = setOf("soundtracks", "agent", "storage", "sync")
     private const val LAYOUT_VERSION = 3
+    // The Nexus Mods tab became a section of the Mods tab, which keeps the place the user gave it.
+    private val RENAMED = mapOf("nexus" to MODS_TAB)
 
     var order by mutableStateOf(ALL)
         private set
@@ -43,11 +45,11 @@ internal object NavTabs {
 
     fun load(context: Context) {
         migrate(context)
-        val saved = SessionPrefs.navTabOrder(context)
+        val saved = renamed(SessionPrefs.navTabOrder(context))
         order = arrange(saved)
-        shelved = (SessionPrefs.navTabShelved(context) ?: DEFAULT_SHELVED).intersect(ALL.toSet()) +
+        shelved = renamed(SessionPrefs.navTabShelved(context) ?: DEFAULT_SHELVED).intersect(ALL.toSet()) +
             if (saved.isEmpty()) emptySet() else SHELVED_WHEN_NEW - saved.toSet()
-        hidden = (SessionPrefs.navTabHidden(context) ?: DEFAULT_HIDDEN).intersect(ALL.toSet()) - "setup"
+        hidden = renamed(SessionPrefs.navTabHidden(context) ?: DEFAULT_HIDDEN).intersect(ALL.toSet()) - "setup"
     }
 
     fun reset(context: Context) {
@@ -82,6 +84,12 @@ internal object NavTabs {
         SessionPrefs.finishTabSwitchMigration(context, LAYOUT_VERSION)
     }
 
+    internal fun renamed(key: String): String = RENAMED[key] ?: key
+
+    internal fun renamed(keys: List<String>): List<String> = keys.map { RENAMED[it] ?: it }.distinct()
+
+    internal fun renamed(keys: Set<String>): Set<String> = keys.mapTo(LinkedHashSet()) { RENAMED[it] ?: it }
+
     fun arrange(saved: List<String>): List<String> {
         val listed = saved.filter { it in ALL }.distinct()
         val missing = ALL.filterNot { it in listed }
@@ -96,8 +104,6 @@ internal object NavTabs {
     fun available(s: FrontEndState, key: String): Boolean = when (key) {
         "agent" -> AgentHost.available
         COMPANIONS_TAB -> s.dualScreenDevice
-        // Nexus Mods allows a public app only with an OAuth client it registered.
-        NEXUS_TAB -> com.droiddeck.launcher.nexus.NexusOAuth.available
         else -> true
     }
 

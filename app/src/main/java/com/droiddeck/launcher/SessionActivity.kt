@@ -165,6 +165,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import com.droiddeck.launcher.ui.DrawerActions
 import com.droiddeck.launcher.ui.rememberDrawerCornerTap
 import com.droiddeck.launcher.ui.keyboardPadding
+import com.droiddeck.launcher.ui.rememberSteamMenuSwipes
 import com.droiddeck.launcher.ui.LoadingOverlay
 import com.droiddeck.launcher.ui.SessionDrawer
 import com.droiddeck.launcher.ui.SessionPausedOverlay
@@ -1182,18 +1183,21 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         if (com.droiddeck.launcher.runtime.LinuxRuntimeInstaller.isRemoving() ||
             com.droiddeck.launcher.runtime.LinuxRuntimeInstaller.isMaintaining()) {
             runtimeRemovalBlocked = true
+            SessionState.refusedRequest = intent.getStringExtra(SessionService.EXTRA_OPEN_REQUEST)
             android.widget.Toast.makeText(this, R.string.session_wait_removal, android.widget.Toast.LENGTH_SHORT).show()
             finish()
             return
         }
         if (savedInstanceState == null && SessionState.installing != null && !SessionState.running) {
             runtimeRemovalBlocked = true
+            SessionState.refusedRequest = intent.getStringExtra(SessionService.EXTRA_OPEN_REQUEST)
             android.widget.Toast.makeText(this, R.string.main_wait_desktop_install, android.widget.Toast.LENGTH_SHORT).show()
             finish()
             return
         }
         if (!SessionState.running && com.droiddeck.launcher.stores.steam.SteamStore.blocksSession(intent)) {
             runtimeRemovalBlocked = true
+            SessionState.refusedRequest = intent.getStringExtra(SessionService.EXTRA_OPEN_REQUEST)
             com.droiddeck.launcher.stores.steam.SteamStore.pauseWaiting()
             android.widget.Toast.makeText(this, R.string.steam_store_session_wait, android.widget.Toast.LENGTH_SHORT).show()
             finish()
@@ -1206,6 +1210,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         if (!SessionState.running && SessionState.phase in setOf(SessionPhase.IDLE, SessionPhase.FAILED)) {
             val mode = intent.getStringExtra(SessionService.EXTRA_MODE) ?: SessionService.MODE_STEAM
             SessionState.programArgs = intent.getStringArrayExtra(SessionService.EXTRA_PROGRAM_ARGS)?.toList().orEmpty()
+            // Before the new id, so whoever reads the id after it changes also reads which request started it.
+            SessionState.openRequest = intent.getStringExtra(SessionService.EXTRA_OPEN_REQUEST)
             SessionEvents.begin(this, mode, SessionPaths.label(mode, intent.getStringExtra(SessionService.EXTRA_PROGRAM)))
             SessionState.secondScreenAutoOpened = false
             SessionState.bottomMenu = false
@@ -1631,8 +1637,11 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                     openDrawer(com.droiddeck.launcher.ui.SessionDrawerPage.VR)
                 }
                 if (!drawerOpen && !pcKeyboardOpen && !loading.visible) {
+                    val steamSwipes = SessionState.mode == SessionService.MODE_STEAM && !SessionState.suspended && !pipUi && rememberSteamMenuSwipes()
+                    if (steamSwipes) com.droiddeck.launcher.ui.SteamMenuEdgeSwipes(
+                        hidesSessionSystemBars(androidx.compose.ui.platform.LocalConfiguration.current.orientation), ::tapSteamButton, ::tapQam) { drawerOpen = true }
                     if (rememberDrawerCornerTap()) com.droiddeck.launcher.ui.DrawerCornerTap { drawerOpen = true }
-                    if (com.droiddeck.launcher.session.QuestExperimental.isSupported())
+                    if (!steamSwipes && com.droiddeck.launcher.session.QuestExperimental.isSupported())
                         com.droiddeck.launcher.ui.DrawerEdgeSwipe { onBackPressedDispatcher.onBackPressed() }
                 }
                 if (freezing || (SessionState.savingSnapshot && !SessionState.automaticSnapshot) || SessionState.snapshotSealed || leavingFrozen) com.droiddeck.launcher.ui.SessionFreezeOverlay(
@@ -9036,7 +9045,10 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         closeAtOnce = true
         finish()
     }
-    private val steamControllerListener: () -> Unit = { uiHandler.post { updatePadMotion(); refreshControls() } }
+    private val steamControllerListener: () -> Unit = {
+        padBridge?.reconcileGuestControllers()
+        uiHandler.post { updatePadMotion(); refreshControls() }
+    }
     private val fpsTargetListener: (Int) -> Unit = { fps ->
         runOnUiThread {
             val value = if (fps > 0) fps else SessionPrefs.savedFpsLimit(this, fpsLimitKey())

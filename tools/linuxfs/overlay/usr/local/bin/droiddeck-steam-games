@@ -76,8 +76,8 @@ def steam_program(game):
     return game.get("route") is not False
 
 
-def manifest_ids(steamapps, name):
-    matches = []
+def manifest_index(steamapps):
+    matches = {}
     try:
         manifests = list(Path(steamapps).glob("appmanifest_*.acf"))
     except OSError:
@@ -85,26 +85,31 @@ def manifest_ids(steamapps, name):
     for manifest in manifests:
         try:
             install = re.search(r'"installdir"\s*"([^"\\]*)"', manifest.read_text(), re.I)
-            if install and install[1] == name:
-                matches.append(int(manifest.stem.removeprefix("appmanifest_")))
+            if install:
+                appid = int(manifest.stem.removeprefix("appmanifest_"))
+                if appid != SPACEWAR:
+                    matches.setdefault(install[1], []).append(appid)
         except (OSError, ValueError):
             pass
     return matches
 
 
-def manifest_identity(game):
+def manifest_identity(game, manifests=manifest_index):
     folder = Path(game["folder"])
     steamapps = folder.parent.parent
+    # Routing may add or remove an imported game's manifest in this same pass.
+    if folder.name.startswith("DroidDeck-"):
+        manifests = manifest_index
     for library in ([steamapps] if folder.parent.name == "common" and steamapps.name == "steamapps" else []) + [folder.parent / WINNATIVE]:
-        matches = [appid for appid in manifest_ids(library, folder.name) if appid != SPACEWAR]
+        matches = manifests(library).get(folder.name)
         if matches:
             return (matches[0], library) if len(matches) == 1 else None
     return False
 
 
-def identify(game):
+def identify(game, manifests=manifest_index):
     folder = Path(game["folder"])
-    found = manifest_identity(game)
+    found = manifest_identity(game, manifests)
     if found is not False:
         return found[0] if found is not None else None
     ids = set()
@@ -267,12 +272,13 @@ def watch(steam_root, listing):
     pending, requested, account = [], [], None
     while True:
         now = time.monotonic()
+        manifests = functools.cache(manifest_index)
         for game in games:
             folder = game["folder"]
             stamp = source_stamp(game)
             if now >= next_lookup or stamp != sources.get(folder):
                 sources[folder] = stamp
-                appid = identify(game)
+                appid = identify(game, manifests)
                 if appid:
                     candidates[folder] = appid
                 else:
@@ -565,8 +571,8 @@ def release_stale(steam_root, game, stale):
 PREFIX_LINKS = ".droiddeck-prefix-links.json"
 
 
-def steam_prefix(steam_root, game):
-    identity = manifest_identity(game)
+def steam_prefix(steam_root, game, manifests):
+    identity = manifest_identity(game, manifests)
     if not identity or not identity[0]:
         return None, None
     appid, steamapps = identity
@@ -578,7 +584,7 @@ def steam_prefix(steam_root, game):
     return appid, None
 
 
-def share_prefix(steam_root, game):
+def share_prefix(steam_root, game, manifests=manifest_index):
     shortcut = Path(steam_root) / "steamapps/compatdata" / str(game["appid"] & 0xFFFFFFFF)
     record = Path(steam_root) / "steamapps" / PREFIX_LINKS
     links = read_json(record, {})
@@ -587,7 +593,7 @@ def share_prefix(steam_root, game):
     before = dict(links)
     key = str(shortcut)
     name = game.get("name", "game")
-    appid, target = steam_prefix(steam_root, game)
+    appid, target = steam_prefix(steam_root, game, manifests)
     try:
         current = os.readlink(shortcut) if os.path.islink(shortcut) else None
         if current is not None and links.get(key) == current and current != target:
@@ -624,6 +630,7 @@ def route(steam_root, acct, games):
         owned, candidates, sources = {}, {}, {}
     shortcuts, routes = [], {}
     steamapps = Path(steam_root) / "steamapps"
+    manifests = functools.cache(manifest_index)
     try:
         unpark(steamapps)
     except OSError as error:
@@ -641,7 +648,7 @@ def route(steam_root, acct, games):
             continue
         if not steam_program(game):
             release_stale(steam_root, game, lambda old: old == SPACEWAR)
-            share_prefix(steam_root, game)
+            share_prefix(steam_root, game, manifests)
             shortcuts.append(game)
             continue
         folder = game.get("folder", "")
@@ -663,7 +670,7 @@ def route(steam_root, acct, games):
         elif named and seeded(steamapps, game, appid):
             routes[str(game["appid"])] = appid
             continue
-        share_prefix(steam_root, game)
+        share_prefix(steam_root, game, manifests)
         shortcuts.append(game)
     try:
         park(steamapps)

@@ -35,7 +35,7 @@ import com.droiddeck.launcher.session.SessionPrefs
 
 /** The launcher as a whole: rail and page, opened on each tab through FrontEndState.navigate. */
 @Composable
-private fun Launcher(tab: String, games: List<com.droiddeck.launcher.frontend.Library.SteamGame> = sampleGames, ready: Boolean = true) =
+internal fun Launcher(tab: String, games: List<com.droiddeck.launcher.frontend.Library.SteamGame> = sampleGames, ready: Boolean = true) =
     PreviewHost { FrontEndScreen(sampleState(games = games, navigate = tab, ready = ready), sampleActions) }
 
 @DroidDeckPreviews @Composable private fun NpuFlowPreview() = NpuFlow(80)
@@ -285,6 +285,14 @@ private fun Performance() = PreviewHost {
 }
 
 @DroidDeckPreviews @Composable private fun PerformancePreview() = Performance()
+@DroidDeckPreviews @Composable private fun GameGpuClockPreview() = PreviewHost {
+    VariableDialog(com.droiddeck.launcher.core.GameEnvironment.GPU_TOP_CLOCK, "1", "Slay the Spire II", false, {}, { _, _ -> })
+}
+@DroidDeckPreviews @Composable private fun GameGpuClockHudPreview() = PreviewHost {
+    Column(Modifier.padding(16.dp).widthIn(max = 400.dp)) {
+        GpuClockGroup(rememberMenuHost(), on = false, gameOverride = true) {}
+    }
+}
 @DroidDeckPreviews @Composable private fun SessionMenuDockedPreview() = DockedMenu(SessionDrawerPage.CONTROLLER)
 @DroidDeckPreviews @Composable private fun SessionMenuDockedDisplayPreview() = DockedMenu(SessionDrawerPage.DISPLAY)
 @DroidDeckPreviews @Composable private fun BottomPanelBarPreview() = BottomPanelBar()
@@ -404,7 +412,7 @@ private fun BottomCompanionPackages(game: String?, allTab: Boolean = false) = Pr
 private val storesLoaded = { com.droiddeck.launcher.stores.StoresState.accountsLoaded }
 
 /** Every preview above, for the render test. Add a case when adding a preview. */
-internal val previewCases: List<PreviewCase> = com.droiddeck.launcher.files.explorerPreviewCases + portsPreviewCases + componentsPreviewCases + nexusPreviewCases + statsArtworkPreviewCases + storagePreviewCases + listOf(
+internal val previewCases: List<PreviewCase> = com.droiddeck.launcher.files.explorerPreviewCases + portsPreviewCases + componentsPreviewCases + nexusPreviewCases + modsPreviewCases + statsArtworkPreviewCases + storagePreviewCases + listOf(
     PreviewCase("more-grid") { MoreLayout(rows = false) },
     PreviewCase("more-list") { MoreLayout(rows = true) },
     PreviewCase("npu-flow") { NpuFlowPreview() },
@@ -457,11 +465,13 @@ internal val previewCases: List<PreviewCase> = com.droiddeck.launcher.files.expl
     PreviewCase("frost-frozen") { FrostMoment(1f, 1f) },
     PreviewCase("frost-breaking") { FrostMoment(0.5f, 0.62f, 0.45f) },
     PreviewCase("performance") { Performance() },
+    PreviewCase("game-gpu-clock") { GameGpuClockPreview() },
+    PreviewCase("game-gpu-clock-hud") { GameGpuClockHudPreview() },
     PreviewCase("memory-paired") { MemoryPaired() },
     PreviewCase("session-ended-inet-blocked") { SessionEndedInetBlocked() },
     PreviewCase("bottom-companion-game") { BottomCompanionPackages("Stardew Valley") },
     PreviewCase("bottom-companion-all") { BottomCompanionPackages(null, allTab = true) },
-) + powerPreviewCases + gogPreviewCases + windowsProgramsPreviewCases
+) + powerPreviewCases + gogPreviewCases + gamePagePreviewCases + windowsProgramsPreviewCases
 
 /** A stand-in for a game's picture: sky, hills and a sun. */
 private fun samplePicture(): androidx.compose.ui.graphics.ImageBitmap {

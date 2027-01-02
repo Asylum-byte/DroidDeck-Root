@@ -1649,7 +1649,6 @@
     <string name="pip_not_ready">Il picture in picture è disponibile quando la sessione è pronta.</string>
     <string name="pip_permission">Consenti il picture in picture per DroidDeck nelle impostazioni di Android.</string>
     <string name="pip_unavailable">Android non è riuscito ad aprire il picture in picture.</string>
-    <string name="game_more">Altro</string>
     <string name="game_edit_art">Modifica grafica</string>
     <string name="game_unhide">Rimuovi dai nascosti</string>
     <string name="game_hide_failed">Impossibile sincronizzare con Steam. Chiudi Steam e riprova.</string>
@@ -3480,6 +3479,7 @@
     <string name="storage_droiddeck_uses">DroidDeck occupa %1$s. Misurato il %2$s.</string>
     <string name="storage_rescanning">nuova misurazione…</string>
     <string name="storage_other_apps">Altre app Android</string>
+    <string name="storage_other_files">Altri file</string>
     <string name="storage_safe_now">Liberabile ora</string>
     <string name="storage_safe_hint">Runtime inutilizzati, residui, vecchi log</string>
     <string name="storage_safe_hint_protected">La stima esclude i prefissi di gioco residui protetti; la finestra di pulizia mostra cosa si può liberare con la protezione attiva.</string>
@@ -3505,6 +3505,8 @@
     <string name="storage_card_steam_updates_hint">Steam si avvia con la stessa velocità. Senza la scheda, Steam li scarica di nuovo quando si aggiorna.</string>
     <string name="storage_card_steam_art">Mantieni le immagini dei giochi di Steam sulla scheda SD</string>
     <string name="storage_card_steam_art_hint">Steam si avvia con la stessa velocità. Senza la scheda, Steam scarica di nuovo le immagini.</string>
+    <string name="storage_card_steam_tools">Tieni gli ambienti Linux e i programmi di installazione di Steam sulla scheda SD</string>
+    <string name="storage_card_steam_tools_hint">I giochi si avviano altrettanto velocemente, ma alcuni impiegano di più una sola volta. Senza la scheda, alcuni giochi potrebbero non avviarsi.</string>
     <string name="storage_card_frees">Libera %1$s.</string>
     <string name="storage_card_moving">Spostamento dei file… %1$d%%</string>
     <string name="storage_card_no_space">Spazio libero insufficiente: spostare questi file richiede circa %1$s</string>
@@ -4131,7 +4133,15 @@
     <string name="game_resource_steam_cloud_detail">Per i giochi con salvataggi nel tuo account Steam</string>
     <string name="game_resource_search">Ricerca web</string>
     <string name="game_tab_addons">Addon</string>
-    <string name="game_tab_install">Installa</string>
+    <string name="game_stat_playtime">Tempo di gioco</string>
+    <string name="game_deck_playable">Giocabile</string>
+    <string name="game_deck_unsupported">Non supportato</string>
+    <string name="game_fact_genres">Generi</string>
+    <string name="game_fact_modes">Giocatori</string>
+    <string name="game_pad_full">Supporto completo</string>
+    <string name="game_pad_partial">Supporto parziale</string>
+    <string name="game_details_from_steam">Testo e immagini da Steam</string>
+    <string name="achievements_partial">Steam ne conserva solo alcuni sul dispositivo. Appaiono tutti mentre Steam è in esecuzione.</string>
     <string name="game_install_location">Posizione</string>
     <string name="game_install_folder">Cartella</string>
     <string name="game_install_size">Spazio su disco</string>

@@ -4,15 +4,11 @@ import subprocess
 import tempfile
 import unittest
 
+from tools.tests.ddexec_build import build
 from tools.tests.test_usr2_preload import runner
 
 REPO = Path(__file__).resolve().parents[2]
 HOOK_BUILD = REPO / "tools/nativeguest/build.sh"
-DDEXEC = REPO / "app/src/main/cpp/ddexec/ddexec.c"
-DDEXEC_FLAGS = ["-shared", "-fPIC", "-O2", "-ffreestanding", "-fno-builtin", "-fno-stack-protector",
-                "-fno-asynchronous-unwind-tables", "-nostdlib", "-Wl,-e,_start", "-Wl,-z,noexecstack",
-                "-Wl,--no-undefined", "-Wl,-Bsymbolic"]
-
 WINDOWS_PROGRAM = "C:\\Program Files (x86)\\Battle.net\\Battle.net.exe"
 
 PROBE = r"""
@@ -76,7 +72,7 @@ class NativeHookCmdlineTest(unittest.TestCase):
         subprocess.run([cls.cc, "-O1", "-o", str(cls.probe), str(tmp / "probe.c")], check=True)
         cls.ddexec = tmp / "lib/libddexec.so"
         cls.ddexec.parent.mkdir()
-        subprocess.run([cls.cc, *DDEXEC_FLAGS, "-o", str(cls.ddexec), str(DDEXEC)], check=True)
+        build(cls.cc, cls.ddexec)
         cls.ddexec_runs = subprocess.run(list(cls.prefix) + [str(cls.ddexec), str(cls.probe), str(cls.probe)],
                                          capture_output=True, timeout=120).returncode == 0
         cls.root = tmp / "root"

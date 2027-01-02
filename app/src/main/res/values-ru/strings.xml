@@ -1667,7 +1667,6 @@
     <string name="pip_not_ready">PiP станет доступен после готовности сессии.</string>
     <string name="pip_permission">Разрешите DroidDeck использовать PiP в настройках Android.</string>
     <string name="pip_unavailable">Android не может открыть PiP.</string>
-    <string name="game_more">Ещё</string>
     <string name="game_edit_art">Изменить обложку</string>
     <string name="game_unhide">Убрать из скрытых</string>
     <string name="game_hide_failed">Не удалось синхронизировать со Steam. Закройте Steam и повторите попытку.</string>
@@ -3510,6 +3509,7 @@
     <string name="storage_droiddeck_uses">DroidDeck занимает %1$s. Измерено %2$s.</string>
     <string name="storage_rescanning">повторное измерение…</string>
     <string name="storage_other_apps">Другие приложения Android</string>
+    <string name="storage_other_files">Другие файлы</string>
     <string name="storage_safe_now">Можно освободить сейчас</string>
     <string name="storage_safe_hint">Неиспользуемые среды выполнения, остатки, старые журналы</string>
     <string name="storage_safe_hint_protected">Оценка не включает защищённые оставшиеся префиксы игр; окно очистки показывает, что можно освободить при включённой защите.</string>
@@ -3535,6 +3535,8 @@
     <string name="storage_card_steam_updates_hint">Steam запускается так же быстро. Без карты Steam скачает их снова при обновлении.</string>
     <string name="storage_card_steam_art">Хранить обложки игр Steam на SD-карте</string>
     <string name="storage_card_steam_art_hint">Steam запускается так же быстро. Без карты Steam скачает обложки снова.</string>
+    <string name="storage_card_steam_tools">Хранить среды Linux и установщики Steam на SD-карте</string>
+    <string name="storage_card_steam_tools_hint">Игры запускаются так же быстро, но некоторым один раз потребуется больше времени. Без карты некоторые игры могут не запуститься.</string>
     <string name="storage_card_frees">Освободит %1$s.</string>
     <string name="storage_card_moving">Перенос файлов… %1$d%%</string>
     <string name="storage_card_no_space">Недостаточно свободного места: для переноса этих файлов нужно около %1$s</string>
@@ -4170,7 +4172,15 @@
     <string name="game_resource_steam_cloud_detail">Для игр с сохранениями в аккаунте Steam</string>
     <string name="game_resource_search">Поиск в интернете</string>
     <string name="game_tab_addons">Аддоны</string>
-    <string name="game_tab_install">Установить</string>
+    <string name="game_stat_playtime">Время в игре</string>
+    <string name="game_deck_playable">Играбельно</string>
+    <string name="game_deck_unsupported">Не поддерживается</string>
+    <string name="game_fact_genres">Жанры</string>
+    <string name="game_fact_modes">Игроки</string>
+    <string name="game_pad_full">Полная поддержка</string>
+    <string name="game_pad_partial">Частичная поддержка</string>
+    <string name="game_details_from_steam">Текст и изображения из Steam</string>
+    <string name="achievements_partial">Steam хранит на устройстве только часть. Все видны, пока Steam запущен.</string>
     <string name="game_install_location">Расположение</string>
     <string name="game_install_folder">Папка</string>
     <string name="game_install_size">Размер на диске</string>

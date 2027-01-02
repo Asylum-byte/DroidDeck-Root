@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.dp
 import com.droiddeck.launcher.input.*
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.session.SessionPrefs
@@ -57,6 +58,81 @@ class InputSettingsTest {
         compose.runOnIdle { SessionPrefs.setDrawerCornerTap(context, false) }
         toggle.assert(off)
         compose.runOnIdle { assertEquals(1, changes) }
+    }
+
+    @Test fun steamMenuSwipesAreOffUntilTurnedOnInSettings() {
+        SessionPrefs.sessionPrefs(context).edit().remove(SessionPrefs.STEAM_MENU_SWIPES).commit()
+        var changes = 0
+        compose.setContent { DroidDeckTheme {
+            InputSettingsPage(onBack = {}, onChanged = { changes++ }, embedded = true)
+        } }
+        assertFalse(SessionPrefs.steamMenuSwipes(context))
+        compose.onNodeWithTag("setting-steam-menu-swipes").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertTrue(SessionPrefs.steamMenuSwipes(context))
+            assertEquals(1, changes)
+        }
+        assertEquals(SettingsSection.CONTROLLER,
+            SettingsIndex.search(context, "qam").single { it.title == R.string.input_steam_menu_swipes }.section)
+    }
+
+    @Test fun aSwipeInFromEachSideOpensItsSteamMenuOnce() {
+        var steam = 0
+        var quick = 0
+        compose.setContent { SteamMenuEdgeSwipes(true, { steam++ }, { quick++ }, {}) }
+        val left = compose.onNodeWithTag("steam-menu-edge")
+        val right = compose.onNodeWithTag("quick-access-edge")
+        left.performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(30.dp.toPx(), 0f)); up() }
+        left.performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(0f, 200.dp.toPx())); up() }
+        compose.runOnIdle { assertEquals(0 to 0, steam to quick) }
+        left.performTouchInput { down(center); repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(20.dp.toPx(), 0f)) } }
+        compose.runOnIdle { assertEquals(1 to 0, steam to quick) }
+        left.performTouchInput { up() }
+        right.performTouchInput { down(center); repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(-20.dp.toPx(), 0f)) }; up() }
+        compose.runOnIdle { assertEquals(1 to 1, steam to quick) }
+    }
+
+    @Test fun theTopOfEachSideOpensTheDroidDeckMenu() {
+        val opened = mutableListOf<String>()
+        compose.setContent { SteamMenuEdgeSwipes(true, { opened += "steam" }, { opened += "quick" }, { opened += "drawer" }) }
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        for ((drawer, steam) in listOf("drawer-edge-left" to "steam-menu-edge", "drawer-edge-right" to "quick-access-edge")) {
+            val top = compose.onNodeWithTag(drawer).fetchSemanticsNode().boundsInRoot
+            val rest = compose.onNodeWithTag(steam).fetchSemanticsNode().boundsInRoot
+            assertEquals(screen.top, top.top, 1f)
+            assertEquals(screen.height / 3, top.height, 1f)
+            assertEquals(top.bottom, rest.top, 1f)
+            assertEquals(screen.bottom, rest.bottom, 1f)
+        }
+        compose.onNodeWithTag("drawer-edge-left").performTouchInput { down(center); repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(20.dp.toPx(), 0f)) }; up() }
+        compose.onNodeWithTag("drawer-edge-right").performTouchInput { down(center); repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(-20.dp.toPx(), 0f)) }; up() }
+        compose.runOnIdle { assertEquals(listOf("drawer", "drawer"), opened) }
+    }
+
+    @Config(sdk = [34])
+    @Test fun withTheSystemBarsShownBothMenusFitInWhatAndroidGrants() {
+        lateinit var view: android.view.View
+        compose.setContent {
+            view = androidx.compose.ui.platform.LocalView.current
+            SteamMenuEdgeSwipes(false, {}, {}, {})
+        }
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        for ((drawer, steam) in listOf("drawer-edge-left" to "steam-menu-edge", "drawer-edge-right" to "quick-access-edge")) {
+            val top = compose.onNodeWithTag(drawer).fetchSemanticsNode().boundsInRoot
+            val rest = compose.onNodeWithTag(steam).fetchSemanticsNode().boundsInRoot
+            assertEquals(with(compose.density) { 200.dp.toPx() } * STEAM_MENU_EDGE, rest.height, 1f)
+            assertEquals(screen.top, top.top, 1f)
+            assertEquals(top.bottom, rest.top, 1f)
+            assertEquals(screen.bottom, rest.bottom, 1f)
+        }
+        compose.waitForIdle()
+        val sides = view.systemGestureExclusionRects.groupBy { it.left }.values
+        assertEquals(2, sides.size)
+        for (side in sides) {
+            assertEquals(2, side.size)
+            assertEquals(with(compose.density) { 200.dp.toPx() }, side.sumOf { it.height() }.toFloat(), 3f)
+            assertEquals(screen.height / 6, side.minBy { it.top }.exactCenterY(), 2f)
+        }
     }
 
     @Test fun cornerTapSearchOpensTheControllerRow() {

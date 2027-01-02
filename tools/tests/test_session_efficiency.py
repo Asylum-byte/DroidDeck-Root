@@ -38,18 +38,72 @@ class SessionEfficiencyTest(unittest.TestCase):
         result = meter.analyze(sample())
         self.assertEqual(result["flags"], [])
         self.assertEqual(result["frames"], 10)
+        self.assertEqual(result["p95_ms"], 100)
         self.assertEqual(result["p99_ms"], 100)
+        self.assertEqual(result["low_1pct_fps"], 10)
         self.assertAlmostEqual(result["usb_j"], 5)
         self.assertAlmostEqual(result["frames_per_usb_j"], 2)
+        self.assertAlmostEqual(result["usb_mj_per_frame"], 500)
         self.assertAlmostEqual(result["outside_core_pct"], 20)
         self.assertEqual(result["outside_dispatch_s"], 32)
         self.assertEqual(result["groups"]["display"]["core_pct"], 4)
         self.assertEqual(result["services"]["system_server"]["core_pct"], 7)
 
+    def test_game_worker_load_is_separate_from_background_work(self):
+        record = sample()
+        for tid, name in ((11, "Job.Worker 0"), (12, "Job.Worker 1"), (13, "dxvk-cs"), (14, "Job.Worker test")):
+            record["trace"] += f"\nT 0 10001 2 {tid} 12 0 0 0 {name}\nT 1 10001 2 {tid} 12 2000000000 300000000 40 {name}"
+        result = meter.analyze(record)
+        self.assertEqual(result["game_threads"][0], dict(thread="Job.Worker", count=2, core_pct=30, dispatch_s=40))
+        self.assertEqual({t["thread"] for t in result["game_threads"]}, {"game", "Job.Worker", "dxvk-cs", "Job.Worker test"})
+        self.assertEqual(result["outside_dispatch_s"], 32)
+        self.assertEqual(result["game_cpu_ms_per_frame"], 80)
+        self.assertEqual(result["game_dispatch_per_frame"], 9)
+        self.assertAlmostEqual(result["outside_cpu_ms_per_frame"], 20)
+        self.assertEqual(result["outside_dispatch_per_frame"], 3.2)
+
+    def test_frequent_short_runs_are_visible_even_below_the_cpu_cutoff(self):
+        record = sample()
+        for pid in (1, 2):
+            for tid in range(10, 22):
+                cpu, runs = (1000, 250) if tid == 21 else (1000000, 1)
+                record["trace"] += (f"\nT 0 10001 {pid} {tid} 12 0 0 0 task{tid}"
+                                    f"\nT 1 10001 {pid} {tid} 12 1000000000 {cpu} {runs} task{tid}")
+        result = meter.analyze(record)
+        for cpu, runs in (("top", "outside_by_dispatch"), ("game_threads", "game_by_dispatch")):
+            self.assertNotIn("task21", [row["thread"] for row in result[cpu]])
+            self.assertEqual(len(result[runs]), 10)
+            self.assertEqual(result[runs][0]["thread"], "task21")
+            self.assertEqual(result[runs][0]["dispatch_s"], 250)
+        self.assertEqual(result["outside_by_dispatch"][0]["process"], meter.HOST)
+
+    def test_normalized_cpu_needs_presentation_timestamps_but_not_power(self):
+        record = sample()
+        record["trace"] = record["trace"].replace("5000000 1000000 0", "5000000 1000000 1")
+        result = meter.analyze(record)
+        self.assertIsNone(result["usb_mj_per_frame"])
+        self.assertEqual(result["game_cpu_ms_per_frame"], 20)
+        record["endpoint_error"] = "session changed"
+        result = meter.analyze(record)
+        for group in ("game", "outside"):
+            self.assertIsNone(result[group + "_cpu_ms_per_frame"])
+            self.assertIsNone(result[group + "_dispatch_per_frame"])
+        self.assertEqual(result["game_threads"][0]["thread"], "game")
+
+    def test_tail_uses_complete_intervals_and_rounds_the_slowest_percent_up(self):
+        stamps = [1, 10, 30, 60] + list(range(70, 1080, 10))
+        lines = ["L 0", *(f"1 {t * 10**6} 3" for t in stamps)]
+        result = meter.display(lines * 2, 1, 10 * 10**6, 1070 * 10**6)
+        self.assertEqual(result["frames"], 103)
+        self.assertEqual(result["p95_ms"], 10)
+        self.assertAlmostEqual(result["p99_ms"], 19.9)
+        self.assertAlmostEqual(result["low_1pct_fps"], 40)
+
     def test_integrates_samples_not_mean_voltage_times_mean_current(self):
         record = sample()
         record["trace"] = record["trace"].replace("1000000000 5000000 1000000", "1000000000 4000000 2000000")
         self.assertAlmostEqual(meter.analyze(record)["usb_j"], 5 + 3 / 32)
+        self.assertAlmostEqual(meter.analyze(record)["usb_mj_per_frame"], 509.375)
 
     def test_phase_sensitivity_preserves_full_rate_result(self):
         record = sample()
@@ -81,6 +135,7 @@ class SessionEfficiencyTest(unittest.TestCase):
             record["trace"] = record["trace"].replace(old, new, 1 if old.startswith("P") else -1)
             result = meter.analyze(record)
             self.assertTrue(result["flags"], old)
+            self.assertIsNone(result["usb_mj_per_frame"])
             self.assertIsNone(result["usb_w_4hz_by_phase"])
             self.assertIsNone(result["frames_per_usb_j"])
             self.assertEqual(result["frames"], 10)
@@ -157,6 +212,9 @@ class SessionEfficiencyTest(unittest.TestCase):
         self.assertEqual(record["trace"], trace)
         result = meter.analyze(json.loads(json.dumps(record)))
         self.assertIn("session endpoint unverified", result["flags"])
+        self.assertIsNone(result["low_1pct_fps"])
+        self.assertIsNone(result["p95_ms"])
+        self.assertIsNone(result["usb_mj_per_frame"])
         self.assertIsNone(result["frames"])
         self.assertIsNone(result["frames_per_usb_j"])
 

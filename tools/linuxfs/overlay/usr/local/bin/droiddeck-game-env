@@ -2682,10 +2682,12 @@ class SeenMachines:
 
     def machine(self, name, path):
         try:
-            st = os.stat(path)
+            st, entry = os.stat(path), os.lstat(path)
         except OSError:
             return None
-        stamp = [st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns]
+        # A memory card's files get a new inode number each time the kernel forgets them; the link to one keeps its own
+        kept = entry if entry.st_dev != st.st_dev else st
+        stamp = [kept.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns]
         known = self.before.get(name)
         same = isinstance(known, list) and len(known) == 5 and known[:4] == stamp and type(known[4]) is int
         same = same and os.path.basename(path).lower() not in FEX_LOADERS
@@ -2746,6 +2748,12 @@ def prefix_system_dlls(prefix, proton, env=None, *, backups_only=False):
                 yield folder, name, windows / folder / name, builtins / builtin_name, machines, builtins, backups.get(name, ())
 
 
+def comes_with_proton(path, name, builtins):
+    """Whether a library needs no copy: Wine's own, or DXVK's and vkd3d-proton's, which Proton writes at every start."""
+    return (any((builtins.parent / part / builtins.name / name.lower()).is_file() for part in ("dxvk", "vkd3d-proton"))
+            or PE["wine_builtin_image"](path))
+
+
 def newest_foreign_backup(backups):
     return backups[-1][1] if backups else None
 
@@ -2754,6 +2762,12 @@ def restore_compatible_system_dlls(prefix, proton, env=None, program=None):
     restored = []
     game = PE["game_root"](env, program)
     for folder, name, path, source, machines, builtins, backups in prefix_system_dlls(prefix, proton, env, backups_only=True):
+        for entry in [entry for entry in backups if comes_with_proton(entry[1], name, builtins)]:
+            try:
+                entry[1].unlink()
+                backups.remove(entry)
+            except OSError:
+                pass
         if not path.is_symlink() or not path.is_file():
             continue
         try:
@@ -2762,7 +2776,7 @@ def restore_compatible_system_dlls(prefix, proton, env=None, program=None):
         except OSError:
             continue
         backup = newest_foreign_backup(backups)
-        if backup is None or backup.is_symlink() or not backup.is_file():
+        if backup is None or not backup.is_file():
             continue
         machine = pe_machine(backup)
         if machine is None or not PE["machine_compatible"](backup, machines, machine, builtins, name, game):
@@ -2802,7 +2816,8 @@ def repair_foreign_system_dlls(prefix, proton, env=None, program=None):
     game = PE["game_root"](env, program)
     seen = SeenMachines(prefix)
     for folder, name, path, source, machines, builtins, backups in prefix_system_dlls(prefix, proton, env):
-        if path.is_symlink():
+        kept = path.is_symlink() and os.path.isabs(os.readlink(path)) and not is_wine_dll_link(path)
+        if path.is_symlink() and not kept:
             if not relative_link_to(path, source):
                 continue
             reason = "relative link"
@@ -2834,7 +2849,10 @@ def repair_foreign_system_dlls(prefix, proton, env=None, program=None):
             # Wine under FEX opens files through raw syscalls, which resolve a relative link from a mounted
             # library's real folder at another depth; the native guest hook stores an absolute target as its real path.
             os.symlink(os.path.abspath(source), link)
-            if not path.is_symlink():
+            if kept and not comes_with_proton(path, name, builtins):
+                os.symlink(os.readlink(path), backup)
+                backing_up = True
+            elif not path.is_symlink() and not comes_with_proton(path, name, builtins):
                 # A copy, so the DLL's name never goes missing if the launch stops before the swap; created
                 # exclusively, so a repair only ever removes a backup it made.
                 private = lambda name, flags: os.open(name, flags, 0o600)
@@ -3919,6 +3937,8 @@ def system_graphics_launch(command, env):
         "VK_LOADER_LAYERS_DISABLE": "*gamescope*",
         "DISABLE_VK_LAYER_VALVE_steam_fossilize_1": "1",
     })
+    if payload == "dxvk":
+        result.setdefault("DD_LOW_GPU_MAPS", "1")
     for name in ("DISABLE_WSI_LAYER", "PROTON_USE_WINED3D", "ENABLE_VK_LAYER_VALVE_steam_fossilize_1"):
         result.pop(name, None)
     return [str(wrapper), *command], result

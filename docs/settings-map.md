@@ -39,6 +39,7 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | Desktop runs as a user | Settings › Performance (`droiddeck://settings/performance`) | root, user, sudo, fakeroot |
 | Controller | Settings › Controller (`droiddeck://settings/controller`) | gamepad, buttons, mapping, profile, remap, default profile, desktop mode, game mode |
 | Double-tap the top-right corner to open the in-game menu | Settings › Controller (`droiddeck://settings/controller`) | double tap, corner, in-game menu, drawer, shortcut |
+| Swipe in from the sides to open Steam’s menus | Settings › Controller (`droiddeck://settings/controller`) | swipe, edge, gesture, steam button, quick access, qam |
 | Trackpad momentum | Settings › Controller (`droiddeck://settings/controller`) | trackpad, trackball, inertia, pointer, mouse, cursor, fling |
 | Virtual controller haptics | Settings › Controller (`droiddeck://settings/controller`) | touch, on-screen, vibration, haptics |
 | Game vibration | Settings › Controller (`droiddeck://settings/controller`) | rumble, haptics |
@@ -96,12 +97,16 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | Keep each game's Windows files on the SD card | Tabs › Storage | sdcard, prefix, wine, space |
 | Keep Steam's update files on the SD card | Tabs › Storage | sdcard, package, space |
 | Keep Steam's game art on the SD card | Tabs › Storage | sdcard, library, covers, space |
+| Keep Steam's Linux runtimes and installers on the SD card | Tabs › Storage | sdcard, linux, runtime, redistributables, space |
 | Phone storage in Linux | Tabs › Storage | sdcard, mount, privacy, files |
 | Automatic Proton updates | Tabs › Components | proton, update, updates, automatic, manual, download, stop |
 | Syncthing | Tabs › Syncthing | syncthing, saves |
 | Decky | Tabs › Decky | plugins, plugin store, homebrew, loader |
 | Companions | Tabs › Companions | dual screen, bottom screen, companion, ddcompanion, mods |
-| Nexus Mods | Tabs › Nexus Mods | nexus, nexusmods, mods, mod manager, skse, smapi, plugins |
+| Mods | Tabs › Mods | mods, mod, modding, mod manager, gamebanana, thunderstore, modworkshop, bepinex, mod site |
+| Mods settings | Tabs › Mods | mods settings, download folder, mod downloads, download location, nsfw, adult, mature |
+| Nexus Mods | Tabs › Mods | nexus, nexusmods, mods, mod manager, skse, smapi, plugins |
+| Jackify | Tabs › Mods | jackify, wabbajack, modlist, modlists, mod organizer, skyrim, fallout |
 | Boot movies | Tabs › Boot movies | startup movie, boot video, animation, steamdeckrepo |
 | Download speed tier | Tabs › Downloads | download, speed, bandwidth, slow |
 | Downloads at a time | Tabs › Downloads | download, parallel, queue, at once |

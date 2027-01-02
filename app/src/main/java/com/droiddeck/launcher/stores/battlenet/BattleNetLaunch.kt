@@ -55,7 +55,7 @@ object BattleNetLaunch {
         val values = values(ticket, account.email, country, locale, user, System.currentTimeMillis() / 1000)
         val own = if (title.code in account.tickets) "its own ticket" else "no ticket of its own yet, the newest kept"
         com.droiddeck.launcher.stores.StoresState.logLine("battlenet: launch options for ${title.code} ready (${values.length()} values, $own)")
-        return JSONObject().put("ok", true).put("code", title.code).put("values", values).put("keys", appKey(values))
+        return JSONObject().put("ok", true).put("code", title.code).put("values", values).put("keys", otherKeys(title.code, values))
     }
 
     /**
@@ -69,5 +69,12 @@ object BattleNetLaunch {
         return JSONArray().put(JSONObject().put("code", APP_CODE).put("values", bna))
     }
 
+    internal fun otherKeys(code: String, values: JSONArray): JSONArray {
+        val keys = appKey(values)
+        if (code != WOW_CODE && code.startsWith(WOW_CODE)) keys.put(JSONObject().put("code", WOW_CODE).put("values", values))
+        return keys
+    }
+
     private const val APP_CODE = "BNA"
+    private const val WOW_CODE = "WoW"
 }

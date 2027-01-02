@@ -386,12 +386,12 @@ private fun NexusInstalledGroup(mine: List<NexusInstaller.Installed>, current: N
     val context = LocalContext.current
     SettingsGroup(stringResource(R.string.nexus_section_installed), detail = current.target.name) {
         for (m in mine.sortedByDescending { it.at }) {
-            val hint = listOf(m.fileName, m.version).filter { it.isNotEmpty() }.distinct().joinToString(" · ") +
+            val hint = listOfNotNull(installedFrom(m), m.fileName, m.version).filter { it.isNotEmpty() }.distinct().joinToString(" · ") +
                 (if (!m.complete) "\n" + stringResource(R.string.nexus_incomplete) else "") +
                 (if (m.missing.isNotEmpty()) "\n" + stringResource(R.string.nexus_missing_masters, m.missing.joinToString(", ")) else "")
             SettingsRow(m.modName, hint) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SecondaryButton(stringResource(R.string.nexus_open), compact = true) {
+                    if (m.site.isEmpty()) SecondaryButton(stringResource(R.string.nexus_open), compact = true) {
                         NexusView.open = NexusMods.Mod(m.gameId, m.modId, m.modName, "", "", m.version, 0, 0, null, null) to current.target.key
                     }
                     SecondaryButton(stringResource(R.string.nexus_remove), enabled = NexusInstaller.busy == null, compact = true,

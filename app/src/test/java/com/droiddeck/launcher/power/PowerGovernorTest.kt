@@ -14,6 +14,63 @@ class PowerGovernorTest {
         assertEquals(listOf(10, 10, 8), governor().ceilings.toList())
     }
 
+    @Test fun highTargetsKeepTheOriginalProbeOrderAndRecovery() {
+        for (fps in listOf(61, 90, 120)) {
+            val original = AutoGovernor(intArrayOf(15, 15, 13), intArrayOf(7, 7, 4))
+            val pinned = AutoGovernor(intArrayOf(15, 15, 13), intArrayOf(7, 7, 4), pinnedCpus = setOf(0, 1))
+            repeat(180) { tick ->
+                val speed = if (tick in 114..122) fps * 0.8 else fps.toDouble()
+                val sample = AutoSample(speed, 0.0, doubleArrayOf(1.0, 1.0, 0.5), 60.0)
+                assertEquals(original.tick(sample, fps, Bias.COOL), pinned.tick(sample, fps, Bias.COOL))
+                assertEquals(original.ceilings.toList(), pinned.ceilings.toList())
+                assertEquals(original.status, pinned.status)
+            }
+        }
+    }
+
+    @Test fun pinnedClustersTakeTurnsBeforeAnIdleGpuAndKeepTheirFloors() {
+        val g = AutoGovernor(intArrayOf(15, 15, 13), intArrayOf(7, 7, 4), pinnedCpus = setOf(0, 1))
+        val held = AutoSample(30.0, 0.0, doubleArrayOf(1.0, 1.0, 0.5), 60.0)
+        repeat(47) { g.tick(held, 30, Bias.COOL) }
+        assertEquals(listOf(7, 7, 13), g.ceilings.toList())
+        repeat(6) { g.tick(held, 30, Bias.COOL) }
+        assertEquals(listOf(7, 7, 12), g.ceilings.toList())
+    }
+
+    @Test fun aFailedProbeKeepsItsLearnedFloorAndPersistentMissesRestoreBothClusters() {
+        val g = AutoGovernor(intArrayOf(10, 10, 8), intArrayOf(5, 5, 3),
+            initial = intArrayOf(8, 8, 6), pinnedCpus = setOf(0, 1))
+        repeat(5) { g.tick(ok(), 60, Bias.COOL) }
+        assertEquals(listOf(6, 8, 6), g.ceilings.toList())
+        assertTrue(g.tick(slow(), 60, Bias.COOL))
+        assertEquals(listOf(8, 8, 6), g.ceilings.toList())
+        assertTrue(g.tick(slow(), 60, Bias.COOL))
+        assertEquals(listOf(10, 10, 6), g.ceilings.toList())
+        repeat(24) { g.tick(ok(), 60, Bias.COOL) }
+        assertEquals(listOf(8, 5, 6), g.ceilings.toList())
+    }
+
+    @Test fun maxBiasAndMarginalFramesKeepTheRegularProbeOrder() {
+        for ((bias, sample) in listOf(
+            Bias.MAX to ok(1.0),
+            Bias.EVEN to AutoSample(58.0, 0.0, doubleArrayOf(0.5, 1.0), 60.0),
+            Bias.COOL to AutoSample(60.0, 0.02, doubleArrayOf(0.5, 1.0), 60.0),
+        )) {
+            val g = AutoGovernor(intArrayOf(10, 10), intArrayOf(5, 5), pinnedCpus = setOf(1))
+            repeat(bias.holdSeconds) { g.tick(sample, 60, bias) }
+            assertEquals(listOf(9, 10), g.ceilings.toList())
+        }
+    }
+
+    @Test fun pinnedCpusRespectBatteryProtection() {
+        val g = AutoGovernor(intArrayOf(10, 10), intArrayOf(5, 5), pinnedCpus = setOf(1))
+        repeat(Bias.EVEN.holdSeconds) { g.tick(ok(), 60, Bias.EVEN) }
+        assertEquals(listOf(10, 8), g.ceilings.toList())
+        repeat(5) { g.tick(AutoSample(25.0, 0.5, doubleArrayOf(1.0, 1.0), 60.0, 43.0), 60, Bias.EVEN, 40) }
+        assertEquals(AutoStatus.THERMAL, g.status)
+        assertTrue(g.ceilings[1] <= 8)
+    }
+
     @Test fun lowersOneResourceOnceTheGameHasBeenSteady() {
         val g = governor()
         repeat(Bias.COOL.holdSeconds - 1) { assertEquals(false, g.tick(ok(), 60, Bias.COOL)) }
@@ -87,6 +144,38 @@ class PowerGovernorTest {
         assertTrue(moved)
         assertEquals(AutoStatus.THERMAL, g.status)
         assertEquals(1, g.ceilings.indices.count { g.ceilings[it] < intArrayOf(10, 10, 8)[it] })
+    }
+
+    @Test fun slowFramesDoNotUndoAHotChipCutUntilItCools() {
+        for (bias in Bias.entries) {
+            val g = AutoGovernor(intArrayOf(10), intArrayOf(7), thermalGuardC = 82.0)
+            val hot = AutoSample(40.0, 0.4, doubleArrayOf(1.0), 82.0)
+            repeat(AutoGovernor.THERMAL_HOLD_S * 4) { tick ->
+                g.tick(hot, 60, bias)
+                assertEquals(maxOf(7, 10 - (tick + 1) / AutoGovernor.THERMAL_HOLD_S), g.ceilings.single())
+            }
+            assertEquals(AutoStatus.THERMAL, g.status)
+            assertTrue(g.tick(slow(), 60, bias))
+            assertEquals(AutoStatus.RAISING, g.status)
+        }
+    }
+
+    @Test fun aBriefChipSpikeDoesNotBlockFrameRecovery() {
+        val g = AutoGovernor(intArrayOf(10), intArrayOf(6), initial = intArrayOf(7))
+        assertTrue(g.tick(AutoSample(40.0, 0.4, doubleArrayOf(1.0), 92.0), 60, Bias.MAX))
+        assertEquals(9, g.ceilings.single())
+        assertTrue(g.tick(slow(), 60, Bias.MAX))
+        assertEquals(10, g.ceilings.single())
+    }
+
+    @Test fun holdingPaceAfterCoolingClearsTheThermalStatus() {
+        val g = governor()
+        repeat(AutoGovernor.THERMAL_HOLD_S) {
+            g.tick(AutoSample(60.0, 0.0, doubleArrayOf(0.5, 0.5, 0.5), 92.0), 60, Bias.COOL)
+        }
+        assertEquals(AutoStatus.THERMAL, g.status)
+        g.tick(ok(), 60, Bias.COOL)
+        assertEquals(AutoStatus.HOLDING, g.status)
     }
 
     @Test fun aWarmBatteryLowersClocksAndBlocksRaising() {

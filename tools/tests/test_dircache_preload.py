@@ -25,6 +25,7 @@ FAKE = r"""
 
 int real_opendirs;
 int real_accesses;
+int full_accesses;
 int real_stats;
 
 static void coarse(const char *path, struct stat *st) {
@@ -71,6 +72,13 @@ int __xstat64(int version, const char *path, struct stat64 *st) {
   if (!next) next = dlsym(RTLD_NEXT, "__xstat64");
   if (strstr(path, "/fuse/")) real_stats++;
   return next ? next(version, path, st) : stat64(path, st);
+}
+
+int __lxstat64(int version, const char *path, struct stat64 *st) {
+  static int (*next)(int, const char *, struct stat64 *);
+  if (!next) next = dlsym(RTLD_NEXT, "__lxstat64");
+  if (strstr(path, "/fuse/")) real_stats++;
+  return next ? next(version, path, st) : lstat64(path, st);
 }
 
 int fstat(int fd, struct stat *st) {
@@ -147,7 +155,8 @@ DIR *opendir(const char *path) {
 int faccessat(int dirfd, const char *path, int mode, int flags) {
   static int (*next)(int, const char *, int, int);
   if (!next) next = dlsym(RTLD_NEXT, "faccessat");
-  if (strstr(path, "/fuse/")) real_accesses++;
+  if (strstr(path, "/fuse/")) full_accesses++;
+  if (strstr(path, "/fuse/") || path[0] != '/') real_accesses++;
   return next(dirfd, path, mode, flags);
 }
 
@@ -343,6 +352,15 @@ int main(int argc, char **argv) {
       printf("%d %d\n", r, r ? errno : 0);
       i++;
     }
+    else if (!strcmp(op, "full")) printf("%d\n", *(int *)dlsym(RTLD_DEFAULT, "full_accesses"));
+    else if (!strcmp(op, "size") || !strcmp(op, "lsize")) {
+      int (*old)(int, const char *, struct stat64 *) = dlsym(RTLD_DEFAULT, *op == 'l' ? "__lxstat64" : "__xstat64");
+      struct stat64 st;
+      int r = old ? old(0, a, &st) : -2;
+      if (r == 0) printf("%lld\n", (long long)st.st_size);
+      else printf("%d %d\n", r, errno);
+      i++;
+    }
     else if (!strcmp(op, "inode")) {
       DIR *d = opendir(a);
       struct dirent *e;
@@ -536,7 +554,37 @@ class DirCachePreloadTest(unittest.TestCase):
         s = self.staging
         out = self.run_program("list", s, "access", s / "x.bundle", "access", s / "y/z.bundle",
                                "access", s / "c.bundle", "accesses", "access", s / "a.bundle", "accesses", "opens")
-        self.assertEqual(["-1 2", "-1 2", "-1 2", "1", "0 0", "2", "1"], out[1:])
+        self.assertEqual(["-1 2", "-1 2", "-1 2", "0", "0 0", "1", "1"], out[1:])
+
+    def test_everything_below_a_missing_folder_is_answered_from_the_listing(self):
+        s = self.staging
+        out = self.run_program("list", s, "access", s / "x/y/z/a.bundle", "access", f"{s}/x/y/", "access", f"{s}/x/",
+                               "accesses")
+        self.assertEqual(["-1 2", "-1 2", "-1 2", "0"], out[1:])
+
+    def test_files_below_a_folder_that_exists_reach_the_filesystem(self):
+        s = self.staging
+        (s / "sub/deep").mkdir(parents=True)
+        (s / "sub/deep/a.bundle").touch()
+        out = self.run_program("list", s, "access", s / "sub/deep/a.bundle", "access", s / "SUB/deep/b.bundle",
+                               "access", f"{s}/sub/../a.bundle", "access", f"{s}/", "accesses")
+        self.assertEqual(["0 0", "-1 2", "0 0", "0 0", "4"], out[1:])
+
+    def test_a_folder_made_after_a_miss_below_it_is_found(self):
+        s = self.staging
+        out = self.run_program("list", s, "access", s / "x/a.bundle", "mkdir", s / "x", "create", s / "x/a.bundle",
+                               "access", s / "x/a.bundle")
+        self.assertEqual(["-1 2", "0 0"], out[1:])
+
+    def test_the_folder_that_holds_steamapps_is_read_once(self):
+        root = self.lib.parent
+        out = self.run_program("list", root, "list", root, "list", self.lib, "opens", "list", root, "list", f"{root}/",
+                               "opens", "mkdir", root / "new", "list", root)
+        self.assertEqual(out[0], out[1])
+        before, after = int(out[3]), int(out[6])
+        self.assertEqual([out[0], out[0]], out[4:6])
+        self.assertEqual(1, after - before)
+        self.assertIn("new", out[7])
 
     def test_a_name_that_differs_only_in_case_is_asked_of_the_filesystem(self):
         s = self.staging
@@ -754,9 +802,91 @@ class DirCachePreloadTest(unittest.TestCase):
         s = self.staging
         out = self.run_program("list", s, "stats", "xstat", s / "x.bundle", "stats", "xstat", s / "a.bundle", "stats",
                                "create", s / "x.bundle", "xstat", s / "x.bundle")
-        self.assertEqual(["-1 2", out[1], "0 0", str(int(out[1]) + 1), "0 0"], out[2:])
+        self.assertEqual(["-1 2", out[1], "0 0", "0 0"], out[2:5] + out[6:])
         other = self.run_program("list", s, "stats", "xstat", s / "z.bundle", "stats", program=self.other)
         self.assertEqual(["-1 2", str(int(other[1]) + 1)], other[2:])
+
+    def test_files_in_a_listed_folder_are_checked_from_the_open_folder(self):
+        s = self.staging
+        (s / "b.bundle").write_bytes(b"12345")
+        out = self.run_paused("list", s, "size", s / "a.bundle", "stats", "size", s / "a.bundle", "size", s / "b.bundle",
+                              "stats", "pause", "size", s / "a.bundle", "stats",
+                              between=lambda: (s / "a.bundle").write_bytes(b"123"))
+        self.assertEqual(["0", out[2], "0", "5", out[2], "3", out[2]], out[1:])
+
+    def test_access_and_lstat_in_a_listed_folder_use_the_open_folder(self):
+        s = self.staging
+        (s / "b.bundle").write_bytes(b"12345")
+        out = self.run_program("list", s, "stats", "access", s / "a.bundle", "lsize", s / "b.bundle", "lsize",
+                               s / "c.bundle", "full", "stats")
+        self.assertEqual(["0 0", "5", "-1 2", "0", out[1]], out[2:])
+
+    def test_a_link_is_not_followed_from_the_open_folder(self):
+        s = self.staging
+        (s / "link").symlink_to("gone")
+        self.assertEqual(["4", "-1 2"], self.run_program("list", s, "lsize", s / "link", "size", s / "link")[1:])
+
+    def test_a_file_the_size_of_an_emulated_link_is_checked_by_its_full_path(self):
+        s = self.staging
+        (s / "b.bundle").write_bytes(b"x" * 4111)
+        out = self.run_program("list", s, "stats", "lsize", s / "b.bundle", "stats")
+        self.assertEqual(["4111", str(int(out[1]) + 1)], out[2:])
+
+    def test_a_folder_swapped_by_another_process_is_not_checked_through_the_old_one(self):
+        s = self.staging
+        parent = s.parent
+
+        def swap():
+            parent.rename(parent.parent / "downloading.old")
+            s.mkdir(parents=True)
+            (s / "a.bundle").write_bytes(b"new")
+
+        out = self.run_paused("list", s, "size", s / "a.bundle", "pause", "size", s / "a.bundle", between=swap)
+        self.assertEqual(["0", "3"], out[1:])
+
+    def test_files_are_created_in_the_folder_another_process_put_in_place(self):
+        s = self.staging
+        parent = s.parent
+
+        def swap():
+            parent.rename(parent.parent / "downloading.old")
+            s.mkdir(parents=True)
+
+        self.run_paused("list", s, "create", s / "c.bundle", "pause", "create", s / "d.bundle", between=swap)
+        self.assertEqual(["d.bundle"], [f.name for f in s.iterdir()])
+        self.assertTrue((parent.parent / "downloading.old" / s.name / "c.bundle").exists())
+
+    def test_a_file_removed_around_the_cache_is_missing(self):
+        s = self.staging
+        out = self.run_paused("list", s, "size", s / "a.bundle", "pause", "size", s / "a.bundle",
+                              between=lambda: (s / "a.bundle").unlink())
+        self.assertEqual(["0", "-1 2"], out[1:])
+
+    def test_a_folder_asked_about_often_is_listed(self):
+        s = self.staging
+        asks = [v for i in range(8) for v in ("access", s / f"{i}.bundle")]
+        out = self.run_program(*asks, "accesses", "opens", "access", s / "a.bundle")
+        self.assertEqual(["-1 2"] * 8, out[:8])
+        self.assertLessEqual(int(out[8]), 4)
+        self.assertEqual(["1", "0 0"], out[9:])
+
+    def test_two_folders_asked_about_in_turn_are_both_listed(self):
+        s = self.staging
+        other = s.parent / "other"
+        other.mkdir()
+        asks = [v for i in range(8) for d in (s, other) for v in ("access", d / f"{i}.bundle")]
+        out = self.run_program(*asks, "accesses")
+        self.assertEqual(["-1 2"] * 16, out[:16])
+        self.assertLessEqual(int(out[16]), 8)
+
+    def test_asking_often_below_a_folder_that_is_missing_or_not_on_a_card_lists_nothing(self):
+        gone = self.staging / "gone"
+        asks = [v for i in range(8) for v in ("access", gone / f"{i}.bundle")]
+        self.assertEqual(["-1 2"] * 8 + ["8", "0"], self.run_program(*asks, "accesses", "opens"))
+        native = Path(tempfile.mkdtemp(dir=self.dir)) / "steamapps/common"
+        native.mkdir(parents=True)
+        asks = [v for i in range(8) for v in ("access", native / f"{i}.bundle")]
+        self.assertEqual("0", self.run_program(*asks, "opens")[-1])
 
     def test_folders_that_differ_only_in_case_stay_cached_together(self):
         s = self.staging

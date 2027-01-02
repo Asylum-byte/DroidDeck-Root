@@ -115,7 +115,8 @@ static void dispatch(int timers_expire) {
 }
 
 static int64_t clock_ns;
-static int64_t now_ns(void) { return clock_ns; }
+static int clock_reads;
+static int64_t now_ns(void) { clock_reads++; return clock_ns; }
 static struct { unsigned replaced; } g_pace;
 static struct { unsigned commit_waits, commit_wait_limits; int64_t commit_wait_ns, commit_wait_max_ns; } g_perf;
 static int logged;
@@ -215,8 +216,9 @@ static void constraints_state_merge(struct wl_list *older, struct wl_list *newer
 static void constraints_state_apply(struct surface *s, struct wl_list *list);
 static void surface_state_apply(struct surface *s, struct surface_state *st);
 
-static int fail_state_alloc;
+static int fail_state_alloc, state_allocations;
 static void *test_calloc(size_t n, size_t sz) {
+    state_allocations++;
     if (fail_state_alloc) { fail_state_alloc = 0; return NULL; }
     return calloc(n, sz);
 }
@@ -474,16 +476,33 @@ int main(void) {
     ready[10] = 1;
     surf.xdg_surface = surf.xdg_toplevel = &role;
     surf.toplevel_committed = surf.buffer_committed = 0;
+    state_allocations = clock_reads = 0;
     commit();
+    CHECK(!state_allocations && !clock_reads, "state-only commit needs no allocation or wait timer");
     attach(&b1); commit();
     attach(&b1); commit();
+    CHECK(!clock_reads, "ready buffers need no wait timer");
     CHECK(configures == 1, "configured once while shown");
+    state_allocations = 0;
+    g_unwaited = &surf;
     surf.pending_attach = 1; surf.pending_buffer = NULL; commit();
+    CHECK(!g_unwaited && applied_attach && !applied_buffer, "empty attach still clears an unwaited buffer");
     CHECK(configures == 2, "an empty frame is answered with a configure");
     surf.pending_attach = 1; surf.pending_buffer = NULL; commit();
     CHECK(configures == 2, "a second empty frame is not");
+    CHECK(!state_allocations && !clock_reads, "empty attaches need no allocation or wait timer");
     attach(&b1); commit();
     CHECK(configures == 2, "shown again");
+    ready[10] = 0;
+    attach(&b1); commit();
+    CHECK(surf.waiting && surf.waiting->buffer == &b1, "unfinished buffer is held");
+    commit();
+    CHECK(surf.waiting && surf.waiting->buffer == &b1, "state alone stays with the held buffer");
+    attach(NULL); commit();
+    CHECK(!surf.waiting && applied_attach && !applied_buffer, "detaching cancels the held buffer");
+    ready[10] = 1;
+    dispatch(1);
+    CHECK(!applied_buffer && configures == 3, "the cancelled buffer cannot remap the surface");
     puts("PASS");
     return 0;
 }

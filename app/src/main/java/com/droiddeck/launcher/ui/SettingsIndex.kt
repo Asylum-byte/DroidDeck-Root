@@ -51,7 +51,7 @@ internal class SettingsEntry(
         (!developer || DeveloperTools.on) && (!this.frost || frost) &&
             (!gameSpaceFan || com.droiddeck.launcher.power.GameSpaceFan.listed) &&
             (!discordPresence || com.droiddeck.launcher.discord.DiscordPresence.available) &&
-            (tab != NEXUS_TAB || com.droiddeck.launcher.nexus.NexusOAuth.available)
+            (subtab != NEXUS_TAB || com.droiddeck.launcher.nexus.NexusOAuth.available)
 
     val within: Int? get() = section?.title ?: tab?.let { railLabelIcon(it).first } ?: group
 
@@ -117,6 +117,7 @@ internal object SettingsIndex {
 
         s(SettingsSection.CONTROLLER, R.string.setup_tab_controller, "gamepad", "buttons", "mapping", "profile", "remap", "default profile", "desktop mode", "game mode"),
         s(SettingsSection.CONTROLLER, R.string.input_corner_tap, "double tap", "corner", "in-game menu", "drawer", "shortcut"),
+        s(SettingsSection.CONTROLLER, R.string.input_steam_menu_swipes, "swipe", "edge", "gesture", "steam button", "quick access", "qam"),
         s(SettingsSection.CONTROLLER, R.string.input_trackpad_momentum, "trackpad", "trackball", "inertia", "pointer", "mouse", "cursor", "fling"),
         s(SettingsSection.CONTROLLER, R.string.ctrl_virtual_haptics, "touch", "on-screen", "vibration", "haptics"),
         s(SettingsSection.CONTROLLER, R.string.ctrl_rumble, "rumble", "haptics"),
@@ -138,12 +139,16 @@ internal object SettingsIndex {
         SettingsEntry(SettingsPlace.TAB, R.string.storage_card_windows, tab = "storage", words = listOf("sdcard", "prefix", "wine", "space")),
         SettingsEntry(SettingsPlace.TAB, R.string.storage_card_steam_updates, tab = "storage", words = listOf("sdcard", "package", "space")),
         SettingsEntry(SettingsPlace.TAB, R.string.storage_card_steam_art, tab = "storage", words = listOf("sdcard", "library", "covers", "space")),
+        SettingsEntry(SettingsPlace.TAB, R.string.storage_card_steam_tools, tab = "storage", words = listOf("sdcard", "linux", "runtime", "redistributables", "space")),
         SettingsEntry(SettingsPlace.TAB, R.string.storage_shared_mount, tab = "storage", words = listOf("sdcard", "mount", "privacy", "files")),
         SettingsEntry(SettingsPlace.TAB, R.string.proton_auto_updates_title, tab = "components", subtab = PROTON_TAB, words = listOf("proton", "update", "updates", "automatic", "manual", "download", "stop")),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_sync, tab = "sync", words = listOf("syncthing", "saves")),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_decky, tab = "decky", words = listOf("plugins", "plugin store", "homebrew", "loader")),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_companions, tab = COMPANIONS_TAB, words = listOf("dual screen", "bottom screen", "companion", "ddcompanion", "mods")),
-        SettingsEntry(SettingsPlace.TAB, R.string.rail_nexus, tab = NEXUS_TAB, words = listOf("nexus", "nexusmods", "mods", "mod manager", "skse", "smapi", "plugins")),
+        SettingsEntry(SettingsPlace.TAB, R.string.rail_mods, tab = MODS_TAB, words = listOf("mods", "mod", "modding", "mod manager", "gamebanana", "thunderstore", "modworkshop", "bepinex", "mod site")),
+        SettingsEntry(SettingsPlace.TAB, R.string.mods_settings_title, tab = MODS_TAB, subtab = MODS_SETTINGS, words = listOf("mods settings", "download folder", "mod downloads", "download location", "nsfw", "adult", "mature")),
+        SettingsEntry(SettingsPlace.TAB, R.string.rail_nexus, tab = MODS_TAB, subtab = NEXUS_TAB, words = listOf("nexus", "nexusmods", "mods", "mod manager", "skse", "smapi", "plugins")),
+        SettingsEntry(SettingsPlace.TAB, R.string.rail_jackify, tab = MODS_TAB, subtab = JACKIFY_TAB, words = listOf("jackify", "wabbajack", "modlist", "modlists", "mod organizer", "skyrim", "fallout")),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_boot_movies, tab = "boot-movies", words = listOf("startup movie", "boot video", "animation", "steamdeckrepo")),
         s(SettingsSection.GLASSES, R.string.setup_tab_glasses, "xreal", "viture", "vr", "ar"),
 

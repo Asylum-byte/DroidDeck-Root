@@ -1641,7 +1641,6 @@
     <string name="pip_not_ready">Gambar dalam gambar tersedia sebaik sahaja sesi sedia.</string>
     <string name="pip_permission">Benarkan gambar dalam gambar untuk DroidDeck dalam tetapan Android.</string>
     <string name="pip_unavailable">Android tidak dapat membuka gambar dalam gambar.</string>
-    <string name="game_more">Lagi</string>
     <string name="game_edit_art">Sunting seni</string>
     <string name="game_unhide">Alih keluar daripada tersembunyi</string>
     <string name="game_hide_failed">Tidak dapat menyegerak dengan Steam. Tutup Steam dan cuba lagi.</string>
@@ -3426,6 +3425,7 @@
     <string name="storage_droiddeck_uses">DroidDeck menggunakan %1$s. Diukur pada %2$s.</string>
     <string name="storage_rescanning">mengimbas semula…</string>
     <string name="storage_other_apps">Aplikasi Android lain</string>
+    <string name="storage_other_files">Fail lain</string>
     <string name="storage_safe_now">Boleh dikosongkan sekarang</string>
     <string name="storage_safe_hint">Runtime tidak digunakan, sisa, log lama</string>
     <string name="storage_safe_hint_protected">Anggaran tidak termasuk awalan permainan tertinggal yang dilindungi; dialog pembersihan menunjukkan ruang yang boleh dibebaskan apabila perlindungan dihidupkan.</string>
@@ -3451,6 +3451,8 @@
     <string name="storage_card_steam_updates_hint">Steam bermula sama pantas. Tanpa kad, Steam memuat turunnya semula apabila mengemas kini.</string>
     <string name="storage_card_steam_art">Kekalkan gambar permainan Steam pada kad SD</string>
     <string name="storage_card_steam_art_hint">Steam bermula sama pantas. Tanpa kad, Steam memuat turun gambar itu semula.</string>
+    <string name="storage_card_steam_tools">Simpan masa jalan Linux dan pemasang Steam pada kad SD</string>
+    <string name="storage_card_steam_tools_hint">Permainan bermula sama pantas, tetapi beberapa mengambil masa lebih lama sekali sahaja. Tanpa kad, sesetengah permainan mungkin tidak dapat bermula.</string>
     <string name="storage_card_frees">Mengosongkan %1$s.</string>
     <string name="storage_card_moving">Mengalih fail… %1$d%%</string>
     <string name="storage_card_no_space">Ruang kosong tidak mencukupi: mengalih fail ini memerlukan kira-kira %1$s</string>
@@ -4068,7 +4070,15 @@
     <string name="game_resource_steam_cloud_detail">Untuk permainan dengan simpanan pada akaun Steam anda</string>
     <string name="game_resource_search">Carian web</string>
     <string name="game_tab_addons">Addon</string>
-    <string name="game_tab_install">Pasang</string>
+    <string name="game_stat_playtime">Masa bermain</string>
+    <string name="game_deck_playable">Boleh dimainkan</string>
+    <string name="game_deck_unsupported">Tidak disokong</string>
+    <string name="game_fact_genres">Genre</string>
+    <string name="game_fact_modes">Pemain</string>
+    <string name="game_pad_full">Sokongan penuh</string>
+    <string name="game_pad_partial">Sokongan separa</string>
+    <string name="game_details_from_steam">Teks dan gambar daripada Steam</string>
+    <string name="achievements_partial">Steam hanya menyimpan sebahagian pada peranti. Semuanya dipaparkan semasa Steam berjalan.</string>
     <string name="game_install_location">Lokasi</string>
     <string name="game_install_folder">Folder</string>
     <string name="game_install_size">Saiz pada cakera</string>

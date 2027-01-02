@@ -313,7 +313,7 @@ steam_update_stuck() {
 run_gamescope() {
   local status_file child_status compositor_status
   status_file=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/droiddeck-steam-exit.XXXXXX") || return 73
-  DD_STEAM_EXIT_FILE="$status_file" gamescope "$@"
+  DD_STEAM_EXIT_FILE="$status_file" "${gamescope_command[@]:-gamescope}" "$@"
   compositor_status=$?
   read -r child_status < "$status_file" || child_status=
   rm -f "$status_file"
@@ -673,12 +673,14 @@ move_game_memory() (
 # The process of a program started without Steam that has the most in swap, 256 MB or more: a Windows program outside
 # C:\windows, or anything this session started.
 heaviest_program() {
-  local _d _p _q _n _s _name _k _v _u _most=$((256 * 1024))
+  local _d _p _q _n _s _name _data _u _most=$((256 * 1024))
   _heavy=
   for _d in /proc/[0-9]*; do
-    _p=${_d##*/} _name= _s=0
+    _p=${_d##*/} _name=
     { IFS= read -r -d '' _name < "$_d/cmdline"; } 2>/dev/null || continue
-    while read -r _k _v _u; do [ "$_k" != VmSwap: ] || { _s=$_v; break; }; done 2>/dev/null < "$_d/status"
+    { _data=$(< "$_d/status"); } 2>/dev/null || continue
+    [[ $_data =~ (^|$'\n')[[:blank:]]*VmSwap:[[:blank:]]+([0-9]+)($|[[:space:]]) ]] || continue
+    _s=${BASH_REMATCH[2]}
     [ "$_s" -ge "$_most" ] || continue
     if [[ ${_name,,} == [a-z]:[\\/]* ]]; then
       [[ ${_name,,} != [a-z]:[\\/]windows[\\/]* ]] || continue
@@ -737,10 +739,10 @@ watch_processes() {
       pid=${p#/proc/}
       [ -n "${seen[$pid]:-}" ] && continue
       seen[$pid]=1
-      read -r comm < "$p/comm" 2>/dev/null || continue
+      read -r comm 2>/dev/null < "$p/comm" || continue
       argv=()
-      mapfile -d '' -t argv < "$p/cmdline" 2>/dev/null
-      new+=("$pid"$'\t'"$comm"$'\t'"${argv[*]:0:8}")
+      mapfile -d '' -t -n 8 argv 2>/dev/null < "$p/cmdline" || :
+      new+=("$pid"$'\t'"$comm"$'\t'"${argv[*]}")
     done
     if [ ${#new[@]} -gt 0 ]; then
       if [ -n "$log_fd" ] && [ -e "$log" ] && ! [ "$log" -ef "/proc/$BASHPID/fd/$log_fd" ]; then
@@ -793,16 +795,13 @@ export FLATPAK_BWRAP=/usr/local/bin/droiddeck-bwrap
 export XDG_DATA_DIRS=$XDG_DATA_HOME/flatpak/exports/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}
 
 client_single_core_matches() {
-  local wanted=$1 task key cpus
+  local wanted=$1 task status
   shift
   [[ $wanted =~ ^[0-9]+$ ]] || return 0
   for task in "$@"; do
-    [ -r "$task/status" ] || continue
-    while read -r key cpus; do
-      [ "$key" = Cpus_allowed_list: ] || continue
-      [ "$cpus" = "$wanted" ] || return 1
-      break
-    done < "$task/status" 2>/dev/null
+    { status=$(< "$task/status"); } 2>/dev/null || continue
+    [[ $status =~ (^|$'\n')Cpus_allowed_list:[[:blank:]]*([^[:space:]]*) ]] || continue
+    [ "${BASH_REMATCH[2]}" = "$wanted" ] || return 1
   done
   return 0
 }
@@ -814,16 +813,18 @@ program_cores() {
   [ "$mode" = run ] && return 0
   local root=${DD_CPU_SYSFS:-/sys/devices/system/cpu}
   local f n max min= list=
+  local -a speeds=()
   for f in "$root"/cpu[0-9]*/cpufreq/cpuinfo_max_freq; do
-    max=$(cat "$f" 2>/dev/null) || continue
+    { max=$(< "$f"); } 2>/dev/null || continue
+    n=${f#"$root"/cpu}; n=${n%%/*}
+    [[ $n =~ ^[0-9]+$ && $max =~ ^[0-9]+$ ]] || continue
+    speeds[10#$n]=$max
     [ -z "$min" ] || [ "$max" -lt "$min" ] && min=$max
   done
   # A slowest cluster at 3 GHz or more is not an efficiency cluster (6+2 Oryon).
   [ -n "$min" ] && [ "$min" -lt 3000000 ] || return 0
-  for f in "$root"/cpu[0-9]*/cpufreq/cpuinfo_max_freq; do
-    max=$(cat "$f" 2>/dev/null) || continue
-    n=${f#"$root"/cpu}; n=${n%%/*}
-    [ "$max" -gt "$min" ] && list="$list${list:+,}$n"
+  for n in "${!speeds[@]}"; do
+    [ "${speeds[n]}" -gt "$min" ] && list="$list${list:+,}$n"
   done
   echo "$list"
 }
@@ -903,7 +904,7 @@ if [ -z "${DD_INSIDE:-}" ]; then
     step "starting the terminal"
     exec sleep 2147483647
   fi
-  if [ "$mode" = steam ] && [ "${DD_TEGRA_XWAYLAND:-0}" != 1 ] && [[ ${DD_GAMESCOPE_BACKEND:-wayland} = @(wayland|sdl) ]]; then
+  if [ "$mode" = steam ] && [ "${DD_TEGRA_XWAYLAND:-0}" != 1 ] && [[ ${DD_GAMESCOPE_BACKEND:-wayland} = @(wayland|sdl|drm) ]]; then
     steam_root=$XDG_DATA_HOME/Steam
     if [ -z "${DD_DESKTOP:-}" ] && [ "${DD_STEAM_CLIENT_ARCH:-}" != x86_64 ] && [ -x "$steam_root/steamrtarm64/steam" ] &&
        [ ! -e "$HOME/.dd-steam-repair" ] && [ ! -s "$HOME/.dd-proton-extra" ] &&
@@ -1018,6 +1019,11 @@ if [ -z "${DD_INSIDE:-}" ]; then
   case "$backend" in
     wayland) ;;
     sdl) export SDL_VIDEODRIVER=wayland ;;
+    # libddkms.so is the display and the input devices gamescope finds (tools/linuxfs/kms)
+    drm)
+      export WLR_DRM_DEVICES=/dev/dri/card0 DD_KMS_DISPLAY="$WAYLAND_DISPLAY" DD_KMS_SIZE="${width}x$height"
+      gamescope_command=(env "LD_PRELOAD=/usr/local/lib/libddkms.so${LD_PRELOAD:+:$LD_PRELOAD}" gamescope)
+      ;;
     *) echo "== unsupported gamescope backend: $backend"; exit 64 ;;
   esac
   if [ "$mode" = steam ] && [ "${DD_CURSOR_COMPOSITE:-0}" = 1 ]; then
@@ -1111,7 +1117,7 @@ if [ -z "${DD_INSIDE:-}" ]; then
     stop_session_bus
     exit $_dd_status
   fi
-  exec gamescope "${args[@]}" -- "$0" "$mode" "$@"
+  exec "${gamescope_command[@]:-gamescope}" "${args[@]}" -- "$0" "$mode" "$@"
 fi
 
 dd_displays() {
@@ -1509,17 +1515,19 @@ case $mode in
           done
         }
         dd_zram_usage() {
-          local _p _k _v _u _resident _anonymous _rss=0 _anon=0 _swap=0
+          local _p _k _v _data _resident _anonymous _rss=0 _anon=0 _swap=0
           for _p in "$@"; do
+            { _data=$(< "/proc/$_p/status"); } 2>/dev/null || continue
             _resident=0 _anonymous=-1
-            while read -r _k _v _u; do
-              case $_v in ''|*[!0-9]*) continue ;; esac
+            for _k in VmRSS: RssAnon: VmSwap:; do
+              [[ $_data =~ (^|$'\n')[[:blank:]]*"$_k"[[:blank:]]+([0-9]+)($|[[:space:]]) ]] || continue
+              _v=${BASH_REMATCH[2]}
               case $_k in
                 VmRSS:) _resident=$_v ;;
                 RssAnon:) _anonymous=$_v ;;
                 VmSwap:) _swap=$((_swap + _v)) ;;
               esac
-            done 2>/dev/null < "/proc/$_p/status"
+            done
             [ "$_anonymous" -ge 0 ] || _anonymous=$_resident
             _rss=$((_rss + _resident)) _anon=$((_anon + _anonymous))
           done
@@ -2809,6 +2817,7 @@ case $mode in
     _dd_lang=()
     [ -n "${DD_STEAM_LANGUAGE:-}" ] && _dd_lang=(-language "$DD_STEAM_LANGUAGE")
     steam_beta=$steam_root/package/beta
+    rm -f "$HOME/.cache/droiddeck/steam-import.json" "$HOME/.cache/droiddeck/steam-import.answer"
     if [ -n "${DD_ADDED_GAMES:-}" ] && [ -f "$DD_ADDED_GAMES" ]; then
       if [ "$steam_x64" = 0 ]; then
         droiddeck-steam-games watch "$steam_root" "$DD_ADDED_GAMES" &

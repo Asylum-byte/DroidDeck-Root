@@ -23,7 +23,7 @@ class SysvPreloadTest(unittest.TestCase):
     def test_message_queue_mapping_is_reused_and_removal_wakes_waiters(self):
         with tempfile.TemporaryDirectory() as folder:
             binary = str(Path(folder) / 'test-sysv-msg')
-            subprocess.run(['gcc', '-Wall', '-Wextra', '-O2', '-pthread', '-o', binary,
+            subprocess.run(['gcc', '-Wall', '-Wextra', '-O2', '-pthread', '-Wl,--wrap=getpid', '-o', binary,
                             str(Path(__file__).resolve().parent / 'sysv_msg_harness.c'), str(PRELOAD / 'sysv.c')], check=True)
             env = dict(os.environ, DD_SYSV_DIR=folder)
             result = subprocess.run([binary], capture_output=True, text=True, timeout=20, env=env)

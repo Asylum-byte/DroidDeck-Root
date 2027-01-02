@@ -24,6 +24,10 @@
 #define MAX_HANDLES 64
 #define MAX_UP 32
 #define MAX_ALIASES 4
+#define MAX_ROOTS 8
+#define ASKS_BEFORE_LISTING 4
+#define ASKED_FOLDERS 4
+#define EMULATED_LINK_SIZE 4111  // the size of a link file on a card, as in the native userland hook
 #define FUSE_MAGIC 0x65735546
 #define WATCHED (IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO | IN_DELETE_SELF | IN_MOVE_SELF | IN_ATTRIB | IN_ONLYDIR)
 #define ABOVE (IN_DELETE_SELF | IN_MOVE_SELF | IN_ATTRIB | IN_ONLYDIR | IN_MASK_ADD)
@@ -77,6 +81,7 @@ struct listing {
   int loose;
   char *alias[MAX_ALIASES];
   int aliases;
+  int folder;  // an open descriptor of this folder plus one, or 0
 };
 
 struct handle {
@@ -107,6 +112,8 @@ static int notify = -1;
 static int forked;
 static struct { dev_t dev; int fuse; } devs[8];
 static int ndevs;
+static char *roots[MAX_ROOTS];
+static int nroots;
 // Libraries preloaded after this one can call back in while a lock is held (the native userland
 // hook's inotify_add_watch calls mkdir() by name); such calls go straight to the next library.
 static __thread int holding;
@@ -149,6 +156,33 @@ static int eligible(const char *path) {
   if (holding || path == NULL || path[0] != '/' || !enabled()) return 0;
   const char *s = strstr(path, "/steamapps");
   return s && (s[10] == '/' || s[10] == 0);
+}
+
+static size_t unslashed(const char *path) {
+  size_t n = strlen(path);
+  while (n > 1 && path[n - 1] == '/') n--;
+  return n;
+}
+
+static int library_root(const char *path) {
+  if (holding || path == NULL || path[0] != '/' || !enabled()) return 0;
+  size_t n = unslashed(path);
+  int known = __atomic_load_n(&nroots, __ATOMIC_ACQUIRE);
+  for (int i = 0; i < known; i++)
+    if (strncmp(roots[i], path, n) == 0 && roots[i][n] == 0) return 1;
+  return 0;
+}
+
+static void remember_root(const char *where) {
+  const char *at = where ? strstr(where, "/steamapps") : NULL;
+  if (at == NULL || at == where || nroots == MAX_ROOTS) return;
+  size_t n = (size_t)(at - where);
+  for (int i = 0; i < nroots; i++)
+    if (strncmp(roots[i], where, n) == 0 && roots[i][n] == 0) return;
+  char *root = strndup(where, n);
+  if (root == NULL) return;
+  roots[nroots] = root;
+  __atomic_store_n(&nroots, nroots + 1, __ATOMIC_RELEASE);
 }
 
 static int on_fuse(dev_t dev, const char *path) {
@@ -198,6 +232,7 @@ static void idx_reset(struct listing *l) {
 }
 
 static void destroy(struct listing *l) {
+  if (l->folder > 0) close(l->folder - 1);
   for (size_t i = 0; i < l->n; i++) free(l->e[i].name);
   free(l->e);
   free(l->idx);
@@ -398,6 +433,7 @@ static int push(struct listing *l, ino_t ino, unsigned char type, const char *na
 }
 
 static void install(struct listing *l) {
+  remember_root(l->where);
   l->detached = 0;
   __atomic_add_fetch(&cached_listings, 1, __ATOMIC_RELEASE);
   if (l->blind || l->where == NULL) blind_listings++;
@@ -653,7 +689,8 @@ static int above(struct handle *h, const char *path) {
   if (n >= sizeof(up)) return 0;
   memcpy(up, path, n);
   up[n] = 0;
-  size_t root = (size_t)(strstr(path, "/steamapps") - path) + 10;
+  const char *steamapps = strstr(path, "/steamapps");
+  size_t root = steamapps ? (size_t)(steamapps - path) + 10 : n;
   for (size_t i = 1; i <= n; i++) {
     if (up[i] != '/' && up[i] != 0) continue;
     char at = up[i];
@@ -717,9 +754,10 @@ static void untrack(struct handle *h) {
 DIR *opendir(const char *path) {
   NEXT(opendir);
   struct stat st;
-  if (!eligible(path)) return next_opendir(path);
+  int root = 0;
+  if (!eligible(path) && !(root = library_root(path))) return next_opendir(path);
   struct handle *h = calloc(1, sizeof(*h));
-  char *copy = strdup(path);
+  char *copy = root ? strndup(path, unslashed(path)) : strdup(path);
   if (h == NULL || copy == NULL) {
     free(h);
     free(copy);
@@ -913,6 +951,75 @@ void seekdir(DIR *d, long pos) {
     while (off < (size_t)pos && off < h->snap->len) off += ((const struct dirent64 *)(h->snap->recs + off))->d_reclen;
     if (off == (size_t)pos) h->pos = off;
   }
+}
+
+// Android looks up every folder on the way to a file under Android/data again on each access, so a
+// check by full path costs one round trip per folder and a check from the open folder costs one.
+static int folder_of(struct listing *l) {
+  struct stat st;
+  if (l->folder == 0) {
+    int fd = open(l->where, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd >= 0 && (fstat(fd, &st) != 0 || st.st_dev != l->dev || st.st_ino != l->ino)) {
+      close(fd);
+      fd = -1;
+    }
+    l->folder = fd >= 0 ? fd + 1 : -1;
+  }
+  return l->folder - 1;
+}
+
+static int borrow_folder(const char *dir) {
+  take(&lock);
+  struct listing *l = listed(dir, now_ns());
+  int fd = l ? folder_of(l) : -1;
+  if (fd >= 0) fd = fcntl(fd, F_DUPFD_CLOEXEC, 0);
+  give(&lock);
+  return fd;
+}
+
+static int openat_folder(int folder, const char *name, int flags, mode_t mode) {
+  static int (*next_openat)(int, const char *, int, ...);
+  if (next_openat == NULL) next_openat = (int (*)(int, const char *, int, ...))dlsym(RTLD_NEXT, "openat");
+  int fd = next_openat ? next_openat(folder, name, flags, mode) : -1;
+  int saved = errno;
+  close(folder);
+  errno = saved;
+  return fd;
+}
+
+// Lists a folder the client keeps asking about name by name, so the questions after that are answered
+// from the listing.
+static void list_if_asked_often(const char *dir) {
+  static struct { char dir[PATH_MAX]; int asks; long long waits_until; unsigned used; } asked[ASKED_FOLDERS];
+  static unsigned uses;
+  size_t n = strlen(dir);
+  long long now = now_ns();
+  take(&lock);
+  int at = 0;
+  for (int i = 0; i < ASKED_FOLDERS; i++) {
+    if (strcmp(asked[i].dir, dir) == 0) { at = i; break; }
+    if (asked[i].used < asked[at].used) at = i;
+  }
+  if (strcmp(asked[at].dir, dir) != 0) {
+    memcpy(asked[at].dir, dir, n + 1);
+    asked[at].asks = 0;
+    asked[at].waits_until = 0;
+  }
+  asked[at].used = ++uses;
+  int due = ++asked[at].asks >= ASKS_BEFORE_LISTING && now >= asked[at].waits_until;
+  if (due) asked[at].waits_until = now + DIR_TTL_NS;
+  give(&lock);
+  if (!due) return;
+  struct stat st;
+  int saved = errno;
+  if (stat(dir, &st) == 0 && S_ISDIR(st.st_mode) && on_fuse(st.st_dev, dir)) {
+    DIR *d = opendir(dir);
+    if (d) {
+      while (readdir64(d)) {}
+      closedir(d);
+    }
+  }
+  errno = saved;
 }
 
 struct side { char dir[PATH_MAX]; const char *name; struct stat before; int known; int trusted; };
@@ -1118,12 +1225,26 @@ int dd_dircache_create(int dirfd, const char *path, int flags, mode_t mode,
 int dd_dircache_create(int dirfd, const char *path, int flags, mode_t mode,
                        int (*real)(int, const char *, int, mode_t)) {
   struct side s;
-  if (!(flags & O_CREAT) || (dirfd != AT_FDCWD && (path == NULL || path[0] != '/')) || !watching(path) || !split(path, &s))
+  if ((dirfd != AT_FDCWD && (path == NULL || path[0] != '/')) || !eligible(path) || !split(path, &s))
     return real(dirfd, path, flags, mode);
+  if (!(flags & O_DIRECTORY) && eligible(s.dir)) list_if_asked_often(s.dir);
+  if (!watching(path)) return real(dirfd, path, flags, mode);
+  // The native userland hook recognizes an emulated link that is not followed by its full path only.
+  int direct = !(flags & (O_NOFOLLOW | O_PATH));
+  if (!(flags & O_CREAT)) {
+    if (!direct) return real(dirfd, path, flags, mode);
+    take(&lock);
+    int settled = !changing;
+    if (settled) pump(NULL, 0);
+    give(&lock);
+    int folder = settled ? borrow_folder(s.dir) : -1;
+    return folder >= 0 ? openat_folder(folder, s.name, flags, mode) : real(dirfd, path, flags, mode);
+  }
   take(&oplock);
   begin();
   before(&s);
-  int fd = real(dirfd, path, flags, mode);
+  int folder = direct && s.trusted ? borrow_folder(s.dir) : -1;
+  int fd = folder >= 0 ? openat_folder(folder, s.name, flags, mode) : real(dirfd, path, flags, mode);
   int saved = errno;
   struct expect x;
   struct stat opened;
@@ -1166,18 +1287,20 @@ int dd_descriptor_remove(const char *path, int (*real)(const char *)) __attribut
 int dd_descriptor_rename(const char *from, const char *to, int (*real)(const char *, const char *))
     __attribute__((visibility("hidden")));
 
-void dd_pathcache_changed(void) __attribute__((weak, visibility("hidden")));
+void dd_pathcache_changed(const char *from, const char *to) __attribute__((weak, visibility("hidden")));
 
-static int took_away(int result) {
-  if (result == 0 && dd_pathcache_changed) dd_pathcache_changed();
+static int took_away(int result, const char *from, const char *to) {
+  if (result == 0 && dd_pathcache_changed) dd_pathcache_changed(from, to);
   return result;
 }
 
-static int moved(const char *from, const char *to) { return took_away(dd_descriptor_rename(from, to, next_rename)); }
+static int moved(const char *from, const char *to) {
+  return took_away(dd_descriptor_rename(from, to, next_rename), from, to);
+}
 
-ONE_PATH(rmdir, REMOVED, IN_DELETE, took_away(dd_descriptor_rmdir(path, next_rmdir)))
-ONE_PATH(unlink, REMOVED, IN_DELETE, took_away(dd_descriptor_unlink(path, next_unlink)))
-ONE_PATH(remove, REMOVED, IN_DELETE, took_away(dd_descriptor_remove(path, next_remove)))
+ONE_PATH(rmdir, REMOVED, IN_DELETE, took_away(dd_descriptor_rmdir(path, next_rmdir), path, NULL))
+ONE_PATH(unlink, REMOVED, IN_DELETE, took_away(dd_descriptor_unlink(path, next_unlink), path, NULL))
+ONE_PATH(remove, REMOVED, IN_DELETE, took_away(dd_descriptor_remove(path, next_remove), path, NULL))
 
 #define TWO_PATHS(name, gone, event, call) \
   int name(const char *from, const char *to) { \
@@ -1215,27 +1338,118 @@ TWO_PATHS(rename, 1, IN_MOVED_TO, moved)
 TWO_PATHS(link, 0, IN_CREATE, link_or_lock)
 TWO_PATHS(symlink, 0, IN_CREATE, next_symlink)
 
-int dd_dircache_absent(const char *path) __attribute__((visibility("hidden")));
-int dd_dircache_absent(const char *path) {
-  struct side s;
-  if (!watching(path) || !split(path, &s)) return 0;
+static struct listing *pin(const char *path, struct side *s, int *folder) {
+  if (!watching(path) || !split(path, s)) return NULL;
   size_t namelen;
-  int ascii;
-  uint32_t h = folded_hash_len(s.name, &namelen, &ascii);
-  if (!ascii) return 0;
-  long long now = now_ns();
+  int ascii, saved = errno, fd = -1;
+  uint32_t h = folded_hash_len(s->name, &namelen, &ascii);
+  struct listing *l = NULL;
   take(&lock);
-  int absent = 0;
   if (!changing) {
     pump(NULL, 0);
-    struct listing *l = listed(s.dir, now);
-    absent = l != NULL && !named(l, s.name, namelen, h);
+    l = listed(s->dir, now_ns());
+    if (l && (!named(l, s->name, namelen, h) || (fd = folder_of(l)) < 0)) l = NULL;
+    if (l) l->refs++;
   }
   give(&lock);
+  errno = saved;
+  *folder = fd;
+  return l;
+}
+
+static void unpin(struct listing *l) {
+  int saved = errno;
+  take(&lock);
+  unref(l);
+  give(&lock);
+  errno = saved;
+}
+
+int dd_dircache_stat(const char *path, struct stat64 *out, int flags, int *result) __attribute__((visibility("hidden")));
+int dd_dircache_stat(const char *path, struct stat64 *out, int flags, int *result) {
+  struct side s;
+  int folder;
+  struct listing *l = pin(path, &s, &folder);
+  if (l == NULL) return 0;
+  *result = fstatat64(folder, s.name, out, flags);
+  unpin(l);
+  return !((flags & AT_SYMLINK_NOFOLLOW) && *result == 0 && S_ISREG(out->st_mode) && out->st_size == EMULATED_LINK_SIZE);
+}
+
+int dd_dircache_access(const char *path, int mode, int flags, int (*check)(int, const char *, int, int), int *result) __attribute__((visibility("hidden")));
+int dd_dircache_access(const char *path, int mode, int flags, int (*check)(int, const char *, int, int), int *result) {
+  struct side s;
+  int folder;
+  if (check == NULL || (mode & X_OK)) return 0;
+  struct listing *l = pin(path, &s, &folder);
+  if (l == NULL) return 0;
+  int saved = errno;
+  *result = check(folder, s.name, mode, flags);
+  unpin(l);
+  if (*result != 0 && errno == ENOENT) return 1;
+  errno = saved;
+  return *result == 0;
+}
+
+int dd_dircache_absent(const char *path) __attribute__((visibility("hidden")));
+int dd_dircache_absent(const char *path) {
+  char dir[PATH_MAX];
+  if (!eligible(path)) return 0;
+  size_t n = unslashed(path);
+  if (n >= sizeof(dir)) return 0;
+  memcpy(dir, path, n);
+  dir[n] = 0;
+  const char *steamapps = strstr(dir, "/steamapps");
+  long long now = now_ns();
+  take(&lock);
+  int absent = 0, listed_here = 0;
+  if (!changing) {
+    pump(NULL, 0);
+    for (char *slash = strrchr(dir, '/'); slash > steamapps; slash = strrchr(dir, '/')) {
+      const char *name = slash + 1;
+      *slash = 0;
+      if (*name == 0 || strcmp(name, ".") == 0 || strcmp(name, "..") == 0) break;
+      struct listing *l = listed(dir, now);
+      if (l == NULL) continue;
+      listed_here = (size_t)(slash - dir) + 1 + strlen(name) == n;
+      size_t namelen;
+      int ascii;
+      uint32_t h = folded_hash_len(name, &namelen, &ascii);
+      absent = ascii && !named(l, name, namelen, h);
+      break;
+    }
+  }
+  give(&lock);
+  if (!absent && !listed_here) {
+    memcpy(dir, path, n);
+    dir[n] = 0;
+    char *slash = strrchr(dir, '/');
+    *slash = 0;
+    if (eligible(dir)) list_if_asked_often(dir);
+  }
   return absent;
 }
 
 #else
+
+int dd_dircache_stat(const char *path, struct stat64 *out, int flags, int *result) __attribute__((visibility("hidden")));
+int dd_dircache_stat(const char *path, struct stat64 *out, int flags, int *result) {
+  (void)path;
+  (void)out;
+  (void)flags;
+  (void)result;
+  return 0;
+}
+
+int dd_dircache_access(const char *path, int mode, int flags, int (*check)(int, const char *, int, int), int *result) __attribute__((visibility("hidden")));
+int dd_dircache_access(const char *path, int mode, int flags, int (*check)(int, const char *, int, int), int *result) {
+  (void)path;
+  (void)mode;
+  (void)flags;
+  (void)check;
+  (void)result;
+  return 0;
+}
 
 int dd_dircache_absent(const char *path) __attribute__((visibility("hidden")));
 int dd_dircache_absent(const char *path) {

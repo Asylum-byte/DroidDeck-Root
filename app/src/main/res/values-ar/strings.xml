@@ -1685,7 +1685,6 @@
     <string name="pip_not_ready">تتوفّر ميزة نافذة ضمن النافذة عندما تصبح الجلسة جاهزة.</string>
     <string name="pip_permission">اسمح بميزة نافذة ضمن النافذة لتطبيق DroidDeck في إعدادات Android.</string>
     <string name="pip_unavailable">تعذّر على Android فتح نافذة ضمن النافذة.</string>
-    <string name="game_more">المزيد</string>
     <string name="game_edit_art">تعديل الصور</string>
     <string name="game_unhide">إزالة من المخفية</string>
     <string name="game_hide_failed">تعذّرت المزامنة مع Steam. أغلق Steam وحاول مرة أخرى.</string>
@@ -3565,6 +3564,7 @@
     <string name="storage_droiddeck_uses">يستخدم DroidDeck %1$s. قيس في %2$s.</string>
     <string name="storage_rescanning">جارٍ القياس من جديد…</string>
     <string name="storage_other_apps">تطبيقات Android الأخرى</string>
+    <string name="storage_other_files">ملفات أخرى</string>
     <string name="storage_safe_now">يمكن تحريره الآن</string>
     <string name="storage_safe_hint">بيئات تشغيل غير مستخدمة وبقايا وسجلات قديمة</string>
     <string name="storage_safe_hint_protected">تستثني التقديرات بادئات الألعاب المتبقية المحمية؛ يعرض مربع التنظيف ما يمكن تحريره مع تفعيل الحماية.</string>
@@ -3590,6 +3590,8 @@
     <string name="storage_card_steam_updates_hint">يبدأ Steam بالسرعة نفسها. من دون البطاقة، ينزّلها Steam من جديد عند التحديث.</string>
     <string name="storage_card_steam_art">إبقاء الصور الفنية للألعاب في Steam على بطاقة SD</string>
     <string name="storage_card_steam_art_hint">يبدأ Steam بالسرعة نفسها. من دون البطاقة، ينزّل Steam الصور الفنية من جديد.</string>
+    <string name="storage_card_steam_tools">الاحتفاظ ببيئات تشغيل Linux وبرامج التثبيت الخاصة بـ Steam على بطاقة SD</string>
+    <string name="storage_card_steam_tools_hint">تبدأ الألعاب بالسرعة نفسها، لكن بعضها يستغرق وقتًا أطول مرة واحدة. بدون البطاقة، قد لا تبدأ بعض الألعاب.</string>
     <string name="storage_card_frees">يحرّر %1$s.</string>
     <string name="storage_card_moving">جارٍ نقل الملفات… %1$d%%</string>
     <string name="storage_card_no_space">المساحة الحرة غير كافية: نقل هذه الملفات يحتاج نحو %1$s</string>
@@ -4243,7 +4245,15 @@
     <string name="game_resource_steam_cloud_detail">للألعاب التي تُحفظ بياناتها في حساب Steam الخاص بك</string>
     <string name="game_resource_search">البحث في الويب</string>
     <string name="game_tab_addons">الإضافات</string>
-    <string name="game_tab_install">تثبيت</string>
+    <string name="game_stat_playtime">وقت اللعب</string>
+    <string name="game_deck_playable">قابلة للعب</string>
+    <string name="game_deck_unsupported">غير مدعومة</string>
+    <string name="game_fact_genres">الأنواع</string>
+    <string name="game_fact_modes">اللاعبون</string>
+    <string name="game_pad_full">دعم كامل</string>
+    <string name="game_pad_partial">دعم جزئي</string>
+    <string name="game_details_from_steam">النصوص والصور من Steam</string>
+    <string name="achievements_partial">لا يحتفظ Steam إلا ببعضها على الجهاز. تظهر كلها أثناء تشغيل Steam.</string>
     <string name="game_install_location">الموقع</string>
     <string name="game_install_folder">مجلد</string>
     <string name="game_install_size">الحجم على القرص</string>

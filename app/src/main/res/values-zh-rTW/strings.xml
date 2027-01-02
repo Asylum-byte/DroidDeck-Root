@@ -1636,7 +1636,6 @@
     <string name="pip_not_ready">工作階段準備就緒後即可使用子母畫面。</string>
     <string name="pip_permission">請在 Android 設定中允許 DroidDeck 使用子母畫面。</string>
     <string name="pip_unavailable">Android 無法開啟子母畫面。</string>
-    <string name="game_more">更多</string>
     <string name="game_edit_art">編輯圖片</string>
     <string name="game_unhide">取消隱藏</string>
     <string name="game_hide_failed">無法與 Steam 同步。請關閉 Steam 後再試。</string>
@@ -3419,6 +3418,7 @@
     <string name="storage_droiddeck_uses">DroidDeck 使用 %1$s。統計時間 %2$s。</string>
     <string name="storage_rescanning">正在重新統計…</string>
     <string name="storage_other_apps">其他 Android 應用程式</string>
+    <string name="storage_other_files">其他檔案</string>
     <string name="storage_safe_now">現在可安全釋放</string>
     <string name="storage_safe_hint">未使用的執行環境、殘留、舊日誌</string>
     <string name="storage_safe_hint_protected">此估算不包含受保護的殘留遊戲前綴；開啟保護時，可在清理對話框中查看可釋出的空間。</string>
@@ -3444,6 +3444,8 @@
     <string name="storage_card_steam_updates_hint">Steam 啟動速度不變。沒有 SD 卡時，Steam 會在更新時重新下載這些檔案。</string>
     <string name="storage_card_steam_art">將 Steam 的遊戲圖片保留在 SD 卡上</string>
     <string name="storage_card_steam_art_hint">Steam 啟動速度不變。沒有 SD 卡時，Steam 會重新下載圖片。</string>
+    <string name="storage_card_steam_tools">將 Steam 的 Linux 執行環境和安裝程式保存在 SD 卡上</string>
+    <string name="storage_card_steam_tools_hint">遊戲啟動速度不變，但少數遊戲會有一次啟動較慢。沒有記憶卡時，部分遊戲可能無法啟動。</string>
     <string name="storage_card_frees">可釋放 %1$s。</string>
     <string name="storage_card_moving">正在移動檔案… %1$d%%</string>
     <string name="storage_card_no_space">可用空間不足：移動這些檔案約需 %1$s</string>
@@ -4065,7 +4067,15 @@
     <string name="game_resource_steam_cloud_detail">適用於存檔儲存在 Steam 帳戶中的遊戲</string>
     <string name="game_resource_search">網路搜尋</string>
     <string name="game_tab_addons">外掛</string>
-    <string name="game_tab_install">安裝</string>
+    <string name="game_stat_playtime">遊戲時間</string>
+    <string name="game_deck_playable">可遊玩</string>
+    <string name="game_deck_unsupported">不支援</string>
+    <string name="game_fact_genres">類型</string>
+    <string name="game_fact_modes">玩家</string>
+    <string name="game_pad_full">完全支援</string>
+    <string name="game_pad_partial">部分支援</string>
+    <string name="game_details_from_steam">文字和圖片來自 Steam</string>
+    <string name="achievements_partial">Steam 只在裝置上保存其中一部分。Steam 執行時會全部顯示。</string>
     <string name="game_install_location">位置</string>
     <string name="game_install_folder">資料夾</string>
     <string name="game_install_size">佔用空間</string>

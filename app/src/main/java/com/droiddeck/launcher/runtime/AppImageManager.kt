@@ -106,6 +106,7 @@ object AppImageManager {
             extract(context, dir, file, onProgress) ?: run {
                 LinuxFex.writeArch(dir, LinuxFex.elfMachine(file))
                 meta.forEach { (k, v) -> FileUtils.writeString(File(dir, k), v) }
+                writeMenuEntry(context, dir)
                 null
             }
         } catch (e: Exception) {
@@ -208,13 +209,37 @@ object AppImageManager {
         File(LinuxRuntime.rootDir(context), "usr/local/share/applications/droiddeck-appimage-$id.desktop")
 
     internal fun writeMenuEntry(context: Context, dir: File) {
+        FileUtils.writeString(menuEntry(context, dir.name), menuText(dir))
+    }
+
+    /**
+     * Rewrites the menu entry of each Jackify app added before its entry started it through its guard, so one already
+     * on Jackify's newest release, which no update rewrites, gets it too. Other apps' entries are left as they are.
+     */
+    fun refreshJackifyMenus(context: Context) {
+        root(context).listFiles()?.forEach { dir -> runCatching { refreshJackifyMenu(menuEntry(context, dir.name), dir) } }
+    }
+
+    /** Rewrites [entry] with [dir]'s [menuText] when [dir] is a Jackify app whose existing entry differs. */
+    internal fun refreshJackifyMenu(entry: File, dir: File): Boolean {
+        if (!entry.isFile || !File(dir, "app").isDirectory) return false
+        if (!FileUtils.readString(File(dir, UserApps.GITHUB_REPO))?.trim().equals(JackifyApp.REPO, ignoreCase = true)) return false
+        val text = menuText(dir)
+        if (FileUtils.readString(entry) == text) return false
+        FileUtils.writeString(entry, text)
+        return true
+    }
+
+    internal fun menuText(dir: File): String {
         val id = dir.name
         val name = FileUtils.readString(File(dir, "name"))?.trim() ?: id
         val categories = FileUtils.readString(File(dir, "categories"))?.trim()?.takeIf { it.isNotEmpty() } ?: "Utility;"
         val icon = if (File(dir, "icon.png").isFile) "$GUEST_DIR/$id/icon.png" else "application-x-executable"
-        FileUtils.writeString(menuEntry(context, id),
-            "[Desktop Entry]\nType=Application\nName=$name\nExec=$LAUNCHER $GUEST_DIR/$id %U\nIcon=$icon\n" +
-            "Terminal=false\nCategories=$categories\nX-DroidDeck-AppImage=$id\n")
+        // Jackify restarts Steam with `pkill steam`; droiddeck-jackify guards that, so the menu starts Jackify through it.
+        val jackify = FileUtils.readString(File(dir, UserApps.GITHUB_REPO))?.trim().equals(JackifyApp.REPO, ignoreCase = true)
+        val exec = if (jackify) "${JackifyApp.HELPER} start $GUEST_DIR/$id" else "$LAUNCHER $GUEST_DIR/$id %U"
+        return "[Desktop Entry]\nType=Application\nName=$name\nExec=$exec\nIcon=$icon\n" +
+            "Terminal=false\nCategories=$categories\nX-DroidDeck-AppImage=$id\n"
     }
 
     fun desktopImport(context: Context, key: String, path: String): String? {

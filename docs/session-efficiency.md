@@ -94,9 +94,17 @@ another fifty seconds for startup and transport.
   both endpoints. A gap over 500 ms, no advancing surface or a switch between surfaces invalidates
   the frame count. A switch can be normal compositor behavior. Inspect the session log before
   treating a rejected capture as a stall. Very short transient layers can evade endpoint checks.
+- **Frame pacing** uses complete intervals between consecutive presentations inside the window.
+  `p95_ms` and `p99_ms` give inclusive percentiles in milliseconds. `low_1pct_fps` is 1,000
+  divided by the mean duration in milliseconds of the slowest 1% of intervals, rounding the count
+  up. On short captures a single interval can determine this number. Compare like scenes and
+  report generated frames separately from native rendering.
 - **USB input joules** integrate voltage in µV times current in µA at 16 Hz using the actual
   monotonic sample timestamps. The frame window starts at the first power reading and excludes
   the final timestamp. The ratio includes the screens, radio, OS, conversion losses and probe.
+  `usb_mj_per_frame` is 1,000 times the integrated joules divided by the displayed frame count.
+  Lower is better at matched frame rates and quality. It has the same validity checks as
+  `frames_per_usb_j`.
   Verify that the device reports measured input current and voltage in these units. Some devices
   report a negotiated limit or a different scale. A zero battery current reading alone cannot
   establish sensor accuracy. Any nonzero battery current or missing power input blocks the ratio.
@@ -111,6 +119,15 @@ another fifty seconds for startup and transport.
   one busy core. The outside totals exclude the entire game process. Names and thread roles
   identify Steam, audio, the display server and helpers on a best-effort basis. Selected OS
   service totals include unrelated work and stay separate. Unavailable services are omitted.
+- **Work per presented frame** divides CPU milliseconds per second and scheduler dispatches
+  per second by measured FPS for the game and the rest of the app UID separately. CPU time
+  adds across cores and can exceed the frame interval. These estimates require valid display
+  history and remain available when a power sensor fails. `game_threads` lists the ten busiest
+  game thread names by total CPU time, combining numbered Unity `Job.Worker` threads. `count`
+  counts stable threads in each group. The existing `top` list covers individual non-game threads.
+  `game_by_dispatch` and `outside_by_dispatch` rank those same groups and individual threads by
+  scheduler dispatches per second. Use them to find frequent short runs that fall outside the
+  CPU top ten. Dispatches include rescheduling and cannot identify wakeups on their own.
 - **Flags** also identify elevated or unavailable thermal status, unknown or changing panel
   conditions, a file-list scan above 1% of a core or media provider work above 5%. These are
   diagnostic filters for steady scenes. Keep the rejected windows to study intermittent costs.

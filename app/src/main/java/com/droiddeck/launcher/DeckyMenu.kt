@@ -27,8 +27,12 @@ internal class DeckyMenu(private val activity: android.app.Activity, private val
     var deckyStoreFailed by mutableStateOf(false)
     private var storeRequest = 0
 
-    // Steam clients built since 2026-11-19 no longer show Decky 3.
-    val hiddenBySteam get() = deckySupervisor && deckyInstalled?.startsWith("v3.") == true
+    val hiddenBySteam get() = deckySupervisor && deckyInstalled?.let { it.startsWith("v") && !DeckyManager.steamShows(activity, it) } == true
+    private val offersHidden get() = deckyLatest?.let { !DeckyManager.steamShows(activity, it.tag) } ?: true
+
+    fun replaceHiddenDecky() {
+        if (hiddenBySteam && offersHidden && !deckyChecking) refreshDecky()
+    }
 
     fun refreshPlugins() {
         Thread({

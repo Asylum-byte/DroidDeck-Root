@@ -78,7 +78,16 @@ Arguments follow the product configuration: its SSO argument first (`-sso=1`,
 working directory is the flavor folder, else the game folder. StarCraft starts its 32-bit
 `x86/StarCraft.exe`: the 64-bit one's `ClientSdk.dll` fails to initialize under Proton.
 
+Blizzard puts an ARM64 client next to the x64 one for every World of Warcraft, named
+`<client>-arm64.exe`. The launcher starts it under ARM64 Proton, as the Battle.net app does on an ARM64
+Windows, and starts the x64 client under x86-64 Proton. It reads `PROCESSOR_IDENTIFIER`, because Wine
+reports `PROCESSOR_ARCHITECTURE=AMD64` to the launcher on both. An install made before this gets the
+current launcher at the next library scan.
+
 ### Launch options
+
+World of Warcraft: Forever has the launch code `WoWF` but reads its sign-in from the key `WoW`, so every
+title whose code starts with `WoW` gets the same values under both keys.
 
 The full set the Battle.net app writes, because a game's sign-in code reads every one and a missing
 one can crash it (Hearthstone's SDK takes `Registry.GetValue`'s `null` for a missing key as a value):

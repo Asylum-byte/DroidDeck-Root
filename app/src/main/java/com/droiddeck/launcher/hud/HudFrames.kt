@@ -5,7 +5,7 @@ import android.view.Surface
 
 internal object HudFrames {
     init {
-        System.loadLibrary("droiddeckwayland")
+        com.droiddeck.launcher.wayland.WaylandCompositor.load()
     }
 
     const val PATH = "run/droiddeck-hud/frames"

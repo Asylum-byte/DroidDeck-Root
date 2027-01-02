@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 import unittest
 
 
@@ -14,19 +15,17 @@ class SessionCpuTest(unittest.TestCase):
         script = '''
 set -u
 taskset() { echo 'unexpected taskset invocation' >&2; return 1; }
-cat() {
-  case "$1" in
-    */cpu[0-5]/cpufreq/*) echo 3630000 ;;
-    */cpu[67]/cpufreq/*) echo 4610000 ;;
-    *) return 1 ;;
-  esac
-}
+cat() { : > "$DD_CPU_SYSFS/cat-called"; command cat "$@"; }
 '''
-        paths = ' '.join(f'/sys/devices/system/cpu/cpu{i}/cpufreq/cpuinfo_max_freq' for i in range(8))
-        function = function.replace('"$root"/cpu[0-9]*/cpufreq/cpuinfo_max_freq', paths)
-        env = dict(os.environ, mode=mode, DD_GAME_CPUS=cpus, DD_PIN_CORES=pin)
-        result = subprocess.run(['bash', '-c', script + function + '\nprogram_cores\n'],
-                                env=env, capture_output=True, text=True, timeout=10)
+        with tempfile.TemporaryDirectory() as root:
+            for cpu in range(8):
+                path = Path(root) / f'cpu{cpu}' / 'cpufreq'
+                path.mkdir(parents=True)
+                (path / 'cpuinfo_max_freq').write_text('3630000\n' if cpu < 6 else '4610000\n')
+            env = dict(os.environ, mode=mode, DD_GAME_CPUS=cpus, DD_PIN_CORES=pin, DD_CPU_SYSFS=root)
+            result = subprocess.run(['bash', '-c', script + function + '\nprogram_cores\n'],
+                                    env=env, capture_output=True, text=True, timeout=10)
+            self.assertFalse((Path(root) / 'cat-called').exists())
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual('', result.stderr)
         return result.stdout.strip()
