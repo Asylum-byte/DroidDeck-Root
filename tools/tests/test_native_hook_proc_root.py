@@ -65,6 +65,26 @@ int main(int argc, char **argv) {
       int fd = open(argv[i] + 9, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
       printf("%s\t%s\n", argv[i], fd >= 0 ? "6f70656e" : "-");
       if (fd >= 0) close(fd);
+    } else if (strncmp(argv[i], "orphan:", 7) == 0) {
+      int out[2];
+      if (pipe(out) != 0) return 1;
+      if (fork() == 0) {
+        int root = open(argv[i] + 7, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        pid_t parent = getpid();
+        if (fork() != 0) _exit(0);
+        while (getppid() == parent) usleep(1000);
+        int fd = openat(root, "etc/os-release", O_RDONLY | O_CLOEXEC);
+        _exit(write(out[1], fd >= 0 ? "6f70656e" : "-", fd >= 0 ? 8 : 1) < 0);
+      }
+      close(out[1]);
+      char got[16] = "";
+      if (read(out[0], got, sizeof(got) - 1) < 0) return 1;
+      printf("%s\t%s\n", argv[i], got);
+      close(out[0]);
+    } else if (strncmp(argv[i], "unlink:", 7) == 0) {
+      printf("%s\t%s\n", argv[i], unlink(argv[i] + 7) == 0 ? "676f6e65" : "-");
+    } else if (strncmp(argv[i], "rmdir:", 6) == 0) {
+      printf("%s\t%s\n", argv[i], rmdir(argv[i] + 6) == 0 ? "676f6e65" : "-");
     } else {
       show(argv[i], open(argv[i], O_RDONLY | O_CLOEXEC));
     }
@@ -160,6 +180,43 @@ class NativeHookProcRootTest(unittest.TestCase):
                  f"at:/proc/{pid}/root/etc/os-release")
         got = self.probe(*paths)
         self.assertEqual(["sandbox", "bound", "sandbox"], [got[p] for p in paths])
+
+    def test_proc_self_root_is_the_session_root(self):
+        paths = ("/proc/self/root/etc/os-release", "at:/proc/self/root/etc/os-release",
+                 "/proc/thread-self/root/etc/os-release")
+        got = self.probe(*paths)
+        self.assertEqual(["session"] * 3, [got[p] for p in paths])
+
+    def test_proc_self_root_goes_up_from_a_linked_folder_as_the_kernel_does(self):
+        (self.session / "deep/er").mkdir(parents=True, exist_ok=True)
+        (self.session / "deep/file").write_text("right")
+        (self.session / "file").write_text("wrong")
+        if not (self.session / "jump").exists():
+            (self.session / "jump").symlink_to("deep/er")
+        path, plain = "/proc/self/root/jump/../file", "/jump/../file"
+        got = self.probe(path, plain)
+        self.assertEqual(["right", "right"], [got[path], got[plain]])
+
+    def test_a_repeated_proc_self_root_does_not_nest(self):
+        path = "/proc/self/root" * 250 + "/etc/os-release"
+        self.assertEqual("session", self.probe(path)[path])
+
+    def test_a_held_proc_self_root_outlives_the_process_that_opened_it(self):
+        path = "orphan:/proc/self/root"
+        self.assertEqual("open", self.probe(path)[path])
+
+    def test_proc_self_root_keeps_a_trailing_slash_and_dot(self):
+        (self.session / "kept").write_text("kept")
+        (self.session / "work").mkdir()
+        file, folder = "unlink:/proc/self/root/kept/", "rmdir:/proc/thread-self/root/work/."
+        plain = "unlink:/proc/self/root/kept"
+        got = self.probe(file, folder, plain, "rmdir:/proc/self/root/work/")
+        self.assertEqual(["-", "-", "gone", "gone"], list(got.values()))
+
+    def test_proc_self_root_reaches_folders_outside_the_guest_but_not_files(self):
+        folder, file = f"nofollow:/proc/self/root{self.app}", f"/proc/self/root{self.app}/manifest.json"
+        got = self.probe(folder, file)
+        self.assertEqual(["open", "-"], [got[folder], got[file]])
 
     def test_a_program_in_the_session_with_a_bound_flatpak_info_shows_it(self):
         pid = self.start({"DDNATV_ROOT": str(self.session), "DDNATV_BINDS": f"/proc:/proc|{self.info}:/.flatpak-info"})

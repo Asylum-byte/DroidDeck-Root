@@ -12,6 +12,7 @@ object DirectAudioTiming {
     private const val TAG = "DirectAudioTiming"
     const val PERIOD_ENV = "AUDIO_DIRECT_PERIOD_MS"
     const val BUFFER_ENV = "AUDIO_DIRECT_MS"
+    const val SPEAKERS_ENV = "AUDIO_DIRECT_SPEAKERS"
     const val PULSE_LATENCY_ENV = "PULSE_LATENCY_MSEC"
     const val FILE_NAME = "audio-timing.json"
     const val SLOW_OUTPUT_PERIOD_MS = 20
@@ -69,8 +70,9 @@ object DirectAudioTiming {
         return linkedMapOf(PULSE_LATENCY_ENV to buffer.toString())
     }
 
-    fun sessionVariables(output: Output, directAudio: Boolean): Map<String, String> = buildMap {
+    fun sessionVariables(output: Output, directAudio: Boolean, speakers: Int = SurroundSound.STEREO): Map<String, String> = buildMap {
         if (directAudio) putAll(directAudioVariables(output))
+        if (directAudio && speakers != SurroundSound.STEREO) put(SPEAKERS_ENV, speakers.toString())
         putAll(pulseVariables(output))
     }
 
@@ -94,19 +96,19 @@ object DirectAudioTiming {
         )
     }
 
-    fun formatJson(output: Output, directAudio: Boolean): String {
-        val envJson = sessionVariables(output, directAudio).entries
+    fun formatJson(output: Output, directAudio: Boolean, speakers: Int = SurroundSound.STEREO): String {
+        val envJson = sessionVariables(output, directAudio, speakers).entries
             .joinToString(separator = ",", prefix = "{", postfix = "}") { (k, v) -> "\"$k\":\"$v\"" }
         return "{\"version\":1,\"lowLatency\":${output.lowLatency}," +
             "\"burstMs\":${output.burstMs},\"bufferMs\":${output.bufferMs},\"env\":$envJson}"
     }
 
-    fun write(sessionRoot: File, output: Output, directAudio: Boolean): Boolean = try {
+    fun write(sessionRoot: File, output: Output, directAudio: Boolean, speakers: Int = SurroundSound.STEREO): Boolean = try {
         sessionRoot.mkdirs()
         val target = File(sessionRoot, FILE_NAME)
         val tmp = File(sessionRoot, "$FILE_NAME.tmp")
         try {
-            tmp.writeText(formatJson(output, directAudio))
+            tmp.writeText(formatJson(output, directAudio, speakers))
             try {
                 Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
             } catch (_: Exception) {

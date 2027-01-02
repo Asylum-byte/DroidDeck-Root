@@ -96,11 +96,13 @@ if (TARGET dxbc AND EXISTS ${DROIDDECK_FRAMEGEN_LSFG_DIR}/lsfg_engine.cpp
             ${DROIDDECK_FRAMEGEN_LSFG_DIR}/npu/lsfg_npu_engine.c
             ${DROIDDECK_FRAMEGEN_LSFG_DIR}/npu/lsfg_npu_local.c
             ${DROIDDECK_FRAMEGEN_LSFG_DIR}/npu/lsfg_npu_params_fit.c
+            ${DROIDDECK_FRAMEGEN_LSFG_DIR}/npu/lsfg_npu_params_l4.c
             ${DROIDDECK_FRAMEGEN_LSFG_DIR}/npu/lsfg_npu_params_model.c
             ${DROIDDECK_FRAMEGEN_LSFG_DIR}/npu/lsfg_npu_params_pack.c
             ${DROIDDECK_FRAMEGEN_LSFG_DIR}/npu/lsfg_npu_params_spv.c
             ${DROIDDECK_FRAMEGEN_LSFG_DIR}/npu/lsfg_npu_pipe.c
             ${DROIDDECK_FRAMEGEN_LSFG_DIR}/npu/lsfg_npu_rpc.c
+            ${DROIDDECK_FRAMEGEN_LSFG_DIR}/npu/lsfg_npu_vtcm.c
             ${DROIDDECK_FRAMEGEN_DDFG_DIR}/framegen.cpp
             ${DROIDDECK_FRAMEGEN_DDFG_DIR}/ddfg_vkd.cpp
             ${DROIDDECK_FRAMEGEN_DDFG_DIR}/ddfg_engine.cpp
@@ -118,6 +120,7 @@ if (TARGET dxbc AND EXISTS ${DROIDDECK_FRAMEGEN_LSFG_DIR}/lsfg_engine.cpp
     # The engine's parameters are defined bit for bit by arithmetic in source order.
     set_source_files_properties(
             ${DROIDDECK_FRAMEGEN_LSFG_DIR}/npu/lsfg_npu_params_fit.c
+            ${DROIDDECK_FRAMEGEN_LSFG_DIR}/npu/lsfg_npu_params_l4.c
             ${DROIDDECK_FRAMEGEN_LSFG_DIR}/npu/lsfg_npu_params_model.c
             ${DROIDDECK_FRAMEGEN_LSFG_DIR}/npu/lsfg_npu_params_pack.c
             ${DROIDDECK_FRAMEGEN_LSFG_DIR}/npu/lsfg_npu_params_spv.c

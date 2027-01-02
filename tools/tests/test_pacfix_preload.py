@@ -36,10 +36,10 @@ __attribute__((noinline, target("branch-protection=pac-ret+leaf"))) static int r
 int main(void) {
   int sigs[] = {SIGILL, SIGSEGV, SIGBUS};
   for (int i = 0; i < 3; i++) {
-    struct kaction act = {handler, SA_SIGINFO | SA_NODEFER, 0, 1ULL << (SIGUSR1 - 1)}, old;
+    struct kaction act = {handler, SA_SIGINFO | SA_NODEFER, 0, 1ULL << (SIGUSR1 - 1) | 1ULL << (SIGSYS - 1)}, old;
     if (syscall(SYS_rt_sigaction, sigs[i], &act, NULL, 8) != 0) return 1;
     if (syscall(SYS_rt_sigaction, sigs[i], NULL, &old, 8) != 0) return 2;
-    if (old.handler != handler || old.mask != act.mask || (old.flags & ~0x04000000ul) != act.flags) return 3;
+    if (old.handler != handler || old.mask != 1ULL << (SIGUSR1 - 1) || (old.flags & ~0x04000000ul) != act.flags) return 3;
   }
   if (syscall(SYS_rt_sigaction, SIGKILL, &(struct kaction){handler}, NULL, 8) != -1) return 4;
   if (returns_signed() != 7) return 5;

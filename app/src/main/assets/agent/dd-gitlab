@@ -1,0 +1,222 @@
+#!/bin/bash
+# GitLab for the on-device agent: glab's sign-in, the checkout's remotes, a branch on the installed
+# build and the merge request form. DroidDeck's Agent tab runs each subcommand from a setup row.
+set -uo pipefail
+host=gitlab.com
+upstream=droiddeck/DroidDeck
+upstream_url=${DD_UPSTREAM_URL:-https://$host/$upstream.git}
+checkout=${DD_CHECKOUT:-/root/DroidDeck}
+glab=${DD_GLAB:-$HOME/.local/bin/glab}
+# Ubuntu 26.04 ships glab 1.53, which has no --web or --setup-git-credential-helper.
+glab_version=1.141.0
+glab_sha256=0ecd71faac5a744fbf0abd35224d2bda3a008f6211effd7190020c1f461d0e5e
+
+die() { echo "$*" >&2; exit 1; }
+
+install_glab() {
+  [ -x "$glab" ] && "$glab" version 2>/dev/null | grep -q "^glab $glab_version " && return 0
+  [ "$(uname -m)" = aarch64 ] || die "glab is pinned for aarch64 only"
+  local tmp url
+  tmp=$(mktemp -d) || return 1
+  url="https://$host/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/$glab_version/glab_${glab_version}_linux_arm64.tar.gz"
+  echo "Installing glab $glab_version"
+  if ! curl -fsSL --retry 3 -o "$tmp/glab.tar.gz" "$url" || ! echo "$glab_sha256  $tmp/glab.tar.gz" | sha256sum -c --quiet - ||
+    ! tar -xzf "$tmp/glab.tar.gz" -C "$tmp" bin/glab; then
+    rm -rf "$tmp"
+    die "Could not install glab $glab_version"
+  fi
+  mkdir -p "$(dirname "$glab")" && install -m755 "$tmp/bin/glab" "$glab"
+  local status=$?
+  rm -rf "$tmp"
+  return $status
+}
+
+signed_in() { [ -x "$glab" ] && "$glab" auth status --hostname "$host" >/dev/null 2>&1; }
+
+# Prints "<id> <username> <name>" of the signed-in account.
+account() {
+  "$glab" api --hostname "$host" user 2>/dev/null |
+    python3 -c 'import json,sys; u=json.load(sys.stdin); print(u["id"], u["username"], u.get("name") or u["username"])'
+}
+
+# Commits go out as the signed-in account with its no-reply address, unless git already has an identity.
+# It reads the identity git would use, from any scope, and writes only what is missing, in the scope given.
+identity() {
+  local scope=("$@") user id login name
+  [ -n "$(git config user.name)" ] && [ -n "$(git config user.email)" ] && return 0
+  user=$(account) || return 1
+  read -r id login name <<<"$user"
+  [ -n "$id" ] && [ -n "$login" ] || return 1
+  [ -n "$(git config user.name)" ] || git config "${scope[@]}" user.name "${name:-$login}"
+  [ -n "$(git config user.email)" ] || git config "${scope[@]}" user.email "$id-$login@users.noreply.$host"
+}
+
+# --web, not --device: gitlab.com rejected glab's built-in application for the device flow (invalid_client).
+# $BROWSER (android-open) shows the page, and GitLab sends the browser back to glab on localhost.
+login() {
+  install_glab || exit 1
+  "$glab" auth login --hostname "$host" --web --git-protocol https --setup-git-credential-helper </dev/null 2>&1 |
+    grep --line-buffered -v -e '^[[:space:]]*$' -e 'keyring is unavailable'
+  local status=${PIPESTATUS[0]}
+  if [ "$status" = 0 ] && ! identity --global; then
+    echo "Signed in, but git has no identity yet: run dd-gitlab identity"
+    status=1
+  fi
+  return "$status"
+}
+
+# The signed-in account's fork of DroidDeck, as "<path> <https url>".
+fork() {
+  "$glab" api --hostname "$host" "projects/${upstream//\//%2F}/forks?owned=true&simple=true" 2>/dev/null |
+    python3 -c 'import json,sys; f=json.load(sys.stdin); print(f[0]["path_with_namespace"], f[0]["http_url_to_repo"]) if f else sys.exit(1)'
+}
+
+# Set up once origin is DroidDeck and fork fetches from and pushes to only the fork that remotes found.
+remotes_ok() {
+  [ -d "$checkout/.git" ] || return 1
+  local url
+  url=$(git -C "$checkout" config --get dd.fork) || return 1
+  [ "$(git -C "$checkout" remote get-url origin 2>/dev/null)" = "$upstream_url" ] &&
+    [ "$(git -C "$checkout" remote get-url fork 2>/dev/null)" = "$url" ] &&
+    [ "$(git -C "$checkout" remote get-url --push --all fork 2>/dev/null)" = "$url" ]
+}
+
+remotes() {
+  [ -d "$checkout/.git" ] || die "No checkout at $checkout yet: set up the build tools first"
+  signed_in || die "Sign in to GitLab first"
+  cd "$checkout" || exit 1
+  local old keep forked path url
+  old=$(git remote get-url origin 2>/dev/null || true)
+  if [ -z "$old" ]; then
+    git remote add origin "$upstream_url"
+  elif [ "$old" != "$upstream_url" ]; then
+    # The old origin stays reachable under its own name.
+    keep=origin-old
+    case "$old" in *github.com*) git remote get-url github >/dev/null 2>&1 || keep=github ;; esac
+    git remote add "$keep" "$old" 2>/dev/null || git remote set-url "$keep" "$old"
+    git remote set-url origin "$upstream_url"
+    echo "origin was $old"
+  fi
+  forked=$(fork) || die "No fork of $upstream on your account: fork it on $host, then run this again"
+  read -r path url <<<"$forked"
+  if git remote get-url fork >/dev/null 2>&1; then
+    git remote set-url fork "$url"
+    local pushurl
+    pushurl=$(git config --get-all remote.fork.pushurl || true)
+    if [ -n "$pushurl" ] && [ "$pushurl" != "$url" ]; then
+      git config --unset-all remote.fork.pushurl
+      echo "fork pushed to $pushurl; it pushes to $url now"
+    fi
+  else
+    git remote add fork "$url"
+  fi
+  identity --local || die "Could not read your GitLab account for git's identity"
+  git fetch --quiet origin main || die "Could not fetch origin's main"
+  touch "$(git rev-parse --path-format=absolute --git-path dd-fetched)"
+  # Last, so a remotes run that stops early leaves the row to do again.
+  git config dd.fork "$url"
+  echo "origin $upstream · fork $path"
+}
+
+# The newest local branch with commits on origin/main, other than main and the lab branches made here.
+candidate() {
+  git -C "$checkout" rev-parse --verify --quiet origin/main >/dev/null || return 0
+  # --no-merged lists the branches with a commit that origin/main doesn't have, in one call.
+  git -C "$checkout" for-each-ref --no-merged origin/main --sort=-committerdate --format='%(refname:short)' refs/heads |
+    while read -r branch; do
+      case "$branch" in main | master | lab/*) continue ;; esac
+      echo "$branch"
+      break
+    done
+}
+
+# Fetches origin's main unless a fetch of it succeeded in the last few minutes. Its own marker, not
+# FETCH_HEAD, which git writes before a fetch that then fails.
+fetch_main() {
+  local marker
+  marker=$(git -C "$checkout" rev-parse --path-format=absolute --git-path dd-fetched 2>/dev/null) || return 1
+  [ -n "$(find "$marker" -mmin -5 2>/dev/null)" ] && git -C "$checkout" rev-parse --verify --quiet origin/main >/dev/null && return 0
+  timeout 30 git -C "$checkout" fetch --quiet origin main 2>/dev/null && touch "$marker"
+}
+
+# key=value lines: the installed commit, origin/main, how far main is ahead of it, and the merge request branch.
+status() {
+  local installed=${1:-} main behind
+  [ -d "$checkout/.git" ] || die "No checkout at $checkout"
+  fetch_main || echo "fetched=0"
+  main=$(git -C "$checkout" rev-parse --verify --quiet origin/main) || main=
+  echo "installed=$installed"
+  echo "main=$main"
+  if [ -n "$installed" ] && [ -n "$main" ] && git -C "$checkout" cat-file -e "$installed^{commit}" 2>/dev/null; then
+    behind=$(git -C "$checkout" rev-list --count "$installed..$main")
+    echo "behind=$behind"
+  fi
+  echo "branch=$(candidate)"
+  echo "remotes=$(remotes_ok && echo 1 || echo 0)"
+}
+
+# A worktree on its own branch from the installed build, where Lab builds of cherry-picked commits start.
+branch_installed() {
+  local commit=${1:-} short name dir
+  [[ $commit =~ ^[0-9a-f]{7,40}$ ]] || die "No installed commit to branch from"
+  [ -d "$checkout/.git" ] || die "No checkout at $checkout"
+  cd "$checkout" || exit 1
+  if ! git cat-file -e "$commit^{commit}" 2>/dev/null; then
+    git fetch --quiet origin main 2>/dev/null
+    git cat-file -e "$commit^{commit}" 2>/dev/null || git fetch --quiet origin "$commit" 2>/dev/null ||
+      die "The installed build ($commit) is not on origin"
+  fi
+  short=$(git rev-parse --short=7 "$commit")
+  name=lab/$short
+  dir=$(dirname "$checkout")/$(basename "$checkout")-lab-$short
+  if [ -d "$dir" ]; then
+    echo "$name at $dir"
+    return 0
+  fi
+  if git rev-parse --verify --quiet "refs/heads/$name" >/dev/null; then
+    git worktree add --quiet "$dir" "$name" || die "Could not add a worktree at $dir"
+  else
+    git worktree add --quiet -b "$name" "$dir" "$commit" || die "Could not add a worktree at $dir"
+  fi
+  echo "$name at $dir"
+}
+
+# Pushes the branch to the fork and opens GitLab's new merge request form for it; nothing is submitted here.
+mr() {
+  local branch=${1:-} forked path url count title description
+  [ -d "$checkout/.git" ] || die "No checkout at $checkout"
+  signed_in || die "Sign in to GitLab first"
+  remotes_ok || die "Set up the remotes first"
+  cd "$checkout" || exit 1
+  [ -n "$branch" ] || branch=$(candidate)
+  [ -n "$branch" ] || die "No branch with commits on origin/main"
+  git rev-parse --verify --quiet "refs/heads/$branch" >/dev/null || die "No branch $branch"
+  count=$(git rev-list --count "origin/main..$branch")
+  [ "$count" -gt 0 ] || die "$branch has no commits on origin/main"
+  forked=$(fork) || die "No fork of $upstream on your account"
+  read -r path url <<<"$forked"
+  title=$(git log --reverse --format=%s "origin/main..$branch" | head -1)
+  if [ "$count" = 1 ]; then
+    description=$(git log -1 --format=%b "$branch")
+  else
+    description=$(git log --reverse --format='- %s' "origin/main..$branch")
+  fi
+  [ "$(git remote get-url --push --all fork)" = "$url" ] ||
+    die "The fork remote pushes to $(git remote get-url --push --all fork | paste -sd ' '), not only $path: set up the remotes again"
+  git push --quiet -u fork "$branch" || die "Could not push $branch to $path"
+  "$glab" mr create --repo "$upstream" --head "$path" --source-branch "$branch" --target-branch main \
+    --title "$title" --description "$description" --push=false --web || die "glab could not open the merge request form"
+  echo "Opened the merge request form for $branch"
+}
+
+case "${1:-}" in
+  install) install_glab ;;
+  login) login ;;
+  signed-in) signed_in ;;
+  identity) identity --global ;;
+  remotes) if [ "${2:-}" = --check ]; then remotes_ok; else remotes; fi ;;
+  status) status "${2:-}" ;;
+  branch-installed) branch_installed "${2:-}" ;;
+  mr) mr "${2:-}" ;;
+  *) echo "usage: dd-gitlab install|login|signed-in|identity|remotes [--check]|status <commit>|branch-installed <commit>|mr [branch]" >&2; exit 2 ;;
+esac

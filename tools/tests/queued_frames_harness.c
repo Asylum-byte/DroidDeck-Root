@@ -14,6 +14,7 @@ void layer_last_geometry(int src[4], int dst[4], int *xform);
 void layer_test_rotate_t2_crop(int out_rot, int t2_w, int t2_h, const int r[8], int rr[8]);
 void test_blittable(struct vkp_image *img, int yes);
 void test_storage_ok(struct vkp_image *img, int yes);
+void test_sampled(struct vkp_image *img);
 void present_setup(void);
 void layer_setup(void);
 void ordinary_targets(void);
@@ -34,6 +35,8 @@ int layer_queue_reserve(void);
 struct vkp_draw;
 int present_render(int w, int h, const struct vkp_draw *draw);
 int present_quarantined(void);
+void present_swapchain(void);
+extern int swap_presents;
 
 #ifdef PART_PRESENT
 #include "vk_present.c"
@@ -101,6 +104,7 @@ void present_set_zoom(float zoom) { g_zoom = zoom; g_map.valid = 0; }
 void present_set_extent(int w, int h) { g_extent = g_caps_extent = (VkExtent2D){(uint32_t)w, (uint32_t)h}; g_map.valid = 0; }
 void test_blittable(struct vkp_image *img, int yes) { img->blit_dst = yes; }
 void test_storage_ok(struct vkp_image *img, int yes) { img->storage_ok = yes; }
+void test_sampled(struct vkp_image *img) { img->sampled = 1; }
 
 void present_setup(void) {
     g_dev_state = 1;
@@ -120,13 +124,23 @@ void present_setup(void) {
     g_vk.AllocateCommandBuffers(g_dev, &ai, g_cmds);
 }
 
-static VkResult acquire(VkDevice d, VkSwapchainKHR s, uint64_t t, VkSemaphore sem, VkFence f, uint32_t *i) { *i = 0; return VK_SUCCESS; }
+static VkResult acquire(VkDevice d, VkSwapchainKHR s, uint64_t t, VkSemaphore sem, VkFence f, uint32_t *i) { *i = 0; return gpu_import_fd(sem, -1); }
 int present_render(int w, int h, const struct vkp_draw *draw) {
     g_vk.AcquireNextImageKHR = acquire;
     g_swap_extra = vkp_framegen_extra_images();
     return vkp_render(w, h, draw, 1);
 }
 int present_quarantined(void) { return vkp_completion_unknown(); }
+int swap_presents;
+static VkResult swap_present(VkQueue q, const VkPresentInfoKHR *p) { swap_presents++; return VK_SUCCESS; }
+/* A screen of one image, for a frame that is drawn straight to it. */
+void present_swapchain(void) {
+    g_images = calloc(g_nimg = 1, sizeof(*g_images));
+    g_images[0] = (VkImage)(uintptr_t)9;
+    reset_sync();
+    create_present_semaphores();
+    g_vk.QueuePresentKHR = swap_present;
+}
 
 /* These bridge entry points are provided by the production bridge in Android builds.
  * The host harness keeps ZeroFG direct output disabled and exercises the legacy route. */
@@ -147,7 +161,19 @@ int test_clock(clockid_t id, struct timespec *t);
 static int fail_calloc;
 #define calloc(n, size) (fail_calloc ? NULL : calloc(n, size))
 #define clock_gettime test_clock
+#include <sys/ioctl.h>
+#include <linux/sync_file.h>
+#include <errno.h>
+int fail_sync_query;
+static int layer_ioctl(int fd, unsigned long request, void *arg) {
+    if (request != SYNC_IOC_FILE_INFO) return ioctl(fd, request, arg);
+    if (fail_sync_query) { errno = EIO; return -1; }
+    ((struct sync_file_info *)arg)->status = 1;
+    return 0;
+}
+#define ioctl layer_ioctl
 #include "sc_layer.c"
+#undef ioctl
 #include <assert.h>
 
 void ordinary_targets(void) {
@@ -487,10 +513,15 @@ static VkResult submit(VkQueue q, uint32_t n, const VkSubmitInfo *s, VkFence f) 
     nuses = 0;
     return VK_SUCCESS;
 }
+extern int fail_sync_query;
+static int pending_output;
 static int late_waits;   /* this many waits run out before the GPU is done */
+static int fail_wait;
 static VkResult wait_fences(VkDevice d, uint32_t n, const VkFence *f, VkBool32 all, uint64_t t) {
+    if (!t && pending_output) return VK_TIMEOUT;
     const uintptr_t i = (uintptr_t)*f;
     if (late_waits) { late_waits--; return VK_TIMEOUT; }
+    if (fail_wait) return VK_ERROR_OUT_OF_HOST_MEMORY;
     if (fences[i].signalled) return VK_SUCCESS;
     if (!t) return VK_TIMEOUT;
     assert(fences[i].pending);
@@ -676,6 +707,7 @@ int vkp_framegen_run(VkCommandBuffer c, VkImage s, VkImageView v, int w, int h, 
     return 0;
 }
 int vkp_framegen_queues(void) { return engine_on || t2_on; }
+int vkp_framegen_pass_queues(void) { return 0; }
 int vkp_framegen_queue_ready(int make_room) {
     if (!nflights) return 0;
     return bare || fences[(uintptr_t)flights[0].inputs].signalled || (make_room && nflights == VKP_QUEUE_FRAMES - 1);
@@ -874,7 +906,8 @@ void vkp_effects_forget_image(VkImage i) {}
 const void *vkp_framegen_device_features(VkInstance i, PFN_vkGetInstanceProcAddr p, VkPhysicalDevice d) { return NULL; }
 void vkp_framegen_device_ready(VkDevice d, VkQueue q, uint32_t f, int e) {}
 void vkp_framegen_device_lost(void) {}
-int vkp_framegen_active(void) { return 1; }
+static int framegen_off;
+int vkp_framegen_active(void) { return !framegen_off; }
 int vkp_framegen_lsfg_npu(void) { return 1; }
 void vkp_framegen_set_layer_timing(int layer) {}
 void vkp_framegen_set_paced_route(int composed) {}
@@ -882,6 +915,7 @@ void vkp_framegen_completed(void) {}
 void vkp_framegen_timing_submitted(void) {}
 void vkp_framegen_timing_completed(void) {}
 void vkp_framegen_timing_aborted(void) {}
+void vkp_framegen_history_lost(void) {}
 void vkp_framegen_pacer_abort(void) {}
 void vkp_framegen_output_planned(int k, int gens, int64_t *planned) { *planned = 0; }
 void zfg_discard_history_update(void) {}
@@ -906,7 +940,12 @@ void vkp_effects_begin_frame(void) {
     vkp_queue_settle();
     frozen = present_quarantined();
 }
-int blendp_draw(VkCommandBuffer c, VkImage s, VkFormat sf, int sw, int sh, int sg, VkImage d, VkFormat df, int dw, int dh, const VkImageBlit *b) { return -1; }
+static int blend_waits;
+/* A blended draw whose cache is full settles the queued frames before it frees the oldest entry. */
+int blendp_draw(VkCommandBuffer c, VkImage s, VkFormat sf, int sw, int sh, int sg, VkImage d, VkFormat df, int dw, int dh, const VkImageBlit *b) {
+    if (blend_waits) { vkp_queue_settle(); blend_waits = 0; }
+    return -1;
+}
 struct droiddeck_color;
 int droiddeck_color_requested(void) { return 0; }
 float droiddeck_color_sdr_white(void) { return 203.0f; }
@@ -918,7 +957,7 @@ void droiddeck_color_frame_shown(const struct droiddeck_color *c, int path, uint
 static struct vkp_draw draw;
 static void frame(void) {
     frame_number++;
-    assert(sc_layer_present_generated(&draw, 1, NULL, 64, 64, 1, NULL) >= 0);
+    assert(sc_layer_present_generated(&draw, 1, NULL, 64, 64, 1, NULL, NULL) >= 0);
 }
 static void drain(void) {
     for (int i = 0; i < 200; i++) { finish(1); sc_layer_queue_pump(0); refresh(); }
@@ -997,6 +1036,23 @@ static void upscale(void) {
 }
 
 /* Tier 1 direct-compose into Queued(k) + direct-to-display-AHB LsfgGenerate skips g_scene and generated blits. */
+static void tier1_pending_output(int direct) {
+    direct_compose_on = direct;
+    layer_storage_ok(direct);
+    frame();
+    finish(1);
+    sc_layer_queue_pump(0);
+    assert(sc_layer_queue_fd() >= 0 && !nshown);
+    finish(1);
+    fail_sync_query = pending_output = 1;
+    sc_layer_queue_pump(0);
+    assert(sc_layer_queue_needs_retry() && sc_layer_queue_fd() < 0 && !nshown);
+    pending_output = 0;
+    sc_layer_queue_pump(0);
+    assert(!sc_layer_queue_needs_retry() && nshown == 3 && in_order() == 1 && !blocked && !idles);
+    assert((direct_gen_hits > 0) == direct);
+}
+
 static void direct_tier1(void) {
     direct_compose_on = 1;
     layer_storage_ok(1);
@@ -1139,7 +1195,7 @@ static void tier2_rot_crop(void) {
         present_set_zoom(cases[c].zoom);
         for (int i = 0; i < 4; i++) {
             frame_number++;
-            assert(sc_layer_present_generated(&draw, 1, NULL, 1280, 720, 1, NULL) >= 0);
+            assert(sc_layer_present_generated(&draw, 1, NULL, 1280, 720, 1, NULL, NULL) >= 0);
             for (int e = 0; e < 3; e++) { finish(1); sc_layer_queue_pump(0); refresh(); }
         }
         drain();
@@ -1167,7 +1223,7 @@ static void tier2_rot_crop(void) {
         present_set_zoom(ov_cases[c].zoom);
         for (int i = 0; i < 4; i++) {
             frame_number++;
-            assert(sc_layer_present_generated(&draw, 1, NULL, 1280, 720, 1, NULL) >= 0);
+            assert(sc_layer_present_generated(&draw, 1, NULL, 1280, 720, 1, NULL, NULL) >= 0);
             for (int e = 0; e < 3; e++) { finish(1); sc_layer_queue_pump(0); refresh(); }
         }
         drain();
@@ -1288,7 +1344,7 @@ static void swapping(void) {
     drain_completions_now();
     assert(!sc_layer_game_arriving());
     layer_swap_next(1);
-    assert(sc_layer_present_generated(&draw, 1, NULL, 64, 64, 1, NULL) < 0);
+    assert(sc_layer_present_generated(&draw, 1, NULL, 64, 64, 1, NULL, NULL) < 0);
     assert(layer_swap_pending() && !ncompletions);
     assert(!sc_layer_game_arriving());
     frame();
@@ -1308,7 +1364,7 @@ static void swapping(void) {
     drain_completions_now();
     frame();
     layer_swap_next(1);
-    assert(sc_layer_present_generated(&draw, 1, NULL, 64, 64, 1, NULL) < 0);
+    assert(sc_layer_present_generated(&draw, 1, NULL, 64, 64, 1, NULL, NULL) < 0);
     assert(layer_swap_pending() && sc_layer_game_arriving());
     drain_completions_now();
     assert(!sc_layer_game_arriving());
@@ -1378,12 +1434,28 @@ static void marks(void) {
     drain();
 }
 
+/* What one frame used is waited for without the frames after it, and without the whole GPU. */
+static void frame_use(void) {
+    const struct vkp_queue_use first = vkp_queue_next();
+    frame();
+    const uint64_t of_first = vkp_queue_mark();
+    const struct vkp_queue_use second = vkp_queue_next();
+    frame();
+    const uint64_t of_second = vkp_queue_mark();
+    assert(!vkp_queue_passed(of_first) && vkp_queue_wait(first));
+    assert(blocked == 1 && vkp_queue_passed(of_first) && !vkp_queue_passed(of_second));
+    assert(vkp_queue_wait(first) && blocked == 1 && !vkp_queue_passed(of_second));
+    assert(idles == 0 && !vkp_completion_unknown());
+    fail_wait = 1;   /* then it is not known that the GPU is done with it, and nothing more is drawn */
+    assert(!vkp_queue_wait(second) && vkp_completion_unknown());
+}
+
 /* The GPU refuses a frame, the pass that shows one, or that pass's fence: frames are waited for from then on. */
 static void refused(const char *what) {
     for (int i = 0; i < 20; i++) { frame(); finish(3); sc_layer_queue_pump(0); refresh(); }
     if (!strcmp(what, "frame")) fail_submit = 1;
     frame_number++;
-    sc_layer_present_generated(&draw, 1, NULL, 64, 64, 1, NULL);
+    sc_layer_present_generated(&draw, 1, NULL, 64, 64, 1, NULL, NULL);
     fail_submit = 0;
     frame();
     finish(2);
@@ -1444,13 +1516,13 @@ static void split_frame(int how) {
     for (int i = 0; i < 2; i++) {
         const int before = submitted, splits_before = splits;
         split = how;
-        sc_layer_present_generated(&draw, 1, NULL, 64, 64, 1, NULL);
+        sc_layer_present_generated(&draw, 1, NULL, 64, 64, 1, NULL, NULL);
         assert(splits == splits_before + 1);
         assert(submitted - before >= (how == SPLIT || how == SPLIT_LATE ? 2 : how != SPLIT_FIRST_FAILS));
         assert(!present_quarantined());
         split = fail_submit = fail_begin = 0;
         const int good = submitted;
-        sc_layer_present_generated(&draw, 1, NULL, 64, 64, 1, NULL);
+        sc_layer_present_generated(&draw, 1, NULL, 64, 64, 1, NULL, NULL);
         assert(submitted > good);
     }
 }
@@ -1485,10 +1557,10 @@ static void moved_images(void) {
 
     const struct vkp_draw *d = shm_frame();
     fail_submit = 1;
-    sc_layer_present_generated(d, 1, NULL, 64, 64, 1, NULL);
+    sc_layer_present_generated(d, 1, NULL, 64, 64, 1, NULL, NULL);
     assert(!shm_in_general());
     fail_submit = 0;
-    sc_layer_present_generated(d, 1, NULL, 64, 64, 1, NULL);
+    sc_layer_present_generated(d, 1, NULL, 64, 64, 1, NULL, NULL);
     assert(shm_in_general());
 }
 
@@ -1514,9 +1586,27 @@ static void begin_frame_quarantine(int queued) {
     frame();
     fail_idle = begin_frame_waits = 1;
     const int before = submitted, begun_before = begun;
-    if (queued) sc_layer_present_generated(&draw, 1, NULL, 64, 64, 1, NULL);
+    if (queued) sc_layer_present_generated(&draw, 1, NULL, 64, 64, 1, NULL, NULL);
     else assert(present_render(64, 64, &draw) == -1);
     assert(begun == begun_before + 1 && frozen && present_quarantined() && submitted == before);
+}
+
+/* A blended draw's wait fails while the screen's frame is recorded: the frame is neither submitted nor presented. Without
+   frame generation, which looks at the GPU's state after the engine, nothing else stops it. */
+static void blend_quarantine(void) {
+    present_swapchain();
+    test_sampled(draw.img);
+    draw.blend = framegen_off = 1;
+    assert(present_render(64, 64, &draw) == 0 && submitted == 1 && swap_presents == 1);
+    finish(1);
+    sems[subs[0].sem].signalled = 0;   /* the screen has shown it */
+    framegen_off = 0;
+    frame();
+    fail_idle = blend_waits = framegen_off = 1;
+    const int before = submitted, idles_before = idles;
+    assert(present_render(64, 64, &draw) == -1);
+    assert(!blend_waits && idles == idles_before + 1 && present_quarantined());
+    assert(submitted == before && swap_presents == 1);
 }
 
 static void framegen_resize_quarantine(void) {
@@ -1749,11 +1839,14 @@ int main(int argc, char **argv) {
     else if (!strcmp(name, "queued-then-hidden")) queued_then_hidden();
     else if (!strcmp(name, "off")) off();
     else if (!strcmp(name, "marks")) marks();
+    else if (!strcmp(name, "frame-use")) frame_use();
     else if (!strcmp(name, "ordinary-targets")) ordinary_targets();
     else if (!strcmp(name, "close-frames")) close_frames();
     else if (!strcmp(name, "uneven")) uneven();
     else if (!strcmp(name, "upscale")) upscale();
     else if (!strcmp(name, "direct-tier1")) direct_tier1();
+    else if (!strcmp(name, "tier1-pending")) tier1_pending_output(0);
+    else if (!strcmp(name, "tier1-direct-pending")) tier1_pending_output(1);
     else if (!strcmp(name, "direct-after-a-pause")) direct_after_a_pause();
     else if (!strcmp(name, "tier2")) tier2();
     else if (!strcmp(name, "tier2-npu-shared")) tier2_npu_shared();
@@ -1769,6 +1862,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(name, "begin-frame-quarantine")) begin_frame_quarantine(0);
     else if (!strcmp(name, "queued-begin-frame-quarantine")) begin_frame_quarantine(1);
     else if (!strcmp(name, "framegen-resize-quarantine")) framegen_resize_quarantine();
+    else if (!strcmp(name, "blend-quarantine")) blend_quarantine();
     else if (!strcmp(name, "recording-refused")) recording_refused();
     else if (!strcmp(name, "undrawable")) undrawable();
     else if (!strcmp(name, "cut-floor-1") || !strcmp(name, "cut-floor-2")) cut_floor(name[10] == '2');

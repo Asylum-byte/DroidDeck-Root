@@ -319,7 +319,7 @@ class DmabufTrialTest(unittest.TestCase):
         self.assertLess(trial, body.index("import_linear_dmabuf("))
         self.assertLess(trial, body.index("AllocateMemory("))
         self.assertIn("if (!importable && (as_blit_dst || modifier != 0)) return NULL;", body)
-        self.assertLess(body.index("if (padded_target || !importable) { free(img); return NULL; }"), body.index("AllocateMemory("))
+        self.assertLess(body.index("if (padded_target || !importable || implicit_linear) { free(img); return NULL; }"), body.index("AllocateMemory("))
 
     def test_a_custom_driver_that_did_not_load_is_not_trusted(self):
         text = (SRC / "vk_loader.c").read_text()

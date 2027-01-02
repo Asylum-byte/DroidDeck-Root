@@ -10,6 +10,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
+private const val TURBO_HALF_PERIOD_MS = 50L
+
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], manifest = Config.NONE, shadows = [JoyConPadTest.RecordingWriter::class])
 class InputSurfaceSourceTest {
@@ -72,6 +74,38 @@ class InputSurfaceSourceTest {
         assertEquals("key:57:true", events.last())
         a.release()
         assertEquals("key:57:false", events.last())
+    }
+
+    @Test fun threeShotsAtFivePerSecondStopEvenIfTheButtonStaysDown() {
+        bind("first" to InputAction.Keys(listOf(29)))
+        val a = source(button("first").copy(turbo = true, turboSettings = TurboSettings(5, 3)))
+        val looper = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        a.update(1f)
+        looper.idleFor(java.time.Duration.ofMillis(199))
+        assertEquals(listOf("key:29:true", "key:29:false"), events)
+        looper.idleFor(java.time.Duration.ofMillis(201))
+        assertEquals(5, events.size)
+        looper.idleFor(java.time.Duration.ofMillis(800))
+        a.update(1f)
+        assertEquals(List(3) { listOf("key:29:true", "key:29:false") }.flatten(), events)
+        a.update(0f); a.update(1f)
+        assertEquals(7, events.size)
+        a.release()
+        looper.idleFor(java.time.Duration.ofMillis(800))
+        assertEquals(8, events.size)
+    }
+
+    @Test fun limitedTurboToggleUnlatchesAndCanStartAnotherBurst() {
+        bind("first" to InputAction.Native(InputControl.B))
+        val a = source(button("first").copy(toggle = true, turbo = true, turboSettings = TurboSettings(10, 2)))
+        val looper = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        repeat(2) {
+            a.update(1f); a.update(0f)
+            looper.idleFor(java.time.Duration.ofMillis(120))
+            assertTrue(a.latched && state().isDown(PadState.B))
+            looper.idleFor(java.time.Duration.ofMillis(100))
+            assertFalse(a.latched || state().isDown(PadState.B))
+        }
     }
 
     @Test fun aTurboButtonRepeatsWhileHeldAndLetsGoOnRelease() {

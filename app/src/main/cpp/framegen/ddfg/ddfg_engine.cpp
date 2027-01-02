@@ -218,6 +218,11 @@ uint32_t Engine::plan(uint32_t capacity) const {
     return std::min({want, capacity, kMaxGenerations});
 }
 
+void Engine::setPhases(const float* phases, uint32_t count) {
+    phaseCount_ = phases ? std::min(count, kMaxGenerations) : 0;
+    for (uint32_t i = 0; i < phaseCount_; ++i) phases_[i] = phases[i];
+}
+
 void Engine::process(VkCommandBuffer cmd, VkImage source, uint32_t w, uint32_t h,
                      uint32_t generations) {
     if (!valid()) return;
@@ -335,7 +340,9 @@ bool Engine::generateInto(VkCommandBuffer cmd, uint32_t generation, uint32_t cou
     dd_.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
         VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &toWrite);
 
-    if (!fg_.record(cmd, prev.view, curr.view, targetView, alphaFor(generation, count), gmSlot_,
+    const float alpha = phaseCount_ == count && generation < phaseCount_
+        ? std::clamp(phases_[generation], 0.01f, 0.99f) : alphaFor(generation, count);
+    if (!fg_.record(cmd, prev.view, curr.view, targetView, alpha, gmSlot_,
                     generation, generation > 0, prev.frameId, curr.frameId)) {
         const bool copied = fallbackCopy();
         finishGeneration();
@@ -441,7 +448,7 @@ void Engine::updateGpuTiming() {
         if (overBudgetSamples_ >= 12) {
             if (activePreset_ < 2) nextPreset = activePreset_ + 1;
             else overBudgetSamples_ = 0;
-        } else if (underBudgetSamples_ >= 90) {
+        } else if (underBudgetSamples_ >= stepUpSamples_) {
             if (activePreset_ > 0) nextPreset = activePreset_ - 1;
             else underBudgetSamples_ = 0;
         }
@@ -450,6 +457,13 @@ void Engine::updateGpuTiming() {
             Config effective = cfg_;
             effective.perfPreset = nextPreset;
             if (fg_.configure(effective) && fg_.valid()) {
+                // A heavier preset that did not fit is tried again only after twice as long.
+                if (nextPreset < activePreset_) {
+                    steppedUp_ = true;
+                } else if (steppedUp_) {
+                    steppedUp_ = false;
+                    stepUpSamples_ = std::min(stepUpSamples_ * 2, 90u * 64u);
+                }
                 activePreset_ = nextPreset;
                 overBudgetSamples_ = underBudgetSamples_ = 0;
                 DDFG_LOGI("auto preset: gpu=%.2fms avg budget=%.2fms -> preset=%d",

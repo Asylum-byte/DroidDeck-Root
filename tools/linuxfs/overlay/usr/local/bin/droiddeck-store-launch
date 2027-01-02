@@ -58,7 +58,7 @@ def find_store_game(argv, depth=MAX_DEPTH):
     for raw in argv:
         arg = raw.strip().strip('"').strip("'").replace("\\", "/")
         low = arg.lower()
-        if not (low.endswith(LAUNCHER) or low.endswith(".exe") or low.endswith(".bat") or MAC_PROGRAM in low) or "/" not in arg:
+        if not (low.endswith(LAUNCHER) or low.endswith(".exe") or low.endswith(".bat") or low.endswith(".cmd") or MAC_PROGRAM in low) or "/" not in arg:
             continue
         folder = Path(arg).parent
         for _ in range(depth):
@@ -2425,7 +2425,8 @@ def steam_ea_cloud(launch_dir, way, game, app_id, folder):
     if answer is None:
         log("cloud ea %s down result=timeout" % game)
     else:
-        log("cloud ea %s down result=%s files=%s reason=%s" % (game, answer.get("result", "?"), answer.get("files", 0), answer.get("reason", "")))
+        log("cloud ea %s down result=%s files=%s conflicts=%s reason=%s" % (
+            game, answer.get("result", "?"), answer.get("files", 0), answer.get("conflicts", 0), answer.get("reason", "")))
 
 
 def gog_script_actions(folder, name):

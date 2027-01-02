@@ -574,6 +574,14 @@ object SessionPrefs {
         prefs(context).edit().putStringSet("libraryFavorites", keys.toSet()).apply()
     }
 
+    fun libraryTags(context: Context): Set<String> = prefs(context).getStringSet("libraryTags", null)?.toSet().orEmpty()
+
+    fun libraryTagNames(context: Context): Set<String> = prefs(context).getStringSet("libraryTagNames", null)?.toSet().orEmpty()
+
+    fun setLibraryTags(context: Context, tags: Set<String>, names: Set<String>) {
+        prefs(context).edit().putStringSet("libraryTags", tags.toSet()).putStringSet("libraryTagNames", names.toSet()).apply()
+    }
+
     fun storesTabOrderCustomized(context: Context): Boolean =
         prefs(context).getBoolean("storesTabOrderCustomized", false)
 
@@ -712,7 +720,9 @@ object SessionPrefs {
     private fun idList(raw: String?): List<String> = raw.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
     val RATING_SORTS = setOf("metacriticDesc", "steamRatingDesc")
-    val STORES_SORTS = listOf("lastPlayed", "recentlyInstalled", "titleAsc", "titleDesc", "sizeDesc", "sizeAsc", "releaseDateDesc") + RATING_SORTS
+    val STORY_SORTS = setOf("storyAsc", "storyDesc")
+    val GAME_ONLY_SORTS = RATING_SORTS + STORY_SORTS
+    val STORES_SORTS = listOf("lastPlayed", "recentlyInstalled", "titleAsc", "titleDesc", "sizeDesc", "sizeAsc", "releaseDateDesc") + GAME_ONLY_SORTS
     val STORES_VIEWS = listOf("cards", "capsules", "list")
     const val DEFAULT_STORES_VIEW = "capsules"
 
@@ -1302,6 +1312,12 @@ object SessionPrefs {
 
     fun setDirectAudio(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean("directAudio", on).apply()
+    }
+
+    fun surroundSound(context: Context): Boolean = prefs(context).getBoolean("surroundSound", true)
+
+    fun setSurroundSound(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("surroundSound", on).apply()
     }
 
     fun micEnabled(context: Context): Boolean = prefs(context).getBoolean("mic", false)
@@ -2020,6 +2036,12 @@ object SessionPrefs {
             .onFailure { android.util.Log.e("GameEnvironment", "Could not update game environment", it) }
     }
 
+    fun steamDeckIdentity(context: Context): Boolean = prefs(context).getBoolean("steamDeckIdentity", false)
+
+    fun setSteamDeckIdentity(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean("steamDeckIdentity", enabled).apply()
+    }
+
     fun steamClientArch(context: Context): String = prefs(context).getString("steamClientArch", null) ?: "arm64"
 
     fun setSteamClientArch(context: Context, id: String) {
@@ -2406,6 +2428,7 @@ object SessionPrefs {
     private val upscalerLabels = mapOf(
         0 to R.string.sprefs_upscaler_linear, 2 to R.string.sprefs_upscaler_nearest,
         8 to R.string.sprefs_upscaler_gsr_quality, 6 to R.string.sprefs_upscaler_sharpen,
+        UPSCALER_NPU to R.string.sprefs_upscaler_npu,
     )
 
     /** The NPU filter is offered only with a working NPU, or while it is the saved choice, so that its name still shows. */
@@ -2482,10 +2505,9 @@ object SessionPrefs {
         liveFrameGen: FrameGen.Mode?,
         afterMayBeUnavailable: Boolean,
         appliesToLiveOutput: Boolean = true,
-        lsfg4: Boolean = false,
     ): Boolean? = if (liveFrameGen == null || liveFrameGen.engine == FrameGen.ENGINE_OFF) null else autoUpscaleOrderHint(
         upscaler,
-        lsfgNpu = runsLsfgNpu(liveFrameGen, lsfg4),
+        lsfgNpu = runsLsfgNpu(liveFrameGen),
         afterMayBeUnavailable = afterMayBeUnavailable,
         appliesToLiveOutput = appliesToLiveOutput,
     )
@@ -2496,16 +2518,15 @@ object SessionPrefs {
      * generation, with what overrides it, and never one of the in-game menu's two lines, which name the order in use.
      */
     @StringRes
-    fun autoUpscaleOrderRule(upscaler: Int, frameGen: FrameGen.Mode, lsfg4: Boolean = false): Int =
-        if (autoUpscaleAfterFrameGen(upscaler, runsLsfgNpu(frameGen, lsfg4))) {
+    fun autoUpscaleOrderRule(upscaler: Int, frameGen: FrameGen.Mode): Int =
+        if (autoUpscaleAfterFrameGen(upscaler, runsLsfgNpu(frameGen))) {
             R.string.display_upscale_order_rule_after
         } else {
             R.string.display_upscale_order_rule_before
         }
 
-    /** LSFG 4 has no NPU path, so its NPU request does not count until LSFG 3.1 runs again. */
-    private fun runsLsfgNpu(frameGen: FrameGen.Mode, lsfg4: Boolean): Boolean =
-        frameGen.engine == FrameGen.ENGINE_LSFG && frameGen.npu && !lsfg4
+    private fun runsLsfgNpu(frameGen: FrameGen.Mode): Boolean =
+        frameGen.engine == FrameGen.ENGINE_LSFG && frameGen.npu
 
     fun upscaler(context: Context): Int = canonicalUpscaler(prefs(context).getInt("upscaler", 2))
 
@@ -2934,7 +2955,8 @@ object SessionPrefs {
             enabled = unfoldedControls(context),
             foldable = SessionDisplay.foldable(context),
             controllerConnected = com.droiddeck.launcher.input.PadBridge.anyControllerConnected() ||
-                com.droiddeck.launcher.input.SteamControllerBle.connected,
+                com.droiddeck.launcher.input.SteamControllerBle.connected ||
+                com.droiddeck.launcher.input.SteamControllerUsb.connected,
             keepWithController = unfoldedControlsWithController(context),
             gamepadAvailable = mode == SessionService.MODE_STEAM && builtinPad(context),
             pip = pip, width = width, height = height,

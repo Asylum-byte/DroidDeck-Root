@@ -105,7 +105,8 @@ object StoreLaunch {
             lines += "del \"%~dp0$EA_ENV\""
             lines += ":run"
             lines += "if exist \"$EA_ORIGIN\" start \"\" \"$EA_ORIGIN\""
-            lines += "$run %*"
+            // A script run without call never returns to the lines below it.
+            lines += if (com.droiddeck.launcher.frontend.GameExePicker.isBatchScript(sidecar.exe)) "call $run %*" else "$run %*"
             lines += "taskkill /f /im Origin.exe >nul 2>&1"
         } else if (sidecar.store == Store.GOG) {
             lines += "$run %*"
@@ -118,7 +119,7 @@ object StoreLaunch {
             lines += ":run"
             lines += run
         } else {
-            lines += run
+            lines += "$run %*"
         }
         return lines.joinToString("\r\n") + "\r\n"
     }
@@ -191,7 +192,7 @@ object StoreLaunch {
     private val SESSION_LAUNCHERS = setOf(Store.EA)
 
     fun runsPicked(folder: File, sidecar: StoreGameSidecar, exe: File): Boolean =
-        sidecar.store in SESSION_LAUNCHERS && sidecar.launcher == LAUNCHER && exe.isFile &&
+        sidecar.store in SESSION_LAUNCHERS && sidecar.launcher == LAUNCHER && exe.isFile && exe.name != LAUNCHER &&
             runCatching { exe.canonicalPath.startsWith(folder.canonicalPath + File.separator) }.getOrDefault(false)
 
     fun launching(folder: File, sidecar: StoreGameSidecar, picked: File?): StoreGameSidecar {

@@ -59,9 +59,14 @@ object GameFacts {
 
     fun cachedSteamApp(context: Context, title: String): Lookup<Long>? = cached(context, "steam-app", title, readSteamApp)
 
+    private fun readHltb(title: String): (JSONObject) -> Hltb? =
+        { o -> Hltb(o.optInt("main"), o.optInt("extras"), o.optInt("completionist"), o.optString("url").ifEmpty { hltbSearch(title) }).takeUnless { it.isEmpty } }
+
+    fun cachedHltb(context: Context, title: String): Lookup<Hltb>? = cached(context, "hltb", title, readHltb(title))
+
     fun hltb(context: Context, title: String): Hltb? =
         remembered(context, "hltb", title,
-            read = { o -> Hltb(o.optInt("main"), o.optInt("extras"), o.optInt("completionist"), o.optString("url").ifEmpty { hltbSearch(title) }).takeUnless { it.isEmpty } },
+            read = readHltb(title),
             write = { o, v -> o.put("main", v.main).put("extras", v.extras).put("completionist", v.completionist).put("url", v.url) },
         ) { searchHltb(title) }
 

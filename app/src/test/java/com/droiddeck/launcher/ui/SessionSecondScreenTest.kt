@@ -102,6 +102,22 @@ class SessionSecondScreenTest {
         assertEquals(SecondScreenMode.CUSTOM_CONTROLS, selected)
     }
 
+    @Test @Config(qualifiers = "w800dp-h360dp-land")
+    fun touchLayoutShortcutsAreAccessibleWithoutOpeningControllerSettings() {
+        val opened = mutableListOf<String>()
+        compose.setContent {
+            DroidDeckTheme {
+                SessionDrawer(true, SessionDrawerPage.CONTROLLER, false, {},
+                    actions(true, emptyList(), editLayout = { opened += "edit" }, openLayouts = { opened += "library" },
+                        openSettings = { opened += "settings" }))
+            }
+        }
+        compose.onNodeWithTag("input-edit-layout").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("input-open-layouts").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("input-profile-edit").assertIsDisplayed().performClick()
+        assertEquals(listOf("edit", "library", "settings"), opened)
+    }
+
     @Test fun onScreenOpacitySliderExposesTheRangeAndUpdatesTheLiveSetting() {
         val changed = mutableListOf<Int>()
         compose.setContent {
@@ -586,11 +602,13 @@ class SessionSecondScreenTest {
         controller: ControllerPrefs.Settings? = null, onOpacity: (Int) -> Unit = {},
         monitorSize: Pair<Int, Int>? = null, monitorResolution: String? = null,
         onMonitorResolution: (String) -> Unit = {},
+        editLayout: (() -> Unit)? = null, openLayouts: (() -> Unit)? = null, openSettings: () -> Unit = {},
         select: (SecondScreenMode) -> Unit = {}) =
-        DrawerActions(steam = steam, desktop = desktop, direct = direct, onInputSelection = onInputSelection,
+        DrawerActions(steam = steam, desktop = desktop, direct = direct,
             picturePosition = picturePosition, onPicturePosition = onPicturePosition,
             isHomeApp = false, androidApps = emptyList(), hudOn = false,
             controller = controller, onControllerOpacity = onOpacity,
+            onEditLayout = editLayout, inputMenu = InputMenuActions(openSettings, openLayouts ?: openSettings, onInputSelection),
             micAvailable = micAvailable, micEnabled = micEnabled, onMicEnabled = onMic,
             frameGen = FrameGen.Mode.OFF, lossless = Lossless.State.NONE, oscMode = "never",
             suspendPolicy = "auto", backActionsInverted = false,

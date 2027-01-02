@@ -153,6 +153,61 @@ class InputLibraryTest {
         }
     }
 
+    @Test fun imagePanUsesTheVisibleShapeAndClampsToTheAvailablePixels() {
+        val centered = InputImageCrop()
+        val wide = centered.moved(50f, 25f, 1f, 200f, 100f, 4f)
+        assertEquals(InputImageCrop(1f, .5f, 0f), wide)
+        assertEquals(InputImageCrop(1f, -1f, 0f), wide.moved(-300f, -120f, .5f, 200f, 100f, 4f))
+        val tall = centered.moved(50f, -150f, 2f, 200f, 100f, 1f)
+        assertEquals(InputImageCrop(2f, .5f, -1f), tall)
+        assertEquals(InputImageCrop(5f, 1f, 1f), tall.moved(800f, 1200f, 9f, 200f, 100f, 1f))
+    }
+
+    @Test fun perEdgeSettingsAndIndependentButtonLayersSurviveReload() {
+        val library = InputLibraries.read(context)
+        val base = library.layout("game", InputRole.PRIMARY)!!
+        val area = InputSafeArea(true, 6).withMargin(SafeEdge.LEFT, 0).withMargin(SafeEdge.BOTTOM, 30)
+            .withCutout(SafeEdge.LEFT, false)
+        val key = InputSurfaceElement(InputControl.A, .3f, .4f, .2f, .1f, id = "run", image = "symbol.png",
+            icon = InputButtonIcons.MENU, imageCrop = InputImageCrop(2.5f, -.7f, .5f),
+            turbo = true, turboSettings = TurboSettings(7, 6),
+            decoration = InputDecoration("bg.png", 0xff456def.toInt(), 0, InputImageCrop(1.3f, .6f, -.4f)))
+        val saved = base.copy(elements = base.elements + key, safeArea = area)
+        val decoded = InputLibraries.decode(InputLibraries.encode(library.withLayout(saved).validate()))!!
+        val after = decoded.layout("game", InputRole.PRIMARY)!!
+        assertEquals(saved.elements, after.elements)
+        assertEquals(area, after.safeArea)
+        assertEquals(InputSafeArea(true, 20), after.safeArea.withMargin(null, 20).withCutout(null, true))
+    }
+
+    @Test fun customBackgroundAndTextRoundTripWithoutChangingOlderControls() {
+        val original = InputLibraries.read(context)
+        val layout = original.layout("game", InputRole.PRIMARY)!!
+        val button = InputSurfaceElement(InputControl.A, .3f, .4f, .2f, .1f, id = "jump", name = "Jump",
+            buttonShape = InputButtonShape.PILL, buttonStyle = InputButtonStyle.GLASS,
+            backgroundColor = 0xff1778aa.toInt(), followBinding = true,
+            labelStyle = InputLabelStyle(135, bold = false, italic = true, color = 0xffabdcfe.toInt()))
+        val styled = original.copy(layouts = original.layouts.map {
+            if (it.id == layout.id) it.copy(elements = it.elements + button, safeArea = InputSafeArea(false, 18)) else it
+        })
+        val doc = JSONObject(InputLibraries.encode(styled))
+        assertEquals(InputSafeArea(false, 18), InputLibraries.decode(doc.toString())!!.layout("game", InputRole.PRIMARY)!!.safeArea)
+        fun buttons() = InputLibraries.decode(doc.toString())!!.layout("game", InputRole.PRIMARY)!!.elements
+        assertEquals(layout.elements + button, buttons())
+        val layouts = doc.getJSONArray("layouts")
+        val elements = (0 until layouts.length()).map(layouts::getJSONObject)
+            .single { it.getString("id") == layout.id }.getJSONArray("elements")
+        val custom = elements.getJSONObject(elements.length() - 1)
+        custom.put("buttonStyle", "unknown").getJSONObject("labelStyle").put("scale", 900)
+        assertEquals(button.copy(buttonStyle = InputButtonStyle.AUTO, labelStyle = button.labelStyle.copy(scale = 200)), buttons().last())
+        custom.remove("buttonStyle")
+        custom.remove("labelStyle")
+        custom.remove("backgroundColor")
+        custom.remove("followBinding")
+        assertEquals(button.copy(buttonStyle = InputButtonStyle.AUTO, labelStyle = InputLabelStyle.DEFAULT,
+            backgroundColor = null, followBinding = false), buttons().last())
+    }
+
     @Test fun revertingKeepsIntentionallyEmptyGamepadsEmpty() {
         val original = InputLibraries.read(context)
         val doc = JSONObject(InputLibraries.encode(original)).put("version", 16)

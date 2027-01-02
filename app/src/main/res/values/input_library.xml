@@ -142,4 +142,13 @@
     <string name="input_diagonal_neighbors">Neighboring directions</string>
     <string name="input_imported_keys_hint">Your old screen keys are saved as imported profiles below. Select one to use or edit it. Your current profile selections have been kept.</string>
     <string name="input_import_failed">The old screen keys could not be imported automatically. The original settings have been kept.</string>
+    <string name="input_button_style_glass">Glass</string>
+    <string name="input_label_size">Text size</string>
+    <string name="input_label_bold">Bold</string>
+    <string name="input_label_italic">Italic</string>
+    <string name="input_label_color">Text color</string>
+    <string name="input_keyboard_key">Keyboard key</string>
+    <string name="input_key_combo">Combination</string>
+    <string name="input_avoid_cutout">Avoid display cutout</string>
+    <string name="input_safe_margin">Safe margin</string>
 </resources>

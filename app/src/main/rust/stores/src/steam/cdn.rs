@@ -212,6 +212,17 @@ pub fn fetch_manifest_with_retry(
     }
 }
 
+/// Serves the appinfo when Steam's answer names no host.
+const APPINFO_HOST: &str = "clientconfig.steamstatic.com";
+
+pub fn appinfo_host(named: &str) -> &str {
+    if named.is_empty() {
+        APPINFO_HOST
+    } else {
+        named
+    }
+}
+
 /// HTTP-delivered PICS appinfo URL (large appinfo the CM did not inline).
 pub fn build_appinfo_url(http_host: &str, app_id: u32, sha: &[u8]) -> String {
     format!(
@@ -234,11 +245,15 @@ pub fn fetch_appinfo(
         return None;
     }
     let url = build_appinfo_url(http_host, app_id, sha);
-    let response = crate::steam::http::get(&url, timeout, ca_bundle_path).ok()?;
-    if response.status != 200 || response.body.is_empty() {
-        return None;
-    }
-    maybe_gunzip(response.body, MAX_APPINFO_BYTES)
+    let failed = match crate::steam::http::get(&url, timeout, ca_bundle_path) {
+        Ok(response) if response.status == 200 && !response.body.is_empty() => {
+            return maybe_gunzip(response.body, MAX_APPINFO_BYTES);
+        }
+        Ok(response) => format!("HTTP {}, {} bytes", response.status, response.body.len()),
+        Err(error) => error,
+    };
+    crate::steam::log(&format!("appinfo app={app_id} host={http_host}: {failed}"));
+    None
 }
 
 pub fn validate_manifest_response(
@@ -384,6 +399,12 @@ mod tests {
     #[test]
     fn hex_encodes_lowercase() {
         assert_eq!(hex_encode(&[0, 1, 0xab, 0xff]), "0001abff");
+    }
+
+    #[test]
+    fn appinfo_has_a_host_when_steam_names_none() {
+        assert_eq!(appinfo_host("cdn.example"), "cdn.example");
+        assert_eq!(appinfo_host(""), APPINFO_HOST);
     }
 
     #[test]

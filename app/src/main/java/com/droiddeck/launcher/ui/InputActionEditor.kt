@@ -1,14 +1,35 @@
 package com.droiddeck.launcher.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.input.*
 
@@ -20,8 +41,13 @@ internal class InputActionDraft(initial: InputAction) {
         private set
 
     fun switch(type: String, initial: () -> InputAction) {
+        select(if (typeOf(action) == type) action else drafts[type] ?: initial())
+    }
+
+    fun select(next: InputAction) {
         drafts[typeOf(action)] = action
-        action = drafts[type] ?: initial()
+        action = next
+        val type = typeOf(next)
         if (type != "native" && type != "disabled") localType = type
     }
 
@@ -39,6 +65,48 @@ internal fun InputAction.validAs(control: InputControl, element: InputSurfaceEle
     if (click) validForClick() else if (element != null) validFor(element) else validFor(control)
 
 @Composable
+internal fun InputTabs(labels: List<String>, active: Int, tags: List<String> = emptyList(), onPick: (Int) -> Unit) {
+    val bounds = remember(labels) { mutableStateMapOf<Int, Rect>() }
+    val colors = MaterialTheme.colorScheme
+    val tint = rememberUpdatedState(LocalPalette.current.signal)
+    val keyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    val style = LocalTextStyle.current.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val widths = remember(labels, style, measurer, density) {
+        labels.map { with(density) { maxOf(48.dp, measurer.measure(it, style, maxLines = 1).size.width.toDp() + 14.dp) } }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().background(colors.background, Shape12).padding(2.dp)) {
+        val space = (maxWidth - widths.reduce { a, b -> a + b }).coerceAtLeast(0.dp) / labels.size
+        val scroll = rememberScrollState()
+        val target = bounds[active]
+        LaunchedEffect(active, target, scroll.maxValue) {
+            if (target != null && scroll.maxValue > 0) {
+                val offset = (target.center.x - constraints.maxWidth / 2).toInt()
+                scroll.animateScrollTo(offset.coerceIn(0, scroll.maxValue), Motion.tw(230))
+            }
+        }
+        Box(Modifier.horizontalScroll(scroll)) {
+            Row(Modifier.selectableGroup()) {
+                labels.forEachIndexed { i, label ->
+                    val on = active == i
+                    val color by animateColorAsState(if (on && keyboard) tint.value else if (on) colors.onSurface else colors.onSurfaceVariant,
+                        Motion.tw(170), label = "tabInk")
+                    Box(Modifier.width(widths[i] + space).heightIn(min = 36.dp)
+                        .onGloballyPositioned { bounds[i] = it.boundsInParent() }
+                        .then(tags.getOrNull(i)?.let { Modifier.testTag(it) } ?: Modifier)
+                        .semantics { selected = on }.focusRow(role = Role.Tab) { onPick(i) }
+                        .padding(vertical = 3.dp), contentAlignment = Alignment.Center) {
+                        Text(label, style = style, color = color, maxLines = 1)
+                    }
+                }
+            }
+            ChipGlide(active, target, tint, GlideAxis.Horizontal, corner = 9.dp, fill = .2f, outline = .45f)
+        }
+    }
+}
+
+@Composable
 internal fun InputActionEditor(
     control: InputControl, current: InputAction, title: String, onBack: () -> Unit, onSave: (InputAction) -> Unit,
     element: InputSurfaceElement? = null, nativeTargets: Boolean = true, detail: String? = null,
@@ -53,7 +121,9 @@ internal fun InputActionEditor(
             modifier = Modifier.testTag("input-action-save")) { onSave(draft.action) } }) {
         properties?.invoke(this, draft.action)
         Spacer(Modifier.height(12.dp))
-        InputActionFields(host, control, draft, element, nativeTargets, click)
+        CompositionLocalProvider(LocalCompactSettings provides true, LocalInputEditor provides true) {
+            InputActionFields(host, control, draft, element, nativeTargets, click)
+        }
     }
 }
 
@@ -72,17 +142,21 @@ internal fun InputActionFields(
             .filter { it.validAs(control, element, click) }
     }
     val route = when (draft.action) { is InputAction.Native -> 0; InputAction.Disabled -> 2; else -> 1 }
-    SheetChips(listOf(stringResource(R.string.flow_route_pad), stringResource(R.string.flow_route_keys), stringResource(R.string.flow_route_none)), route, width = 64.dp) {
+    val labels = listOf(stringResource(R.string.flow_route_pad), stringResource(R.string.flow_route_keys), stringResource(R.string.flow_route_none))
+    val pick: (Int) -> Unit = {
         when (it) {
             0 -> draft.switch("native") { nativeOptions.firstOrNull() ?: InputAction.Disabled }
             2 -> draft.switch("disabled") { InputAction.Disabled }
             else -> draft.switch(draft.localType) { InputAction.Keys(listOf(28)) }
         }
     }
-    Spacer(Modifier.height(16.dp))
+    val dense = LocalInputEditor.current
+    if (dense) InputTabs(labels, route, onPick = pick)
+    else SheetChips(labels, route, width = 64.dp, onPick = pick)
+    if (!dense) Spacer(Modifier.height(16.dp))
     when (route) {
-        0 -> SettingsGroup(stringResource(R.string.flow_route_pad)) {
-            ChoiceRow(host, "native-target", stringResource(R.string.flow_acts_as), stringResource(R.string.input_controller_route_hint),
+        0 -> MappingGroup(stringResource(R.string.flow_route_pad)) {
+            ChoiceRow(host, "native-target", stringResource(R.string.flow_acts_as), if (dense) null else stringResource(R.string.input_controller_route_hint),
                 nativeOptions.map { option ->
                     val label = option.target?.let { kit?.label(it) ?: it.label }
                         ?: if (nativeTargets) stringResource(R.string.flow_as_itself,
@@ -92,7 +166,7 @@ internal fun InputActionFields(
                 },
                 draft.action as InputAction.Native) { draft.action = it }
         }
-        2 -> Text(stringResource(R.string.input_disabled_hint), Modifier.padding(16.dp))
+        2 -> Text(stringResource(R.string.input_disabled_hint), Modifier.padding(if (dense) 6.dp else 16.dp))
         else -> {
             val types = listOf("keys" to stringResource(R.string.input_keys), "mouse" to stringResource(R.string.input_mouse_click),
                 "command" to stringResource(R.string.input_command)) + if (control.dimensions == 2) listOf(
@@ -100,7 +174,7 @@ internal fun InputActionFields(
                 "directions" to stringResource(R.string.input_direction_keys)) else emptyList()
             val type = when (draft.action) { is InputAction.MouseButton -> "mouse"; is InputAction.Command -> "command";
                 is InputAction.Pointer -> "pointer"; is InputAction.Scroll -> "scroll"; is InputAction.Directions -> "directions"; else -> "keys" }
-            SettingsGroup(stringResource(R.string.input_action)) {
+            MappingGroup(stringResource(R.string.input_action)) {
                 ChoiceRow(host, "action-type", stringResource(R.string.input_action), null, types, type) {
                     draft.switch(it) { when (it) { "mouse" -> InputAction.MouseButton(272); "command" -> InputAction.Command(InputCommand.MENU);
                         "pointer" -> InputAction.Pointer(); "scroll" -> InputAction.Scroll();
@@ -117,7 +191,8 @@ internal fun InputActionFields(
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
                 when (val action = draft.action) {
-                    is InputAction.Keys -> ActionRow(stringResource(R.string.input_keys), actionLabel(action), stringResource(R.string.ctrl_edit), { keys = true })
+                    is InputAction.Keys -> if (dense) KeyBindingRow(action) { keys = true }
+                        else ActionRow(stringResource(R.string.input_keys), actionLabel(action), stringResource(R.string.ctrl_edit), { keys = true })
                     is InputAction.MouseButton -> ChoiceRow(host, "mouse-button", stringResource(R.string.input_mouse_click), null,
                         (272..274).map { it to actionLabel(InputAction.MouseButton(it)) }, action.code) { draft.action = InputAction.MouseButton(it) }
                     is InputAction.Command -> ChoiceRow(host, "command", stringResource(R.string.input_command), null,
@@ -149,10 +224,7 @@ internal fun InputActionFields(
             }
         }
     }
-    if (keys) KeyCombinationPicker(onDismiss = { keys = false }, initial = (draft.action as? InputAction.Keys)?.codes.orEmpty(),
-        sequence = true, sequenceLimit = 8, title = stringResource(R.string.input_keys), confirm = stringResource(R.string.gesture_save_changes), onAdd = {
-            draft.action = InputAction.Keys(it.sortedBy { code -> if (code in PC_MODIFIERS) 0 else 1 }); keys = false
-        })
+    if (keys) ActionKeyPicker(draft) { keys = false }
     direction?.let { at ->
         val action = draft.action as? InputAction.Directions ?: return@let
         val codes = listOf(action.up, action.right, action.down, action.left) + action.diagonals.orEmpty()
@@ -162,4 +234,43 @@ internal fun InputActionFields(
                 draft.action = InputAction.Directions(next[0], next[1], next[2], next[3], if (action.diagonals != null) next.drop(4) else null); direction = null
             })
     }
+}
+
+@Composable
+private fun KeyBindingRow(action: InputAction.Keys, edit: () -> Unit) {
+    val palette = LocalPalette.current
+    val context = LocalContext.current
+    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).background(palette.primary.copy(alpha = .08f), Shape12)
+        .testTag("input-edit-keys").focusRow(Shape12, onClick = edit).padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(Icons.Default.Keyboard, null, Modifier.size(20.dp), tint = palette.primary)
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            action.codes.forEachIndexed { index, code ->
+                if (index > 0) Text("+", color = palette.primary)
+                Text(pcKeyLabel(context, code), Modifier.background(palette.surface, androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).padding(horizontal = 9.dp, vertical = 5.dp),
+                    style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        Icon(Icons.Default.Edit, stringResource(R.string.ctrl_edit), Modifier.size(18.dp), tint = palette.primary)
+    }
+}
+
+@Composable
+private fun MappingGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+    if (LocalInputEditor.current) Column(content = content) else SettingsGroup(title, content = content)
+}
+
+@Composable
+internal fun ActionKeyPicker(draft: InputActionDraft, onDismiss: () -> Unit) {
+    ActionKeyPicker((draft.action as? InputAction.Keys)?.codes.orEmpty(), onDismiss, draft::select)
+}
+
+@Composable
+internal fun ActionKeyPicker(initial: List<Int>, onDismiss: () -> Unit, onPick: (InputAction.Keys) -> Unit) {
+    KeyCombinationPicker(onDismiss = onDismiss, initial = initial,
+        sequence = true, sequenceLimit = 8, onAdd = { codes ->
+            onPick(InputAction.Keys(codes.sortedBy { if (it in PC_MODIFIERS) 0 else 1 }))
+            onDismiss()
+        })
 }

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nss_download_error">无法验证模型。请从模型页面下载 High FP32 权重文件并导入。</string>
+    <string name="nss_file">使用本地权重文件</string>
+    <string name="nss_float">悬浮显示 NSS 数据</string>
+    <string name="nss_get">正在下载并验证 Arm NSS…</string>
+    <string name="nss_hint">根据 360p 采样重建 720p 图层。可能损失细节，或在运动时出现拖影。开启后会关闭 HexEn。</string>
+    <string name="nss_import">导入</string>
+    <string name="nss_install">配置</string>
+    <string name="nss_installed">配置完成。请在新会话中打开「补帧 → Arm NSS」。启动时，所选运算设备会编译模型的计算图。</string>
+    <string name="nss_license">Arm AI Model Community License</string>
+    <string name="nss_missing">请先退出到 DroidDeck 主界面，再到「更多 → NPU」中配置 Arm NSS。</string>
+    <string name="nss_model">神经超采样 · 高画质</string>
+    <string name="nss_motion">使用历史帧</string>
+    <string name="nss_rate">重建频率上限</string>
+    <string name="nss_runtime_error">运行组件下载失败。请检查网络和剩余空间，再重试。</string>
+    <string name="nss_setup">需从 Arm 和高通下载 54 MB 数据。DroidDeck 会在本机为 Hexagon 或 Adreno 构建模型。安装前请阅读 Arm AI Model Community License。</string>
+    <string name="nss_source">模型页面</string>
+    <string name="nss_start">正在启动 Arm NSS…</string>
+    <string name="nss_title">Arm NSS</string>
+</resources>

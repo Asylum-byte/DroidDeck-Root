@@ -47,6 +47,196 @@ class CloudSavesTest {
     private fun dir() = File(app.filesDir, "saves-${System.nanoTime()}").apply { mkdirs() }
     private val id get() = "g${System.nanoTime()}"
 
+    private fun handOver(game: String, prefix: File, dir: File, uid: String, cloud: Memory): Int {
+        val turn = CloudSaves.ownSteamSaves(app, game, prefix, uid)
+        CloudSaves.rememberSteamSaves(app, game, prefix, dir, RULES)
+        assertEquals(0, CloudSaves.steamDown(app, game, dir, turn, cloud, CloudSaves.steamSavesLeft(app, game, prefix)).conflicts)
+        return turn
+    }
+
+    @Test fun aNewOwnerGetsItsOwnCloudSavesAndSendsNoneTheEarlierOwnerLeft() {
+        val game = id; val prefix = dir(); val dir = dir()
+        val first = Memory().apply { files["slot0.sav"] = "one".toByteArray() to 1000L }
+        val turn = handOver(game, prefix, dir, "a", first)
+        File(dir, "slot1.sav").writeText("one too")
+        assertEquals("ok", CloudSaves.steamUp(app, game, dir, turn, first).result)
+        File(dir, "slot3.sav").writeText("never sent")
+
+        val second = Memory().apply {
+            files["slot0.sav"] = "two".toByteArray() to 1000L
+            files["slot1.sav"] = "two too".toByteArray() to 1000L
+        }
+        val next = handOver(game, prefix, dir, "b", second)
+        assertEquals("two", File(dir, "slot0.sav").readText())
+        assertEquals("two too", File(dir, "slot1.sav").readText())
+        CloudSaves.steamUp(app, game, dir, next, second)
+        assertEquals(emptyList<String>(), second.puts)
+        File(dir, "slot2.sav").writeText("two new")
+        CloudSaves.steamUp(app, game, dir, next, second)
+        assertEquals(listOf("slot2.sav"), second.puts)
+
+        val back = handOver(game, prefix, dir, "a", first)
+        assertEquals("one", File(dir, "slot0.sav").readText())
+        assertEquals("one too", File(dir, "slot1.sav").readText())
+        CloudSaves.steamUp(app, game, dir, back, first)
+        assertEquals(listOf("slot1.sav", "slot3.sav"), first.puts)
+    }
+
+    @Test fun aSaveNeverSentStaysAConflictForTheNextOwner() {
+        val game = id; val prefix = dir(); val dir = dir()
+        handOver(game, prefix, dir, "a", Memory())
+        File(dir, "slot0.sav").writeText("one")
+        val next = CloudSaves.ownSteamSaves(app, game, prefix, "b")
+        val second = Memory().apply { files["slot0.sav"] = "two".toByteArray() to 1000L }
+        assertEquals(1, CloudSaves.steamDown(app, game, dir, next, second, CloudSaves.steamSavesLeft(app, game, prefix)).conflicts)
+        assertEquals("one", File(dir, "slot0.sav").readText())
+        CloudSaves.steamUp(app, game, dir, next, second)
+        assertEquals(emptyList<String>(), second.puts)
+    }
+
+    @Test fun anInheritedSaveStaysAConflictWhenTheCloudGetsItsOwnLater() {
+        val game = id; val dir = dir(); File(dir, "slot0.sav").writeText("one")
+        val cloud = Memory()
+        CloudSaves.steamDown(app, game, dir, 1, cloud)
+        cloud.files["slot0.sav"] = "two".toByteArray() to 1000L
+        assertEquals(1, CloudSaves.steamDown(app, game, dir, 1, cloud).conflicts)
+        assertEquals("one", File(dir, "slot0.sav").readText())
+        CloudSaves.steamUp(app, game, dir, 1, cloud)
+        assertEquals(emptyList<String>(), cloud.puts)
+    }
+
+    @Test fun anUploadReportsTheConflictOfAnInheritedSave() {
+        val game = id; val dir = dir(); File(dir, "slot0.sav").writeText("one")
+        val cloud = Memory()
+        CloudSaves.steamDown(app, game, dir, 1, cloud)
+        cloud.files["slot0.sav"] = "two".toByteArray() to 1000L
+        assertEquals(1, CloudSaves.steamUp(app, game, dir, 1, cloud).conflicts)
+        assertEquals(emptyList<String>(), cloud.puts)
+    }
+
+    @Test fun savesPlayedAfterAFailedPreparationAreTheNewOwners() {
+        val game = id; val dir = dir()
+        File(dir, "slot0.sav").apply { writeText("one"); setLastModified(1_000_000L) }
+        File(dir, "slot1.sav").apply { writeText("two played"); setLastModified(3_000_000L) }
+        val cloud = Memory()
+        assertEquals("skipped", CloudSaves.steamUp(app, game, dir, 1, cloud).result)
+        assertEquals("ok", CloudSaves.steamDown(app, game, dir, 1, cloud, CloudSaves.LeftSaves(2_000_000L)).result)
+        assertEquals("ok", CloudSaves.steamUp(app, game, dir, 1, cloud).result)
+        assertEquals(listOf("slot1.sav"), cloud.puts)
+    }
+
+    @Test fun aTurnRemembersWhenItsOwnerCameIn() {
+        val game = id; val prefix = dir()
+        assertEquals(Long.MAX_VALUE, CloudSaves.steamSavesLeft(app, game, prefix).since)
+        val before = System.currentTimeMillis()
+        CloudSaves.ownSteamSaves(app, game, prefix, "a")
+        val since = CloudSaves.steamSavesLeft(app, game, prefix).since
+        assertTrue(since in before..System.currentTimeMillis())
+        CloudSaves.ownSteamSaves(app, game, prefix, "a")
+        assertEquals(since, CloudSaves.steamSavesLeft(app, game, prefix).since)
+    }
+
+    @Test fun aSaveWithALaterClockThanTheHandoverStaysTheEarlierOwners() {
+        val game = id; val prefix = dir(); val dir = dir()
+        File(dir, "slot0.sav").apply { writeText("one"); setLastModified(System.currentTimeMillis() + 86_400_000L) }
+        CloudSaves.ownSteamSaves(app, game, prefix, "a")
+        CloudSaves.rememberSteamSaves(app, game, prefix, dir, RULES)
+        val turn = CloudSaves.ownSteamSaves(app, game, prefix, "b")
+        File(dir, "slot1.sav").apply { writeText("two played"); setLastModified(1_000_000L) }
+        val cloud = Memory()
+        assertEquals("ok", CloudSaves.steamDown(app, game, dir, turn, cloud, CloudSaves.steamSavesLeft(app, game, prefix)).result)
+        assertEquals("ok", CloudSaves.steamUp(app, game, dir, turn, cloud).result)
+        assertEquals(listOf("slot1.sav"), cloud.puts)
+    }
+
+    @Test fun onlySavesTheRulesNameAreReadAtAHandover() {
+        val game = id; val prefix = dir(); val dir = dir()
+        File(dir, "slot0.sav").writeText("one")
+        File(dir, "movie.bin").writeText("large")
+        CloudSaves.ownSteamSaves(app, game, prefix, "a")
+        CloudSaves.rememberSteamSaves(app, game, prefix, dir, RULES)
+        CloudSaves.ownSteamSaves(app, game, prefix, "b")
+        assertEquals(setOf("slot0.sav"), CloudSaves.steamSavesLeft(app, game, prefix).files!!.keys)
+        assertEquals(setOf("slot0.sav"), CloudSaves.LeftSaves().of(dir, { it.endsWith(".sav") }).keys)
+    }
+
+    @Test fun aSaveWithALaterClockStaysTheEarlierOwnersWithoutAKnownFolder() {
+        val game = id; val prefix = dir(); val dir = dir()
+        File(dir, "slot0.sav").apply { writeText("one"); setLastModified(System.currentTimeMillis() + 86_400_000L) }
+        CloudSaves.ownSteamSaves(app, game, prefix, "a")
+        val turn = CloudSaves.ownSteamSaves(app, game, prefix, "b")
+        assertEquals(null, CloudSaves.steamSavesLeft(app, game, prefix).files)
+        val cloud = Memory()
+        CloudSaves.steamDown(app, game, dir, turn, cloud, CloudSaves.steamSavesLeft(app, game, prefix))
+        CloudSaves.steamUp(app, game, dir, turn, cloud)
+        assertEquals(emptyList<String>(), cloud.puts)
+    }
+
+    @Test fun aSaveStoredByAClockSinceSetBackIsTheEarlierOwners() {
+        val dir = dir(); File(dir, "slot0.sav").writeText("one")
+        val stored = System.currentTimeMillis()
+        val left = CloudSaves.LeftSaves(stored - 86_400_000L)
+        assertEquals(setOf("slot0.sav"), left.of(dir, { true }, stored - 80_000_000L).keys)
+        assertEquals(emptySet<String>(), left.of(dir, { true }, stored + 1000L).keys)
+    }
+
+    @Test fun aDownloadsFilesAndSyncStateAppearTogether() {
+        val game = id; val prefix = dir(); val dir = dir()
+        val cloud = Memory().apply { files["slot0.sav"] = "one".toByteArray() to 1000L }
+        var seen: Set<String>? = null
+        val other = Thread {
+            CloudSaves.ownSteamSaves(app, game, prefix, "b")
+            seen = CloudSaves.baseline(app, Store.EA, game)?.keys
+        }
+        assertEquals("ok", CloudSaves.downWith(app, Store.EA, game, dir, cloud, force = false) { other.start(); true }.result)
+        other.join()
+        assertEquals(setOf("slot0.sav"), seen)
+    }
+
+    @Test fun aLaunchThatNeverChangedTheSavesDoesNotStrandTheEarlierOwner() {
+        val game = id; val prefix = dir(); val dir = dir(); val first = Memory()
+        val turn = CloudSaves.ownSteamSaves(app, game, prefix, "a")
+        CloudSaves.rememberSteamSaves(app, game, prefix, dir, RULES)
+        CloudSaves.steamDown(app, game, dir, turn, first)
+        File(dir, "slot0.sav").writeText("not sent yet")
+        val other = CloudSaves.ownSteamSaves(app, game, prefix, "b")
+        CloudSaves.steamDown(app, game, dir, other, Memory(), CloudSaves.steamSavesLeft(app, game, prefix))
+        val back = CloudSaves.ownSteamSaves(app, game, prefix, "a")
+        assertEquals(listOf(0, 1, 2), listOf(turn, other, back))
+        CloudSaves.steamDown(app, game, dir, back, first, CloudSaves.steamSavesLeft(app, game, prefix))
+        CloudSaves.steamUp(app, game, dir, back, first)
+        assertEquals(listOf("slot0.sav"), first.puts)
+    }
+
+    @Test fun savesTheOtherAccountChangedDoNotComeBackAsTheEarlierOwners() {
+        val game = id; val prefix = dir(); val dir = dir()
+        File(dir, "slot0.sav").writeText("one")
+        CloudSaves.ownSteamSaves(app, game, prefix, "a")
+        CloudSaves.rememberSteamSaves(app, game, prefix, dir, RULES)
+        CloudSaves.ownSteamSaves(app, game, prefix, "b")
+        File(dir, "slot0.sav").writeText("two")
+        val turn = CloudSaves.ownSteamSaves(app, game, prefix, "a")
+        assertEquals(2, turn)
+        val cloud = Memory()
+        CloudSaves.steamDown(app, game, dir, turn, cloud, CloudSaves.steamSavesLeft(app, game, prefix))
+        CloudSaves.steamUp(app, game, dir, turn, cloud)
+        assertEquals(emptyList<String>(), cloud.puts)
+    }
+
+    @Test fun anEarlierOwnersRunningDownloadKeepsItsStateUntilTheTurnAfterNext() {
+        val game = id; val dir = dir(); val key = { turn: Int -> CloudSaves.steamScope(game, dir, turn) }
+        val first = Memory().apply { files["slot0.sav"] = "one".toByteArray() to 1000L }
+        CloudSaves.steamDown(app, game, dir, 0, first)
+        CloudSaves.steamDown(app, game, dir, 1, Memory())
+        File(dir, "slot0.sav").writeText("changed")
+        first.files["slot0.sav"] = "newer".toByteArray() to 9000L
+        assertEquals(1, CloudSaves.steamDown(app, game, dir, 0, first).conflicts)
+        assertEquals("changed", File(dir, "slot0.sav").readText())
+        CloudSaves.steamDown(app, game, dir, 2, Memory())
+        assertEquals(null, CloudSaves.baseline(app, Store.EA, key(0)))
+        assertTrue(CloudSaves.baseline(app, Store.EA, key(1)) != null)
+    }
+
     @Test fun savesTheCloudMarksDeletedAreNotDownloaded() {
         val dir = dir()
         val cloud = Memory().apply {
@@ -538,5 +728,9 @@ class CloudSavesTest {
         val started = System.currentTimeMillis()
         deferred.single().run()
         assertTrue(System.currentTimeMillis() - started < 30_000)
+    }
+
+    private companion object {
+        const val RULES = """<saveFileCriteria><include order="0">%Documents%/Game/*.sav</include></saveFileCriteria>"""
     }
 }

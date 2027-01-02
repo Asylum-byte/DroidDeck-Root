@@ -367,6 +367,10 @@ class SteamGameResolutionTest(unittest.TestCase):
         self.assertIsNone(game_resolution(1280, 720))
         self.assertIsNone(game_resolution(1080, 1920))
 
+    def test_the_width_is_cut_to_even_as_the_session_size_is(self):
+        # A 2808x1256 panel gives the app a 1608x720 session; rounding gave Steam 1610x720.
+        self.assertEqual('1608x720', game_resolution(2808, 1256))
+
     def test_the_signed_in_account_gets_it_as_steam_writes_it(self):
         self.assertTrue(initialize_game_resolution(self.root, 1920, 1080))
         self.assertEqual('1280x720', self.setting())

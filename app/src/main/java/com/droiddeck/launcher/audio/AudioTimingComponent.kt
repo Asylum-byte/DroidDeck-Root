@@ -32,6 +32,7 @@ class AudioTimingComponent(
     private var observedVersion = -1L
     private var lastEnv: Map<String, String>? = null
     private var lastOutput: DirectAudioTiming.Output? = null
+    private var speakers = SurroundSound.STEREO
     private val knownSinkIds = HashSet<Int>()
     private var executor: ScheduledExecutorService? = null
     private var pendingProbe: ScheduledFuture<*>? = null
@@ -44,6 +45,15 @@ class AudioTimingComponent(
             if (!stopped) applyLocked(output, "start")
         }
         return output
+    }
+
+    /** The next game is told about these speakers; one already running keeps the layout it started with. */
+    fun onSpeakers(found: Int) {
+        synchronized(lock) {
+            if (stopped) return
+            speakers = found
+            lastOutput?.let { applyLocked(it, "speakers") }
+        }
     }
 
     fun onLogLine(line: String) {
@@ -101,7 +111,7 @@ class AudioTimingComponent(
     }
 
     private fun applyLocked(output: DirectAudioTiming.Output, source: String): Boolean {
-        val env = DirectAudioTiming.sessionVariables(output, directAudio)
+        val env = DirectAudioTiming.sessionVariables(output, directAudio, speakers)
         val prevEnv = lastEnv
         val prevOutput = lastOutput
         val sameMetadata = prevOutput != null &&
@@ -109,7 +119,7 @@ class AudioTimingComponent(
             prevOutput.burstMs == output.burstMs &&
             prevOutput.bufferMs == output.bufferMs
         if (prevEnv != null && env == prevEnv && sameMetadata) return true
-        if (!DirectAudioTiming.write(sessionRoot, output, directAudio)) return false
+        if (!DirectAudioTiming.write(sessionRoot, output, directAudio, speakers)) return false
         lastEnv = env
         lastOutput = output
         if (prevEnv == null || env != prevEnv) {

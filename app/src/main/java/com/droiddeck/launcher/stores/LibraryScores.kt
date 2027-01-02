@@ -15,6 +15,7 @@ object LibraryScores {
     private const val REVIEWS_TTL_MS = 7L * 24 * 60 * 60 * 1000
     private const val BATCH = 100
     private const val PUBLISH_EVERY = 12
+    private const val STORY_SPACING_MS = 1_000L
 
     data class Want(val key: String, val title: String, val steamAppId: Long?)
 
@@ -26,31 +27,43 @@ object LibraryScores {
     val metacritic = mutableStateMapOf<String, Int>()
     /** Entry key to Steam reviews; null when the game has none on Steam. */
     val steam = mutableStateMapOf<String, Reviews?>()
+    /** Entry key to HowLongToBeat main story seconds; 0 when the game has none. */
+    val mainStory = mutableStateMapOf<String, Int>()
 
     private val worker = Executors.newSingleThreadExecutor(com.droiddeck.launcher.stores.download.DownloadQueue.workerFactory("scores"))
     private val queued = HashSet<String>()
     private val reviewCache = HashMap<Long, Pair<Reviews?, Long>>()
     private var reviewsLoaded = false
-    // Keys the Library currently shows; a batch skips the rest between lookups, so an old tab's scan ends early.
+    // Lookups the Library currently wants; a batch skips the rest between lookups, so an old tab's scan ends early.
     @Volatile private var demand: Set<String> = emptySet()
     private var generation = 0
 
     fun known(key: String): Boolean = metacritic.containsKey(key) && steam.containsKey(key)
 
     /**
-     * Looks up the scores [wants] still lack and makes them the current demand. Failed lookups stay unknown, so calling
-     * again later retries them. Returns a token for [release].
+     * Looks up what [wants] still lack, the scores and with [stories] the story lengths, and makes that the current demand.
+     * Failed lookups stay unknown, so calling again later retries them. Returns a token for [release].
      */
-    fun request(context: Context, wants: List<Want>): Int {
-        val (token, fresh) = synchronized(queued) {
-            demand = wants.mapTo(HashSet()) { it.key }
-            ++generation to wants.filter { !known(it.key) && queued.add(it.key) }
+    fun request(context: Context, wants: List<Want>, ratings: Boolean = true, stories: Boolean = false): Int {
+        val scores: List<Want>
+        val lengths: List<Want>
+        val token = synchronized(queued) {
+            val next = HashSet<String>()
+            if (ratings) wants.forEach { next.add(it.key) }
+            if (stories) wants.forEach { next.add(storyJob(it)) }
+            demand = next
+            scores = wants.filter { ratings && !known(it.key) && queued.add(it.key) }
+            lengths = wants.filter { stories && it.key !in mainStory && queued.add(storyJob(it)) }
+            ++generation
         }
-        if (fresh.isEmpty()) return token
         val app = context.applicationContext
-        worker.execute {
-            runCatching { resolve(app, fresh) }.onFailure { Log.w(TAG, "score lookup failed", it) }
-            synchronized(queued) { queued.removeAll(fresh.map { it.key }.toSet()) }
+        if (scores.isNotEmpty()) worker.execute {
+            runCatching { resolve(app, scores) }.onFailure { Log.w(TAG, "score lookup failed", it) }
+            synchronized(queued) { queued.removeAll(scores.map { it.key }.toSet()) }
+        }
+        if (lengths.isNotEmpty()) worker.execute {
+            runCatching { resolveStories(app, lengths) }.onFailure { Log.w(TAG, "story length lookup failed", it) }
+            synchronized(queued) { queued.removeAll(lengths.map { storyJob(it) }.toSet()) }
         }
         return token
     }
@@ -96,6 +109,39 @@ object LibraryScores {
             if (pending.size >= PUBLISH_EVERY) { publish(context, pending, apps, scores); pending.clear() }
         }
         publish(context, pending, apps, scores)
+    }
+
+    private fun storyJob(w: Want) = "story:" + w.key
+
+    private fun resolveStories(context: Context, wants: List<Want>) {
+        var found = HashMap<String, Int>()
+        fun show() {
+            val batch = found
+            found = HashMap()
+            StoresState.post { mainStory.putAll(batch) }
+        }
+        val later = ArrayList<Want>()
+        for (w in wants) {
+            when (val c = GameFacts.cachedHltb(context, w.title)) {
+                is Lookup.Found -> found[w.key] = c.value.main
+                Lookup.None -> found[w.key] = 0
+                else -> later += w
+            }
+        }
+        show()
+        var failed = 0
+        for (w in later) {
+            if (storyJob(w) !in demand) continue
+            val seconds = GameFacts.hltb(context, w.title)?.main
+                ?: if (GameFacts.cachedHltb(context, w.title) == Lookup.None) 0 else null
+            if (seconds != null) {
+                found[w.key] = seconds
+                failed = 0
+            } else if (++failed >= 3) break
+            if (found.size >= PUBLISH_EVERY) show()
+            Thread.sleep(STORY_SPACING_MS)
+        }
+        show()
     }
 
     /** Posts what is remembered straight away, then refreshes stale Steam reviews and posts again. */

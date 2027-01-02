@@ -29,6 +29,7 @@ object ShaderPrecompManager {
     private const val OWN_ONLY = "DROIDDECK_REPLAY_OWN_ONLY=1"
     internal const val ENV_FILE = "droiddeck-replay.env"
     internal const val OWN_ENV_FILE = "droiddeck-replay-own.env"
+    private const val BIONIC_MARK = "DD_REPLAY_BIONIC=1"
     internal const val CACHE_DIR = "mesa_shader_cache_sf"
     internal const val REPLAYED_FILE = "droiddeck-replayed"
     internal const val STAMP_FILE = "droiddeck-shaders-prepared"
@@ -74,6 +75,7 @@ object ShaderPrecompManager {
         val pipelinesTotal: Int = 0,
         val clearing: Boolean = false,
         val failed: String? = null,
+        val unused: List<File> = emptyList(),
     )
 
     private var runFailures = emptyList<String>()
@@ -333,6 +335,13 @@ object ShaderPrecompManager {
             val profiles = profiled.filter { recording in it.first }.map { it.second }
             profiles.isNotEmpty() && readEntries(recording) { name, tag, _ -> tag in APP_TAGS || profiles.all { known(name, it) } }
         }
+    }
+
+    // DroidDeck-Bionic drops Steam's Mesa cache settings, so a cache compiled for it is never read.
+    internal fun usesBionic(shaderDir: File): Boolean {
+        val file = File(shaderDir, ENV_FILE)
+        if (!Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) return false
+        return runCatching { BIONIC_MARK in file.readLines() }.getOrDefault(false)
     }
 
     internal fun readEnv(file: File): Map<String, String> {
@@ -619,7 +628,12 @@ object ShaderPrecompManager {
         val roots = shaderCacheRoots(context)
         val found = candidates(games).flatMap { game -> realDirs(roots.map { File(it, game.shaderKey) }).map { game to it } }
         val fallback = fallbackEnv(recordedEnvs(roots))
+        val unused = mutableListOf<File>()
         val ready = found.mapNotNull { (game, dir) ->
+            if (usesBionic(dir)) {
+                unused.add(dir)
+                return@mapNotNull null
+            }
             val archives = findArchives(dir)
             if (archives.isEmpty()) return@mapNotNull null
             val env = readEnv(File(dir, OWN_ENV_FILE)).ifEmpty { readEnv(File(dir, ENV_FILE)).ifEmpty { fallback } }
@@ -635,8 +649,8 @@ object ShaderPrecompManager {
             Game(game.shaderKey, game.name, dir, archives, env, stamp, pending, refused)
         }
         return UiState(
-            ready = ready, cacheBytes = ready.sumOf { dirBytes(File(it.shaderDir, CACHE_DIR)) }, supported = supported(context),
-            failed = failedNames(emptyList(), ready),
+            ready = ready, cacheBytes = (ready.map { it.shaderDir } + unused).sumOf { dirBytes(File(it, CACHE_DIR)) },
+            supported = supported(context), failed = failedNames(emptyList(), ready), unused = unused,
         )
     }
 
@@ -935,12 +949,13 @@ object ShaderPrecompManager {
         uiState = uiState.copy(clearing = true)
         val started = launch("shader-precomp-clear") {
             try {
-                runCatching { scan(app, games) }.getOrNull()?.ready?.forEach {
+                val found = runCatching { scan(app, games) }.getOrNull()
+                found?.let { state -> state.ready.map { it.shaderDir } + state.unused }?.forEach { dir ->
                     listOf(STAMP_FILE, PARTIAL_FILE, ATTEMPTED_FILE, REFUSED_FILE).forEach { name ->
-                        runCatching { Files.deleteIfExists(File(it.shaderDir, name).toPath()) }
-                            .onFailure { e -> Log.w(TAG, "${it.name}: preparation record not removed", e) }
+                        runCatching { Files.deleteIfExists(File(dir, name).toPath()) }
+                            .onFailure { e -> Log.w(TAG, "${dir.name}: preparation record not removed", e) }
                     }
-                    ExperimentalProtons.deleteTree(File(it.shaderDir, CACHE_DIR))
+                    ExperimentalProtons.deleteTree(File(dir, CACHE_DIR))
                 }
             } finally {
                 val fresh = runCatching { scan(app, games) }.getOrDefault(uiState)

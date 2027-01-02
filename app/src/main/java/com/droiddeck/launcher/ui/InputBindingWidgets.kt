@@ -1,5 +1,6 @@
 package com.droiddeck.launcher.ui
 
+import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -13,29 +14,44 @@ import com.droiddeck.launcher.R
 import com.droiddeck.launcher.input.*
 
 @Composable
-internal fun actionLabel(action: InputAction, kit: PadKit? = null): String {
-    val context = LocalContext.current
+internal fun actionLabel(action: InputAction, kit: PadKit? = null) = actionLabel(LocalContext.current, action, kit)
+
+internal fun InputSurfaceElement.renamed(text: String) = copy(name = text.take(80), followBinding = isButton && text.isBlank())
+
+internal fun InputSurfaceElement.withBindingLabel(context: Context, action: InputAction, kit: PadKit?): InputSurfaceElement {
+    if (!followBinding || !isButton) return this
+    val label = when (action) {
+        is InputAction.Native -> (action.target ?: control).let { kit?.label(it) ?: it.label }
+        is InputAction.Keys -> action.codes.joinToString("+") { pcKeyLabel(context, it) }
+        else -> actionLabel(context, action, kit)
+    }
+    return copy(name = label.take(80).ifBlank { control.label })
+}
+
+internal fun actionLabel(context: Context, action: InputAction, kit: PadKit?): String {
     return when (action) {
-        is InputAction.Native -> action.target?.let { stringResource(R.string.input_native_target, kit?.label(it) ?: it.label) } ?: stringResource(R.string.input_native)
-        InputAction.Disabled -> stringResource(R.string.input_disabled)
+        is InputAction.Native -> action.target?.let { context.getString(R.string.input_native_target, kit?.label(it) ?: it.label) } ?: context.getString(R.string.input_native)
+        InputAction.Disabled -> context.getString(R.string.input_disabled)
         is InputAction.Keys -> action.codes.joinToString(" + ") { pcKeyLabel(context, it) }
-        is InputAction.MouseButton -> stringResource(when (action.code) { 272 -> R.string.input_mouse_left; 273 -> R.string.input_mouse_right; else -> R.string.input_mouse_middle })
-        is InputAction.Command -> commandLabel(action.command)
+        is InputAction.MouseButton -> context.getString(when (action.code) { 272 -> R.string.input_mouse_left; 273 -> R.string.input_mouse_right; else -> R.string.input_mouse_middle })
+        is InputAction.Command -> context.getString(commandResource(action.command))
         is InputAction.Directions -> listOf(action.up, action.right, action.down, action.left).joinToString(" / ") { pcKeyLabel(context, it) }
-        is InputAction.Pointer -> stringResource(R.string.input_pointer)
-        is InputAction.Scroll -> stringResource(if (action.horizontal) R.string.input_scroll_horizontal else R.string.input_scroll_vertical)
+        is InputAction.Pointer -> context.getString(R.string.input_pointer)
+        is InputAction.Scroll -> context.getString(if (action.horizontal) R.string.input_scroll_horizontal else R.string.input_scroll_vertical)
     }
 }
 
 @Composable
-internal fun commandLabel(command: InputCommand) = stringResource(when (command) {
+internal fun commandLabel(command: InputCommand) = stringResource(commandResource(command))
+
+private fun commandResource(command: InputCommand) = when (command) {
     InputCommand.MENU -> R.string.input_command_menu
     InputCommand.KEYBOARD -> R.string.input_command_keyboard
     InputCommand.STEAM -> R.string.input_command_steam
     InputCommand.QUICK_ACCESS -> R.string.input_command_qam
     InputCommand.GAME_ZOOM_IN -> R.string.input_command_zoom_in
     InputCommand.GAME_ZOOM_OUT -> R.string.input_command_zoom_out
-})
+}
 
 @Composable
 internal fun InputCaptureDialog(onDismiss: () -> Unit, onPick: (PhysicalInputKey) -> Unit) {

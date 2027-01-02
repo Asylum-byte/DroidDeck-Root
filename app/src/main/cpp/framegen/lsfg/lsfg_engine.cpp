@@ -89,6 +89,7 @@ Engine::Engine() = default;
 Engine::~Engine() {
     if (!npu_.detach()) {
         (void)chain_.release();
+        (void)chain4_.release();
         (void)shaders_.release();
     }
     chain_.reset();
@@ -168,7 +169,7 @@ void Engine::setGuestExtent(uint32_t width, uint32_t height) {
 }
 
 float Engine::effectiveFlowScale(uint32_t width) const {
-    const float preset = wantLsfg4() ? std::min(flowScale_, kLsfg4FlowScaleMax) : flowScale_;
+    const float preset = wantLsfg4() && !npuOn_ ? std::min(flowScale_, kLsfg4FlowScaleMax) : flowScale_;
     if (width == 0 || peakGuestExtent_.width == 0) return preset;
     const float ratio = (float)peakGuestExtent_.width / (float)width;
     const float stepped = std::ceil(ratio * kFlowScaleSteps) / kFlowScaleSteps;
@@ -189,18 +190,22 @@ bool Engine::needsRebuild(uint32_t width, uint32_t height, VkFormat format) cons
 bool Engine::prepare(uint32_t width, uint32_t height, VkFormat format) {
     if (unavailable_ || !shaders_) return false;
     if (width == 0 || height == 0 || format == VK_FORMAT_UNDEFINED) return false;
+    npuOn_ = npu_.enabled();
     const bool lsfg4 = wantLsfg4();
-    // As the bridge decides Tier 2 and lending: no NPU while LSFG 4 is selected, also when 3.1 stands in for it.
-    npuOn_ = model_ != kModelLsfg4 && npu_.enabled();
     fitNow_ = VkExtent2D{};
-    if (npuOn_) {
-        // The engine may have offered another flow size than the one this chain would ask for.
+    // The DSP's memory, or the engine's own offer, may call for another flow size than this chain would ask for.
+    const auto fitFlow = [&](bool model4) {
         const float asked = effectiveFlowScale(width);
         fitNow_ = npu_.fit(VkExtent2D{width, height},
                            VkExtent2D{std::max(1u, (uint32_t)((float)width * asked)),
-                                      std::max(1u, (uint32_t)((float)height * asked))});
-    } else if (!npu_.detach()) {
+                                      std::max(1u, (uint32_t)((float)height * asked))},
+                           model4);
+    };
+    if (npuOn_) {
+        fitFlow(lsfg4);
+    } else if (!npu_.detachIfAttached()) {
         (void)chain_.release();
+        (void)chain4_.release();
         unavailable_ = true;
         return false;
     }
@@ -212,32 +217,44 @@ bool Engine::prepare(uint32_t width, uint32_t height, VkFormat format) {
 
     float scale = effectiveFlowScale(width);
 
+    /* Frames that use the old chain may still be on the GPU. */
+    if (built()) {
+        const VkResult idle = vkd.DeviceWaitIdle(device_.Handle());
+        if (idle != VK_SUCCESS && idle != VK_ERROR_DEVICE_LOST) return false;
+    }
     if (!npu_.detach()) {
         (void)chain_.release();
+        (void)chain4_.release();
         unavailable_ = true;
         return false;
     }
     chain_.reset();
     chain4_.reset();
     built4_ = false;
+    const auto makeChain = [&](bool model4) {
+        chain_ = std::make_unique<LsfgChain>(device_, *shaders_, VkExtent2D{width, height}, format,
+                                             fitNow_.width ? (float)fitNow_.width / (float)width : scale,
+                                             fitNow_, npuOn_, model4);
+        return chain_->Valid();
+    };
     if (lsfg4) {
-        chain4_ = std::make_unique<Lsfg4Chain>(device_, *shaders_, VkExtent2D{width, height}, format,
-                                               scale);
-        if (chain4_->Valid()) {
-            built4_ = true;
+        if (npuOn_) {
+            built4_ = makeChain(true);
         } else {
+            chain4_ = std::make_unique<Lsfg4Chain>(device_, *shaders_, VkExtent2D{width, height}, format,
+                                                   scale);
+            built4_ = chain4_->Valid();
+        }
+        if (!built4_) {
             LSFG_LOGW("LSFG 4 chain build failed at %ux%u; running LSFG 3.1", width, height);
+            chain_.reset();
             chain4_.reset();
             lsfg4Failed_ = true;
             scale = effectiveFlowScale(width);
+            if (npuOn_) fitFlow(false);
         }
     }
-    if (!built4_) {
-        chain_ = std::make_unique<LsfgChain>(device_, *shaders_, VkExtent2D{width, height}, format,
-                                             fitNow_.width ? (float)fitNow_.width / (float)width : scale,
-                                             fitNow_, npuOn_);
-    }
-    if (!built4_ && !chain_->Valid()) {
+    if (!built4_ && !makeChain(false)) {
         LSFG_LOGW("chain build failed at %ux%u; frame generation unavailable", width, height);
         chain_.reset();
         unavailable_ = true;
@@ -260,7 +277,7 @@ bool Engine::prepare(uint32_t width, uint32_t height, VkFormat format) {
     generating_ = false;
     pacer_.Reset();
     governor_.reset();
-    const VkExtent2D flow = built4_ ? chain4_->FlowExtent() : chain_->FlowLevel(0).Extent();
+    const VkExtent2D flow = chain4_ ? chain4_->FlowExtent() : chain_->FlowLevel(0).Extent();
     LSFG_LOGI("%s chain built at %ux%u, flow %ux%u scale %.2f (preset %.2f, guest %ux%u)",
               built4_ ? "LSFG 4" : "LSFG 3.1", width, height, flow.width, flow.height,
               (double)scale, (double)flowScale_,
@@ -342,6 +359,11 @@ void Engine::process(VkCommandBuffer cmd, VkImage source, uint32_t width, uint32
     }
 
     if (warm_ && (generations > 0 || followEveryFrame())) chain_->DispatchShared(cmd, count);
+}
+
+void Engine::historyLost() {
+    haveCopied_ = false;
+    if (chain4_) chain4_->Restart();
 }
 
 bool Engine::generateInto(VkCommandBuffer cmd, uint32_t generation, uint32_t targetIndex,

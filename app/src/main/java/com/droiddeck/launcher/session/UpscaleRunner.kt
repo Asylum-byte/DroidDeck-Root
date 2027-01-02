@@ -123,6 +123,8 @@ object UpscaleRunner {
         val tool = bionic
         val protons = ComponentsManager.protons(context)
         val pick = ProtonDefault.gameChoice(context, scope)
+        // The game's own Linux build runs without Proton, so there is no Proton to move.
+        if (pick?.native == true) return@runCatching Result.NOT_WANTED to null
         val defaultDir = ProtonDefault.selectedId(context, protons)?.let { id -> protons.firstOrNull { it.id == id }?.dir?.name }
         val current = effectiveDir(pick, defaultDir)
         if (isBionic(current, tool.prefix)) return@runCatching Result.ALREADY to null
@@ -138,7 +140,7 @@ object UpscaleRunner {
         val dir = ProtonExtras.installed(context, tool) ?: return@runCatching Result.FAILED to null
         val proton = ComponentsManager.protons(context).firstOrNull { !it.valve && it.dir.name == dir }
             ?: return@runCatching Result.FAILED to null
-        ProtonDefault.requestGame(context, scope, proton)
+        if (!ProtonDefault.requestGameIfUnchanged(context, scope, pick, proton)) return@runCatching Result.NOT_WANTED to null
         Log.i(TAG, "upscaler NPU engine: $scope now starts with $dir (was ${current ?: "the default"})")
         Result.MOVED to null
     }.getOrElse {

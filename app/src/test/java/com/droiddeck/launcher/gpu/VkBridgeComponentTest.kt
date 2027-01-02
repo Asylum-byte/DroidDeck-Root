@@ -203,4 +203,9 @@ class VkBridgeComponentTest {
     fun noSessionsServerKilledMeansNoReason() {
         assertEquals(null, VkBridgeComponent.killedDuringSession(waitMs = 0L))
     }
+
+    @Test
+    fun bridgeSessionsKeepAngleOffProtectedQueues() {
+        assertEquals(listOf("ANGLE_FEATURE_OVERRIDES_DISABLED=supportsProtectedMemory"), VkBridgeComponent.GUEST_ENV)
+    }
 }

@@ -66,11 +66,12 @@
     <string name="lsfg_npu_failed">NPU motoru başlatılamadı</string>
     <string name="lsfg_npu_lower_flow">NPU ile kare oluşturmak için yeterli bellek yok. Akış ölçeğini %%%1$d düzeyine düşürmeyi deneyin. Gereken bellek miktarı değişmeyebilir.</string>
     <string name="lsfg_npu_lower_resolution">NPU ile kare oluşturmak için yeterli bellek yok. Oyunun çözünürlüğünü düşürmeyi deneyin.</string>
+    <string name="lsfg_npu_flow_room">Bu oyunun çözünürlüğünde NPU belleği %%%1$d akış ölçeğine yetiyor. Daha yüksek ayarlar bu değerle çalışır.</string>
     <string name="lsfg_npu_hud_hold_title">HUD sabitleme (BacterIA)</string>
     <string name="lsfg_npu_hud_hold_hint">NPU üzerindeki BacterIA sinir ağı modelini kullanarak sabit HUD öğelerini bozulmadan korur.</string>
     <string name="lsfg_flow_scale">Akış ölçeği %%%1$d</string>
     <string name="lsfg_flow_scale_hint">Tüm oyunlar için geçerlidir. Daha yüksek değer daha az bozulma gösterir ve daha fazla GPU kullanır</string>
-    <string name="lsfg_model_hint">Lossless Scaling’in daha yeni kare oluşturma modeli; hızlı harekette daha az gölgelenme. Tüm oyunlara uygulanır. Yalnızca GPU’da çalışır.</string>
+    <string name="lsfg_model_hint">Lossless Scaling’in daha yeni kare oluşturma modeli; hızlı harekette daha az gölgelenme. Tüm oyunlara uygulanır.</string>
     <string name="lsfg_model_needs_update">Lossless Scaling 3.3 veya daha yenisi gerekir. Steam’de güncelleyin.</string>
     <string name="hud_fg_unsupported">%1$s: desteklenmiyor</string>
     <string name="hud_fg_failed">%1$s: motor hatası</string>
@@ -447,6 +448,9 @@
     <string name="mode_audio">Ses</string>
     <string name="mode_directaudio">Oyunlar için DirectAudio</string>
     <string name="mode_directaudio_hint">Daha düşük gecikme için PulseAudio\'yu atlar.</string>
+    <string name="mode_surround">Surround ses</string>
+    <string name="mode_surround_hint">Bu çıkış için Android uzamsal ses açıkken oyunlara 5.1 veya 7.1 verir.</string>
+    <string name="mode_surround_directaudio">DirectAudio açıkken Windows oyunları stereo kalır.</string>
     <string name="mode_mic">Mikrofon</string>
     <string name="mode_mic_hint">Sesli sohbet için.</string>
     <string name="drawer_mic_hint">Bu oturum için mikrofon kaydını açın veya kapatın.</string>
@@ -2861,6 +2865,8 @@
     <string name="stores_sort_release_date">Çıkış tarihi</string>
     <string name="stores_sort_metacritic">Metacritic puanı</string>
     <string name="stores_sort_steam_rating">Steam değerlendirmesi</string>
+    <string name="stores_sort_story_asc">Ana hikâye: en kısa</string>
+    <string name="stores_sort_story_desc">Ana hikâye: en uzun</string>
     <string name="stores_view_list">Liste görünümü</string>
     <string name="stores_view_cards">Kart görünümü</string>
     <string name="stores_view_capsules">Kapak görünümü</string>
@@ -3260,6 +3266,8 @@
     <string name="stores_sync_gog_unreachable">GOG\'a bağlanılamadı</string>
     <string name="stores_sync_gog_unreadable">GOG kitaplığın okunamadı</string>
     <string name="stores_registering">Steam\'e kaydediliyor…</string>
+    <string name="mode_steam_deck_identity">Steam bu cihazı Steam Deck olarak tanısın</string>
+    <string name="mode_steam_deck_identity_hint">Sonraki oturumda geçerli olur. Arkadaşlarınız Steam Deck simgesini görebilir ve oyunlar Steam Deck ayarlarını kullanabilir.</string>
     <string name="mode_client_arch">Steam istemcisi</string>
     <string name="mode_client_arch_fex">FEX %1$s</string>
     <string name="mode_client_arch_arm64">ARM64</string>
@@ -4171,6 +4179,14 @@
     <string name="stores_owned_in_library">Kütüphane içindeki oyunlarınız</string>
     <string name="library_filter_added">Eklenenler</string>
     <string name="library_filter">Filtre</string>
+    <string name="library_tags">Etiketler</string>
+    <string name="library_tags_manage">Etiketleri yönet</string>
+    <string name="library_tags_manage_hint">Oyunlarının etiketlerini yeniden adlandır veya sil.</string>
+    <string name="library_tags_search">Ara veya yeni bir etiket yaz</string>
+    <string name="library_tags_delete_body">Bu etiketi taşıyan tüm oyunlardan kaldırılır. Oyunlar kalır.</string>
+    <string name="library_tags_clear">Tümünü temizle</string>
+    <string name="library_tags_match_all">Seçilen tüm etiketlere sahip oyunlar</string>
+    <string name="library_tags_match_any">Seçilen etiketlerden herhangi birine sahip oyunlar</string>
     <string name="library_random">Rastgele oyun</string>
     <string name="library_filter_installed">Yalnızca yüklü</string>
     <string name="library_filter_all_owned">Sahip olunan tüm oyunlar</string>
@@ -4494,7 +4510,7 @@
     <string name="steam_store_session_wait">Önce Steam indirmesini duraklatın</string>
     <string name="steam_store_linux_build">Bu oyun Linux sürümünü yükler. Steam\'den yükleyin.</string>
     <string name="game_zoom_title">Oyun yakınlaştırma</string>
-    <string name="game_zoom_hint">Oyun yakınlaştırmasını %100 ile %300 arasında ayarlayın</string>
+    <string name="game_zoom_hint" formatted="false">Oyun yakınlaştırmasını %100 ile %300 arasında ayarlayın</string>
     <string name="glasses_shortcut_group">Oyun içi kısayol</string>
     <string name="glasses_show_shortcut">Smart Glasses kısayolunu göster</string>
     <string name="glasses_show_shortcut_hint">Oyun üzerinde yüzen Smart Glasses düğmesini göster.</string>
@@ -4645,6 +4661,26 @@
     <string name="agent_key_save">Kaydet</string>
     <string name="agent_step_sign_in_key_hint">Ücretsiz modeller veya sağlayıcınızdan bir anahtar</string>
     <string name="agent_step_free_models">Ücretsiz modeller · daha fazlası için anahtar ekleyin</string>
+    <string name="agent_step_gitlab_hint">İsteğe bağlı, push yapmak ve merge request açmak için</string>
+    <string name="agent_step_remotes">Git uzak depoları</string>
+    <string name="agent_step_remotes_hint">GitLab\'da origin, fork\'unuz da fork olarak</string>
+    <string name="agent_action_set_up">Kur</string>
+    <string name="agent_dev_title">DroidDeck kaynak kodu</string>
+    <string name="agent_dev_check_failed">Kod kopyası okunamadı</string>
+    <string name="agent_dev_build">Yüklü derleme</string>
+    <string name="agent_dev_no_main">%1$s · origin/main henüz alınmadı</string>
+    <string name="agent_dev_build_current">%1$s · origin/main ile aynı</string>
+    <string name="agent_dev_branch">Buradan dal oluştur</string>
+    <string name="agent_dev_mr">Merge request</string>
+    <string name="agent_dev_mr_sign_in">Önce GitLab\'a giriş yapın</string>
+    <string name="agent_dev_mr_remotes">Önce Git uzak depolarını kurun</string>
+    <string name="agent_dev_mr_none">origin/main üzerinde commit\'i olan dal yok</string>
+    <string name="agent_dev_mr_branch">%1$s · fork\'unuza gönderir ve GitLab formunu açar</string>
+    <string name="agent_dev_mr_open">Aç</string>
+    <string name="agent_dev_failed">Tamamlanmadı</string>
+    <string name="agent_remote_control_hint">Bu Claude Code oturumunu Claude uygulamasında gösterir</string>
+    <string name="agent_remote_control_starting">Başlatılıyor…</string>
+    <string name="agent_remote_control_first">DroidDeck terminalinde, %1$s içinde claude remote-control\'ü bir kez çalıştırın ve sorularını yanıtlayın</string>
     <string name="gate_notifications_toast">Eşleştirme kodu bir bildirimde gelir. DroidDeck için bildirimleri açın, sonra tekrar deneyin.</string>
     <string name="gate_other_toggle">Bilgisayar ADB</string>
     <string name="gate_other_no_toggle">Bilgisayar ADB, Geliştirici seçenekleri</string>
@@ -4822,7 +4858,7 @@
     <string name="onboarding_button_getting_ready">Hazırlanıyor · %1$d%%</string>
     <string name="onboarding_button_finish">Kurulumu bitir · %1$d%%</string>
     <string name="producer_acquire_fences">Doğrudan oyun kareleri (deneysel)</string>
-    <string name="producer_acquire_fences_summary">Zero-copy açıkken uyumlu Steam oyunları kare kopyalamayı atlayabilir. Sonraki oturumda etkili olur.</string>
+    <string name="producer_acquire_fences_summary">Zero-copy açıkken uyumlu oyunlar kare kopyalamayı atlayabilir. Sonraki oturumda etkili olur.</string>
     <string name="agent_action_manage_keys">API anahtarlarını yönet</string>
     <string name="agent_action_sign_out">Çıkış yap</string>
     <string name="agent_sign_out_title">%1$s oturumunu kapat?</string>
@@ -5440,4 +5476,8 @@
     <string name="fx_view">Sıralama ve görünüm</string>
     <string name="perf_cursor_size">Fare imleci boyutu</string>
     <string name="perf_cursor_size_hint">Steam oturumlarında Gamescope imlecinin boyutunu ayarlar. Masaüstü modu Plasma\'nın imleç boyutu ayarını kullanır. Yeni oturumlarda geçerlidir.</string>
+    <string name="comp_game_native">Yerel Linux sürümü</string>
+    <string name="comp_game_native_hint">Oyunun kendi Linux sürümü, Proton olmadan: ARM64 sürümleri doğrudan, x86 sürümleri FEX üzerinden çalışır.</string>
+    <string name="comp_game_native_saved">%1$s artık kendi Linux sürümünü çalıştırıyor. Steam, oyun başlamadan önce Windows sürümü yerine onu indirir.</string>
+    <string name="comp_game_native_next">%1$s artık kendi Linux sürümünü çalıştırıyor. Oyunu başlatmadan önce Steam\'i yeniden başlatın.</string>
 </resources>

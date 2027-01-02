@@ -8,6 +8,7 @@ import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.session.SteamLibraries
 import com.droiddeck.launcher.stores.steam.SteamClient
 import com.droiddeck.launcher.session.SecondaryLibrary
+import com.droiddeck.launcher.storage.SteamStorage
 import java.io.File
 
 object Library {
@@ -184,13 +185,23 @@ object Library {
                     val flags = STATE.find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 0
                     if (name.isEmpty() || flags and 4 == 0) return@forEach
                     val installDir = installDir(text)
-                    val gameFiles = installDir?.let { File(steamapps, "common/$it").takeIf(File::isDirectory) }
                     // A seeded install can use a guest symlink that Android cannot follow.
                     val addedOrigin = if (installDir == seededInstallDir(appId)) runCatching {
                         java.nio.file.Files.readSymbolicLink(File(steamapps, "common/$installDir").toPath()).toString()
                     }.getOrNull()?.let { seededOrigins[it] } else null
-                    val musicFiles = if (gameFiles == null) installDir?.let { File(steamapps, "music/$it").takeIf(File::isDirectory) } else null
-                    if (musicFiles != null && !soundtracks) return@forEach
+                    val inCommon = installDir?.let { File(steamapps, "common/$it").takeIf(File::isDirectory) }
+                    val inMusic = installDir?.let { File(steamapps, "music/$it").takeIf(File::isDirectory) }
+                    // Our install records which folder holds the app; without one the folder that
+                    // exists is all there is to go by, and common wins a same-named pair.
+                    val namespace = SteamStorage.namespace(text)
+                    val gameFiles = if (namespace == "music") null else inCommon
+                    val musicFiles = when (namespace) {
+                        "music" -> inMusic
+                        "common" -> null
+                        else -> if (inCommon == null) inMusic else null
+                    }
+                    // A soundtrack is never a game, even when its own folder is already gone.
+                    if ((musicFiles != null || namespace == "music") && !soundtracks) return@forEach
                     if (soundtracksOnly && musicFiles == null) return@forEach
                     val images = SteamCacheImages(File(cache, appId.toString()))
                     val art = images.find(STEAM_CAPSULES)

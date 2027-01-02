@@ -178,13 +178,11 @@ class LsfgNpuTest {
             FrameGen.setLsfgModel(context, FrameGen.LSFG_MODEL_4)
             LsfgNpu.State(LsfgNpu.OK)
         }
-        assertNull(LsfgNpu.check(context, 80))
-        assertNull(LsfgNpu.check(context, 0))
         assertEquals(LsfgNpu.report(LsfgNpu.State.NONE, last), LsfgNpu.report(context))
-        val gpuGeneration = LsfgNpu.reportGeneration
+        val lsfg4Generation = LsfgNpu.reportGeneration
         FrameGen.setLsfgModel(context, FrameGen.LSFG_MODEL_31)
         assertFalse(LsfgNpu.record(context, failure, poll.generation))
-        assertFalse(LsfgNpu.record(context, failure, gpuGeneration))
+        assertFalse(LsfgNpu.record(context, failure, lsfg4Generation))
         assertEquals(last, LsfgNpu.lastCheck(context))
         val fresh = LsfgNpu.Poll(80)
         fresh.next(context) { null }
@@ -259,7 +257,38 @@ class LsfgNpuTest {
         companion object {
             @JvmStatic @Implementation fun __staticInitializer__() = Unit
             @JvmStatic @Implementation fun nativeNpuGameChanged() = Unit
+            val answers = ArrayDeque<Int>()
+            var flows = emptyList<Int>()
+            @JvmStatic @Implementation fun nativeNpuStatus(
+                dspDir: String, paramsDir: String, detail: Array<String?>?, liveFlow: Int, lsfg4: Boolean,
+            ): Int {
+                flows = flows + liveFlow
+                return answers.removeFirst()
+            }
         }
+    }
+
+    @Config(shadows = [ShadowLsfg::class])
+    @Test fun theDspIsAskedForItsMemoryUntilItAnswersButNotAfterThreeFailures() {
+        val busy = -1
+        val failed = 5
+        fun asked(vararg answers: Int): Int {
+            LsfgNpu.forgetDsp()
+            ShadowLsfg.flows = emptyList()
+            ShadowLsfg.answers.clear()
+            ShadowLsfg.answers.addAll(answers.toList() + List(8) { failed })
+            repeat(8) { LsfgNpu.learnDsp(context) }
+            ShadowLsfg.answers.clear()
+            assertTrue(ShadowLsfg.flows.all { it == -1 })
+            return ShadowLsfg.flows.size
+        }
+        assertEquals(1, asked(LsfgNpu.OK))
+        assertEquals(1, asked(LsfgNpu.NO_DSP))
+        assertEquals(2, asked(busy, LsfgNpu.OK))
+        assertEquals(2, asked(failed, LsfgNpu.OK))
+        assertEquals(4, asked(failed, busy, failed, LsfgNpu.OK))
+        assertEquals(3, asked(failed, failed, failed, LsfgNpu.OK))
+        assertEquals("not checked", LsfgNpu.report(context))
     }
 
     @Config(shadows = [ShadowCompositor::class, ShadowLsfg::class])

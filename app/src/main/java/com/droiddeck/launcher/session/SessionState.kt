@@ -145,7 +145,17 @@ object SessionState {
     var runtimeDriver: String? = null
     var micAvailable by mutableStateOf(false)
     var micEnabled by mutableStateOf(false)
-    var suspended by mutableStateOf(false)
+    private var suspendedValue by mutableStateOf(false)
+    var suspended: Boolean
+        get() = suspendedValue
+        set(value) {
+            if (suspendedValue == value) return
+            suspendedValue = value
+            suspendedListener?.invoke()
+        }
+
+    /** Told of every change, which a composition is not: it only sees the value its next frame finds. */
+    @Volatile var suspendedListener: (() -> Unit)? = null
     var resumeRequested by mutableStateOf(false)
     var resuming by mutableStateOf(false)
     /** A freeze has begun and has not finished; it already chose which processes it stops. */
@@ -235,6 +245,17 @@ object SessionState {
         }
 
     @Volatile var deckPadListener: (() -> Unit)? = null
+
+    @Volatile private var tritonPadValue = false
+    @JvmStatic var tritonPad: Boolean
+        get() = tritonPadValue
+        set(value) {
+            if (tritonPadValue == value) return
+            tritonPadValue = value
+            tritonPadListener?.invoke()
+        }
+
+    @Volatile var tritonPadListener: (() -> Unit)? = null
 
     @Volatile var padBridge: com.droiddeck.launcher.input.PadBridge? = null
 

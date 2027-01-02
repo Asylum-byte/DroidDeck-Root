@@ -4,7 +4,6 @@ import com.droiddeck.launcher.R
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -29,9 +28,13 @@ import android.widget.TextView
 import com.droiddeck.launcher.input.InputRole
 import com.droiddeck.launcher.input.InputControl
 import com.droiddeck.launcher.input.InputSurfaceElement
+import com.droiddeck.launcher.input.InputDecoration
+import com.droiddeck.launcher.input.dpadPiece
+import com.droiddeck.launcher.input.fixedAspect
 import com.droiddeck.launcher.input.InputSurfaceStyle
 import com.droiddeck.launcher.input.pointerSubset
 import com.droiddeck.launcher.input.InputSurfaceSource
+import com.droiddeck.launcher.input.LocalSurfaceOutput
 import com.droiddeck.launcher.input.InputElementKind
 import com.droiddeck.launcher.input.InputAction
 import com.droiddeck.launcher.input.VirtualHaptics
@@ -39,6 +42,7 @@ import com.droiddeck.launcher.input.ControllerPrefs
 import com.droiddeck.launcher.input.InputButtonIcons
 import com.droiddeck.launcher.input.InputButtonShape
 import com.droiddeck.launcher.input.InputButtonStyle
+import com.droiddeck.launcher.input.InputLabelStyle
 import com.droiddeck.launcher.input.InputDpadStyle
 import com.droiddeck.launcher.input.InputDpadWays
 import com.droiddeck.launcher.input.InputStickShape
@@ -74,6 +78,12 @@ class InputSurfaceView(
     private val artworkDpadBounds = RectF()
     private var crossDpads = emptyList<Pair<List<HoldButton>, RectF>>()
     private var requestedLayout = customLayout
+    private var local: LocalSurfaceOutput? = null
+    internal fun simulate(output: LocalSurfaceOutput) {
+        check(pad == null && customLayout.isEmpty())
+        local = output
+        onTouchMiss = {}
+    }
     init { customLayout = surfaceStyle.shown(customLayout); addView(content, LayoutParams(-1, -1)); renderCustom(pad) }
 
     val shownElements: List<InputSurfaceElement> get() = customLayout
@@ -81,6 +91,7 @@ class InputSurfaceView(
     private var forwardedPointers = 0
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (!isEnabled && local != null) return true
         if (event.actionMasked == MotionEvent.ACTION_DOWN) { forwardedPointers = 0; cancelOwners(event) }
         if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
             val index = event.actionIndex
@@ -214,20 +225,26 @@ class InputSurfaceView(
     private fun styleElement(view: View) {
         val element = view.tag as InputSurfaceElement
         val kit = artwork
-        view.contentDescription = if (view is HoldButton && kit != null && element.image.isEmpty() && element.showLabel && kit.native(element)) {
+        view.contentDescription = if (view is HoldButton && kit != null && kit.artwork(element) && kit.native(element)) {
             kit.name(element.control)
         } else element.name
         view.alpha = surfaceStyle.opacity / 100f * element.opacity
-        (view as? Surface)?.tint = surfaceStyle.tint
+        (view as? Surface)?.tint = element.backgroundColor ?: surfaceStyle.tint
         view.invalidate()
     }
 
     fun updateCustomLayout(requested: List<InputSurfaceElement>) {
         requestedLayout = requested
         val layout = surfaceStyle.shown(requested)
-        val sameElements = customLayout.map { it.copy(x = 0f, y = 0f, width = 1f, height = 1f) } == layout.map { it.copy(x = 0f, y = 0f, width = 1f, height = 1f) }
+        if (customLayout == layout) return
+        val canvas = customCanvas
+        val reusable = canvas != null && layout.size == customLayout.size && updateChildren(canvas, layout)
         customLayout = layout
-        if (sameElements) customCanvas?.requestLayout() else {
+        if (reusable) {
+            canvas.clipChildren = clipControls()
+            canvas.requestLayout()
+            canvas.invalidate()
+        } else {
             elementSources.forEach { it.close() }; elementSources.clear()
             owners.clear(); partners.clear(); content.removeAllViews(); renderCustom(pad)
         }
@@ -263,6 +280,9 @@ class InputSurfaceView(
         artworkDpad = emptyList()
         crossDpads = emptyList()
         val canvas = object : ViewGroup(context) {
+            override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean =
+                child.alpha > 0f && super.drawChild(canvas, child, drawingTime)
+
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 val layout = customLayout
                 val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -285,45 +305,87 @@ class InputSurfaceView(
 
             override fun dispatchDraw(canvas: Canvas) {
                 val kit = artwork
-                if (kit != null && artworkDpad.isNotEmpty()) {
+                if (kit != null && artworkDpad.isNotEmpty() && artworkDpad.first().alpha > 0f) {
                     val alpha = (artworkDpad.first().alpha * 255f).toInt()
                     val saved = if (alpha == 255) canvas.save()
                         else canvas.saveLayerAlpha(artworkDpadBounds, alpha)
                     canvas.translate(artworkDpadBounds.left, artworkDpadBounds.top)
                     val held = artworkDpad.foldIndexed(0) { i, bits, button -> if (button.highlighted) bits or (1 shl i) else bits }
-                    art.dpad(canvas, artworkDpadBounds.width(), artworkDpadBounds.height(), kit, held)
+                    val arrows = artworkDpad.foldIndexed(0) { i, bits, button -> if (button.nativeArrow) bits or (1 shl i) else bits }
+                    val base = artworkDpad.first().tag as InputSurfaceElement
+                    art.dpad(canvas, artworkDpadBounds.width(), artworkDpadBounds.height(), kit, held,
+                        tint = base.backgroundColor, finish = artworkDpad.first().finish, style = base.buttonStyle, arrowMask = arrows)
                     canvas.restoreToCount(saved)
                 }
                 super.dispatchDraw(canvas)
             }
         }
-        canvas.clipChildren = customLayout.none { it.kind == InputElementKind.STICK && it.stickShape == InputStickShape.STICK && (classic(it) || it.adaptiveStick) }
+        canvas.clipChildren = clipControls()
         for (element in customLayout) {
-            val source = pad?.let { InputSurfaceSource(it, inputRole, element).also { s -> elementSources += s } }
-            canvas.addView(when (element.kind) {
-                InputElementKind.STICK -> if (element.stickShape == InputStickShape.DPAD) DirectionPad(context, element, source)
-                else StickView(context, element, source, element.floating, element.hideStickAtRest && pad != null)
-                InputElementKind.TRACKPAD -> TrackpadView(context, element.control == InputControl.RIGHT_PAD, captioned = element.showLabel,
-                    stock = element.id == "legacy:${element.control.id}", source = source)
-                InputElementKind.DPAD -> DirectionPad(context, element, source)
-                else -> HoldButton(context, element, source)
-            }.apply { tag = element; styleElement(this); source?.onStateChanged = { postInvalidate() } })
+            val source = local?.let { InputSurfaceSource(it, inputRole, element) }
+                ?: pad?.let { InputSurfaceSource(it, inputRole, element) }
+            if (source != null) elementSources += source
+            canvas.addView(elementView(element, source).apply {
+                source?.onStateChanged = {
+                    postInvalidate()
+                    if (element.dpadPiece) canvas.postInvalidate()
+                }
+            })
         }
         content.addView(canvas, FrameLayout.LayoutParams(-1, -1))
         customCanvas = canvas
     }
 
+    private fun updateChildren(canvas: ViewGroup, layout: List<InputSurfaceElement>): Boolean {
+        val preview = pad == null && local == null && owners.isEmpty() && partners.isEmpty()
+        for (i in layout.indices) {
+            val previous = customLayout[i]
+            val next = layout[i]
+            if (previous == next) continue
+            val moved = previous.copy(x = next.x, y = next.y, width = next.width, height = next.height)
+            when {
+                moved == next -> Unit
+                !preview -> return false
+                moved.copy(opacity = next.opacity) == next -> {
+                    val view = canvas.getChildAt(i)
+                    view.tag = next
+                    styleElement(view)
+                }
+                else -> {
+                    canvas.removeViewAt(i)
+                    canvas.addView(elementView(next, null), i)
+                }
+            }
+        }
+        return true
+    }
+
+    private fun clipControls() = customLayout.none {
+        it.kind == InputElementKind.STICK && it.stickShape == InputStickShape.STICK && (classic(it) || it.adaptiveStick)
+    }
+
+    private fun elementView(element: InputSurfaceElement, source: InputSurfaceSource?): View =
+        when (element.kind) {
+            InputElementKind.STICK -> if (element.stickShape == InputStickShape.DPAD) DirectionPad(context, element, source)
+                else StickView(context, element, source, element.floating, element.hideStickAtRest && source != null)
+            InputElementKind.TRACKPAD -> TrackpadView(context, element.control == InputControl.RIGHT_PAD, captioned = element.showLabel,
+                stock = element.id == "legacy:${element.control.id}", source = source)
+            InputElementKind.DPAD -> DirectionPad(context, element, source)
+            else -> HoldButton(context, element, source)
+        }.apply {
+            tag = element
+            styleElement(this)
+        }
+
     private fun updateArtworkDpad(canvas: ViewGroup) {
         val buttons = DIRECTIONS.mapNotNull { direction ->
             val index = customLayout.indexOfFirst { element ->
-                element.control == direction && classic(element) && element.buttonShape == InputButtonShape.CIRCLE &&
-                    element.name == direction.label && element.icon == 0 && element.image.isEmpty() &&
-                    element.showLabel && !element.toggle && element.opacity == 1f && element.buttonStyle != InputButtonStyle.OUTLINE
+                element.control == direction && element.dpadPiece
             }
             canvas.getChildAt(index) as? HoldButton
         }
         val previous = artworkDpad
-        artworkDpad = if (crossed(buttons, artworkDpadBounds)) buttons else emptyList()
+        artworkDpad = if (buttons.map { it.alpha }.distinct().size == 1 && crossed(buttons, artworkDpadBounds)) buttons else emptyList()
         if (artworkDpad != previous) (previous + artworkDpad).forEach { it.invalidate() }
     }
 
@@ -332,6 +394,47 @@ class InputSurfaceView(
         val (ups, rights, downs, lefts) = DIRECTIONS.map { direction -> buttons.filter { (it.tag as? InputSurfaceElement)?.control == direction } }
         crossDpads = ups.flatMap { up -> rights.flatMap { right -> downs.flatMap { down ->
             lefts.mapNotNull { left -> listOf(up, right, down, left).let { arms -> hole(arms)?.let { arms to it } } } } } }
+    }
+
+    private val localContour = Path()
+
+    internal fun imageWindow(items: List<InputSurfaceElement>, background: Boolean): Path {
+        val shape = Path()
+        if (!background && items.firstOrNull()?.dpadPiece == true && artworkDpad.isNotEmpty()) {
+            val button = artworkDpad.firstOrNull { (it.tag as InputSurfaceElement).id == items.first().id }
+            button?.directionWindow(shape)
+        } else controlContour(items, shape)
+        return shape
+    }
+
+    internal fun controlContour(group: List<InputSurfaceElement>, target: Path) {
+        target.rewind()
+        val parent = customCanvas ?: return
+        val kit = artwork
+        if (kit != null && artworkDpad.isNotEmpty() && group.any { e -> artworkDpad.any { (it.tag as InputSurfaceElement).id == e.id } }) {
+            val bounds = artworkDpadBounds
+            target.addPath(art.dpadOutline(bounds.width(), bounds.height(), kit), bounds.left, bounds.top)
+            return
+        }
+        for (e in group) {
+            val index = customLayout.indexOfFirst { it.id == e.id }
+            val view = parent.getChildAt(index) as? Surface ?: continue
+            val w = view.width.toFloat()
+            val h = view.height.toFloat()
+            val density = resources.displayMetrics.density
+            localContour.rewind()
+            when (view) {
+                is HoldButton -> localContour.set(view.contour())
+                is DirectionPad -> view.contour(localContour)
+                is StickView -> if (classic(e) || e.buttonStyle == InputButtonStyle.GLASS) {
+                    val inset = if (e.buttonStyle == InputButtonStyle.GLASS || e.buttonStyle == InputButtonStyle.AUTO && kit != null)
+                        2 * density else .75f * density
+                    localContour.addCircle(view.centreX(), h / 2, min(w, h) / 2 - inset, Path.Direction.CW)
+                } else localContour.set(view.surfaceContour())
+                else -> localContour.set(view.surfaceContour())
+            }
+            target.addPath(localContour, view.left.toFloat(), view.top.toFloat())
+        }
     }
 
     private fun hole(buttons: List<HoldButton>): RectF? {
@@ -371,10 +474,15 @@ class InputSurfaceView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (pad != null && elementSources.isEmpty()) {
+        if ((pad != null || local != null) && elementSources.isEmpty()) {
             owners.clear(); partners.clear(); content.removeAllViews()
             renderCustom(pad)
         }
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus && local != null) releaseInputs()
     }
 
     override fun onDetachedFromWindow() {
@@ -401,7 +509,7 @@ class InputSurfaceView(
     private fun hits(view: View, x: Float, y: Float, slack: Float): Boolean {
         val left = originX(view)
         val top = originY(view)
-        if ((view as? HoldButton)?.round == true && slack > 0f) {
+        if (view is HoldButton && view.round && (slack > 0f || view.lockedCircle)) {
             val reach = min(view.width, view.height) / 2f + slack
             return hypot(x - left - view.width / 2f, y - top - view.height / 2f) <= reach
         }
@@ -438,11 +546,15 @@ class InputSurfaceView(
 
     private abstract class Surface(context: Context) : View(context) {
         var tint: Int? = null
+        val finish by lazy(LazyThreadSafetyMode.NONE) {
+            (tag as InputSurfaceElement).decoration.takeIf { it != InputDecoration.DEFAULT }?.let { ControlFinish(context, it) }
+        }
+        private val outline = Path()
         protected val density = resources.displayMetrics.density
         protected val rect = RectF()
         protected val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         protected val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-        protected val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        protected val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
@@ -451,37 +563,64 @@ class InputSurfaceView(
             color = TEXT_DIM
         }
 
-        protected fun drawSurface(canvas: Canvas, lit: Boolean, shape: InputButtonShape = InputButtonShape.ROUNDED, classic: Boolean = false, outline: Boolean = false) {
-            val inset = if (classic && tint != null) 0.75f * density else density
+        fun surfaceContour() = surfacePath(InputButtonShape.ROUNDED, false, false, false)
+
+        protected fun surfacePath(shape: InputButtonShape, classic: Boolean, glass: Boolean, colored: Boolean): Path {
+            val inset = when {
+                glass -> min(2 * density, min(width, height) / 4f)
+                classic && tint != null -> .75f * density
+                else -> density
+            }
             rect.set(inset, inset, width - inset, height - inset)
-            val radius = when (shape) { InputButtonShape.CIRCLE, InputButtonShape.PILL -> min(width, height) / 2f; InputButtonShape.RECTANGLE -> 2 * density; else -> CORNER * density }
-            val color = tint
-            if (classic && color != null) {
-                val corner = if (shape == InputButtonShape.PILL) radius * 0.55f else radius
-                if (!outline) {
-                    fill.color = if (lit) shade(color, 160, 1f) else shade(color, 80, 0.12f)
-                    canvas.drawRoundRect(rect, corner, corner, fill)
-                }
-                stroke.color = if (lit) light(color, 230, 0.7f) else light(color, 150, if (outline) 0.5f else 0.25f)
-                stroke.strokeWidth = (if (lit) 2f else if (outline) 1.5f else 1.5f) * density
-                canvas.drawRoundRect(rect, corner, corner, stroke)
-                return
+            val radius = when (shape) {
+                InputButtonShape.CIRCLE, InputButtonShape.PILL -> min(rect.width(), rect.height()) / 2f
+                InputButtonShape.RECTANGLE -> 2 * density
+                InputButtonShape.ROUNDED -> CORNER * density
             }
-            if (!outline) {
-                fill.color = tint?.let { color -> (color and 0x00ffffff) or ((if (lit) 140 else 48) shl 24) } ?: if (lit) ACCENT_WASH else SURFACE
-                canvas.drawRoundRect(rect, radius, radius, fill)
+            if (shape == InputButtonShape.CIRCLE) {
+                val cx = width / 2f
+                val cy = height / 2f
+                rect.set(cx - radius, cy - radius, cx + radius, cy + radius)
             }
-            stroke.color = tint?.let { color -> (color and 0x00ffffff) or ((if (lit) 255 else if (outline) 210 else 160) shl 24) } ?: if (lit) ACCENT else if (outline) light(ACCENT, 190, 0.6f) else LINE
-            stroke.strokeWidth = (if (lit) 2f else 1f) * density
-            canvas.drawRoundRect(rect, radius, radius, stroke)
+            val corner = if (classic && !glass && !colored && tint != null && shape == InputButtonShape.PILL) radius * .55f else radius
+            outline.rewind()
+            outline.addRoundRect(rect, corner, corner, Path.Direction.CW)
+            return outline
         }
 
-        protected fun drawCircle(canvas: Canvas, x: Float, y: Float, radius: Float, fillColor: Int, strokeColor: Int) {
+        protected fun drawSurface(canvas: Canvas, lit: Boolean, shape: InputButtonShape = InputButtonShape.ROUNDED,
+            classic: Boolean = false, outline: Boolean = false, glass: PadArt? = null, background: Int? = null) {
+            val path = surfacePath(shape, classic, glass != null, background != null)
+            if (glass != null) return glass.glass(canvas, path, lit, background, finish)
+            val color = tint
+            if (background != null) {
+                fill.color = if (lit) light(background, 255, .32f) else background
+                stroke.color = if (lit) Color.WHITE else if (outline) background else light(background, 240, .25f)
+                stroke.strokeWidth = (if (lit) 2f else 1.25f) * density
+            } else if (classic && color != null) {
+                fill.color = if (lit) shade(color, 160, 1f) else shade(color, 80, 0.12f)
+                stroke.color = if (lit) light(color, 230, 0.7f) else light(color, 150, if (outline) 0.5f else 0.25f)
+                stroke.strokeWidth = (if (lit) 2f else 1.5f) * density
+            } else {
+                fill.color = color?.let { (it and 0x00ffffff) or ((if (lit) 140 else 48) shl 24) } ?: if (lit) ACCENT_WASH else SURFACE
+                stroke.color = color?.let { (it and 0x00ffffff) or ((if (lit) 255 else if (outline) 210 else 160) shl 24) }
+                    ?: if (lit) ACCENT else if (outline) light(ACCENT, 190, 0.6f) else LINE
+                stroke.strokeWidth = (if (lit) 2f else 1f) * density
+            }
+            if (!outline && finish?.hasImage != true) canvas.drawPath(path, fill)
+            finish?.draw(canvas, path, lit, stroke) ?: canvas.drawPath(path, stroke)
+        }
+
+        protected fun drawCircle(canvas: Canvas, x: Float, y: Float, radius: Float, fillColor: Int, strokeColor: Int, finish: ControlFinish? = null) {
             fill.color = fillColor
             canvas.drawCircle(x, y, radius, fill)
             stroke.color = strokeColor
             stroke.strokeWidth = 1.5f * density
-            canvas.drawCircle(x, y, radius, stroke)
+            if (finish == null) canvas.drawCircle(x, y, radius, stroke) else {
+                outline.rewind()
+                outline.addCircle(x, y, radius, Path.Direction.CW)
+                finish.draw(canvas, outline, false, stroke)
+            }
         }
 
         protected fun drawKeyboard(canvas: Canvas, x: Float, y: Float, lit: Boolean) {
@@ -506,37 +645,88 @@ class InputSurfaceView(
         private val pointers = HashSet<Int>()
         val control get() = element.control
         val round get() = element.buttonShape == InputButtonShape.CIRCLE
+        val lockedCircle get() = round && element.fixedAspect == 1f
         val gamepad get() = round || element.buttonShape == InputButtonShape.PILL
         private val symbol = InputButtonIcons.drawable(context, element.icon)
-        private val bitmap = InputButtonImages.file(context, element.image)?.let { file ->
-            val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(file.path, size)
-            val options = BitmapFactory.Options().apply {
-                while (size.outWidth / inSampleSize.coerceAtLeast(1) > 512 || size.outHeight / inSampleSize.coerceAtLeast(1) > 512)
-                    inSampleSize = inSampleSize.coerceAtLeast(1) * 2
-            }
-            if (file.isFile) BitmapFactory.decodeFile(file.path, options) else null
-        }
+        private val bitmap = InputButtonImages.load(context, element.image)
         private val imageRect = RectF()
 
+        init {
+            val text = element.labelStyle
+            labelPaint.typeface = Typeface.create(Typeface.DEFAULT,
+                (if (text.bold) Typeface.BOLD else 0) or (if (text.italic) Typeface.ITALIC else 0))
+        }
+
         val highlighted get() = if (element.toggle) source?.latched == true else down
+        val nativeArrow get() = bitmap == null && element.icon == 0 && element.showLabel &&
+            element.name == control.label && element.labelStyle == InputLabelStyle.DEFAULT
+
+        fun directionWindow(target: Path) {
+            val side = min(width, height) * .82f
+            val x = (width - side) / 2
+            val y = (height - side) / 2
+            target.rewind()
+            target.addRoundRect(x, y, x + side, y + side, side * .18f, side * .18f, Path.Direction.CW)
+        }
+
+        private val shoulder = element.kind == InputElementKind.TRIGGER || control == InputControl.LB || control == InputControl.RB
+        private val stockShape = when {
+            shoulder -> element.buttonShape == InputButtonShape.PILL
+            control == InputControl.A || control == InputControl.B || control == InputControl.X || control == InputControl.Y -> round
+            else -> classic(element)
+        }
+        private val automatic get() = element.buttonStyle == InputButtonStyle.AUTO && artwork != null &&
+            (element.id.startsWith("legacy:") || element.id == "builtin:keyboard")
+        private val glass get() = element.buttonStyle == InputButtonStyle.GLASS || automatic
+
+        fun contour(): Path {
+            val kit = artwork
+            if (kit != null && stockShape && kit.artwork(element))
+                return art.nativeOutline(width.toFloat(), height.toFloat(), control, kit, element.id == "builtin:keyboard")
+            if (automatic && shoulder && stockShape) return art.shoulderShape(width.toFloat(), height.toFloat(), control)
+            return surfacePath(element.buttonShape, classic(element) && element.buttonStyle == InputButtonStyle.AUTO,
+                glass, element.backgroundColor != null)
+        }
 
         override fun onDraw(canvas: Canvas) {
             val lit = highlighted
             val classic = classic(element)
             val kit = artwork
-            if (kit != null && element.image.isEmpty() && element.showLabel && element.buttonStyle != InputButtonStyle.OUTLINE) {
-                if (this in artworkDpad) return
+            val direction = kit != null && this in artworkDpad
+            if (direction && (nativeArrow || bitmap == null && element.icon == 0 && !element.showLabel)) return
+            if (!direction && kit != null && stockShape && kit.artwork(element)) {
                 if (element.id == "builtin:keyboard" && element.icon == InputButtonIcons.KEYBOARD) {
-                    art.system(canvas, width.toFloat(), height.toFloat(), PadArt.Shape.ROUND, PadArt.Icon.KEYBOARD, lit)
+                    art.system(canvas, width.toFloat(), height.toFloat(), PadArt.Shape.ROUND, PadArt.Icon.KEYBOARD, lit, finish = finish)
                     return
                 }
-                if (kit.native(element) && art.button(canvas, width, height, element.control, kit, lit)) return
+                if (kit.native(element) && art.button(canvas, width, height, element.control, kit, lit, finish)) return
             }
-            drawSurface(canvas, lit, element.buttonShape, classic, element.buttonStyle == InputButtonStyle.OUTLINE)
             val cx = width / 2f
-            labelPaint.color = if (classic && tint != null) textColor(lit) else if (lit) ACCENT else TEXT
+            val cy = height / 2f
+            if (!direction && automatic && shoulder && stockShape) {
+                art.glass(canvas, art.shoulderShape(width.toFloat(), height.toFloat(), control), lit, element.backgroundColor, finish)
+            } else if (!direction) drawSurface(canvas, lit, element.buttonShape, classic && element.buttonStyle == InputButtonStyle.AUTO,
+                element.buttonStyle == InputButtonStyle.OUTLINE, if (glass) art else null, element.backgroundColor)
+            labelPaint.color = when {
+                glass -> if (lit) ON_ACCENT else TEXT
+                classic && tint != null -> textColor(lit)
+                lit -> ACCENT
+                else -> TEXT
+            }
             bitmap?.let {
+                val crop = element.imageCrop
+                if (crop != null) {
+                    val mask = if (direction) localContour.also(::directionWindow) else contour()
+                    mask.computeBounds(imageRect, false)
+                    imageRect.cover(it, crop)
+                    val save = canvas.save()
+                    canvas.clipPath(mask)
+                    canvas.drawBitmap(it, null, imageRect, labelPaint)
+                    if (lit) canvas.drawColor(0x663398ff)
+                    if (!direction) finish?.drawBorder(canvas, mask)
+                    canvas.restoreToCount(save)
+                    return
+                }
                 val scale = min(width * .84f / it.width, height * .84f / it.height)
                 imageRect.set(cx - it.width * scale / 2, (height - it.height * scale) / 2,
                     cx + it.width * scale / 2, (height + it.height * scale) / 2)
@@ -547,11 +737,11 @@ class InputSurfaceView(
             if (element.icon != 0 && InputButtonIcons.draw(canvas, element.icon, cx, height / 2f, min(width, height) * .68f, labelPaint, symbol)) return
             if (!element.showLabel) return
             labelPaint.style = Paint.Style.FILL
-            if (classic && element.name == element.control.label) {
+            if (classic && element.labelStyle == InputLabelStyle.DEFAULT && element.name == element.control.label) {
                 val radius = min(width, height) / 2f
                 val direction = DIRECTIONS.indexOf(element.control)
                 if (direction >= 0) { drawArrow(canvas, cx, height / 2f, radius * .34f, direction, labelPaint); return }
-                val glyph = glyph(element.control)
+                val glyph = kit?.label(control) ?: glyph(control)
                 labelPaint.textSize = when {
                     element.buttonShape == InputButtonShape.PILL -> height / 2f * 0.8f
                     glyph.length > 2 -> 11 * density
@@ -560,10 +750,19 @@ class InputSurfaceView(
                 canvas.drawText(glyph, cx, height / 2f + labelPaint.textSize * .35f, labelPaint)
                 return
             }
-            labelPaint.textSize = min(height * .3f, 30 * density)
-            val labelWidth = labelPaint.measureText(element.name)
-            if (labelWidth > width * .84f) labelPaint.textSize *= width * .84f / labelWidth
-            canvas.drawText(element.name, cx, height / 2f + labelPaint.textSize * .35f, labelPaint)
+            val text = element.labelStyle
+            text.color?.let { labelPaint.color = it }
+            val label = when {
+                direction && element.name == control.label -> "↑→↓←"[DIRECTIONS.indexOf(control)].toString()
+                kit?.native(element) == true -> kit.label(element.control)
+                else -> element.name
+            }
+            val limit = (if (round) min(width, height) else width) * .84f
+            val base = min(min(width, height) * .4f, 36 * density)
+            labelPaint.textSize = base
+            val fit = limit / labelPaint.measureText(label).coerceAtLeast(1f)
+            labelPaint.textSize = min(height * .72f, base * min(fit, min(1f, fit) * text.scale / 100f))
+            canvas.drawText(label, cx, cy - (labelPaint.ascent() + labelPaint.descent()) / 2f, labelPaint)
         }
 
         fun press(pointer: Int, pressed: Boolean, cancelled: Boolean = false) {
@@ -772,11 +971,11 @@ class InputSurfaceView(
             if (hideWhenIdle && !touching) return
             val cx = if (touching) originX else centreX()
             val cy = if (touching) originY else height / 2f
-            val kit = artwork
-            if (kit != null && classic(element)) {
+            val kit = artwork.takeIf { classic(element) && element.buttonStyle == InputButtonStyle.AUTO && element.backgroundColor == null }
+            if (kit != null) {
                 val radius = min(width, height) / 2f - 2f * density
                 if (radius > 0f) {
-                    art.stick(canvas, cx, cy, radius, kit, knobX, knobY, touching || clicking)
+                    art.stick(canvas, cx, cy, radius, kit, knobX, knobY, touching || clicking, finish)
                     if (element.showLabel) {
                         labelPaint.color = TEXT
                         drawDirectionLabels(canvas, source, false, cx, cy, radius * .66f, radius * .34f, labelPaint)
@@ -784,11 +983,21 @@ class InputSurfaceView(
                     return
                 }
             }
+            if (element.buttonStyle == InputButtonStyle.GLASS || element.buttonStyle == InputButtonStyle.AUTO && classic(element) && artwork != null) {
+                val radius = (min(width, height) / 2f - 2 * density).coerceAtLeast(1f)
+                art.glass(canvas, art.circle(cx, cy, radius), false, element.backgroundColor, finish)
+                art.glass(canvas, art.circle(cx + knobX, cy + knobY, radius * .46f), touching || clicking, element.backgroundColor)
+                if (element.showLabel) {
+                    labelPaint.color = TEXT
+                    drawDirectionLabels(canvas, source, false, cx, cy, radius * .66f, radius * .34f, labelPaint)
+                }
+                return
+            }
             val color = tint
             if (classic(element) && color != null) {
                 val radius = min(width, height) / 2f - 0.75f * density
                 drawCircle(canvas, cx, cy, radius,
-                    if (touching) shade(color, 160, 1f) else shade(color, 60, 0.12f), if (touching) light(color, 230, 0.7f) else light(color, 150, 0.25f))
+                    if (touching) shade(color, 160, 1f) else shade(color, 60, 0.12f), if (touching) light(color, 230, 0.7f) else light(color, 150, 0.25f), finish)
                 val knobRadius = radius * 0.46f
                 drawCircle(canvas, cx + knobX, cy + knobY, knobRadius,
                     if (touching || clicking) shade(color, 160, 1f) else shade(color, 120, 0.35f), if (touching) light(color, 230, 0.7f) else light(color, 150, 0.25f))
@@ -905,13 +1114,7 @@ class InputSurfaceView(
         private var tapBlocked = false
         private var gradient: LinearGradient? = null
 
-        override fun onDraw(canvas: Canvas) {
-            val size = min(width, height) * 0.86f
-            val cx = width / 2f
-            val cy = height / 2f
-            val half = size / 2f
-            val thick = size / 6f
-            val color = tint
+        private fun prepareShape(cx: Float, cy: Float, half: Float, thick: Float) {
             if (builtFor != width to height || builtStyle != element.dpadStyle) {
                 builtFor = width to height
                 builtStyle = element.dpadStyle
@@ -923,50 +1126,71 @@ class InputSurfaceView(
                     gradient = LinearGradient(cx, cy - half, cx, cy + half, light(KNOB, 255, 0.14f), KNOB, Shader.TileMode.CLAMP)
                 }
             }
-            if (element.dpadStyle == InputDpadStyle.BUTTONS) {
-                if (color != null) {
-                    fill.color = shade(color, 80, 0.12f)
-                    canvas.drawRect(cx - thick, cy - thick, cx + thick, cy + thick, fill)
-                    stroke.color = light(color, 150, 0.25f)
-                    stroke.strokeWidth = 1.5f * density
-                    canvas.drawRect(cx - thick, cy - thick, cx + thick, cy + thick, stroke)
-                    for (i in 0..3) {
-                        val lit = held and (1 shl i) != 0
-                        fill.color = if (lit) shade(color, 160, 1f) else shade(color, 80, 0.12f)
-                        canvas.drawPath(armPaths[i], fill)
-                        stroke.color = if (lit) light(color, 230, 0.7f) else light(color, 150, 0.25f)
-                        stroke.strokeWidth = (if (lit) 2f else 1.5f) * density
-                        canvas.drawPath(armPaths[i], stroke)
-                    }
-                } else {
-                    arm.color = KNOB
-                    canvas.drawRect(cx - thick, cy - thick, cx + thick, cy + thick, arm)
-                    for (i in 0..3) canvas.drawPath(armPaths[i], arm)
-                    arm.color = ACCENT
-                    for (i in 0..3) if (held and (1 shl i) != 0) canvas.drawPath(armPaths[i], arm)
+        }
+
+        fun contour(target: Path) {
+            val size = min(width, height) * .86f
+            prepareShape(width / 2f, height / 2f, size / 2, size / 6)
+            if (element.dpadStyle == InputDpadStyle.BUTTONS) armPaths.forEach { target.addPath(it) }
+            else target.addPath(silhouette)
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val size = min(width, height) * 0.86f
+            val cx = width / 2f
+            val cy = height / 2f
+            val half = size / 2f
+            val thick = size / 6f
+            val color = tint
+            prepareShape(cx, cy, half, thick)
+            if (element.buttonStyle == InputButtonStyle.GLASS) {
+                val split = element.dpadStyle == InputDpadStyle.BUTTONS
+                if (!split) art.glass(canvas, silhouette, false, element.backgroundColor, finish)
+                for (i in 0..3) {
+                    val lit = held and (1 shl i) != 0
+                    if (split || lit) art.glass(canvas, armPaths[i], lit, element.backgroundColor, if (split) finish else null)
                 }
                 drawKeys(canvas, cx, cy, half, thick)
                 return
             }
-            if (color != null) {
-                drawCircle(canvas, cx, cy, half + 2 * density,
-                (color and 0x00ffffff) or (48 shl 24),
-                light(color, 150, 0.25f))
-                fill.color = shade(color, 80, 0.12f)
-                canvas.drawPath(silhouette, fill)
-                stroke.color = light(color, 150, 0.25f)
+            val custom = finish
+            fun paintPart(shape: Path, body: Paint, edge: Paint?, lit: Boolean = false) {
+                if (custom?.hasImage != true) canvas.drawPath(shape, body)
+                if (custom != null) custom.draw(canvas, shape, lit, edge ?: stroke)
+                else if (edge != null) canvas.drawPath(shape, edge)
+            }
+            if (element.dpadStyle == InputDpadStyle.BUTTONS) {
+                fill.color = if (color == null) KNOB else shade(color, 80, 0.12f)
+                stroke.color = if (color == null) LINE else light(color, 150, 0.25f)
                 stroke.strokeWidth = 1.5f * density
-                canvas.drawPath(silhouette, stroke)
-                arm.color = shade(color, 160, 1f)
-                for (i in 0..3) if (held and (1 shl i) != 0) canvas.drawPath(armPaths[i], arm)
-            } else {
-                drawCircle(canvas, cx, cy, half + 2 * density, SURFACE, LINE)
-                cross.shader = gradient
-                canvas.drawPath(silhouette, cross)
-                rim.strokeWidth = density
-                rim.color = light(KNOB, 120, 0.3f)
-                canvas.drawPath(silhouette, rim)
+                canvas.drawRect(cx - thick, cy - thick, cx + thick, cy + thick, fill)
+                if (color != null && custom == null) canvas.drawRect(cx - thick, cy - thick, cx + thick, cy + thick, stroke)
                 arm.color = ACCENT
+                for (i in 0..3) {
+                    val lit = held and (1 shl i) != 0
+                    if (color != null) {
+                        fill.color = if (lit) shade(color, 160, 1f) else shade(color, 80, 0.12f)
+                        stroke.color = if (lit) light(color, 230, 0.7f) else light(color, 150, 0.25f)
+                        stroke.strokeWidth = (if (lit) 2f else 1.5f) * density
+                    }
+                    paintPart(armPaths[i], if (color == null && lit) arm else fill, if (color == null) null else stroke, lit)
+                }
+            } else {
+                if (color != null) {
+                    drawCircle(canvas, cx, cy, half + 2 * density, (color and 0x00ffffff) or (48 shl 24), light(color, 150, 0.25f))
+                    fill.color = shade(color, 80, 0.12f)
+                    stroke.color = light(color, 150, 0.25f)
+                    stroke.strokeWidth = 1.5f * density
+                    paintPart(silhouette, fill, stroke)
+                    arm.color = shade(color, 160, 1f)
+                } else {
+                    drawCircle(canvas, cx, cy, half + 2 * density, SURFACE, LINE)
+                    cross.shader = gradient
+                    rim.strokeWidth = density
+                    rim.color = light(KNOB, 120, 0.3f)
+                    paintPart(silhouette, cross, rim)
+                    arm.color = ACCENT
+                }
                 for (i in 0..3) if (held and (1 shl i) != 0) canvas.drawPath(armPaths[i], arm)
             }
             drawKeys(canvas, cx, cy, half, thick)

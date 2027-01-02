@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
+import com.droiddeck.launcher.audio.SurroundSound
 import com.droiddeck.launcher.gpu.FrameGen
 import com.droiddeck.launcher.gpu.TurnipDriver
 import com.droiddeck.launcher.gpu.Lossless
@@ -226,6 +227,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     private var phantomProcessStatus by mutableStateOf(PhantomProcessStatus.NOT_APPLICABLE)
     private var showPhantomGate by mutableStateOf(false)
     private var directAudio by mutableStateOf(false)
+    private var surroundSound by mutableStateOf<Boolean?>(null)
     private var picturePositionLandscape by mutableStateOf("center")
     private var picturePositionPortrait by mutableStateOf("top")
     private var integerScaling by mutableStateOf(false)
@@ -1701,11 +1703,18 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         finish()
     }
 
+    private fun ownsTask(): Boolean = com.droiddeck.launcher.core.AppTasks.find(this, taskId) != null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         restoreSavePickerOwner(savedInstanceState)
         setTheme(R.style.AppTheme)
         super.onCreate(savedInstanceState)
         if (isFinishing) return
+        if (com.droiddeck.launcher.frontend.LauncherReopen.revealsTask(intent.action, intent.categories, isTaskRoot,
+                savedInstanceState != null, SessionState.pipActive, ::ownsTask)) {
+            finish()
+            return
+        }
         SessionPrefs.sessionPrefs(this).registerOnSharedPreferenceChangeListener(suspendPrefListener)
         drivers.restartBlocked = ::appRestartBlocked
         drivers.onRouteChanged = { ui.post { refreshSteamGpuDrawing() } }
@@ -1792,6 +1801,15 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             androidx.compose.runtime.LaunchedEffect(appsTabShown) { if (appsTabShown && androidApps.isEmpty()) refreshAndroidApps() }
             val frostShown = frostShown()
             androidx.compose.runtime.LaunchedEffect(frostShown) { frost.show(frostShown) }
+            val storeDownloadsActive = com.droiddeck.launcher.stores.StoresState.activeDownloads
+            val storeDownloadsWereActive = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            androidx.compose.runtime.LaunchedEffect(storeDownloadsActive) {
+                if (storeDownloadsActive > 0) storeDownloadsWereActive.value = true
+                else if (storeDownloadsWereActive.value) {
+                    storeDownloadsWereActive.value = false
+                    refresh()
+                }
+            }
             val frostChoice = if (frostShown) com.droiddeck.launcher.ui.FrostChoice(frostTransparency, frostCards, frostCardTransparency) else null
             DroidDeckTheme(theme, appScale = appScale, frost = frostChoice) {
             val palette = com.droiddeck.launcher.ui.LocalPalette.current
@@ -2031,6 +2049,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                         onRuntime = { onRuntimeButton() },
                         onVkBridge = { on ->
                             SessionPrefs.setVkBridge(this, on); SessionPrefs.setMaliFallbackByAuto(this, ""); vkBridge = on
+                            if (on) { SessionPrefs.setVenus(this, false); venus = false }
                             refreshSteamGpuDrawing()
                             if (!on) com.droiddeck.launcher.session.ComponentsManager.settleAutoDxvk(this)
                         },
@@ -2038,11 +2057,19 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                             SessionPrefs.setVenus(this, on)
                             SessionPrefs.setMaliFallbackByAuto(this, "")
                             venus = on
+                            if (!on && com.droiddeck.launcher.core.DeviceSupport.mali()) {
+                                SessionPrefs.setVkBridge(this, true); vkBridge = true
+                            }
                             refreshSteamGpuDrawing()
                             if (on && !com.droiddeck.launcher.core.DeviceSupport.adreno()) Thread({
                                 com.droiddeck.launcher.gpu.VulkanInfo.query()["api"]?.let { SessionPrefs.setHostVulkanApi(this, it) }
                                 runOnUiThread {
                                     venusHostVulkan = com.droiddeck.launcher.session.VenusComponent.hostVulkanTooOld(this)
+                                    // The bridge stays on where the phone's Vulkan is too old for Venus.
+                                    if (venus && venusHostVulkan == null) {
+                                        SessionPrefs.setVkBridge(this, false); vkBridge = false
+                                        com.droiddeck.launcher.session.ComponentsManager.settleAutoDxvk(this)
+                                    }
                                     refreshSteamGpuDrawing()
                                 }
                             }, "venus-host-vulkan").start()
@@ -2873,11 +2900,11 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         }
         val device = com.droiddeck.launcher.input.PadBridge.motionDevice(event) ?: return
         val rxRy = com.droiddeck.launcher.input.PadBridge.rightStickUsesRxRy(event, device, rightStickLayouts)
+        val axis = com.droiddeck.launcher.input.PadBridge.rightStickAxes(rxRy, device, event.source)?.get(1)
             ?: run {
                 if (rightStickScrollDeviceId == device.id) stopRightStickScroll()
                 return
             }
-        val axis = if (rxRy) android.view.MotionEvent.AXIS_RY else android.view.MotionEvent.AXIS_RZ
         val value = event.getAxisValue(axis)
         if (kotlin.math.abs(value) < 0.55f) {
             if (rightStickScrollDeviceId == device.id) stopRightStickScroll()
@@ -3600,6 +3627,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                 backHold = backHold,
                 backActionsInverted = backActionsInverted,
                 directAudio = if (mode == SessionService.MODE_STEAM) directAudio else null,
+                surroundSound = if (mode == SessionService.MODE_STEAM) surroundSound else null,
                 picturePositionLandscape = picturePositionLandscape.takeIf { mode == SessionService.MODE_STEAM || mode == SessionService.MODE_DESKTOP },
                 picturePositionPortrait = picturePositionPortrait.takeIf { mode == SessionService.MODE_STEAM || mode == SessionService.MODE_DESKTOP },
                 integerScaling = if (mode == SessionService.MODE_STEAM) integerScaling else null,
@@ -3702,6 +3730,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                     backActionsInverted = inverted
                 },
                 onDirectAudio = { on -> SessionPrefs.setDirectAudio(this, on); directAudio = on },
+                onSurroundSound = { on -> SessionPrefs.setSurroundSound(this, on); surroundSound = on },
                 onPicturePosition = { portrait, value ->
                     SessionPrefs.setPicturePosition(this, portrait, value)
                     if (portrait) picturePositionPortrait = value else picturePositionLandscape = value
@@ -4088,6 +4117,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         backHold = SessionPrefs.backHold(this)
         backActionsInverted = SessionPrefs.backActionsInverted(this)
         directAudio = SessionPrefs.directAudio(this)
+        surroundSound = if (SurroundSound.supported(this)) SessionPrefs.surroundSound(this) else null
         loadPicturePositions()
         integerScaling = SessionPrefs.integerScaling(this)
         stretch16x9 = SessionPrefs.stretch16x9(this)

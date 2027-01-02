@@ -75,6 +75,16 @@ class RuntimeUserDataCarryTest {
         assertEquals("new runtime", File(staging, "usr/share/applications/droiddeck-return-gaming.desktop").readText())
     }
 
+    @Test fun aRuntimeUpgradeKeepsTheInstalledSteamVr() {
+        val old = tmp.newFolder("old")
+        put(old, "opt/steamvr/bin/linuxarm64/vrstartup", "installed")
+        val staging = tmp.newFolder("new")
+
+        RuntimeFileTree.carryUserData(old, staging, false)
+
+        assertEquals("installed", File(staging, "opt/steamvr/bin/linuxarm64/vrstartup").readText())
+    }
+
     @Test fun cachesTiedToThePreviousRuntimeAreDropped() {
         val root = tmp.newFolder("rt")
         val keep = listOf("root/.cache/mozilla/cache2/entry", "root/.cache/droiddeck/session.log",

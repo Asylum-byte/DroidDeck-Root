@@ -19,6 +19,7 @@ class AgentHostService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             if (AgentHost.lab?.running == true) AgentHost.cancelLabBuild(this)
+            AgentDev.setRemoteControl(this, false)
             AgentHost.stop(this)
             return START_NOT_STICKY
         }
@@ -51,7 +52,7 @@ class AgentHostService : Service() {
         }
 
         fun stop(context: Context) {
-            if (setupSteps > 0 || waiting) return
+            if (setupSteps > 0 || waiting || remoteControl) return
             started = false
             if (awaiting == 0) context.stopService(Intent(context, AgentHostService::class.java))
         }
@@ -71,6 +72,20 @@ class AgentHostService : Service() {
             if (!waiting) return
             waiting = false
             if (AgentHost.state != AgentHost.State.WORKING) stop(context)
+        }
+
+        /** Claude Code's Remote Control server, which runs until its switch is turned off. */
+        private var remoteControl = false
+
+        fun remoteControlStarted(context: Context): Throwable? {
+            remoteControl = true
+            return start(context)
+        }
+
+        fun remoteControlEnded(context: Context) {
+            if (!remoteControl) return
+            remoteControl = false
+            if (AgentHost.state != AgentHost.State.WORKING) stop(context) else update(context)
         }
 
         fun setupStarted(context: Context) {
@@ -98,6 +113,8 @@ class AgentHostService : Service() {
             AgentSetup.detail[AgentSetup.Step.GITHUB]?.takeIf {
                 AgentSetup.status[AgentSetup.Step.GITHUB] == AgentSetup.Status.WORKING && it.startsWith("GitHub device code:")
             }?.let { return it }
+            if (AgentHost.state != AgentHost.State.WORKING && remoteControl && setupSteps == 0 && !waiting)
+                return context.getString(R.string.agent_remote_control)
             if (AgentHost.state != AgentHost.State.WORKING)
                 return context.getString(if (waiting && setupSteps == 0) R.string.agent_waiting_background else R.string.agent_setting_up)
             val tool = AgentHost.running()

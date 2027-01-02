@@ -14,6 +14,13 @@ class AddedGamesSkipExeTest {
         listOf("unins000.exe", "setup.exe", "vc_redist.x64.exe", "DXSETUP.exe", "CrashReportClient.exe",
             "UnityCrashHandler64.exe", "gamelaunchhelper.exe", "EACLauncher.exe", "DedicatedServer.exe",
             "UE4Editor.exe", "valheim_server.exe", "GameConfig.exe", "GameConfigure.exe", "Settings.exe", "Updater.exe",
-            "EasyAntiCheat_Setup.exe").forEach { assertTrue(it, AddedGames.skipExe(it)) }
+            "EasyAntiCheat_Setup.exe", "setup.bat", "unins000.cmd", "GameConfig.bat", "Updater.cmd",
+            "DedicatedServer.bat").forEach { assertTrue(it, AddedGames.skipExe(it)) }
+    }
+
+    @Test fun gameLaunchScriptsAreKept() {
+        listOf("Game.bat", "Launch.cmd", "BeachBuggyRacing.bat", "StartGame.cmd").forEach {
+            assertFalse(it, AddedGames.skipExe(it))
+        }
     }
 }

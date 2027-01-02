@@ -66,11 +66,12 @@
     <string name="lsfg_npu_failed">NPU इंजन शुरू नहीं हुआ</string>
     <string name="lsfg_npu_lower_flow">NPU से फ़्रेम जनरेट करने के लिए पर्याप्त मेमोरी नहीं है। फ़्लो स्केल घटाकर %1$d%% करके देखें। फिर भी उतनी ही मेमोरी की ज़रूरत पड़ सकती है।</string>
     <string name="lsfg_npu_lower_resolution">NPU से फ़्रेम जनरेट करने के लिए पर्याप्त मेमोरी नहीं है। गेम का रिज़ॉल्यूशन घटाकर देखें।</string>
+    <string name="lsfg_npu_flow_room">इस गेम के रिज़ॉल्यूशन पर NPU की मेमोरी %1$d%% फ़्लो स्केल के लिए काफ़ी है। इससे ऊँची सेटिंग भी इसी मान पर चलती हैं।</string>
     <string name="lsfg_npu_hud_hold_title">HUD होल्ड (BacterIA)</string>
     <string name="lsfg_npu_hud_hold_hint">NPU पर BacterIA न्यूरल मॉडल का उपयोग करके स्थिर HUD तत्वों को विकृत होने से बचाता है।</string>
     <string name="lsfg_flow_scale">फ़्लो स्केल %1$d%%</string>
     <string name="lsfg_flow_scale_hint">सभी गेम पर लागू होता है। अधिक मान पर कम आर्टिफ़ैक्ट दिखते हैं और GPU का उपयोग बढ़ता है</string>
-    <string name="lsfg_model_hint">Lossless Scaling का नया फ़्रेम जनरेशन मॉडल, जिसमें तेज़ गति में कम घोस्टिंग होती है। सभी गेम पर लागू होता है। केवल GPU पर चलता है।</string>
+    <string name="lsfg_model_hint">Lossless Scaling का नया फ़्रेम जनरेशन मॉडल, जिसमें तेज़ गति में कम घोस्टिंग होती है। सभी गेम पर लागू होता है।</string>
     <string name="lsfg_model_needs_update">Lossless Scaling 3.3 या नया संस्करण आवश्यक है। इसे Steam में अपडेट करें।</string>
     <string name="hud_fg_unsupported">%1$s: असमर्थित</string>
     <string name="hud_fg_failed">%1$s: इंजन विफल</string>
@@ -447,6 +448,9 @@
     <string name="mode_audio">ऑडियो</string>
     <string name="mode_directaudio">गेम के लिए DirectAudio</string>
     <string name="mode_directaudio_hint">कम लेटेंसी के लिए PulseAudio को बायपास करता है।</string>
+    <string name="mode_surround">सराउंड साउंड</string>
+    <string name="mode_surround_hint">इस आउटपुट के लिए Android का स्पेशल ऑडियो चालू होने पर गेम को 5.1 या 7.1 देता है।</string>
+    <string name="mode_surround_directaudio">DirectAudio चालू रहने तक Windows गेम स्टीरियो में ही चलते हैं।</string>
     <string name="mode_mic">माइक्रोफ़ोन</string>
     <string name="mode_mic_hint">वॉइस चैट के लिए।</string>
     <string name="drawer_mic_hint">इस सेशन के लिए माइक्रोफ़ोन कैप्चर चालू या बंद करें।</string>
@@ -2887,6 +2891,8 @@
     <string name="stores_sort_release_date">रिलीज़ तिथि</string>
     <string name="stores_sort_metacritic">Metacritic स्कोर</string>
     <string name="stores_sort_steam_rating">Steam रेटिंग</string>
+    <string name="stores_sort_story_asc">मुख्य कहानी: सबसे छोटी</string>
+    <string name="stores_sort_story_desc">मुख्य कहानी: सबसे लंबी</string>
     <string name="stores_view_list">सूची दृश्य</string>
     <string name="stores_view_cards">कार्ड दृश्य</string>
     <string name="stores_view_capsules">कवर व्यू</string>
@@ -3289,6 +3295,8 @@
     <string name="stores_sync_gog_unreachable">GOG से कनेक्ट नहीं हो सका</string>
     <string name="stores_sync_gog_unreadable">आपकी GOG लाइब्रेरी पढ़ी नहीं जा सकी</string>
     <string name="stores_registering">Steam में रजिस्टर हो रहा है…</string>
+    <string name="mode_steam_deck_identity">Steam को इस डिवाइस की पहचान Steam Deck के रूप में करने दें</string>
+    <string name="mode_steam_deck_identity_hint">अगले सत्र से लागू होगा। दोस्तों को Steam Deck का आइकन दिख सकता है और गेम इसकी सेटिंग्स इस्तेमाल कर सकते हैं।</string>
     <string name="mode_client_arch">Steam क्लाइंट</string>
     <string name="mode_client_arch_fex">FEX %1$s</string>
     <string name="mode_client_arch_arm64">ARM64</string>
@@ -4171,6 +4179,14 @@
     <string name="stores_owned_in_library">लाइब्रेरी में आपके गेम</string>
     <string name="library_filter_added">जोड़े गए</string>
     <string name="library_filter">फ़िल्टर</string>
+    <string name="library_tags">टैग</string>
+    <string name="library_tags_manage">टैग प्रबंधित करें</string>
+    <string name="library_tags_manage_hint">अपने गेम के टैग का नाम बदलें या उन्हें हटाएँ।</string>
+    <string name="library_tags_search">खोजें या नया टैग लिखें</string>
+    <string name="library_tags_delete_body">यह उन सभी गेम से हट जाएगा जिनमें यह है। गेम बने रहेंगे।</string>
+    <string name="library_tags_clear">सभी हटाएँ</string>
+    <string name="library_tags_match_all">सभी चुने गए टैग वाले गेम</string>
+    <string name="library_tags_match_any">चुने गए टैग में से कोई भी टैग वाले गेम</string>
     <string name="library_random">रैंडम गेम</string>
     <string name="library_filter_installed">सिर्फ़ इंस्टॉल किए</string>
     <string name="library_filter_all_owned">आपके सभी गेम</string>
@@ -4494,7 +4510,7 @@
     <string name="steam_store_session_wait">पहले Steam डाउनलोड रोकें</string>
     <string name="steam_store_linux_build">यह गेम अपना Linux संस्करण इंस्टॉल करता है। इसे Steam से इंस्टॉल करें।</string>
     <string name="game_zoom_title">गेम ज़ूम</string>
-    <string name="game_zoom_hint">गेम का ज़ूम 100% से 300% तक समायोजित करें</string>
+    <string name="game_zoom_hint" formatted="false">गेम का ज़ूम 100% से 300% तक समायोजित करें</string>
     <string name="glasses_shortcut_group">गेम में शॉर्टकट</string>
     <string name="glasses_show_shortcut">Smart Glasses शॉर्टकट दिखाएँ</string>
     <string name="glasses_show_shortcut_hint">गेम के ऊपर तैरता हुआ Smart Glasses बटन दिखाएँ।</string>
@@ -4645,6 +4661,26 @@
     <string name="agent_key_save">सेव करें</string>
     <string name="agent_step_sign_in_key_hint">मुफ़्त मॉडल, या अपने प्रोवाइडर की कुंजी</string>
     <string name="agent_step_free_models">मुफ़्त मॉडल · ज़्यादा के लिए कुंजी जोड़ें</string>
+    <string name="agent_step_gitlab_hint">वैकल्पिक, push करने और merge request खोलने के लिए</string>
+    <string name="agent_step_remotes">Git रिमोट</string>
+    <string name="agent_step_remotes_hint">GitLab पर origin, और आपका fork नाम से fork</string>
+    <string name="agent_action_set_up">सेट अप करें</string>
+    <string name="agent_dev_title">DroidDeck का सोर्स</string>
+    <string name="agent_dev_check_failed">कोड की कॉपी पढ़ी नहीं जा सकी</string>
+    <string name="agent_dev_build">इंस्टॉल किया गया बिल्ड</string>
+    <string name="agent_dev_no_main">%1$s · origin/main अभी तक fetch नहीं हुआ</string>
+    <string name="agent_dev_build_current">%1$s · origin/main जैसा ही</string>
+    <string name="agent_dev_branch">इससे ब्रांच बनाएं</string>
+    <string name="agent_dev_mr">Merge request</string>
+    <string name="agent_dev_mr_sign_in">पहले GitLab में साइन इन करें</string>
+    <string name="agent_dev_mr_remotes">पहले Git रिमोट सेट अप करें</string>
+    <string name="agent_dev_mr_none">origin/main के ऊपर commit वाली कोई ब्रांच नहीं</string>
+    <string name="agent_dev_mr_branch">%1$s · इसे आपके fork पर push करता है और GitLab का फ़ॉर्म खोलता है</string>
+    <string name="agent_dev_mr_open">खोलें</string>
+    <string name="agent_dev_failed">पूरा नहीं हुआ</string>
+    <string name="agent_remote_control_hint">इस Claude Code सेशन को Claude ऐप में दिखाता है</string>
+    <string name="agent_remote_control_starting">शुरू हो रहा है…</string>
+    <string name="agent_remote_control_first">DroidDeck के टर्मिनल में %1$s में एक बार claude remote-control चलाएं, और उसके सवालों के जवाब दें</string>
     <string name="gate_notifications_toast">पेयरिंग कोड नोटिफ़िकेशन में आता है। DroidDeck के लिए नोटिफ़िकेशन चालू करें, फिर फिर से कोशिश करें।</string>
     <string name="gate_other_toggle">कंप्यूटर ADB</string>
     <string name="gate_other_no_toggle">कंप्यूटर ADB, डेवलपर विकल्प</string>
@@ -4822,7 +4858,7 @@
     <string name="onboarding_button_getting_ready">तैयार हो रहे हैं · %1$d%%</string>
     <string name="onboarding_button_finish">सेटअप पूरा करें · %1$d%%</string>
     <string name="producer_acquire_fences">सीधे गेम फ़्रेम (प्रयोगात्मक)</string>
-    <string name="producer_acquire_fences_summary">Zero-copy चालू होने पर सपोर्ट करने वाले Steam गेम एक फ़्रेम कॉपी बचा सकते हैं। अगले सेशन से लागू होता है।</string>
+    <string name="producer_acquire_fences_summary">Zero-copy चालू होने पर सपोर्ट करने वाले गेम एक फ़्रेम कॉपी बचा सकते हैं। अगले सेशन से लागू होता है।</string>
     <string name="agent_action_manage_keys">API कुंजियाँ प्रबंधित करें</string>
     <string name="agent_action_sign_out">साइन आउट</string>
     <string name="agent_sign_out_title">%1$s से साइन आउट करें?</string>
@@ -5440,4 +5476,8 @@
     <string name="fx_view">सॉर्ट और व्यू</string>
     <string name="perf_cursor_size">माउस कर्सर का आकार</string>
     <string name="perf_cursor_size_hint">Steam सेशन में Gamescope कर्सर का आकार बदलें। डेस्कटॉप मोड Plasma की कर्सर आकार सेटिंग का उपयोग करता है। नए सेशन पर लागू होगा।</string>
+    <string name="comp_game_native">नेटिव Linux बिल्ड</string>
+    <string name="comp_game_native_hint">गेम का अपना Linux बिल्ड, Proton के बिना: ARM64 बिल्ड सीधे चलते हैं, x86 वाले FEX के ज़रिए।</string>
+    <string name="comp_game_native_saved">%1$s अब अपना Linux बिल्ड चलाता है। शुरू होने से पहले Steam उसे Windows बिल्ड की जगह डाउनलोड करता है।</string>
+    <string name="comp_game_native_next">%1$s अब अपना Linux बिल्ड चलाता है। गेम शुरू करने से पहले Steam रीस्टार्ट करें।</string>
 </resources>

@@ -49,6 +49,12 @@ class SteamStoreLinuxBuildTest {
     }
 
     @Test
+    fun aNativePickLeavesTheLinuxBuildToSteamWhateverSteamStillMaps() {
+        assertEquals(LinuxBuildRoute.REFUSE, route("DroidDeck-Proton-11-14.5", PendingPick.NATIVE))
+        assertEquals(LinuxBuildRoute.REFUSE, route(null, PendingPick.NATIVE, arm64Build = true))
+    }
+
+    @Test
     fun anyProtonMappingOrRequestKeepsTheWindowsBuild() {
         assertEquals(LinuxBuildRoute.PROTON, route("DroidDeck-Proton-11-14.5"))
         assertEquals(LinuxBuildRoute.PROTON, route("DroidDeck-Bionic-14.1-r223-Proton"))

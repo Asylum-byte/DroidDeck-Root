@@ -66,11 +66,12 @@
     <string name="lsfg_npu_failed">NPUエンジンを起動できませんでした</string>
     <string name="lsfg_npu_lower_flow">メモリ不足のため、NPU でのフレーム生成を開始できません。フロースケールを %1$d%% に下げてみてください。必要なメモリ量が減らない場合があります。</string>
     <string name="lsfg_npu_lower_resolution">メモリ不足のため、NPU でのフレーム生成を開始できません。ゲームの解像度を下げてみてください。</string>
+    <string name="lsfg_npu_flow_room">このゲームの解像度では、NPU のメモリで使えるフロースケールは %1$d%% までです。これより高い設定はこの値で動作します。</string>
     <string name="lsfg_npu_hud_hold_title">HUD固定 (BacterIA)</string>
     <string name="lsfg_npu_hud_hold_hint">NPU上のBacterIAニューラルモデルで静止したHUD要素の歪みを防ぎます。</string>
     <string name="lsfg_flow_scale">フロースケール %1$d%%</string>
     <string name="lsfg_flow_scale_hint">すべてのゲームに適用されます。高いほどアーティファクトが減り、GPU 負荷が増えます</string>
-    <string name="lsfg_model_hint">Lossless Scaling の新しいフレーム生成モデルです。速い動きでの残像が少なくなります。すべてのゲームに適用されます。GPU のみで動作します。</string>
+    <string name="lsfg_model_hint">Lossless Scaling の新しいフレーム生成モデルです。速い動きでの残像が少なくなります。すべてのゲームに適用されます。</string>
     <string name="lsfg_model_needs_update">Lossless Scaling 3.3 以降が必要です。Steam で更新してください。</string>
     <string name="hud_fg_unsupported">%1$s：サポート外</string>
     <string name="hud_fg_failed">%1$s：エンジンエラー</string>
@@ -446,6 +447,9 @@
     <string name="mode_audio">オーディオ</string>
     <string name="mode_directaudio">ゲームでDirectAudioを使用</string>
     <string name="mode_directaudio_hint">PulseAudioをバイパスして遅延を減らします。</string>
+    <string name="mode_surround">サラウンドサウンド</string>
+    <string name="mode_surround_hint">この出力でAndroidの空間オーディオがオンのとき、ゲームに5.1または7.1を提供します。</string>
+    <string name="mode_surround_directaudio">DirectAudioがオンの間、Windowsゲームはステレオのままです。</string>
     <string name="mode_mic">マイク</string>
     <string name="mode_mic_hint">ボイスチャットに使用します。</string>
     <string name="drawer_mic_hint">このセッションのマイク入力をオンまたはオフにします。</string>
@@ -2864,6 +2868,8 @@
     <string name="stores_sort_release_date">リリース日</string>
     <string name="stores_sort_metacritic">Metacritic スコア</string>
     <string name="stores_sort_steam_rating">Steam の評価</string>
+    <string name="stores_sort_story_asc">メインストーリー: 短い順</string>
+    <string name="stores_sort_story_desc">メインストーリー: 長い順</string>
     <string name="stores_view_list">リスト表示</string>
     <string name="stores_view_cards">カード表示</string>
     <string name="stores_view_capsules">パッケージ表示</string>
@@ -3262,6 +3268,8 @@
     <string name="stores_sync_gog_unreachable">GOGに接続できませんでした</string>
     <string name="stores_sync_gog_unreadable">GOGのライブラリを読み込めませんでした</string>
     <string name="stores_registering">Steamに登録中…</string>
+    <string name="mode_steam_deck_identity">Steam にこのデバイスを Steam Deck として認識させる</string>
+    <string name="mode_steam_deck_identity_hint">次回のセッションから有効になります。フレンドに Steam Deck アイコンが表示され、ゲームでも Steam Deck 用の設定が適用される場合があります。</string>
     <string name="mode_client_arch">Steamクライアント</string>
     <string name="mode_client_arch_fex">FEX %1$s</string>
     <string name="mode_client_arch_arm64">ARM64</string>
@@ -4144,6 +4152,14 @@
     <string name="stores_owned_in_library">ライブラリの所有ゲーム</string>
     <string name="library_filter_added">追加したゲーム</string>
     <string name="library_filter">フィルター</string>
+    <string name="library_tags">タグ</string>
+    <string name="library_tags_manage">タグを管理</string>
+    <string name="library_tags_manage_hint">ゲームのタグの名前を変更または削除します。</string>
+    <string name="library_tags_search">検索または新しいタグを入力</string>
+    <string name="library_tags_delete_body">このタグが付いたすべてのゲームから外れます。ゲームは残ります。</string>
+    <string name="library_tags_clear">すべて外す</string>
+    <string name="library_tags_match_all">選んだタグがすべて付いたゲーム</string>
+    <string name="library_tags_match_any">選んだタグのいずれかが付いたゲーム</string>
     <string name="library_random">ランダムにゲームを選ぶ</string>
     <string name="library_filter_installed">インストール済みのみ</string>
     <string name="library_filter_all_owned">所有するすべてのゲーム</string>
@@ -4466,7 +4482,7 @@
     <string name="steam_store_session_wait">先に Steam のダウンロードを一時停止してください</string>
     <string name="steam_store_linux_build">このゲームは Linux 版をインストールします。Steam からインストールしてください。</string>
     <string name="game_zoom_title">ゲームズーム</string>
-    <string name="game_zoom_hint">ゲームの拡大率を100%から300%の間で調整します</string>
+    <string name="game_zoom_hint" formatted="false">ゲームの拡大率を100%から300%の間で調整します</string>
     <string name="glasses_shortcut_group">ゲーム内ショートカット</string>
     <string name="glasses_show_shortcut">Smart Glasses のショートカットを表示</string>
     <string name="glasses_show_shortcut_hint">ゲーム画面上に Smart Glasses のフローティングボタンを表示します。</string>
@@ -4617,6 +4633,26 @@
     <string name="agent_key_save">保存</string>
     <string name="agent_step_sign_in_key_hint">無料モデル、またはプロバイダーのキー</string>
     <string name="agent_step_free_models">無料モデル · キーを追加するとさらに使えます</string>
+    <string name="agent_step_gitlab_hint">省略可 · push とマージリクエストを作成する場合</string>
+    <string name="agent_step_remotes">Git リモート</string>
+    <string name="agent_step_remotes_hint">GitLab の origin と、あなたのフォークを fork として</string>
+    <string name="agent_action_set_up">設定</string>
+    <string name="agent_dev_title">DroidDeck のソース</string>
+    <string name="agent_dev_check_failed">チェックアウトを読み取れませんでした</string>
+    <string name="agent_dev_build">インストール済みのビルド</string>
+    <string name="agent_dev_no_main">%1$s · origin/main はまだ取得されていません</string>
+    <string name="agent_dev_build_current">%1$s · origin/main と同じ</string>
+    <string name="agent_dev_branch">ここからブランチを作成</string>
+    <string name="agent_dev_mr">マージリクエスト</string>
+    <string name="agent_dev_mr_sign_in">先に GitLab にサインインしてください</string>
+    <string name="agent_dev_mr_remotes">先に Git リモートを設定してください</string>
+    <string name="agent_dev_mr_none">origin/main の上にコミットがあるブランチはありません</string>
+    <string name="agent_dev_mr_branch">%1$s · フォークに push して GitLab のフォームを開きます</string>
+    <string name="agent_dev_mr_open">開く</string>
+    <string name="agent_dev_failed">完了しませんでした</string>
+    <string name="agent_remote_control_hint">この Claude Code セッションを Claude アプリに表示します</string>
+    <string name="agent_remote_control_starting">開始しています…</string>
+    <string name="agent_remote_control_first">DroidDeck のターミナルで %1$s にて claude remote-control を一度実行し、質問に答えてください</string>
     <string name="gate_notifications_toast">ペアリングコードは通知に表示されます。DroidDeck の通知を有効にしてから、もう一度お試しください。</string>
     <string name="gate_other_toggle">パソコンの ADB</string>
     <string name="gate_other_no_toggle">パソコンの ADB、開発者向けオプション</string>
@@ -4794,7 +4830,7 @@
     <string name="onboarding_button_getting_ready">準備中 · %1$d%%</string>
     <string name="onboarding_button_finish">セットアップを完了 · %1$d%%</string>
     <string name="producer_acquire_fences">ゲームフレームを直接（実験的）</string>
-    <string name="producer_acquire_fences_summary">ゼロコピーを有効にすると、対応する Steam のゲームはフレームのコピー1回を省けます。次回のセッションから有効になります。</string>
+    <string name="producer_acquire_fences_summary">ゼロコピーを有効にすると、対応する ゲームはフレームのコピー1回を省けます。次回のセッションから有効になります。</string>
     <string name="agent_action_manage_keys">APIキーを管理</string>
     <string name="agent_action_sign_out">サインアウト</string>
     <string name="agent_sign_out_title">%1$s からサインアウトしますか？</string>
@@ -5408,4 +5444,8 @@
     <string name="fx_view">並べ替えと表示</string>
     <string name="perf_cursor_size">マウスカーソルのサイズ</string>
     <string name="perf_cursor_size_hint">Steam セッションで Gamescope のカーソルサイズを変更します。デスクトップモードでは Plasma のカーソルサイズ設定を使用します。新しいセッションに適用されます。</string>
+    <string name="comp_game_native">ネイティブLinux版</string>
+    <string name="comp_game_native_hint">Protonを使わない、ゲーム自体のLinux版です。ARM64版はそのまま、x86版はFEXを通して動作します。</string>
+    <string name="comp_game_native_saved">%1$sは独自のLinux版で動作するようになりました。起動前に、SteamがWindows版の代わりにLinux版をダウンロードします。</string>
+    <string name="comp_game_native_next">%1$sは独自のLinux版で動作するようになりました。ゲームを起動する前にSteamを再起動してください。</string>
 </resources>

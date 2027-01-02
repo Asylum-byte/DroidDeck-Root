@@ -277,6 +277,7 @@ internal fun BumperKey(label: String, description: String, onClick: () -> Unit) 
 
 val LocalChipMinWidth = androidx.compose.runtime.compositionLocalOf { 150.dp }
 internal val LocalCompactSettings = androidx.compose.runtime.compositionLocalOf { false }
+internal val LocalInputEditor = androidx.compose.runtime.compositionLocalOf { false }
 
 class MenuHost {
     var open by mutableStateOf<String?>(null)
@@ -331,7 +332,7 @@ private fun PassTriggerMotion(host: android.view.View) {
 @Composable
 fun AnchoredMenu(
     open: Boolean, onDismiss: () -> Unit, title: String? = null, note: String? = null,
-    compact: Boolean = false, minWidth: androidx.compose.ui.unit.Dp = 120.dp,
+    compact: Boolean = false, minWidth: Dp = 120.dp,
     content: @Composable ColumnScope.(FocusRequester) -> Unit,
 ) {
     val state = remember { MutableTransitionState(false) }
@@ -382,10 +383,13 @@ fun AnchoredMenu(
             exit = fadeOut(Motion.tw(140)) + scaleOut(Motion.tw(140), targetScale = 0.96f, transformOrigin = TransformOrigin(if (compact) 0f else 1f, 0f)),
             label = "menu",
         ) {
-            val maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.86f).dp
+            val maxHeight = (configuration.screenHeightDp * 0.86f).dp
+            val fit = compact || LocalInputEditor.current
+            val maxWidth = minOf(if (compact) 260.dp else 340.dp, (configuration.screenWidthDp - 16).coerceAtLeast(1).dp)
             Column(
                 modifier = Modifier
-                    .then(if (compact) Modifier.widthIn(min = minWidth, max = 260.dp).width(androidx.compose.foundation.layout.IntrinsicSize.Max) else Modifier.widthIn(min = 220.dp, max = 340.dp))
+                    .widthIn(min = minOf(if (fit) minWidth else 220.dp, maxWidth), max = maxWidth)
+                    .then(if (fit) Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max) else Modifier)
                     .heightIn(max = maxHeight)
                     .shadow(24.dp, RowShape, ambientColor = Color.Black, spotColor = Color.Black)
                     .clip(RowShape)
@@ -482,6 +486,7 @@ fun MenuItem(
 @Composable
 fun ValueChip(text: String, open: Boolean, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val compact = LocalCompactSettings.current
+    val editor = LocalInputEditor.current
     val colors = MaterialTheme.colorScheme
     val src = remember { MutableInteractionSource() }
     val hot = src.collectIsFocusedAsState().value || src.collectIsHoveredAsState().value
@@ -490,15 +495,15 @@ fun ValueChip(text: String, open: Boolean, enabled: Boolean = true, modifier: Mo
     Row(
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
         modifier = modifier
-            .widthIn(min = LocalChipMinWidth.current)
-            .heightIn(min = 44.dp)
+            .widthIn(min = if (editor) 64.dp else LocalChipMinWidth.current)
+            .heightIn(min = if (editor) 36.dp else 44.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(colors.surfaceVariant)
             .glideBorder(hot, RoundedCornerShape(10.dp), pal.signal, if (open) pal.signal else pal.line2)
             .alpha(if (enabled) 1f else 0.5f)
             .hoverable(src).clickable(role = androidx.compose.ui.semantics.Role.Button, interactionSource = src, indication = LocalIndication.current, enabled = enabled, onClick = onClick)
             .controllerConfirm(enabled = enabled, onClick = onClick)
-            .padding(horizontal = if (compact) 10.dp else 12.dp, vertical = if (compact) 6.dp else 8.dp)
+            .padding(horizontal = if (compact) 10.dp else 12.dp, vertical = if (editor) 3.dp else if (compact) 6.dp else 8.dp)
             .ownWidthWhenUnbounded(),
     ) {
         AnimatedContent(
@@ -506,8 +511,8 @@ fun ValueChip(text: String, open: Boolean, enabled: Boolean = true, modifier: Mo
             modifier = Modifier.weight(1f, fill = false),
             transitionSpec = { (fadeIn(Motion.tw(260)) + slideInVertically(Motion.tw(260)) { it / 2 }) togetherWith (fadeOut(Motion.tw(160)) + slideOutVertically(Motion.tw(160)) { -it / 2 }) },
             label = "chipText",
-        ) { t -> Text(t, fontSize = if (compact) 12.sp else 13.sp,
-            lineHeight = if (compact) 16.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
+        ) { t -> Text(t, fontSize = if (editor) 14.sp else if (compact) 12.sp else 13.sp,
+            lineHeight = if (editor) 18.sp else if (compact) 16.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
             fontWeight = FontWeight.SemiBold, color = colors.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         Spacer(Modifier.width(8.dp))
         Text("▾", fontSize = 10.sp, color = colors.onSurfaceVariant, modifier = Modifier.rotate(rot))
@@ -586,6 +591,7 @@ internal fun controlWidthLimit(rowWidth: Int, widestWord: Int): Int = rowWidth -
 @Composable
 fun SettingsRow(label: String, hint: String?, highlighted: Boolean = false, hintLines: Int? = null, stacked: Boolean = false, tightControlSpacing: Boolean = false, sideBySide: Boolean = false, control: @Composable () -> Unit) {
     val compact = LocalCompactSettings.current
+    val editor = LocalInputEditor.current
     val colors = MaterialTheme.colorScheme
     val pal = LocalPalette.current
     val bg by animateColorAsState(if (highlighted) pal.signal.copy(alpha = 0.10f) else Color.Transparent, Motion.tw(200), label = "rowBg")
@@ -595,13 +601,22 @@ fun SettingsRow(label: String, hint: String?, highlighted: Boolean = false, hint
             minLines = hintLines ?: 1, maxLines = hintLines ?: Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
     }
     if (compact && !stacked && !sideBySide) Column(
-        modifier = Modifier.searchTarget(label).fillMaxWidth().background(bg).padding(horizontal = 10.dp, vertical = 6.dp),
+        modifier = Modifier.searchTarget(label).fillMaxWidth().background(bg)
+            .padding(horizontal = if (editor) 4.dp else 10.dp, vertical = if (editor) 2.dp else 6.dp),
     ) {
-        LabelledControl(spacing = 8.dp, control = control) {
+        if (editor) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(label, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground,
+                modifier = Modifier.weight(1f))
+            Box(Modifier.layout { measurable, constraints ->
+                val max = (constraints.maxWidth * .62f).roundToInt()
+                val child = measurable.measure(constraints.copy(maxWidth = max))
+                layout(child.width, child.height) { child.place(0, 0) }
+            }) { control() }
+        } else LabelledControl(spacing = 8.dp, control = control) {
             Text(label, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground,
                 modifier = Modifier.padding(end = 8.dp))
         }
-        if (hint != null || hintLines != null) hintText(11.sp)
+        if (hint != null || hintLines != null) hintText(if (editor) 12.sp else 11.sp)
     } else if (stacked || (LocalNarrowPane.current && !sideBySide)) Column(
         modifier = Modifier.searchTarget(label).fillMaxWidth().background(bg).padding(
             horizontal = if (compact) 10.dp else 14.dp,
@@ -635,16 +650,16 @@ fun <T> ChoiceRow(
     onPick: (T) -> Unit,
 ) {
     SettingsRow(label, hint, highlighted = host.open == key, hintLines = hintLines, stacked = stacked, sideBySide = sideBySide) {
-        ChoiceChip(host, key, label, options, selected, enabled, note, chipModifier, onPick)
+        ChoiceChip(host, key, label, options, selected, enabled, note, chipModifier, onPick = onPick)
     }
 }
 
 @Composable
-internal fun <T> ChoiceChip(host: MenuHost, key: String, label: String, options: List<Pair<T, String>>, selected: T,
-    enabled: Boolean = true, note: String? = null, modifier: Modifier = Modifier, onPick: (T) -> Unit) {
+internal fun <T> ChoiceChip(host: MenuHost, key: String, label: String, options: List<Pair<T, String>>, selected: T?,
+    enabled: Boolean = true, note: String? = null, modifier: Modifier = Modifier, emptyText: String = "-", onPick: (T) -> Unit) {
     val open = host.open == key
     Box {
-        ValueChip(options.firstOrNull { it.first == selected }?.second ?: "-", open, enabled,
+        ValueChip(options.firstOrNull { it.first == selected }?.second ?: emptyText, open, enabled,
             modifier = modifier.testTag("setting-$key")) { host.open = if (open) null else key }
         AnchoredMenu(open, onDismiss = { if (host.open == key) host.open = null }, title = label, note = note) { firstItemFocus ->
             options.forEachIndexed { index, (value, text) ->
@@ -700,7 +715,7 @@ fun ToggleSwitch(checked: Boolean, enabled: Boolean = true, label: String? = nul
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .heightIn(min = 48.dp).widthIn(min = 64.dp)
+            .heightIn(min = if (LocalInputEditor.current) 36.dp else 48.dp).widthIn(min = 64.dp)
             .alpha(if (enabled) 1f else 0.5f)
             .hoverable(src)
             .clickable(interactionSource = src, indication = null, enabled = enabled, role = Role.Switch, onClick = flip)
@@ -724,13 +739,16 @@ fun ToggleSwitch(checked: Boolean, enabled: Boolean = true, label: String? = nul
 @Composable
 fun SliderRow(
     label: String, hint: String?, value: Int, range: IntRange, step: Int = 1, enabled: Boolean = true,
-    format: (Int) -> String = { it.toString() }, modifier: Modifier = Modifier, onChange: (Int) -> Unit,
+    format: (Int) -> String = { it.toString() }, modifier: Modifier = Modifier,
+    onDragging: ((Boolean) -> Unit)? = null, valueModifier: Modifier = Modifier, onChange: (Int) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val pal = LocalPalette.current
+    val editor = LocalInputEditor.current
     Column(Modifier.searchTarget(label).fillMaxWidth()) {
         ValueSlider(value, range, step, enabled, label, format,
-            modifier = modifier.padding(horizontal = 6.dp, vertical = 3.dp), onChange = onChange)
+            modifier = if (editor) modifier else modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+            onDragging = onDragging, valueModifier = valueModifier, onChange = onChange)
         if (hint != null) Text(hint, fontSize = 12.5.sp, color = colors.onSurfaceVariant,
             modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(pal.line))
@@ -740,7 +758,8 @@ fun SliderRow(
 @Composable
 fun ValueSlider(
     value: Int, range: IntRange, step: Int, enabled: Boolean, label: String?, format: (Int) -> String,
-    modifier: Modifier = Modifier, track: Dp = 40.dp, onChange: (Int) -> Unit,
+    modifier: Modifier = Modifier, track: Dp = 40.dp, onDragging: ((Boolean) -> Unit)? = null,
+    valueModifier: Modifier = Modifier, onChange: (Int) -> Unit,
 ) {
     val compact = LocalCompactSettings.current
     val colors = MaterialTheme.colorScheme
@@ -748,9 +767,11 @@ fun ValueSlider(
     val source = remember { MutableInteractionSource() }
     val hot = source.collectIsFocusedAsState().value || source.collectIsHoveredAsState().value
     val currentOnChange by rememberUpdatedState(onChange)
+    val currentOnDragging by rememberUpdatedState(onDragging)
     val span = (range.last - range.first).coerceAtLeast(1)
     val fraction = ((value - range.first).toFloat() / span).coerceIn(0f, 1f)
     val thumbInset = with(LocalDensity.current) { 8.dp.toPx() }
+    val inline = LocalInputEditor.current && label != null
     var trackPx by remember { mutableIntStateOf(0) }
     val text = format(value)
     val shape = RoundedCornerShape(8.dp)
@@ -763,7 +784,7 @@ fun ValueSlider(
         }
     }
     Column(
-        modifier = modifier.fillMaxWidth().heightIn(min = track + if (compact) 24.dp else 32.dp)
+        modifier = modifier.fillMaxWidth().heightIn(min = if (inline) track else track + if (compact) 24.dp else 32.dp)
             .clip(shape).background(if (hot) pal.signal.copy(alpha = 0.12f) else Color.Transparent)
             .glideBorder(hot, shape, pal.signal)
             .alpha(if (enabled) 1f else 0.5f)
@@ -789,28 +810,49 @@ fun ValueSlider(
                     if (!enabled) false else { currentOnChange(stepped(next.roundToInt())); true }
                 }
             }
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = if (inline) 4.dp else 8.dp, vertical = if (inline) 0.dp else 6.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (label != null) Text(label, fontSize = if (compact) 13.sp else 15.sp, fontWeight = FontWeight.SemiBold,
-                color = colors.onBackground, modifier = Modifier.weight(1f))
-            else Spacer(Modifier.weight(1f))
-            Text(text, fontSize = if (compact) 12.sp else 14.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground, maxLines = 1)
-        }
-        Canvas(
-            Modifier.fillMaxWidth().height(track).onSizeChanged { trackPx = it.width }
+        val bar: @Composable (Modifier) -> Unit = { barModifier ->
+            Canvas(barModifier.height(track).onSizeChanged { trackPx = it.width }
                 .pointerInput(enabled, range, step, thumbInset) { if (enabled) detectTapGestures { fromX(it.x) } }
                 .pointerInput(enabled, range, step, thumbInset) {
-                    if (enabled) detectHorizontalDragGestures { change, _ -> fromX(change.position.x); change.consume() }
-                },
-        ) {
-            val start = Offset(thumbInset, size.height / 2f)
-            val end = Offset(size.width - thumbInset, start.y)
-            val thumb = Offset(start.x + (end.x - start.x) * fraction, start.y)
-            val fill = if (hot) pal.signal else colors.onBackground
-            drawLine(colors.onSurfaceVariant.copy(alpha = 0.35f), start, end, strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
-            if (fraction > 0) drawLine(fill, start, thumb, strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
-            drawCircle(fill, radius = 7.dp.toPx(), center = thumb)
+                    if (enabled) detectHorizontalDragGestures(
+                        onDragStart = { currentOnDragging?.invoke(true) },
+                        onDragEnd = { currentOnDragging?.invoke(false) },
+                        onDragCancel = { currentOnDragging?.invoke(false) },
+                    ) { change, _ -> fromX(change.position.x); change.consume() }
+                }) {
+                val start = Offset(thumbInset, size.height / 2f)
+                val end = Offset(size.width - thumbInset, start.y)
+                val thumb = Offset(start.x + (end.x - start.x) * fraction, start.y)
+                val fill = if (hot) pal.signal else colors.onBackground
+                drawLine(colors.onSurfaceVariant.copy(alpha = 0.35f), start, end, strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
+                if (fraction > 0) drawLine(fill, start, thumb, strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
+                drawCircle(fill, radius = 7.dp.toPx(), center = thumb)
+            }
+        }
+        if (inline && label != null) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val short = (maxWidth - 64.dp).coerceAtLeast(0.dp) / 2.65f
+                val labelLimit = maxWidth * .46f
+                val valueLimit = maxWidth * .26f
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground,
+                        modifier = Modifier.widthIn(min = short, max = labelLimit))
+                    bar(Modifier.weight(1f))
+                    Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground,
+                        modifier = Modifier.widthIn(min = minOf(48.dp, valueLimit), max = valueLimit).then(valueModifier))
+                }
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (label != null) Text(label, fontSize = if (compact) 13.sp else 15.sp, fontWeight = FontWeight.SemiBold,
+                    color = colors.onBackground, modifier = Modifier.weight(1f))
+                else Spacer(Modifier.weight(1f))
+                Text(text, fontSize = if (compact) 12.sp else 14.sp, fontWeight = FontWeight.SemiBold,
+                    color = colors.onBackground, maxLines = 1, modifier = valueModifier)
+            }
+            bar(Modifier.fillMaxWidth())
         }
     }
 }

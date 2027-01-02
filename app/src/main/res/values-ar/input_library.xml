@@ -142,4 +142,13 @@
     <string name="input_button_style">تعبئة</string>
     <string name="input_button_style_solid">ممتلئ</string>
     <string name="input_button_style_outline">محيط</string>
+    <string name="input_button_style_glass">زجاجي</string>
+    <string name="input_label_size">حجم النص</string>
+    <string name="input_label_bold">عريض</string>
+    <string name="input_label_italic">مائل</string>
+    <string name="input_label_color">لون النص</string>
+    <string name="input_keyboard_key">مفتاح لوحة المفاتيح</string>
+    <string name="input_key_combo">مجموعة مفاتيح</string>
+    <string name="input_avoid_cutout">تجنب فتحة الشاشة</string>
+    <string name="input_safe_margin">الهامش الآمن</string>
 </resources>

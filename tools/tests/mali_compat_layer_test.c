@@ -1,6 +1,7 @@
 #include "mali_compat.h"
 
 #include <assert.h>
+#include <pthread.h>
 #include <spirv/unified1/spirv.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,6 +24,7 @@ static int instance_table, device_table;
 static struct object mock_instance = {&instance_table};
 static struct object mock_lacking = {&instance_table}, mock_capable = {&instance_table};
 static struct object mock_device = {&device_table}, mock_command_buffer = {&device_table};
+static struct object *mock_create_device_target = &mock_device;
 
 static VkBool32 driver_saw_dual_source;
 static bool mock_maintenance4_enabled;
@@ -315,7 +317,7 @@ static VkResult VKAPI_CALL mock_create_device(VkPhysicalDevice physical, const V
     mock_features(physical, &supported);
     if (driver_saw_dual_source && !supported.dualSrcBlend)
         return VK_ERROR_FEATURE_NOT_PRESENT;
-    *device = (VkDevice)&mock_device;
+    *device = (VkDevice)mock_create_device_target;
     return VK_SUCCESS;
 }
 
@@ -418,10 +420,12 @@ static uint64_t mock_next_handle = 0x10000;
 static const uint8_t *driver_copy_src;
 static VkBufferImageCopy driver_copy_region;
 static uint32_t driver_copy_count;
+static VkFormat driver_image_format;
 
 static VkResult VKAPI_CALL mock_create_image(VkDevice device, const VkImageCreateInfo *info,
                                              const VkAllocationCallbacks *allocator, VkImage *image)
 {
+    driver_image_format = info->format;
     *image = (VkImage)(uintptr_t)(mock_next_handle++);
     return VK_SUCCESS;
 }
@@ -530,6 +534,61 @@ static void VKAPI_CALL mock_cmd_copy_buffer_to_image(VkCommandBuffer cmd, VkBuff
 
 static void VKAPI_CALL mock_cmd_copy_buffer_to_image2(VkCommandBuffer cmd, const VkCopyBufferToImageInfo2 *info) {}
 
+static void VKAPI_CALL mock_get_image_memory_requirements(VkDevice device, VkImage image, VkMemoryRequirements *req)
+{
+    memset(req, 0, sizeof(*req));
+    req->size = 4096;
+    req->alignment = 64;
+    req->memoryTypeBits = 1;
+}
+
+static VkResult VKAPI_CALL mock_bind_image_memory(VkDevice device, VkImage image, VkDeviceMemory memory,
+                                                  VkDeviceSize offset)
+{
+    return VK_SUCCESS;
+}
+
+static VkResult VKAPI_CALL mock_create_image_view(VkDevice device, const VkImageViewCreateInfo *info,
+                                                  const VkAllocationCallbacks *allocator, VkImageView *view)
+{
+    *view = (VkImageView)(uintptr_t)(mock_next_handle++);
+    return VK_SUCCESS;
+}
+
+static void VKAPI_CALL mock_destroy_image_view(VkDevice device, VkImageView view,
+                                               const VkAllocationCallbacks *allocator) {}
+
+static VkResult VKAPI_CALL mock_create_buffer_view(VkDevice device, const VkBufferViewCreateInfo *info,
+                                                   const VkAllocationCallbacks *allocator, VkBufferView *view)
+{
+    *view = (VkBufferView)(uintptr_t)(mock_next_handle++);
+    return VK_SUCCESS;
+}
+
+static void VKAPI_CALL mock_destroy_buffer_view(VkDevice device, VkBufferView view,
+                                                const VkAllocationCallbacks *allocator) {}
+
+static uint32_t mock_descriptor_updates, mock_vertex_binds;
+
+static void VKAPI_CALL mock_update_descriptor_sets(VkDevice device, uint32_t write_count,
+                                                   const VkWriteDescriptorSet *writes, uint32_t copy_count,
+                                                   const VkCopyDescriptorSet *copies)
+{
+    for (uint32_t i = 0; i < write_count; i++) {
+        assert(writes[i].pBufferInfo[0].buffer != VK_NULL_HANDLE);
+        __atomic_fetch_add(&mock_descriptor_updates, 1, __ATOMIC_RELAXED);
+    }
+}
+
+static void VKAPI_CALL mock_bind_vertex_buffers(VkCommandBuffer cmd, uint32_t first, uint32_t count,
+                                                const VkBuffer *buffers, const VkDeviceSize *offsets)
+{
+    for (uint32_t i = 0; i < count; i++) {
+        assert(buffers[i] != VK_NULL_HANDLE && !offsets[i]);
+        __atomic_fetch_add(&mock_vertex_binds, 1, __ATOMIC_RELAXED);
+    }
+}
+
 #define MOCK(name, function) if (!strcmp(requested, name)) return (PFN_vkVoidFunction)function
 static VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL mock_gipa(VkInstance instance, const char *requested)
 {
@@ -583,6 +642,14 @@ static VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL mock_gdpa(VkDevice device, const
     MOCK("vkDestroyCommandPool", mock_destroy_command_pool);
     MOCK("vkCmdCopyBufferToImage", mock_cmd_copy_buffer_to_image);
     MOCK("vkCmdCopyBufferToImage2", mock_cmd_copy_buffer_to_image2);
+    MOCK("vkGetImageMemoryRequirements", mock_get_image_memory_requirements);
+    MOCK("vkBindImageMemory", mock_bind_image_memory);
+    MOCK("vkCreateImageView", mock_create_image_view);
+    MOCK("vkDestroyImageView", mock_destroy_image_view);
+    MOCK("vkCreateBufferView", mock_create_buffer_view);
+    MOCK("vkDestroyBufferView", mock_destroy_buffer_view);
+    MOCK("vkUpdateDescriptorSets", mock_update_descriptor_sets);
+    MOCK("vkCmdBindVertexBuffers", mock_bind_vertex_buffers);
     return NULL;
 }
 
@@ -1161,6 +1228,128 @@ static void ref_decode_region(VkFormat fmt, uint32_t block_bytes, uint32_t texel
     }
 }
 
+static const int ref_etc1_mods[8][4] = {
+    {  2,   8,  -2,   -8 }, {  5,  17,  -5,  -17 }, {  9,  29,  -9,  -29 }, { 13,  42, -13,  -42 },
+    { 18,  60, -18,  -60 }, { 24,  80, -24,  -80 }, { 33, 106, -33, -106 }, { 47, 183, -47, -183 },
+};
+
+static const int ref_eac_mods[16][8] = {
+    { -3, -6,  -9, -15, 2, 5, 8, 14 }, { -3, -7, -10, -13, 2, 6, 9, 12 },
+    { -2, -5,  -8, -13, 1, 4, 7, 12 }, { -2, -4,  -6, -13, 1, 3, 5, 12 },
+    { -3, -6,  -8, -12, 2, 5, 7, 11 }, { -3, -7,  -9, -11, 2, 6, 8, 10 },
+    { -4, -7,  -8, -11, 3, 6, 7, 10 }, { -3, -5,  -8, -11, 2, 4, 7, 10 },
+    { -2, -6,  -8, -10, 1, 5, 7,  9 }, { -2, -5,  -8, -10, 1, 4, 7,  9 },
+    { -2, -4,  -8, -10, 1, 3, 7,  9 }, { -2, -5,  -7, -10, 1, 4, 6,  9 },
+    { -3, -4,  -7, -10, 2, 3, 6,  9 }, { -1, -2,  -3, -10, 0, 1, 2,  9 },
+    { -4, -6,  -8,  -9, 3, 5, 7,  8 }, { -3, -5,  -7,  -9, 2, 4, 6,  8 },
+};
+
+static int ref_clamp8(int v)
+{
+    return v < 0 ? 0 : (v > 255 ? 255 : v);
+}
+
+static int ref_clamp11(int v)
+{
+    return v < 0 ? 0 : (v > 2047 ? 2047 : v);
+}
+
+/* Reference decoder for the ETC2 RGB/RGB8_A1 blocks this layer emits (differential/individual). */
+static void ref_decode_etc_rgb_block(const uint8_t *src, bool punchthrough, uint8_t out[64])
+{
+    static const int lookup[8] = {0, 1, 2, 3, -4, -3, -2, -1};
+    bool opaque = punchthrough ? (src[3] & 2) != 0 : true;
+    bool nonopaque = punchthrough && !opaque;
+    bool diff = punchthrough ? true : (src[3] & 2) != 0;
+    int base[2][3];
+    if (diff) {
+        for (int c = 0; c < 3; c++) {
+            int b0 = src[c] >> 3;
+            int b1 = b0 + lookup[src[c] & 7];
+            assert(b0 >= 0 && b0 <= 31 && b1 >= 0 && b1 <= 31);
+            base[0][c] = (b0 << 3) | (b0 >> 2);
+            base[1][c] = (b1 << 3) | (b1 >> 2);
+        }
+    } else {
+        for (int c = 0; c < 3; c++) {
+            int hi = src[c] >> 4, lo = src[c] & 15;
+            base[0][c] = (hi << 4) | hi;
+            base[1][c] = (lo << 4) | lo;
+        }
+    }
+    int tcw[2] = {(src[3] >> 5) & 7, (src[3] >> 2) & 7};
+    int flip = src[3] & 1;
+    uint32_t pix = ((uint32_t)src[4] << 24) | ((uint32_t)src[5] << 16) |
+                   ((uint32_t)src[6] << 8) | src[7];
+    for (int y = 0; y < 4; y++) {
+        for (int x = 0; x < 4; x++) {
+            int sub = flip ? (y >= 2) : (x >= 2);
+            int bit = y + x * 4;
+            int idx = (int)(((pix >> bit) & 1u) | (((pix >> (16 + bit)) & 1u) << 1));
+            uint8_t *d = out + (y * 4 + x) * 4;
+            if (nonopaque && idx == 2) {
+                d[0] = d[1] = d[2] = d[3] = 0;
+                continue;
+            }
+            int mod;
+            if (nonopaque) {
+                int m = ref_etc1_mods[tcw[sub]][1];
+                mod = idx == 1 ? m : (idx == 3 ? -m : 0);
+            } else {
+                mod = ref_etc1_mods[tcw[sub]][idx];
+            }
+            for (int c = 0; c < 3; c++)
+                d[c] = (uint8_t)ref_clamp8(base[sub][c] + mod);
+            d[3] = 255;
+        }
+    }
+}
+
+/* Reference decoder for an EAC R11 block; out is row-major 4x4 bytes (two's complement when signed). */
+static void ref_decode_eac_r11_block(const uint8_t *src, uint8_t out[16], bool is_signed)
+{
+    int base = src[0] * 8 + 4;
+    int mul = (src[1] >> 4) & 15;
+    int tbl = src[1] & 15;
+    if (is_signed) {
+        int b = (int)(int8_t)src[0];
+        if (b == -128)
+            b = -127;
+        base = b * 8;
+    }
+    uint64_t idxbits = 0;
+    for (int i = 2; i < 8; i++)
+        idxbits = (idxbits << 8) | src[i];
+    for (int y = 0; y < 4; y++) {
+        for (int x = 0; x < 4; x++) {
+            int bit = 45 - 3 * (x * 4 + y);
+            int idx = (int)((idxbits >> bit) & 7);
+            int mod = ref_eac_mods[tbl][idx];
+            int color = mul != 0 ? base + mod * mul * 8 : base + mod;
+            if (is_signed) {
+                if (color < -1023) color = -1023;
+                if (color > 1023) color = 1023;
+                int val = color >= 0 ? (color + 4) / 8 : -((-color + 4) / 8);
+                if (val < -127) val = -127;
+                if (val > 127) val = 127;
+                out[y * 4 + x] = (uint8_t)(int8_t)val;
+            } else {
+                color = ref_clamp11(color);
+                out[y * 4 + x] = (uint8_t)ref_clamp8((color + 4) >> 3);
+            }
+        }
+    }
+}
+
+static void check_average(const char *label, long sum, long count, long limit)
+{
+    long average = count ? sum / count : 0;
+    if (average > limit) {
+        fprintf(stderr, "%s average error %ld exceeds %ld\n", label, average, limit);
+        assert(0);
+    }
+}
+
 static void test_bc_decode(void)
 {
     VkDevice device;
@@ -1219,15 +1408,25 @@ static void test_bc_decode(void)
         VkFormat fmt;
         uint32_t block_bytes;
         uint32_t texel_bytes;
+        VkFormat substitute;
+        uint32_t target_block_bytes; /* 0 keeps the legacy uncompressed path */
     } fmts[] = {
-        {VK_FORMAT_BC1_RGB_UNORM_BLOCK, 8, 4},   {VK_FORMAT_BC1_RGB_SRGB_BLOCK, 8, 4},
-        {VK_FORMAT_BC1_RGBA_UNORM_BLOCK, 8, 4},  {VK_FORMAT_BC1_RGBA_SRGB_BLOCK, 8, 4},
-        {VK_FORMAT_BC2_UNORM_BLOCK, 16, 4},      {VK_FORMAT_BC2_SRGB_BLOCK, 16, 4},
-        {VK_FORMAT_BC3_UNORM_BLOCK, 16, 4},      {VK_FORMAT_BC3_SRGB_BLOCK, 16, 4},
-        {VK_FORMAT_BC4_UNORM_BLOCK, 8, 1},       {VK_FORMAT_BC4_SNORM_BLOCK, 8, 1},
-        {VK_FORMAT_BC5_UNORM_BLOCK, 16, 2},      {VK_FORMAT_BC5_SNORM_BLOCK, 16, 2},
-        {VK_FORMAT_BC6H_UFLOAT_BLOCK, 16, 8},    {VK_FORMAT_BC6H_SFLOAT_BLOCK, 16, 8},
-        {VK_FORMAT_BC7_UNORM_BLOCK, 16, 4},      {VK_FORMAT_BC7_SRGB_BLOCK, 16, 4},
+        {VK_FORMAT_BC1_RGB_UNORM_BLOCK, 8, 4, VK_FORMAT_ETC2_R8G8B8_UNORM_BLOCK, 8},
+        {VK_FORMAT_BC1_RGB_SRGB_BLOCK, 8, 4, VK_FORMAT_ETC2_R8G8B8_SRGB_BLOCK, 8},
+        {VK_FORMAT_BC1_RGBA_UNORM_BLOCK, 8, 4, VK_FORMAT_ETC2_R8G8B8A1_UNORM_BLOCK, 8},
+        {VK_FORMAT_BC1_RGBA_SRGB_BLOCK, 8, 4, VK_FORMAT_ETC2_R8G8B8A1_SRGB_BLOCK, 8},
+        {VK_FORMAT_BC2_UNORM_BLOCK, 16, 4, VK_FORMAT_ETC2_R8G8B8A8_UNORM_BLOCK, 16},
+        {VK_FORMAT_BC2_SRGB_BLOCK, 16, 4, VK_FORMAT_ETC2_R8G8B8A8_SRGB_BLOCK, 16},
+        {VK_FORMAT_BC3_UNORM_BLOCK, 16, 4, VK_FORMAT_ETC2_R8G8B8A8_UNORM_BLOCK, 16},
+        {VK_FORMAT_BC3_SRGB_BLOCK, 16, 4, VK_FORMAT_ETC2_R8G8B8A8_SRGB_BLOCK, 16},
+        {VK_FORMAT_BC4_UNORM_BLOCK, 8, 1, VK_FORMAT_EAC_R11_UNORM_BLOCK, 8},
+        {VK_FORMAT_BC4_SNORM_BLOCK, 8, 1, VK_FORMAT_EAC_R11_SNORM_BLOCK, 8},
+        {VK_FORMAT_BC5_UNORM_BLOCK, 16, 2, VK_FORMAT_EAC_R11G11_UNORM_BLOCK, 16},
+        {VK_FORMAT_BC5_SNORM_BLOCK, 16, 2, VK_FORMAT_EAC_R11G11_SNORM_BLOCK, 16},
+        {VK_FORMAT_BC6H_UFLOAT_BLOCK, 16, 8, VK_FORMAT_R16G16B16A16_SFLOAT, 0},
+        {VK_FORMAT_BC6H_SFLOAT_BLOCK, 16, 8, VK_FORMAT_R16G16B16A16_SFLOAT, 0},
+        {VK_FORMAT_BC7_UNORM_BLOCK, 16, 4, VK_FORMAT_R8G8B8A8_UNORM, 0},
+        {VK_FORMAT_BC7_SRGB_BLOCK, 16, 4, VK_FORMAT_R8G8B8A8_SRGB, 0},
     };
     static const struct {
         uint32_t w, h, layers, row_len, img_h;
@@ -1242,6 +1441,7 @@ static void test_bc_decode(void)
     uint8_t *ref = malloc(512u << 10);
     assert(ref);
     for (size_t fi = 0; fi < sizeof(fmts) / sizeof(fmts[0]); fi++) {
+        assert(bc_substitute(fmts[fi].fmt) == fmts[fi].substitute);
         for (size_t ci = 0; ci < sizeof(cases) / sizeof(cases[0]); ci++) {
             if (cases[ci].w == 256 && fi != 0 && fi != 12 && fi != 14)
                 continue;
@@ -1250,8 +1450,8 @@ static void test_bc_decode(void)
                                      .mipLevels = 1, .arrayLayers = cases[ci].layers};
             VkImage img;
             assert(create_image(device, &ici, NULL, &img) == VK_SUCCESS);
+            assert(driver_image_format == fmts[fi].substitute);
 
-            VkDeviceSize out_size = (VkDeviceSize)cases[ci].w * cases[ci].h * cases[ci].layers * fmts[fi].texel_bytes;
             VkBufferImageCopy r = {
                 .bufferOffset = 0,
                 .bufferRowLength = cases[ci].row_len,
@@ -1275,10 +1475,131 @@ static void test_bc_decode(void)
             assert(driver_copy_count == 1);
             ref_decode_region(fmts[fi].fmt, fmts[fi].block_bytes, fmts[fi].texel_bytes, src, ref,
                               cases[ci].w, cases[ci].h, cases[ci].layers, cases[ci].row_len, cases[ci].img_h);
-            assert(!memcmp(driver_copy_src + driver_copy_region.bufferOffset, ref, out_size));
+            const uint8_t *staging = driver_copy_src + driver_copy_region.bufferOffset;
+            if (fmts[fi].target_block_bytes == 0) {
+                VkDeviceSize out_size = (VkDeviceSize)cases[ci].w * cases[ci].h * cases[ci].layers * fmts[fi].texel_bytes;
+                assert(!memcmp(staging, ref, out_size));
+            } else {
+                uint32_t blocks_x = (cases[ci].w + 3) / 4;
+                uint32_t blocks_y = (cases[ci].h + 3) / 4;
+                long rgb_sum = 0, alpha_sum = 0, chan_sum = 0, count = 0;
+                long alpha_count = 0;
+                for (uint32_t layer = 0; layer < cases[ci].layers; layer++) {
+                    for (uint32_t by = 0; by < blocks_y; by++) {
+                        for (uint32_t bx = 0; bx < blocks_x; bx++) {
+                            const uint8_t *blk = staging +
+                                (((size_t)layer * blocks_y + by) * blocks_x + bx) * fmts[fi].target_block_bytes;
+                            uint8_t dec[64], alpha[16], dec2[16];
+                            VkFormat sub = fmts[fi].substitute;
+                            if (sub == VK_FORMAT_ETC2_R8G8B8_UNORM_BLOCK || sub == VK_FORMAT_ETC2_R8G8B8_SRGB_BLOCK ||
+                                sub == VK_FORMAT_ETC2_R8G8B8A1_UNORM_BLOCK || sub == VK_FORMAT_ETC2_R8G8B8A1_SRGB_BLOCK) {
+                                ref_decode_etc_rgb_block(blk, sub == VK_FORMAT_ETC2_R8G8B8A1_UNORM_BLOCK ||
+                                                         sub == VK_FORMAT_ETC2_R8G8B8A1_SRGB_BLOCK, dec);
+                                for (uint32_t y = 0; y < 4 && by * 4 + y < cases[ci].h; y++) {
+                                    for (uint32_t x = 0; x < 4 && bx * 4 + x < cases[ci].w; x++) {
+                                        size_t px = ((size_t)layer * cases[ci].h + by * 4 + y) * cases[ci].w + bx * 4 + x;
+                                        const uint8_t *want = ref + px * 4;
+                                        const uint8_t *got = dec + (y * 4 + x) * 4;
+                                        for (int c = 0; c < 3; c++)
+                                            rgb_sum += abs((int)want[c] - (int)got[c]);
+                                        if (sub == VK_FORMAT_ETC2_R8G8B8A1_UNORM_BLOCK || sub == VK_FORMAT_ETC2_R8G8B8A1_SRGB_BLOCK) {
+                                            assert((want[3] < 128) == (got[3] < 128));
+                                            alpha_sum += abs((int)want[3] - (int)got[3]);
+                                            alpha_count++;
+                                        }
+                                        count++;
+                                    }
+                                }
+                            } else if (sub == VK_FORMAT_ETC2_R8G8B8A8_UNORM_BLOCK ||
+                                       sub == VK_FORMAT_ETC2_R8G8B8A8_SRGB_BLOCK) {
+                                ref_decode_etc_rgb_block(blk + 8, false, dec);
+                                ref_decode_eac_r11_block(blk, alpha, false);
+                                for (uint32_t y = 0; y < 4 && by * 4 + y < cases[ci].h; y++) {
+                                    for (uint32_t x = 0; x < 4 && bx * 4 + x < cases[ci].w; x++) {
+                                        size_t px = ((size_t)layer * cases[ci].h + by * 4 + y) * cases[ci].w + bx * 4 + x;
+                                        const uint8_t *want = ref + px * 4;
+                                        const uint8_t *got = dec + (y * 4 + x) * 4;
+                                        for (int c = 0; c < 3; c++)
+                                            rgb_sum += abs((int)want[c] - (int)got[c]);
+                                        alpha_sum += abs((int)want[3] - (int)alpha[y * 4 + x]);
+                                        count++;
+                                        alpha_count++;
+                                    }
+                                }
+                            } else if (sub == VK_FORMAT_EAC_R11_UNORM_BLOCK || sub == VK_FORMAT_EAC_R11_SNORM_BLOCK) {
+                                bool sgn = sub == VK_FORMAT_EAC_R11_SNORM_BLOCK;
+                                ref_decode_eac_r11_block(blk, dec2, sgn);
+                                for (uint32_t y = 0; y < 4 && by * 4 + y < cases[ci].h; y++) {
+                                    for (uint32_t x = 0; x < 4 && bx * 4 + x < cases[ci].w; x++) {
+                                        size_t px = ((size_t)layer * cases[ci].h + by * 4 + y) * cases[ci].w + bx * 4 + x;
+                                        int want = sgn ? (int)(int8_t)ref[px] : (int)ref[px];
+                                        int got = sgn ? (int)(int8_t)dec2[y * 4 + x] : (int)dec2[y * 4 + x];
+                                        chan_sum += abs(want - got);
+                                        count++;
+                                    }
+                                }
+                            } else if (sub == VK_FORMAT_EAC_R11G11_UNORM_BLOCK || sub == VK_FORMAT_EAC_R11G11_SNORM_BLOCK) {
+                                bool sgn = sub == VK_FORMAT_EAC_R11G11_SNORM_BLOCK;
+                                ref_decode_eac_r11_block(blk, dec2, sgn);
+                                ref_decode_eac_r11_block(blk + 8, alpha, sgn);
+                                for (uint32_t y = 0; y < 4 && by * 4 + y < cases[ci].h; y++) {
+                                    for (uint32_t x = 0; x < 4 && bx * 4 + x < cases[ci].w; x++) {
+                                        size_t px = ((size_t)layer * cases[ci].h + by * 4 + y) * cases[ci].w + bx * 4 + x;
+                                        int want_r = sgn ? (int)(int8_t)ref[px * 2] : (int)ref[px * 2];
+                                        int want_g = sgn ? (int)(int8_t)ref[px * 2 + 1] : (int)ref[px * 2 + 1];
+                                        int got_r = sgn ? (int)(int8_t)dec2[y * 4 + x] : (int)dec2[y * 4 + x];
+                                        int got_g = sgn ? (int)(int8_t)alpha[y * 4 + x] : (int)alpha[y * 4 + x];
+                                        chan_sum += abs(want_r - got_r);
+                                        chan_sum += abs(want_g - got_g);
+                                        count++;
+                                    }
+                                }
+                            } else {
+                                assert(0);
+                            }
+                        }
+                    }
+                }
+                if (fmts[fi].texel_bytes == 1 || fmts[fi].texel_bytes == 2) {
+                    check_average("EAC R11/RG11", chan_sum, count, 25);
+                } else {
+                    check_average("ETC2 RGB", rgb_sum, count * 3, 45);
+                    if (alpha_count)
+                        check_average("ETC2 alpha", alpha_sum, alpha_count, 25);
+                }
+            }
             assert(reset_cmd(cmd, 0) == VK_SUCCESS);
             destroy_image(device, img, NULL);
         }
+    }
+
+    /* Solid black, white and zero must survive EAC exactly (11 bits, not the rounded 8). */
+    static const struct {
+        VkFormat fmt;
+        uint8_t value;
+        int decoded;
+    } solids[] = {
+        {VK_FORMAT_BC4_UNORM_BLOCK, 0, 0},    {VK_FORMAT_BC4_UNORM_BLOCK, 255, 2047},
+        {VK_FORMAT_BC4_SNORM_BLOCK, 0, 0},    {VK_FORMAT_BC4_SNORM_BLOCK, 127, 1023},
+        {VK_FORMAT_BC4_SNORM_BLOCK, 0x81, -1023},
+    };
+    for (size_t i = 0; i < sizeof(solids) / sizeof(solids[0]); i++) {
+        memset(src, 0, 8);
+        src[0] = src[1] = solids[i].value;
+        VkImageCreateInfo ici = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D,
+                                 .format = solids[i].fmt, .extent = {4, 4, 1}, .mipLevels = 1, .arrayLayers = 1};
+        VkImage img;
+        assert(create_image(device, &ici, NULL, &img) == VK_SUCCESS);
+        VkBufferImageCopy r = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .imageExtent = {4, 4, 1}};
+        copy_b2i(cmd, src_buf, img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
+        const uint8_t *out = driver_copy_src + driver_copy_region.bufferOffset;
+        bool is_signed = solids[i].fmt == VK_FORMAT_BC4_SNORM_BLOCK;
+        assert(!(out[1] >> 4));
+        int mod = ref_eac_mods[out[1] & 15][out[2] >> 5];
+        int decoded = is_signed ? (int8_t)out[0] * 8 + mod : ref_clamp11(out[0] * 8 + 4 + mod);
+        assert(decoded == solids[i].decoded);
+        assert(reset_cmd(cmd, 0) == VK_SUCCESS);
+        destroy_image(device, img, NULL);
     }
 
     free(ref);
@@ -1286,6 +1607,63 @@ static void test_bc_decode(void)
     unmap_mem(device, src_mem);
     destroy_buffer(device, src_buf, NULL);
     free_mem(device, src_mem, NULL);
+    destroy_device(device);
+}
+
+static void test_second_device_lookup(void)
+{
+    static int second_table;
+    static struct object second = {&second_table};
+    VkDevice first, other;
+    assert(create_device((VkPhysicalDevice)&mock_lacking, NULL, NULL, &first) == VK_SUCCESS);
+    assert(device_from_handle(first)->handle == first);
+    mock_create_device_target = &second;
+    assert(create_device((VkPhysicalDevice)&mock_lacking, NULL, NULL, &other) == VK_SUCCESS);
+    mock_create_device_target = &mock_device;
+    assert(device_from_handle(first)->handle == first);
+    assert(device_from_handle(other)->handle == other);
+    destroy_device(other);
+    assert(device_from_handle(first)->handle == first);
+    destroy_device(first);
+}
+
+struct null_worker {
+    VkDevice device;
+    PFN_vkUpdateDescriptorSets update;
+    PFN_vkCmdBindVertexBuffers bind;
+};
+
+static void *null_worker(void *arg)
+{
+    const struct null_worker *w = arg;
+    for (int i = 0; i < 200; i++) {
+        VkDescriptorBufferInfo info = {.buffer = VK_NULL_HANDLE, .range = VK_WHOLE_SIZE};
+        VkWriteDescriptorSet write = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .descriptorCount = 1,
+                                      .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .pBufferInfo = &info};
+        w->update(w->device, 1, &write, 0, NULL);
+        VkBuffer buffer = VK_NULL_HANDLE;
+        VkDeviceSize offset = 128;
+        w->bind((VkCommandBuffer)&mock_command_buffer, 0, 1, &buffer, &offset);
+    }
+    return NULL;
+}
+
+static void test_concurrent_null_descriptors(void)
+{
+    const char *extensions[] = {VK_EXT_ROBUSTNESS_2_EXTENSION_NAME};
+    VkDevice device;
+    assert(create_device_with_extensions((VkPhysicalDevice)&mock_lacking, NULL, NULL, extensions, 1, &device) ==
+           VK_SUCCESS);
+    struct null_worker w = {device, (PFN_vkUpdateDescriptorSets)layer_gdpa(device, "vkUpdateDescriptorSets"),
+                            (PFN_vkCmdBindVertexBuffers)layer_gdpa(device, "vkCmdBindVertexBuffers")};
+    enum { THREADS = 8 };
+    pthread_t threads[THREADS];
+    for (int i = 0; i < THREADS; i++)
+        assert(pthread_create(&threads[i], NULL, null_worker, &w) == 0);
+    for (int i = 0; i < THREADS; i++)
+        assert(pthread_join(threads[i], NULL) == 0);
+    assert(mock_descriptor_updates == THREADS * 200);
+    assert(mock_vertex_binds == THREADS * 200);
     destroy_device(device);
 }
 
@@ -1319,6 +1697,8 @@ int main(int argc, char **argv)
     test_render_node();
     test_promoted_command_aliases();
     test_bc_decode();
+    test_second_device_lookup();
+    test_concurrent_null_descriptors();
 
     ((PFN_vkDestroyInstance)layer_gipa(instance, "vkDestroyInstance"))(instance, NULL);
     free(driver_code);

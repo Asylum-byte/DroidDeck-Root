@@ -1136,6 +1136,11 @@ if [ -z "${DD_INSIDE:-}" ]; then
     stop_session_bus
     exit $_dd_status
   fi
+  if [ "$mode" = run ] && [ "${GAMESCOPE_DROIDDECK_PRODUCER_ACQUIRE:-0}" = 1 ]; then
+    # An exec replaces this shell and skips the worker start receipt used by the acquire grant.
+    "${gamescope_command[@]:-gamescope}" "${args[@]}" -- "$0" "$mode" "$@"
+    exit $?
+  fi
   exec "${gamescope_command[@]:-gamescope}" "${args[@]}" -- "$0" "$mode" "$@"
 fi
 
@@ -1809,9 +1814,45 @@ case $mode in
             _dd_rest=0
           fi
         }
+        # The four biggest processes this user runs, the phone app among them, with the GPU memory the kernel counts for each.
+        dd_memory_top() {
+          local _proc=${1:-/proc} _dir _key _value _name _rss _i _j _gpu _f _v _out="" _sizes=(0 0 0 0) _names=() _pids=()
+          for _dir in "$_proc"/[0-9]*; do
+            _name="" _rss=0
+            { while IFS=$'\t' read -r _key _value; do
+                case $_key in
+                  Name:) _name=$_value ;;
+                  VmRSS:) read -r _rss _ <<< "$_value" ;;
+                  VmSwap:) read -r _v _ <<< "$_value"; _rss=$((_rss + _v)); break ;;
+                esac
+              done < "$_dir/status"; } 2>/dev/null
+            case $_rss in ''|*[!0-9]*) continue ;; esac
+            for _i in 0 1 2 3; do
+              [ "$_rss" -gt "${_sizes[_i]}" ] || continue
+              for _j in 3 2 1; do
+                [ "$_j" -gt "$_i" ] || break
+                _sizes[_j]=${_sizes[_j-1]} _names[_j]=${_names[_j-1]:-} _pids[_j]=${_pids[_j-1]:-}
+              done
+              _sizes[_i]=$_rss _names[_i]=$_name _pids[_i]=${_dir##*/}
+              break
+            done
+          done
+          for _i in 0 1 2 3; do
+            [ "${_sizes[_i]}" -gt 0 ] || break
+            _gpu=0
+            for _f in /sys/class/kgsl/kgsl/proc/"${_pids[_i]}"/gpumem_mapped /sys/class/kgsl/kgsl/proc/"${_pids[_i]}"/gpumem_unmapped; do
+              [ -r "$_f" ] && read -r _v < "$_f" || continue
+              case $_v in ''|*[!0-9]*) continue ;; esac
+              _gpu=$((_gpu + _v / 1048576))
+            done
+            _out+="${_out:+, }${_names[_i]} $((_sizes[_i] / 1024)) MB"
+            [ "$_gpu" = 0 ] || _out+=" + GPU $_gpu MB"
+          done
+          printf '%s' "$_out"
+        }
         dd_memory_note() {
           [ $((_dd_note_client + _dd_note_session)) -ge $((16 * 1024)) ] && [ $((SECONDS - _dd_noted_at)) -ge 5 ] || return 0
-          step "memory: available $((_dd_available / 1024)) MB, falling $((_dd_rate / 1024)) MB/s, compressed $((_dd_note_client / 1024)) MB of the client and $((_dd_note_session / 1024)) MB of the session"
+          step "memory: available $((_dd_available / 1024)) MB, falling $((_dd_rate / 1024)) MB/s, compressed $((_dd_note_client / 1024)) MB of the client and $((_dd_note_session / 1024)) MB of the session; largest: $(dd_memory_top)"
           _dd_note_client=0 _dd_note_session=0 _dd_noted_at=$SECONDS
         }
         dd_client_readback() {
@@ -3119,7 +3160,7 @@ case $mode in
         [ "$((tick % 10))" -eq 0 ] || continue
         beat=$((beat + 1))
         steam_check_exits
-        if [ "$beat" -le 720 ] && [ -n "${DD_CLIENT_CPUS:-}" ]; then
+        if [ "$beat" -le 720 ] && { [ "$beat" -le 12 ] || [ "$((beat % 6))" -eq 0 ]; } && [ -n "${DD_CLIENT_CPUS:-}" ]; then
           for _d in /proc/[0-9]*; do
             { IFS= read -r -d '' _c && { IFS= read -r -d '' _c1 || _c1=; }; } < "$_d/cmdline" 2>/dev/null || continue
             case $_c in FEX|*/FEX|FEXInterpreter|*/FEXInterpreter) _c=$_c1 ;; esac

@@ -66,11 +66,12 @@
     <string name="lsfg_npu_failed">Die NPU-Engine ist nicht gestartet</string>
     <string name="lsfg_npu_lower_flow">Zu wenig Speicher für die Framegenerierung mit der NPU. Versuche, die Flow-Skalierung auf %1$d %% zu senken. Der Speicherbedarf kann dabei gleich bleiben.</string>
     <string name="lsfg_npu_lower_resolution">Zu wenig Speicher für die Framegenerierung mit der NPU. Versuche, die Spielauflösung zu senken.</string>
+    <string name="lsfg_npu_flow_room">Bei der Auflösung dieses Spiels reicht der Speicher der NPU für eine Flow-Skalierung von %1$d %%. Höhere Einstellungen laufen mit diesem Wert.</string>
     <string name="lsfg_npu_hud_hold_title">HUD-Stabilisierung (BacterIA)</string>
     <string name="lsfg_npu_hud_hold_hint">Schützt statische HUD-Elemente vor Verzerrungen mit dem neuronalen BacterIA-Modell auf der NPU.</string>
     <string name="lsfg_flow_scale">Flow-Skalierung %1$d%%</string>
     <string name="lsfg_flow_scale_hint">Gilt für alle Spiele. Höher zeigt weniger Artefakte und nutzt mehr GPU</string>
-    <string name="lsfg_model_hint">Das neuere Bildgenerierungsmodell von Lossless Scaling mit weniger Ghosting bei schnellen Bewegungen. Gilt für alle Spiele. Läuft nur auf der GPU.</string>
+    <string name="lsfg_model_hint">Das neuere Bildgenerierungsmodell von Lossless Scaling mit weniger Ghosting bei schnellen Bewegungen. Gilt für alle Spiele.</string>
     <string name="lsfg_model_needs_update">Erfordert Lossless Scaling 3.3 oder neuer. Aktualisiere es in Steam.</string>
     <string name="hud_fg_unsupported">%1$s: nicht unterstützt</string>
     <string name="hud_fg_failed">%1$s: Engine-Fehler</string>
@@ -447,6 +448,9 @@
     <string name="mode_audio">Audio</string>
     <string name="mode_directaudio">DirectAudio für Spiele</string>
     <string name="mode_directaudio_hint">Umgeht PulseAudio für geringere Latenz.</string>
+    <string name="mode_surround">Surround-Sound</string>
+    <string name="mode_surround_hint">Gibt Spielen 5.1 oder 7.1, wenn Androids Spatial Audio für diese Ausgabe aktiv ist.</string>
+    <string name="mode_surround_directaudio">Windows-Spiele bleiben in Stereo, solange DirectAudio aktiv ist.</string>
     <string name="mode_mic">Mikrofon</string>
     <string name="mode_mic_hint">Für Sprachchat.</string>
     <string name="drawer_mic_hint">Mikrofonaufnahme für diese Sitzung ein- oder ausschalten.</string>
@@ -2861,6 +2865,8 @@
     <string name="stores_sort_release_date">Erscheinungsdatum</string>
     <string name="stores_sort_metacritic">Metacritic-Wertung</string>
     <string name="stores_sort_steam_rating">Steam-Bewertung</string>
+    <string name="stores_sort_story_asc">Hauptstory: kürzeste</string>
+    <string name="stores_sort_story_desc">Hauptstory: längste</string>
     <string name="stores_view_list">Listenansicht</string>
     <string name="stores_view_cards">Kartenansicht</string>
     <string name="stores_view_capsules">Coveransicht</string>
@@ -3260,6 +3266,8 @@
     <string name="stores_sync_gog_unreachable">GOG konnte nicht erreicht werden</string>
     <string name="stores_sync_gog_unreadable">Deine GOG-Bibliothek konnte nicht gelesen werden</string>
     <string name="stores_registering">Wird bei Steam registriert…</string>
+    <string name="mode_steam_deck_identity">Steam dieses Gerät als Steam Deck erkennen lassen</string>
+    <string name="mode_steam_deck_identity_hint">Gilt ab der nächsten Sitzung. Freunde können das Steam Deck-Symbol sehen und Spiele können Steam Deck-Einstellungen verwenden.</string>
     <string name="mode_client_arch">Steam-Client</string>
     <string name="mode_client_arch_fex">FEX %1$s</string>
     <string name="mode_client_arch_arm64">ARM64</string>
@@ -4171,6 +4179,14 @@
     <string name="stores_owned_in_library">Eigene Spiele in der Bibliothek</string>
     <string name="library_filter_added">Hinzugefügt</string>
     <string name="library_filter">Filter</string>
+    <string name="library_tags">Tags</string>
+    <string name="library_tags_manage">Tags verwalten</string>
+    <string name="library_tags_manage_hint">Tags deiner Spiele umbenennen oder löschen.</string>
+    <string name="library_tags_search">Suchen oder neuen Tag eingeben</string>
+    <string name="library_tags_delete_body">Er wird von allen Spielen entfernt, die ihn haben. Die Spiele bleiben.</string>
+    <string name="library_tags_clear">Alle entfernen</string>
+    <string name="library_tags_match_all">Spiele mit allen gewählten Tags</string>
+    <string name="library_tags_match_any">Spiele mit mindestens einem gewählten Tag</string>
     <string name="library_random">Zufälliges Spiel</string>
     <string name="library_filter_installed">Nur installierte</string>
     <string name="library_filter_all_owned">Alle eigenen Spiele</string>
@@ -4494,7 +4510,7 @@
     <string name="steam_store_session_wait">Pausiere zuerst den Steam-Download</string>
     <string name="steam_store_linux_build">Dieses Spiel installiert seine Linux-Version. Installiere es über Steam.</string>
     <string name="game_zoom_title">Spielzoom</string>
-    <string name="game_zoom_hint">Spielvergrößerung von 100 % bis 300 % anpassen</string>
+    <string name="game_zoom_hint" formatted="false">Spielvergrößerung von 100 % bis 300 % anpassen</string>
     <string name="glasses_shortcut_group">Ingame-Verknüpfung</string>
     <string name="glasses_show_shortcut">Smart-Glasses-Verknüpfung anzeigen</string>
     <string name="glasses_show_shortcut_hint">Die schwebende Smart-Glasses-Schaltfläche über dem Spiel anzeigen.</string>
@@ -4645,6 +4661,26 @@
     <string name="agent_key_save">Speichern</string>
     <string name="agent_step_sign_in_key_hint">Kostenlose Modelle oder ein Schlüssel deines Anbieters</string>
     <string name="agent_step_free_models">Kostenlose Modelle · Schlüssel für mehr hinzufügen</string>
+    <string name="agent_step_gitlab_hint">Optional, zum Pushen und für Merge Requests</string>
+    <string name="agent_step_remotes">Git-Remotes</string>
+    <string name="agent_step_remotes_hint">origin auf GitLab und dein Fork als fork</string>
+    <string name="agent_action_set_up">Einrichten</string>
+    <string name="agent_dev_title">DroidDeck-Quellcode</string>
+    <string name="agent_dev_check_failed">Der Quellcode-Checkout konnte nicht gelesen werden</string>
+    <string name="agent_dev_build">Installierter Build</string>
+    <string name="agent_dev_no_main">%1$s · origin/main noch nicht abgerufen</string>
+    <string name="agent_dev_build_current">%1$s · gleich wie origin/main</string>
+    <string name="agent_dev_branch">Branch davon erstellen</string>
+    <string name="agent_dev_mr">Merge Request</string>
+    <string name="agent_dev_mr_sign_in">Melde dich zuerst bei GitLab an</string>
+    <string name="agent_dev_mr_remotes">Richte zuerst die Git-Remotes ein</string>
+    <string name="agent_dev_mr_none">Kein Branch mit Commits auf origin/main</string>
+    <string name="agent_dev_mr_branch">%1$s · pusht ihn in deinen Fork und öffnet das Formular von GitLab</string>
+    <string name="agent_dev_mr_open">Öffnen</string>
+    <string name="agent_dev_failed">Nicht abgeschlossen</string>
+    <string name="agent_remote_control_hint">Zeigt diese Claude Code-Sitzung in der Claude-App</string>
+    <string name="agent_remote_control_starting">Wird gestartet…</string>
+    <string name="agent_remote_control_first">Führe claude remote-control einmal im DroidDeck-Terminal in %1$s aus und beantworte seine Fragen</string>
     <string name="gate_notifications_toast">Der Kopplungscode kommt in einer Benachrichtigung. Aktiviere Benachrichtigungen für DroidDeck und versuche es dann erneut.</string>
     <string name="gate_other_toggle">ADB am Computer</string>
     <string name="gate_other_no_toggle">ADB am Computer, Entwickleroptionen</string>
@@ -4822,7 +4858,7 @@
     <string name="onboarding_button_getting_ready">Wird vorbereitet · %1$d %%</string>
     <string name="onboarding_button_finish">Einrichtung abschließen · %1$d %%</string>
     <string name="producer_acquire_fences">Direkte Spielframes (experimentell)</string>
-    <string name="producer_acquire_fences_summary">Bei aktiviertem Zero-Copy können kompatible Steam-Spiele eine Frame-Kopie vermeiden. Gilt ab der nächsten Sitzung.</string>
+    <string name="producer_acquire_fences_summary">Bei aktiviertem Zero-Copy können kompatible Spiele eine Frame-Kopie vermeiden. Gilt ab der nächsten Sitzung.</string>
     <string name="agent_action_manage_keys">API-Schlüssel verwalten</string>
     <string name="agent_action_sign_out">Abmelden</string>
     <string name="agent_sign_out_title">Von %1$s abmelden?</string>
@@ -5440,4 +5476,8 @@
     <string name="fx_view">Sortierung und Ansicht</string>
     <string name="perf_cursor_size">Größe des Mauszeigers</string>
     <string name="perf_cursor_size_hint">Skaliert den Gamescope-Zeiger in Steam-Sitzungen. Im Desktopmodus wird die Zeigergröße von Plasma verwendet. Gilt für neue Sitzungen.</string>
+    <string name="comp_game_native">Nativer Linux-Build</string>
+    <string name="comp_game_native_hint">Der eigene Linux-Build des Spiels, ohne Proton: ARM64-Builds laufen direkt, x86-Builds über FEX.</string>
+    <string name="comp_game_native_saved">%1$s läuft jetzt mit seinem eigenen Linux-Build. Steam lädt ihn vor dem Start anstelle des Windows-Builds herunter.</string>
+    <string name="comp_game_native_next">%1$s läuft jetzt mit seinem eigenen Linux-Build. Starte Steam neu, bevor du das Spiel startest.</string>
 </resources>

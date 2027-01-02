@@ -231,7 +231,7 @@ typedef struct AHardwareBuffer AHardwareBuffer;
 STUBS = r'''
 static void zfg_discard_history_update(void) {}
 static void zfg_commit_history_update(void) {}
-static void stage_linear_dmabufs(VkCommandBuffer cmd, const struct vkp_draw *draws, int count) { (void)cmd; (void)draws; (void)count; }
+static void stage_linear_buffers(VkCommandBuffer cmd, const struct vkp_draw *draws, int count) { (void)cmd; (void)draws; (void)count; }
 static int refresh_linear_dmabufs(const struct vkp_draw *draws, int count) { (void)draws; (void)count; return 0; }
 static int vkp_linear_dmabuf_foreign_image(int dmabuf, int staged) { return dmabuf && !staged; }
 static void quarantine_pending_work(VkResult result, const char *where) { (void)result; (void)where; }
@@ -276,7 +276,7 @@ struct vkp_img_slot { VkImage img; int w, h; };
 static struct vkp_img_slot g_hdrscene, g_fgscene;
 static unsigned g_device_generation;
 static int g_effects_cmd_ended;
-static struct { int active, rw, rh, ow, oh, post_upscale, ngen, from_queue, queueable, direct_gens, outputs_safe_to_release; unsigned device_generation; VkImage result; VkImage gens[VKP_FG_MAX_GENERATIONS]; VkImage direct_dst[VKP_FG_MAX_GENERATIONS]; struct vkp_image *direct_input; } g_pass;
+static struct { int active, rw, rh, ow, oh, post_upscale, ngen, from_queue, gpu_queued, queueable, direct_gens, outputs_safe_to_release; unsigned device_generation; VkImage result; VkImage gens[VKP_FG_MAX_GENERATIONS]; VkImage direct_dst[VKP_FG_MAX_GENERATIONS]; struct vkp_image *direct_input; } g_pass;
 #define VKP_FX_QUEUED_SLOT (VKP_FG_MAX_GENERATIONS + 1)
 static struct queued_upscale { int w, h, ow, oh; } g_queued_upscale;
 static struct { int64_t present_ns, present_max_ns; unsigned presents; } g_perf;
@@ -410,6 +410,7 @@ static void vkp_framegen_completed(void) {}
 static void vkp_framegen_timing_submitted(void) {}
 static void vkp_framegen_timing_completed(void) {}
 static void vkp_framegen_timing_aborted(void) {}
+static void vkp_framegen_history_lost(void) {}
 static VkImage vkp_effects_run_generated(int cmd, int source, int w, int h, int ow, int oh,
                                          int slot, int *rw, int *rh) {
     assert(slot == post_count && slot < 4);
@@ -1001,7 +1002,7 @@ static void check_barriers(void) {
             assert(recorded_barriers[1 + i].image == 100 + i);
             assert(!imgs[i].in_general);
         }
-        moved_submitted();
+        moved_submitted(0);
         barrier_count = 0;
         assert(!record_draw_barriers(1, draws, n * 2, target, VK_PIPELINE_STAGE_HOST_BIT, 0));
         assert(barrier_count == 1);

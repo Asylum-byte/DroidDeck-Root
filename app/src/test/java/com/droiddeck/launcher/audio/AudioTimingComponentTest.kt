@@ -108,6 +108,27 @@ class AudioTimingComponentTest {
     }
 
     @Test
+    fun theNextGameIsToldTheSpeakersOfTheOutputItStartsOn() {
+        val dir = temp.newFolder("session")
+        val component = AudioTimingComponent(
+            sessionRoot = dir,
+            directAudio = true,
+            probe = { DirectAudioTiming.Output(lowLatency = true) },
+        )
+        component.onSpeakers(SurroundSound.SEVEN_ONE)
+        component.publishInitial()
+        assertEquals(mapOf("AUDIO_DIRECT_SPEAKERS" to "1599"), readEnv(dir))
+        component.onLogLine(
+            "directaudio-native-sink: open #2: device buffer 4800 frames (100 ms), burst 2400, capacity 4800, performance mode 10 (asked 12), ring target 4800 frames"
+        )
+        assertEquals("1599", readEnv(dir)["AUDIO_DIRECT_SPEAKERS"])
+        component.onSpeakers(SurroundSound.STEREO)
+        assertEquals(null, readEnv(dir)["AUDIO_DIRECT_SPEAKERS"])
+        assertEquals("120", readEnv(dir)["AUDIO_DIRECT_MS"])
+        component.stop()
+    }
+
+    @Test
     fun pulseOnlySessionStillPublishesPulseLatencyOnHeadphones() {
         val dir = temp.newFolder("session")
         val component = AudioTimingComponent(
