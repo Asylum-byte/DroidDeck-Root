@@ -68,8 +68,21 @@ def source_stamp(game):
         return None
 
 
-def store_game(game):
-    return bool(game.get("store"))
+def store_source(game):
+    if game.get("store"):
+        return game["store"]
+    if not game.get("folder") or not game.get("exe"):
+        return None
+    for folder in {game["folder"], os.path.dirname(game["exe"])}:
+        try:
+            names = [name.lower() for name in os.listdir(folder)]
+        except OSError:
+            continue
+        if any(name.startswith("goggame-") and name.endswith(".info") for name in names):
+            return None if manifest_identity(game) else "gog"
+        if ".egstore" in names:
+            return None if manifest_identity(game) else "epic"
+    return None
 
 
 def steam_program(game):
@@ -262,7 +275,7 @@ def remember_tried(steam_root, account, appids):
 
 
 def watch(steam_root, listing):
-    games = [game for game in read_json(listing, []) if not store_game(game) and not game.get("native") and steam_program(game)]
+    games = [game for game in read_json(listing, []) if not store_source(game) and not game.get("native") and steam_program(game)]
     if os.environ.get("DD_STEAM_OFFLINE") == "1" or not games:
         return
     candidates, sources = {}, {}
@@ -547,13 +560,15 @@ def seed_install(steam_root, game, appid):
     return True
 
 
-def release(steam_root, game, stale, reason):
+def release(steam_root, game, stale, reason, record=None):
     steamapps = Path(steam_root) / "steamapps"
     sources = {game.get("folder", ""), legacy_path(game.get("folder", ""))}
     for target in sorted((steamapps / "common").glob("DroidDeck-*")):
         appid = target.name.removeprefix("DroidDeck-")
         if not (appid.isdigit() and target.is_symlink() and os.readlink(target) in sources and stale(int(appid))):
             continue
+        if record:
+            record(steam_root, game, appid)
         for manifest in (steamapps / f"appmanifest_{appid}.acf", steamapps / PARKED / f"appmanifest_{appid}.acf"):
             if manifest.is_file() and ours(manifest, appid):
                 manifest.unlink()
@@ -569,6 +584,43 @@ def release_stale(steam_root, game, stale):
 
 
 PREFIX_LINKS = ".droiddeck-prefix-links.json"
+RELEASED = ".droiddeck-released.json"
+
+
+def released_imports(steam_root):
+    released = read_json(Path(steam_root) / "steamapps" / RELEASED, {})
+    return released if isinstance(released, dict) else {}
+
+
+def remember_released(steam_root, game, appid):
+    shortcut = game["appid"] & 0xFFFFFFFF
+    released = released_imports(steam_root)
+    if released.get(appid) != shortcut:
+        save_json(Path(steam_root) / "steamapps" / RELEASED, {**released, appid: shortcut})
+
+
+def released_prefix(steam_root, game):
+    for appid, shortcut in released_imports(steam_root).items():
+        prefix = app_prefix(libraries(steam_root), appid) if shortcut == game["appid"] & 0xFFFFFFFF else None
+        if prefix:
+            return appid, prefix
+    return None, None
+
+
+def launch_target(steam_root, appid):
+    shortcut = released_imports(steam_root).get(appid)
+    if not isinstance(shortcut, int) or any(
+            (root / "steamapps" / f"appmanifest_{appid}.acf").is_file() for root in libraries(steam_root)):
+        return appid
+    return str(shortcut << 32 | 0x02000000)
+
+
+def app_prefix(roots, appid):
+    for library in roots:
+        prefix = library / "steamapps/compatdata" / str(appid)
+        if (prefix / "pfx/drive_c").is_dir():
+            return str(prefix)
+    return None
 
 
 def steam_prefix(steam_root, game, manifests):
@@ -577,14 +629,10 @@ def steam_prefix(steam_root, game, manifests):
         return None, None
     appid, steamapps = identity
     installed = steamapps == Path(game["folder"]).parent.parent
-    for library in [steamapps.parent] if installed else dict.fromkeys([steamapps.parent] + libraries(steam_root)):
-        prefix = library / "steamapps/compatdata" / str(appid)
-        if (prefix / "pfx/drive_c").is_dir():
-            return appid, str(prefix)
-    return appid, None
+    return appid, app_prefix([steamapps.parent] if installed else dict.fromkeys([steamapps.parent] + libraries(steam_root)), appid)
 
 
-def share_prefix(steam_root, game, manifests=manifest_index):
+def share_prefix(steam_root, game, manifests=manifest_index, found=None):
     shortcut = Path(steam_root) / "steamapps/compatdata" / str(game["appid"] & 0xFFFFFFFF)
     record = Path(steam_root) / "steamapps" / PREFIX_LINKS
     links = read_json(record, {})
@@ -593,7 +641,7 @@ def share_prefix(steam_root, game, manifests=manifest_index):
     before = dict(links)
     key = str(shortcut)
     name = game.get("name", "game")
-    appid, target = steam_prefix(steam_root, game, manifests)
+    appid, target = found or steam_prefix(steam_root, game, manifests)
     try:
         current = os.readlink(shortcut) if os.path.islink(shortcut) else None
         if current is not None and links.get(key) == current and current != target:
@@ -636,11 +684,13 @@ def route(steam_root, acct, games):
     except OSError as error:
         print(f"droiddeck-steam-games: set-aside installs not restored ({error})")
     for game in games:
-        if store_game(game):
+        store = store_source(game)
+        if store:
             try:
-                release(steam_root, game, lambda old: True, f"came from {game['store']}")
+                release(steam_root, game, lambda old: True, f"came from {store}", remember_released)
             except OSError as error:
                 print(f"droiddeck-steam-games: store import not undone ({error})")
+            share_prefix(steam_root, game, found=released_prefix(steam_root, game))
             shortcuts.append(game)
             continue
         if game.get("native"):
@@ -688,6 +738,8 @@ if __name__ == "__main__":
             print("DROIDDECK_OWNERSHIP=" + json.dumps(probe(sys.argv[2], [int(value) for value in sys.argv[3:]])), flush=True)
         elif sys.argv[1] == "watch":
             watch(sys.argv[2], sys.argv[3])
+        elif sys.argv[1] == "target":
+            print(launch_target(sys.argv[2], sys.argv[3]))
         else:
             sys.exit(2)
     except (OSError, RuntimeError, ValueError) as error:

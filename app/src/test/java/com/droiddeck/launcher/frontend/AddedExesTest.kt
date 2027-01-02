@@ -369,6 +369,24 @@ class AddedExesTest {
         assertTrue(!File(AddedGames.writeListing(app, listOf(game), emptyList()).path).readText().contains("route"))
     }
 
+    @Test fun aLinkToAReleasedSteamImportFindsTheAddedGame() {
+        noGamesFolders()
+        val main = onStorage("Games2/Example/Example.exe")
+        AddedExes.put(app, AddedExes.Entry(main.parent!!, main.path))
+        val game = AddedGames.scan(app).single()
+        val library = listOf(Library.SteamGame(game.appId.toInt(), game.name, null, Library.ADDED, game.gameId))
+        val link = GameRequest("250900")
+        assertNull(link.find(library))
+        assertNull(AddedGames.released(app, link))
+        File(SessionPrefs.activeSteamRoot(app), "steamapps/.droiddeck-released.json").apply { parentFile!!.mkdirs() }
+            .writeText("{\"250900\": ${game.appId}}")
+        assertEquals(game.gameId, AddedGames.released(app, link)?.find(library)?.gameId)
+        assertNull(AddedGames.released(app, GameRequest("250901")))
+        assertNull(AddedGames.released(app, GameRequest("250900", "gog")))
+        File(SessionPrefs.activeSteamRoot(app), "steamapps/appmanifest_250900.acf").writeText("")
+        assertNull(AddedGames.released(app, link))
+    }
+
     @Test fun aDifferentGameWithANumberedNameIsNotTakenAsAnotherBuild() {
         noGamesFolders()
         val held = onStorage("Games2/id/Doom/Doom.exe")
