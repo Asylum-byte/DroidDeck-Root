@@ -13,6 +13,7 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | Steam account | Settings › Overview (`droiddeck://settings/overview`) | steam, login, sign in |
 | Override Steam's core choice | Settings › Performance (`droiddeck://settings/performance`) | steam client cores, cpu |
 | Game cores | Settings › Performance (`droiddeck://settings/performance`) | cpu, pin, cores, affinity |
+| Display uses the game cores | Settings › Performance (`droiddeck://settings/performance`) | cpu, prime, gamescope, affinity |
 | Save power on steady games | Settings › Performance (`droiddeck://settings/performance`) | cpu |
 | Free Steam’s memory while playing | Settings › Performance (`droiddeck://settings/performance`) | ram, memory |
 | Threaded GL | Settings › Performance (`droiddeck://settings/performance`) | opengl, gl |
@@ -41,6 +42,7 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | Edit layout | Settings › Touch & controller (`droiddeck://settings/controller`) | touch, on-screen, virtual buttons, joystick |
 | Layouts | Settings › Touch & controller (`droiddeck://settings/controller`) | layouts, import, export, rename, community, icp |
 | Double-tap the top-right corner to open the in-game menu | Settings › Touch & controller (`droiddeck://settings/controller`) | double tap, corner, in-game menu, drawer, shortcut |
+| Swipe in from the sides to open Steam’s menus | Settings › Touch & controller (`droiddeck://settings/controller`) | swipe, edge, gesture, steam button, quick access, qam |
 | Trackpad momentum | Settings › Touch & controller (`droiddeck://settings/controller`) | trackpad, trackball, inertia, pointer, mouse, cursor, fling |
 | Virtual controller haptics | Settings › Touch & controller (`droiddeck://settings/controller`) | touch, on-screen, vibration, haptics |
 | Game vibration | Settings › Touch & controller (`droiddeck://settings/controller`) | rumble, haptics |
@@ -95,12 +97,24 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | --- | --- | --- |
 | Files | Tabs › Files | file manager, explorer, folder, zip, extract, copy, trash |
 | Storage | Tabs › Storage | sd card, space, uninstall, disk |
+| Keep Proton on the SD card | Tabs › Storage | sdcard, wine, space |
+| Keep as much as possible on the SD card | Tabs › Storage | sdcard, move, external, everything, space |
+| Keep shader caches on the SD card | Tabs › Storage | sdcard, cache, space |
+| Keep translated game code on the SD card | Tabs › Storage | sdcard, fex, cache, space |
+| Keep each game's Windows files on the SD card | Tabs › Storage | sdcard, prefix, wine, space |
+| Keep Steam's update files on the SD card | Tabs › Storage | sdcard, package, space |
+| Keep Steam's game art on the SD card | Tabs › Storage | sdcard, library, covers, space |
+| Keep Steam's Linux runtimes and installers on the SD card | Tabs › Storage | sdcard, linux, runtime, redistributables, space |
+| Keep Steam and the Linux system on the SD card | Tabs › Storage | sdcard, linux, system, client, space |
 | Phone storage in Linux | Tabs › Storage | sdcard, mount, privacy, files |
 | Automatic Proton updates | Tabs › Components | proton, update, updates, automatic, manual, download, stop |
 | Syncthing | Tabs › Syncthing | syncthing, saves |
 | Decky | Tabs › Decky | plugins, plugin store, homebrew, loader |
 | Companions | Tabs › Companions | dual screen, bottom screen, companion, ddcompanion, mods |
-| Nexus Mods | Tabs › Nexus Mods | nexus, nexusmods, mods, mod manager, skse, smapi, plugins |
+| Mods | Tabs › Mods | mods, mod, modding, mod manager, gamebanana, thunderstore, modworkshop, bepinex, mod site |
+| Mods settings | Tabs › Mods | mods settings, download folder, mod downloads, download location, nsfw, adult, mature |
+| Nexus Mods | Tabs › Mods | nexus, nexusmods, mods, mod manager, skse, smapi, plugins |
+| Jackify | Tabs › Mods | jackify, wabbajack, modlist, modlists, mod organizer, skyrim, fallout |
 | Boot movies | Tabs › Boot movies | startup movie, boot video, animation, steamdeckrepo |
 | Download speed tier | Tabs › Downloads | download, speed, bandwidth, slow |
 | Downloads at a time | Tabs › Downloads | download, parallel, queue, at once |
@@ -128,12 +142,15 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | Fan mode | In-game menu › Power | fan, quiet, smart, sport, power |
 | Back to stock | In-game menu › Power | reset, restore, power |
 | Touchscreen | In-game menu › Touch & controller | touch, mouse, direct, touchpad, click |
+| Touchpad clicks | In-game menu › Touch & controller | touchpad, tap, hold, click, drag, mouse |
 | Touch controls | In-game menu › Touch & controller | on-screen, controls, steam touch, visibility, opacity, size |
-| Edit layout | In-game menu › Touch & controller | touch layout, edit layout, on-screen, osc |
+| Edit layout | In-game menu › Touch & controller | touch layout, edit layout, on-screen, osc, custom |
 | Layouts | In-game menu › Touch & controller | import, export, community, icp |
 | Controller mappings | In-game menu › Touch & controller | remap, mapping, bindings, buttons, per game, profile |
 | PC keyboard | In-game menu › Touch & controller | keyboard, typing |
 | Desktop text fields | In-game menu › Touch & controller | desktop, keyboard, pc, android, default, ime |
+| Screen effects | In-game menu › Effects | shader, reshade, filter, sharpen, color, per game, profile |
+| CRT | In-game menu › Effects | scanlines, shader, reshade, filter, retro |
 | Report a problem | In-game menu › Session | logs, log, bug, crash, share, zip |
 | Background behavior | In-game menu › Session | sleep, background, native, resume |
 | Hibernate in background | In-game menu › Session | steam, adaptive suspend, save states, background |
@@ -158,5 +175,12 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | Background behavior | Steam or Desktop options (swipe up) › Session | sleep, background |
 | Hibernate in background | Steam or Desktop options (swipe up) › Session | steam, adaptive suspend, save states, background |
 | Hibernate early on low memory | Steam or Desktop options (swipe up) › Session | steam, adaptive suspend, ram |
+| Open at launch | Steam or Desktop options (swipe up) › Session | startup, launch, boot, steam, desktop, library |
 | Library | Steam or Desktop options (swipe up) › Library | second library, sd card, steam library |
+
+## Steam options (swipe up)
+
+| Setting | Where | Also matches |
+| --- | --- | --- |
+| 16:9 game fit | Steam options (swipe up) › Display | stretch, 16:9, aspect, fill, bars, non-steam |
 
