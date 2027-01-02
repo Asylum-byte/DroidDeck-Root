@@ -695,6 +695,21 @@ class ProgramDrive(unittest.TestCase):
         self.assertEqual('', self.run_drive(self.game / 'Party Games.exe', ''))
         self.assertEqual({'c:', 'z:'}, set(self.links()))
 
+    def test_the_next_launch_keeps_a_drive_on_an_android_root(self):
+        for name, root in (('d:', '/storage'), ('e:', '/sdcard'), ('f:', '/data')):
+            os.symlink(root, self.drives / name)
+        text = PROTON.read_text()
+        functions = text[text.index('real() {'):text.index('\n# Where a game launch')]
+        subprocess.run(['bash', '-c', functions + '\nandroid_drives "$1"', 'proton', str(self.compat)],
+                       env=dict(os.environ, DDNATV_ROOT=ANDROID, DDNATV_BINDS=BINDS), check=True)
+        self.assertEqual(['/storage', '/sdcard', '/data'], [self.links()[n] for n in ('d:', 'e:', 'f:')])
+
+    def test_a_dotted_path_does_not_match_the_drive_it_leaves(self):
+        os.symlink(str(self.storage / 'Windows Games'), self.drives / 's:')
+        (self.storage / 'Other').mkdir()
+        self.run_drive('%s/Windows Games/../Other/game.exe' % self.storage, self.storage)
+        self.assertEqual(str(self.storage), self.links()['d:'])
+
     def test_the_launch_adds_it_after_the_prefix_is_ready(self):
         self.assertIn('\nprepare_prefix\nprogram_drive\n', LAUNCH.read_text())
 

@@ -364,6 +364,7 @@ program_drive() {
   case "$EXE" in /*) ;; *) return 0 ;; esac
   [ -d "$dev" ] || return 0
   dir=${EXE%/*}
+  case "$dir/" in */../*) dir=$(cd "$dir" 2>/dev/null && pwd -P) || return 0 ;; esac
   top=$dir
   ls "$top" > /dev/null 2>&1 || return 0
   while [ "$top" != / ]; do
