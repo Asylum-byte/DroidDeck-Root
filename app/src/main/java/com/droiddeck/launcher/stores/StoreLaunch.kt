@@ -118,7 +118,7 @@ object StoreLaunch {
             lines += ":run"
             lines += run
         } else {
-            lines += run
+            lines += "$run %*"
         }
         return lines.joinToString("\r\n") + "\r\n"
     }
