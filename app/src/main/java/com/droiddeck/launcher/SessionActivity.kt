@@ -1145,6 +1145,9 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     }
     private var isHomeApp by mutableStateOf(false)
     private var androidApps by mutableStateOf<List<HomeApp.LaunchableApp>>(emptyList())
+    private var besideApps by mutableStateOf<List<HomeApp.LaunchableApp>>(emptyList())
+    private var besideShown = false
+    private var besideRequest = 0
     private var padConnected by mutableStateOf(false)
 
     private val deviceListener = object : InputManager.InputDeviceListener {
@@ -2040,6 +2043,32 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         }
     }
 
+    private val besidePipCheck = Runnable {
+        if (resumed && !isInMultiWindowMode) pip.resumed()
+    }
+
+    private fun openBeside(app: HomeApp.LaunchableApp) {
+        if (!splitScreenAvailable()) {
+            besideApps = emptyList()
+            return
+        }
+        drawerOpen = false
+        cancelFocusReclaim()
+        menuAppLaunchedAt = SystemClock.uptimeMillis()
+        // Android 12 and later would float the session as the other app comes up.
+        pip.background()
+        uiHandler.removeCallbacks(besidePipCheck)
+        runCatching { HomeApp.launchBeside(this, app) }.onSuccess {
+            // Android does not report a launch that opened no split screen.
+            uiHandler.postDelayed(besidePipCheck, BESIDE_PIP_CHECK_MS)
+        }.onFailure {
+            Log.w(TAG, "could not open ${app.packageName} in split screen", it)
+            menuAppLaunchedAt = 0L
+            pip.resumed()
+            Toast.makeText(this, getString(R.string.android_app_open_failed_primary, app.label), Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private val menuOnHud: (Boolean) -> Unit = { on -> SessionPrefs.setHudEnabled(this@SessionActivity, on); hudOn = on; hud.refresh() }
     private val menuOnHudOnlyDuringGame: (Boolean) -> Unit = { on ->
         SessionPrefs.setHudOnlyDuringGame(this@SessionActivity, on)
@@ -2569,6 +2598,9 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             },
             onSecondScreenDisplay = ::selectSecondScreenDisplay,
             onLaunchAndroidApp = ::launchAndroidApp,
+            besideApps = besideApps,
+            onOpenBeside = ::openBeside,
+            onSessionPageShown = ::showBesideApps,
             pipSupported = com.droiddeck.launcher.session.SessionPipController.supported(this@SessionActivity),
             pipAutoEnter = pipAutoEnter,
             onPip = { pip.enter() },
@@ -2787,6 +2819,27 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private fun refreshHomeApp() {
         isHomeApp = HomeApp.isDefault(this)
         androidApps = if (isHomeApp) HomeApp.launchableApps(this) else emptyList()
+    }
+
+    private fun splitScreenAvailable() =
+        com.droiddeck.launcher.session.SplitScreen.available(gameOnMonitor() || glassesOutputActive)
+
+    private fun showBesideApps(shown: Boolean) {
+        besideShown = shown
+        updateBesideApps()
+    }
+
+    private fun updateBesideApps() {
+        val request = ++besideRequest
+        if (!besideShown || !splitScreenAvailable()) {
+            besideApps = emptyList()
+            return
+        }
+        Thread {
+            // Another profile's app can only be started through LauncherApps, which takes no launch flags.
+            val apps = runCatching { HomeApp.launchableApps(applicationContext).filterNot { it.work } }.getOrDefault(emptyList())
+            runOnUiThread { if (!isDestroyed && request == besideRequest) besideApps = apps }
+        }.start()
     }
 
     private fun sendSteamGuide() {
@@ -7373,6 +7426,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: android.content.res.Configuration) {
         super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
         updatePointerCapture()
+        if (::pip.isInitialized && !isInPictureInPictureMode) pip.splitScreenChanged(isInMultiWindowMode)
     }
 
     private var platformPointerShown: Boolean? = null
@@ -8343,10 +8397,13 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         val now = SystemClock.uptimeMillis()
         val keepTop = com.droiddeck.launcher.session.KeepTopActivity
         // In split screen the focus can go to the app beside the session, and an app just opened from the menu was
-        // chosen; only a memory stall answers those.
+        // chosen; only a memory stall answers those, and in split screen only with another display to lose it to:
+        // without one the focus went to a touch beside the session, which taking it back would cancel.
         val chosen = isInMultiWindowMode || now - menuAppLaunchedAt < FOCUS_RECLAIM_WINDOW_MS
         val startWindow = !chosen && now - keepTopShownAt < KEEP_TOP_START_MS && now - otherDisplayTouchedAt >= FOCUS_RECLAIM_WINDOW_MS
-        val pressed = com.droiddeck.launcher.core.MemoryStall.now() || (!chosen && bottomPageCovers())
+        val beside = com.droiddeck.launcher.session.SplitScreen.focusWentBeside(isInMultiWindowMode,
+            com.droiddeck.launcher.input.DualScreen.sessionDisplay(this, displayManager, shownOnDisplayId) != null)
+        val pressed = (!beside && com.droiddeck.launcher.core.MemoryStall.now()) || (!chosen && bottomPageCovers())
         // Android takes the focus for the guard before its onCreate runs here; only a guard that exists counts.
         if (!pressed && startWindow && keepTop.up && !keepTop.created) {
             uiHandler.postDelayed(topBackRetry, 50L)
@@ -8690,6 +8747,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         updatePointerCapture()
         if (bottomOutputActive) bottomRecoveries = 0
         if (::pip.isInitialized) pip.refresh(true)
+        updateBesideApps()
         if (CompositorHost.isStarted) WaylandCompositor.nativeSetCursorComposite(glassesOutputActive || bottomOutputActive)
         surfaceView.visibility = if (glassesOutputActive || bottomOutputActive) View.INVISIBLE else View.VISIBLE
         Log.i(TAG, "compositor output attached: " +
@@ -8704,6 +8762,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         if (glassesScreen !== screen) return
         glassesScreen = null
         glassesOutputActive = false
+        updateBesideApps()
         surfaceW = 0
         surfaceH = 0
         applyNotchInset()
@@ -8818,6 +8877,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         monitorPanelSize = null
         publishMonitorGameSizes()
         if (::pip.isInitialized) pip.refresh(true)
+        updateBesideApps()
         if (!started && startedScreens == 0) SessionService.setActivityVisible(this, false, sessionActivityDisplayId)
         updateOnScreenPad()
         surfaceW = 0
@@ -9183,6 +9243,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         if (drawerXr) com.droiddeck.launcher.session.xr.XrPanels.hideMenu()
         uiHandler.removeCallbacks(panelHeldCheck)
         uiHandler.removeCallbacks(panelHeldRetry)
+        uiHandler.removeCallbacks(besidePipCheck)
         synchronized(frameGenGlobalLock) {
             frameGenActivityActive = false
             frameGenRequests.incrementAndGet()
@@ -9352,6 +9413,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         // the freeze's composed-output hold when the card never covers the screen (no picture was taken)
         private const val FREEZE_HOLD_MS = 3000L
         private const val PAUSED_FRAME_REDRAW_MS = 150L
+        private const val BESIDE_PIP_CHECK_MS = 3_000L
         private const val BOTTOM_RECOVERY_MS = 1_000L
         private const val BOTTOM_RECOVERY_TRIES = 3
         private const val TAG = "SessionActivity"
