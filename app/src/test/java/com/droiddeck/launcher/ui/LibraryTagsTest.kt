@@ -27,7 +27,7 @@ class LibraryTagsTest {
 
     @Test fun namesAreListedOnceInAlphabeticalOrder() {
         assertEquals(listOf("Action", "co-op", "RPG"), sortedTags(listOf("RPG", "co-op", "RPG", "rpg", "Action")))
-        assertEquals(COMMON_TAGS, sortedTags(COMMON_TAGS))
+        assertEquals(listOf("Board game", "Visual novel"), sortedTags(listOf("Visual novel", "Board game")))
     }
 
     @Test fun renamingMovesEveryGameAndJoinsATagThatExists() {
@@ -43,9 +43,9 @@ class LibraryTagsTest {
 
     @Test fun searchingPutsWordsThatStartWithTheQueryFirst() {
         assertEquals(listOf("RPG", "JRPG"), searchTags(listOf("Action", "JRPG", "RPG"), "rp"))
-        assertEquals(listOf("Visual novel"), searchTags(COMMON_TAGS, "nov"))
-        assertEquals(COMMON_TAGS, searchTags(COMMON_TAGS, " "))
-        assertEquals(emptyList<String>(), searchTags(COMMON_TAGS, "zzz"))
+        assertEquals(listOf("Visual novel"), searchTags(listOf("RPG", "Visual novel"), "nov"))
+        assertEquals(listOf("RPG", "Horror"), searchTags(listOf("RPG", "Horror"), " "))
+        assertEquals(emptyList<String>(), searchTags(listOf("RPG"), "zzz"))
     }
 
     @Test fun theFilterCountsOnlyTheGamesThatAreListed() {

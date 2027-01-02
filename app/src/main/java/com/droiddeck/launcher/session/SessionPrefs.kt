@@ -576,8 +576,7 @@ object SessionPrefs {
 
     fun libraryTags(context: Context): Set<String> = prefs(context).getStringSet("libraryTags", null)?.toSet().orEmpty()
 
-    /** Null until the user first changes a tag: the common ones are offered until then. */
-    fun libraryTagNames(context: Context): Set<String>? = prefs(context).getStringSet("libraryTagNames", null)?.toSet()
+    fun libraryTagNames(context: Context): Set<String> = prefs(context).getStringSet("libraryTagNames", null)?.toSet().orEmpty()
 
     fun setLibraryTags(context: Context, tags: Set<String>, names: Set<String>) {
         prefs(context).edit().putStringSet("libraryTags", tags.toSet()).putStringSet("libraryTagNames", names.toSet()).apply()

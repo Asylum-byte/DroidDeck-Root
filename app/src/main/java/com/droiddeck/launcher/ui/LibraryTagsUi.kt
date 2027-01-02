@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -114,7 +115,9 @@ private fun TagPickerDialog(key: String, onDismiss: () -> Unit) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             SecondaryButton(stringResource(R.string.library_tags_clear), enabled = own.isNotEmpty(), compact = true) { LibraryTags.clear(ctx, key) }
             SecondaryButton(stringResource(R.string.library_tags_manage), compact = true) { managing = true }
-            SecondaryButton(stringResource(R.string.common_ok), compact = true, onClick = close)
+            // With no tag to land on, a controller starts here.
+            val start = if (LibraryTags.names.isEmpty()) Modifier.focusRequester(first) else Modifier
+            SecondaryButton(stringResource(R.string.common_ok), compact = true, modifier = start, onClick = close)
         }
     }
     if (managing) ManageTagsDialog { managing = false }

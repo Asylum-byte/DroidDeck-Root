@@ -22,7 +22,7 @@ internal object LibraryTags {
         if (loaded) return
         loaded = true
         byGame = decodeTags(SessionPrefs.libraryTags(context))
-        names = sortedTags((SessionPrefs.libraryTagNames(context) ?: COMMON_TAGS) + byGame.values.flatten())
+        names = sortedTags(SessionPrefs.libraryTagNames(context) + byGame.values.flatten())
     }
 
     fun toggle(context: Context, key: String, tag: String) {
@@ -66,16 +66,6 @@ internal object LibraryTags {
         SessionPrefs.setLibraryTags(context, encodeTags(games), names.toSet())
     }
 }
-
-internal val COMMON_TAGS = listOf(
-    "Action", "Adventure", "Arcade", "Beat 'em up", "Board game", "Building", "Bullet hell", "Card game", "Casual", "City builder",
-    "Co-op", "Competitive", "Crafting", "Dating sim", "Deckbuilder", "Dungeon crawler", "Educational", "Family", "Farming", "Fighting",
-    "First-person", "FPS", "Hack and slash", "Hidden object", "Horror", "Idle", "Indie", "JRPG", "Management", "Metroidvania", "MMO",
-    "Multiplayer", "Music", "Mystery", "Open world", "Party", "Pinball", "Platformer", "Point and click", "Puzzle", "Racing", "Retro",
-    "Rhythm", "Roguelike", "Roguelite", "RPG", "RTS", "Sandbox", "Shoot 'em up", "Shooter", "Simulation", "Single-player",
-    "Souls-like", "Sports", "Stealth", "Strategy", "Survival", "Tactical", "Third-person", "Tower defense", "Turn-based",
-    "Visual novel", "VR", "Walking simulator",
-)
 
 private const val SEPARATOR = '\t'
 private const val TAG_LENGTH = 30
