@@ -142,4 +142,13 @@
     <string name="input_button_style">Preenchimento</string>
     <string name="input_button_style_solid">Sólido</string>
     <string name="input_button_style_outline">Contorno</string>
+    <string name="input_button_style_glass">Vidro</string>
+    <string name="input_label_size">Tamanho do texto</string>
+    <string name="input_label_bold">Negrito</string>
+    <string name="input_label_italic">Itálico</string>
+    <string name="input_label_color">Cor do texto</string>
+    <string name="input_keyboard_key">Tecla do teclado</string>
+    <string name="input_key_combo">Combinação</string>
+    <string name="input_avoid_cutout">Evitar o recorte do ecrã</string>
+    <string name="input_safe_margin">Margem de segurança</string>
 </resources>

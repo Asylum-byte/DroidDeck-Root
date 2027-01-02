@@ -305,7 +305,7 @@ public final class PadBridge {
 
     public static boolean acceptsGuestController(InputDevice device) {
         if (!isFromController(device)) return false;
-        if (!nativeSteamControllerPrimary || !SteamControllerBle.getConnected()) return true;
+        if (!nativeSteamControllerPrimary || !(SteamControllerBle.getConnected() || SteamControllerUsb.getConnected())) return true;
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || device.isExternal();
     }
 

@@ -198,7 +198,7 @@ import kotlinx.coroutines.flow.collect
 import java.util.Locale
 
 internal val SessionDrawerPage.title: Int get() = when (this) {
-    SessionDrawerPage.CONTROLLER -> R.string.drawer_page_controller
+    SessionDrawerPage.CONTROLLER -> R.string.input_hub
     SessionDrawerPage.DISPLAY -> R.string.drawer_page_display
     SessionDrawerPage.HUD -> R.string.drawer_page_performance
     SessionDrawerPage.POWER -> R.string.drawer_page_power
@@ -430,6 +430,7 @@ class DrawerActions(
     val onDirectCursor: (Boolean) -> Unit = {},
     val onTouch: (String) -> Unit,
     val onInputSettings: () -> Unit = {},
+    val onInputLayouts: (() -> Unit)? = null,
     val onInputSelection: (com.droiddeck.launcher.input.InputRole?) -> Unit = {},
     /** The game in front, as its key and name, when its controls can differ from the profile's. */
     val inputGame: Pair<String, String>? = null,
@@ -863,62 +864,21 @@ private fun DrawerControllerPage(host: MenuHost, a: DrawerActions, padConnected:
     val on = stringResource(R.string.widgets_on)
     val off = stringResource(R.string.widgets_off)
     val padTag = if (padConnected) stringResource(R.string.drawer_tag_controller) else null
-    val noPadTag = if (padConnected) null else stringResource(R.string.drawer_tag_no_controller)
     val context = LocalContext.current
     DrawerControlsGroup(host, a, track)
     val c = a.controller
-    val padTypes = listOf(SessionPrefs.CONTROLLER_DECK to stringResource(R.string.mode_controller_deck),
-        SessionPrefs.CONTROLLER_STEAM to stringResource(R.string.mode_controller_steam),
-        SessionPrefs.CONTROLLER_DS4 to stringResource(R.string.mode_controller_ds4),
-        SessionPrefs.CONTROLLER_DUALSENSE to stringResource(R.string.mode_controller_dualsense),
-        SessionPrefs.CONTROLLER_SWITCH_PRO to stringResource(R.string.mode_controller_switch_pro),
-        SessionPrefs.CONTROLLER_XBOX360 to stringResource(R.string.mode_controller_x360))
-    val rumbleLabel = stringResource(R.string.ctrl_rumble)
-    val airTriggers = a.airTriggers
-    val airTriggersLabel = stringResource(R.string.air_triggers_title)
-    val directControllerLabel = stringResource(R.string.ctrl_direct_controller)
-    if (a.padType != null || c != null || airTriggers != null || a.directController != null) SettingsGroup(
-        stringResource(R.string.input_device_settings), key = "controller-pad", tag = padTag,
-        detail = summary(a.padType?.let { padTypes.labelOf(it) }, c?.let { "$rumbleLabel ${if (it.rumble) on else off}" },
-            airTriggers?.let { "$airTriggersLabel ${if (it.enabled) on else off}" },
-            a.directController?.let { "$directControllerLabel ${if (it) on else off}" }),
-    ) {
-        a.padType?.let { type ->
-            ChoiceRow(host, "pad-type", stringResource(R.string.input_virtual_controller), stringResource(R.string.input_virtual_controller_hint),
-                padTypes, type, chipModifier = track("pad-type"), onPick = a.onPadType)
-            if (type == SessionPrefs.CONTROLLER_SWITCH_PRO) SwitchProInputRow(host, track("switch-pro-input"), a.onSwitchProInput)
-        }
-        c?.let {
-            ToggleRow(host, "rumble", rumbleLabel, null, it.rumble, chipModifier = track("rumble"), onChange = a.onRumble)
-            if (a.inputGame != null) {
-                val following = stringResource(R.string.game_settings_default) + " (" + stringResource(R.string.ctrl_percent, it.deadZone) + ")"
-                ChoiceRow(host, "game-dead-zone", stringResource(R.string.ctrl_dead_zone), stringResource(R.string.flow_scope_this_game),
-                    listOf(GAME_DEAD_ZONE_DEFAULT to following) + ControllerPrefs.deadZones.map { zone -> zone to stringResource(R.string.ctrl_percent, zone) },
-                    a.gameDeadZone ?: GAME_DEAD_ZONE_DEFAULT, chipModifier = track("game-dead-zone")) { picked ->
-                    a.onGameDeadZone(picked.takeUnless { it == GAME_DEAD_ZONE_DEFAULT })
-                }
-            }
-        }
-        a.directController?.let {
-            ToggleRow(host, "direct-controller", directControllerLabel, null, it, chipModifier = track("direct-controller"), onChange = a.onDirectController)
-        }
-        airTriggers?.let {
-            ActionRow(airTriggersLabel, if (it.enabled) on else off, stringResource(R.string.air_triggers_open), onAirTriggers,
-                modifier = track("air-triggers"))
-        }
-    }
     val oscValue = if (!a.steam && a.oscMode == SessionPrefs.OSC_STEAM_TOUCH) SessionPrefs.OSC_AUTO else a.oscMode
     val source = touchSource(oscValue)
     val sources = listOfNotNull(if (a.steam) TOUCH_STEAM to stringResource(R.string.osc_steam_touch) else null,
         TOUCH_DROIDDECK to stringResource(R.string.flow_touch_droiddeck), TOUCH_OFF to stringResource(R.string.widgets_off))
     val shows = listOfNotNull(SessionPrefs.OSC_AUTO to stringResource(R.string.common_auto), SessionPrefs.OSC_ALWAYS to stringResource(R.string.common_always),
         if (a.steam) SessionPrefs.OSC_STEAM_QAM to stringResource(R.string.flow_show_steam_qam) else null)
-    SettingsGroup(stringResource(R.string.flow_touch_controls), key = "controller-osc", tag = noPadTag,
-        detail = summary(sources.labelOf(source), if (source == TOUCH_DROIDDECK) shows.labelOf(oscValue) else null, c?.let { "${it.size}%" }, c?.let { "${it.onScreenOpacity}%" })) {
+    SettingsGroup(stringResource(R.string.flow_touch_controls), key = "controller-osc",
+        detail = summary(sources.labelOf(source), if (source == TOUCH_DROIDDECK) shows.labelOf(oscValue) else null)) {
         ChoiceRow(host, "osc", stringResource(R.string.flow_touch_type), stringResource(R.string.flow_scope_every_game), sources, source, chipModifier = track("osc")) { picked ->
             if (picked != source) a.onOsc(touchMode(picked))
         }
-        if (source == TOUCH_DROIDDECK) ChoiceRow(host, "osc-show", stringResource(R.string.flow_show), stringResource(R.string.mode_osc_note), shows, oscValue,
+        if (source == TOUCH_DROIDDECK) ChoiceRow(host, "osc-show", stringResource(R.string.flow_show), if (oscValue == SessionPrefs.OSC_AUTO) stringResource(R.string.mode_osc_note) else null, shows, oscValue,
             chipModifier = track("osc-show"), onPick = a.onOsc)
         c?.let {
             SliderRow(stringResource(R.string.flow_size_overall), null, it.size, 80..125, step = 5,
@@ -957,7 +917,7 @@ private fun DrawerControllerPage(host: MenuHost, a: DrawerActions, padConnected:
             onChange = a.onUnfoldedControlsWithController)
     }
     val touchChoices = listOf(SessionPrefs.TOUCH_AUTO to stringResource(R.string.drawer_touch_auto, a.touchAuto), SessionPrefs.TOUCH_PAD to stringResource(R.string.mode_touch_touchpad), SessionPrefs.TOUCH_DIRECT to stringResource(R.string.mode_touch_direct), SessionPrefs.TOUCH_GESTURES to stringResource(R.string.mode_touch_gestures), SessionPrefs.TOUCH_OFF to stringResource(R.string.widgets_off))
-    SettingsGroup(stringResource(R.string.flow_mouse_touch), key = "controller-touch", tag = noPadTag, detail = touchChoices.labelOf(a.touchMode)) {
+    SettingsGroup(stringResource(R.string.flow_mouse_touch), key = "controller-touch", detail = touchChoices.labelOf(a.touchMode)) {
         ChoiceRow(host, "touch", stringResource(R.string.input_touchscreen), stringResource(R.string.input_touchscreen_hint) + " " + stringResource(R.string.flow_scope_every_game),
             touchChoices, a.touchMode, chipModifier = track("touch"), onPick = a.onTouch)
         if (a.touchActive == SessionPrefs.TOUCH_PAD) {
@@ -982,6 +942,49 @@ private fun DrawerControllerPage(host: MenuHost, a: DrawerActions, padConnected:
         ToggleRow(host, "evdev-mouse", stringResource(R.string.drawer_evdev_mouse), null, a.evdevMouse,
             chipModifier = track("evdev-mouse"), onChange = a.onEvdevMouse)
         if (a.touchActive != SessionPrefs.TOUCH_PAD) RelativeMouseRow(host, a, track("relative-mouse"))
+    }
+    val padTypes = listOf(SessionPrefs.CONTROLLER_DECK to stringResource(R.string.mode_controller_deck),
+        SessionPrefs.CONTROLLER_STEAM to stringResource(R.string.mode_controller_steam),
+        SessionPrefs.CONTROLLER_DS4 to stringResource(R.string.mode_controller_ds4),
+        SessionPrefs.CONTROLLER_DUALSENSE to stringResource(R.string.mode_controller_dualsense),
+        SessionPrefs.CONTROLLER_SWITCH_PRO to stringResource(R.string.mode_controller_switch_pro),
+        SessionPrefs.CONTROLLER_XBOX360 to stringResource(R.string.mode_controller_x360))
+    val rumbleLabel = stringResource(R.string.ctrl_rumble)
+    val airTriggers = a.airTriggers
+    val airTriggersLabel = stringResource(R.string.air_triggers_title)
+    val directControllerLabel = stringResource(R.string.ctrl_direct_controller)
+    SettingsGroup(
+        stringResource(R.string.input_physical), key = "controller-pad", tag = padTag,
+        detail = summary(a.padType?.let { padTypes.labelOf(it) }, c?.let { "$rumbleLabel ${if (it.rumble) on else off}" },
+            airTriggers?.let { "$airTriggersLabel ${if (it.enabled) on else off}" },
+            a.directController?.let { "$directControllerLabel ${if (it) on else off}" }),
+    ) {
+        ActionRow(stringResource(R.string.flow_buttons), stringResource(R.string.input_physical_hint),
+            stringResource(R.string.flow_remap), a.onEditButtons,
+            modifier = track("input-buttons").testTag("input-edit-buttons"))
+        a.padType?.let { type ->
+            ChoiceRow(host, "pad-type", stringResource(R.string.input_virtual_controller), stringResource(R.string.input_virtual_controller_hint),
+                padTypes, type, chipModifier = track("pad-type"), onPick = a.onPadType)
+            if (type == SessionPrefs.CONTROLLER_SWITCH_PRO) SwitchProInputRow(host, track("switch-pro-input"), a.onSwitchProInput)
+        }
+        c?.let {
+            ToggleRow(host, "rumble", rumbleLabel, null, it.rumble, chipModifier = track("rumble"), onChange = a.onRumble)
+            if (a.inputGame != null) {
+                val following = stringResource(R.string.game_settings_default) + " (" + stringResource(R.string.ctrl_percent, it.deadZone) + ")"
+                ChoiceRow(host, "game-dead-zone", stringResource(R.string.ctrl_dead_zone), stringResource(R.string.flow_scope_this_game),
+                    listOf(GAME_DEAD_ZONE_DEFAULT to following) + ControllerPrefs.deadZones.map { zone -> zone to stringResource(R.string.ctrl_percent, zone) },
+                    a.gameDeadZone ?: GAME_DEAD_ZONE_DEFAULT, chipModifier = track("game-dead-zone")) { picked ->
+                    a.onGameDeadZone(picked.takeUnless { it == GAME_DEAD_ZONE_DEFAULT })
+                }
+            }
+        }
+        a.directController?.let {
+            ToggleRow(host, "direct-controller", directControllerLabel, null, it, chipModifier = track("direct-controller"), onChange = a.onDirectController)
+        }
+        airTriggers?.let {
+            ActionRow(airTriggersLabel, if (it.enabled) on else off, stringResource(R.string.air_triggers_open), onAirTriggers,
+                modifier = track("air-triggers"))
+        }
     }
     a.pen?.let { PenSettingsGroup(host, it, track = track, onPick = a.onPen, onPalm = a.onPenPalm) }
     val backOrders = listOf(false to stringResource(SessionPrefs.BACK_MENU_THEN_QAM), true to stringResource(SessionPrefs.BACK_QAM_THEN_MENU))

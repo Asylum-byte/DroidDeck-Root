@@ -142,4 +142,13 @@
     <string name="input_button_style">भराव</string>
     <string name="input_button_style_solid">ठोस</string>
     <string name="input_button_style_outline">रूपरेखा</string>
+    <string name="input_button_style_glass">काँच</string>
+    <string name="input_label_size">टेक्स्ट का आकार</string>
+    <string name="input_label_bold">बोल्ड</string>
+    <string name="input_label_italic">इटैलिक</string>
+    <string name="input_label_color">टेक्स्ट का रंग</string>
+    <string name="input_keyboard_key">कीबोर्ड कुंजी</string>
+    <string name="input_key_combo">कुंजी संयोजन</string>
+    <string name="input_avoid_cutout">स्क्रीन कटआउट से बचें</string>
+    <string name="input_safe_margin">सुरक्षित हाशिया</string>
 </resources>

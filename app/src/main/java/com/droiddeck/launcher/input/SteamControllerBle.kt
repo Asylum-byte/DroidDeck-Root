@@ -36,9 +36,16 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
     private var started = false
     private val thread = HandlerThread("steam-controller-ble").apply { start() }
     private val handler = Handler(thread.looper)
+    private class QueuedGattOp(
+        val uuid: UUID,
+        val value: ByteArray?,
+        val featureRequest: Long = 0L,
+        val featureGeneration: Long = -1L,
+        val kind: OutputKind = OutputKind.OTHER,
+    )
+
     private val outputReports = mutableMapOf<Int, UUID>()
-    private val queuedWrites = ArrayDeque<OutputWrite>()
-    private data class OutputWrite(val uuid: UUID, val value: ByteArray?, val kind: OutputKind = OutputKind.OTHER)
+    private val queuedWrites = ArrayDeque<QueuedGattOp>()
     internal enum class OutputKind { OTHER, NATIVE_RUMBLE, FALLBACK_RUMBLE;
         val retry get() = this != FALLBACK_RUMBLE
     }
@@ -77,16 +84,29 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
     private var nextFallbackRumble = 0L
     private var lastNativeRumble = -RUMBLE_TIMEOUT_MS
 
+    private var activeFeatureReadRequest = 0L
+    private var activeFeatureReadGeneration = -1L
 
     fun start(): Unit = synchronized(inputLock) {
         if (stopped || started) return@synchronized
         started = true
         synchronized(slotLock) {
+            // A relaunched session starts this before the previous activity stops its own.
+            val previous = slotOwner
             slotOwner = this
             connected = false
             activeModel = null
-            FakeInputWriter.writeTritonState(SLOT, 0x45, ByteArray(STATE_BYTES))
-            FakeInputWriter.setTritonConnected(SLOT, false)
+            if (previous != null) {
+                TritonSlot.releaseOrClear(previous) {
+                    FakeInputWriter.writeTritonState(SLOT, 0x45, ByteArray(STATE_BYTES))
+                    FakeInputWriter.setTritonConnected(SLOT, false)
+                }
+            } else {
+                TritonSlot.resetIfUnowned {
+                    FakeInputWriter.writeTritonState(SLOT, 0x45, ByteArray(STATE_BYTES))
+                    FakeInputWriter.setTritonConnected(SLOT, false)
+                }
+            }
         }
         handler.post {
             if (stopped || slotOwner !== this || running) return@post
@@ -110,10 +130,12 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
             routedInput = null
             synchronized(slotLock) {
                 if (slotOwner === this) {
-                    FakeInputWriter.writeTritonState(SLOT, if (reportId == 0x47) 0x47 else 0x45, ByteArray(STATE_BYTES))
+                    TritonSlot.releaseOrClear(this) {
+                        FakeInputWriter.writeTritonState(SLOT, if (reportId == 0x47) 0x47 else 0x45, ByteArray(STATE_BYTES))
+                        FakeInputWriter.setTritonConnected(SLOT, false)
+                    }
                     connected = false
                     activeModel = null
-                    FakeInputWriter.setTritonConnected(SLOT, false)
                     slotOwner = null
                 }
             }
@@ -188,6 +210,8 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         outputRetryPending = false
         outputWritePending = false
         featureRead = 0L
+        activeFeatureReadRequest = 0L
+        activeFeatureReadGeneration = -1L
         pendingFeatureCmd2015 = 0
         lastImuModeCmd2015 = null
         reassembler2015.reset()
@@ -201,9 +225,11 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
             if (!stopped) {
                 release()
                 withSlot {
+                    TritonSlot.releaseOrClear(this) {
+                        FakeInputWriter.setTritonConnected(SLOT, false)
+                    }
                     connected = false
                     activeModel = null
-                    FakeInputWriter.setTritonConnected(SLOT, false)
                 }
             }
         }
@@ -252,7 +278,9 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
                 Log.i(TAG, "subscribed to $model report 0x%02x (status %d)".format(reportId, status))
                 connected = true
                 activeModel = model
-                FakeInputWriter.setTritonConnected(SLOT, true)
+                TritonSlot.acquire(this@SteamControllerBle, TritonSlot.Transport.BLE, ::onDisplaced) {
+                    FakeInputWriter.setTritonConnected(SLOT, true)
+                }
             }
             listener?.invoke()
             if (connected) {
@@ -444,45 +472,77 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
 
     private fun onState(data: ByteArray) = withSlot {
         if (data.size < STATE_BYTES) return@withSlot
+        if (TritonSlot.hasOtherActiveOwner(this)) return@withSlot
+        if (connected && !TritonSlot.isOwnedBy(this)) {
+            val reacquired = TritonSlot.acquire(this, TritonSlot.Transport.BLE, ::onDisplaced) {
+                FakeInputWriter.setTritonConnected(SLOT, true)
+            }
+            if (!reacquired) return@withSlot
+            handler.removeCallbacks(outputPollTask)
+            handler.post(outputPollTask)
+        }
         val timing = InputTiming.begin()
-        FakeInputWriter.writeTritonState(SLOT, reportId, routedInput?.route(data) ?: data)
+        val report = routedInput?.route(data) ?: data
+        // USB can take the slot from another thread between the check above and this write.
+        TritonSlot.unlessDisplaced(this) { FakeInputWriter.writeTritonState(SLOT, reportId, report) }
         InputTiming.end(timing)
+    }
+
+    private fun onDisplaced() {
+        handler.post { if (!TritonSlot.isOwnedBy(this)) release() }
     }
 
     private fun release() = synchronized(inputLock) {
         if (stopped) return@synchronized
         routedInput?.release()
         withSlot {
-            FakeInputWriter.writeTritonState(SLOT, if (reportId == 0x47) 0x47 else 0x45, ByteArray(STATE_BYTES))
+            TritonSlot.unlessDisplaced(this) {
+                FakeInputWriter.writeTritonState(SLOT, if (reportId == 0x47) 0x47 else 0x45, ByteArray(STATE_BYTES))
+            }
         }
     }
 
     private fun consumeOutput() {
-        FakeInputWriter.readTritonOutput(SLOT, outputSequence)?.let { output ->
-            outputSequence = ByteBuffer.wrap(output, 0, 8).order(ByteOrder.LITTLE_ENDIAN).long
-            val report = output.copyOfRange(9, output.size)
-            val feature = output[8] != 0.toByte()
+        var output: ByteArray? = null
+        TritonSlot.unlessDisplaced(this) {
+            output = FakeInputWriter.readTritonOutput(SLOT, outputSequence)?.also {
+                if (it[8] != 0.toByte()) TritonSlot.recordFeatureSet(this)
+            }
+        }
+        output?.let {
+            outputSequence = ByteBuffer.wrap(it, 0, 8).order(ByteOrder.LITTLE_ENDIAN).long
+            val report = it.copyOfRange(9, it.size)
+            val feature = it[8] != 0.toByte()
             sendOutputReport(feature, report, nativeOutputKind(feature, report))
         }
     }
 
-    private fun pollOutput() = withSlot {
+    private fun pollOutput(): Unit = withSlot {
         if (!running || !connected || gatt == null) return@withSlot
+        // While USB has the slot there is nothing to forward. onState starts this again with the slot.
+        val generation = TritonSlot.ownedGeneration(this)
+        if (generation < 0L) return@withSlot
         consumeOutput()
         val request = FakeInputWriter.readTritonFeatureRequest(SLOT)
         if (request != 0L && request != featureRead) {
             featureRead = request
-            if (model == SteamControllerModel.ORIGINAL_2015) {
-                // Drain any SET_FEATURE command published after the initial poll and before GET_FEATURE.
-                consumeOutput()
+            // Drain any SET_FEATURE command published after the initial poll and before GET_FEATURE.
+            consumeOutput()
+            if (TritonSlot.hasForeignFeatureSet(this)) {
+                TritonSlot.ifOwnedGeneration(this, generation) {
+                    FakeInputWriter.writeTritonFeatureReply(SLOT, featureRead, null)
+                }
+            } else if (model == SteamControllerModel.ORIGINAL_2015) {
                 val reply = Sc2015ReportParser.buildFeatureReply(
                     command = pendingFeatureCmd2015,
                     batteryMv = state2015.batteryVoltageMv,
                     fwTimestamp = fwTimestamp2015
                 )
-                FakeInputWriter.writeTritonFeatureReply(SLOT, featureRead, reply)
+                TritonSlot.ifOwnedGeneration(this, generation) {
+                    FakeInputWriter.writeTritonFeatureReply(SLOT, featureRead, reply)
+                }
             } else {
-                queuedWrites.addLast(OutputWrite(REPORT, null))
+                queuedWrites.addLast(QueuedGattOp(REPORT, null, request, generation))
                 writeNextOutput()
             }
         }
@@ -519,9 +579,15 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
 
     private fun onFeatureRead(value: ByteArray?) = withSlot {
         outputWritePending = false
-        if (featureRead != 0L) {
-            if (value == null) Log.w(TAG, "feature read failed")
-            FakeInputWriter.writeTritonFeatureReply(SLOT, featureRead, value)
+        val request = activeFeatureReadRequest
+        val generation = activeFeatureReadGeneration
+        activeFeatureReadRequest = 0L
+        activeFeatureReadGeneration = -1L
+        if (request != 0L) {
+            TritonSlot.ifOwnedGeneration(this, generation) {
+                if (value == null) Log.w(TAG, "feature read failed")
+                FakeInputWriter.writeTritonFeatureReply(SLOT, request, value)
+            }
         }
         writeNextOutput()
     }
@@ -551,11 +617,11 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
     }
 
     private fun enqueueOutput(characteristic: UUID, value: ByteArray?, kind: OutputKind = OutputKind.OTHER) {
-        queuedWrites.addLast(OutputWrite(characteristic, value, kind))
+        queuedWrites.addLast(QueuedGattOp(characteristic, value, kind = kind))
         writeNextOutput()
     }
 
-    private fun retryOutput(write: OutputWrite) {
+    private fun retryOutput(write: QueuedGattOp) {
         queuedWrites.addFirst(write)
         outputRetryPending = handler.postDelayed(outputRetryTask, OUTPUT_RETRY_MS)
     }
@@ -563,35 +629,40 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
     private fun writeNextOutput() = withSlot {
         if (outputWritePending || outputRetryPending) return@withSlot
         val g = gatt ?: return@withSlot
-        val write = queuedWrites.pollFirst() ?: return@withSlot
-        val (uuid, value, kind) = write
-        val characteristic = g.getService(SERVICE)?.getCharacteristic(uuid)
-        if (characteristic == null) {
-            Log.w(TAG, "BLE output characteristic $uuid disappeared")
-            return@withSlot
-        }
-        if (value == null) {
-            if (g.readCharacteristic(characteristic)) {
-                outputWritePending = true
+        while (true) {
+            val op = queuedWrites.pollFirst() ?: return@withSlot
+            if (op.value == null && op.featureRequest != 0L && TritonSlot.ownedGeneration(this) != op.featureGeneration) continue
+            val characteristic = g.getService(SERVICE)?.getCharacteristic(op.uuid)
+            if (characteristic == null) {
+                Log.w(TAG, "BLE output characteristic ${op.uuid} disappeared")
+                return@withSlot
+            }
+            if (op.value == null) {
+                if (g.readCharacteristic(characteristic)) {
+                    activeFeatureReadRequest = op.featureRequest
+                    activeFeatureReadGeneration = op.featureGeneration
+                    outputWritePending = true
+                } else {
+                    retryOutput(op)
+                }
+                return@withSlot
+            }
+            @Suppress("DEPRECATION")
+            characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+            @Suppress("DEPRECATION")
+            characteristic.value = op.value
+            @Suppress("DEPRECATION")
+            if (!g.writeCharacteristic(characteristic)) {
+                if (op.kind.retry) retryOutput(op)
             } else {
-                retryOutput(write)
+                if (op.kind == OutputKind.NATIVE_RUMBLE) lastNativeRumble = SystemClock.uptimeMillis()
+                lizardWriteInFlight = op.uuid == REPORT && !lizardOffSent && (
+                    model != SteamControllerModel.ORIGINAL_2015 ||
+                        op.value.contentEquals(SteamControllerUuids.VALVE_MODE_2015)
+                    )
+                outputWritePending = true
             }
             return@withSlot
-        }
-        @Suppress("DEPRECATION")
-        characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-        @Suppress("DEPRECATION")
-        characteristic.value = value
-        @Suppress("DEPRECATION")
-        if (!g.writeCharacteristic(characteristic)) {
-            if (kind.retry) retryOutput(write)
-        } else {
-            if (kind == OutputKind.NATIVE_RUMBLE) lastNativeRumble = SystemClock.uptimeMillis()
-            lizardWriteInFlight = uuid == REPORT && !lizardOffSent && (
-                model != SteamControllerModel.ORIGINAL_2015 ||
-                    value.contentEquals(SteamControllerUuids.VALVE_MODE_2015)
-                )
-            outputWritePending = true
         }
     }
 
@@ -599,7 +670,7 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         private val slotLock = Any()
         @Volatile private var slotOwner: SteamControllerBle? = null
         private const val TAG = "SteamControllerBle"
-        private const val SLOT = 0
+        private const val SLOT = TritonSlot.SLOT
         private const val RETRY_MS = 5_000L
         private const val LIZARD_REFRESH_MS = 3_000L
         private const val LIZARD_RETRY_2015_MS = 500L

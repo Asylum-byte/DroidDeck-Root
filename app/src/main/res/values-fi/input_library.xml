@@ -142,4 +142,13 @@
     <string name="input_button_style">Täyttö</string>
     <string name="input_button_style_solid">Yhtenäinen</string>
     <string name="input_button_style_outline">Ääriviiva</string>
+    <string name="input_button_style_glass">Lasi</string>
+    <string name="input_label_size">Tekstin koko</string>
+    <string name="input_label_bold">Lihavointi</string>
+    <string name="input_label_italic">Kursivointi</string>
+    <string name="input_label_color">Tekstin väri</string>
+    <string name="input_keyboard_key">Näppäimistön näppäin</string>
+    <string name="input_key_combo">Yhdistelmä</string>
+    <string name="input_avoid_cutout">Vältä näytön lovea</string>
+    <string name="input_safe_margin">Turvamarginaali</string>
 </resources>

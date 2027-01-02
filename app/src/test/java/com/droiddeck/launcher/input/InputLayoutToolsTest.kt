@@ -31,6 +31,18 @@ class InputLayoutToolsTest {
         assertEquals(elements.map { it.name }, bigger.map { it.name })
     }
 
+    @Test fun copyingAtACornerKeepsTheSizeAndUsesTheFreeSide() {
+        val source = InputSurfaceElement(InputControl.A, .8f, .85f, .2f, .15f)
+        val neighbour = source.copy(id = "neighbour", x = .58f)
+        val existing = listOf(source, neighbour)
+        val copy = source.copy(id = "copy").placedNear(existing, source)
+        assertEquals(source.width, copy.width, .0001f)
+        assertEquals(source.height, copy.height, .0001f)
+        assertTrue(copy.y + copy.height <= source.y)
+        assertEquals(copy, copy.bounded())
+        assertTrue(overlapping(existing + copy, 1600, 900).isEmpty())
+    }
+
     @Test fun resetPositionsOnlyRestoresGeometryOfElementsTheDefaultsKnow() {
         val defaults = listOf(InputSurfaceElement(InputControl.A, .1f, .1f, .2f, .2f, "legacy:a"))
         val moved = listOf(defaults[0].copy(x = .5f, y = .6f, width = .3f, name = "Jump", opacity = .5f),

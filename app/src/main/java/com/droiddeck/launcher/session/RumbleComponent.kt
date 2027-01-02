@@ -19,6 +19,7 @@ import com.droiddeck.launcher.input.ControllerPrefs
 import com.droiddeck.launcher.input.JoyCon
 import com.droiddeck.launcher.input.PadBridge
 import com.droiddeck.launcher.input.SteamControllerBle
+import com.droiddeck.launcher.input.SteamControllerUsb
 import com.droiddeck.launcher.input.steamcontroller.SteamControllerModel
 import com.droiddeck.launcher.input.VirtualHaptics
 import java.io.DataInputStream
@@ -46,14 +47,17 @@ class RumbleComponent : SessionPart() {
     }
 
     internal var controllerMotors: (Int) -> Motors? = ::lookupController
-    internal var nativeSteamRumble: (Int, Int, Long) -> Unit = SteamControllerBle::virtualRumble
+    internal var nativeSteamRumble: (Int, Int, Long) -> Unit = { strong, weak, ms ->
+        if (SteamControllerUsb.connected) SteamControllerUsb.virtualRumble(strong, weak, ms)
+        else SteamControllerBle.virtualRumble(strong, weak, ms)
+    }
     internal var nativeSteamMotors: Motors = object : Motors {
         override val name = "the paired Steam Controller"
         override fun play(strong: Int, weak: Int, ms: Long) = nativeSteamRumble(leftAmplitude(strong) * 257, rightAmplitude(weak) * 257, ms)
         override fun cancel() = nativeSteamRumble(0, 0, 0)
     }
     internal var nativeSteamControllerActive: () -> Boolean = {
-        PadBridge.nativeSteamControllerPrimary() && SteamControllerBle.activeModel == SteamControllerModel.TRITON_2025 && !PadBridge.anyGuestControllerConnected()
+        PadBridge.nativeSteamControllerPrimary() && (SteamControllerUsb.activeModel ?: SteamControllerBle.activeModel) == SteamControllerModel.TRITON_2025 && !PadBridge.anyGuestControllerConnected()
     }
     internal var deviceConnected: (Int) -> Boolean = { InputDevice.getDevice(it) != null }
     internal var motorLooper: Looper? = null

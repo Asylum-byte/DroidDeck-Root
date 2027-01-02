@@ -142,4 +142,13 @@
     <string name="input_button_style">Kitöltés</string>
     <string name="input_button_style_solid">Tömör</string>
     <string name="input_button_style_outline">Körvonal</string>
+    <string name="input_button_style_glass">Üveg</string>
+    <string name="input_label_size">Szövegméret</string>
+    <string name="input_label_bold">Félkövér</string>
+    <string name="input_label_italic">Dőlt</string>
+    <string name="input_label_color">Szövegszín</string>
+    <string name="input_keyboard_key">Billentyű</string>
+    <string name="input_key_combo">Kombináció</string>
+    <string name="input_avoid_cutout">Kijelzőkivágás elkerülése</string>
+    <string name="input_safe_margin">Biztonsági margó</string>
 </resources>

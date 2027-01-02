@@ -54,9 +54,12 @@ internal fun CommunityLayouts(role: InputRole, onUse: (Pair<SavedInputLayout, Sa
         names = text?.let(WinlatorLayouts::parseIndex)
         failed = names.isNullOrEmpty()
     }
-    Text(stringResource(R.string.flow_community_hint), Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant)
-    SettingsGroup(stringResource(R.string.flow_community)) {
+    val handler = androidx.compose.ui.platform.LocalUriHandler.current
+    PadTextButton(onClick = { runCatching { handler.openUri("https://github.com/brunodev85/winlator/tree/main/input_controls") } },
+        modifier = Modifier.testTag("community-source")) {
+        Text(stringResource(R.string.layout_community_source))
+    }
+    SettingsGroup("Winlator · .icp") {
         val list = names
         when {
             failed -> ActionRow(stringResource(R.string.flow_community_failed), null, stringResource(R.string.input_capture_retry), { attempt++ })

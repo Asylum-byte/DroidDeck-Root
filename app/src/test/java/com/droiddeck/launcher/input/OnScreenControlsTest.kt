@@ -35,6 +35,18 @@ class OnScreenControlsTest {
         target.layout(0, 0, 1000, 600)
     }
 
+    @Test fun hideButtonYieldsToTheKeyboardAndStaysPutWhenHidden() {
+        val keyboard = button.copy(id = "builtin:keyboard", x = 0f, y = .8f, width = .12f, height = .2f)
+        view.updateLayout(SavedInputLayout("test", "Test", listOf(keyboard), aspect = ASPECT))
+        measure(view)
+        val toggle = view.getChildAt(1)
+        assertTrue(toggle.left >= 120 || toggle.bottom <= 480)
+        val position = toggle.left to toggle.top
+        view.setQuickHidden(true)
+        measure(view)
+        assertEquals(position, toggle.left to toggle.top)
+    }
+
     @Test fun independentFingersHoldStickAndButtonAndCancelReleasesBoth() {
         touch(MotionEvent.ACTION_DOWN, 3 to (200f to 300f))
         touch(MotionEvent.ACTION_MOVE, 3 to (245f to 300f))

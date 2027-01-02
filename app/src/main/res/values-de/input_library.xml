@@ -142,4 +142,13 @@
     <string name="input_button_style">Füllung</string>
     <string name="input_button_style_solid">Gefüllt</string>
     <string name="input_button_style_outline">Umriss</string>
+    <string name="input_button_style_glass">Glas</string>
+    <string name="input_label_size">Textgröße</string>
+    <string name="input_label_bold">Fett</string>
+    <string name="input_label_italic">Kursiv</string>
+    <string name="input_label_color">Textfarbe</string>
+    <string name="input_keyboard_key">Tastaturtaste</string>
+    <string name="input_key_combo">Kombination</string>
+    <string name="input_avoid_cutout">Displayaussparung meiden</string>
+    <string name="input_safe_margin">Sicherheitsabstand</string>
 </resources>

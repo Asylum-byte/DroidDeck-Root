@@ -110,7 +110,7 @@ internal object LegacyScreenKeyMigration {
             val element = InputSurfaceElement(kind.control, (key.x - w / 2).coerceIn(0f, 1f - w), (key.y - h / 2).coerceIn(0f, 1f - h), w, h,
                 id = "imported:$index", kind = kind, name = label, floating = false,
                 toggle = key.toggle && kind != InputElementKind.DPAD && kind != InputElementKind.STICK,
-                icon = icon, image = image, opacity = key.opacity.coerceIn(.2f, 1f),
+                icon = icon, image = image, opacity = key.opacity.coerceIn(0f, 1f), lockedAspect = key.lockedAspect,
                 buttonShape = when (shape) { 0 -> InputButtonShape.PILL; 2 -> InputButtonShape.CIRCLE; 3 -> InputButtonShape.RECTANGLE; else -> InputButtonShape.ROUNDED },
                 showLabel = key.labels).bounded()
             val action = when (kind) {
@@ -127,4 +127,5 @@ internal data class LegacyScreenKey(
     val codes: List<Int>, val x: Float, val y: Float, val size: Float,
     val glyph: String = "", val text: String = "", val image: String = "",
     val opacity: Float = 1f, val shape: Int = 0, val toggle: Boolean = false, val labels: Boolean = true, val ratio: Float = 0f,
+    val lockedAspect: Float? = null,
 )

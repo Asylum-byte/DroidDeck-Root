@@ -78,7 +78,10 @@ internal object InputLayoutFile {
                 .put("x", (e.x + e.width / 2).toDouble()).put("y", (e.y + e.height / 2).toDouble())
                 .put("toggleSwitch", e.toggle).put("swipeable", false)
                 .put("text", if (e.icon != 0 || e.image.isNotEmpty()) "" else e.name).put("iconId", 0)
-                .apply { if (e.opacity < 1f) put("opacity", e.opacity.toDouble()) })
+                .apply {
+                    if (e.opacity < 1f) put("opacity", e.opacity.toDouble())
+                    e.lockedAspect?.let { put("droiddeckAspect", it.toDouble()) }
+                })
         }
         if (elements.length() == 0) return null
         return JSONObject().put("id", 0).put("name", layout.name).put("cursorSpeed", 1.5).put("elements", elements)
@@ -117,7 +120,8 @@ internal object InputLayoutFile {
             fun coordinate(name: String) = element.optDouble(name, .5).toFloat().takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: .5f
             keys += LegacyScreenKey(codes, coordinate("x"), coordinate("y"), (sizePx / density).takeIf { it.isFinite() && it > 0f } ?: 8f,
                 text = element.optString("text").trim().take(24),
-                opacity = element.optDouble("opacity", 1.0).toFloat().takeIf { it.isFinite() }?.coerceIn(.2f, 1f) ?: 1f,
+                opacity = element.optDouble("opacity", 1.0).toFloat().takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f,
+                lockedAspect = element.optDouble("droiddeckAspect").toFloat().takeIf { it.isFinite() && it > 0f },
                 shape = shape, toggle = element.optBoolean("toggleSwitch"),
                 ratio = if (shape == 3 || shape == 0) element.optDouble("aspect", 2.0).toFloat().takeIf { it.isFinite() && it > 0f } ?: 2f else 0f)
             // Preserve main's import behavior: accept the first 64 usable controls.
