@@ -66,7 +66,6 @@ class DownloaderParallelTest {
     private data class RequestInfo(
         val connIdx: Int,
         val range: String?,
-        val ifRange: String?,
     )
 
     private fun startServer(
@@ -123,14 +122,14 @@ class DownloaderParallelTest {
             if (line.startsWith("If-Range:", ignoreCase = true)) ifRange = line.substringAfter(':').trim()
         }
         rangesLog.add(range)
-        if (customHandler != null && customHandler(s, RequestInfo(connIdx, range, ifRange))) {
+        if (customHandler != null && customHandler(s, RequestInfo(connIdx, range))) {
             return@use
         }
         val out = s.getOutputStream()
         var start = 0
         var end = payload.size - 1
         var partial = false
-        if (!ignoreRange && range != null && range.startsWith("bytes=")) {
+        if (!ignoreRange && ifRange == null && range != null && range.startsWith("bytes=")) {
             val spec = range.removePrefix("bytes=")
             start = spec.substringBefore('-').toIntOrNull() ?: 0
             val eStr = spec.substringAfter('-', "")
@@ -310,7 +309,7 @@ class DownloaderParallelTest {
         val data = ByteArray(4 * chunkSize) { (it * 29 + 3).toByte() }
         val sha = sha256(data)
         val (srv, stop) = startServer(data, etag = "\"v2\"") { socket, req ->
-            if (req.range != null && req.ifRange == "\"v1\"") {
+            if (req.range != null) {
                 val out = socket.getOutputStream()
                 val headers = "HTTP/1.1 200 OK\r\nAccept-Ranges: bytes\r\nETag: \"v2\"\r\nContent-Length: ${data.size}\r\nConnection: close\r\n\r\n"
                 out.write(headers.toByteArray())

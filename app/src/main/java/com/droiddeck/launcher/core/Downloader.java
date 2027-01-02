@@ -788,10 +788,8 @@ public final class Downloader {
         try {
             connection = open(url, STALL_TIMEOUT_MS);
             if (cancelled instanceof Cancellation) ((Cancellation) cancelled).attach(connection);
-            if (have > 0) {
-                connection.setRequestProperty("Range", "bytes=" + have + "-");
-                connection.setRequestProperty("If-Range", identity.etag);
-            }
+            // No If-Range: GitLab answers it with the whole file even when the ETag matches. The answer's ETag is compared instead.
+            if (have > 0) connection.setRequestProperty("Range", "bytes=" + have + "-");
             int code = connection.getResponseCode();
             if (have > 0 && code == HTTP_RANGE_NOT_SATISFIABLE) {
                 disconnectQuietly(connection, cancelled);
@@ -1271,7 +1269,6 @@ public final class Downloader {
                         break;
                     }
                     conn.setRequestProperty("Range", "bytes=" + from + "-" + end);
-                    conn.setRequestProperty("If-Range", identity.etag);
                     int code = conn.getResponseCode();
                     if ((code == HttpURLConnection.HTTP_UNAUTHORIZED
                             || code == HttpURLConnection.HTTP_FORBIDDEN
