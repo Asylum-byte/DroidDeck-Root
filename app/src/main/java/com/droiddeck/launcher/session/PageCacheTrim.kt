@@ -179,7 +179,7 @@ internal object PageCacheTrim {
       private val gameCores: () -> CpuCores.GameCores,
       private val capacities: () -> Map<Int, Int> = { CpuCores.capacities() },
       private val affinity: () -> ByteArray? = { ThreadSignals.getAffinity(0) },
-      private val bind: (ByteArray) -> Int = ThreadSignals::setAffinity,
+      private val bind: (ByteArray) -> Int = { ThreadSignals.setAffinity(0, it) },
     ) {
       fun <T> besideGames(walk: () -> T): T {
         val mask = runCatching { mask() }.onFailure { Log.w(TAG, "no cores beside the games: $it") }.getOrNull()

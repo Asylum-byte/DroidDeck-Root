@@ -632,6 +632,10 @@
     <string name="perf_game_cores_group">Gamecores</string>
     <string name="perf_game_cores">Gamecores</string>
     <string name="perf_game_cores_hint">Cores voor games. Met alles geselecteerd verdeelt Android vrij.</string>
+    <string name="perf_display_follows">Weergave gebruikt de gamecores</string>
+    <string name="perf_display_cores">Weergavecores</string>
+    <string name="perf_display_crowded">Deze game vult zijn cores, waardoor het beeld kan haperen. De weergave alle cores laten gebruiken?</string>
+    <string name="perf_display_ignore">Negeren</string>
     <string name="perf_steam_sleep">Geheugen van Steam vrijmaken tijdens het spelen</string>
     <string name="perf_steam_sleep_hint">Zet de menu’s van Steam een minuut na het begin van een game weg. Het Steam-menu opent dan iets later.</string>
     <string name="perf_pace_cores">Stroom besparen bij stabiele games</string>

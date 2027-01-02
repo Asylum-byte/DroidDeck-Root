@@ -630,6 +630,10 @@
     <string name="perf_game_cores_group">Core gim</string>
     <string name="perf_game_cores">Core gim</string>
     <string name="perf_game_cores_hint">Core untuk gim. Dengan semua dipilih, Android menjadwalkan secara bebas.</string>
+    <string name="perf_display_follows">Tampilan memakai inti game</string>
+    <string name="perf_display_cores">Inti tampilan</string>
+    <string name="perf_display_crowded">Game ini memenuhi intinya sehingga gambar bisa tersendat. Izinkan tampilan memakai semua inti?</string>
+    <string name="perf_display_ignore">Abaikan</string>
     <string name="perf_steam_sleep">Kosongkan memori Steam saat bermain</string>
     <string name="perf_steam_sleep_hint">Menyimpan menu Steam setelah satu menit bermain. Menu Steam lalu terbuka sedikit lebih lambat.</string>
     <string name="perf_pace_cores">Hemat daya pada game yang stabil</string>

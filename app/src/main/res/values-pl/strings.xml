@@ -636,6 +636,10 @@
     <string name="perf_game_cores_group">Rdzenie gier</string>
     <string name="perf_game_cores">Rdzenie gier</string>
     <string name="perf_game_cores_hint">Rdzenie dla gier. Gdy wszystkie są zaznaczone, Android swobodnie przydziela zadania.</string>
+    <string name="perf_display_follows">Obraz używa rdzeni gier</string>
+    <string name="perf_display_cores">Rdzenie obrazu</string>
+    <string name="perf_display_crowded">Ta gra w pełni obciąża swoje rdzenie i obraz może się opóźniać. Pozwolić obrazowi używać wszystkich rdzeni?</string>
+    <string name="perf_display_ignore">Ignoruj</string>
     <string name="perf_steam_sleep">Zwalniaj pamięć Steam podczas gry</string>
     <string name="perf_steam_sleep_hint">Po minucie gry odkłada menu Steam na bok. Menu Steam otwiera się wtedy trochę później.</string>
     <string name="perf_pace_cores">Oszczędzaj energię w stabilnych grach</string>

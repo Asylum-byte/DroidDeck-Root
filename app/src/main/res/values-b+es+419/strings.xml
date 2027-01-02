@@ -633,6 +633,10 @@
     <string name="perf_game_cores_group">Núcleos de juegos</string>
     <string name="perf_game_cores">Núcleos de juegos</string>
     <string name="perf_game_cores_hint">Núcleos para los juegos. Con todos seleccionados, Android los asigna libremente.</string>
+    <string name="perf_display_follows">La pantalla usa los núcleos del juego</string>
+    <string name="perf_display_cores">Núcleos de pantalla</string>
+    <string name="perf_display_crowded">Este juego ocupa todos sus núcleos y la imagen puede retrasarse. ¿Permitir que la pantalla use todos los núcleos?</string>
+    <string name="perf_display_ignore">Ignorar</string>
     <string name="perf_steam_sleep">Liberar la memoria de Steam al jugar</string>
     <string name="perf_steam_sleep_hint">Guarda los menús de Steam al minuto de empezar un juego. El menú de Steam tarda entonces un poco más en abrirse.</string>
     <string name="perf_pace_cores">Ahorrar energía en juegos estables</string>

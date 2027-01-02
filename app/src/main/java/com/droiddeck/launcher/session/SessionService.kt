@@ -791,6 +791,7 @@ class SessionService : Service() {
         val directGame = GpuClockPin.directGame(this, SessionState.mode, SessionState.gameId, SessionState.program, SessionState.programArgs)
         Log.i(TAG, SessionEvents.step("gpu-clock-pin") { GpuClockPin.start(this, directGame) })
         Log.i(TAG, SessionEvents.step("thread-hints") { GameThreadHints.start(this) })
+        Log.i(TAG, SessionEvents.step("display-cores") { DisplayCores.start(this, SessionState.mode == MODE_STEAM) })
         com.droiddeck.launcher.power.PowerManager.sessionShown = { hasVisibleSurface }
         runCatching { com.droiddeck.launcher.power.PowerManager.onSessionStart(this, directGame) }.onFailure { Log.w(TAG, "power", it) }
 
@@ -1376,6 +1377,7 @@ class SessionService : Service() {
                 components.clear()
                 GpuClockPin.stop(this)
                 GameThreadHints.stop()
+                DisplayCores.stop()
                 runCatching { com.droiddeck.launcher.power.PowerManager.onSessionStop(this) }
                 runCatching { com.droiddeck.launcher.sync.Syncthing.notifySessionChanged() }
                 com.droiddeck.launcher.stores.StoreLaunchRequests.stop()
@@ -3426,6 +3428,7 @@ class SessionService : Service() {
         SessionState.stopRequested = false
         GpuClockPin.stop(this)
         GameThreadHints.stop()
+        DisplayCores.stop()
         runCatching { com.droiddeck.launcher.power.PowerManager.onSessionStop(this) }
         runCatching { com.droiddeck.launcher.sync.Syncthing.notifySessionChanged() }
         suspendOperationPending = false
@@ -3526,6 +3529,7 @@ class SessionService : Service() {
     override fun onDestroy() {
         stopSession(0)
         GameThreadHints.stop()
+        DisplayCores.stop()
         runCatching { com.droiddeck.launcher.power.PowerManager.onSessionStop(this) }
         runCatching { com.droiddeck.launcher.sync.Syncthing.notifySessionChanged() }
         if (screenReceiverRegistered) {

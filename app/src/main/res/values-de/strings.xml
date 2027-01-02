@@ -632,6 +632,10 @@
     <string name="perf_game_cores_group">Spielkerne</string>
     <string name="perf_game_cores">Spielkerne</string>
     <string name="perf_game_cores_hint">Kerne für Spiele. Sind alle ausgewählt, verteilt Android frei.</string>
+    <string name="perf_display_follows">Anzeige nutzt die Spielkerne</string>
+    <string name="perf_display_cores">Anzeigekerne</string>
+    <string name="perf_display_crowded">Dieses Spiel lastet seine Kerne aus, das Bild kann stocken. Darf die Anzeige alle Kerne nutzen?</string>
+    <string name="perf_display_ignore">Ignorieren</string>
     <string name="perf_steam_sleep">Arbeitsspeicher von Steam beim Spielen freigeben</string>
     <string name="perf_steam_sleep_hint">Legt die Menüs von Steam eine Minute nach Spielbeginn beiseite. Das Steam-Menü öffnet sich dann etwas später.</string>
     <string name="perf_pace_cores">Strom sparen bei stabilen Spielen</string>

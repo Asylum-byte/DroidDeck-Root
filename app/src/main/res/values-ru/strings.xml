@@ -636,6 +636,10 @@
     <string name="perf_game_cores_group">Ядра игры</string>
     <string name="perf_game_cores">Ядра игры</string>
     <string name="perf_game_cores_hint">Ядра, используемые играми. При выборе всех ядер Android планирует свободно.</string>
+    <string name="perf_display_follows">Экран использует ядра для игр</string>
+    <string name="perf_display_cores">Ядра для экрана</string>
+    <string name="perf_display_crowded">Игра полностью занимает свои ядра, и картинка может отставать. Разрешить экрану использовать все ядра?</string>
+    <string name="perf_display_ignore">Игнорировать</string>
     <string name="perf_steam_sleep">Освобождать память Steam во время игры</string>
     <string name="perf_steam_sleep_hint">Через минуту после начала игры убирает меню Steam из памяти. Меню Steam после этого открывается чуть позже.</string>
     <string name="perf_pace_cores">Экономить энергию в стабильных играх</string>

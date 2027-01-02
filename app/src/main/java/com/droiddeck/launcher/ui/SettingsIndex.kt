@@ -84,6 +84,7 @@ internal object SettingsIndex {
 
         s(SettingsSection.PERFORMANCE, R.string.perf_override, "steam client cores", "cpu"),
         s(SettingsSection.PERFORMANCE, R.string.perf_game_cores, "cpu", "pin", "cores", "affinity"),
+        s(SettingsSection.PERFORMANCE, R.string.perf_display_follows, "cpu", "prime", "gamescope", "affinity"),
         s(SettingsSection.PERFORMANCE, R.string.perf_pace_cores, "cpu"),
         SettingsEntry(
             SettingsPlace.SETTINGS, R.string.perf_steam_sleep, section = SettingsSection.PERFORMANCE,

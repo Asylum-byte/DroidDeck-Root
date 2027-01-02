@@ -1300,6 +1300,28 @@ object SessionPrefs {
         GameEnvironmentStore.publishGameCores(context)
     }
 
+    fun displayCpusOwn(context: Context): Boolean = prefs(context).getBoolean("displayCpusOwn", false)
+
+    fun setDisplayCpusOwn(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("displayCpusOwn", on).apply()
+    }
+
+    fun displayCpus(context: Context): String = prefs(context).getString("displayCpus", "").orEmpty()
+
+    fun setDisplayCpus(context: Context, list: String) {
+        prefs(context).edit().putString("displayCpus", list).apply()
+    }
+
+    fun isDisplayCoresKey(key: String?): Boolean = key == "displayCpus" || key == "displayCpusOwn"
+
+    fun crowdedDisplayIgnored(context: Context, game: String): Boolean =
+        game.removePrefix("game:") in prefs(context).getStringSet("displayCpusIgnored", null).orEmpty()
+
+    fun ignoreCrowdedDisplay(context: Context, game: String) {
+        val games = prefs(context).getStringSet("displayCpusIgnored", null).orEmpty()
+        prefs(context).edit().putStringSet("displayCpusIgnored", games + game.removePrefix("game:")).apply()
+    }
+
     fun noXalia(context: Context): Boolean = prefs(context).getBoolean("noXalia", true)
 
     fun setNoXalia(context: Context, on: Boolean) {

@@ -763,6 +763,10 @@
     <string name="perf_game_cores_group">Game cores</string>
     <string name="perf_game_cores">Game cores</string>
     <string name="perf_game_cores_hint">Cores for games. With all selected, Android schedules freely.</string>
+    <string name="perf_display_follows">Display uses the game cores</string>
+    <string name="perf_display_cores">Display cores</string>
+    <string name="perf_display_crowded">This game fills its cores, so the picture can lag. Let the display use every core?</string>
+    <string name="perf_display_ignore">Ignore</string>
     <string name="perf_steam_sleep">Free Steam’s memory while playing</string>
     <string name="perf_steam_sleep_hint">Puts Steam’s menus away a minute into a game. The Steam menu then opens a little later.</string>
     <string name="perf_pace_cores">Save power on steady games</string>

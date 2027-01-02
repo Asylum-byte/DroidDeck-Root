@@ -632,6 +632,10 @@
     <string name="perf_game_cores_group">Spelkärnor</string>
     <string name="perf_game_cores">Spelkärnor</string>
     <string name="perf_game_cores_hint">Kärnor för spel. Med alla valda schemalägger Android fritt.</string>
+    <string name="perf_display_follows">Skärmen använder spelkärnorna</string>
+    <string name="perf_display_cores">Skärmkärnor</string>
+    <string name="perf_display_crowded">Spelet fyller sina kärnor, så bilden kan släpa efter. Låta skärmen använda alla kärnor?</string>
+    <string name="perf_display_ignore">Ignorera</string>
     <string name="perf_steam_sleep">Frigör Steams minne medan du spelar</string>
     <string name="perf_steam_sleep_hint">Lägger undan Steams menyer en minut in i ett spel. Steam-menyn öppnas då lite senare.</string>
     <string name="perf_pace_cores">Spara ström i stabila spel</string>

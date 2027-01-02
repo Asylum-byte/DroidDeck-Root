@@ -634,6 +634,10 @@
     <string name="perf_game_cores_group">Cœurs de jeu</string>
     <string name="perf_game_cores">Cœurs de jeu</string>
     <string name="perf_game_cores_hint">Cœurs utilisés par les jeux. Si tous sont sélectionnés, Android planifie librement.</string>
+    <string name="perf_display_follows">L’affichage utilise les cœurs du jeu</string>
+    <string name="perf_display_cores">Cœurs d’affichage</string>
+    <string name="perf_display_crowded">Ce jeu occupe tous ses cœurs et l’image peut prendre du retard. Laisser l’affichage utiliser tous les cœurs ?</string>
+    <string name="perf_display_ignore">Ignorer</string>
     <string name="perf_steam_sleep">Libérer la mémoire de Steam en jeu</string>
     <string name="perf_steam_sleep_hint">Met les menus de Steam de côté une minute après le début d’un jeu. Le menu Steam s’ouvre alors un peu plus tard.</string>
     <string name="perf_pace_cores">Économiser l\'énergie dans les jeux stables</string>
