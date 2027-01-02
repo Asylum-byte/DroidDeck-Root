@@ -2882,7 +2882,6 @@
     <string name="cloud_up_to_date">Sudah terkini</string>
     <string name="cloud_signed_out">Log masuk ke kedai untuk menyegerakkan simpanan</string>
     <string name="cloud_not_synced">Simpanan tidak disegerakkan</string>
-    <string name="cloud_manifest_mode">Simpanan awan Epic tidak disegerakkan. Kemajuan kekal pada peranti ini.</string>
     <string name="stores_eyebrow_installed">dipasang</string>
     <string name="stores_eyebrow_library">dalam pustaka anda</string>
     <string name="stores_eyebrow_store">kedai</string>
@@ -4123,7 +4122,6 @@
     <string name="game_launch_shortcut">Pintasan Steam</string>
     <string name="game_install_version">Versi</string>
     <string name="game_install_played">Terakhir dimainkan</string>
-    <string name="game_install_play_time">Masa bermain</string>
     <string name="game_install_access">Akses</string>
     <string name="game_install_access_owned">Dimiliki</string>
     <string name="game_stream">Strim</string>

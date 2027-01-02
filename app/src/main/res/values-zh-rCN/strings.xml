@@ -2972,7 +2972,6 @@
     <string name="cloud_up_to_date">已是最新</string>
     <string name="cloud_signed_out">登录商店以同步存档</string>
     <string name="cloud_not_synced">存档未同步</string>
-    <string name="cloud_manifest_mode">Epic 云存档未在同步。进度保留在此设备上。</string>
     <string name="stores_eyebrow_installed">已安装</string>
     <string name="stores_eyebrow_library">在你的库中</string>
     <string name="stores_eyebrow_store">商店</string>
@@ -4127,7 +4126,6 @@
     <string name="game_launch_shortcut">Steam 快捷方式</string>
     <string name="game_install_version">版本</string>
     <string name="game_install_played">上次游玩</string>
-    <string name="game_install_play_time">游戏时长</string>
     <string name="game_install_access">访问权限</string>
     <string name="game_install_access_owned">已拥有</string>
     <string name="game_stream">串流</string>

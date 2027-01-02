@@ -2905,7 +2905,6 @@
     <string name="cloud_up_to_date">Вече е актуално</string>
     <string name="cloud_signed_out">Влезте в магазина, за да синхронизирате записите</string>
     <string name="cloud_not_synced">Записите не бяха синхронизирани</string>
-    <string name="cloud_manifest_mode">Облачните записи на Epic не се синхронизират. Напредъкът остава на това устройство.</string>
     <string name="stores_eyebrow_installed">инсталирана</string>
     <string name="stores_eyebrow_library">в библиотеката ти</string>
     <string name="stores_eyebrow_store">магазин</string>
@@ -4150,7 +4149,6 @@
     <string name="game_launch_shortcut">Пряк път в Steam</string>
     <string name="game_install_version">Версия</string>
     <string name="game_install_played">Последно игране</string>
-    <string name="game_install_play_time">Изиграно време</string>
     <string name="game_install_access">Достъп</string>
     <string name="game_install_access_owned">Притежавана</string>
     <string name="game_stream">Стрийминг</string>

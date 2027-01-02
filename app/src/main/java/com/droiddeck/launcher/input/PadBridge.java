@@ -1654,7 +1654,6 @@ public final class PadBridge {
         if (!nativeSteamControllerPrimary) return;
         int reservedOwner = NO_CONTROLLER, reservedPartner = NO_CONTROLLER;
         for (int slot = 0; slot < SLOTS; slot++) {
-            if (slot == usbSlot) continue;
             if (slot < firstPlayerSlot()) {
                 reservedOwner = owners[slot];
                 reservedPartner = partners[slot];

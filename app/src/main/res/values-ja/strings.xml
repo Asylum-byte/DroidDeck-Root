@@ -2882,7 +2882,6 @@
     <string name="cloud_up_to_date">すでに最新です</string>
     <string name="cloud_signed_out">セーブを同期するにはストアにサインインしてください</string>
     <string name="cloud_not_synced">セーブは同期されませんでした</string>
-    <string name="cloud_manifest_mode">Epic のクラウドセーブは同期されていません。進行状況はこの端末に残ります。</string>
     <string name="stores_eyebrow_installed">インストール済み</string>
     <string name="stores_eyebrow_library">ライブラリ内</string>
     <string name="stores_eyebrow_store">ストア</string>
@@ -4123,7 +4122,6 @@
     <string name="game_launch_shortcut">Steam ショートカット</string>
     <string name="game_install_version">バージョン</string>
     <string name="game_install_played">最終プレイ</string>
-    <string name="game_install_play_time">プレイ時間</string>
     <string name="game_install_access">アクセス</string>
     <string name="game_install_access_owned">所有</string>
     <string name="game_stream">ストリーミング</string>

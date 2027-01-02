@@ -2905,7 +2905,6 @@
     <string name="cloud_up_to_date">पहले से अप टू डेट</string>
     <string name="cloud_signed_out">सेव सिंक करने के लिए स्टोर में साइन इन करें</string>
     <string name="cloud_not_synced">सेव सिंक नहीं हुए</string>
-    <string name="cloud_manifest_mode">Epic क्लाउड सेव सिंक नहीं हो रहे हैं। प्रगति इसी डिवाइस पर रहती है।</string>
     <string name="stores_eyebrow_installed">इंस्टॉल है</string>
     <string name="stores_eyebrow_library">आपकी लाइब्रेरी में</string>
     <string name="stores_eyebrow_store">स्टोर</string>
@@ -4150,7 +4149,6 @@
     <string name="game_launch_shortcut">Steam शॉर्टकट</string>
     <string name="game_install_version">संस्करण</string>
     <string name="game_install_played">आखिरी बार खेला</string>
-    <string name="game_install_play_time">खेलने का समय</string>
     <string name="game_install_access">एक्सेस</string>
     <string name="game_install_access_owned">आपका</string>
     <string name="game_stream">स्ट्रीम करें</string>

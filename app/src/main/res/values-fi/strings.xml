@@ -2905,7 +2905,6 @@
     <string name="cloud_up_to_date">Jo ajan tasalla</string>
     <string name="cloud_signed_out">Kirjaudu kauppaan synkronoidaksesi tallennukset</string>
     <string name="cloud_not_synced">Tallennuksia ei synkronoitu</string>
-    <string name="cloud_manifest_mode">Epicin pilvitallennukset eivät synkronoidu. Edistyminen pysyy tällä laitteella.</string>
     <string name="stores_eyebrow_installed">asennettu</string>
     <string name="stores_eyebrow_library">kirjastossasi</string>
     <string name="stores_eyebrow_store">kauppa</string>
@@ -4150,7 +4149,6 @@
     <string name="game_launch_shortcut">Steam-pikakuvake</string>
     <string name="game_install_version">Versio</string>
     <string name="game_install_played">Viimeksi pelattu</string>
-    <string name="game_install_play_time">Peliaika</string>
     <string name="game_install_access">Käyttöoikeus</string>
     <string name="game_install_access_owned">Omistettu</string>
     <string name="game_stream">Striimaa</string>

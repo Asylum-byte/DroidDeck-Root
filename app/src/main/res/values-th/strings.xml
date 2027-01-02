@@ -2882,7 +2882,6 @@
     <string name="cloud_up_to_date">อัปเดตแล้ว</string>
     <string name="cloud_signed_out">ลงชื่อเข้าใช้ร้านค้าเพื่อซิงค์เซฟ</string>
     <string name="cloud_not_synced">เซฟไม่ได้ซิงค์</string>
-    <string name="cloud_manifest_mode">เซฟบนคลาวด์ของ Epic ไม่ได้ซิงค์ ความคืบหน้าจะอยู่ในอุปกรณ์นี้</string>
     <string name="stores_eyebrow_installed">ติดตั้งแล้ว</string>
     <string name="stores_eyebrow_library">อยู่ในไลบรารีของคุณ</string>
     <string name="stores_eyebrow_store">สโตร์</string>
@@ -4123,7 +4122,6 @@
     <string name="game_launch_shortcut">ทางลัด Steam</string>
     <string name="game_install_version">เวอร์ชัน</string>
     <string name="game_install_played">เล่นล่าสุด</string>
-    <string name="game_install_play_time">เวลาที่เล่น</string>
     <string name="game_install_access">สิทธิ์เข้าถึง</string>
     <string name="game_install_access_owned">เป็นเจ้าของ</string>
     <string name="game_stream">สตรีม</string>

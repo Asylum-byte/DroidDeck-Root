@@ -33,7 +33,7 @@ class EffectsSourceResolutionTest(unittest.TestCase):
             'static void effects_source_note(',
             'static void effects_overlay_draws(', 'static VkImage run_effects(',
             'static void shm_draws_in_general(', 'static void moved_add(', 'static void moved_submitted(',
-            'static int record_draw_barriers(',
+            'static int record_draw_barriers(', 'static void acquire_direct_input(',
             'static int render_impl(', 'static int pass_begin_impl(', 'static int pass_finish(', 'int vkp_pass_copy_generated(',
             'int vkp_pass_t2_size('))
         # The lines of effects_run that decide whether a chain runs. One that runs hands back its target, made at the

@@ -2905,7 +2905,6 @@
     <string name="cloud_up_to_date">Allerede oppdatert</string>
     <string name="cloud_signed_out">Logg inn i butikken for å synkronisere lagrede spill</string>
     <string name="cloud_not_synced">Lagrede spill ble ikke synkronisert</string>
-    <string name="cloud_manifest_mode">Epic-skylagringer synkroniseres ikke. Fremgangen blir på denne enheten.</string>
     <string name="stores_eyebrow_installed">installert</string>
     <string name="stores_eyebrow_library">i biblioteket ditt</string>
     <string name="stores_eyebrow_store">butikk</string>
@@ -4150,7 +4149,6 @@
     <string name="game_launch_shortcut">Steam-snarvei</string>
     <string name="game_install_version">Versjon</string>
     <string name="game_install_played">Sist spilt</string>
-    <string name="game_install_play_time">Spilletid</string>
     <string name="game_install_access">Tilgang</string>
     <string name="game_install_access_owned">Eid</string>
     <string name="game_stream">Strøm</string>

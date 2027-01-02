@@ -2953,7 +2953,6 @@
     <string name="cloud_up_to_date">Już aktualne</string>
     <string name="cloud_signed_out">Zaloguj się do sklepu, aby synchronizować zapisy</string>
     <string name="cloud_not_synced">Zapisy nie zostały zsynchronizowane</string>
-    <string name="cloud_manifest_mode">Zapisy w chmurze Epic nie są synchronizowane. Postępy zostają na tym urządzeniu.</string>
     <string name="stores_eyebrow_installed">zainstalowana</string>
     <string name="stores_eyebrow_library">w Twojej bibliotece</string>
     <string name="stores_eyebrow_store">sklep</string>
@@ -4224,7 +4223,6 @@
     <string name="game_launch_shortcut">Skrót Steam</string>
     <string name="game_install_version">Wersja</string>
     <string name="game_install_played">Ostatnio grano</string>
-    <string name="game_install_play_time">Czas gry</string>
     <string name="game_install_access">Dostęp</string>
     <string name="game_install_access_owned">Posiadana</string>
     <string name="game_stream">Streamuj</string>

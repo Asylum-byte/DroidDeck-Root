@@ -2929,7 +2929,6 @@
     <string name="cloud_up_to_date">Deja actualizat</string>
     <string name="cloud_signed_out">Conectează-te la magazin pentru a sincroniza salvările</string>
     <string name="cloud_not_synced">Salvările nu au fost sincronizate</string>
-    <string name="cloud_manifest_mode">Salvările în cloud Epic nu se sincronizează. Progresul rămâne pe acest dispozitiv.</string>
     <string name="stores_eyebrow_installed">instalat</string>
     <string name="stores_eyebrow_library">în biblioteca ta</string>
     <string name="stores_eyebrow_store">magazin</string>
@@ -4187,7 +4186,6 @@
     <string name="game_launch_shortcut">Scurtătură Steam</string>
     <string name="game_install_version">Versiune</string>
     <string name="game_install_played">Jucat ultima dată</string>
-    <string name="game_install_play_time">Timp de joc</string>
     <string name="game_install_access">Acces</string>
     <string name="game_install_access_owned">Deținut</string>
     <string name="game_stream">Redă în flux</string>

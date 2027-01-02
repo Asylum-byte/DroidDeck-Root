@@ -53,8 +53,7 @@ class RumbleComponent : SessionPart() {
         override fun cancel() = nativeSteamRumble(0, 0, 0)
     }
     internal var nativeSteamControllerActive: () -> Boolean = {
-        PadBridge.nativeSteamControllerPrimary() && SteamControllerBle.activeModel == SteamControllerModel.TRITON_2025 && !PadBridge.anyGuestControllerConnected() &&
-            SessionState.padBridge?.hasUsbPad() != true
+        PadBridge.nativeSteamControllerPrimary() && SteamControllerBle.activeModel == SteamControllerModel.TRITON_2025 && !PadBridge.anyGuestControllerConnected()
     }
     internal var deviceConnected: (Int) -> Boolean = { InputDevice.getDevice(it) != null }
     internal var motorLooper: Looper? = null
@@ -230,6 +229,7 @@ class RumbleComponent : SessionPart() {
             if (l != null && r != null) return JoyConPairMotors(l, r) { part, owner -> partOwnedByOther(part, owner) }.also { joyConPairs[key] = it }
         }
         if (slot in 16..63 && nativeSteamControllerActive()) return nativeSteamMotors
+        val id = PadBridge.controllerForSlot(player)
         if (id != PadBridge.NO_CONTROLLER && deviceConnected(id)) motors(id)?.let { return it }
         return activeMotors(id) ?: phone
     }

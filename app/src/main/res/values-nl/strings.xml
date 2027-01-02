@@ -2905,7 +2905,6 @@
     <string name="cloud_up_to_date">Al up-to-date</string>
     <string name="cloud_signed_out">Log in bij de winkel om opslagbestanden te synchroniseren</string>
     <string name="cloud_not_synced">Opslagbestanden zijn niet gesynchroniseerd</string>
-    <string name="cloud_manifest_mode">Epic-cloudsaves worden niet gesynchroniseerd. De voortgang blijft op dit apparaat.</string>
     <string name="stores_eyebrow_installed">geïnstalleerd</string>
     <string name="stores_eyebrow_library">in je bibliotheek</string>
     <string name="stores_eyebrow_store">winkel</string>
@@ -4150,7 +4149,6 @@
     <string name="game_launch_shortcut">Steam-snelkoppeling</string>
     <string name="game_install_version">Versie</string>
     <string name="game_install_played">Laatst gespeeld</string>
-    <string name="game_install_play_time">Speeltijd</string>
     <string name="game_install_access">Toegang</string>
     <string name="game_install_access_owned">In bezit</string>
     <string name="game_stream">Streamen</string>

@@ -2953,7 +2953,6 @@
     <string name="cloud_up_to_date">Уже актуально</string>
     <string name="cloud_signed_out">Увійдіть у магазин, щоб синхронізувати збереження</string>
     <string name="cloud_not_synced">Збереження не синхронізовано</string>
-    <string name="cloud_manifest_mode">Хмарні збереження Epic не синхронізуються. Прогрес залишається на цьому пристрої.</string>
     <string name="stores_eyebrow_installed">встановлено</string>
     <string name="stores_eyebrow_library">у вашій бібліотеці</string>
     <string name="stores_eyebrow_store">магазин</string>
@@ -4224,7 +4223,6 @@
     <string name="game_launch_shortcut">Ярлик Steam</string>
     <string name="game_install_version">Версія</string>
     <string name="game_install_played">Остання гра</string>
-    <string name="game_install_play_time">Час у грі</string>
     <string name="game_install_access">Доступ</string>
     <string name="game_install_access_owned">Придбана</string>
     <string name="game_stream">Стримінг</string>

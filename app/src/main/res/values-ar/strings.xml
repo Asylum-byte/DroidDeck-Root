@@ -3001,7 +3001,6 @@
     <string name="cloud_up_to_date">محدَّث بالفعل</string>
     <string name="cloud_signed_out">سجّل الدخول إلى المتجر لمزامنة الحفظ</string>
     <string name="cloud_not_synced">لم تتم مزامنة الحفظ</string>
-    <string name="cloud_manifest_mode">عمليات الحفظ السحابية في Epic لا تتم مزامنتها. يبقى التقدم على هذا الجهاز.</string>
     <string name="stores_eyebrow_installed">مثبَّتة</string>
     <string name="stores_eyebrow_library">في مكتبتك</string>
     <string name="stores_eyebrow_store">متجر</string>
@@ -4298,7 +4297,6 @@
     <string name="game_launch_shortcut">اختصار Steam</string>
     <string name="game_install_version">الإصدار</string>
     <string name="game_install_played">آخر لعب</string>
-    <string name="game_install_play_time">وقت اللعب</string>
     <string name="game_install_access">الوصول</string>
     <string name="game_install_access_owned">مملوكة</string>
     <string name="game_stream">بث</string>

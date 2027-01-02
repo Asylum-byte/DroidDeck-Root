@@ -33,10 +33,4 @@ class PlayTimeTest {
         assertNull(playing(SessionService.MODE_RUN, suspended = true, gameId = "7"))
         assertNull(playing(SessionService.MODE_RUN, firstFrame = false, gameId = "7"))
     }
-
-    @Test fun timeIsSplitIntoHoursAndMinutes() {
-        assertNull(PlayTime.split(59_999))
-        assertEquals(0L to 1L, PlayTime.split(60_000))
-        assertEquals(2L to 5L, PlayTime.split(125 * 60_000L))
-    }
 }

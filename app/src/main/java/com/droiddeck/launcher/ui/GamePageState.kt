@@ -107,35 +107,39 @@ internal fun detailRows(developer: String, publisher: String, released: String, 
 internal fun gameStats(
     game: Library.SteamGame?, record: SteamActivity.Record?, achievements: AchievementsState?, compat: GameInfo.Compat?, steamAppId: Long,
     scores: GameScores?, onAchievements: () -> Unit,
-): List<GameStat> = buildList {
-    record?.minutes?.takeIf { it > 0 }?.let { minutes -> add(GameStat(stringResource(R.string.game_stat_playtime)) { StatText(playTime(minutes)) }) }
-    game?.let { playedSpan(it.lastPlayed) }?.let { played -> add(GameStat(stringResource(R.string.game_install_played)) { StatText(played.replaceFirstChar { it.uppercase() }) }) }
-    if (achievements != null && achievements.total > 0) add(GameStat(stringResource(R.string.achievements_title), onClick = onAchievements) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            if (achievements.all) Trophy(16.dp)
-            StatText(stringResource(R.string.achievements_count_short, achievements.done, achievements.total))
-        }
-    })
-    compat?.deck?.let { deck ->
-        add(GameStat(stringResource(R.string.game_stat_deck)) {
-            StatText(
-                stringResource(when (deck) {
-                    GameInfo.Deck.VERIFIED -> R.string.companion_verified
-                    GameInfo.Deck.PLAYABLE -> R.string.game_deck_playable
-                    GameInfo.Deck.UNSUPPORTED -> R.string.game_deck_unsupported
-                }),
-                color = when (deck) {
-                    GameInfo.Deck.VERIFIED -> metacriticColour(100)
-                    GameInfo.Deck.PLAYABLE -> metacriticColour(50)
-                    GameInfo.Deck.UNSUPPORTED -> MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
+): List<GameStat> {
+    val context = LocalContext.current
+    val ownMinutes = remember(game) { game?.let { com.droiddeck.launcher.session.PlayTime.minutes(context, it) } }
+    return buildList {
+        (record?.minutes?.takeIf { it > 0 } ?: ownMinutes)?.let { minutes -> add(GameStat(stringResource(R.string.game_stat_playtime)) { StatText(playTime(minutes)) }) }
+        game?.let { playedSpan(it.lastPlayed) }?.let { played -> add(GameStat(stringResource(R.string.game_install_played)) { StatText(played.replaceFirstChar { it.uppercase() }) }) }
+        if (achievements != null && achievements.total > 0) add(GameStat(stringResource(R.string.achievements_title), onClick = onAchievements) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                if (achievements.all) Trophy(16.dp)
+                StatText(stringResource(R.string.achievements_count_short, achievements.done, achievements.total))
+            }
         })
+        compat?.deck?.let { deck ->
+            add(GameStat(stringResource(R.string.game_stat_deck)) {
+                StatText(
+                    stringResource(when (deck) {
+                        GameInfo.Deck.VERIFIED -> R.string.companion_verified
+                        GameInfo.Deck.PLAYABLE -> R.string.game_deck_playable
+                        GameInfo.Deck.UNSUPPORTED -> R.string.game_deck_unsupported
+                    }),
+                    color = when (deck) {
+                        GameInfo.Deck.VERIFIED -> metacriticColour(100)
+                        GameInfo.Deck.PLAYABLE -> metacriticColour(50)
+                        GameInfo.Deck.UNSUPPORTED -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            })
+        }
+        compat?.protonTier?.takeIf { it.isNotBlank() }?.let { tier ->
+            add(GameStat(stringResource(R.string.game_resource_protondb), "https://www.protondb.com/app/$steamAppId") { StatText(tier.replaceFirstChar { it.uppercase() }, tierColour(tier)) })
+        }
+        addAll(scoreStats(scores))
     }
-    compat?.protonTier?.takeIf { it.isNotBlank() }?.let { tier ->
-        add(GameStat(stringResource(R.string.game_resource_protondb), "https://www.protondb.com/app/$steamAppId") { StatText(tier.replaceFirstChar { it.uppercase() }, tierColour(tier)) })
-    }
-    addAll(scoreStats(scores))
 }
 
 private fun tierColour(tier: String): Color = when (tier) {

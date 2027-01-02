@@ -2905,7 +2905,6 @@
     <string name="cloud_up_to_date">Allerede opdateret</string>
     <string name="cloud_signed_out">Log ind i butikken for at synkronisere gemte spil</string>
     <string name="cloud_not_synced">Gemte spil blev ikke synkroniseret</string>
-    <string name="cloud_manifest_mode">Epic-cloudgemninger synkroniseres ikke. Fremskridt bliver på denne enhed.</string>
     <string name="stores_eyebrow_installed">installeret</string>
     <string name="stores_eyebrow_library">i dit bibliotek</string>
     <string name="stores_eyebrow_store">butik</string>
@@ -4150,7 +4149,6 @@
     <string name="game_launch_shortcut">Steam-genvej</string>
     <string name="game_install_version">Version</string>
     <string name="game_install_played">Sidst spillet</string>
-    <string name="game_install_play_time">Spilletid</string>
     <string name="game_install_access">Adgang</string>
     <string name="game_install_access_owned">Ejet</string>
     <string name="game_stream">Stream</string>

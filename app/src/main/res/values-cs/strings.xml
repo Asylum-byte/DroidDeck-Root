@@ -2953,7 +2953,6 @@
     <string name="cloud_up_to_date">Už je aktuální</string>
     <string name="cloud_signed_out">Pro synchronizaci uložených pozic se přihlaste do obchodu</string>
     <string name="cloud_not_synced">Uložené pozice nebyly synchronizovány</string>
-    <string name="cloud_manifest_mode">Cloudové uložené pozice Epic se nesynchronizují. Postup zůstává v tomto zařízení.</string>
     <string name="stores_eyebrow_installed">nainstalováno</string>
     <string name="stores_eyebrow_library">ve vaší knihovně</string>
     <string name="stores_eyebrow_store">obchod</string>
@@ -4224,7 +4223,6 @@
     <string name="game_launch_shortcut">Zástupce ve Steamu</string>
     <string name="game_install_version">Verze</string>
     <string name="game_install_played">Naposledy hráno</string>
-    <string name="game_install_play_time">Odehraný čas</string>
     <string name="game_install_access">Přístup</string>
     <string name="game_install_access_owned">Vlastněno</string>
     <string name="game_stream">Streamovat</string>

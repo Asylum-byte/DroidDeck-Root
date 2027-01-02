@@ -2905,7 +2905,6 @@
     <string name="cloud_up_to_date">Ήδη ενημερωμένο</string>
     <string name="cloud_signed_out">Συνδεθείτε στο κατάστημα για συγχρονισμό αποθηκεύσεων</string>
     <string name="cloud_not_synced">Οι αποθηκεύσεις δεν συγχρονίστηκαν</string>
-    <string name="cloud_manifest_mode">Τα αποθηκευμένα παιχνίδια cloud του Epic δεν συγχρονίζονται. Η πρόοδος παραμένει σε αυτή τη συσκευή.</string>
     <string name="stores_eyebrow_installed">εγκατεστημένο</string>
     <string name="stores_eyebrow_library">στη βιβλιοθήκη σας</string>
     <string name="stores_eyebrow_store">κατάστημα</string>
@@ -4150,7 +4149,6 @@
     <string name="game_launch_shortcut">Συντόμευση Steam</string>
     <string name="game_install_version">Έκδοση</string>
     <string name="game_install_played">Τελευταίο παιχνίδι</string>
-    <string name="game_install_play_time">Χρόνος παιχνιδιού</string>
     <string name="game_install_access">Πρόσβαση</string>
     <string name="game_install_access_owned">Δικό σας</string>
     <string name="game_stream">Ροή</string>

@@ -2897,7 +2897,6 @@
     <string name="cloud_up_to_date">Zaten güncel</string>
     <string name="cloud_signed_out">Kayıtları eşitlemek için mağazada oturum açın</string>
     <string name="cloud_not_synced">Kayıtlar eşitlenmedi</string>
-    <string name="cloud_manifest_mode">Epic bulut kayıtları eşitlenmiyor. İlerleme bu cihazda kalır.</string>
     <string name="stores_eyebrow_installed">yüklü</string>
     <string name="stores_eyebrow_library">kütüphanenizde</string>
     <string name="stores_eyebrow_store">mağaza</string>
@@ -4150,7 +4149,6 @@
     <string name="game_launch_shortcut">Steam kısayolu</string>
     <string name="game_install_version">Sürüm</string>
     <string name="game_install_played">Son oynanma</string>
-    <string name="game_install_play_time">Oynama süresi</string>
     <string name="game_install_access">Erişim</string>
     <string name="game_install_access_owned">Sahip olunan</string>
     <string name="game_stream">Akış</string>

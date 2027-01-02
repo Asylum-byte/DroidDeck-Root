@@ -2897,7 +2897,6 @@
     <string name="cloud_up_to_date">Bereits aktuell</string>
     <string name="cloud_signed_out">Im Store anmelden, um Spielstände zu synchronisieren</string>
     <string name="cloud_not_synced">Spielstände wurden nicht synchronisiert</string>
-    <string name="cloud_manifest_mode">Epic-Cloud-Spielstände werden nicht synchronisiert. Der Fortschritt bleibt auf diesem Gerät.</string>
     <string name="stores_eyebrow_installed">installiert</string>
     <string name="stores_eyebrow_library">in deiner Bibliothek</string>
     <string name="stores_eyebrow_store">Store</string>
@@ -4150,7 +4149,6 @@
     <string name="game_launch_shortcut">Steam-Verknüpfung</string>
     <string name="game_install_version">Version</string>
     <string name="game_install_played">Zuletzt gespielt</string>
-    <string name="game_install_play_time">Spielzeit</string>
     <string name="game_install_access">Zugang</string>
     <string name="game_install_access_owned">Gekauft</string>
     <string name="game_stream">Streamen</string>
