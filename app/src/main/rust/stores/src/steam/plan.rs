@@ -324,19 +324,22 @@ pub fn plan_app_for(
     let appinfo = appinfo_root(appinfo);
     let os = if os.trim().is_empty() { "windows" } else { os.trim() };
     let branch = if branch.trim().is_empty() { "public" } else { branch.trim() };
+    let music = app_type(appinfo).eq_ignore_ascii_case("music");
     let mut plan = AppPlan {
         app_id,
         name: app_name(appinfo),
         install_dir: app_install_dir(appinfo),
         build_id: branch_build_id(appinfo, branch),
-        linux_build: str_at(appinfo, &["common", "oslist"])
-            .split(',')
-            .any(|os| os.trim().eq_ignore_ascii_case("linux")),
+        // A soundtrack has no Linux build for the client to install, whatever its oslist says.
+        linux_build: !music
+            && str_at(appinfo, &["common", "oslist"])
+                .split(',')
+                .any(|os| os.trim().eq_ignore_ascii_case("linux")),
         linux_arm64: {
             let arch = str_at(appinfo, &["common", "osarch"]).to_ascii_lowercase();
             arch.contains("arm64") || arch.contains("aarch64")
         },
-        music: app_type(appinfo).eq_ignore_ascii_case("music"),
+        music,
         ..Default::default()
     };
     if plan.install_dir.is_empty() {
@@ -798,6 +801,17 @@ pub mod tests {
                 "1" { "config" { "oslist" "windows" } "manifests" { "public" { "gid" "1" "size" "1" } } } } }"#,
         );
         assert!(plan_app(1, &arm, &HashSet::new(), None, "english").unwrap().linux_arm64);
+    }
+
+    #[test]
+    fn a_soundtrack_is_not_flagged_as_a_linux_build() {
+        let info = parse(
+            r#""appinfo" { "common" { "oslist" "windows,linux" "type" "Music" } "config" { "installdir" "X" } "depots" {
+                "1" { "config" { "oslist" "windows" } "manifests" { "public" { "gid" "1" "size" "1" } } } } }"#,
+        );
+        let plan = plan_app(1, &info, &HashSet::new(), None, "english").unwrap();
+        assert!(plan.music);
+        assert!(!plan.linux_build);
     }
 
     /// Shaped like Cyberpunk 2077's (1091500): Windows and macOS depots, a language pack per OS, and an
