@@ -1718,6 +1718,8 @@ class LaunchTest(FexTestCase):
         self.assertIn("thunks on, its own Vulkan loader too", said)
         env, _ = started(app("kept"), {"LD_LIBRARY_PATH": "/game/lib"})
         self.assertEqual(env["LD_LIBRARY_PATH"], pinned + ":/game/lib")
+        env, _ = started(app("spaced"), {"LD_LIBRARY_PATH": "/Left 4 Dead 2/bin"})
+        self.assertEqual(env["LD_LIBRARY_PATH"], pinned + ":/Left 4 Dead 2/bin")
         env, _ = started(self.write(self.tmp / "elsewhere/run.sh", "#!/bin/sh\n", 0o755), decide=str(self.tmp / "new"))
         self.assertEqual(search(env), pinned)
         env, said = started(app("old-cxx", glibcxx=b"GLIBCXX_3.4.28"))
@@ -1768,6 +1770,30 @@ class LaunchTest(FexTestCase):
         config.unlink()
         self.assertEqual(started(unity, "10")[:2], ("1", None))
         self.assertEqual(started(other, "10")[:2], (None, None))
+
+    def test_native_left_4_dead_2_gets_vulkan_and_scout_libraries(self):
+        game = self.tmp / "Left 4 Dead 2"
+        run = self.write(game / "hl2.sh", "#!/bin/sh\n", 0o755)
+        self.write(game / "bin/libdxvk_d3d9.so", elf(3))
+        (game / "left4dead2").mkdir()
+
+        def started(*args):
+            with mock.patch.dict(G, {"launch": mock.Mock(return_value=0), "GAME_ENVIRONMENT": str(self.tmp / "none")}), \
+                    mock.patch.dict(os.environ, {"SteamAppId": "550"}, clear=True):
+                self.quiet(FEX["main"], ["steam", "waitforexitandrun", str(run), *args])
+                return G["launch"].call_args[0][0][1:]
+
+        self.assertEqual(started("-steam"), ["-steam", "-vulkan"])
+        self.assertEqual(started("-gl"), ["-gl"])
+
+        rootfs = self.tmp / "rootfs"
+        self.write(rootfs / "lib/i386-linux-gnu/libgcrypt.so.11", elf(3))
+        scout = Path(G["STEAM_ROOT"]) / "ubuntu12_32/steam-runtime"
+        for name in ("libpng12.so.0", "libgcrypt.so.11"):
+            self.write(scout / "lib/i386-linux-gnu" / name, elf(3))
+        folder, said = self.quiet(FEX["scout_libraries"], str(rootfs))
+        self.assertEqual(os.listdir(folder), ["libpng12.so.0"])
+        self.assertIn("libgtk-x11-2.0.so.0", said)
 
     def test_x86_64_proton_launches_keep_the_game_debug_and_graphics_logs(self):
         config = self.home / ".config/droiddeck/game-environment.json"

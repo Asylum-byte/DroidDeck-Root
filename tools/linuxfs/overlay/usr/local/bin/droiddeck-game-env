@@ -443,6 +443,14 @@ def godot_vulkan(game):
         return {}, ["--rendering-driver", "vulkan"], "Godot: Vulkan renderer"
 
 
+# The Linux build's OpenGL path crashes under FEX; it also ships DXVK Native.
+@fix
+def left_4_dead_2_vulkan(game):
+    if "left4dead2" in game.files and game.stem in ("hl2", "hl2_linux") and "libdxvk_d3d9.so" in game.files \
+            and not any(a.lower() in ("-vulkan", "-gl") for a in game.args):
+        return {}, ["-vulkan"], "Left 4 Dead 2: Vulkan renderer"
+
+
 @fix
 def godot_sentry(game):
     sentry = sorted(n[:-4] for n in game.files if n.startswith("libsentry.windows.") and n.endswith(".dll"))
