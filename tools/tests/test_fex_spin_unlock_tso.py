@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-PATCH = Path(__file__).resolve().parents[1] / "fex/patches/0076-Frontend-Force-TSO-around-guest-locks-when-TSO-is-disabled.patch"
+PATCH = Path(__file__).resolve().parents[1] / "fex/patches/0077-Frontend-Force-TSO-around-guest-locks-when-TSO-is-disabled.patch"
 
 HARNESS = r"""
 #include <array>

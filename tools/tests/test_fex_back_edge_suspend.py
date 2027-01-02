@@ -3,8 +3,8 @@ import unittest
 from pathlib import Path
 
 PATCHES = Path(__file__).resolve().parents[1] / "fex/patches"
-PATCH = PATCHES / "0075-Arm64JIT-Check-for-a-suspend-on-a-conditional-back-edge.patch"
-VERSION = PATCHES / "0078-DiskCache-Raise-the-format-version-for-suspend-checks-and-ordering.patch"
+PATCH = PATCHES / "0076-Arm64JIT-Check-for-a-suspend-on-a-conditional-back-edge.patch"
+VERSION = PATCHES / "0079-DiskCache-Raise-the-format-version-for-suspend-checks-and-ordering.patch"
 
 
 def added(path, patch=PATCH):

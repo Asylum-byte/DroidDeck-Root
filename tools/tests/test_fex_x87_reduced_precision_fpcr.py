@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-PATCH = Path(__file__).resolve().parents[1] / "fex/patches/0077-X87F64-Leave-FPCR-to-MXCSR-and-round-x87-by-FCW.patch"
+PATCH = Path(__file__).resolve().parents[1] / "fex/patches/0078-X87F64-Leave-FPCR-to-MXCSR-and-round-x87-by-FCW.patch"
 PASS = "FEXCore/Source/Interface/IR/Passes/x87StackOptimizationPass.cpp"
 F64 = "FEXCore/Source/Interface/Core/OpcodeDispatcher/X87F64.cpp"
 JIT = "FEXCore/Source/Interface/Core/JIT/MiscOps.cpp"
