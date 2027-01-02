@@ -40,7 +40,7 @@ int main(void) {
     struct draw_list dl;
     draw_list_init(&dl);
     for (int i = 0; i < 100; ++i) {
-        if (i == 7 || i == 15) {
+        if (i == 31 || i == 63) {
             struct vkp_draw *old = dl.d;
             fail = 1;
             assert(!draw_reserve(&dl, 2));
@@ -49,7 +49,7 @@ int main(void) {
             assert(draw_reserve(&dl, 2));
         }
         assert(draw_reserve(&dl, 1));
-        if (i < 7) assert(calls == 0 && dl.d == dl.local);
+        if (i < 31) assert(calls == 0 && dl.d == dl.local);
         dl.d[dl.n++] = (struct vkp_draw){.dx = i};
     }
     assert(!draw_reserve(&dl, INT_MAX));

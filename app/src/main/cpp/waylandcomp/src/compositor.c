@@ -2773,7 +2773,7 @@ static void bind_output(struct wl_client *c, void *data, uint32_t ver, uint32_t 
 struct draw_list {
     struct vkp_draw *d;
     int n, cap;
-    struct vkp_draw local[8];
+    struct vkp_draw local[32];
 };
 
 static void draw_list_init(struct draw_list *dl) {
