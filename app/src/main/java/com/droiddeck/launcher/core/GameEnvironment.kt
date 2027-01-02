@@ -42,6 +42,18 @@ object GameEnvironment {
 
     const val FORCE_SSBS = "DROIDDECK_FORCE_SSBS"
 
+    const val GPU_TOP_CLOCK = "DROIDDECK_GPU_TOP_CLOCK"
+
+    fun gameGpuTopClock(config: Config, scope: String): Boolean? {
+        if (scope.isEmpty()) return null
+        val entries = config.games[scope].orEmpty()
+        return when (entries.getOrDefault(GPU_TOP_CLOCK, config.shared[GPU_TOP_CLOCK])) {
+            "1" -> true
+            "0" -> false
+            else -> null
+        }
+    }
+
     const val NO_STEAM = "DROIDDECK_NO_STEAM"
 
     fun gameNoSteam(config: Config, scope: String): Boolean =

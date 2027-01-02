@@ -284,6 +284,14 @@ private fun Performance() = PreviewHost {
 }
 
 @DroidDeckPreviews @Composable private fun PerformancePreview() = Performance()
+@DroidDeckPreviews @Composable private fun GameGpuClockPreview() = PreviewHost {
+    VariableDialog(com.droiddeck.launcher.core.GameEnvironment.GPU_TOP_CLOCK, "1", "Slay the Spire II", false, {}, { _, _ -> })
+}
+@DroidDeckPreviews @Composable private fun GameGpuClockHudPreview() = PreviewHost {
+    Column(Modifier.padding(16.dp).widthIn(max = 400.dp)) {
+        GpuClockGroup(rememberMenuHost(), on = false, gameOverride = true) {}
+    }
+}
 @DroidDeckPreviews @Composable private fun SessionMenuDockedPreview() = DockedMenu(SessionDrawerPage.CONTROLLER)
 @DroidDeckPreviews @Composable private fun SessionMenuDockedDisplayPreview() = DockedMenu(SessionDrawerPage.DISPLAY)
 @DroidDeckPreviews @Composable private fun BottomPanelBarPreview() = BottomPanelBar()
@@ -455,6 +463,8 @@ internal val previewCases: List<PreviewCase> = com.droiddeck.launcher.files.expl
     PreviewCase("frost-frozen") { FrostMoment(1f, 1f) },
     PreviewCase("frost-breaking") { FrostMoment(0.5f, 0.62f, 0.45f) },
     PreviewCase("performance") { Performance() },
+    PreviewCase("game-gpu-clock") { GameGpuClockPreview() },
+    PreviewCase("game-gpu-clock-hud") { GameGpuClockHudPreview() },
     PreviewCase("memory-paired") { MemoryPaired() },
     PreviewCase("session-ended-inet-blocked") { SessionEndedInetBlocked() },
     PreviewCase("bottom-companion-game") { BottomCompanionPackages("Stardew Valley") },

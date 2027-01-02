@@ -55,8 +55,15 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
     private var pendingFeatureCmd2015 = 0
     private var lastImuModeCmd2015: ByteArray? = null
     private var lastStateEmitMs = 0L
+    private val connectTask = Runnable { connect() }
     private val keepAliveTask = Runnable { keepAlive2015() }
     private val lizardRetryTask = Runnable { refreshLizardMode() }
+    private val outputPollTask: Runnable = Runnable { pollOutput() }
+    private var outputRetryPending = false
+    private val outputRetryTask: Runnable = Runnable {
+        outputRetryPending = false
+        writeNextOutput()
+    }
     private val fwTimestamp2015 by lazy { resolveFwTimestamp() }
     private var lizardOffSent = false
     private var lizardWriteInFlight = false
@@ -119,12 +126,25 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         }
     }
 
+    private fun retryConnection(why: String) {
+        if (gatt != null) disconnect(why) else Log.w(TAG, why)
+        if (running && !stopped && slotOwner === this) handler.postDelayed(connectTask, RETRY_MS)
+    }
+
     private fun connect() {
         if (stopped || slotOwner !== this || !running || gatt != null) return
         if (SessionState.suspended || !SteamIntegration.bluetoothAllowed(context)) {
-            handler.postDelayed(::connect, RETRY_MS)
+            handler.postDelayed(connectTask, RETRY_MS)
             return
         }
+        try {
+            connectPairedDevice()
+        } catch (e: SecurityException) {
+            retryConnection("Bluetooth permission lost during connection")
+        }
+    }
+
+    private fun connectPairedDevice() {
         val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
         val bonded = runCatching { adapter?.takeIf(BluetoothAdapter::isEnabled)?.bondedDevices }
             .onFailure { Log.w(TAG, "paired devices unreadable", it) }
@@ -136,12 +156,22 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
                 Log.i(TAG, "no paired Steam Controller (Bluetooth ${if (adapter?.isEnabled == true) "on" else "off"}; paired: " +
                     (bonded?.joinToString { "\"${it.name}\" type ${it.type}" } ?: "unreadable") + "); looking again every ${RETRY_MS / 1000} s")
             }
-            handler.postDelayed(::connect, RETRY_MS)
+            handler.postDelayed(connectTask, RETRY_MS)
             return
         }
         reportedNone = false
         Log.i(TAG, "connecting to \"${device.name}\"")
         gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, handler)
+        if (gatt == null) retryConnection("Bluetooth refused connection")
+    }
+
+    private fun discover(g: BluetoothGatt) {
+        if (g !== gatt || stopped || slotOwner !== this) return
+        try {
+            if (!g.discoverServices()) retryConnection("Bluetooth refused service discovery")
+        } catch (e: SecurityException) {
+            retryConnection("Bluetooth permission lost during service discovery")
+        }
     }
 
     private fun disconnect(why: String) {
@@ -153,6 +183,9 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         lizardWriteInFlight = false
         handler.removeCallbacks(keepAliveTask)
         handler.removeCallbacks(lizardRetryTask)
+        handler.removeCallbacks(outputPollTask)
+        handler.removeCallbacks(outputRetryTask)
+        outputRetryPending = false
         outputWritePending = false
         featureRead = 0L
         pendingFeatureCmd2015 = 0
@@ -186,18 +219,16 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
             if (g !== gatt) return
             SteamControllerDebug.log("GATT connection state change: status=$status newState=$newState")
             if (newState == BluetoothProfile.STATE_CONNECTED) {
-                g.discoverServices()
+                discover(g)
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                disconnect("link lost (status $status)")
-                if (running) handler.postDelayed(::connect, RETRY_MS)
+                retryConnection("link lost (status $status)")
             }
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             if (g !== gatt) return
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                disconnect("service discovery failed (status $status)")
-                if (running) handler.postDelayed(::connect, RETRY_MS)
+                retryConnection("service discovery failed (status $status)")
                 return
             }
             SteamControllerDebug.log("GATT services discovered, requesting MTU 517")
@@ -210,12 +241,18 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         }
 
         override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+            if (g !== gatt || descriptor.uuid != CCCD || descriptor.characteristic.uuid != input) return
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                retryConnection("notification subscription failed (status $status)")
+                return
+            }
             withSlot {
-                if (g !== gatt || descriptor.characteristic.uuid != input) return
+                if (connected) return
+                handler.removeCallbacks(outputPollTask)
                 Log.i(TAG, "subscribed to $model report 0x%02x (status %d)".format(reportId, status))
-                connected = status == BluetoothGatt.GATT_SUCCESS
-                activeModel = if (connected) model else null
-                FakeInputWriter.setTritonConnected(SLOT, connected)
+                connected = true
+                activeModel = model
+                FakeInputWriter.setTritonConnected(SLOT, true)
             }
             listener?.invoke()
             if (connected) {
@@ -284,17 +321,16 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
     }
 
     private fun subscribe(g: BluetoothGatt) {
-        if (stopped || slotOwner !== this) return
+        if (stopped || slotOwner !== this || g !== gatt || input != null) return
         val service = g.getService(SERVICE)
         if (service == null) {
             Log.w(TAG, "no Valve service on \"${g.device.name}\" (attempt ${discoveries + 1}); services: " +
                 g.services.joinToString { it.uuid.toString().take(8) })
             if (++discoveries < 3) {
                 refreshCache(g)
-                handler.postDelayed({ if (g === gatt) g.discoverServices() }, 500)
+                handler.postDelayed({ discover(g) }, 500)
             } else {
-                disconnect("no Valve service")
-                if (running) handler.postDelayed(::connect, RETRY_MS)
+                retryConnection("no Valve service")
             }
             return
         }
@@ -312,7 +348,7 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
             model = SteamControllerModel.ORIGINAL_2015
         }
         if (chr == null) {
-            disconnect("no state report characteristic")
+            retryConnection("no state report characteristic")
             return
         }
         outputReports.clear()
@@ -334,8 +370,8 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
             Log.i(TAG, "detected Steam Controller (2015 BLE) on characteristic ${chr.uuid.toString().take(8)}")
         }
         input = chr.uuid
-        g.setCharacteristicNotification(chr, true)
-        val cccd = chr.getDescriptor(CCCD) ?: return disconnect("state report cannot notify")
+        if (!g.setCharacteristicNotification(chr, true)) return retryConnection("Bluetooth refused notifications")
+        val cccd = chr.getDescriptor(CCCD) ?: return retryConnection("state report cannot notify")
         val useIndicate = chr.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY == 0 &&
             chr.properties and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0
         @Suppress("DEPRECATION")
@@ -345,7 +381,7 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
             BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
         }
         @Suppress("DEPRECATION")
-        g.writeDescriptor(cccd)
+        if (!g.writeDescriptor(cccd)) retryConnection("Bluetooth refused notification subscription")
     }
 
     private fun refreshCache(g: BluetoothGatt) {
@@ -451,7 +487,7 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
             }
         }
         if (fallbackRumbleUntil != 0L) pollFallbackRumble()
-        handler.postDelayed(::pollOutput, OUTPUT_POLL_MS)
+        handler.postDelayed(outputPollTask, OUTPUT_POLL_MS)
     }
 
     private fun pollFallbackRumble() {
@@ -519,8 +555,13 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         writeNextOutput()
     }
 
+    private fun retryOutput(write: OutputWrite) {
+        queuedWrites.addFirst(write)
+        outputRetryPending = handler.postDelayed(outputRetryTask, OUTPUT_RETRY_MS)
+    }
+
     private fun writeNextOutput() = withSlot {
-        if (outputWritePending) return@withSlot
+        if (outputWritePending || outputRetryPending) return@withSlot
         val g = gatt ?: return@withSlot
         val write = queuedWrites.pollFirst() ?: return@withSlot
         val (uuid, value, kind) = write
@@ -533,8 +574,7 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
             if (g.readCharacteristic(characteristic)) {
                 outputWritePending = true
             } else {
-                queuedWrites.addFirst(write)
-                handler.postDelayed(::writeNextOutput, OUTPUT_RETRY_MS)
+                retryOutput(write)
             }
             return@withSlot
         }
@@ -544,10 +584,7 @@ class SteamControllerBle(private val context: Context, router: InputRouter? = nu
         characteristic.value = value
         @Suppress("DEPRECATION")
         if (!g.writeCharacteristic(characteristic)) {
-            if (kind.retry) {
-                queuedWrites.addFirst(write)
-                handler.postDelayed(::writeNextOutput, OUTPUT_RETRY_MS)
-            }
+            if (kind.retry) retryOutput(write)
         } else {
             if (kind == OutputKind.NATIVE_RUMBLE) lastNativeRumble = SystemClock.uptimeMillis()
             lizardWriteInFlight = uuid == REPORT && !lizardOffSent && (
