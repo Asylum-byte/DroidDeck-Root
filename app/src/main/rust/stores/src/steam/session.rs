@@ -463,10 +463,7 @@ impl Session {
         response: &mut CMsgClientPICSProductInfoResponse,
         stop: &(dyn Fn() -> bool + Sync),
     ) {
-        if response.http_host.is_empty() {
-            return;
-        }
-        let host = response.http_host.clone();
+        let host = crate::steam::cdn::appinfo_host(&response.http_host).to_string();
         let targets: Vec<usize> = response
             .apps
             .iter()
