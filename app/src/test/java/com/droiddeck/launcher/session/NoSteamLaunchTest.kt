@@ -249,4 +249,21 @@ class NoSteamLaunchTest {
         assertFalse(NoSteamLaunch.running(SessionService.MODE_STEAM, NoSteamLaunch.PROTON_RUN))
         assertFalse(NoSteamLaunch.running(SessionService.MODE_DESKTOP, null))
     }
+
+    @Test fun aLocalAddedBatchOrCmdGameLaunchesThroughProtonRun() {
+        val local = Library.SteamGame((2733369024L).toInt(), "RetroPack", null, Library.ADDED, source = Library.ADDED)
+        for (script in listOf("Launch.bat", "Play.cmd")) {
+            val added = AddedGames.Game(
+                File("/x/RetroPack"), "RetroPack", File("/x/RetroPack/$script"),
+                "/root/Storage/Games/RetroPack/$script", "/root/Storage/Games/RetroPack",
+                2733369024L, 0L, emptyList(), launchOptions = "-fullscreen",
+            )
+            val command = NoSteamLaunch.command(local, added)!!
+            assertEquals(NoSteamLaunch.PROTON_RUN, command.program)
+            assertEquals(
+                listOf("--app", "2733369024", "--dir", added.guestDir, "--options", "-fullscreen", "--", added.guestExe),
+                command.args,
+            )
+        }
+    }
 }

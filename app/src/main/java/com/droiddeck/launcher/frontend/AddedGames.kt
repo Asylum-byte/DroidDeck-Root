@@ -56,11 +56,14 @@ object AddedGames {
     private val WORD = Regex("[A-Z]?[a-z]+|[A-Z]+(?![a-z])|[0-9]+")
 
     internal fun skipExe(name: String): Boolean {
-        if (!name.endsWith(".exe", ignoreCase = true)) return false
-        val base = name.dropLast(4)
+        if (!GameExePicker.isLaunchable(name)) return false
+        val base = name.substringBeforeLast('.')
         if (SKIP_PREFIX.matches(base) || SKIP_PART.containsMatchIn(base)) return true
         return WORD.findAll(base).any { it.value.lowercase() in SKIP_WORDS }
     }
+
+    private fun hasDirectLaunchable(files: Array<File>): Boolean =
+        files.any { it.isFile && !it.name.startsWith(".") && GameExePicker.isLaunchable(it.name) && !skipExe(it.name) }
 
     const val GUEST_DIR = "/root/Games"
 
@@ -194,7 +197,7 @@ object AddedGames {
 
     internal fun groupGames(folder: File, reuse: Boolean = false): List<File>? {
         val files = folder.listFiles() ?: return null
-        if (files.any { it.isFile && it.name.endsWith(".exe", ignoreCase = true) && !skipExe(it.name) }) return null
+        if (hasDirectLaunchable(files)) return null
         if (declaredExes(folder).isNotEmpty()) return null
         val dirs = files.filter { it.isDirectory && !it.name.startsWith(".") && !isSteamLibraryFolder(it.name) }.sortedBy { it.name.lowercase() }
         if (dirs.any { it.name.lowercase() in GAME_PARTS || GameExePicker.auxiliaryDir(it) }) return null
@@ -397,7 +400,10 @@ object AddedGames {
         SessionPrefs.setAddedGameExe(app, folder.path, exe.path)
         AddedExes.put(app, AddedExes.Entry(folder.path, exe.path))
         val game = single(app, folder.path) ?: return AddResult.NotFound
-        AddedGamesPublisher.later(app) { com.droiddeck.launcher.stores.SteamLiveShortcuts.sync(app, listOf(game)) { true } }
+        AddedGamesPublisher.later(app) {
+            com.droiddeck.launcher.stores.SteamLiveShortcuts.sync(app, listOf(game)) { true }
+            if (owner != null) com.droiddeck.launcher.stores.SteamLiveShortcuts.update(app, game)
+        }
         Log.i(TAG, "added ${game.name} from its exe")
         return if (owner == null) AddResult.Added(game) else AddResult.Switched(game)
     }
@@ -544,7 +550,7 @@ object AddedGames {
         if (groupGames(dir) != null) return null
         val files = dir.listFiles() ?: return null
         if (declaredExes(dir).isNotEmpty()) return SingleTarget()
-        val hasDirectExe = files.any { it.isFile && it.name.endsWith(".exe", ignoreCase = true) && !skipExe(it.name) }
+        val hasDirectExe = hasDirectLaunchable(files)
         val dirs = files.filter { it.isDirectory && !it.name.startsWith(".") && !isSteamLibraryFolder(it.name) }
         if (hasDirectExe) {
             val gameSubdirs = dirs.filter { it.name.lowercase() !in GAME_PARTS && !GameExePicker.auxiliaryDir(it) && rank(it).exes.isNotEmpty() }
@@ -734,8 +740,9 @@ object AddedGames {
                 guestPath(context, folder)?.let { steamEditedTo(it, record, guestExe) } == true) {
                 SessionPrefs.setAddedGameAdopted(context, folder.path, "Exe", exe.path)
             }
-            val steamProgram = candidates.firstOrNull()?.let { canonical(it) == canonical(exe) } ?: true ||
-                SessionPrefs.addedGameAdopted(context, folder.path, "Exe")?.let { canonical(File(it)) == canonical(exe) } == true
+            // A script is never the program Steam's own entry for the game runs.
+            val steamProgram = !GameExePicker.isBatchScript(exe.name) && (candidates.firstOrNull()?.let { canonical(it) == canonical(exe) } ?: true ||
+                SessionPrefs.addedGameAdopted(context, folder.path, "Exe")?.let { canonical(File(it)) == canonical(exe) } == true)
             val steamId = config?.takeIf { steamProgram }?.let { steamRoute(it, appId) }
             if (sidecar != null && filesChanging(folder, sidecar)) return
             out.add(Game(folder, name, exe, guestExe, guestDir, appId,

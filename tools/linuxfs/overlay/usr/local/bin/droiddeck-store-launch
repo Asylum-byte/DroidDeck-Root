@@ -58,7 +58,7 @@ def find_store_game(argv, depth=MAX_DEPTH):
     for raw in argv:
         arg = raw.strip().strip('"').strip("'").replace("\\", "/")
         low = arg.lower()
-        if not (low.endswith(LAUNCHER) or low.endswith(".exe") or low.endswith(".bat") or MAC_PROGRAM in low) or "/" not in arg:
+        if not (low.endswith(LAUNCHER) or low.endswith(".exe") or low.endswith(".bat") or low.endswith(".cmd") or MAC_PROGRAM in low) or "/" not in arg:
             continue
         folder = Path(arg).parent
         for _ in range(depth):

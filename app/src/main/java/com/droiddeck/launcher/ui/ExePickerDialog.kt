@@ -53,8 +53,8 @@ import com.droiddeck.launcher.files.StorageRoots
 import java.io.File
 
 internal enum class PickKind(val extensions: Set<String>) {
-    EXE(setOf("exe")),
-    GAME(setOf("exe", "msi")),
+    EXE(com.droiddeck.launcher.frontend.GameExePicker.EXTENSIONS),
+    GAME(com.droiddeck.launcher.frontend.GameExePicker.EXTENSIONS + "msi"),
     PROGRAM(com.droiddeck.launcher.frontend.WindowsInstaller.EXTENSIONS.toSet()),
     IMAGE(setOf("png", "jpg", "jpeg", "webp", "ico")),
 }

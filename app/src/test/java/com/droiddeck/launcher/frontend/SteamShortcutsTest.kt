@@ -78,6 +78,7 @@ class SteamShortcutsTest {
         assertTrue(SteamShortcuts.windowsShaped("C:\\x\\run"))
         assertTrue(SteamShortcuts.windowsShaped("/root/tool.EXE"))
         assertTrue(SteamShortcuts.windowsShaped("/root/tool.bat"))
+        assertTrue(SteamShortcuts.windowsShaped("/root/tool.cmd"))
         assertFalse(SteamShortcuts.windowsShaped("/root/.local/share/7thdroid/7thDroid.sh"))
         assertFalse(SteamShortcuts.windowsShaped("/usr/bin/flatpak"))
     }

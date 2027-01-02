@@ -11,6 +11,12 @@ object GameExePicker {
 
     const val AMBIGUOUS_MARGIN = 15
 
+    val EXTENSIONS = setOf("exe", "bat", "cmd")
+
+    fun isLaunchable(name: String): Boolean = name.lastIndexOf('.') > 0 && name.substringAfterLast('.').lowercase() in EXTENSIONS
+
+    fun isBatchScript(name: String): Boolean = isLaunchable(name) && !name.endsWith(".exe", ignoreCase = true)
+
     private val SKIP_DIRS = setOf(
         "_commonredist", "commonredist", "redist", "redistributable", "redistributables",
         "directx", "dotnet", "dotnetfx", "vcredist", "vc_redist", "prerequisites", "prereq",
@@ -33,9 +39,10 @@ object GameExePicker {
 
     fun rank(folder: File, keep: (File) -> Boolean = { true }): Ranking {
         val scored = collect(folder).filter { keep(it.first) }.map { (exe, depth) -> exe to score(exe, folder, depth) }
-            .sortedWith(compareByDescending<Pair<File, Int>> { it.second }.thenBy { it.first.path.lowercase() })
+            .sortedWith(compareBy<Pair<File, Int>> { isBatchScript(it.first.name) }.thenByDescending { it.second }.thenBy { it.first.path.lowercase() })
         val best = scored.firstOrNull()?.second
-        val runnerUp = scored.getOrNull(1)?.second
+        // A script never makes the choice of an exe uncertain.
+        val runnerUp = scored.getOrNull(1)?.takeIf { isBatchScript(it.first.name) == isBatchScript(scored[0].first.name) }?.second
         val uncertain = best != null && (best < CONFIDENT_SCORE || (runnerUp != null && best - runnerUp < AMBIGUOUS_MARGIN))
         return Ranking(scored.map { it.first }, scored.map { it.second }, uncertain)
     }
@@ -56,9 +63,11 @@ object GameExePicker {
                     if (attrs.isDirectory) {
                         visited++
                         if (depth < MAX_DEPTH && !skipDir(f, f.relativeTo(folder).invariantSeparatorsPath)) next.add(f)
-                    } else if (attrs.isRegularFile && f.name.endsWith(".exe", ignoreCase = true)) {
-                        visited++
-                        if (!JUNK_EXE_RE.matches(f.nameWithoutExtension)) found.add(f to depth)
+                    } else if (attrs.isRegularFile && !f.name.startsWith(".") && isLaunchable(f.name)) {
+                        if (JUNK_EXE_RE.matches(f.nameWithoutExtension)) continue
+                        // Scripts take none of the budget, so a folder full of them cannot hide the exe.
+                        if (!isBatchScript(f.name)) visited++
+                        found.add(f to depth)
                     }
                 }
             }
