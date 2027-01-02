@@ -3,6 +3,7 @@ package com.droiddeck.launcher.session
 import com.droiddeck.launcher.core.GameEnvironment
 import com.droiddeck.launcher.frontend.AddedGames
 import com.droiddeck.launcher.frontend.Library
+import com.droiddeck.launcher.stores.StoreGameSidecar
 import com.droiddeck.launcher.stores.epic.EpicClient
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -55,6 +56,27 @@ class NoSteamLaunchTest {
         GameEnvironmentStore.setGameNoSteam(context, "2733369024", false)
         assertFalse(NoSteamLaunch.enabled(context, shortcut))
         assertTrue(GameEnvironment.gameNoSteam(GameEnvironmentStore.read(context), EpicClient.shortcutAppId.toString()))
+    }
+
+    @Test fun aMacGameStartsWithoutSteamToo() {
+        val folder = java.nio.file.Files.createTempDirectory("mac-game").toFile()
+        try {
+            StoreGameSidecar(
+                com.droiddeck.launcher.stores.Store.GOG, "1", "VirtuaVerse", "VirtuaVerse.app/Contents/MacOS/VirtuaVerse",
+                extra = mapOf(StoreGameSidecar.PLATFORM to StoreGameSidecar.MAC),
+            ).write(folder)
+            val game = Library.SteamGame((2733369024L).toInt(), "VirtuaVerse", null, Library.ADDED, source = "gog", gameFiles = folder)
+            assertFalse(NoSteamLaunch.enabled(context, game))
+            GameEnvironmentStore.setGameNoSteam(context, "2733369024", true)
+            assertTrue(NoSteamLaunch.enabled(context, game))
+            val exe = "/mnt/droiddeck/VirtuaVerse/VirtuaVerse.app/Contents/MacOS/VirtuaVerse"
+            val added = AddedGames.Game(folder, "VirtuaVerse", File(folder, "VirtuaVerse"), exe, "/mnt/droiddeck/VirtuaVerse", 2733369024L, 0L, emptyList(), source = "gog", mac = true)
+            val command = NoSteamLaunch.command(game, added)!!
+            assertEquals(NoSteamLaunch.PROTON_RUN, command.program)
+            assertEquals(listOf("--app", "2733369024", "--dir", "/mnt/droiddeck/VirtuaVerse", "--", exe), command.args)
+        } finally {
+            com.droiddeck.launcher.core.FileUtils.delete(folder)
+        }
     }
 
     @Test fun eachGameStartsInItsOwnProtonOrTheLauncherWithoutSteam() {

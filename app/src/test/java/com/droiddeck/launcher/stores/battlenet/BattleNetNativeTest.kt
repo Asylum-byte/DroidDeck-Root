@@ -90,6 +90,16 @@ class BattleNetNativeTest {
         assertArrayEquals(java.security.MessageDigest.getInstance("SHA-1").digest(pad), key.copyOf(20))
     }
 
+    @Test fun everyWorldOfWarcraftGetsItsSignInUnderTheSharedKeyToo() {
+        val values = BattleNetLaunch.values(ticket, "player@example.com", "USA", "enUS", "steamuser", 1_797_000_000)
+        fun codes(code: String) = BattleNetLaunch.otherKeys(code, values).let { keys -> (0 until keys.length()).map { keys.getJSONObject(it).getString("code") } }
+        for (title in listOf("wow_forever", "wow_classic", "wow_classic_era", "wow_classic_anniversary")) {
+            assertEquals(listOf("BNA", "WoW"), codes(BattleNet.title(title)!!.code))
+        }
+        assertEquals(values.toString(), BattleNetLaunch.otherKeys("WoWF", values).getJSONObject(1).getJSONArray("values").toString())
+        for (title in listOf("wow", "s1", "fenris", "hs_beta")) assertEquals(listOf("BNA"), codes(BattleNet.title(title)!!.code))
+    }
+
     @Test fun launchesFollowTheProductConfiguration() {
         val sc2 = BattleNetDownload.launchOf(
             BattleNet.title("s2")!!,
