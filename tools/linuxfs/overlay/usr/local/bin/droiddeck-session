@@ -1809,9 +1809,24 @@ case $mode in
             _dd_rest=0
           fi
         }
+        # The four biggest processes this user runs, the phone app among them, with the GPU memory the kernel counts for each.
+        dd_memory_top() {
+          local _rss _name _pid _gpu _f _v _out=""
+          while read -r _rss _name _pid; do
+            _gpu=0
+            for _f in /sys/class/kgsl/kgsl/proc/"$_pid"/gpumem_mapped /sys/class/kgsl/kgsl/proc/"$_pid"/gpumem_unmapped; do
+              [ -r "$_f" ] && read -r _v < "$_f" || continue
+              case $_v in ''|*[!0-9]*) continue ;; esac
+              _gpu=$((_gpu + _v / 1048576))
+            done
+            _out+="${_out:+, }$_name $((_rss / 1024)) MB"
+            [ "$_gpu" = 0 ] || _out+=" + GPU $_gpu MB"
+          done < <(awk '/^Name:/ { n = $2 } /^VmRSS:/ { split(FILENAME, a, "/"); print $2, n, a[3]; nextfile }' /proc/[0-9]*/status 2>/dev/null | sort -rn | head -4)
+          printf '%s' "$_out"
+        }
         dd_memory_note() {
           [ $((_dd_note_client + _dd_note_session)) -ge $((16 * 1024)) ] && [ $((SECONDS - _dd_noted_at)) -ge 5 ] || return 0
-          step "memory: available $((_dd_available / 1024)) MB, falling $((_dd_rate / 1024)) MB/s, compressed $((_dd_note_client / 1024)) MB of the client and $((_dd_note_session / 1024)) MB of the session"
+          step "memory: available $((_dd_available / 1024)) MB, falling $((_dd_rate / 1024)) MB/s, compressed $((_dd_note_client / 1024)) MB of the client and $((_dd_note_session / 1024)) MB of the session; largest: $(dd_memory_top)"
           _dd_note_client=0 _dd_note_session=0 _dd_noted_at=$SECONDS
         }
         dd_client_readback() {

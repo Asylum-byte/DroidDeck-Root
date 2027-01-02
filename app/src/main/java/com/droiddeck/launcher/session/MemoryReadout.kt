@@ -214,6 +214,7 @@ internal object MemoryReadout {
 object MemoryLog {
     private const val TAG = "Memory"
     private const val PERIOD_MS = 10_000L
+    private const val TOP_PROCESSES = 6
     private const val MAPPED_GPU_KEEP_MS = 55_000L
     @Volatile private var thread: Thread? = null
 
@@ -222,6 +223,36 @@ object MemoryLog {
             "swap ${device.swapUsedKb / 1024}/${device.swapTotalKb / 1024} MB | game ${split.gameKb / 1024}, " +
             "droiddeck ${split.droiddeckKb / 1024}, android ${MemoryReadout.androidKb(device, split) / 1024}, " +
             "gpu ${split.gpuKb?.div(1024) ?: "?"} MB"
+
+    /** The kernel's GPU counters and the session's largest processes, resident and swapped, for the detailed logs. */
+    internal data class Usage(val name: String, val residentKb: Long, val swappedKb: Long, val gpuMappedKb: Long = 0)
+
+    internal fun detail(meminfo: String, processes: List<Usage>): String {
+        fun field(name: String) = Regex("""(?m)^$name:\s+(\d+) kB""").find(meminfo)?.groupValues?.get(1)?.toLongOrNull()
+        val gpu = listOfNotNull(field("GPUUsed")?.let { "gpu used ${it / 1024}" }, field("KGSLCached")?.let { "kgsl cached ${it / 1024}" })
+        val top = processes.sortedByDescending { it.residentKb + it.swappedKb }.take(TOP_PROCESSES)
+            .joinToString(", ") { "${it.name} ${it.residentKb / 1024}+${it.swappedKb / 1024}" }
+        val mapped = processes.filter { it.gpuMappedKb >= 1024 }.sortedByDescending { it.gpuMappedKb }.take(TOP_PROCESSES)
+            .joinToString(", ") { "${it.name} ${it.gpuMappedKb / 1024}" }
+        return (gpu + listOfNotNull(
+            top.takeIf { it.isNotEmpty() }?.let { "largest (resident+swapped MB): $it" },
+            mapped.takeIf { it.isNotEmpty() }?.let { "GPU mapped MB: $it" },
+        )).joinToString(" | ")
+    }
+
+    private fun processes(): List<Usage> {
+        val uid = android.os.Process.myUid()
+        fun field(status: String, name: String) =
+            Regex("""(?m)^$name:\s+(\d+) kB""").find(status)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+        return File("/proc").listFiles()?.mapNotNull { dir ->
+            if (dir.name.toIntOrNull() == null) return@mapNotNull null
+            val status = runCatching { File(dir, "status").readText() }.getOrNull() ?: return@mapNotNull null
+            if (Regex("""(?m)^Uid:\s+(\d+)""").find(status)?.groupValues?.get(1)?.toIntOrNull() != uid) return@mapNotNull null
+            val name = Regex("""(?m)^Name:\s+(.+)$""").find(status)?.groupValues?.get(1)?.trim() ?: return@mapNotNull null
+            val gpu = runCatching { File(dir, "maps").useLines { MemoryReadout.gpuMappedKb(it) } }.getOrDefault(0L)
+            Usage(name, MemoryReadout.residentKb(status), field(status, "VmSwap"), gpu)
+        }.orEmpty()
+    }
 
     private val STATE = Regex("""used \d+/(\d+) MB, available (\d+) MB, swap (\d+)/(\d+) MB \| game """)
 
@@ -237,6 +268,8 @@ object MemoryLog {
         start(
             sample = {
                 MemoryReadout.device()?.let { android.util.Log.i(TAG, line(it, MemoryReadout.split(mapped))) }
+                runCatching { detail(File("/proc/meminfo").readText(), processes()) }.getOrNull()
+                    ?.takeIf { it.isNotEmpty() }?.let { android.util.Log.i(TAG, it) }
                 com.droiddeck.launcher.core.FreedMemory.check()
             },
             awaitNextTick = { Thread.sleep(PERIOD_MS) },
