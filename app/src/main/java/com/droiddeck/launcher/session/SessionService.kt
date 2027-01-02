@@ -1635,6 +1635,7 @@ class SessionService : Service() {
             guest.add("DD_CURSOR_SIZE_PERCENT=${SessionPrefs.cursorSizePercent(this)}")
         }
         relativeMouseForSession().takeIf { it != 0 }?.let { guest.add("gamescope_relative_mouse=$it") }
+        if (SessionState.mode == MODE_STEAM) guest.add("gamescope_touch_cursor=" + com.droiddeck.launcher.input.TouchGestureConfig.gamescopeTouchCursor(SessionPrefs.directCursor(this)))
         if (com.droiddeck.launcher.core.ZramSupport.supported()) {
             guest.add("DD_ZRAM=1")
         }

@@ -93,7 +93,7 @@ struct vkp_image {
     void *map;
     AHardwareBuffer *android_buffer;
     uintptr_t linear_buf, linear_mem;
-    int staged, in_general;
+    int staged, in_general, shm_dirty; uint64_t shm_flight;
     struct vkp_image *next_moved;
     const void *cpu_src;
     void *cpu_dst;
