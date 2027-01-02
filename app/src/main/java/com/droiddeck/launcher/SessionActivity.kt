@@ -3441,6 +3441,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         Thread({
             val message = try {
                 GameEnvironmentStore.setGameLocale(this, appId.toString(), locale)
+                com.droiddeck.launcher.settings.SettingsCopy.refreshAsync(this) // The session may have been left already.
                 getString(R.string.comp_game_saved_next, name)
             } catch (error: Exception) {
                 Log.w(TAG, "Could not save the locale for $appId", error)
@@ -8177,6 +8178,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     override fun onPictureInPictureModeChanged(inPip: Boolean, newConfig: android.content.res.Configuration) {
         super.onPictureInPictureModeChanged(inPip, newConfig)
         if (::pip.isInitialized) pip.changed(inPip)
+        // Android can put off onPause for as long as the picture-in-picture window is there.
+        if (inPip) com.droiddeck.launcher.settings.SettingsCopy.refreshAsync(this)
         if (!inPip && surfaceW > 0) resizeOutputForWindow(surfaceW, surfaceH)
         applyUnfoldedControls()
         updateGlassesScreen()
@@ -8460,6 +8463,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         cancelFocusReclaim()
         departureCleanup()
         com.droiddeck.launcher.session.KeepTopActivity.end()
+        com.droiddeck.launcher.settings.SettingsCopy.refreshAsync(this)
         super.onPause()
     }
 

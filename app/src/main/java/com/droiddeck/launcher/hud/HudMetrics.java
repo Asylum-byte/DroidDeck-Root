@@ -517,16 +517,22 @@ public class HudMetrics {
         public final Integer percent;
         public final Integer tempC;
         public final String runtimeText;
+        /** Nothing is plugged in, so the watts are what the whole device uses. */
+        public final boolean onBattery;
 
         Battery(float watts, boolean charging) {
             this(watts, charging, null, null, null);
         }
         Battery(float watts, boolean charging, Integer percent, Integer tempC, String runtimeText) {
+            this(watts, charging, percent, tempC, runtimeText, false);
+        }
+        Battery(float watts, boolean charging, Integer percent, Integer tempC, String runtimeText, boolean onBattery) {
             this.watts = watts;
             this.charging = charging;
             this.percent = percent;
             this.tempC = tempC;
             this.runtimeText = runtimeText;
+            this.onBattery = onBattery;
         }
     }
 
@@ -644,7 +650,8 @@ public class HudMetrics {
         if (st == BatteryManager.BATTERY_STATUS_FULL || (percent != null && percent >= 100)) runtimeText = "Full";
         else if (charging) runtimeText = "Charging";
         else runtimeText = BatteryRuntimeEstimator.formatDuration(runtimeHours);
-        return new Battery(watts, charging, percent, tempC, runtimeText);
+        boolean onBattery = !charging && status.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) == 0;
+        return new Battery(watts, charging, percent, tempC, runtimeText, onBattery);
     }
 
     private static float currentRawToAmps(long raw) {
@@ -853,7 +860,8 @@ public class HudMetrics {
         Battery android = collectBattery();
         MangoReadings.Battery bat = m.battery();
         return bat == null ? android : new Battery(bat.getWatts(), bat.getCharging(),
-            bat.getPercent() != null ? bat.getPercent() : android.percent, android.tempC, bat.getRuntimeText());
+            bat.getPercent() != null ? bat.getPercent() : android.percent, android.tempC, bat.getRuntimeText(),
+            android.onBattery && !bat.getCharging());
     }
 
     private Snapshot mangoSnapshot(MangoReadings m, List<String> rows) {
@@ -867,7 +875,7 @@ public class HudMetrics {
         long used = mem != null ? mem.getUsedBytes() : 0L;
         long total = mem != null ? mem.getTotalBytes() : 0L;
         boolean wantBattery = all || rows.contains("showBattery") || rows.contains("showBatteryTime")
-            || rows.contains("showBatteryTemp") || rows.contains("showPower");
+            || rows.contains("showBatteryTemp") || rows.contains("showPower") || rows.contains("showFrameEnergy");
         if (!wantBattery) {
             batteryRuntimeEstimator.reset();
             lastBatteryDischarging = null;

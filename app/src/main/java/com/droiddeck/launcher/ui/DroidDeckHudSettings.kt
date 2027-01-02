@@ -91,7 +91,8 @@ internal fun DroidDeckHudSettings(host: MenuHost, a: DrawerActions, track: (Stri
     SettingsGroup(stringResource(R.string.hud_group_metrics), key = "performance-hud-metrics") {
         ActionRow(stringResource(R.string.hud_group_metrics), null, stringResource(R.string.common_edit),
             onClick = { editing = true }, modifier = track("hud-readings"))
-        val rows = DroidDeckHudSize.rowsFor(DroidDeckHudSize.from(cfg["hudSize"]), cfg)
+        // The graph has its own switch above and always stays with the FPS number.
+        val rows = DroidDeckHudSize.rowsFor(DroidDeckHudSize.from(cfg["hudSize"]), cfg) - "showFPSGraph"
         SettingsRow(stringResource(R.string.hud_readings_shown), null) {
             Text(stringResource(R.string.hud_readings_count, rows.count { on(it) }, rows.size),
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -194,6 +195,7 @@ private val METRICS = listOf(
     HudMetric("showBattery", R.string.hud_metric_battery),
     HudMetric("showBatteryTime", R.string.hud_metric_battery_time),
     HudMetric("showPower", R.string.hud_metric_power),
+    HudMetric("showFrameEnergy", R.string.hud_metric_frame_energy),
     HudMetric("showFPS", R.string.drawer_hud_fps),
     HudMetric("showFPSGraph", R.string.hud_metric_graph),
     HudMetric("showLatency", R.string.hud_metric_latency),

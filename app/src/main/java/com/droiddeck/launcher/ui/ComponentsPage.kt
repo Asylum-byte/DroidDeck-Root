@@ -1471,6 +1471,7 @@ private fun GameComponentOverrides(
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun GamePackageRow(
     comp: String,
@@ -1496,8 +1497,10 @@ private fun GamePackageRow(
             else stringResource(R.string.comp_game_component_runtime, proton.name)
         } else stringResource(R.string.comp_game_component_override, selected.version),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box {
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(Modifier.align(Alignment.CenterVertically)) {
                 ValueChip(
                     if (runtimeManaged) stringResource(R.string.gpu_system_powervr) else selected?.version ?: stringResource(R.string.comp_game_use_general),
                     open && enabled,
@@ -1519,7 +1522,9 @@ private fun GamePackageRow(
                 }
             }
             if (onRuntimeOptions != null) {
-                SecondaryButton(stringResource(R.string.comp_game_runtime_options), enabled = !busy, onClick = onRuntimeOptions)
+                Box(Modifier.align(Alignment.CenterVertically)) {
+                    SecondaryButton(stringResource(R.string.comp_game_runtime_options), enabled = !busy, onClick = onRuntimeOptions)
+                }
             }
         }
     }

@@ -84,6 +84,54 @@ fun RuntimeActionsDialog(onRepair: () -> Unit, onRemove: () -> Unit, onDismiss: 
 }
 
 @Composable
+internal fun SettingsFileGroup(host: MenuHost, copying: Boolean, onExport: () -> Unit, onImport: () -> Unit, onCopy: (Boolean) -> Unit) {
+    SettingsGroup(stringResource(R.string.setup_group_settings_file)) {
+        ActionRow(stringResource(R.string.settings_export), stringResource(R.string.settings_export_hint),
+            stringResource(R.string.screen_key_layout_export), onExport, sideBySide = true)
+        ActionRow(stringResource(R.string.settings_import), stringResource(R.string.settings_import_hint),
+            stringResource(R.string.companion_import_action), onImport, sideBySide = true)
+        ToggleRow(host, "settings-copy", stringResource(R.string.settings_copy),
+            stringResource(R.string.settings_copy_hint, "DroidDeck/settings.json"), copying, sideBySide = true, onChange = onCopy)
+    }
+}
+
+@Composable
+internal fun SettingsFileDialogs(menu: com.droiddeck.launcher.settings.SettingsFileMenu) {
+    val picked = menu.picked
+    val found = menu.found
+    if (picked != null) SettingsFileDialog(
+        picked, stringResource(R.string.settings_import_title), stringResource(R.string.companion_import_action), stringResource(R.string.common_cancel),
+        onUse = { menu.use(picked) }, onDecline = menu::dismissPicked, onDismiss = menu::dismissPicked,
+    ) else if (found != null && menu.offering()) SettingsFileDialog(
+        found, stringResource(R.string.settings_restore_title), stringResource(R.string.common_restore), stringResource(R.string.fm_conflict_skip),
+        onUse = { menu.use(found) }, onDecline = menu::decline, onDismiss = menu::askLater,
+    )
+}
+
+@Composable
+internal fun SettingsFileDialog(
+    content: com.droiddeck.launcher.settings.SettingsContent, title: String, use: String, decline: String,
+    onUse: () -> Unit, onDecline: () -> Unit, onDismiss: () -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.settings_import_body, content.device, content.app,
+                    android.text.format.DateFormat.getDateFormat(context).format(java.util.Date(content.savedAt))))
+                val skipped = content.notUsable + content.otherDevice
+                Text(stringResource(R.string.settings_import_count, content.size + skipped))
+                if (skipped > 0) Text(stringResource(R.string.settings_import_skipped, skipped))
+            }
+        },
+        confirmButton = { TextButton(onClick = onUse, modifier = Modifier.focusGlide(CircleShape)) { Text(use) } },
+        dismissButton = { TextButton(onClick = onDecline, modifier = Modifier.focusGlide(CircleShape)) { Text(decline) } },
+    )
+}
+
+@Composable
 fun ResetSettingsDialog(onConfirm: (gameProfiles: Boolean) -> Unit, onDismiss: () -> Unit) {
     var gameProfiles by remember { mutableStateOf(false) }
     AlertDialog(

@@ -95,6 +95,14 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutModifier
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -110,6 +118,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -489,10 +498,12 @@ fun ValueChip(text: String, open: Boolean, enabled: Boolean = true, modifier: Mo
             .alpha(if (enabled) 1f else 0.5f)
             .hoverable(src).clickable(role = androidx.compose.ui.semantics.Role.Button, interactionSource = src, indication = LocalIndication.current, enabled = enabled, onClick = onClick)
             .controllerConfirm(enabled = enabled, onClick = onClick)
-            .padding(horizontal = if (compact) 10.dp else 12.dp, vertical = if (compact) 6.dp else 8.dp),
+            .padding(horizontal = if (compact) 10.dp else 12.dp, vertical = if (compact) 6.dp else 8.dp)
+            .ownWidthWhenUnbounded(),
     ) {
         AnimatedContent(
             targetState = text,
+            modifier = Modifier.weight(1f, fill = false),
             transitionSpec = { (fadeIn(Motion.tw(260)) + slideInVertically(Motion.tw(260)) { it / 2 }) togetherWith (fadeOut(Motion.tw(160)) + slideOutVertically(Motion.tw(160)) { -it / 2 }) },
             label = "chipText",
         ) { t -> Text(t, fontSize = if (compact) 12.sp else 13.sp,
@@ -530,23 +541,65 @@ fun SettingsGroup(
 }
 
 @Composable
+private fun LabelledControl(modifier: Modifier = Modifier, spacing: Dp = 0.dp, control: @Composable () -> Unit, label: @Composable () -> Unit) {
+    Layout(
+        modifier = modifier.fillMaxWidth(),
+        content = {
+            Box { label() }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing)) { control() }
+        },
+    ) { (labelPart, controlPart), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val bounded = constraints.hasBoundedWidth
+        val controlBox = controlPart.measure(
+            if (bounded) loose.copy(maxWidth = controlWidthLimit(constraints.maxWidth, labelPart.minIntrinsicWidth(Constraints.Infinity)))
+            else loose)
+        val labelBox = labelPart.measure(
+            if (bounded) loose.copy(maxWidth = (constraints.maxWidth - controlBox.width).coerceAtLeast(0)) else loose)
+        val width = if (bounded) constraints.maxWidth else maxOf(constraints.minWidth, labelBox.width + controlBox.width)
+        val height = maxOf(labelBox.height, controlBox.height, constraints.minHeight)
+        layout(width, height) {
+            labelBox.placeRelative(0, (height - labelBox.height) / 2)
+            controlBox.placeRelative(width - controlBox.width, (height - controlBox.height) / 2)
+        }
+    }
+}
+
+private object ReservesNoWidth : LayoutModifier {
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int = 0
+}
+
+private fun Modifier.ownWidthWhenUnbounded() = layout { measurable, constraints ->
+    val placeable = measurable.measure(
+        if (constraints.hasBoundedWidth) constraints
+        else constraints.copy(maxWidth = measurable.maxIntrinsicWidth(constraints.maxHeight).coerceAtLeast(constraints.minWidth)))
+    layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+}
+
+internal fun controlWidthLimit(rowWidth: Int, widestWord: Int): Int = rowWidth - widestWord.coerceIn(0, rowWidth / 2)
+
+@Composable
 fun SettingsRow(label: String, hint: String?, highlighted: Boolean = false, hintLines: Int? = null, stacked: Boolean = false, tightControlSpacing: Boolean = false, sideBySide: Boolean = false, control: @Composable () -> Unit) {
     val compact = LocalCompactSettings.current
     val colors = MaterialTheme.colorScheme
     val pal = LocalPalette.current
     val bg by animateColorAsState(if (highlighted) pal.signal.copy(alpha = 0.10f) else Color.Transparent, Motion.tw(200), label = "rowBg")
     val hintText: @Composable (androidx.compose.ui.unit.TextUnit) -> Unit = { size ->
-        Text(hint ?: "", fontSize = size, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp),
+        Text(hint ?: "", fontSize = size, color = colors.onSurfaceVariant, modifier = ReservesNoWidth.padding(top = 2.dp),
             lineHeight = if (compact) 14.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
             minLines = hintLines ?: 1, maxLines = hintLines ?: Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
     }
     if (compact && !stacked && !sideBySide) Column(
         modifier = Modifier.searchTarget(label).fillMaxWidth().background(bg).padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LabelledControl(spacing = 8.dp, control = control) {
             Text(label, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground,
-                modifier = Modifier.weight(1f))
-            control()
+                modifier = Modifier.padding(end = 8.dp))
         }
         if (hint != null || hintLines != null) hintText(11.sp)
     } else if (stacked || (LocalNarrowPane.current && !sideBySide)) Column(
@@ -559,15 +612,14 @@ fun SettingsRow(label: String, hint: String?, highlighted: Boolean = false, hint
             fontWeight = FontWeight.SemiBold, color = colors.onBackground)
         if (hint != null || hintLines != null) hintText(if (compact) 11.sp else 13.sp)
         Box(Modifier.padding(top = if (tightControlSpacing) 2.dp else if (compact) 6.dp else 8.dp)) { control() }
-    } else Row(
-        verticalAlignment = Alignment.CenterVertically,
+    } else LabelledControl(
         modifier = Modifier.searchTarget(label).fillMaxWidth().background(bg).padding(horizontal = 14.dp, vertical = 11.dp),
+        control = control,
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+        Column(modifier = Modifier.padding(end = 12.dp)) {
             Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground)
             if (hint != null || hintLines != null) hintText(12.5.sp)
         }
-        control()
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(pal.line))
 }
