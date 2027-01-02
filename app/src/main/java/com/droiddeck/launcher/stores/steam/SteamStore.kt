@@ -194,6 +194,7 @@ internal object SteamStore {
                     val answer = SteamEngine.library(app)
                     if (!answer.optBoolean("ok")) {
                         val error = answer.optString("error")
+                        StoresState.logLine("Steam: the library could not be read ($error)")
                         post(gen) { StoresState.status.remove(Store.STEAM) }
                         if (isSignInError(error)) signInFailed(app, error)
                         else post(gen) {

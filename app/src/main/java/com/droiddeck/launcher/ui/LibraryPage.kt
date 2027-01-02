@@ -600,7 +600,7 @@ internal fun LibraryPage(
 
     val open = selected.takeIf { it.startsWith(if (soundMode) "sound:" else "app:") }
     val back = { onSelect(if (soundMode) "soundtracks" else "games") }
-    BackHandler(enabled = open == null && LibraryView.query.isNotEmpty()) { LibraryView.query = "" }
+    BackHandler(enabled = open == null && LibraryView.query.isNotEmpty() && !ManageStores.open) { LibraryView.query = "" }
     BackHandler(enabled = open != null) { back() }
     val lead = remember { FocusRequester() }
     var detailFocused by remember { mutableStateOf(false) }

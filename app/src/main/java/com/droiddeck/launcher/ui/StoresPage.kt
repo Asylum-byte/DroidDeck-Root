@@ -681,7 +681,7 @@ internal fun Storefront(
     clearSearchFocus: Boolean,
     onQuery: (String) -> Unit, onOpen: (String) -> Unit,
 ) {
-    BackHandler(enabled = query.isNotEmpty() && !clearSearchFocus) { onQuery("") }
+    BackHandler(enabled = query.isNotEmpty() && !clearSearchFocus && !ManageStores.open) { onQuery("") }
     val ctx = LocalContext.current
     val library = StoresState.library[store] ?: emptyList()
     val shelves = StoresState.shelves[store]
