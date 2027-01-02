@@ -1376,7 +1376,8 @@ private fun GameComponentOverrides(
                     onPick = onFexPreset,
                 )
             }
-            GamePackageRow(
+            // A FEX package is put in Proton's folder; an x86 Linux build runs on the system's or Steam's own FEX.
+            if (!native) GamePackageRow(
                 comp = "fex",
                 packages = ComponentsManager.forTool("fex", protonChoice?.dir ?: generalProton?.dir?.name, packages, componentChoices["fex"]) { it.file },
                 selectedFile = componentChoices["fex"],
