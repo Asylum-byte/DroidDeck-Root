@@ -39,6 +39,10 @@ fails, the frame goes to the layer flagged `WLFSR4_FLAG_XESS_FALLBACK` (FSR 3.1 
 FidelityFX games on Vulkan (FSR 2 / 3, the FFX API) pass images without the views XeSS's Vulkan entry needs, so
 their frames always take that fallback.
 
+The FidelityFX API bridge implements upscaling only. Other contexts (frame generation, its swapchain) and their
+calls go to the game's own DLL, loaded from a copy named `droiddeck_<name>.dll` in the Windows temp folder: the
+original name would load the bridge again. Without a game DLL those contexts fail with `FFX_API_RETURN_NO_PROVIDER`.
+
 ## Build
 
 ```sh
