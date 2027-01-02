@@ -591,8 +591,9 @@ object StorageState {
             }
             if (!on) SessionPrefs.setAllOnCard(app, false)
             left.keys.forEach { SessionPrefs.setOnCard(app, it, it in was) }
+            val needed = left.values.filterIsInstance<CardFolders.NoSpace>().sumOf { it.needed }
             left.values.firstOrNull()?.let { e ->
-                main.post { lastError = if (e is CardFolders.NoSpace) app.getString(R.string.storage_card_no_space, format(e.needed)) else errorMessage(e) }
+                main.post { lastError = if (needed > 0) app.getString(R.string.storage_card_no_space, format(needed)) else errorMessage(e) }
             }
         }
         on
