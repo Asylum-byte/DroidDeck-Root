@@ -176,7 +176,7 @@ int main(void) {
 
     void *dispatch = &dispatch;
     VkDevice device = (VkDevice)&dispatch;
-    g_dev[0] = (struct dev){device, mock_proc, NULL, 1, 0, 0, 0};
+    g_dev[0] = (struct dev){.handle = device, .gdpa = mock_proc, .active = 1};
 
     VkFormat formats[] = {VK_FORMAT_R8G8B8A8_SRGB, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_B8G8R8A8_UNORM};
     VkImageFormatListCreateInfo list = {VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO, NULL, 3, formats};
