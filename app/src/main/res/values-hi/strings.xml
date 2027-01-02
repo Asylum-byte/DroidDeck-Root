@@ -773,6 +773,7 @@
     <string name="hud_metric_battery">बैटरी लेवल</string>
     <string name="hud_metric_battery_time">बैटरी का शेष समय</string>
     <string name="hud_metric_power">पावर खपत</string>
+    <string name="hud_metric_frame_energy">प्रति फ़्रेम ऊर्जा</string>
     <string name="hud_metric_network">नेटवर्क</string>
     <string name="hud_metric_resolution">रिज़ॉल्यूशन</string>
     <string name="hud_metric_proton">Proton वर्शन</string>

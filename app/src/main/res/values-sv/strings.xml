@@ -773,6 +773,7 @@
     <string name="hud_metric_battery">Batterinivå</string>
     <string name="hud_metric_battery_time">Återstående batteritid</string>
     <string name="hud_metric_power">Strömförbrukning</string>
+    <string name="hud_metric_frame_energy">Energi per bild</string>
     <string name="hud_metric_network">Nätverk</string>
     <string name="hud_metric_resolution">Upplösning</string>
     <string name="hud_metric_proton">Proton-version</string>

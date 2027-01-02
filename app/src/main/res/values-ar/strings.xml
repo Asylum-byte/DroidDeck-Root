@@ -781,6 +781,7 @@
     <string name="hud_metric_battery">مستوى البطارية</string>
     <string name="hud_metric_battery_time">الوقت المتبقي لعمر البطارية</string>
     <string name="hud_metric_power">استهلاك الطاقة</string>
+    <string name="hud_metric_frame_energy">الطاقة لكل إطار</string>
     <string name="hud_metric_network">الشبكة</string>
     <string name="hud_metric_resolution">الدقة</string>
     <string name="hud_metric_proton">إصدار Proton</string>

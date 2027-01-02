@@ -773,6 +773,7 @@
     <string name="hud_metric_battery">Ниво на батерията</string>
     <string name="hud_metric_battery_time">Оставащо време на батерията</string>
     <string name="hud_metric_power">Консумация на енергия</string>
+    <string name="hud_metric_frame_energy">Енергия на кадър</string>
     <string name="hud_metric_network">Мрежа</string>
     <string name="hud_metric_resolution">Разделителна способност</string>
     <string name="hud_metric_proton">Версия на Proton</string>

@@ -771,6 +771,7 @@
     <string name="hud_metric_battery">電池電量</string>
     <string name="hud_metric_battery_time">剩餘電池續航時間</string>
     <string name="hud_metric_power">功耗</string>
+    <string name="hud_metric_frame_energy">每幀能耗</string>
     <string name="hud_metric_network">網路</string>
     <string name="hud_metric_resolution">解析度</string>
     <string name="hud_metric_proton">Proton 版本</string>
