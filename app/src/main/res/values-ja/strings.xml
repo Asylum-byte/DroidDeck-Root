@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">トラックパッド</string>
     <string name="mode_touch_direct">ダイレクト</string>
     <string name="mode_touch_note">自動：デスクトップではトラックパッド、Steamではダイレクトタッチを使用します。</string>
+    <string name="mode_touchpad_clicks">トラックパッドのクリック</string>
+    <string name="mode_touchpad_clicks_hint">トラックパッドモードでは、タップ、ダブルタップ、長押しでクリックします。オフにすると、クリックせずにポインターを動かせます。</string>
     <string name="mode_pen">ペン</string>
     <string name="mode_pen_mouse">マウス</string>
     <string name="mode_pen_touch">タッチ</string>
@@ -355,7 +357,7 @@
     <string name="mode_suspend_note">自動ではバックグラウンドで一時停止し、表示すると再開します。手動では「再開」をタップするまで待機します。「しない」では実行し続けます。</string>
     <string name="mode_startup">起動</string>
     <string name="mode_startup_session">起動時に開く</string>
-    <string name="mode_startup_session_hint">DroidDeck の起動時にこのセッションを開始します。</string>
+    <string name="mode_startup_session_hint">DroidDeck の起動時にこの画面またはセッションを開きます。</string>
     <string name="mode_decky_checking">リリースを確認中…</string>
     <string name="mode_decky_ready">%1$sをインストールする準備ができました。</string>
     <string name="mode_decky_none">互換性のあるバージョンが見つかりません。後でもう一度お試しください。</string>
@@ -1125,6 +1127,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">更新%1$s</string>
     <string name="upd_install_button">インストール%1$s</string>
     <string name="upd_install_anyway">それでも安定版 %1$sをインストール</string>
@@ -1412,10 +1415,11 @@
     <string name="redmagic_app_held">RedMagic の設定: %1$s</string>
     <string name="redmagic_app_other">RedMagic 独自の値（%1$s）</string>
     <string name="redmagic_app_failed">RedMagic のモードを読み取りまたは設定できませんでした: %1$s</string>
+    <string name="redmagic_app_hint">%1$s に対する RedMagic 側のモードです。DroidDeck 以外からゲームを開いたときにも適用されます。</string>
     <string name="redmagic_live_hint_game">このゲーム用に保存されるため、起動時の設定も変わります。すぐに適用され、セッション終了時に元に戻ります。</string>
     <string name="redmagic_live_hint_default">実行中のゲームがないため、すべてのゲームの既定値が変わります。すぐに適用されます。</string>
-    <string name="redmagic_live_diablo">DroidDeck で Diablo がオンになっているため、モードは RedMagic のオーバーレイで設定します。</string>
-    <string name="redmagic_live_not_listed">RedMagic に DroidDeck 用のモードが登録されていないため、変更できるものがありません。</string>
+    <string name="redmagic_app_diablo">%1$s で Diablo がオンになっているため、モードは RedMagic のオーバーレイで設定します。</string>
+    <string name="redmagic_app_not_listed">RedMagic に %1$s 用のモードが登録されていないため、変更できるものがありません。</string>
     <string name="ctrl_dead_zone">スティックのデッドゾーン</string>
     <string name="ctrl_steam_button">Steamボタン</string>
     <string name="ctrl_qam_button">QAMボタン</string>
@@ -1471,6 +1475,9 @@
     <string name="content_also_in">%1$sにもあります</string>
     <string name="content_page_gone">このページは存在しません。左側からセクションを選択してください。</string>
     <string name="content_open_desktop">デスクトップを開く</string>
+    <string name="content_open_terminal">ターミナルを開く</string>
+    <string name="terminal_session">ターミナルセッション</string>
+    <string name="terminal_hint">Linuxセッション内のシェルです。デスクトップや Steam へのログインは不要です。</string>
     <string name="content_install_open_desktop">インストールしてデスクトップを開く</string>
     <string name="desktop_remove_title">デスクトップをアンインストール</string>
     <string name="desktop_remove_text">デスクトップと同梱のアプリを削除します。ゲーム、追加したアプリ、設定、共有ライブラリは保持されます。</string>
@@ -1572,6 +1579,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">ライブラリ</string>
     <string name="rail_desktop">デスクトップ</string>
+    <string name="rail_terminal">ターミナル</string>
     <string name="rail_store">ストア</string>
     <string name="rail_components">コンポーネント</string>
     <string name="rail_apps">アプリ</string>
@@ -1645,6 +1653,8 @@
     <string name="pip_not_ready">セッションの準備ができたらピクチャーインピクチャーを使用できます。</string>
     <string name="pip_permission">Android設定でDroidDeckのピクチャーインピクチャーを許可してください。</string>
     <string name="pip_unavailable">Androidがピクチャーインピクチャーを開けませんでした。</string>
+    <string name="split_open_beside">分割画面で開く</string>
+    <string name="game_more">その他</string>
     <string name="game_edit_art">アートを編集</string>
     <string name="game_unhide">非表示を解除</string>
     <string name="game_hide_failed">Steamと同期できませんでした。Steamを終了してもう一度お試しください。</string>
@@ -1753,6 +1763,7 @@
     <string name="upd_no_download">このビルドには、このDroidDeckコピー用のダウンロードがありません</string>
     <string name="upd_stop_first">実行中のセッションを停止してから更新してください</string>
     <string name="upd_stage_downloading">ダウンロード中</string>
+    <string name="upd_stage_paused">ダウンロード一時停止中</string>
     <string name="upd_stage_installing">インストール中</string>
     <string name="upd_stage_confirm">確認を待機中</string>
     <string name="epic_copy_code">authorizationCode の後の英数字を長押ししてコピーし、ここに戻ってください</string>
@@ -1821,9 +1832,11 @@
     <string name="session_swap_failed">置き換えに失敗しました：%1$s</string>
     <string name="session_profile_save_failed">プロファイルの保存に失敗しました：%1$s</string>
     <string name="session_desktop_paused">デスクトップは一時停止中です</string>
+    <string name="session_terminal_paused">ターミナルは一時停止中です</string>
     <string name="session_named_paused">%1$sは一時停止中です</string>
     <string name="session_program_paused">プログラムは一時停止中です</string>
     <string name="session_starting_desktop">デスクトップを起動中</string>
+    <string name="session_starting_terminal">ターミナルを起動中</string>
     <string name="session_starting_named">%1$sを起動中</string>
     <string name="session_starting_program">プログラムを起動中</string>
     <string name="session_no_logs">このセッションのログはありません。</string>
@@ -1852,6 +1865,7 @@
     <string name="session_ended_named">%1$sが予期せず停止しました。バグレポートにログを添付して共有するか、もう一度お試しください。</string>
     <string name="session_ended_program">プログラムが予期せず停止しました。バグレポートにログを添付して共有するか、もう一度お試しください。</string>
     <string name="session_ended_desktop">デスクトップが予期せず停止しました。バグレポートにログを添付して共有するか、もう一度お試しください。</string>
+    <string name="session_ended_terminal">ターミナルが予期せず停止しました。バグレポートにログを添付して共有するか、もう一度お試しください。</string>
     <string name="session_ended_detail">終了ステータス %1$d · %2$s</string>
     <string name="session_ended_no_log">ログなし</string>
     <plurals name="session_hint_enosys">
@@ -2057,6 +2071,8 @@
     <string name="swap_screens_unavailable">下部画面は今は空いていません</string>
     <string name="swap_game_screen_group">ゲーム画面</string>
     <string name="swap_game_screen">ゲームを表示する画面</string>
+    <string name="monitor_resolution">モニターの解像度</string>
+    <string name="monitor_resolution_hint">ゲームはSteamで設定した解像度を使用します。</string>
     <string name="swap_game_screen_top">上部画面</string>
     <string name="swap_game_screen_bottom">下部画面</string>
     <string name="bottom_page_downloads">ダウンロード</string>
@@ -2791,6 +2807,7 @@
     <string name="stores_itch_tag_add">タグを追加</string>
     <string name="stores_itch_tag_title">タグで絞り込む</string>
     <string name="stores_itch_browse_failed">itch.io のゲームを読み込めませんでした</string>
+    <string name="stores_itch_full_search">itch.io で詳細検索を開く</string>
     <string name="stores_itch_archive">%1$s 形式のアーカイブには対応していません</string>
     <string name="stores_itch_download_failed">itch.io が HTTP %1$d を返しました</string>
     <string name="stores_itch_pick_title">バージョンを選択</string>
@@ -4654,6 +4671,7 @@
     <string name="settings_place_settings">設定</string>
     <string name="settings_place_drawer">ゲーム内メニュー</string>
     <string name="settings_place_sheet">Steamまたはデスクトップのオプション（上にスワイプ）</string>
+    <string name="settings_place_steam_sheet">Steamのオプション（上にスワイプ）</string>
     <string name="settings_place_steam_qam">Steamクイックメニュー（•••）</string>
     <string name="dev_group_diagnostics">診断</string>
     <string name="dev_group_previews">UIプレビュー</string>

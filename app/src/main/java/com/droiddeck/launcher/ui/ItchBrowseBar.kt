@@ -2,6 +2,7 @@ package com.droiddeck.launcher.ui
 
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -11,11 +12,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,12 +37,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.droiddeck.launcher.R
+import com.droiddeck.launcher.stores.itch.ItchApi
 import com.droiddeck.launcher.stores.itch.ItchBrowse
 import com.droiddeck.launcher.stores.itch.ItchBrowseState
 
@@ -82,6 +91,56 @@ internal fun ItchBrowseBar() {
         onSubmit = { value -> ItchBrowse.tagSlug(value).takeIf { it.isNotEmpty() }?.let { ItchBrowseState.choose(ctx, query.copy(tags = (query.tags + it).distinct())) } },
         onDismiss = { picking = false }, id = "itch-tag",
     )
+}
+
+@Composable
+internal fun ItchSearchBar(query: String, onOpen: ((String) -> Unit)? = null) {
+    val ctx = LocalContext.current
+    val trimmed = query.trim()
+    if (trimmed.isEmpty()) return
+    val url = ItchApi.searchUrl(trimmed)
+    val colors = MaterialTheme.colorScheme
+    val pal = LocalPalette.current
+    val shape = RoundedCornerShape(10.dp)
+    val src = remember { MutableInteractionSource() }
+    val hot = rememberHot(src)
+    val open = { if (onOpen != null) onOpen(url) else openUrl(ctx, url) }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .testTag("itch-full-search")
+                .paneItem("btn:itch-full-search")
+                .downToFirstTile()
+                .heightIn(min = 40.dp)
+                .clip(shape)
+                .background(if (hot) pal.signal.copy(alpha = 0.14f) else colors.surfaceVariant)
+                .glideBorder(hot, shape, pal.signal, pal.line2)
+                .hoverable(src)
+                .clickable(interactionSource = src, indication = LocalIndication.current, role = Role.Button, onClick = open)
+                .controllerConfirm(onClick = open)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+        ) {
+            Text(
+                stringResource(R.string.stores_itch_full_search),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (hot) colors.onBackground else colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Icon(
+                Icons.AutoMirrored.Filled.OpenInNew,
+                contentDescription = null,
+                tint = if (hot) pal.signal else colors.onSurfaceVariant,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+    }
 }
 
 @Composable

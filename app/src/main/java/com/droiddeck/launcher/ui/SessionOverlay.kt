@@ -101,6 +101,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -182,6 +183,7 @@ import com.droiddeck.launcher.gpu.SteamVr
 import com.droiddeck.launcher.gpu.ScreenEffects
 import com.droiddeck.launcher.session.DesktopKeyboard
 import com.droiddeck.launcher.session.FullscreenMode
+import com.droiddeck.launcher.session.SessionDisplay
 import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.session.SlowMode
 import com.droiddeck.launcher.session.SlowModes
@@ -259,6 +261,25 @@ data class AirTriggerMenu(
     val actions: Map<AirTrigger, AirTriggerAction> = emptyMap(), val rates: Map<AirTrigger, RapidFireRate> = emptyMap(),
 )
 
+data class BesideMenu(
+    val apps: List<HomeApp.LaunchableApp> = emptyList(),
+    val onOpen: (HomeApp.LaunchableApp) -> Unit = {},
+    val onPageShown: (Boolean) -> Unit = {},
+)
+
+data class TouchControlsMenu(
+    val touchpadClicks: Boolean = true,
+    val onTouchpadClicks: (Boolean) -> Unit = {},
+    val directHoldBehavior: String = MOUSE_BEHAVIOR_CLICK,
+    val onDirectHoldBehavior: (String) -> Unit = {},
+)
+
+data class MonitorMenu(
+    val size: Pair<Int, Int>,
+    val resolution: String? = null,
+    val onResolution: (String) -> Unit = {},
+)
+
 class DrawerActions(
     val hexen: com.droiddeck.launcher.Hexen? = null,
     val nss: com.droiddeck.launcher.Hexen? = null,
@@ -300,6 +321,7 @@ class DrawerActions(
     val onSwitchProInput: () -> Unit = {},
     val touchMode: String,
     val touchAuto: String,
+    val touchControls: TouchControlsMenu = TouchControlsMenu(),
     val pen: SessionPrefs.Pen? = null,
     val onPen: (key: String, value: String) -> Unit = { _, _ -> },
     val onPenPalm: (Boolean) -> Unit = {},
@@ -336,6 +358,7 @@ class DrawerActions(
     val gameSwapAvailable: Boolean = false,
     val gameSwapBuiltIn: Boolean = true,
     val onGameOnBottom: (Boolean) -> Unit = {},
+    val monitor: MonitorMenu? = null,
     val sessionPanelsAvailable: Boolean = false,
     val desktopAvailable: Boolean = false,
     val secondScreenDisplays: List<SecondScreenDisplay>,
@@ -418,8 +441,6 @@ class DrawerActions(
     val onEditLayout: (() -> Unit)? = null,
     val onGestureSettings: () -> Unit = {},
     val touchActive: String = "",
-    val directHoldBehavior: String = MOUSE_BEHAVIOR_CLICK,
-    val onDirectHoldBehavior: (String) -> Unit = {},
     val onFexPreset: (String) -> Unit,
     val onUpscaler: (Int) -> Unit = {},
     val onPresetUpscaler: (Int) -> Unit = onUpscaler,
@@ -440,6 +461,7 @@ class DrawerActions(
     val onSecondScreenMode: (SecondScreenMode) -> Unit,
     val onSecondScreenDisplay: (Int) -> Unit,
     val onLaunchAndroidApp: (HomeApp.LaunchableApp, Int?) -> Unit,
+    val beside: BesideMenu = BesideMenu(),
     val onBackground: () -> Unit,
     val pipSupported: Boolean = false,
     val pipAutoEnter: Boolean = false,
@@ -586,6 +608,11 @@ internal fun SessionDrawer(open: Boolean, requestedPage: SessionDrawerPage, cont
     }
     LaunchedEffect(a.selectedGameProfileId) {
         if (host.open == "fex" || host.open == "locale") host.open = null
+    }
+    val sessionPageShown = open && page == SessionDrawerPage.SESSION
+    DisposableEffect(sessionPageShown) {
+        if (sessionPageShown) a.beside.onPageShown(true)
+        onDispose { if (sessionPageShown) a.beside.onPageShown(false) }
     }
     LaunchedEffect(open, page, a.componentDownloadRevision) {
         if (open && page == SessionDrawerPage.GAMES) {
@@ -933,7 +960,12 @@ private fun DrawerControllerPage(host: MenuHost, a: DrawerActions, padConnected:
     SettingsGroup(stringResource(R.string.flow_mouse_touch), key = "controller-touch", tag = noPadTag, detail = touchChoices.labelOf(a.touchMode)) {
         ChoiceRow(host, "touch", stringResource(R.string.input_touchscreen), stringResource(R.string.input_touchscreen_hint) + " " + stringResource(R.string.flow_scope_every_game),
             touchChoices, a.touchMode, chipModifier = track("touch"), onPick = a.onTouch)
-        if (a.touchActive == SessionPrefs.TOUCH_PAD) RelativeMouseRow(host, a, track("relative-mouse"))
+        if (a.touchActive == SessionPrefs.TOUCH_PAD) {
+            ToggleRow(host, "touchpad-clicks", stringResource(R.string.mode_touchpad_clicks),
+                stringResource(R.string.mode_touchpad_clicks_hint), a.touchControls.touchpadClicks,
+                chipModifier = track("touchpad-clicks"), onChange = a.touchControls.onTouchpadClicks)
+            RelativeMouseRow(host, a, track("relative-mouse"))
+        }
         if (a.touchActive == SessionPrefs.TOUCH_DIRECT)
             ToggleRow(host, "direct-cursor", stringResource(R.string.input_touch_cursor),
                 stringResource(R.string.input_touch_cursor_hint), a.directCursor,
@@ -945,7 +977,7 @@ private fun DrawerControllerPage(host: MenuHost, a: DrawerActions, padConnected:
                 listOf(MOUSE_BEHAVIOR_NONE to stringResource(R.string.gesture_hold_left),
                     MOUSE_BEHAVIOR_CLICK to stringResource(R.string.gesture_right_click),
                     MOUSE_BEHAVIOR_HOLD to stringResource(R.string.gesture_hold_right)),
-                a.directHoldBehavior, chipModifier = track("long-press"), onPick = a.onDirectHoldBehavior)
+                a.touchControls.directHoldBehavior, chipModifier = track("long-press"), onPick = a.touchControls.onDirectHoldBehavior)
         }
         ToggleRow(host, "evdev-mouse", stringResource(R.string.drawer_evdev_mouse), null, a.evdevMouse,
             chipModifier = track("evdev-mouse"), onChange = a.onEvdevMouse)
@@ -1400,17 +1432,13 @@ private fun DrawerSessionPage(host: MenuHost, a: DrawerActions, track: (String) 
         if (a.androidApps.isEmpty()) {
             Text(stringResource(R.string.drawer_no_apps), fontSize = 12.sp, color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
-        } else for (app in a.androidApps) {
-            MenuItem(
-                app.label, checked = false,
-                modifier = track("app:${app.packageName}/${app.className}"),
-                leading = {
-                    app.icon?.let { icon ->
-                        Image(bitmap = icon.asImageBitmap(), contentDescription = null,
-                            modifier = Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)))
-                    }
-                },
-            ) { onLaunch(app) }
+        } else for (app in a.androidApps) DrawerAppItem(app, track("app:${app.packageName}/${app.className}")) { onLaunch(app) }
+    }
+    if (a.beside.apps.isNotEmpty()) SettingsGroup(stringResource(R.string.split_open_beside), key = "session-beside",
+        detail = a.beside.apps.take(3).joinToString(", ") { it.label }) {
+        for (app in a.beside.apps) DrawerAppItem(app, track("beside:${app.packageName}/${app.className}")) {
+            host.open = null
+            a.beside.onOpen(app)
         }
     }
     // Players reach for Share logs while something is going wrong, so Support never folds.
@@ -1427,6 +1455,20 @@ private fun DrawerSessionPage(host: MenuHost, a: DrawerActions, track: (String) 
         DrawerActionButton(stringResource(R.string.drawer_background), Icons.AutoMirrored.Outlined.ExitToApp,
             modifier = track("background")) { host.open = null; a.onBackground() }
     }
+}
+
+@Composable
+private fun DrawerAppItem(app: HomeApp.LaunchableApp, modifier: Modifier, onClick: () -> Unit) {
+    MenuItem(
+        app.label, checked = false, modifier = modifier,
+        leading = {
+            app.icon?.let { icon ->
+                Image(bitmap = icon.asImageBitmap(), contentDescription = null,
+                    modifier = Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)))
+            }
+        },
+        onClick = onClick,
+    )
 }
 
 private fun <T> List<Pair<T, String>>.labelOf(value: T): String? = firstOrNull { it.first == value }?.second
@@ -2124,6 +2166,18 @@ private fun SecondScreenGroup(host: MenuHost, a: DrawerActions, track: (String) 
         if (choosesDisplay) ChoiceRow(host, "second-screen-display", stringResource(R.string.drawer_page_display), null,
             a.secondScreenDisplays.map { it.id to it.label }, a.selectedSecondScreenDisplay,
             chipModifier = track("second-screen-display"), onPick = a.onSecondScreenDisplay)
+        a.monitor?.let { monitor ->
+            val choices = SessionDisplay.monitorChoices(monitor.size)
+            val selected = SessionDisplay.monitorSelection(monitor.size, monitor.resolution)
+            ChoiceRow(host, "monitor-resolution", stringResource(R.string.monitor_resolution),
+                if (a.steam) stringResource(R.string.monitor_resolution_hint) else null,
+                choices.map {
+                    val size = SessionDisplay.externalMonitorSize(monitor.size, it)
+                    it to if (it == SessionDisplay.MONITOR_DEFAULT)
+                        "${stringResource(R.string.game_settings_default)} (${size.first}×${size.second})"
+                    else "${size.first}×${size.second}"
+                }, selected, chipModifier = track("monitor-resolution"), onPick = monitor.onResolution)
+        }
     }
 }
 /** A launcher program (emulator, Proton run, Flatpak) keys the gestures of every game it runs; only a Steam app id is one game. */

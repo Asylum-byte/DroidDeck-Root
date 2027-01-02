@@ -900,6 +900,10 @@ fi
 
 if [ -z "${DD_INSIDE:-}" ]; then
   unset DD_ARM_SETUP DD_ARM_WORKER
+  if [ "$mode" = term ]; then
+    step "starting the terminal"
+    exec sleep 2147483647
+  fi
   if [ "$mode" = steam ] && [ "${DD_TEGRA_XWAYLAND:-0}" != 1 ] && [[ ${DD_GAMESCOPE_BACKEND:-wayland} = @(wayland|sdl|drm) ]]; then
     steam_root=$XDG_DATA_HOME/Steam
     if [ -z "${DD_DESKTOP:-}" ] && [ "${DD_STEAM_CLIENT_ARCH:-}" != x86_64 ] && [ -x "$steam_root/steamrtarm64/steam" ] &&
@@ -939,9 +943,11 @@ if [ -z "${DD_INSIDE:-}" ]; then
       echo "== fontconfig: indexed $(ls "$device_fonts" | wc -l) device fonts, zh falls back to $(fc-match -f '%{family[0]}' ':lang=zh-cn' 2>/dev/null)"
     fi
   fi
+  _dd_wl_sock=${WAYLAND_DISPLAY:-wayland-0}
+  [[ "$_dd_wl_sock" = /* ]] || _dd_wl_sock="${XDG_RUNTIME_DIR:-/tmp}/$_dd_wl_sock"
   for ((_i = 0; _i < 100; _i++)); do
-    wayland-info >/dev/null 2>&1 && break
-    sleep 0.1
+    [ -S "$_dd_wl_sock" ] && wayland-info >/dev/null 2>&1 && break
+    nap 0.1
   done
   if [[ "$mode" = steam || "$mode" = run ]] && [ "${DD_TEGRA_XWAYLAND:-0}" = 1 ]; then
     _dd_vtest=${DD_TEGRA_VIRGL_SOCKET:-}
@@ -991,9 +997,31 @@ if [ -z "${DD_INSIDE:-}" ]; then
   height=${DD_HEIGHT:-720}
   nested=$width
   nested_h=$height
-  if [ "${DD_FOLLOW_OUTPUT:-0}" = 1 ]; then
+  stretch=0
+  if [ "$mode" = run ] && [ "${DD_GAME_WIDTH:-0}" -gt 0 ] && [ "${DD_GAME_HEIGHT:-0}" -gt 0 ]; then
+    nested=$DD_GAME_WIDTH
+    nested_h=$DD_GAME_HEIGHT
+    if [ "${DD_FOLLOW_OUTPUT:-0}" = 1 ]; then
+      echo "== gamescope: the output follows the screen (${width}x${height} to start)"
+    elif [ "${DD_GAMESCOPE_STRETCH_16X9:-0}" = 1 ] &&
+         { [ "$nested" != "$width" ] || [ "$nested_h" != "$height" ]; }; then
+      game_wide=$(( (nested_h * 16 + 4) / 9 / 2 * 2 ))
+      game_tall=$(( (nested * 9 + 8) / 16 / 2 * 2 ))
+      wide=$(( (height * 16 + 4) / 9 / 2 * 2 ))
+      tall=$(( (width * 9 + 8) / 16 / 2 * 2 ))
+      if [ "$game_wide" -le "$nested" ] && [ "$game_tall" -le "$nested_h" ] &&
+         { [ "$wide" -gt "$width" ] || [ "$tall" -gt "$height" ]; }; then
+        stretch=1
+      fi
+    fi
+    if [ "$stretch" = 1 ]; then
+      echo "== gamescope: the game runs at ${nested}x${nested_h}, stretched to the ${width}x${height} output"
+    else
+      echo "== gamescope: the game runs at ${nested}x${nested_h}, scaled to the ${width}x${height} output with its proportions kept"
+    fi
+  elif [ "${DD_FOLLOW_OUTPUT:-0}" = 1 ]; then
     echo "== gamescope: the output follows the screen (${width}x${height} to start)"
-  elif [ "$mode" = steam ] && [ "${DD_GAMESCOPE_STRETCH_16X9:-0}" = 1 ]; then
+  elif [[ "$mode" = steam || "$mode" = run ]] && [ "${DD_GAMESCOPE_STRETCH_16X9:-0}" = 1 ]; then
     wide=$(( (height * 16 + 4) / 9 / 2 * 2 ))
     tall=$(( (width * 9 + 8) / 16 / 2 * 2 ))
     if [ "$wide" -gt "$width" ]; then
@@ -1002,14 +1030,9 @@ if [ -z "${DD_INSIDE:-}" ]; then
       nested_h=$tall
     fi
     if [ "$nested" != "$width" ] || [ "$nested_h" != "$height" ]; then
+      stretch=1
       echo "== gamescope: games at ${nested}x${nested_h} stretched to the ${width}x${height} output"
     fi
-  fi
-  if [ "$mode" = run ] && [ "${DD_GAME_WIDTH:-0}" -gt 0 ] && [ "${DD_GAME_HEIGHT:-0}" -gt 0 ]; then
-    nested=$DD_GAME_WIDTH
-    nested_h=$DD_GAME_HEIGHT
-    game_size=1
-    echo "== gamescope: the game runs at ${nested}x${nested_h}, scaled to the ${width}x${height} output with its proportions kept"
   fi
   backend=${DD_GAMESCOPE_BACKEND:-wayland}
   case "$backend" in
@@ -1049,7 +1072,7 @@ if [ -z "${DD_INSIDE:-}" ]; then
   elif [ "$mode" = steam ] && [ "${DD_CURSOR_SIZE_PERCENT:-100}" != 100 ]; then
     echo "== gamescope: cursor size setting unavailable; selected executable or installed archive lacks patch 0160"
   fi
-  if [ "${game_size:-0}" != 1 ] && { [ "$nested" != "$width" ] || [ "$nested_h" != "$height" ]; }; then
+  if [ "$stretch" = 1 ]; then
     args+=(-S stretch)
     export DD_STRETCHED=1 DD_STRETCH_OUTPUT="${width}x${height}" DD_STRETCH_GAME="${nested}x${nested_h}"
   fi
@@ -1140,6 +1163,21 @@ dd_stretch_game_screen() {
   IFS=', ' read -r idx w h super <<<"$1"
   [ "$idx" = 1 ] && [ "${w}x${h}" = "$2" ] && [ "${super:-0}" = 0 ] || return 1
   xprop -root -f GAMESCOPE_XWAYLAND_MODE_CONTROL 32c -set GAMESCOPE_XWAYLAND_MODE_CONTROL "$idx, ${3%x*}, ${3#*x}, 1" 2>/dev/null
+}
+# gamescope deletes a mode request once it is applied, so the game screen's own size is the reliable one to check.
+# A user choice of exactly the seeded size cannot be told apart.
+dd_monitor_game_screen() {
+  local size from to account
+  read -r from to 2>/dev/null < "${DD_LAUNCH_DIR:-}/monitor-game-size" || return 1
+  [ -n "$to" ] && [ "${STEAM_GAME_DISPLAY_0:-$DISPLAY}" != "$DISPLAY" ] || return 1
+  size=$(DISPLAY=$STEAM_GAME_DISPLAY_0 xwininfo -root 2>/dev/null | awk '$1 == "Width:" { w = $2 } $1 == "Height:" { print w "x" $2 }')
+  [ -n "$size" ] && [ "$size" != "$to" ] || return 1
+  if [ "$size" != "$from" ]; then
+    account=$(droiddeck-steam-ui-scale --account "$1" 2>/dev/null)
+    [ -n "$account" ] && grep -qsxF "$size" "$account/config/droiddeck-game-resolution-initialized" || return 1
+  fi
+  xprop -root -f GAMESCOPE_XWAYLAND_MODE_CONTROL 32c -set GAMESCOPE_XWAYLAND_MODE_CONTROL "1, ${to%x*}, ${to#*x}, 0" 2>/dev/null \
+    && echo "== monitor: the game screen had the default size $size, set to $to"
 }
 export GDK_BACKEND=x11 QT_QPA_PLATFORM=xcb SDL_VIDEODRIVER=x11
 [ -z "${GAMESCOPE_WAYLAND_DISPLAY:-}" ] || export GTK3_MODULES="/usr/local/lib/libddsession.so${GTK3_MODULES:+:$GTK3_MODULES}"
@@ -2351,8 +2389,8 @@ case $mode in
       stretch=0 restore=0
       [ "${DD_STRETCHED:-0}" = 1 ] && stretch=1
       [ "${DD_RESTORE_ON_RESUME:-1}" = 1 ] && restore=1
-      atoms=(STEAM_TOUCH_CLICK_MODE GAMESCOPE_FOCUSED_APP)
-      [ "$stretch" = 1 ] && atoms+=(GAMESCOPE_NEW_SCALING_SCALER GAMESCOPE_XWAYLAND_MODE_CONTROL)
+      atoms=(STEAM_TOUCH_CLICK_MODE GAMESCOPE_FOCUSED_APP GAMESCOPE_XWAYLAND_MODE_CONTROL)
+      [ "$stretch" = 1 ] && atoms+=(GAMESCOPE_NEW_SCALING_SCALER)
       prop_value() {
         case $1 in *'not found'*|*=) pv=$2; return ;; esac
         pv=${1#*=}
@@ -2452,7 +2490,8 @@ case $mode in
             ;;
           GAMESCOPE_XWAYLAND_MODE_CONTROL*)
             prop_value "$line" ""
-            dd_stretch_game_screen "$pv" "$DD_STRETCH_OUTPUT" "$DD_STRETCH_GAME" \
+            [ -n "$pv" ] || { dd_monitor_game_screen "${steam_root:-}"; continue; }
+            [ "$stretch" = 1 ] && dd_stretch_game_screen "$pv" "$DD_STRETCH_OUTPUT" "$DD_STRETCH_GAME" \
               && echo "== stretch 16:9 to panel: the client sized the game screen to the output ($DD_STRETCH_OUTPUT), set to $DD_STRETCH_GAME"
             ;;
         esac
@@ -2676,8 +2715,12 @@ case $mode in
             done
           )
           while :; do
-            if [ "$decky_arch" = x86_64 ]; then /usr/local/bin/droiddeck-fex run --mode on -- "$decky_loader" >>"$HOME/homebrew/services/PluginLoader.log" 2>&1 &
-            else "$decky_loader" >>"$HOME/homebrew/services/PluginLoader.log" 2>&1 &
+            _dd_decky_log="$HOME/homebrew/services/PluginLoader.log"
+            if [ -f "$_dd_decky_log" ] && [ "$(wc -c <"$_dd_decky_log" 2>/dev/null || echo 0)" -gt 8388608 ]; then
+              mv -f "$_dd_decky_log" "${_dd_decky_log}.1" 2>/dev/null || :
+            fi
+            if [ "$decky_arch" = x86_64 ]; then /usr/local/bin/droiddeck-fex run --mode on -- "$decky_loader" >>"$_dd_decky_log" 2>&1 &
+            else "$decky_loader" >>"$_dd_decky_log" 2>&1 &
             fi
             decky_child=$!
             decky_status=0

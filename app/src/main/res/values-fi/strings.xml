@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">Kosketuslevy</string>
     <string name="mode_touch_direct">Suora</string>
     <string name="mode_touch_note">Automaattinen: kosketuslevy Työpöydällä, suora Steamissa.</string>
+    <string name="mode_touchpad_clicks">Kosketuslevyn napsautukset</string>
+    <string name="mode_touchpad_clicks_hint">Napsauta kosketuslevytilassa napauttamalla, kaksoisnapauttamalla ja pitämällä painettuna. Poista käytöstä, jos haluat siirtää osoitinta napsauttamatta.</string>
     <string name="mode_pen">Kynä</string>
     <string name="mode_pen_mouse">Hiiri</string>
     <string name="mode_pen_touch">Kosketus</string>
@@ -355,7 +357,7 @@
     <string name="mode_suspend_note">Automaattinen keskeyttää taustalla ja jatkaa, kun sovellus tulee näkyviin. Manuaalinen odottaa Jatka-painiketta. Ei koskaan pitää sovelluksen aina käynnissä.</string>
     <string name="mode_startup">Käynnistys</string>
     <string name="mode_startup_session">Avaa käynnistyksessä</string>
-    <string name="mode_startup_session_hint">Käynnistää tämän istunnon, kun DroidDeck avataan.</string>
+    <string name="mode_startup_session_hint">Avaa tämän näytön tai istunnon, kun DroidDeck avataan.</string>
     <string name="mode_decky_checking">Tarkistetaan julkaisuja…</string>
     <string name="mode_decky_ready">Valmiina asentamaan %1$s.</string>
     <string name="mode_decky_none">Yhteensopivaa versiota ei löytynyt. Yritä myöhemmin uudelleen.</string>
@@ -1128,6 +1130,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d %%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d %%</string>
     <string name="upd_update_button">Päivitä%1$s</string>
     <string name="upd_install_button">Asenna%1$s</string>
     <string name="upd_install_anyway">Asenna Stable %1$s silti</string>
@@ -1419,10 +1422,11 @@
     <string name="redmagic_app_held">RedMagicilla on: %1$s</string>
     <string name="redmagic_app_other">RedMagicin oma arvo (%1$s)</string>
     <string name="redmagic_app_failed">RedMagicin tilaa ei voitu lukea tai asettaa: %1$s</string>
+    <string name="redmagic_app_hint">RedMagicin oma tila sovellukselle %1$s. Se on käytössä myös, kun avaat pelin DroidDeckin ulkopuolella.</string>
     <string name="redmagic_live_hint_game">Tallennetaan tälle pelille, joten myös sen käynnistysasetus muuttuu. Tulee voimaan heti ja palautetaan, kun istunto päättyy.</string>
     <string name="redmagic_live_hint_default">Mikään peli ei ole käynnissä, joten tämä muuttaa kaikkien pelien oletusta. Tulee voimaan heti.</string>
-    <string name="redmagic_live_diablo">Diablo on päällä DroidDeckille, joten tila asetetaan RedMagicin peittonäkymässä.</string>
-    <string name="redmagic_live_not_listed">RedMagicilla ei ole DroidDeckille listattua tilaa, joten muutettavaa ei ole.</string>
+    <string name="redmagic_app_diablo">Diablo on päällä sovelluksessa %1$s, joten tila asetetaan RedMagicin peittonäkymässä.</string>
+    <string name="redmagic_app_not_listed">RedMagicilla ei ole listattua tilaa sovellukselle %1$s, joten muutettavaa ei ole.</string>
     <string name="ctrl_dead_zone">Ohjaussauvan kuollut alue</string>
     <string name="ctrl_steam_button">Steam-painike</string>
     <string name="ctrl_qam_button">QAM-painike</string>
@@ -1478,6 +1482,9 @@
     <string name="content_also_in">Myös kohteessa %1$s</string>
     <string name="content_page_gone">Tätä sivua ei ole enää. Valitse osio vasemmalta.</string>
     <string name="content_open_desktop">Avaa työpöytä</string>
+    <string name="content_open_terminal">Avaa pääte</string>
+    <string name="terminal_session">Pääteistunto</string>
+    <string name="terminal_hint">Komentotulkki Linux-istunnossa ilman työpöytää tai Steam-kirjautumista.</string>
     <string name="content_install_open_desktop">Asenna ja avaa työpöytä</string>
     <string name="desktop_remove_title">Poista työpöytä</string>
     <string name="desktop_remove_text">Poistaa työpöydän ja siihen kuuluvat sovellukset. Säilyttää pelit, lisätyt sovellukset, asetukset ja jaetut kirjastot.</string>
@@ -1580,6 +1587,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">Kirjasto</string>
     <string name="rail_desktop">Työpöytä</string>
+    <string name="rail_terminal">Pääte</string>
     <string name="rail_store">Kauppa</string>
     <string name="rail_components">Komponentit</string>
     <string name="rail_apps">Sovellukset</string>
@@ -1653,6 +1661,8 @@
     <string name="pip_not_ready">Kuva kuvassa -tila on käytettävissä, kun istunto on valmis.</string>
     <string name="pip_permission">Salli kuva kuvassa -tila DroidDeckille Android-asetuksissa.</string>
     <string name="pip_unavailable">Android ei pystynyt avaamaan kuva kuvassa -tilaa.</string>
+    <string name="split_open_beside">Avaa jaetussa näytössä</string>
+    <string name="game_more">Lisää</string>
     <string name="game_edit_art">Muokkaa kuvitusta</string>
     <string name="game_unhide">Poista piilotetuista</string>
     <string name="game_hide_failed">Synkronointi Steamin kanssa epäonnistui. Sulje Steam ja yritä uudelleen.</string>
@@ -1766,6 +1776,7 @@
     <string name="upd_no_download">Tälle versiolle ei ole latausta tähän DroidDeck-kopioon</string>
     <string name="upd_stop_first">Pysäytä käynnissä oleva istunto ennen päivitystä</string>
     <string name="upd_stage_downloading">Latausta</string>
+    <string name="upd_stage_paused">Lataus keskeytetty</string>
     <string name="upd_stage_installing">Asennusta</string>
     <string name="upd_stage_confirm">Odotetaan vahvistustasi</string>
     <string name="epic_copy_code">Paina pitkään kirjaimia ja numeroita kohdan authorizationCode jälkeen, kopioi ne ja palaa tänne</string>
@@ -1837,9 +1848,11 @@
     <string name="session_swap_failed">Vaihto epäonnistui: %1$s</string>
     <string name="session_profile_save_failed">Profiilin tallennus epäonnistui: %1$s</string>
     <string name="session_desktop_paused">Työpöytä on keskeytetty</string>
+    <string name="session_terminal_paused">Pääte on keskeytetty</string>
     <string name="session_named_paused">%1$s on keskeytetty</string>
     <string name="session_program_paused">Ohjelma on keskeytetty</string>
     <string name="session_starting_desktop">Käynnistetään työpöytää</string>
+    <string name="session_starting_terminal">Käynnistetään päätettä</string>
     <string name="session_starting_named">Käynnistetään %1$s</string>
     <string name="session_starting_program">Käynnistetään ohjelmaa</string>
     <string name="session_no_logs">Ei lokeja tälle istunnolle.</string>
@@ -1869,6 +1882,7 @@
     <string name="session_ended_named">%1$s pysähtyi odottamatta. Jaa lokit virheraportin mukana, tai yritä uudelleen.</string>
     <string name="session_ended_program">Ohjelma pysähtyi odottamatta. Jaa lokit virheraportin mukana, tai yritä uudelleen.</string>
     <string name="session_ended_desktop">Työpöytä pysähtyi odottamatta. Jaa lokit virheraportin mukana, tai yritä uudelleen.</string>
+    <string name="session_ended_terminal">Pääte pysähtyi odottamatta. Jaa lokit virheraportin mukana, tai yritä uudelleen.</string>
     <string name="session_ended_detail">Poistumistila %1$d · %2$s</string>
     <string name="session_ended_no_log">ei lokia</string>
     <plurals name="session_hint_enosys">
@@ -2079,6 +2093,8 @@
     <string name="swap_screens_unavailable">Alanäyttö ei ole juuri nyt vapaana</string>
     <string name="swap_game_screen_group">Pelinäyttö</string>
     <string name="swap_game_screen">Näytä peli</string>
+    <string name="monitor_resolution">Näytön resoluutio</string>
+    <string name="monitor_resolution_hint">Pelit käyttävät Steamissa asetettua resoluutiota.</string>
     <string name="swap_game_screen_top">Ylänäyttö</string>
     <string name="swap_game_screen_bottom">Alanäyttö</string>
     <string name="bottom_page_downloads">Lataukset</string>
@@ -2814,6 +2830,7 @@
     <string name="stores_itch_tag_add">Lisää tunniste</string>
     <string name="stores_itch_tag_title">Suodata tunnisteella</string>
     <string name="stores_itch_browse_failed">Pelien lataaminen itch.io:sta epäonnistui</string>
+    <string name="stores_itch_full_search">Avaa täysi haku itch.iossa</string>
     <string name="stores_itch_archive">%1$s-arkistot eivät ole tuettuja</string>
     <string name="stores_itch_download_failed">itch.io vastasi HTTP %1$d</string>
     <string name="stores_itch_pick_title">Valitse versio</string>
@@ -4682,6 +4699,7 @@
     <string name="settings_place_settings">Asetukset</string>
     <string name="settings_place_drawer">Pelin sisäinen valikko</string>
     <string name="settings_place_sheet">Steam- tai työpöytävalinnat (pyyhkäise ylös)</string>
+    <string name="settings_place_steam_sheet">Steam-valinnat (pyyhkäise ylös)</string>
     <string name="settings_place_steam_qam">Steamin pikavalikko (•••)</string>
     <string name="dev_group_diagnostics">Diagnostiikka</string>
     <string name="dev_group_previews">Käyttöliittymän esikatselut</string>

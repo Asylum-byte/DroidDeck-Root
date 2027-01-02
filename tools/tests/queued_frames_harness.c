@@ -128,6 +128,17 @@ int present_render(int w, int h, const struct vkp_draw *draw) {
 }
 int present_quarantined(void) { return vkp_completion_unknown(); }
 
+/* These bridge entry points are provided by the production bridge in Android builds.
+ * The host harness keeps ZeroFG direct output disabled and exercises the legacy route. */
+int vkp_framegen_engine_kind(void) { return VKP_FG_ENGINE_LSFG; }
+int vkp_framegen_pacer_needs_pass(void) { return 0; }
+int vkp_framegen_run_direct(VkCommandBuffer c, VkImage s, VkImageView v, int w, int h,
+                            VkFormat f, const VkImage *dst_images, const VkImageView *dst_views,
+                            int dst_count, VkImage gens[VKP_FG_MAX_GENERATIONS]) {
+    (void)dst_images; (void)dst_views; (void)dst_count;
+    return vkp_framegen_run(c, s, v, w, h, f, gens);
+}
+
 #elif defined(PART_LAYER)
 #include <sys/mman.h>
 #include <time.h>

@@ -11,6 +11,8 @@ object GameResolution {
         Aspect("16:9", listOf(Fixed(960, 540), Fixed(1280, 720), Fixed(1600, 900), Fixed(1920, 1080), Fixed(2560, 1440))),
         Aspect("16:10", listOf(Fixed(1280, 800), Fixed(1440, 900), Fixed(1680, 1050), Fixed(1920, 1200), Fixed(2560, 1600))),
         Aspect("4:3", listOf(Fixed(640, 480), Fixed(800, 600), Fixed(1024, 768), Fixed(1280, 960), Fixed(1440, 1080))),
+        Aspect("20:9", listOf(Fixed(1200, 540), Fixed(1600, 720), Fixed(2000, 900), Fixed(2400, 1080), Fixed(3200, 1440))),
+        Aspect("21:9", listOf(Fixed(1260, 540), Fixed(1680, 720), Fixed(2100, 900), Fixed(2560, 1080), Fixed(3440, 1440))),
     )
 
     val scales = listOf(1.5f, 2f, 3f)
@@ -70,6 +72,14 @@ object GameResolution {
         val fit = aspect.sizes.filter { it.width <= long && it.height <= short }
         return fit.ifEmpty { aspect.sizes.take(1) }
     }
+
+    fun presetAspect(choice: Choice?, panel: Pair<Int, Int>): Aspect? {
+        val fixed = choice as? Fixed ?: return null
+        return aspects.firstOrNull { fixed in sizesFor(it, panel) }
+    }
+
+    fun customFixed(choice: Choice?, panel: Pair<Int, Int>): Fixed? =
+        (choice as? Fixed)?.takeIf { presetAspect(it, panel) == null }
 
     private tailrec fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)
 }

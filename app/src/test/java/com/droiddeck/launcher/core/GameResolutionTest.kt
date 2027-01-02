@@ -52,7 +52,28 @@ class GameResolutionTest {
         assertEquals("16:10", GameResolution.aspectLabel(2560, 1600))
         assertEquals("4:3", GameResolution.aspectLabel(1024, 768))
         assertEquals("21:9", GameResolution.aspectLabel(2560, 1080))
+        assertEquals("21:9", GameResolution.aspectLabel(3440, 1440))
+        assertEquals("21:9", GameResolution.aspectLabel(1680, 720))
         assertEquals("20:9", GameResolution.aspectLabel(2400, 1080))
+        assertEquals("20:9", GameResolution.aspectLabel(3200, 1440))
+        assertEquals("20:9", GameResolution.aspectLabel(2412, 1080))
+    }
+
+    @Test
+    fun ultrawideAndAllPresetsAreValidEvenAndRoundTrip() {
+        assertEquals(listOf("16:9", "16:10", "4:3", "20:9", "21:9"), GameResolution.aspects.map { it.label })
+        val seen = mutableSetOf<GameResolution.Fixed>()
+        for (aspect in GameResolution.aspects) {
+            for (size in aspect.sizes) {
+                assertTrue("${aspect.label} duplicate $size", seen.add(size))
+                assertTrue("$size must be valid", GameResolution.valid(size.width, size.height))
+                assertEquals("$size width must be even", 0, size.width and 1)
+                assertEquals("$size height must be even", 0, size.height and 1)
+                assertEquals(size, GameResolution.parse(GameResolution.format(size)))
+                assertEquals(size.width to size.height, GameResolution.resolve(size, 3440 to 1440))
+                assertEquals(aspect.label, GameResolution.aspectLabel(size.width, size.height))
+            }
+        }
     }
 
     @Test
@@ -60,6 +81,46 @@ class GameResolutionTest {
         val wide = GameResolution.aspects.first { it.label == "16:9" }
         assertEquals(listOf(960 to 540, 1280 to 720, 1600 to 900, 1920 to 1080),
             GameResolution.sizesFor(wide, 1920 to 1200).map { it.width to it.height })
+
+        val phone20x9 = GameResolution.aspects.first { it.label == "20:9" }
+        assertEquals(listOf(1200 to 540, 1600 to 720, 2000 to 900, 2400 to 1080),
+            GameResolution.sizesFor(phone20x9, 2400 to 1080).map { it.width to it.height })
+        assertEquals(listOf(1200 to 540, 1600 to 720, 2000 to 900, 2400 to 1080, 3200 to 1440),
+            GameResolution.sizesFor(phone20x9, 3200 to 1440).map { it.width to it.height })
+        assertEquals(listOf(1200 to 540),
+            GameResolution.sizesFor(phone20x9, 960 to 540).map { it.width to it.height })
+
+        val phone21x9 = GameResolution.aspects.first { it.label == "21:9" }
+        assertEquals(listOf(1260 to 540, 1680 to 720),
+            GameResolution.sizesFor(phone21x9, 1920 to 1080).map { it.width to it.height })
+        assertEquals(listOf(1260 to 540, 1680 to 720, 2100 to 900, 2560 to 1080),
+            GameResolution.sizesFor(phone21x9, 2560 to 1080).map { it.width to it.height })
+        assertEquals(listOf(1260 to 540, 1680 to 720, 2100 to 900, 2560 to 1080, 3440 to 1440),
+            GameResolution.sizesFor(phone21x9, 3440 to 1440).map { it.width to it.height })
+    }
+
+    @Test
+    fun savedPresetFilteredOutByThePanelIsClassifiedAsCustom() {
+        val smallPanel = 1280 to 720
+        val wide21x9 = GameResolution.Fixed(1680, 720)
+        assertNull(GameResolution.presetAspect(wide21x9, smallPanel))
+        assertEquals(wide21x9, GameResolution.customFixed(wide21x9, smallPanel))
+
+        val wide20x9 = GameResolution.Fixed(1600, 720)
+        assertNull(GameResolution.presetAspect(wide20x9, smallPanel))
+        assertEquals(wide20x9, GameResolution.customFixed(wide20x9, smallPanel))
+
+        val listed21x9 = GameResolution.Fixed(1260, 540)
+        assertEquals("21:9", GameResolution.presetAspect(listed21x9, smallPanel)?.label)
+        assertNull(GameResolution.customFixed(listed21x9, smallPanel))
+
+        assertEquals("21:9", GameResolution.presetAspect(wide21x9, 1920 to 1080)?.label)
+        assertNull(GameResolution.customFixed(wide21x9, 1920 to 1080))
+
+        assertNull(GameResolution.presetAspect(GameResolution.Scaled(2f), smallPanel))
+        assertNull(GameResolution.customFixed(GameResolution.Scaled(2f), smallPanel))
+        assertNull(GameResolution.presetAspect(null, smallPanel))
+        assertNull(GameResolution.customFixed(null, smallPanel))
     }
 
     @Test

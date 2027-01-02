@@ -25,7 +25,10 @@ class TouchpadGestures(
     var desktop = false
     var clicks = true
         set(value) {
-            if (field != value) lastTapAt = 0L
+            if (field != value) {
+                lastTapAt = 0L
+                if (!value) handler.removeCallbacks(longPress)
+            }
             field = value
         }
 
@@ -170,7 +173,7 @@ class TouchpadGestures(
                 val mi = if (moverId == -1) -1 else event.findPointerIndex(moverId)
                 if (ai >= 0 && mi >= 0) {
                     val mx = event.getX(mi); val my = event.getY(mi)
-                    if (holdDrags && !holdDrag && !scrolled && !scrollLocked) {
+                    if (clicks && holdDrags && !holdDrag && !scrolled && !scrollLocked) {
                         val anchorMoved = abs(event.getX(ai) - anchorStartX) + abs(event.getY(ai) - anchorStartY)
                         val moverMoved = abs(mx - moverStartX) + abs(my - moverStartY)
                         if (anchorMoved >= slopPx) {

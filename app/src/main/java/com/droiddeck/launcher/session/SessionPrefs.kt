@@ -257,6 +257,13 @@ object SessionPrefs {
         editor.putString(secondScreenPanelKey(desktop), mode).apply()
     }
 
+    fun monitorResolution(context: Context, monitor: String): String? =
+        prefs(context).getString("monitorResolution.$monitor", null)
+
+    fun setMonitorResolution(context: Context, monitor: String, choice: String?) {
+        prefs(context).edit().putString("monitorResolution.$monitor", choice).apply()
+    }
+
     private fun secondScreenPanelKey(desktop: Boolean) = if (desktop) "secondScreenPanel.desktop" else "secondScreenPanel.game"
 
     fun gameSecondScreenPanel(context: Context, game: String, global: String? = null): String? = prefs(context).let {
@@ -527,6 +534,12 @@ object SessionPrefs {
 
     fun setLibraryShowUninstalled(context: Context, show: Boolean) {
         prefs(context).edit().putBoolean("libraryShowUninstalled", show).apply()
+    }
+
+    fun libraryShowAndroidGames(context: Context): Boolean = prefs(context).getBoolean("libraryShowAndroidGames", true)
+
+    fun setLibraryShowAndroidGames(context: Context, show: Boolean) {
+        prefs(context).edit().putBoolean("libraryShowAndroidGames", show).apply()
     }
 
     fun libraryShowNonSteamGames(context: Context): Boolean = prefs(context).getBoolean("libraryShowNonSteamGames", true)
@@ -890,6 +903,14 @@ object SessionPrefs {
 
     fun setTouchMode(context: Context, mode: String) {
         prefs(context).edit().putString("touch", mode).apply()
+    }
+
+    const val TOUCHPAD_CLICKS_KEY = "touchpadClicks"
+
+    fun touchpadClicks(context: Context): Boolean = prefs(context).getBoolean(TOUCHPAD_CLICKS_KEY, true)
+
+    fun setTouchpadClicks(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(TOUCHPAD_CLICKS_KEY, on).apply()
     }
 
     const val PEN_MOUSE = "mouse"
@@ -2016,14 +2037,20 @@ object SessionPrefs {
     const val STARTUP_OFF = ""
     const val STARTUP_STEAM = "steam"
     const val STARTUP_DESKTOP = "desktop"
+    const val STARTUP_LIBRARY = "library"
+
+    private val STARTUP_SESSIONS = setOf(STARTUP_OFF, STARTUP_STEAM, STARTUP_DESKTOP, STARTUP_LIBRARY)
 
     fun startupSession(context: Context): String {
         val p = prefs(context)
-        return p.getString("startupSession", null) ?: if (p.getBoolean("runSteamAtStartup", false)) STARTUP_STEAM else STARTUP_OFF
+        val saved = p.getString("startupSession", null)
+        if (saved != null) return saved.takeIf { it in STARTUP_SESSIONS } ?: STARTUP_OFF
+        return if (p.getBoolean("runSteamAtStartup", false)) STARTUP_STEAM else STARTUP_OFF
     }
 
     fun setStartupSession(context: Context, id: String) {
-        prefs(context).edit().putString("startupSession", id).remove("runSteamAtStartup").apply()
+        val valid = id.takeIf { it in STARTUP_SESSIONS } ?: STARTUP_OFF
+        prefs(context).edit().putString("startupSession", valid).remove("runSteamAtStartup").apply()
     }
 
     fun addedGamesDirs(context: Context): List<String> {

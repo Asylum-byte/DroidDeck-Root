@@ -68,9 +68,13 @@ import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshContainer
+import androidx.compose.material3.pulltorefresh.PullToRefreshState
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -80,10 +84,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -109,15 +117,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.droiddeck.launcher.core.RedmagicPerformance
 import com.droiddeck.launcher.HomeApp
 import com.droiddeck.launcher.HomeLibrary
 import com.droiddeck.launcher.R
+import com.droiddeck.launcher.frontend.AndroidGameArt
 import com.droiddeck.launcher.frontend.Library
 import com.droiddeck.launcher.frontend.Soundtrack
 import com.droiddeck.launcher.frontend.SoundtrackCollections
 import com.droiddeck.launcher.frontend.SoundtrackIndex
 import com.droiddeck.launcher.frontend.SoundtrackTracks
 import com.droiddeck.launcher.playback.SoundtrackController
+import com.droiddeck.launcher.session.PlayTime
 import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.stores.CatalogItem
 import com.droiddeck.launcher.stores.LibraryScores
@@ -139,7 +150,9 @@ import com.droiddeck.launcher.stores.retainOrder
 import com.droiddeck.launcher.stores.xbox.XboxLibraryFilter
 import com.droiddeck.launcher.stores.entryTime
 import com.droiddeck.launcher.stores.sortGames
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import androidx.compose.runtime.setValue
 
 internal class LibraryEntry(
@@ -351,6 +364,7 @@ internal object LibraryView {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LibraryPage(
     s: FrontEndState, a: FrontEndActions, selected: String, onSelect: (String) -> Unit, modifier: Modifier,
@@ -395,13 +409,21 @@ internal fun LibraryPage(
     val androidAdded = HomeLibrary.added
     val androidRemoved = HomeLibrary.removed
     val androidApps = if (s.shortcutPicker) emptyList() else s.androidApps
+    remember { EntryNames.load(ctx) }
+    val entryNames = EntryNames.names
     var appMenu by remember { mutableStateOf<LibraryEntry?>(null) }
-    val all = remember(soundMode, s.steamGames, s.soundtracks, s.soundtracksEnabled, cloudRows, owned, installedStore, savedSnapshot, favoritesLabel, preview, androidApps, androidAdded, androidRemoved) {
+    var renaming by remember { mutableStateOf<LibraryEntry?>(null) }
+    var modeFor by remember { mutableStateOf<LibraryEntry?>(null) }
+    var artApp by remember { mutableStateOf<com.droiddeck.launcher.HomeApp.LaunchableApp?>(null) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AndroidGameArt.load(ctx) } }
+    remember { AndroidGamesVisibilityState.load(ctx) }
+    val showAndroidGames = AndroidGamesVisibilityState.shown
+    val all = remember(soundMode, s.steamGames, s.soundtracks, s.soundtracksEnabled, cloudRows, owned, installedStore, savedSnapshot, favoritesLabel, preview, androidApps, androidAdded, androidRemoved, entryNames, showAndroidGames) {
         if (soundMode) s.soundtracks.map { LibraryEntry("sound:${it.appId}", it.source, it.name, it, null, true) } +
             (if (s.soundtracks.isEmpty() && savedSnapshot.favorites.isEmpty() && savedSnapshot.collections.isEmpty()) emptyList() else SoundtrackCollections.games(ctx, favoritesLabel, skipEmptyFavorites = true))
                 .map { LibraryEntry("sound:${it.appId}", it.source, it.name, it, null, true) }
         else (libraryEntries(s.steamGames + cloudRows + if (s.soundtracksEnabled) emptyList() else s.soundtracks.filter { it.library != Library.ADDED }, owned, installedStore) +
-            androidEntries(androidApps, androidAdded, androidRemoved))
+            if (showAndroidGames) renamedEntries(androidEntries(androidApps, androidAdded, androidRemoved), entryNames) else emptyList())
             .let { rows -> if (preview == LibraryPreview.NOTHING_INSTALLED) rows.map { LibraryEntry(it.key, it.source, it.title, it.game, it.item, false, it.app) } else rows }
     }
     var addingSoundtrack by remember { mutableStateOf(false) }
@@ -525,7 +547,7 @@ internal fun LibraryPage(
     val sizesPending = sizeSort && !sizesWaited && candidates.any { sizeOf(it) == null && sizeComing(it) }
     val ratingSort = !soundMode && sort in SessionPrefs.RATING_SORTS
     val wantRatings = ratingSort || (!soundMode && LibraryDisplay.ratings)
-    LaunchedEffect(wantRatings, candidates.map { it.key }) {
+    LaunchedEffect(wantRatings, candidates.map { it.scoreKey }) {
         if (!wantRatings) return@LaunchedEffect
         val wants = candidates.map { scoreWant(it) }
         var token = 0
@@ -536,15 +558,15 @@ internal fun LibraryPage(
     }
     var ratingsWaited by remember(ratingSort) { mutableStateOf(false) }
     LaunchedEffect(ratingSort) { if (ratingSort) { kotlinx.coroutines.delay(8_000); ratingsWaited = true } }
-    val ratingsPending = ratingSort && !ratingsWaited && candidates.any { !LibraryScores.known(it.key) }
+    val ratingsPending = ratingSort && !ratingsWaited && candidates.any { !LibraryScores.known(it.scoreKey) }
     val sortPending = sizesPending || ratingsPending
     val sorted = sortGames(
         candidates, sort, title = { it.title }, releaseDate = { it.item?.releaseDate.orEmpty() },
         lastPlayed = { e -> entryTime(e.game?.lastPlayed, e.storeKey?.let { lastPlayed[it] }) },
         installedAt = { e -> entryTime(e.storeKey?.let { installedAt[it] }, e.game?.installedAt ?: e.app?.installedAt) },
         size = { e -> sizeOf(e) ?: 0L },
-        metacritic = { e -> LibraryScores.metacritic[e.key] ?: 0 },
-        steamRating = { e -> LibraryScores.steam[e.key]?.rating ?: -1.0 },
+        metacritic = { e -> LibraryScores.metacritic[e.scoreKey] ?: 0 },
+        steamRating = { e -> LibraryScores.steam[e.scoreKey]?.rating ?: -1.0 },
     )
     var stable by remember { mutableStateOf(emptyList<LibraryEntry>()) }
     val ordered = if (sortPending) retainOrder(candidates, stable) { it.key } else sorted
@@ -610,6 +632,30 @@ internal fun LibraryPage(
     }
     val grid = remember { LazyGridState() }
     val detailScroll = rememberScrollState()
+    val pullEnabled = stores && preview == LibraryPreview.OFF && open == null
+    val pullRefresh = rememberPullToRefreshState(enabled = { pullEnabled })
+    val liveSource by rememberUpdatedState(source)
+    val liveActions by rememberUpdatedState(a)
+    LaunchedEffect(pullRefresh.isRefreshing, pullEnabled) {
+        if (!pullRefresh.isRefreshing) return@LaunchedEffect
+        if (!pullEnabled) {
+            pullRefresh.endRefresh()
+            return@LaunchedEffect
+        }
+        liveActions.onRefreshLibrary()
+        val initialSource = liveSource
+        val initialStore = Store.byLibrarySource(initialSource)
+        val syncStores = initialStore != null || initialSource == LIBRARY_ALL || initialSource == LIBRARY_FAVORITES || initialSource == LIBRARY_HIDDEN
+        StoresState.refreshLibraries(ctx, initialStore, syncStores)
+        yield()
+        snapshotFlow {
+            val currentSource = liveSource
+            val currentStore = Store.byLibrarySource(currentSource)
+            val currentSyncStores = currentStore != null || currentSource == LIBRARY_ALL || currentSource == LIBRARY_FAVORITES || currentSource == LIBRARY_HIDDEN
+            if (currentSyncStores) StoresState.isRefreshingLibrary(currentStore) else StoresState.refreshingLibraries
+        }.first { !it }
+        pullRefresh.endRefresh()
+    }
     var cycled by remember { mutableIntStateOf(0) }
     LaunchedEffect(source, sort) { grid.scrollToItem(0) }
     LaunchedEffect(cycled) {
@@ -627,7 +673,7 @@ internal fun LibraryPage(
         grid = {
             StoreTheme(Store.byId(source)) { LibraryGrid(
                 s, a, grid, visible, split, visible.size, sources, source, sortPending, syncing,
-                showUninstalled = listUninstalled.takeIf { !s.shortcutPicker },onShowUninstalled = setShowUninstalled,
+                showUninstalled = listUninstalled.takeIf { !s.shortcutPicker }, onShowUninstalled = setShowUninstalled,
                 hiddenUninstalled = hiddenUninstalled,
                 nonSteam = NonSteamSection(nonSteamStart, nonSteamTotal, nonSteamExpanded) { show ->
                     showNonSteam = show
@@ -669,6 +715,7 @@ internal fun LibraryPage(
                 trackHits = shownHits, onPlayHit = playHit,
                 // An expired account keeps showing its cached games; with none cached it asks to sign in again, like a signed-out store.
                 signInStore = Store.byId(source)?.takeIf { st -> st.id in signInChips && (preview == LibraryPreview.SIGNED_OUT || storeAccount(st) != StoreAccount.EXPIRED || all.none { it.source == st.id }) },
+                pullRefresh = if (pullEnabled) pullRefresh else null,
             ) }
         },
     ) { key ->
@@ -678,10 +725,22 @@ internal fun LibraryPage(
     appMenu?.takeIf { preview == LibraryPreview.OFF }?.let { entry ->
         val app = entry.app
         if (app != null) AndroidEntryDialog(
-            app, favorite = entry.favoriteKey in LibraryFavorites.keys,
+            entry.title, favorite = entry.favoriteKey in LibraryFavorites.keys,
             onFavorite = { appMenu = null; LibraryFavorites.toggle(ctx, entry.favoriteKey) },
+            onRename = { appMenu = null; renaming = entry },
+            onArtwork = { appMenu = null; artApp = app.copy(label = entry.title) },
+            onPerformance = if (RedmagicPerformance.supported(ctx) && app.packageName != ctx.packageName) ({ appMenu = null; modeFor = entry }) else null,
             onRemove = { appMenu = null; HomeLibrary.set(ctx, app, false) },
         ) { appMenu = null }
+    }
+    artApp?.let { app -> AndroidGameArtEditor(app) { artApp = null } }
+    modeFor?.let { entry ->
+        entry.app?.let { app -> RedmagicAppModeDialog(app.packageName, entry.title, s.adbPaired) { modeFor = null } }
+    }
+    renaming?.let { entry ->
+        TextEntryDialog(stringResource(R.string.edit_name), entry.title, onDismiss = { renaming = null }) { name ->
+            EntryNames.set(ctx, entry.key, name.takeIf { it != entry.app?.label })
+        }
     }
     if (savedDialog) SavedDialog(emptyList(), onOpen = { id -> onSelect("sound:$id") }) { savedDialog = false }
     if (addingSoundtrack) SyncFolderPicker(stringResource(R.string.soundtracks_add_title), null, sharedStorage = true, onDismiss = { addingSoundtrack = false }) { dir ->
@@ -717,16 +776,19 @@ internal class NonSteamSection(val start: Int, val total: Int, val expanded: Boo
     val shown: Int get() = if (expanded) total else 0
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LibraryGrid(
     s: FrontEndState, a: FrontEndActions, grid: LazyGridState, visible: List<LibraryEntry>, split: Int, total: Int,
     sources: List<String>, source: String, sortPending: Boolean, syncing: List<Pair<Store, String>>,
-    showUninstalled: Boolean?, onShowUninstalled: (Boolean) -> Unit, hiddenUninstalled: Int, nonSteam: NonSteamSection,
+    showUninstalled: Boolean?, onShowUninstalled: (Boolean) -> Unit,
+    hiddenUninstalled: Int, nonSteam: NonSteamSection,
     onSource: (String) -> Unit, onCycle: (Int) -> Unit, onOpen: (String) -> Unit, onFocus: (Boolean) -> Unit, searchCleared: Boolean,
     soundMode: Boolean = false, emptyText: Int = R.string.stores_nothing_matches, onAddSoundtrack: () -> Unit = {},
     onCollections: () -> Unit = {}, trackHits: List<SoundtrackIndex.Hit> = emptyList(), onPlayHit: (SoundtrackIndex.Hit) -> Unit = {},
     signInStore: Store? = null, wallArt: () -> List<Any> = { emptyList() },
     onMenu: (LibraryEntry) -> Unit = {},
+    pullRefresh: PullToRefreshState? = null,
 ) {
     val listMode = s.storesView == "list"
     val capsules = s.storesView == "capsules"
@@ -860,67 +922,80 @@ private fun LibraryGrid(
         }
     }
     val manage = !soundMode && !s.shortcutPicker
-    LazyVerticalGrid(
-        columns = if (listMode) GridCells.Fixed(1) else remember(baseWidth, level) { LevelCells(baseWidth, level) }, state = grid,
-        modifier = Modifier.fillMaxSize().onFocusChanged { onFocus(it.hasFocus) }.focusGroup()
-            .then(if (sourceChipsShown(sources, manage)) Modifier.bumpers(onPrevious = { onCycle(-1) }, onNext = { onCycle(1) }) else Modifier)
-            .onSizeChanged {
-                val gap = with(density) { 10.dp.roundToPx() }
-                columns = if (listMode) 1 else libraryColumns(it.width, with(density) { baseWidth.roundToPx() }, gap, level)
-                gridH = it.height
-            },
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
+    Box(
+        Modifier.fillMaxSize().clipToBounds()
+            .then(if (pullRefresh != null) Modifier.nestedScroll(pullRefresh.nestedScrollConnection) else Modifier),
     ) {
-        val header: @Composable () -> Unit = {
-            LibraryHeader(s, a, if (soundMode) total else visible.size + hiddenUninstalled + hiddenNonSteam, searchCleared, source == Store.XBOX.id, showUninstalled, onShowUninstalled, collections = Store.byId(source)?.takeIf { it == Store.ITCH || it == Store.GAMEJOLT }, soundMode = soundMode, onAddSoundtrack = onAddSoundtrack, onCollections = onCollections, source = source,
-                canRandom = random.isNotEmpty(), onRandom = { random.randomOrNull()?.let { onOpen(it.key) } })
-        }
-        val filters: @Composable () -> Unit = { LibraryFilters(sources, source, onSource, manage) }
-        item(key = if (soundMode) "header" else "filters", span = { GridItemSpan(maxLineSpan) }) {
-            Box(Modifier.onSizeChanged { chipsH = it.height }) { Rise(0) { if (soundMode) header() else filters() } }
-        }
-        val aboveSplash = chipsH + if (showHeader) headerH + with(density) { 10.dp.roundToPx() } else 0
-        val splashHeight = with(density) { (gridH - aboveSplash).toDp() - 34.dp }.coerceAtLeast(200.dp)
-        if (showHeader) item(key = if (soundMode) "filters" else "header", span = { GridItemSpan(maxLineSpan) }) {
-            Box(Modifier.onSizeChanged { headerH = it.height }) { Rise(1) { if (soundMode) filters() else header() } }
-        }
-        for ((store, line) in syncing) item(key = "sync-${store.id}", span = { GridItemSpan(maxLineSpan) }) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-                Text(store.shortLabel + " · " + line, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (syncCount(line) != null) SyncBar(line)
-                else androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 8.dp).height(3.dp))
+        LazyVerticalGrid(
+            columns = if (listMode) GridCells.Fixed(1) else remember(baseWidth, level) { LevelCells(baseWidth, level) }, state = grid,
+            modifier = Modifier.fillMaxSize().testTag("library-grid").onFocusChanged { onFocus(it.hasFocus) }.focusGroup()
+                .then(if (sourceChipsShown(sources, manage)) Modifier.bumpers(onPrevious = { onCycle(-1) }, onNext = { onCycle(1) }) else Modifier)
+                .onSizeChanged {
+                    val gap = with(density) { 10.dp.roundToPx() }
+                    columns = if (listMode) 1 else libraryColumns(it.width, with(density) { baseWidth.roundToPx() }, gap, level)
+                    gridH = it.height
+                },
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
+        ) {
+            val header: @Composable () -> Unit = {
+                LibraryHeader(s, a, if (soundMode) total else visible.size + hiddenUninstalled + hiddenNonSteam, searchCleared, source == Store.XBOX.id, showUninstalled, onShowUninstalled, collections = Store.byId(source)?.takeIf { it == Store.ITCH || it == Store.GAMEJOLT }, soundMode = soundMode, onAddSoundtrack = onAddSoundtrack, onCollections = onCollections, source = source,
+                    canRandom = random.isNotEmpty(), onRandom = { random.randomOrNull()?.let { onOpen(it.key) } })
             }
-        }
-        if (sortPending) item(key = "size-sort-progress", span = { GridItemSpan(maxLineSpan) }) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-                androidx.compose.material3.LinearProgressIndicator(Modifier.weight(1f).height(3.dp))
-                Text(stringResource(R.string.store_section_loading), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val filters: @Composable () -> Unit = { LibraryFilters(sources, source, onSource, manage) }
+            item(key = if (soundMode) "header" else "filters", span = { GridItemSpan(maxLineSpan) }) {
+                Box(Modifier.onSizeChanged { chipsH = it.height }) { Rise(0) { if (soundMode) header() else filters() } }
             }
-        }
-        val empty = emptyText
-        if (customEmpty) item(key = "custom-empty", span = { GridItemSpan(maxLineSpan) }) {
-            val art = remember { wallArt() }
-            Box(Modifier.padding(top = 4.dp)) { CustomGamesCard(splashHeight, art) }
-        }
-        else if (signInStore != null) item(key = "sign-in:${signInStore.id}", span = { GridItemSpan(maxLineSpan) }) {
-            StoreTheme(signInStore) { Box(Modifier.padding(top = 4.dp)) { SignInCard(signInStore, splashHeight, inert = DevPreview.library != LibraryPreview.OFF) } }
-        }
-        else if (bounds.isEmpty()) libraryGrid(visible, empty, tile)
-        else {
-            var from = 0
-            for (bound in bounds) {
-                if (bound.index > from) libraryGrid(visible.subList(from, bound.index), empty, tile)
-                item(key = bound.key, span = { GridItemSpan(maxLineSpan) }) {
-                    if (bound.focusable) sectionRow(bound) else SectionLabel(stringResource(R.string.stores_section_not_installed))
+            val aboveSplash = chipsH + if (showHeader) headerH + with(density) { 10.dp.roundToPx() } else 0
+            val splashHeight = with(density) { (gridH - aboveSplash).toDp() - 34.dp }.coerceAtLeast(200.dp)
+            if (showHeader) item(key = if (soundMode) "filters" else "header", span = { GridItemSpan(maxLineSpan) }) {
+                Box(Modifier.onSizeChanged { headerH = it.height }) { Rise(1) { if (soundMode) filters() else header() } }
+            }
+            for ((store, line) in syncing) item(key = "sync-${store.id}", span = { GridItemSpan(maxLineSpan) }) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text(store.shortLabel + " · " + line, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (syncCount(line) != null) SyncBar(line)
+                    else androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 8.dp).height(3.dp))
                 }
-                from = bound.index
             }
-            if (from < visible.size) libraryGrid(visible.subList(from, visible.size), empty, tile)
+            if (sortPending) item(key = "size-sort-progress", span = { GridItemSpan(maxLineSpan) }) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+                    androidx.compose.material3.LinearProgressIndicator(Modifier.weight(1f).height(3.dp))
+                    Text(stringResource(R.string.store_section_loading), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            val empty = emptyText
+            if (customEmpty) item(key = "custom-empty", span = { GridItemSpan(maxLineSpan) }) {
+                val art = remember { wallArt() }
+                Box(Modifier.padding(top = 4.dp)) { CustomGamesCard(splashHeight, art) }
+            }
+            else if (signInStore != null) item(key = "sign-in:${signInStore.id}", span = { GridItemSpan(maxLineSpan) }) {
+                StoreTheme(signInStore) { Box(Modifier.padding(top = 4.dp)) { SignInCard(signInStore, splashHeight, inert = DevPreview.library != LibraryPreview.OFF) } }
+            }
+            else if (bounds.isEmpty()) libraryGrid(visible, empty, tile)
+            else {
+                var from = 0
+                for (bound in bounds) {
+                    if (bound.index > from) libraryGrid(visible.subList(from, bound.index), empty, tile)
+                    item(key = bound.key, span = { GridItemSpan(maxLineSpan) }) {
+                        if (bound.focusable) sectionRow(bound) else SectionLabel(stringResource(R.string.stores_section_not_installed))
+                    }
+                    from = bound.index
+                }
+                if (from < visible.size) libraryGrid(visible.subList(from, visible.size), empty, tile)
+            }
+            if (trackHits.isNotEmpty()) {
+                item(key = "tracks-label", span = { GridItemSpan(maxLineSpan) }) { SectionLabel(stringResource(R.string.soundtracks_tracks_heading)) }
+                items(trackHits, key = { "track:${it.ref.path}" }, span = { GridItemSpan(maxLineSpan) }, contentType = { "track" }) { hit -> TrackHitRow(hit, onPlayHit) }
+            }
         }
-        if (trackHits.isNotEmpty()) {
-            item(key = "tracks-label", span = { GridItemSpan(maxLineSpan) }) { SectionLabel(stringResource(R.string.soundtracks_tracks_heading)) }
-            items(trackHits, key = { "track:${it.ref.path}" }, span = { GridItemSpan(maxLineSpan) }, contentType = { "track" }) { hit -> TrackHitRow(hit, onPlayHit) }
+        if (pullRefresh != null && (pullRefresh.verticalOffset > 0f || pullRefresh.isRefreshing)) {
+            PullToRefreshContainer(
+                state = pullRefresh,
+                modifier = Modifier.align(Alignment.TopCenter).testTag("library-pull-refresh"),
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = LocalPalette.current.signal,
+            )
         }
     }
 }
@@ -1177,8 +1252,12 @@ internal fun ManageStoresChip() {
     ) { Icon(Icons.Filled.Tune, label, tint = if (hot) colors.onBackground else colors.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
 }
 
+private fun chosenArt(e: LibraryEntry): AndroidGameArt.Art? = e.app?.let { AndroidGameArt.chosen[it.key] }
+
+private fun showsIcon(e: LibraryEntry) = e.app != null && chosenArt(e) == null
+
 private fun entryArt(e: LibraryEntry, tall: Boolean): Any? {
-    if (e.app != null) return e.app.icon
+    if (e.app != null) return chosenArt(e)?.let { if (tall) it.cover ?: it.wide else it.wide ?: it.cover } ?: e.app.icon
     val inst = e.storeKey?.let { k -> StoresState.installed.firstOrNull { it.key == k } }
     val wide: Any? = e.game?.hero ?: e.item?.imageUrl ?: inst?.sidecar?.hero ?: inst?.sidecar?.cover
     val portrait: Any? = e.game?.art ?: e.item?.tallImageUrl ?: inst?.sidecar?.cover
@@ -1249,7 +1328,7 @@ private fun LibraryArt(e: LibraryEntry, wide: Any?, tall: Any?, download: Downlo
             }
         }) else null,
         showDetail = LibraryDisplay.size || LibraryDisplay.ratings || hot,
-        inset = e.app != null,
+        inset = showsIcon(e),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (LibraryDisplay.size || hot) LibrarySize(e)
@@ -1260,8 +1339,8 @@ private fun LibraryArt(e: LibraryEntry, wide: Any?, tall: Any?, download: Downlo
 
 @Composable
 private fun LibraryRatings(e: LibraryEntry, text: Color = Color.White) {
-    val metacritic = LibraryScores.metacritic[e.key]?.takeIf { it > 0 }
-    val steam = LibraryScores.steam[e.key]
+    val metacritic = LibraryScores.metacritic[e.scoreKey]?.takeIf { it > 0 }
+    val steam = LibraryScores.steam[e.scoreKey]
     if (metacritic != null) Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier.height(15.dp).widthIn(min = 20.dp).clip(RoundedCornerShape(4.dp)).background(metacriticColour(metacritic)).padding(horizontal = 3.dp),
@@ -1280,8 +1359,11 @@ private fun steamRatingColour(percent: Int): Color = when {
     else -> Color(0xFFC35C2C)
 }
 
+/** Scores are looked up by title, so an Android game's rename must not find the ones of its earlier name. */
+internal val LibraryEntry.scoreKey: String get() = if (app != null) "$key|$title" else key
+
 internal fun scoreWant(e: LibraryEntry): LibraryScores.Want = LibraryScores.Want(
-    e.key, e.title,
+    e.scoreKey, e.title,
     e.game?.takeIf { Library.fromSteamClient(it) && it.appId > 0 }?.appId?.toLong()
         ?: e.item?.takeIf { it.store == Store.STEAM }?.id?.toLongOrNull(),
 )
@@ -1415,7 +1497,9 @@ private fun LibraryRow(e: LibraryEntry, first: Boolean, navigation: Modifier, ch
         e.game != null -> playedSpan(e.game.lastPlayed)?.replaceFirstChar { it.uppercase() } ?: stringResource(R.string.games_never_played)
         else -> stringResource(R.string.stores_installed_chip)
     }
-    val meta = listOfNotNull(status, size?.let { formatBytes(it) }?.takeIf { it.isNotEmpty() })
+    val rowContext = LocalContext.current
+    val playTime = remember(e.game) { e.game?.let { PlayTime.minutes(rowContext, it) } }?.let { playTime(it) }
+    val meta = listOfNotNull(status, playTime, size?.let { formatBytes(it) }?.takeIf { it.isNotEmpty() })
     Row(
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).onGloballyPositioned { placed[0] = it }.then(navigation).paneItem("card:${e.key}")
@@ -1430,7 +1514,7 @@ private fun LibraryRow(e: LibraryEntry, first: Boolean, navigation: Modifier, ch
             .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
         Box(Modifier.width(96.dp).height(54.dp).clip(RoundedCornerShape(8.dp)).background(artBrush(hueOf(e.title))).graphicsLayer { alpha = if (e.installed || download != null) 1f else 0.55f }) {
-            if (wide != null) AsyncImage(model = wide, contentDescription = null, contentScale = if (e.app != null) ContentScale.Fit else ContentScale.Crop, modifier = Modifier.matchParentSize())
+            if (wide != null) AsyncImage(model = wide, contentDescription = null, contentScale = if (showsIcon(e)) ContentScale.Fit else ContentScale.Crop, modifier = Modifier.matchParentSize())
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(e.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)

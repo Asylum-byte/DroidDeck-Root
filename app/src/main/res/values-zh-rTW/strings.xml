@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">觸控板</string>
     <string name="mode_touch_direct">直接</string>
     <string name="mode_touch_note">自動：桌面使用觸控板，Steam 使用直接觸控。</string>
+    <string name="mode_touchpad_clicks">觸控板點擊</string>
+    <string name="mode_touchpad_clicks_hint">在觸控板模式下，以輕觸、點兩下及長按來點擊。關閉後可只移動游標而不點擊。</string>
     <string name="mode_pen">觸控筆</string>
     <string name="mode_pen_mouse">滑鼠</string>
     <string name="mode_pen_touch">觸控</string>
@@ -355,7 +357,7 @@
     <string name="mode_suspend_note">「自動」會在背景時暫停，並在重新顯示時繼續。「手動」會等你點擊「繼續」。「從不」則會持續執行。</string>
     <string name="mode_startup">啟動</string>
     <string name="mode_startup_session">啟動時開啟</string>
-    <string name="mode_startup_session_hint">DroidDeck 啟動時開始此工作階段。</string>
+    <string name="mode_startup_session_hint">DroidDeck 啟動時開啟此畫面或工作階段。</string>
     <string name="mode_decky_checking">正在檢查發行版本…</string>
     <string name="mode_decky_ready">已準備好安裝 %1$s。</string>
     <string name="mode_decky_none">未找到相容版本。請稍後再試。</string>
@@ -1120,6 +1122,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">更新%1$s</string>
     <string name="upd_install_button">安裝%1$s</string>
     <string name="upd_install_anyway">仍要安裝穩定版 %1$s</string>
@@ -1407,10 +1410,11 @@
     <string name="redmagic_app_held">紅魔目前為：%1$s</string>
     <string name="redmagic_app_other">紅魔自己的值（%1$s）</string>
     <string name="redmagic_app_failed">無法讀取或設定紅魔的模式：%1$s</string>
+    <string name="redmagic_app_hint">紅魔本身為 %1$s 設定的模式。在 DroidDeck 以外開啟遊戲時同樣生效。</string>
     <string name="redmagic_live_hint_game">已為此遊戲儲存，因此其啟動設定也會變更。立即生效，工作階段結束後還原。</string>
     <string name="redmagic_live_hint_default">目前沒有遊戲在執行，因此這會變更所有遊戲的預設值。立即生效。</string>
-    <string name="redmagic_live_diablo">DroidDeck 的 Diablo 模式已開啟，因此模式需在紅魔懸浮視窗中設定。</string>
-    <string name="redmagic_live_not_listed">紅魔沒有為 DroidDeck 列出模式，因此沒有可變更的內容。</string>
+    <string name="redmagic_app_diablo">%1$s 的 Diablo 模式已開啟，因此模式需在紅魔懸浮視窗中設定。</string>
+    <string name="redmagic_app_not_listed">紅魔沒有為 %1$s 列出模式，因此沒有可變更的內容。</string>
     <string name="ctrl_dead_zone">搖桿死區</string>
     <string name="ctrl_steam_button">Steam 按鈕</string>
     <string name="ctrl_qam_button">QAM 按鈕</string>
@@ -1466,6 +1470,9 @@
     <string name="content_also_in">也位於 %1$s</string>
     <string name="content_page_gone">該頁面已不存在。請從左側選擇一個區段。</string>
     <string name="content_open_desktop">開啟桌面</string>
+    <string name="content_open_terminal">開啟終端機</string>
+    <string name="terminal_session">終端機工作階段</string>
+    <string name="terminal_hint">Linux 工作階段中的命令列，不需要桌面或登入 Steam。</string>
     <string name="content_install_open_desktop">安裝並開啟桌面</string>
     <string name="desktop_remove_title">解除安裝桌面</string>
     <string name="desktop_remove_text">移除桌面及其內建的應用程式。遊戲、已新增的應用程式、設定和共用程式庫都會保留。</string>
@@ -1567,6 +1574,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">收藏庫</string>
     <string name="rail_desktop">桌面</string>
+    <string name="rail_terminal">終端機</string>
     <string name="rail_store">商店</string>
     <string name="rail_components">元件</string>
     <string name="rail_apps">應用程式</string>
@@ -1640,6 +1648,8 @@
     <string name="pip_not_ready">工作階段準備就緒後即可使用子母畫面。</string>
     <string name="pip_permission">請在 Android 設定中允許 DroidDeck 使用子母畫面。</string>
     <string name="pip_unavailable">Android 無法開啟子母畫面。</string>
+    <string name="split_open_beside">在分割畫面中開啟</string>
+    <string name="game_more">更多</string>
     <string name="game_edit_art">編輯圖片</string>
     <string name="game_unhide">取消隱藏</string>
     <string name="game_hide_failed">無法與 Steam 同步。請關閉 Steam 後再試。</string>
@@ -1748,6 +1758,7 @@
     <string name="upd_no_download">此組建版本沒有適用於此 DroidDeck 複本的下載檔案</string>
     <string name="upd_stop_first">請先停止正在執行的工作階段，再進行更新</string>
     <string name="upd_stage_downloading">正在下載</string>
+    <string name="upd_stage_paused">下載已暫停</string>
     <string name="upd_stage_installing">正在安裝</string>
     <string name="upd_stage_confirm">等待你確認</string>
     <string name="epic_copy_code">長按 authorizationCode 後面的字母和數字並複製，然後返回這裡</string>
@@ -1816,9 +1827,11 @@
     <string name="session_swap_failed">換入失敗：%1$s</string>
     <string name="session_profile_save_failed">設定檔儲存失敗：%1$s</string>
     <string name="session_desktop_paused">桌面已暫停</string>
+    <string name="session_terminal_paused">終端機已暫停</string>
     <string name="session_named_paused">%1$s 已暫停</string>
     <string name="session_program_paused">程式已暫停</string>
     <string name="session_starting_desktop">正在啟動桌面</string>
+    <string name="session_starting_terminal">正在啟動終端機</string>
     <string name="session_starting_named">正在啟動 %1$s</string>
     <string name="session_starting_program">正在啟動程式</string>
     <string name="session_no_logs">此工作階段沒有日誌。</string>
@@ -1847,6 +1860,7 @@
     <string name="session_ended_named">%1$s 意外停止。請在錯誤報告中附上日誌，或再試一次。</string>
     <string name="session_ended_program">程式意外停止。請在錯誤報告中附上日誌，或再試一次。</string>
     <string name="session_ended_desktop">桌面意外停止。請在錯誤報告中附上日誌，或再試一次。</string>
+    <string name="session_ended_terminal">終端機意外停止。請在錯誤報告中附上日誌，或再試一次。</string>
     <string name="session_ended_detail">結束狀態 %1$d · %2$s</string>
     <string name="session_ended_no_log">沒有日誌</string>
     <plurals name="session_hint_enosys">
@@ -2052,6 +2066,8 @@
     <string name="swap_screens_unavailable">下螢幕目前已被佔用</string>
     <string name="swap_game_screen_group">遊戲螢幕</string>
     <string name="swap_game_screen">遊戲顯示於</string>
+    <string name="monitor_resolution">顯示器解析度</string>
+    <string name="monitor_resolution_hint">遊戲會使用在 Steam 中設定的解析度。</string>
     <string name="swap_game_screen_top">上螢幕</string>
     <string name="swap_game_screen_bottom">下螢幕</string>
     <string name="bottom_page_downloads">下載</string>
@@ -2784,6 +2800,7 @@
     <string name="stores_itch_tag_add">新增標籤</string>
     <string name="stores_itch_tag_title">依標籤篩選</string>
     <string name="stores_itch_browse_failed">無法從 itch.io 載入遊戲</string>
+    <string name="stores_itch_full_search">在 itch.io 開啟完整搜尋</string>
     <string name="stores_itch_archive">不支援 %1$s 壓縮檔</string>
     <string name="stores_itch_download_failed">itch.io 回應 HTTP %1$d</string>
     <string name="stores_itch_pick_title">選擇版本</string>
@@ -4658,6 +4675,7 @@
     <string name="settings_place_settings">設定</string>
     <string name="settings_place_drawer">遊戲內選單</string>
     <string name="settings_place_sheet">Steam 或桌面選項（上滑）</string>
+    <string name="settings_place_steam_sheet">Steam 選項（上滑）</string>
     <string name="settings_place_steam_qam">Steam 快速選單（•••）</string>
     <string name="dev_group_diagnostics">診斷</string>
     <string name="dev_group_previews">介面預覽</string>

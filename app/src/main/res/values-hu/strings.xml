@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">Érintőpad</string>
     <string name="mode_touch_direct">Közvetlen</string>
     <string name="mode_touch_note">Automatikus: érintőpad az Asztalon, közvetlen a Steamben.</string>
+    <string name="mode_touchpad_clicks">Érintőpad-kattintások</string>
+    <string name="mode_touchpad_clicks_hint">Érintőpad módban koppintással, dupla koppintással és nyomva tartással kattinthat. Kapcsolja ki, ha kattintás nélkül szeretné mozgatni a mutatót.</string>
     <string name="mode_pen">Toll</string>
     <string name="mode_pen_mouse">Egér</string>
     <string name="mode_pen_touch">Érintés</string>
@@ -355,7 +357,7 @@
     <string name="mode_suspend_note">Az Automatikus szüneteltet a háttérben, és megjelenéskor folytatja. A Manuális megvárja a Folytatást. A Soha mindig futva tartja.</string>
     <string name="mode_startup">Indítás</string>
     <string name="mode_startup_session">Megnyitás indításkor</string>
-    <string name="mode_startup_session_hint">A DroidDeck indulásakor elindítja ezt a munkamenetet.</string>
+    <string name="mode_startup_session_hint">A DroidDeck indulásakor megnyitja ezt a képernyőt vagy munkamenetet.</string>
     <string name="mode_decky_checking">Kiadások keresése…</string>
     <string name="mode_decky_ready">Készen áll a %1$s telepítésére.</string>
     <string name="mode_decky_none">Nem található kompatibilis build. Próbálja újra később.</string>
@@ -1128,6 +1130,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">Frissítés%1$s</string>
     <string name="upd_install_button">Telepítés%1$s</string>
     <string name="upd_install_anyway">A Stable %1$s telepítése mindenképpen</string>
@@ -1419,10 +1422,11 @@
     <string name="redmagic_app_held">A RedMagicnél: %1$s</string>
     <string name="redmagic_app_other">A RedMagic saját értéke (%1$s)</string>
     <string name="redmagic_app_failed">Nem sikerült beolvasni vagy beállítani a RedMagic módját: %1$s</string>
+    <string name="redmagic_app_hint">A RedMagic saját módja ehhez: %1$s. Akkor is érvényes, ha a játékot a DroidDecken kívül nyitod meg.</string>
     <string name="redmagic_live_hint_game">Ehhez a játékhoz mentve, így az indítási beállítása is megváltozik. Azonnal érvénybe lép, a munkamenet végén pedig visszaáll.</string>
     <string name="redmagic_live_hint_default">Nem fut játék, ezért ez az összes játék alapértelmezését módosítja. Azonnal érvénybe lép.</string>
-    <string name="redmagic_live_diablo">A Diablo be van kapcsolva a DroidDeckhez, ezért a mód a RedMagic átfedő felületén állítható.</string>
-    <string name="redmagic_live_not_listed">A RedMagic nem tart nyilván módot a DroidDeckhez, így nincs mit módosítani.</string>
+    <string name="redmagic_app_diablo">A Diablo be van kapcsolva ehhez: %1$s, ezért a mód a RedMagic átfedő felületén állítható.</string>
+    <string name="redmagic_app_not_listed">A RedMagic nem tart nyilván módot ehhez: %1$s, így nincs mit módosítani.</string>
     <string name="ctrl_dead_zone">Kar holtzónája</string>
     <string name="ctrl_steam_button">Steam gomb</string>
     <string name="ctrl_qam_button">QAM gomb</string>
@@ -1478,6 +1482,9 @@
     <string name="content_also_in">Ebben is: %1$s</string>
     <string name="content_page_gone">Ez az oldal már nincs meg. Válasszon egy szakaszt a bal oldalon.</string>
     <string name="content_open_desktop">Asztal megnyitása</string>
+    <string name="content_open_terminal">Terminál megnyitása</string>
+    <string name="terminal_session">Terminál-munkamenet</string>
+    <string name="terminal_hint">Parancsértelmező a Linux-munkamenetben, asztal és Steam-bejelentkezés nélkül.</string>
     <string name="content_install_open_desktop">Asztal telepítése és megnyitása</string>
     <string name="desktop_remove_title">Asztal eltávolítása</string>
     <string name="desktop_remove_text">Eltávolítja az asztalt és a hozzá tartozó alkalmazásokat. A játékok, a hozzáadott alkalmazások, a beállítások és a megosztott könyvtárak megmaradnak.</string>
@@ -1580,6 +1587,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">Könyvtár</string>
     <string name="rail_desktop">Asztal</string>
+    <string name="rail_terminal">Terminál</string>
     <string name="rail_store">Áruház</string>
     <string name="rail_components">Összetevők</string>
     <string name="rail_apps">Alkalmazások</string>
@@ -1653,6 +1661,8 @@
     <string name="pip_not_ready">A kép a képben mód csak a munkamenet elkészülése után érhető el.</string>
     <string name="pip_permission">Engedélyezze a kép a képben módot a DroidDeck számára az Android beállításaiban.</string>
     <string name="pip_unavailable">Az Android nem tudta megnyitni a kép a képben módot.</string>
+    <string name="split_open_beside">Megnyitás osztott képernyőn</string>
+    <string name="game_more">Továbbiak</string>
     <string name="game_edit_art">Illusztrációk szerkesztése</string>
     <string name="game_unhide">Eltávolítás a rejtettek közül</string>
     <string name="game_hide_failed">Nem sikerült szinkronizálni a Steammel. Zárd be a Steamet, és próbáld újra.</string>
@@ -1766,6 +1776,7 @@
     <string name="upd_no_download">Ez a build nem rendelkezik letöltéssel a DroidDeck ezen másolatához</string>
     <string name="upd_stop_first">Előbb állítsa le a futó munkamenetet, majd frissítsen</string>
     <string name="upd_stage_downloading">Letöltés</string>
+    <string name="upd_stage_paused">A letöltés szünetel</string>
     <string name="upd_stage_installing">Telepítés</string>
     <string name="upd_stage_confirm">Megerősítésre várakozás</string>
     <string name="epic_copy_code">Nyomd hosszan az authorizationCode utáni betűket és számokat, másold ki, majd térj vissza ide</string>
@@ -1837,9 +1848,11 @@
     <string name="session_swap_failed">A csere sikertelen: %1$s</string>
     <string name="session_profile_save_failed">A profil mentése sikertelen: %1$s</string>
     <string name="session_desktop_paused">Az asztal szünetel</string>
+    <string name="session_terminal_paused">A terminál szünetel</string>
     <string name="session_named_paused">%1$s szünetel</string>
     <string name="session_program_paused">A program szünetel</string>
     <string name="session_starting_desktop">Az asztal indítása</string>
+    <string name="session_starting_terminal">A terminál indítása</string>
     <string name="session_starting_named">%1$s indítása</string>
     <string name="session_starting_program">A program indítása</string>
     <string name="session_no_logs">Nincs napló ehhez a munkamenethez.</string>
@@ -1869,6 +1882,7 @@
     <string name="session_ended_named">%1$s váratlanul leállt. Ossza meg a naplókat egy hibajelentésben, vagy próbálja újra.</string>
     <string name="session_ended_program">A program váratlanul leállt. Ossza meg a naplókat egy hibajelentésben, vagy próbálja újra.</string>
     <string name="session_ended_desktop">Az asztal váratlanul leállt. Ossza meg a naplókat egy hibajelentésben, vagy próbálja újra.</string>
+    <string name="session_ended_terminal">A terminál váratlanul leállt. Ossza meg a naplókat egy hibajelentésben, vagy próbálja újra.</string>
     <string name="session_ended_detail">Kilépési állapot: %1$d · %2$s</string>
     <string name="session_ended_no_log">nincs napló</string>
     <plurals name="session_hint_enosys">
@@ -2079,6 +2093,8 @@
     <string name="swap_screens_unavailable">Az alsó képernyő jelenleg nem használható</string>
     <string name="swap_game_screen_group">Játékképernyő</string>
     <string name="swap_game_screen">A játék megjelenítése:</string>
+    <string name="monitor_resolution">Monitor felbontása</string>
+    <string name="monitor_resolution_hint">A játékok a Steamben beállított felbontást használják.</string>
     <string name="swap_game_screen_top">Felső képernyő</string>
     <string name="swap_game_screen_bottom">Alsó képernyő</string>
     <string name="bottom_page_downloads">Letöltések</string>
@@ -2814,6 +2830,7 @@
     <string name="stores_itch_tag_add">Címke hozzáadása</string>
     <string name="stores_itch_tag_title">Szűrés címke szerint</string>
     <string name="stores_itch_browse_failed">Nem sikerült betölteni a játékokat az itch.io-ról</string>
+    <string name="stores_itch_full_search">Teljes keresés megnyitása az itch.io oldalon</string>
     <string name="stores_itch_archive">A(z) %1$s archívumok nem támogatottak</string>
     <string name="stores_itch_download_failed">Az itch.io HTTP %1$d választ adott</string>
     <string name="stores_itch_pick_title">Válassz verziót</string>
@@ -4682,6 +4699,7 @@
     <string name="settings_place_settings">Beállítások</string>
     <string name="settings_place_drawer">Játékon belüli menü</string>
     <string name="settings_place_sheet">Steam- vagy asztali beállítások (csúsztassa fel)</string>
+    <string name="settings_place_steam_sheet">Steam-beállítások (csúsztassa fel)</string>
     <string name="settings_place_steam_qam">Steam gyorsmenü (•••)</string>
     <string name="dev_group_diagnostics">Diagnosztika</string>
     <string name="dev_group_previews">UI-előnézetek</string>

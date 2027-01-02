@@ -53,12 +53,12 @@ object HumbleBackend : StoreBackend {
 
     override fun syncLibrary(context: Context, force: Boolean) {
         val app = context.applicationContext
-        if (force) HumbleLibrary.reset()
-        Thread({
-            HumbleLibrary.sync(app, force)
+        StoresState.launchLibrarySync(store, force, "humble-sync") { runForce ->
+            if (runForce) HumbleLibrary.reset()
+            HumbleLibrary.sync(app, runForce)
             HumbleUpdates.check(app)
             StoresState.shelves[store]?.let { s -> StoresState.post { StoresState.shelves[store] = StoreFront.markOwned(s, StoresState.library[store], ::sameGame) } }
-        }, "humble-sync").start()
+        }
     }
 
     override fun loadShelves(context: Context, force: Boolean) {

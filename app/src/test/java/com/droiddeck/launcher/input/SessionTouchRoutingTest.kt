@@ -8,6 +8,8 @@ import com.droiddeck.launcher.session.SessionState
 import java.nio.file.Files
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,6 +63,50 @@ class SessionTouchRoutingTest {
             assertEquals(View.GONE, steam.visibility)
             assertEquals(mode, ReflectionHelpers.getField<String>(activity, "routedTouchMode"))
             assertEquals(1.15f, touchpad.sensitivity, 0f)
+        }
+    }
+
+    @Test fun touchpadClicksSettingUpdatesTouchpadLiveAndPersists() {
+        assertTrue(SessionPrefs.touchpadClicks(activity))
+        invoke("readPrefs")
+        assertTrue(touchpad.clicks)
+
+        val toggle = ReflectionHelpers.getField<(Boolean) -> Unit>(activity, "menuOnTouchpadClicks")
+        toggle(false)
+        assertFalse(SessionPrefs.touchpadClicks(activity))
+        assertFalse(touchpad.clicks)
+
+        toggle(true)
+        assertTrue(SessionPrefs.touchpadClicks(activity))
+        assertTrue(touchpad.clicks)
+
+        SessionPrefs.setTouchpadClicks(activity, false)
+        invoke("readPrefs")
+        assertFalse(touchpad.clicks)
+    }
+
+    @Test fun touchpadClicksPrefListenerRefreshesLiveWithoutReadPrefs() {
+        val listener = ReflectionHelpers.getField<android.content.SharedPreferences.OnSharedPreferenceChangeListener>(
+            activity,
+            "touchpadClicksPrefListener",
+        )
+        val prefs = SessionPrefs.sessionPrefs(activity)
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        try {
+            invoke("readPrefs")
+            assertTrue(touchpad.clicks)
+
+            SessionPrefs.setTouchpadClicks(activity, false)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            assertFalse(ReflectionHelpers.callInstanceMethod<Boolean>(activity, "getTouchpadClicks"))
+            assertFalse(touchpad.clicks)
+
+            SessionPrefs.setTouchpadClicks(activity, true)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            assertTrue(ReflectionHelpers.callInstanceMethod<Boolean>(activity, "getTouchpadClicks"))
+            assertTrue(touchpad.clicks)
+        } finally {
+            prefs.unregisterOnSharedPreferenceChangeListener(listener)
         }
     }
 

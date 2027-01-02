@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">Dokunmatik yüzey</string>
     <string name="mode_touch_direct">Doğrudan</string>
     <string name="mode_touch_note">Otomatik: Masaüstünde dokunmatik yüzey, Steam\'de doğrudan.</string>
+    <string name="mode_touchpad_clicks">Dokunmatik yüzey tıklamaları</string>
+    <string name="mode_touchpad_clicks_hint">Dokunmatik yüzey modunda tıklamak için dokunun, çift dokunun veya basılı tutun. İmleci tıklamadan hareket ettirmek için kapatın.</string>
     <string name="mode_pen">Kalem</string>
     <string name="mode_pen_mouse">Fare</string>
     <string name="mode_pen_touch">Dokunma</string>
@@ -355,7 +357,7 @@
     <string name="mode_suspend_note">Otomatik: arka planda duraklatır, gösterilince devam eder. Manuel: Devam et\'i bekler. Asla: çalışmaya devam eder.</string>
     <string name="mode_startup">Başlangıç</string>
     <string name="mode_startup_session">Açılışta başlat</string>
-    <string name="mode_startup_session_hint">DroidDeck açıldığında bu oturumu başlatır.</string>
+    <string name="mode_startup_session_hint">DroidDeck açıldığında bu ekranı veya oturumu açar.</string>
     <string name="mode_decky_checking">Sürümler kontrol ediliyor…</string>
     <string name="mode_decky_ready">%1$s yüklenmeye hazır.</string>
     <string name="mode_decky_none">Uyumlu derleme bulunamadı. Daha sonra tekrar deneyin.</string>
@@ -1120,6 +1122,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">Güncelle%1$s</string>
     <string name="upd_install_button">Yükle%1$s</string>
     <string name="upd_install_anyway">Yine de Kararlı %1$s\'i yükle</string>
@@ -1411,10 +1414,11 @@
     <string name="redmagic_app_held">RedMagic\'te: %1$s</string>
     <string name="redmagic_app_other">RedMagic\'in kendi değeri (%1$s)</string>
     <string name="redmagic_app_failed">RedMagic\'in modu okunamadı veya ayarlanamadı: %1$s</string>
+    <string name="redmagic_app_hint">RedMagic\'in %1$s için kendi modu. Oyunu DroidDeck dışından açtığında da geçerlidir.</string>
     <string name="redmagic_live_hint_game">Bu oyun için kaydedilir, bu yüzden başlatma ayarı da değişir. Şimdi uygulanır ve oturum bitince eski haline döner.</string>
     <string name="redmagic_live_hint_default">Çalışan bir oyun yok, bu yüzden bu, tüm oyunların varsayılanını değiştirir. Şimdi uygulanır.</string>
-    <string name="redmagic_live_diablo">Diablo, DroidDeck için açık; bu yüzden mod RedMagic katmanından ayarlanır.</string>
-    <string name="redmagic_live_not_listed">RedMagic\'te DroidDeck için listelenmiş bir mod yok, bu yüzden değiştirilecek bir şey yok.</string>
+    <string name="redmagic_app_diablo">Diablo, %1$s için açık; bu yüzden mod RedMagic katmanından ayarlanır.</string>
+    <string name="redmagic_app_not_listed">RedMagic\'te %1$s için listelenmiş bir mod yok, bu yüzden değiştirilecek bir şey yok.</string>
     <string name="ctrl_dead_zone">Çubuk ölü bölgesi</string>
     <string name="ctrl_steam_button">Steam düğmesi</string>
     <string name="ctrl_qam_button">QAM düğmesi</string>
@@ -1470,6 +1474,9 @@
     <string name="content_also_in">%1$s\'de de var</string>
     <string name="content_page_gone">Bu sayfa artık yok. Soldan bir bölüm seçin.</string>
     <string name="content_open_desktop">Masaüstünü aç</string>
+    <string name="content_open_terminal">Terminali aç</string>
+    <string name="terminal_session">Terminal oturumu</string>
+    <string name="terminal_hint">Linux oturumunda bir kabuk; masaüstü veya Steam girişi gerekmez.</string>
     <string name="content_install_open_desktop">Masaüstünü yükle ve aç</string>
     <string name="desktop_remove_title">Masaüstünü kaldır</string>
     <string name="desktop_remove_text">Masaüstünü ve birlikte gelen uygulamaları kaldırır. Oyunlar, eklenen uygulamalar, ayarlar ve paylaşılan kitaplıklar saklanır.</string>
@@ -1572,6 +1579,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">Kütüphane</string>
     <string name="rail_desktop">Masaüstü</string>
+    <string name="rail_terminal">Terminal</string>
     <string name="rail_store">Mağaza</string>
     <string name="rail_components">Bileşenler</string>
     <string name="rail_apps">Uygulamalar</string>
@@ -1645,6 +1653,8 @@
     <string name="pip_not_ready">Pencere içinde pencere, oturum hazır olduğunda kullanılabilir.</string>
     <string name="pip_permission">Android ayarlarında DroidDeck için pencere içinde pencereye izin verin.</string>
     <string name="pip_unavailable">Android, pencere içinde pencereyi açamadı.</string>
+    <string name="split_open_beside">Bölünmüş ekranda aç</string>
+    <string name="game_more">Diğer</string>
     <string name="game_edit_art">Görseli düzenle</string>
     <string name="game_unhide">Gizlilikten çıkar</string>
     <string name="game_hide_failed">Steam ile senkronize edilemedi. Steam\'i kapatıp tekrar deneyin.</string>
@@ -1758,6 +1768,7 @@
     <string name="upd_no_download">Bu sürümde DroidDeck\'in bu kopyası için indirme yok</string>
     <string name="upd_stop_first">Önce çalışan oturumu durdurun, ardından güncelleyin</string>
     <string name="upd_stage_downloading">İndiriliyor</string>
+    <string name="upd_stage_paused">İndirme duraklatıldı</string>
     <string name="upd_stage_installing">Yükleniyor</string>
     <string name="upd_stage_confirm">Onayınız bekleniyor</string>
     <string name="epic_copy_code">authorizationCode sonrasındaki harf ve rakamlara basılı tutun, kopyalayın, sonra buraya dönün</string>
@@ -1829,9 +1840,11 @@
     <string name="session_swap_failed">Değiştirme başarısız oldu: %1$s</string>
     <string name="session_profile_save_failed">Profil kaydedilemedi: %1$s</string>
     <string name="session_desktop_paused">Masaüstü duraklatıldı</string>
+    <string name="session_terminal_paused">Terminal duraklatıldı</string>
     <string name="session_named_paused">%1$s duraklatıldı</string>
     <string name="session_program_paused">Program duraklatıldı</string>
     <string name="session_starting_desktop">Masaüstü başlatılıyor</string>
+    <string name="session_starting_terminal">Terminal başlatılıyor</string>
     <string name="session_starting_named">%1$s başlatılıyor</string>
     <string name="session_starting_program">Program başlatılıyor</string>
     <string name="session_no_logs">Bu oturum için günlük yok.</string>
@@ -1861,6 +1874,7 @@
     <string name="session_ended_named">%1$s beklenmedik şekilde durdu. Günlükleri bir hata raporuyla paylaşın veya yeniden deneyin.</string>
     <string name="session_ended_program">Program beklenmedik şekilde durdu. Günlükleri bir hata raporuyla paylaşın veya yeniden deneyin.</string>
     <string name="session_ended_desktop">Masaüstü beklenmedik şekilde durdu. Günlükleri bir hata raporuyla paylaşın veya yeniden deneyin.</string>
+    <string name="session_ended_terminal">Terminal beklenmedik şekilde durdu. Günlükleri bir hata raporuyla paylaşın veya yeniden deneyin.</string>
     <string name="session_ended_detail">Çıkış durumu %1$d · %2$s</string>
     <string name="session_ended_no_log">günlük yok</string>
     <plurals name="session_hint_enosys">
@@ -2071,6 +2085,8 @@
     <string name="swap_screens_unavailable">Alt ekran şu anda boş değil</string>
     <string name="swap_game_screen_group">Oyun ekranı</string>
     <string name="swap_game_screen">Oyunun gösterileceği ekran</string>
+    <string name="monitor_resolution">Monitör çözünürlüğü</string>
+    <string name="monitor_resolution_hint">Oyunlar Steam\'de ayarlanan çözünürlüğü kullanır.</string>
     <string name="swap_game_screen_top">Üst ekran</string>
     <string name="swap_game_screen_bottom">Alt ekran</string>
     <string name="bottom_page_downloads">İndirmeler</string>
@@ -2806,6 +2822,7 @@
     <string name="stores_itch_tag_add">Etiket ekle</string>
     <string name="stores_itch_tag_title">Etikete göre filtrele</string>
     <string name="stores_itch_browse_failed">itch.io oyunları yüklenemedi</string>
+    <string name="stores_itch_full_search">itch.io’da tam aramayı aç</string>
     <string name="stores_itch_archive">%1$s arşivleri desteklenmiyor</string>
     <string name="stores_itch_download_failed">itch.io HTTP %1$d yanıtı verdi</string>
     <string name="stores_itch_pick_title">Bir sürüm seçin</string>
@@ -4682,6 +4699,7 @@
     <string name="settings_place_settings">Ayarlar</string>
     <string name="settings_place_drawer">Oyun içi menü</string>
     <string name="settings_place_sheet">Steam veya Masaüstü seçenekleri (yukarı kaydırın)</string>
+    <string name="settings_place_steam_sheet">Steam seçenekleri (yukarı kaydırın)</string>
     <string name="settings_place_steam_qam">Steam hızlı menüsü (•••)</string>
     <string name="dev_group_diagnostics">Tanılama</string>
     <string name="dev_group_previews">Arayüz önizlemeleri</string>

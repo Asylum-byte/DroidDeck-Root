@@ -361,4 +361,15 @@ class PerfModeTest {
         assertEquals(null, hold.noteHeld(60f, rates, targetHz = 120f))
         assertEquals(null, hold.armRetry())
     }
+
+    @Test
+    fun aRefusedTargetReturnsToTheRateThePanelGaveAfterALowerTarget() {
+        val hold = PerfMode.PanelHold()
+        hold.noteHeld(120f, intArrayOf(60, 90, 120, 185), targetHz = 185f)
+        assertTrue(hold.onTargetChanged(90f, 120f))
+        hold.noteAccepted(90f)
+
+        assertTrue(hold.onTargetChanged(185f, 90f))
+        assertEquals(120f, hold.heldHz, 0f)
+    }
 }

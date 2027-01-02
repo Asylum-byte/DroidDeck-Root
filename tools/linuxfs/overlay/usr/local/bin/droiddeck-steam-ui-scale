@@ -298,11 +298,19 @@ def initialize_game_resolution(steam_root, width, height):
     if changed:
         atomic_write(config, updated)
         print(f'== steam: Maximum Game Resolution {size} for a {width}x{height} session')
-    atomic_write(marker, '1\n')
+    atomic_write(marker, (size if changed else '1') + '\n')
     return changed
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[1] == '--account':
+        try:
+            account = account_dir(sys.argv[2])
+            if account is not None:
+                print(account)
+        except (OSError, ValueError, RecursionError):
+            sys.exit(1)
+        sys.exit(0)
     status = 0
     try:
         initialize(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]))

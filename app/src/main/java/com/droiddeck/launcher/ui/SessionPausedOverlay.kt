@@ -188,21 +188,25 @@ fun SessionPausedOverlay(
         modifier = Modifier
             .fillMaxSize()
             .semantics { contentDescription = title }
-            .focusRequester(focus)
-            .controllerConfirm(enabled = idle, onClick = onResume)
-            .clickable(
-                interactionSource = source,
-                indication = null,
-                role = Role.Button,
-                onClickLabel = resumeLabel,
-            ) { if (idle) onResume() },
+            .blockTouches(),
     ) {
         if (frame != null) {
             PausedCard(frame, lift.value, presence)
         } else {
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = presence }.background(Color.Black.copy(alpha = 0.55f)))
         }
-        ResumeOrb(orb.value, press.value, ring.value, shake.value, idle, focused)
+        ResumeOrb(
+            orb.value, press.value, ring.value, shake.value, idle, focused,
+            Modifier
+                .focusRequester(focus)
+                .controllerConfirm(enabled = idle, onClick = onResume)
+                .clickable(
+                    interactionSource = source,
+                    indication = null,
+                    role = Role.Button,
+                    onClickLabel = resumeLabel,
+                ) { if (idle) onResume() },
+        )
     }
 }
 
@@ -236,7 +240,7 @@ private fun BoxScope.PausedCard(frame: PausedFrame, lift: Float, presence: Float
 }
 
 @Composable
-private fun ResumeOrb(presence: Float, press: Float, ring: Float, shake: Float, idle: Boolean, focused: Boolean) {
+private fun ResumeOrb(presence: Float, press: Float, ring: Float, shake: Float, idle: Boolean, focused: Boolean, modifier: Modifier) {
     val glintAlpha by animateFloatAsState(if (idle) 1f else 0f, Motion.tw(160), label = "glintAlpha")
     val glint: State<Float>? = if (Motion.scale > 0f) {
         rememberInfiniteTransition(label = "glint").animateFloat(
@@ -245,7 +249,7 @@ private fun ResumeOrb(presence: Float, press: Float, ring: Float, shake: Float, 
     } else null
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier
+        modifier = modifier
             .size(96.dp)
             .graphicsLayer {
                 val scale = press * (0.4f + 0.6f * presence)

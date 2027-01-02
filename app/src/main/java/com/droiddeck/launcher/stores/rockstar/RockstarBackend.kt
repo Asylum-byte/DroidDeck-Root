@@ -45,7 +45,7 @@ object RockstarBackend : StoreBackend {
 
     override fun syncLibrary(context: Context, force: Boolean) {
         val app = context.applicationContext
-        Thread({ RockstarLibrary.sync(app) }, "rockstar-sync").start()
+        StoresState.launchLibrarySync(store, force, "rockstar-sync") { runForce -> RockstarLibrary.sync(app, runForce) }
     }
 
     override fun loadShelves(context: Context, force: Boolean) {
@@ -163,7 +163,7 @@ object RockstarLibrary {
         RockstarApps.deliverer(account.apps, t)?.let { RockstarTitles.item(t, owned = true, extra = mapOf("app" to it.name, "appId" to it.id)) }
     }.sortedBy { it.title.lowercase() }
 
-    fun sync(app: Context) {
+    fun sync(app: Context, force: Boolean = false) {
         val gen = generation.get()
         if (running.getAndSet(gen) == gen) return
         try {
@@ -174,12 +174,12 @@ object RockstarLibrary {
             }
             val cached = StoreLibraryCache.load(app, Store.ROCKSTAR)
             post(gen) {
-                if (StoresState.library[Store.ROCKSTAR] == null) {
-                    if (cached != null) {
-                        StoresState.library[Store.ROCKSTAR] = cached
-                        StoresState.shelves[Store.ROCKSTAR]?.let { StoresState.shelves[Store.ROCKSTAR] = StoreFront.markOwned(it, cached, RockstarCatalog::sameGame) }
-                    }
-                    else StoresState.status[Store.ROCKSTAR] = app.getString(R.string.stores_sync_game_list)
+                if (StoresState.library[Store.ROCKSTAR] == null && cached != null) {
+                    StoresState.library[Store.ROCKSTAR] = cached
+                    StoresState.shelves[Store.ROCKSTAR]?.let { StoresState.shelves[Store.ROCKSTAR] = StoreFront.markOwned(it, cached, RockstarCatalog::sameGame) }
+                }
+                if (force || (StoresState.library[Store.ROCKSTAR] == null && cached == null)) {
+                    StoresState.status[Store.ROCKSTAR] = app.getString(R.string.stores_sync_game_list)
                 }
             }
             val account = RockstarApps.fetch(t.ticket) { StoresState.logLine(it) }

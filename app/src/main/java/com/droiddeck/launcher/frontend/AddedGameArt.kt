@@ -183,7 +183,7 @@ object AddedGameArt {
         return true
     }
 
-    internal fun dropOlder(cache: File, slot: Slot, keep: File) {
+    internal fun dropOlder(cache: File, slot: Slot, keep: File?) {
         cache.listFiles { f -> f != keep && CHOSEN.matchEntire(f.name)?.groupValues?.get(1) == slot.key }?.forEach { it.delete() }
     }
 
@@ -200,8 +200,9 @@ object AddedGameArt {
         var dst = File(cache, "chosen-${slot.key}-" + "%013d".format(nextStamp()) + "." + suffix)
         while (dst.exists()) dst = File(cache, "chosen-${slot.key}-" + "%013d".format(nextStamp()) + "." + suffix)
         val tmp = File(cache, dst.name + ".tmp")
-        tmp.writeBytes(bytes)
-        return if (tmp.renameTo(dst)) dst else null
+        if (runCatching { tmp.writeBytes(bytes) }.isSuccess && tmp.renameTo(dst)) return dst
+        tmp.delete()
+        return null
     }
 
     fun chosenSource(context: Context, game: AddedGames.Game, slot: Slot): Pair<String, String> {

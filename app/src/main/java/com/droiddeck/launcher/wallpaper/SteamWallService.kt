@@ -36,19 +36,22 @@ class SteamWallService : WallpaperService() {
         private val redraw = Runnable { draw() }
         private var visible = false
         private var surfaceLive = false
+        private var destroyed = false
         private var lastFrame = 0L
         private var phase = 0f
         private var choreographer: Choreographer? = null
         private var lastDrawNanos = 0L
         private val tick = object : Choreographer.FrameCallback {
             override fun doFrame(frameTimeNanos: Long) {
-                if (!visible) return
-                val interval = if (WallPrefs.fps(applicationContext) == WallPrefs.MATCH_SCREEN) 0L else 1_000_000_000L / framesPerSecond()
+                if (!visible || !synchronized(lock) { surfaceLive && !destroyed }) return
+                val fps = framesPerSecond()
+                val interval = if (fps == WallPrefs.MATCH_SCREEN) 0L else 1_000_000_000L / fps.coerceAtLeast(1)
                 if (frameTimeNanos - lastDrawNanos >= interval - SLACK_NANOS) {
                     lastDrawNanos = frameTimeNanos
                     runCatching { draw() }
                 }
-                if (synchronized(lock) { surfaceLive }) choreographer?.postFrameCallback(this)
+                val sleep = (interval - (System.nanoTime() - lastDrawNanos)) / 1_000_000L - WAKE_EARLY_MS
+                if (sleep > 0) choreographer?.postFrameCallbackDelayed(this, sleep) else choreographer?.postFrameCallback(this)
             }
         }
 
@@ -62,19 +65,41 @@ class SteamWallService : WallpaperService() {
             choreographer?.removeFrameCallback(tick)
         }
 
+        private fun recycleCovers() {
+            val old = synchronized(lock) {
+                covers.also { covers = emptyList() }
+            }
+            old.forEach { if (!it.isRecycled) it.recycle() }
+        }
+
         private fun framesPerSecond(): Int = WallPrefs.fps(applicationContext)
 
         override fun onCreate(surfaceHolder: SurfaceHolder) {
-            handler.post { covers = loadCovers() }
+            handler.post {
+                val loaded = loadCovers()
+                val keep = synchronized(lock) {
+                    if (destroyed) false else {
+                        covers = loaded
+                        true
+                    }
+                }
+                if (!keep) loaded.forEach { if (!it.isRecycled) it.recycle() }
+            }
         }
 
         private fun loadCovers(): List<Bitmap> {
+            if (synchronized(lock) { destroyed }) return emptyList()
             val d = resources.displayMetrics.density
             val targetW = (112f * d).toInt()
             val files = runCatching { Library.steamLibraryArt(applicationContext).distinctBy { it.first }.shuffled().take(MAX_COVERS) }
                 .getOrDefault(emptyList())
-            return files.mapNotNull { (_, file) ->
-                runCatching {
+            val loaded = ArrayList<Bitmap>(files.size)
+            for ((_, file) in files) {
+                if (synchronized(lock) { destroyed }) {
+                    loaded.forEach { if (!it.isRecycled) it.recycle() }
+                    return emptyList()
+                }
+                val bmp = runCatching {
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeFile(file.path, bounds)
                     var sample = 1
@@ -84,7 +109,9 @@ class SteamWallService : WallpaperService() {
                         inPreferredConfig = Bitmap.Config.RGB_565
                     })
                 }.getOrNull()
+                if (bmp != null) loaded.add(bmp)
             }
+            return loaded
         }
 
         override fun onVisibilityChanged(visible: Boolean) {
@@ -116,21 +143,23 @@ class SteamWallService : WallpaperService() {
         }
 
         override fun onSurfaceDestroyed(holder: SurfaceHolder) {
-            stopTicking()
-            handler.removeCallbacks(redraw)
             synchronized(lock) { surfaceLive = false }
+            handler.removeCallbacks(redraw)
             handler.post { stopTicking() }
         }
 
         override fun onDestroy() {
-            synchronized(lock) { surfaceLive = false }
+            synchronized(lock) {
+                surfaceLive = false
+                destroyed = true
+            }
+            handler.removeCallbacks(redraw)
             handler.post {
                 visible = false
                 stopTicking()
-                handler.removeCallbacks(redraw)
+                recycleCovers()
             }
             thread.quitSafely()
-            covers = emptyList()
         }
 
         private fun redrawNow() {
@@ -214,10 +243,11 @@ class SteamWallService : WallpaperService() {
     }
 
     private companion object {
+        const val SLACK_NANOS = 2_000_000L
+        const val WAKE_EARLY_MS = 8L
         const val MAX_COVERS = 48
         const val TILT = 13f
         const val DRIFT_MS = 50_000L
         const val REDRAW_WAIT_MS = 200L
-        const val SLACK_NANOS = 2_000_000L
     }
 }

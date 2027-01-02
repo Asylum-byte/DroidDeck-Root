@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">ทัชแพด</string>
     <string name="mode_touch_direct">โดยตรง</string>
     <string name="mode_touch_note">อัตโนมัติ: ทัชแพดในเดสก์ท็อป โดยตรงใน Steam</string>
+    <string name="mode_touchpad_clicks">การคลิกด้วยทัชแพด</string>
+    <string name="mode_touchpad_clicks_hint">แตะ แตะสองครั้ง และแตะค้างเพื่อคลิกในโหมดทัชแพด ปิดเพื่อเลื่อนตัวชี้โดยไม่คลิก</string>
     <string name="mode_pen">ปากกา</string>
     <string name="mode_pen_mouse">เมาส์</string>
     <string name="mode_pen_touch">การสัมผัส</string>
@@ -355,7 +357,7 @@
     <string name="mode_suspend_note">อัตโนมัติจะหยุดชั่วคราวเมื่ออยู่ในพื้นหลังและดำเนินการต่อเมื่อแสดงผล กำหนดเองรอการกดดำเนินการต่อ ไม่มีวันทำงานต่อเนื่องตลอด</string>
     <string name="mode_startup">การเริ่มทำงาน</string>
     <string name="mode_startup_session">เปิดเมื่อเริ่มต้น</string>
-    <string name="mode_startup_session_hint">เริ่มเซสชันนี้เมื่อเปิด DroidDeck</string>
+    <string name="mode_startup_session_hint">เปิดหน้าจอหรือเซสชันนี้เมื่อเปิด DroidDeck</string>
     <string name="mode_decky_checking">กำลังค้นหารุ่นที่เผยแพร่…</string>
     <string name="mode_decky_ready">พร้อมติดตั้ง %1$s</string>
     <string name="mode_decky_none">ไม่พบบิลด์ที่เข้ากันได้ ลองใหม่อีกครั้งในหลัง</string>
@@ -1125,6 +1127,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">อัปเดต%1$s</string>
     <string name="upd_install_button">ติดตั้ง%1$s</string>
     <string name="upd_install_anyway">ติดตั้ง Stable %1$s อยู่ดี</string>
@@ -1412,10 +1415,11 @@
     <string name="redmagic_app_held">RedMagic ตั้งไว้: %1$s</string>
     <string name="redmagic_app_other">ค่าของ RedMagic เอง (%1$s)</string>
     <string name="redmagic_app_failed">อ่านหรือตั้งค่าโหมดของ RedMagic ไม่ได้: %1$s</string>
+    <string name="redmagic_app_hint">โหมดของ RedMagic เองสำหรับ %1$s และมีผลเมื่อเปิดเกมนอก DroidDeck ด้วย</string>
     <string name="redmagic_live_hint_game">บันทึกไว้สำหรับเกมนี้ การตั้งค่าตอนเปิดเกมจึงเปลี่ยนด้วย มีผลทันทีและคืนค่าเดิมเมื่อเซสชันจบ</string>
     <string name="redmagic_live_hint_default">ไม่มีเกมกำลังทำงาน จึงเป็นการเปลี่ยนค่าเริ่มต้นของทุกเกม มีผลทันที</string>
-    <string name="redmagic_live_diablo">Diablo เปิดอยู่สำหรับ DroidDeck จึงต้องตั้งโหมดในโอเวอร์เลย์ของ RedMagic</string>
-    <string name="redmagic_live_not_listed">RedMagic ไม่มีโหมดที่ระบุไว้สำหรับ DroidDeck จึงไม่มีอะไรให้เปลี่ยน</string>
+    <string name="redmagic_app_diablo">Diablo เปิดอยู่สำหรับ %1$s จึงต้องตั้งโหมดในโอเวอร์เลย์ของ RedMagic</string>
+    <string name="redmagic_app_not_listed">RedMagic ไม่มีโหมดที่ระบุไว้สำหรับ %1$s จึงไม่มีอะไรให้เปลี่ยน</string>
     <string name="ctrl_dead_zone">เดดโซนของแอนะล็อกสติ๊ก</string>
     <string name="ctrl_steam_button">ปุ่ม Steam</string>
     <string name="ctrl_qam_button">ปุ่ม QAM</string>
@@ -1471,6 +1475,9 @@
     <string name="content_also_in">มีอยู่ใน %1$s ด้วย</string>
     <string name="content_page_gone">หน้านั้นหายไปแล้ว เลือกส่วนทางด้านซ้าย</string>
     <string name="content_open_desktop">เปิดเดสก์ท็อป</string>
+    <string name="content_open_terminal">เปิดเทอร์มินัล</string>
+    <string name="terminal_session">เซสชันเทอร์มินัล</string>
+    <string name="terminal_hint">เชลล์ในเซสชัน Linux โดยไม่ต้องใช้เดสก์ท็อปหรือลงชื่อเข้าใช้ Steam</string>
     <string name="content_install_open_desktop">ติดตั้งและเปิดเดสก์ท็อป</string>
     <string name="desktop_remove_title">ถอนการติดตั้งเดสก์ท็อป</string>
     <string name="desktop_remove_text">ลบเดสก์ท็อปและแอปที่มาพร้อมกัน เกม แอปที่เพิ่มเข้ามา การตั้งค่า และไลบรารีที่ใช้ร่วมกันจะยังคงอยู่</string>
@@ -1572,6 +1579,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">ไลบรารี</string>
     <string name="rail_desktop">เดสก์ท็อป</string>
+    <string name="rail_terminal">เทอร์มินัล</string>
     <string name="rail_store">สโตร์</string>
     <string name="rail_components">คอมโพเนนต์</string>
     <string name="rail_apps">แอป</string>
@@ -1645,6 +1653,8 @@
     <string name="pip_not_ready">ภาพซ้อนภาพจะพร้อมใช้งานเมื่อเซสชันพร้อม</string>
     <string name="pip_permission">อนุญาตภาพซ้อนภาพสำหรับ DroidDeck ในการตั้งค่า Android</string>
     <string name="pip_unavailable">Android ไม่สามารถเปิดภาพซ้อนภาพได้</string>
+    <string name="split_open_beside">เปิดในโหมดแยกหน้าจอ</string>
+    <string name="game_more">เพิ่มเติม</string>
     <string name="game_edit_art">แก้ไขภาพปก</string>
     <string name="game_unhide">นำออกจากที่ซ่อนไว้</string>
     <string name="game_hide_failed">ซิงค์กับ Steam ไม่สำเร็จ ปิด Steam แล้วลองอีกครั้ง</string>
@@ -1753,6 +1763,7 @@
     <string name="upd_no_download">บิลด์นี้ไม่มีให้ดาวน์โหลดสำหรับสำเนานี้ของ DroidDeck</string>
     <string name="upd_stop_first">หยุดเซสชันที่กำลังทำงานก่อน แล้วจึงอัปเดต</string>
     <string name="upd_stage_downloading">กำลังดาวน์โหลด</string>
+    <string name="upd_stage_paused">หยุดการดาวน์โหลดชั่วคราว</string>
     <string name="upd_stage_installing">กำลังติดตั้ง</string>
     <string name="upd_stage_confirm">กำลังรอให้คุณยืนยัน</string>
     <string name="epic_copy_code">กดค้างที่ตัวอักษรและตัวเลขหลัง authorizationCode คัดลอก แล้วกลับมาที่นี่</string>
@@ -1821,9 +1832,11 @@
     <string name="session_swap_failed">สลับล้มเหลว: %1$s</string>
     <string name="session_profile_save_failed">บันทึกโปรไฟล์ล้มเหลว: %1$s</string>
     <string name="session_desktop_paused">เดสก์ท็อปหยุดชั่วคราว</string>
+    <string name="session_terminal_paused">เทอร์มินัลหยุดชั่วคราว</string>
     <string name="session_named_paused">%1$s หยุดชั่วคราว</string>
     <string name="session_program_paused">โปรแกรมหยุดชั่วคราว</string>
     <string name="session_starting_desktop">กำลังเริ่มเดสก์ท็อป</string>
+    <string name="session_starting_terminal">กำลังเริ่มเทอร์มินัล</string>
     <string name="session_starting_named">กำลังเริ่ม %1$s</string>
     <string name="session_starting_program">กำลังเริ่มโปรแกรม</string>
     <string name="session_no_logs">ไม่มีล็อกสำหรับเซสชันนี้</string>
@@ -1852,6 +1865,7 @@
     <string name="session_ended_named">%1$s หยุดทำงานกะทันหัน แชร์ล็อกพร้อมรายงานข้อบกพร่อง หรือลองใหม่</string>
     <string name="session_ended_program">โปรแกรมหยุดทำงานกะทันหัน แชร์ล็อกพร้อมรายงานข้อบกพร่อง หรือลองใหม่</string>
     <string name="session_ended_desktop">เดสก์ท็อปหยุดทำงานกะทันหัน แชร์ล็อกพร้อมรายงานข้อบกพร่อง หรือลองใหม่</string>
+    <string name="session_ended_terminal">เทอร์มินัลหยุดทำงานกะทันหัน แชร์ล็อกพร้อมรายงานข้อบกพร่อง หรือลองใหม่</string>
     <string name="session_ended_detail">สถานะออก %1$d · %2$s</string>
     <string name="session_ended_no_log">ไม่มีล็อก</string>
     <plurals name="session_hint_enosys">
@@ -2057,6 +2071,8 @@
     <string name="swap_screens_unavailable">หน้าจอล่างไม่ว่างตอนนี้</string>
     <string name="swap_game_screen_group">หน้าจอเกม</string>
     <string name="swap_game_screen">แสดงเกมที่</string>
+    <string name="monitor_resolution">ความละเอียดจอภาพ</string>
+    <string name="monitor_resolution_hint">เกมใช้ความละเอียดที่ตั้งไว้ใน Steam</string>
     <string name="swap_game_screen_top">หน้าจอบน</string>
     <string name="swap_game_screen_bottom">หน้าจอล่าง</string>
     <string name="bottom_page_downloads">ดาวน์โหลด</string>
@@ -2791,6 +2807,7 @@
     <string name="stores_itch_tag_add">เพิ่มแท็ก</string>
     <string name="stores_itch_tag_title">กรองตามแท็ก</string>
     <string name="stores_itch_browse_failed">โหลดเกมจาก itch.io ไม่ได้</string>
+    <string name="stores_itch_full_search">เปิดการค้นหาแบบเต็มบน itch.io</string>
     <string name="stores_itch_archive">ไม่รองรับไฟล์ %1$s</string>
     <string name="stores_itch_download_failed">itch.io ตอบกลับ HTTP %1$d</string>
     <string name="stores_itch_pick_title">เลือกเวอร์ชัน</string>
@@ -4654,6 +4671,7 @@
     <string name="settings_place_settings">การตั้งค่า</string>
     <string name="settings_place_drawer">เมนูในเกม</string>
     <string name="settings_place_sheet">ตัวเลือก Steam หรือเดสก์ท็อป (ปัดขึ้น)</string>
+    <string name="settings_place_steam_sheet">ตัวเลือก Steam (ปัดขึ้น)</string>
     <string name="settings_place_steam_qam">เมนูด่วนของ Steam (•••)</string>
     <string name="dev_group_diagnostics">การวินิจฉัย</string>
     <string name="dev_group_previews">ตัวอย่าง UI</string>

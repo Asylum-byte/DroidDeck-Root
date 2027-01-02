@@ -209,6 +209,7 @@ internal fun railLabelIcon(key: String): Pair<Int, ImageVector> = when (key) {
     PORTS_TAB -> R.string.rail_ports to Icons.Filled.DataObject
     "downloads" -> R.string.stores_tab_downloads to Icons.Filled.Download
     "desktop" -> R.string.rail_desktop to Icons.Filled.DesktopWindows
+    "terminal" -> R.string.rail_terminal to Icons.Filled.Terminal
     "components" -> R.string.rail_components to Icons.Filled.Layers
     "agent" -> R.string.rail_agent to Icons.Filled.Terminal
     "android-apps" -> R.string.rail_apps to Icons.Filled.Apps

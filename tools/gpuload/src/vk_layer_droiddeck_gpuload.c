@@ -201,7 +201,6 @@ static VkResult VKAPI_CALL QueueSubmit(VkQueue queue, uint32_t count, const VkSu
     VkSubmitInfo *mine = active ? gpuload_ring_wrap(&active->ring, count, infos, &used) : NULL;
     VkResult r = d->submit(queue, count, mine ? mine : infos, fence);
     if (mine && r != VK_SUCCESS) gpuload_ring_unwind(&active->ring, used);
-    free(mine);
     return r;
 }
 
@@ -211,7 +210,6 @@ static VkResult submit2(PFN_vkQueueSubmit2 next, struct queue *q, VkQueue queue,
     VkSubmitInfo2 *mine = active ? gpuload_ring_wrap2(&active->ring, count, infos, &used) : NULL;
     VkResult r = next(queue, count, mine ? mine : infos, fence);
     if (mine && r != VK_SUCCESS) gpuload_ring_unwind(&active->ring, used);
-    free(mine);
     return r;
 }
 

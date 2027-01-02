@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">触控板</string>
     <string name="mode_touch_direct">直接</string>
     <string name="mode_touch_note">自动：桌面用触控板，Steam 中用直接触摸。</string>
+    <string name="mode_touchpad_clicks">触控板点击</string>
+    <string name="mode_touchpad_clicks_hint">在触控板模式下，通过轻触、双击和长按进行点击。关闭后可只移动指针而不点击。</string>
     <string name="mode_pen">手写笔</string>
     <string name="mode_pen_mouse">鼠标</string>
     <string name="mode_pen_touch">触摸</string>
@@ -355,7 +357,7 @@
     <string name="mode_suspend_note">自动会在后台暂停并在显示时恢复。手动会等待点按恢复。“从不”则保持运行。</string>
     <string name="mode_startup">启动</string>
     <string name="mode_startup_session">启动时打开</string>
-    <string name="mode_startup_session_hint">DroidDeck 启动时开始此会话。</string>
+    <string name="mode_startup_session_hint">DroidDeck 启动时打开此界面或会话。</string>
     <string name="mode_decky_checking">正在检查发布版本…</string>
     <string name="mode_decky_ready">已就绪，可安装 %1$s。</string>
     <string name="mode_decky_none">未找到兼容的构建。请稍后重试。</string>
@@ -1223,6 +1225,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">更新%1$s</string>
     <string name="upd_install_button">安装%1$s</string>
     <string name="upd_install_anyway">仍要安装稳定版 %1$s</string>
@@ -1510,10 +1513,11 @@
     <string name="redmagic_app_held">红魔当前为：%1$s</string>
     <string name="redmagic_app_other">红魔自己的值（%1$s）</string>
     <string name="redmagic_app_failed">无法读取或设置红魔的模式：%1$s</string>
+    <string name="redmagic_app_hint">红魔自身为 %1$s 设置的模式。在 DroidDeck 之外打开游戏时同样生效。</string>
     <string name="redmagic_live_hint_game">已为此游戏保存，因此其启动设置也会改变。立即生效，会话结束后恢复。</string>
     <string name="redmagic_live_hint_default">当前没有游戏在运行，因此这会更改所有游戏的默认值。立即生效。</string>
-    <string name="redmagic_live_diablo">DroidDeck 的 Diablo 模式已开启，因此模式需在红魔悬浮窗中设置。</string>
-    <string name="redmagic_live_not_listed">红魔没有为 DroidDeck 列出模式，因此没有可更改的内容。</string>
+    <string name="redmagic_app_diablo">%1$s 的 Diablo 模式已开启，因此模式需在红魔悬浮窗中设置。</string>
+    <string name="redmagic_app_not_listed">红魔没有为 %1$s 列出模式，因此没有可更改的内容。</string>
     <string name="ctrl_dead_zone">摇杆死区</string>
     <string name="ctrl_steam_button">Steam 按钮</string>
     <string name="ctrl_qam_button">QAM 按钮</string>
@@ -1569,6 +1573,9 @@
     <string name="content_also_in">也在 %1$s 中</string>
     <string name="content_page_gone">该页面已不存在。请在左侧选择一个分区。</string>
     <string name="content_open_desktop">打开桌面</string>
+    <string name="content_open_terminal">打开终端</string>
+    <string name="terminal_session">终端会话</string>
+    <string name="terminal_hint">Linux 会话中的命令行，无需桌面或登录 Steam。</string>
     <string name="content_install_open_desktop">安装并打开桌面</string>
     <string name="desktop_remove_title">卸载桌面</string>
     <string name="desktop_remove_text">移除桌面及其自带应用。游戏、已添加的应用、设置和共享库会保留。</string>
@@ -1670,6 +1677,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">库</string>
     <string name="rail_desktop">桌面</string>
+    <string name="rail_terminal">终端</string>
     <string name="rail_store">商店</string>
     <string name="rail_components">组件</string>
     <string name="rail_apps">应用</string>
@@ -1743,6 +1751,8 @@
     <string name="pip_not_ready">会话就绪后即可使用画中画。</string>
     <string name="pip_permission">请在 Android 设置中允许 DroidDeck 的画中画。</string>
     <string name="pip_unavailable">Android 无法打开画中画。</string>
+    <string name="split_open_beside">在分屏中打开</string>
+    <string name="game_more">更多</string>
     <string name="game_edit_art">编辑封面</string>
     <string name="game_unhide">取消隐藏</string>
     <string name="game_hide_failed">无法与 Steam 同步。请关闭 Steam 后重试。</string>
@@ -1851,6 +1861,7 @@
     <string name="upd_no_download">此构建没有适用于此 DroidDeck 副本的下载</string>
     <string name="upd_stop_first">请先停止正在运行的会话，再进行更新</string>
     <string name="upd_stage_downloading">正在下载</string>
+    <string name="upd_stage_paused">下载已暂停</string>
     <string name="upd_stage_installing">正在安装</string>
     <string name="upd_stage_confirm">等待你确认</string>
     <string name="epic_copy_code">长按 authorizationCode 后面的字母和数字并复制，然后返回这里</string>
@@ -1911,9 +1922,11 @@
     <string name="session_swap_failed">替换失败：%1$s</string>
     <string name="session_profile_save_failed">配置档案保存失败：%1$s</string>
     <string name="session_desktop_paused">桌面已暂停</string>
+    <string name="session_terminal_paused">终端已暂停</string>
     <string name="session_named_paused">%1$s 已暂停</string>
     <string name="session_program_paused">程序已暂停</string>
     <string name="session_starting_desktop">正在启动桌面</string>
+    <string name="session_starting_terminal">正在启动终端</string>
     <string name="session_starting_named">正在启动 %1$s</string>
     <string name="session_starting_program">正在启动程序</string>
     <string name="session_no_logs">此会话没有日志。</string>
@@ -1942,6 +1955,7 @@
     <string name="session_ended_named">%1$s 意外停止。请将日志随错误报告一起分享，或重试。</string>
     <string name="session_ended_program">程序意外停止。请将日志随错误报告一起分享，或重试。</string>
     <string name="session_ended_desktop">桌面意外停止。请将日志随错误报告一起分享，或重试。</string>
+    <string name="session_ended_terminal">终端意外停止。请将日志随错误报告一起分享，或重试。</string>
     <string name="session_ended_detail">退出状态 %1$d · %2$s</string>
     <string name="session_ended_no_log">无日志</string>
     <plurals name="session_hint_enosys">
@@ -2147,6 +2161,8 @@
     <string name="swap_screens_unavailable">下屏正被占用</string>
     <string name="swap_game_screen_group">游戏屏幕</string>
     <string name="swap_game_screen">游戏显示在</string>
+    <string name="monitor_resolution">显示器分辨率</string>
+    <string name="monitor_resolution_hint">游戏使用在 Steam 中设置的分辨率。</string>
     <string name="swap_game_screen_top">上屏</string>
     <string name="swap_game_screen_bottom">下屏</string>
     <string name="bottom_page_downloads">下载</string>
@@ -2881,6 +2897,7 @@
     <string name="stores_itch_tag_add">添加标签</string>
     <string name="stores_itch_tag_title">按标签筛选</string>
     <string name="stores_itch_browse_failed">无法从 itch.io 加载游戏</string>
+    <string name="stores_itch_full_search">在 itch.io 上打开完整搜索</string>
     <string name="stores_itch_archive">不支持 %1$s 压缩包</string>
     <string name="stores_itch_download_failed">itch.io 返回 HTTP %1$d</string>
     <string name="stores_itch_pick_title">选择版本</string>
@@ -4658,6 +4675,7 @@
     <string name="settings_place_settings">设置</string>
     <string name="settings_place_drawer">游戏内菜单</string>
     <string name="settings_place_sheet">Steam 或桌面选项（上滑）</string>
+    <string name="settings_place_steam_sheet">Steam 选项（上滑）</string>
     <string name="settings_place_steam_qam">Steam 快捷菜单（•••）</string>
     <string name="dev_group_diagnostics">诊断</string>
     <string name="dev_group_previews">界面预览</string>

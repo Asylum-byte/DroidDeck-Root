@@ -47,8 +47,10 @@ object GameJoltBackend : StoreBackend {
 
     override fun syncLibrary(context: Context, force: Boolean) {
         val app = context.applicationContext
-        if (force) GameJoltLibrary.reset()
-        Thread({ GameJoltLibrary.sync(app, force) }, "gamejolt-sync").start()
+        StoresState.launchLibrarySync(store, force, "gamejolt-sync") { runForce ->
+            if (runForce) GameJoltLibrary.reset()
+            GameJoltLibrary.sync(app, runForce)
+        }
     }
 
     override fun loadShelves(context: Context, force: Boolean) {

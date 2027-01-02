@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">لوحة اللمس</string>
     <string name="mode_touch_direct">مباشر</string>
     <string name="mode_touch_note">تلقائي: لوحة لمس على سطح المكتب، ولمس مباشر في Steam.</string>
+    <string name="mode_touchpad_clicks">نقرات لوحة اللمس</string>
+    <string name="mode_touchpad_clicks_hint">النقر والنقر المزدوج والضغط المطوّل للنقر في وضع لوحة اللمس. أوقِف الخيار لتحريك المؤشر دون نقر.</string>
     <string name="mode_pen">القلم</string>
     <string name="mode_pen_mouse">الفأرة</string>
     <string name="mode_pen_touch">اللمس</string>
@@ -355,7 +357,7 @@
     <string name="mode_suspend_note">«تلقائي» يوقف مؤقتًا في الخلفية ويستأنف عند الظهور. «يدوي» ينتظر الضغط على «استئناف». «أبدًا» يُبقيه قيد التشغيل.</string>
     <string name="mode_startup">بدء التشغيل</string>
     <string name="mode_startup_session">الفتح عند التشغيل</string>
-    <string name="mode_startup_session_hint">يبدأ هذه الجلسة عند تشغيل DroidDeck.</string>
+    <string name="mode_startup_session_hint">يفتح هذه الشاشة أو الجلسة عند تشغيل DroidDeck.</string>
     <string name="mode_decky_checking">جارٍ البحث عن إصدارات…</string>
     <string name="mode_decky_ready">جاهز لتثبيت %1$s.</string>
     <string name="mode_decky_none">لم يتم العثور على إصدار متوافق. حاول مرة أخرى لاحقًا.</string>
@@ -1140,6 +1142,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">تحديث%1$s</string>
     <string name="upd_install_button">تثبيت%1$s</string>
     <string name="upd_install_anyway">تثبيت الإصدار المستقر %1$s رغم ذلك</string>
@@ -1451,10 +1454,11 @@
     <string name="redmagic_app_held">لدى RedMagic: %1$s</string>
     <string name="redmagic_app_other">قيمة RedMagic الخاصة (%1$s)</string>
     <string name="redmagic_app_failed">تعذّرت قراءة وضع RedMagic أو ضبطه: %1$s</string>
+    <string name="redmagic_app_hint">وضع RedMagic الخاص بـ %1$s. يُطبَّق أيضًا عند فتح اللعبة من خارج DroidDeck.</string>
     <string name="redmagic_live_hint_game">محفوظ لهذه اللعبة، لذا يتغير إعداد تشغيلها أيضًا. يُطبَّق الآن ويُعاد عند انتهاء الجلسة.</string>
     <string name="redmagic_live_hint_default">لا توجد لعبة قيد التشغيل، لذا يغيّر هذا الإعداد الافتراضي لكل الألعاب. يُطبَّق الآن.</string>
-    <string name="redmagic_live_diablo">Diablo مفعّل لـ DroidDeck، لذا يُضبط الوضع من واجهة RedMagic العائمة.</string>
-    <string name="redmagic_live_not_listed">لا يوجد وضع مُدرج لـ DroidDeck لدى RedMagic، لذا لا يوجد ما يمكن تغييره.</string>
+    <string name="redmagic_app_diablo">Diablo مفعّل لـ %1$s، لذا يُضبط الوضع من واجهة RedMagic العائمة.</string>
+    <string name="redmagic_app_not_listed">لا يوجد وضع مُدرج لـ %1$s لدى RedMagic، لذا لا يوجد ما يمكن تغييره.</string>
     <string name="ctrl_dead_zone">المنطقة الميتة لعصا التحكم</string>
     <string name="ctrl_steam_button">زر Steam</string>
     <string name="ctrl_qam_button">زر QAM</string>
@@ -1510,6 +1514,9 @@
     <string name="content_also_in">أيضًا في %1$s</string>
     <string name="content_page_gone">لم تعد هذه الصفحة موجودة. اختر قسمًا من القائمة على اليسار.</string>
     <string name="content_open_desktop">فتح سطح المكتب</string>
+    <string name="content_open_terminal">فتح الطرفية</string>
+    <string name="terminal_session">جلسة الطرفية</string>
+    <string name="terminal_hint">صدفة أوامر في جلسة Linux، دون الحاجة إلى سطح المكتب أو تسجيل الدخول إلى Steam.</string>
     <string name="content_install_open_desktop">تثبيت وفتح سطح المكتب</string>
     <string name="desktop_remove_title">إلغاء تثبيت سطح المكتب</string>
     <string name="desktop_remove_text">إزالة سطح المكتب والتطبيقات المرفقة به. الاحتفاظ بالألعاب والتطبيقات المُضافة والإعدادات والمكتبات المشتركة.</string>
@@ -1616,6 +1623,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">المكتبة</string>
     <string name="rail_desktop">سطح المكتب</string>
+    <string name="rail_terminal">الطرفية</string>
     <string name="rail_store">المتجر</string>
     <string name="rail_components">المكوّنات</string>
     <string name="rail_apps">التطبيقات</string>
@@ -1689,6 +1697,8 @@
     <string name="pip_not_ready">تتوفّر ميزة نافذة ضمن النافذة عندما تصبح الجلسة جاهزة.</string>
     <string name="pip_permission">اسمح بميزة نافذة ضمن النافذة لتطبيق DroidDeck في إعدادات Android.</string>
     <string name="pip_unavailable">تعذّر على Android فتح نافذة ضمن النافذة.</string>
+    <string name="split_open_beside">فتح في وضع تقسيم الشاشة</string>
+    <string name="game_more">المزيد</string>
     <string name="game_edit_art">تعديل الصور</string>
     <string name="game_unhide">إزالة من المخفية</string>
     <string name="game_hide_failed">تعذّرت المزامنة مع Steam. أغلق Steam وحاول مرة أخرى.</string>
@@ -1822,6 +1832,7 @@
     <string name="upd_no_download">لا يتوفّر لهذا الإصدار ملف تنزيل لهذه النسخة من DroidDeck</string>
     <string name="upd_stop_first">أوقِف الجلسة الجارية أولاً، ثم حدِّث</string>
     <string name="upd_stage_downloading">جارٍ التنزيل</string>
+    <string name="upd_stage_paused">التنزيل متوقف مؤقتًا</string>
     <string name="upd_stage_installing">جارٍ التثبيت</string>
     <string name="upd_stage_confirm">في انتظار تأكيدك</string>
     <string name="epic_copy_code">اضغط مطولًا على الحروف والأرقام بعد authorizationCode وانسخها، ثم عد إلى هنا</string>
@@ -1905,9 +1916,11 @@
     <string name="session_swap_failed">فشل التبديل: %1$s</string>
     <string name="session_profile_save_failed">فشل حفظ ملف التعريف: %1$s</string>
     <string name="session_desktop_paused">تم إيقاف سطح المكتب مؤقتًا</string>
+    <string name="session_terminal_paused">تم إيقاف الطرفية مؤقتًا</string>
     <string name="session_named_paused">تم إيقاف %1$s مؤقتًا</string>
     <string name="session_program_paused">تم إيقاف البرنامج مؤقتًا</string>
     <string name="session_starting_desktop">جارٍ تشغيل سطح المكتب</string>
+    <string name="session_starting_terminal">جارٍ تشغيل الطرفية</string>
     <string name="session_starting_named">جارٍ تشغيل %1$s</string>
     <string name="session_starting_program">جارٍ تشغيل البرنامج</string>
     <string name="session_no_logs">لا توجد سجلات لهذه الجلسة.</string>
@@ -1941,6 +1954,7 @@
     <string name="session_ended_named">توقّف %1$s بشكل غير متوقَّع. شارِك السجلات مع بلاغ عن الخطأ، أو حاوِل مرة أخرى.</string>
     <string name="session_ended_program">توقّف البرنامج بشكل غير متوقَّع. شارِك السجلات مع بلاغ عن الخطأ، أو حاوِل مرة أخرى.</string>
     <string name="session_ended_desktop">توقّف سطح المكتب بشكل غير متوقَّع. شارِك السجلات مع بلاغ عن الخطأ، أو حاوِل مرة أخرى.</string>
+    <string name="session_ended_terminal">توقّفت الطرفية بشكل غير متوقَّع. شارِك السجلات مع بلاغ عن الخطأ، أو حاوِل مرة أخرى.</string>
     <string name="session_ended_detail">حالة الخروج %1$d · %2$s</string>
     <string name="session_ended_no_log">لا يوجد سجل</string>
     <plurals name="session_hint_enosys">
@@ -2171,6 +2185,8 @@
     <string name="swap_screens_unavailable">الشاشة السفلية مشغولة حاليًا</string>
     <string name="swap_game_screen_group">شاشة اللعبة</string>
     <string name="swap_game_screen">عرض اللعبة على</string>
+    <string name="monitor_resolution">دقة الشاشة الخارجية</string>
+    <string name="monitor_resolution_hint">تستخدم الألعاب الدقة المحددة في Steam.</string>
     <string name="swap_game_screen_top">الشاشة العلوية</string>
     <string name="swap_game_screen_bottom">الشاشة السفلية</string>
     <string name="bottom_page_downloads">التنزيلات</string>
@@ -2910,6 +2926,7 @@
     <string name="stores_itch_tag_add">إضافة وسم</string>
     <string name="stores_itch_tag_title">التصفية حسب الوسم</string>
     <string name="stores_itch_browse_failed">تعذّر تحميل الألعاب من itch.io</string>
+    <string name="stores_itch_full_search">فتح البحث الكامل على itch.io</string>
     <string name="stores_itch_archive">أرشيفات %1$s غير مدعومة</string>
     <string name="stores_itch_download_failed">استجاب itch.io بـ HTTP %1$d</string>
     <string name="stores_itch_pick_title">اختر إصدارًا</string>
@@ -4834,6 +4851,7 @@
     <string name="settings_place_settings">الإعدادات</string>
     <string name="settings_place_drawer">القائمة داخل اللعبة</string>
     <string name="settings_place_sheet">خيارات Steam أو سطح المكتب (اسحب للأعلى)</string>
+    <string name="settings_place_steam_sheet">خيارات Steam (اسحب للأعلى)</string>
     <string name="settings_place_steam_qam">قائمة الوصول السريع لـ Steam (•••)</string>
     <string name="dev_group_diagnostics">التشخيصات</string>
     <string name="dev_group_previews">معاينات الواجهة</string>

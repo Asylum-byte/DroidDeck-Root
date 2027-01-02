@@ -27,6 +27,7 @@ class SessionTerminalPanel(context: Context, private val keepShell: Boolean = fa
     private var terminalPid = -1
     private var ctrlActive = false
     private var altActive = false
+    private val keyLabels = mutableListOf<Pair<TextView, () -> String>>()
 
     val ready: Boolean get() = terminalSession != null
 
@@ -61,31 +62,35 @@ class SessionTerminalPanel(context: Context, private val keepShell: Boolean = fa
 
         val keyStrip = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false }
         val keys = LinearLayout(context).apply { orientation = HORIZONTAL; setPadding(dp(12), 0, dp(12), dp(8)) }
-        fun key(label: String, input: String, onClick: ((TextView) -> Unit)? = null) {
+        fun key(label: () -> String, input: String, onClick: ((TextView) -> Unit)? = null) {
             lateinit var button: TextView
-            button = InputSurfaceView.roundButton(context, label, label, { if (onClick != null) onClick(button) else session.write(input) }, wide = true)
+            val text = label()
+            button = InputSurfaceView.roundButton(context, text, text, { if (onClick != null) onClick(button) else session.write(input) }, wide = true)
+            keyLabels.add(button to label)
             if (keys.childCount > 0) keys.addView(View(context), LinearLayout.LayoutParams(dp(8), 1))
             keys.addView(button)
         }
-        val ctrl = context.getString(R.string.pckb_key_ctrl)
-        val alt = context.getString(R.string.pckb_key_alt)
-        key(context.getString(R.string.pckb_key_esc), "\u001b")
-        key(context.getString(R.string.second_key_tab), "\t")
-        key(ctrl, "") { button ->
+        fun ctrlText() = if (ctrlActive) context.getString(R.string.second_key_on, context.getString(R.string.pckb_key_ctrl)) else context.getString(R.string.pckb_key_ctrl)
+        fun altText() = if (altActive) context.getString(R.string.second_key_on, context.getString(R.string.pckb_key_alt)) else context.getString(R.string.pckb_key_alt)
+        key({ context.getString(R.string.pckb_key_esc) }, "\u001b")
+        key({ context.getString(R.string.second_key_tab) }, "\t")
+        key({ ctrlText() }, "") { button ->
             ctrlActive = !ctrlActive
-            button.text = if (ctrlActive) context.getString(R.string.second_key_on, ctrl) else ctrl
+            button.text = ctrlText()
+            button.contentDescription = button.text
         }
-        key(alt, "") { button ->
+        key({ altText() }, "") { button ->
             altActive = !altActive
-            button.text = if (altActive) context.getString(R.string.second_key_on, alt) else alt
+            button.text = altText()
+            button.contentDescription = button.text
         }
-        key("↑", "\u001b[A")
-        key("↓", "\u001b[B")
-        key("←", "\u001b[D")
-        key("→", "\u001b[C")
-        key(context.getString(R.string.second_key_ctrl_c), "\u0003")
-        key(context.getString(R.string.second_key_ctrl_d), "\u0004")
-        key(context.getString(R.string.second_key_clear), "\u000c")
+        key({ "↑" }, "\u001b[A")
+        key({ "↓" }, "\u001b[B")
+        key({ "←" }, "\u001b[D")
+        key({ "→" }, "\u001b[C")
+        key({ context.getString(R.string.second_key_ctrl_c) }, "\u0003")
+        key({ context.getString(R.string.second_key_ctrl_d) }, "\u0004")
+        key({ context.getString(R.string.second_key_clear) }, "\u000c")
         keyStrip.addView(keys)
         addView(keyStrip, LayoutParams(-1, -2))
 
@@ -102,6 +107,19 @@ class SessionTerminalPanel(context: Context, private val keepShell: Boolean = fa
     override fun onDetachedFromWindow() {
         close()
         super.onDetachedFromWindow()
+    }
+
+    fun focusTerminal() {
+        terminalView?.requestFocus()
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        for ((button, label) in keyLabels) {
+            val text = label()
+            button.text = text
+            button.contentDescription = text
+        }
     }
 
     fun showKeyboard() {
@@ -196,6 +214,7 @@ class SessionTerminalPanel(context: Context, private val keepShell: Boolean = fa
         override fun onEmulatorSet() {
             terminalView?.onScreenUpdated()
             registerTerminalPid()
+            if (!keepShell) SessionTerminal.publishShellPid(terminalSession?.pid ?: -1)
         }
     }
 }

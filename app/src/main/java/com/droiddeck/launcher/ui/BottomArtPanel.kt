@@ -47,7 +47,21 @@ import kotlinx.coroutines.withContext
 
 private const val ART_POLL_MS = 2_000L
 private const val RESCAN_MS = 30_000L
+internal const val ART_STATS_REFRESH_MS = 30_000L
 private const val DRIFT_MS = 28_000
+
+internal fun shouldReloadArt(
+    loadedAppId: Int?,
+    shown: Long?,
+    loadedFor: Long?,
+    rescanned: Boolean,
+    loadedAt: Long,
+    now: Long,
+): Boolean {
+    if (loadedAppId == null) return true
+    if (shown != null && (loadedAppId.toLong() and 0xFFFFFFFFL) != shown) return true
+    return shown != loadedFor || rescanned || now - loadedAt >= ART_STATS_REFRESH_MS
+}
 
 /** The game's art filling the bottom screen with a slow pan and zoom, for the running game or the one selected in Steam. */
 @Composable
@@ -59,19 +73,30 @@ internal fun ArtPanel(runningGame: () -> String?) {
     LaunchedEffect(Unit) {
         var games = emptyList<Library.SteamGame>()
         var scanned = 0L
+        var loadedFor: Long? = null
+        var loadedAt = 0L
         while (isActive) {
             val running = runningGame()?.toLongOrNull()
             val shown = running ?: withContext(Dispatchers.IO) { runCatching { AgentGuest.selectedSteamAppId(context) }.getOrNull() }
             val missing = games.isEmpty() || (shown != null && games.none { it.appId.toLong() == shown })
+            var rescanned = false
             if (missing && (scanned == 0L || System.currentTimeMillis() - scanned > RESCAN_MS)) {
-                withContext(Dispatchers.IO) { runCatching { Library.steamGames(context) }.getOrNull() }?.let { games = it }
+                withContext(Dispatchers.IO) { runCatching { Library.steamGames(context) }.getOrNull() }?.let {
+                    games = it
+                    rescanned = true
+                }
                 scanned = System.currentTimeMillis()
             }
-            // Reloaded every poll so stats that failed to load once still arrive; the crossfade is keyed by app id.
+            val now = System.currentTimeMillis()
+            // Reload on selection change, failure, rescan, or every 30 s so stats still refresh; the crossfade is keyed by app id.
             // A running game that cannot be loaded is not stood in for by another game's art.
-            val loaded = withContext(Dispatchers.IO) { IdleHome.load(context, games, shown) }
-                ?.takeIf { running == null || (it.appId.toLong() and 0xFFFFFFFFL) == running }
-            if (loaded != game) game = loaded
+            if (shouldReloadArt(game?.appId, shown, loadedFor, rescanned, loadedAt, now)) {
+                val loaded = withContext(Dispatchers.IO) { IdleHome.load(context, games, shown) }
+                    ?.takeIf { running == null || (it.appId.toLong() and 0xFFFFFFFFL) == running }
+                if (loaded != game) game = loaded
+                loadedFor = shown
+                loadedAt = now
+            }
             playing = running != null && running == game?.appId?.toLong()
             delay(ART_POLL_MS)
         }

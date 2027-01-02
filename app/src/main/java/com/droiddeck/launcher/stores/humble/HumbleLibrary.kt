@@ -178,7 +178,7 @@ internal object HumbleLibrary {
         val have = StoresState.library[Store.HUMBLE].orEmpty()
         if (!force && have.isNotEmpty() && System.currentTimeMillis() - syncedAt < THROTTLE_MS) return
         StoresState.logLine("Humble: syncing the library (force=$force, ${have.size} games shown)")
-        if (have.isEmpty()) StoresState.post { if (current()) StoresState.status[Store.HUMBLE] = app.getString(R.string.stores_sync_game_list) }
+        if (have.isEmpty() || force) StoresState.post { if (current()) StoresState.status[Store.HUMBLE] = app.getString(R.string.stores_sync_game_list) }
         val entries = try {
             HumbleApi.libraryItems(app)
         } catch (e: HumbleApi.SessionExpired) {

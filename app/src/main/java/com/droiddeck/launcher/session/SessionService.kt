@@ -250,6 +250,8 @@ class SessionService : Service() {
                         } else false
                     }
                     if (!tracked) Thread({ teardown(pid, started) }, "auxiliary-stop-$pid").start()
+                    // An auxiliary that starts while the session is frozen (a terminal shell) must freeze with it.
+                    else suspendController?.freezeLateRoot(pid)
                 }
                 return START_NOT_STICKY
             }
@@ -262,8 +264,13 @@ class SessionService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_AUXILIARY_EXITED -> {
+                val pid = intent.getIntExtra(EXTRA_AUXILIARY_PID, -1)
                 synchronized(auxiliaryProcessesLock) {
-                    auxiliaryProcesses.remove(intent.getIntExtra(EXTRA_AUXILIARY_PID, -1))
+                    auxiliaryProcesses.remove(pid)
+                }
+                if (SessionState.running && SessionState.mode == MODE_TERMINAL && pid > 1 && pid == SessionTerminal.shellPid()) {
+                    Log.i(TAG, "terminal shell exited; stopping the session")
+                    stopSession(0)
                 }
                 return START_NOT_STICKY
             }
@@ -825,8 +832,13 @@ class SessionService : Service() {
         if (steamHere) guest.add("DD_EPIC_APP_ID=" + com.droiddeck.launcher.stores.epic.EpicClient.shortcutAppId)
         val fastPathAt = guest.size
 
-        val pulse = SessionEvents.step("audio") { startAudio(guest, sessionDir, directAudioPack) }
-        SessionEvents.step("vk-bridge") { startVkBridge(guest, sessionDir) }
+        // A terminal session runs no audio apps; skip PulseAudio there like the vk-bridge below.
+        val pulse = if (SessionState.mode != MODE_TERMINAL) {
+            SessionEvents.step("audio") { startAudio(guest, sessionDir, directAudioPack) }
+        } else null
+        // A terminal session shows no frames; without a frame the bridge exits uncleanly after 60s and
+        // would leave the no-frame preference behind.
+        if (SessionState.mode != MODE_TERMINAL) SessionEvents.step("vk-bridge") { startVkBridge(guest, sessionDir) }
         val tegraSteam = SessionState.mode == MODE_STEAM && SessionPrefs.steamClientArch(this) == "arm64"
         val tegraVirglEnabled = android.provider.Settings.Global.getInt(contentResolver, "droiddeck_tegra_virgl", 0) == 1
         if ((tegraSteam || SessionState.mode == MODE_RUN) && com.droiddeck.launcher.core.DeviceSupport.switchTegra() &&
@@ -841,7 +853,7 @@ class SessionService : Service() {
                 guest.add("DD_TEGRA_VIRGL_SOCKET=${LinuxRuntime.GUEST_RUNTIME_DIR}/${socket.name}")
             }
         }
-        if (VenusComponent.wanted(this)) {
+        if (VenusComponent.wanted(this) && SessionState.mode != MODE_TERMINAL) {
             components.add(VenusComponent(File(sessionDir, "venus.log")).also { it.attach(this) })
         }
         if (steamHere) {
@@ -1293,14 +1305,16 @@ class SessionService : Service() {
                 helperRoots = {
                     components.mapNotNull { it.suspendPid().takeIf { pid -> pid > 1 } } +
                         listOfNotNull(BottomDesktop.suspendPid.takeIf { it > 1 }) +
-                        (if (workers > 0) com.droiddeck.launcher.runtime.GuestWorkers.guestPids(workers) else emptyList())
+                        (if (workers > 0) com.droiddeck.launcher.runtime.GuestWorkers.guestPids(workers) else emptyList()) +
+                        // The terminal's shell is forked by the app, outside the session tree.
+                        (if (SessionState.mode == MODE_TERMINAL) listOfNotNull(SessionTerminal.shellPid().takeIf { it > 1 }) else emptyList())
                 },
                 suspendAudio = {
                     val relay = components.firstNotNullOfOrNull { it as? DirectAudioRelayComponent }
                     val relayOutputStopping = relay?.setOutputEnabled(false)
                     if (relayOutputStopping == false) Log.w(TAG, "could not stop DirectAudio output")
-                    if (!pulse.setSinkSuspended(true)) Log.w(TAG, "could not suspend audio sink")
-                    if (!pulse.setMicSuspended(true)) Log.w(TAG, "could not suspend microphone source")
+                    if (pulse?.setSinkSuspended(true) == false) Log.w(TAG, "could not suspend audio sink")
+                    if (pulse?.setMicSuspended(true) == false) Log.w(TAG, "could not suspend microphone source")
                     if (relay != null && !relay.awaitMicReleased(MIC_RELEASE_TIMEOUT_MS)) {
                         Log.w(TAG, "microphone still open after ${MIC_RELEASE_TIMEOUT_MS} ms; suspending anyway")
                     }
@@ -1309,8 +1323,8 @@ class SessionService : Service() {
                     }
                 },
                 resumeAudio = {
-                    if (!pulse.setSinkSuspended(false)) Log.w(TAG, "could not resume audio sink")
-                    if (!pulse.setMicSuspended(false)) Log.w(TAG, "could not resume microphone source")
+                    if (pulse?.setSinkSuspended(false) == false) Log.w(TAG, "could not resume audio sink")
+                    if (pulse?.setMicSuspended(false) == false) Log.w(TAG, "could not resume microphone source")
                     val relay = components.firstNotNullOfOrNull { it as? DirectAudioRelayComponent }
                     if (relay?.setOutputEnabled(true) == false) Log.w(TAG, "could not resume DirectAudio output")
                 },
@@ -1498,7 +1512,7 @@ class SessionService : Service() {
         guest.add("MESA_LOADER_DRIVER_OVERRIDE=zink")
         guest.add("GALLIUM_DRIVER=zink")
         guest.add("LIBGL_KOPPER_DRI2=true")
-        val venus = VenusComponent.wanted(this)
+        val venus = VenusComponent.wanted(this) && SessionState.mode != MODE_TERMINAL
         if (venus) {
             VenusComponent.guestEnv(this).forEach { guest.add(it) }
         } else {
@@ -1595,9 +1609,7 @@ class SessionService : Service() {
             guest.add("DD_BACKUP_RELEASES=" + all.joinToString(" ") { it.releases })
             guest.add("DD_BACKUPS_FIRST=" + (if (DownloadSource.backupsFirst()) "1" else "0"))
         }
-        if (SessionState.mode == MODE_STEAM) {
-            guest.add("DD_GAMESCOPE_STRETCH_16X9=" + (if (SessionPrefs.stretch16x9(this)) "1" else "0"))
-        }
+        gamescopeStretchEnv(SessionState.mode, SessionState.program, SessionPrefs.stretch16x9(this))?.let { guest.add(it) }
         if (SessionPrefs.noXalia(this)) guest.add("PROTON_USE_XALIA=0")
         guest.add("DD_SYNC=" + (if (SessionPrefs.fastSync(this)) "1" else "0"))
         guest.add("DD_SYNC_FALLBACK=" + (if (SessionPrefs.syncFallback(this)) "1" else "0"))
@@ -1873,6 +1885,7 @@ class SessionService : Service() {
         )
         battery.attach(this)
         components.add(battery)
+        if (SessionState.mode != MODE_DESKTOP) components.add(PlayTimeComponent().also { it.attach(this) })
         binds.add(battery.dir.path + ":/sys/class/power_supply")
         val hwmon = HwmonComponent(File(filesDir, "session/sys/hwmon"), LinuxRuntime.rootDir(this))
         if (hwmon.prepare()) {
@@ -3787,6 +3800,11 @@ class SessionService : Service() {
 
         internal fun usesFirefoxSoftwareRender(bridge: Boolean, venus: Boolean, systemDriverSteamPath: Boolean, xclipseRadv: Boolean): Boolean =
             !bridge && !venus && !systemDriverSteamPath && xclipseRadv
+
+        internal fun gamescopeStretchEnv(mode: String, program: String?, stretch16x9: Boolean): String? =
+            if (mode == MODE_STEAM || NoSteamLaunch.running(mode, program))
+                "DD_GAMESCOPE_STRETCH_16X9=" + (if (stretch16x9) "1" else "0")
+            else null
         private const val TRACER_NICE = -6
         private const val MIC_RELEASE_TIMEOUT_MS = 5_000L
         private const val OUTPUT_RELEASE_TIMEOUT_MS = 2_000L
@@ -3867,6 +3885,7 @@ class SessionService : Service() {
         const val MODE_STEAM = "steam"
         const val MODE_DESKTOP = "lxqt"
         const val MODE_RUN = "run"
+        const val MODE_TERMINAL = "term"
         const val EXTRA_PROGRAM = "program"
         private const val RUN_STATUS = "run-status"
         private const val GAMESCOPE_STATUS = "gamescope-status"

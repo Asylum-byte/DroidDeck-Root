@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">Touchpad</string>
     <string name="mode_touch_direct">Langsung</string>
     <string name="mode_touch_note">Otomatis: touchpad di Desktop, langsung di Steam.</string>
+    <string name="mode_touchpad_clicks">Klik touchpad</string>
+    <string name="mode_touchpad_clicks_hint">Ketuk, ketuk dua kali, dan tahan untuk mengeklik dalam mode touchpad. Nonaktifkan untuk menggerakkan penunjuk tanpa mengeklik.</string>
     <string name="mode_pen">Pena</string>
     <string name="mode_pen_mouse">Mouse</string>
     <string name="mode_pen_touch">Sentuhan</string>
@@ -355,7 +357,7 @@
     <string name="mode_suspend_note">Otomatis menjeda di latar belakang dan melanjutkan saat ditampilkan. Manual menunggu Lanjutkan. Tidak pernah terus berjalan.</string>
     <string name="mode_startup">Mulai</string>
     <string name="mode_startup_session">Buka saat peluncuran</string>
-    <string name="mode_startup_session_hint">Memulai sesi ini saat DroidDeck diluncurkan.</string>
+    <string name="mode_startup_session_hint">Membuka layar atau sesi ini saat DroidDeck diluncurkan.</string>
     <string name="mode_decky_checking">Memeriksa rilis…</string>
     <string name="mode_decky_ready">Siap menginstal %1$s.</string>
     <string name="mode_decky_none">Tidak ditemukan build yang kompatibel. Coba lagi nanti.</string>
@@ -1125,6 +1127,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">Perbarui%1$s</string>
     <string name="upd_install_button">Instal%1$s</string>
     <string name="upd_install_anyway">Tetap instal Stable %1$s</string>
@@ -1413,10 +1416,11 @@
     <string name="redmagic_app_held">RedMagic memiliki: %1$s</string>
     <string name="redmagic_app_other">Nilai milik RedMagic sendiri (%1$s)</string>
     <string name="redmagic_app_failed">Tidak dapat membaca atau mengatur mode RedMagic: %1$s</string>
+    <string name="redmagic_app_hint">Mode RedMagic sendiri untuk %1$s. Mode ini juga berlaku saat game dibuka di luar DroidDeck.</string>
     <string name="redmagic_live_hint_game">Disimpan untuk game ini, sehingga setelan peluncurannya ikut berubah. Berlaku sekarang dan dikembalikan saat sesi berakhir.</string>
     <string name="redmagic_live_hint_default">Tidak ada game yang berjalan, jadi ini mengubah default untuk semua game. Berlaku sekarang.</string>
-    <string name="redmagic_live_diablo">Diablo aktif untuk DroidDeck, jadi mode diatur di overlay RedMagic.</string>
-    <string name="redmagic_live_not_listed">RedMagic tidak mencantumkan mode untuk DroidDeck, jadi tidak ada yang bisa diubah.</string>
+    <string name="redmagic_app_diablo">Diablo aktif untuk %1$s, jadi mode diatur di overlay RedMagic.</string>
+    <string name="redmagic_app_not_listed">RedMagic tidak mencantumkan mode untuk %1$s, jadi tidak ada yang bisa diubah.</string>
     <string name="ctrl_dead_zone">Zona mati stik</string>
     <string name="ctrl_steam_button">Tombol Steam</string>
     <string name="ctrl_qam_button">Tombol QAM</string>
@@ -1472,6 +1476,9 @@
     <string name="content_also_in">Juga di %1$s</string>
     <string name="content_page_gone">Halaman tersebut sudah tidak ada. Pilih bagian di sebelah kiri.</string>
     <string name="content_open_desktop">Buka desktop</string>
+    <string name="content_open_terminal">Buka terminal</string>
+    <string name="terminal_session">Sesi terminal</string>
+    <string name="terminal_hint">Shell dalam sesi Linux, tanpa perlu desktop atau login Steam.</string>
     <string name="content_install_open_desktop">Instal &amp; buka desktop</string>
     <string name="desktop_remove_title">Hapus instalasi desktop</string>
     <string name="desktop_remove_text">Hapus desktop dan aplikasi bawaannya. Simpan gim, aplikasi yang ditambahkan, setelan, dan pustaka bersama.</string>
@@ -1573,6 +1580,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">Pustaka</string>
     <string name="rail_desktop">Desktop</string>
+    <string name="rail_terminal">Terminal</string>
     <string name="rail_store">Toko</string>
     <string name="rail_components">Komponen</string>
     <string name="rail_apps">Aplikasi</string>
@@ -1646,6 +1654,8 @@
     <string name="pip_not_ready">Gambar dalam gambar tersedia setelah sesi siap.</string>
     <string name="pip_permission">Izinkan gambar dalam gambar untuk DroidDeck di setelan Android.</string>
     <string name="pip_unavailable">Android tidak dapat membuka gambar dalam gambar.</string>
+    <string name="split_open_beside">Buka di layar terpisah</string>
+    <string name="game_more">Lainnya</string>
     <string name="game_edit_art">Edit gambar</string>
     <string name="game_unhide">Hapus dari tersembunyi</string>
     <string name="game_hide_failed">Gagal menyinkronkan dengan Steam. Tutup Steam lalu coba lagi.</string>
@@ -1754,6 +1764,7 @@
     <string name="upd_no_download">Build ini tidak memiliki unduhan untuk salinan DroidDeck ini</string>
     <string name="upd_stop_first">Hentikan sesi yang berjalan dulu, baru perbarui</string>
     <string name="upd_stage_downloading">Mengunduh</string>
+    <string name="upd_stage_paused">Unduhan dijeda</string>
     <string name="upd_stage_installing">Menginstal</string>
     <string name="upd_stage_confirm">Menunggu konfirmasi Anda</string>
     <string name="epic_copy_code">Tekan lama huruf dan angka setelah authorizationCode, salin, lalu kembali ke sini</string>
@@ -1822,9 +1833,11 @@
     <string name="session_swap_failed">Pergantian gagal: %1$s</string>
     <string name="session_profile_save_failed">Penyimpanan profil gagal: %1$s</string>
     <string name="session_desktop_paused">Desktop dijeda</string>
+    <string name="session_terminal_paused">Terminal dijeda</string>
     <string name="session_named_paused">%1$s dijeda</string>
     <string name="session_program_paused">Program dijeda</string>
     <string name="session_starting_desktop">Memulai desktop</string>
+    <string name="session_starting_terminal">Memulai terminal</string>
     <string name="session_starting_named">Memulai %1$s</string>
     <string name="session_starting_program">Memulai program</string>
     <string name="session_no_logs">Tidak ada log untuk sesi ini.</string>
@@ -1853,6 +1866,7 @@
     <string name="session_ended_named">%1$s berhenti secara tak terduga. Bagikan log bersama laporan bug, atau coba lagi.</string>
     <string name="session_ended_program">Program berhenti secara tak terduga. Bagikan log bersama laporan bug, atau coba lagi.</string>
     <string name="session_ended_desktop">Desktop berhenti secara tak terduga. Bagikan log bersama laporan bug, atau coba lagi.</string>
+    <string name="session_ended_terminal">Terminal berhenti secara tak terduga. Bagikan log bersama laporan bug, atau coba lagi.</string>
     <string name="session_ended_detail">Status keluar %1$d · %2$s</string>
     <string name="session_ended_no_log">tidak ada log</string>
     <plurals name="session_hint_enosys">
@@ -2058,6 +2072,8 @@
     <string name="swap_screens_unavailable">Layar bawah sedang tidak tersedia</string>
     <string name="swap_game_screen_group">Layar game</string>
     <string name="swap_game_screen">Tampilkan game di</string>
+    <string name="monitor_resolution">Resolusi monitor</string>
+    <string name="monitor_resolution_hint">Game menggunakan resolusi yang diatur di Steam.</string>
     <string name="swap_game_screen_top">Layar atas</string>
     <string name="swap_game_screen_bottom">Layar bawah</string>
     <string name="bottom_page_downloads">Unduhan</string>
@@ -2792,6 +2808,7 @@
     <string name="stores_itch_tag_add">Tambah tag</string>
     <string name="stores_itch_tag_title">Filter berdasarkan tag</string>
     <string name="stores_itch_browse_failed">Tidak dapat memuat game dari itch.io</string>
+    <string name="stores_itch_full_search">Buka pencarian lengkap di itch.io</string>
     <string name="stores_itch_archive">Arsip %1$s tidak didukung</string>
     <string name="stores_itch_download_failed">itch.io menjawab HTTP %1$d</string>
     <string name="stores_itch_pick_title">Pilih versi</string>
@@ -4655,6 +4672,7 @@
     <string name="settings_place_settings">Setelan</string>
     <string name="settings_place_drawer">Menu dalam gim</string>
     <string name="settings_place_sheet">Opsi Steam atau Desktop (geser ke atas)</string>
+    <string name="settings_place_steam_sheet">Opsi Steam (geser ke atas)</string>
     <string name="settings_place_steam_qam">Menu Akses Cepat Steam (•••)</string>
     <string name="dev_group_diagnostics">Diagnostik</string>
     <string name="dev_group_previews">Pratinjau UI</string>

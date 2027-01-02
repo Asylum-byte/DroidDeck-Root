@@ -2,6 +2,7 @@
 #include "sc_layer.h"
 #include "ahb_swapchain.h"
 #include "droiddeck_color.h"
+#include "effects_chain.h"
 #include "vk_present.h"
 #include "framegen_bridge.h"
 #include <android/hardware_buffer.h>
@@ -239,9 +240,12 @@ static void coverage_text(const struct layer *l, char *out, size_t n);
 static int overlay_slot(struct layer *l, struct vkp_image *src, int *idx, int *wait_fd);
 static int overlay_shown(struct layer *l, int idx, const int geo[8], int translucent);
 static void queue_drop(struct layer *l);
+static void direct_pending_release(struct layer *l);
 static void t2_flush_retired(void);
 static void t2_in_release(struct layer *l, int force_all);
 static int g_layers_ready;
+static int g_direct_pending[POOL_MAX];
+static int g_direct_pending_n;
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static int g_pending_cb;
 static unsigned g_stat_layer_frames;
@@ -780,6 +784,7 @@ static void drain_and_free_pools(void) {
             s->release_fd = -1;
             s->dmabuf_fd = -1;
         }
+        if (i == SC_LAYER_GAME) g_direct_pending_n = 0;
         l->first_logged = 0;
         l->logged_w = l->logged_h = 0;
         pthread_mutex_unlock(&g_lock);
@@ -1340,6 +1345,7 @@ int sc_layer_present_ahb(AHardwareBuffer *ahb, int w, int h, int acquire_fd, voi
                          const struct vkp_draw *draw,
                          const struct droiddeck_color *color, uint32_t ahb_format) {
     struct layer *l = layer_of(SC_LAYER_GAME);
+    direct_pending_release(l);
     int r[8];
     queue_drop(l);
     if (!ahb || !token || ensure_sc(l) != 0) goto unavailable;
@@ -1419,6 +1425,7 @@ static int64_t fence_signalled_ns(int fd) {
 int sc_layer_present(struct vkp_image *src, int src_fence, int scene_w, int scene_h, const struct vkp_draw *draw,
                      const struct droiddeck_color *color, const struct vkp_draw *over, int *over_shown) {
     struct layer *l = layer_of(SC_LAYER_GAME);
+    direct_pending_release(l);
     *over_shown = 0;
     g_copy_ns = -1;
     queue_drop(l);
@@ -1504,6 +1511,28 @@ static void slots_idle(struct layer *l, const int *idx, int from, int to) {
     pthread_mutex_unlock(&g_lock);
 }
 
+static void direct_pending_collect(const int *idx, int from, int to) {
+    for (int i = from; i < to; i++) {
+        const int slot = idx[i];
+        if (slot < 0 || slot >= POOL_MAX) continue;
+        int found = 0;
+        for (int j = 0; j < g_direct_pending_n; j++)
+            if (g_direct_pending[j] == slot) { found = 1; break; }
+        if (!found && g_direct_pending_n < POOL_MAX) g_direct_pending[g_direct_pending_n++] = slot;
+    }
+}
+
+static void direct_pending_release(struct layer *l) {
+    if (!g_direct_pending_n || !vkp_pass_outputs_safe_to_release()) return;
+    pthread_mutex_lock(&g_lock);
+    for (int i = 0; i < g_direct_pending_n; i++) {
+        const int slot = g_direct_pending[i];
+        if (slot >= 0 && slot < l->pool_n) l->slots[slot].busy = 0;
+    }
+    pthread_mutex_unlock(&g_lock);
+    g_direct_pending_n = 0;
+}
+
 static uint32_t g_hdr_pool_fmt = AHB_RGB10A2;
 
 static int take_hdr_slot(struct layer *l, int w, int h, int *wait_fd) {
@@ -1554,6 +1583,7 @@ static int show_generated(struct layer *l, const int *idx, int m, int real, cons
     return 0;
 }
 
+
 /* The pictures of queued frames, the oldest first. They go to the display when the GPU has finished them and not before:
  * one layer with an unfinished buffer can hold up the whole screen. */
 static struct queued { int idx[VKP_FG_MAX_GENERATIONS + 1], m, r[8], fd; } g_queued[VKP_QUEUE_FRAMES];
@@ -1603,6 +1633,55 @@ static void queued_next(struct layer *l, int wait_ms) {
     g_group_cut = 0;
     g_showing_queued = 0;
 }
+
+
+/* ZeroFG's generated images already live in the display slots; only the real frame needs a copy. */
+static int place_generated_direct(struct layer *l, int n, int *idx, struct vkp_image **dst,
+                                  int reserved, int rw, int rh, int scene_w, int scene_h,
+                                  int composed, const struct droiddeck_color *color) {
+    int r[8], real_fd = -1;
+    struct vkp_image *real = NULL;
+    const int mapped = vkp_map_rect(rw, rh, (const int[4]){0, 0, scene_w, scene_h}, r);
+    if (!mapped) {
+        vkp_pass_abort();
+        slots_idle(l, idx, 0, reserved);
+        if (composed) slots_idle(l, idx, VKP_FG_MAX_GENERATIONS, VKP_FG_MAX_GENERATIONS + 1);
+        hide_clipped_game();
+        return 0;
+    }
+    if (n < 0) n = 0;
+    if (n > reserved) n = reserved;
+    if (composed) {
+        /* The real-frame slot was reserved first, before generated outputs. */
+        real = l->slots[idx[VKP_FG_MAX_GENERATIONS]].img;
+        if (!real) {
+            vkp_pass_abort();
+            slots_idle(l, idx, 0, reserved);
+            slots_idle(l, idx, VKP_FG_MAX_GENERATIONS, VKP_FG_MAX_GENERATIONS + 1);
+            vkp_framegen_pacer_abort();
+            log_drop(l);
+            return 0;
+        }
+    }
+    if (vkp_pass_copy_generated(dst, n, real, -1) != 0) {
+        vkp_framegen_pacer_abort();
+        if (vkp_pass_outputs_safe_to_release()) {
+            slots_idle(l, idx, 0, reserved);
+            if (real) slots_idle(l, idx, VKP_FG_MAX_GENERATIONS, VKP_FG_MAX_GENERATIONS + 1);
+        } else {
+            direct_pending_collect(idx, 0, reserved);
+            if (real) direct_pending_collect(idx, VKP_FG_MAX_GENERATIONS, VKP_FG_MAX_GENERATIONS + 1);
+        }
+        /* Unknown completion keeps reservations busy; release them after device teardown/recovery is confirmed. */
+        return -1;
+    }
+    /* The pass fence has completed. Only now can unused reservations be offered to another frame. */
+    if (n < reserved) slots_idle(l, idx, n, reserved);
+    while (g_queued_n) queued_next(l, 100);
+    if (show_generated(l, idx, n, real != NULL, r, color) != 0) return -1;
+    return n;
+}
+
 
 static void pool_shrink(struct layer *l) {
     if (l->pool_n <= POOL_GAME || vkp_framegen_queues()) return;
@@ -2271,6 +2350,7 @@ int sc_layer_present_generated(const struct vkp_draw *draws, int n_draws, const 
                                int scene_w, int scene_h, int composed, const struct droiddeck_color *color) {
     struct layer *l = layer_of(SC_LAYER_GAME);
     int rw = 0, rh = 0;
+    direct_pending_release(l);
     sc_layer_queue_pump(1);
     g_group_index = 0;
     g_group_frames = 1;
@@ -2340,6 +2420,87 @@ int sc_layer_present_generated(const struct vkp_draw *draws, int n_draws, const 
     if (g_t2_live) {
         vkp_framegen_queue_drop();
         t2_in_clear_npu_refs();
+    }
+
+    static int direct_out_unsupported, said_out;
+    if (!direct_out_unsupported && !hf && !vkp_effects_active() && vkp_framegen_active() &&
+        vkp_framegen_engine_kind() == VKP_FG_ENGINE_ZEROFG && !vkp_framegen_pacer_needs_pass()) {
+        int dw = 0, dh = 0;
+        int reserved = vkp_framegen_extra_images();
+        if (reserved > VKP_FG_MAX_GENERATIONS) reserved = VKP_FG_MAX_GENERATIONS;
+        if (reserved > 0 && vkp_pass_t2_size(scene_w, scene_h, draws, n_draws, &dw, &dh) &&
+            dw == scene_w && dh == scene_h) {
+            int idx[VKP_FG_MAX_GENERATIONS + 1];
+            struct vkp_image *dst[VKP_FG_MAX_GENERATIONS];
+            int got = 0, direct_ok = 1, real_fd = -1;
+            /* Keep one free slot for the real frame before reserving generated outputs. */
+            if (composed) {
+                idx[VKP_FG_MAX_GENERATIONS] = take_free_slot(l, dw, dh, AHB_RGBA8, &real_fd);
+                if (idx[VKP_FG_MAX_GENERATIONS] < 0) direct_ok = 0;
+                else {
+                    pthread_mutex_lock(&g_lock);
+                    l->slots[idx[VKP_FG_MAX_GENERATIONS]].busy = 1;
+                    pthread_mutex_unlock(&g_lock);
+                    if (real_fd >= 0) {
+                        if (fence_wait(real_fd, 100) <= 0) {
+                            slot_keep_fence(&l->slots[idx[VKP_FG_MAX_GENERATIONS]], real_fd);
+                            direct_ok = 0;
+                        } else close(real_fd);
+                        real_fd = -1;
+                    }
+                }
+            }
+            for (; direct_ok && got < reserved; got++) {
+                int fd = -1;
+                idx[got] = take_free_slot(l, dw, dh, AHB_RGBA8, &fd);
+                if (idx[got] < 0) { direct_ok = 0; break; }
+                if (fd >= 0) {
+                    if (fence_wait(fd, 100) <= 0) {
+                        slot_keep_fence(&l->slots[idx[got]], fd);
+                        direct_ok = 0;
+                        got++;
+                        break;
+                    }
+                    close(fd);
+                }
+                dst[got] = l->slots[idx[got]].img;
+                if (dst[got] && vkp_image_storage_view(dst[got]) == VK_NULL_HANDLE) {
+                    direct_out_unsupported = 1;
+                    droiddeck_log("framegen", "display buffers take no shader writes, generated frames are copied");
+                }
+                if (!dst[got] || vkp_image_storage_view(dst[got]) == VK_NULL_HANDLE ||
+                    vkp_image_width(dst[got]) != dw || vkp_image_height(dst[got]) != dh) {
+                    got++;
+                    direct_ok = 0;
+                    break;
+                }
+                pthread_mutex_lock(&g_lock);
+                l->slots[idx[got]].busy = 1;
+                pthread_mutex_unlock(&g_lock);
+            }
+            if (direct_ok && got == reserved) {
+                int n = vkp_pass_begin_generate_direct(scene_w, scene_h, draws, n_draws, dst, reserved, &rw, &rh);
+                if (n >= 0) {
+                    if (!said_out) {
+                        said_out = 1;
+                        droiddeck_log("framegen", "ZeroFG writes generated frames into the display buffers");
+                    }
+                    vkp_framegen_queue_drop();
+                    t2_in_clear_npu_refs();
+                    pool_shrink(l);
+                    return place_generated_direct(l, n, idx, dst, reserved, rw, rh,
+                                                  scene_w, scene_h, composed, color);
+                }
+                if (n != -2) {
+                    slots_idle(l, idx, 0, reserved);
+                    if (composed) slots_idle(l, idx, VKP_FG_MAX_GENERATIONS, VKP_FG_MAX_GENERATIONS + 1);
+                    return -1;
+                }
+            }
+            if (got > 0) slots_idle(l, idx, 0, got);
+            if (composed && idx[VKP_FG_MAX_GENERATIONS] >= 0)
+                slots_idle(l, idx, VKP_FG_MAX_GENERATIONS, VKP_FG_MAX_GENERATIONS + 1);
+        }
     }
 
     int n = vkp_pass_begin_generate(scene_w, scene_h, draws, n_draws, hf, &rw, &rh);

@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">Touchpad</string>
     <string name="mode_touch_direct">Diretto</string>
     <string name="mode_touch_note">Auto: touchpad sul Desktop, diretto in Steam.</string>
+    <string name="mode_touchpad_clicks">Clic del touchpad</string>
+    <string name="mode_touchpad_clicks_hint">Tocca, tocca due volte e tieni premuto per fare clic in modalità touchpad. Disattiva per spostare il puntatore senza fare clic.</string>
     <string name="mode_pen">Penna</string>
     <string name="mode_pen_mouse">Mouse</string>
     <string name="mode_pen_touch">Tocco</string>
@@ -355,7 +357,7 @@
     <string name="mode_suspend_note">Auto mette in pausa in background e riprende quando l\'app torna visibile. Manuale attende Riprendi. Mai lascia tutto in esecuzione.</string>
     <string name="mode_startup">Avvio</string>
     <string name="mode_startup_session">Apri all\'avvio</string>
-    <string name="mode_startup_session_hint">Avvia questa sessione all\'avvio di DroidDeck.</string>
+    <string name="mode_startup_session_hint">Apre questa schermata o sessione all’avvio di DroidDeck.</string>
     <string name="mode_decky_checking">Ricerca di release…</string>
     <string name="mode_decky_ready">Pronto per installare %1$s.</string>
     <string name="mode_decky_none">Nessuna build compatibile trovata. Riprova più tardi.</string>
@@ -1123,6 +1125,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">Aggiorna%1$s</string>
     <string name="upd_install_button">Installa%1$s</string>
     <string name="upd_install_anyway">Installa comunque Stable %1$s</string>
@@ -1418,10 +1421,11 @@
     <string name="redmagic_app_held">RedMagic ha: %1$s</string>
     <string name="redmagic_app_other">Valore proprio di RedMagic (%1$s)</string>
     <string name="redmagic_app_failed">Impossibile leggere o impostare la modalità di RedMagic: %1$s</string>
+    <string name="redmagic_app_hint">La modalità di RedMagic per %1$s. Vale anche quando apri il gioco fuori da DroidDeck.</string>
     <string name="redmagic_live_hint_game">Salvata per questo gioco, quindi cambia anche la sua impostazione di avvio. Si applica subito e viene ripristinata al termine della sessione.</string>
     <string name="redmagic_live_hint_default">Nessun gioco è in esecuzione, quindi questo cambia il valore predefinito per tutti i giochi. Si applica subito.</string>
-    <string name="redmagic_live_diablo">Diablo è attivo per DroidDeck, quindi la modalità si imposta nell\'overlay di RedMagic.</string>
-    <string name="redmagic_live_not_listed">RedMagic non ha alcuna modalità elencata per DroidDeck, quindi non c\'è nulla da cambiare.</string>
+    <string name="redmagic_app_diablo">Diablo è attivo per %1$s, quindi la modalità si imposta nell\'overlay di RedMagic.</string>
+    <string name="redmagic_app_not_listed">RedMagic non ha alcuna modalità elencata per %1$s, quindi non c\'è nulla da cambiare.</string>
     <string name="ctrl_dead_zone">Zona morta dello stick</string>
     <string name="ctrl_steam_button">Tasto Steam</string>
     <string name="ctrl_qam_button">Tasto QAM</string>
@@ -1477,6 +1481,9 @@
     <string name="content_also_in">Anche in %1$s</string>
     <string name="content_page_gone">Quella pagina non esiste più. Scegli una sezione a sinistra.</string>
     <string name="content_open_desktop">Apri desktop</string>
+    <string name="content_open_terminal">Apri terminale</string>
+    <string name="terminal_session">Sessione terminale</string>
+    <string name="terminal_hint">Una shell nella sessione Linux, senza bisogno del desktop o dell’accesso a Steam.</string>
     <string name="content_install_open_desktop">Installa e apri desktop</string>
     <string name="desktop_remove_title">Disinstalla desktop</string>
     <string name="desktop_remove_text">Rimuove il desktop e le sue app incluse. Mantiene giochi, app aggiunte, impostazioni e librerie condivise.</string>
@@ -1580,6 +1587,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">Libreria</string>
     <string name="rail_desktop">Desktop</string>
+    <string name="rail_terminal">Terminale</string>
     <string name="rail_store">Negozio</string>
     <string name="rail_components">Componenti</string>
     <string name="rail_apps">App</string>
@@ -1653,6 +1661,8 @@
     <string name="pip_not_ready">Il picture in picture è disponibile quando la sessione è pronta.</string>
     <string name="pip_permission">Consenti il picture in picture per DroidDeck nelle impostazioni di Android.</string>
     <string name="pip_unavailable">Android non è riuscito ad aprire il picture in picture.</string>
+    <string name="split_open_beside">Apri in schermo diviso</string>
+    <string name="game_more">Altro</string>
     <string name="game_edit_art">Modifica grafica</string>
     <string name="game_unhide">Rimuovi dai nascosti</string>
     <string name="game_hide_failed">Impossibile sincronizzare con Steam. Chiudi Steam e riprova.</string>
@@ -1771,6 +1781,7 @@
     <string name="upd_no_download">Questa build non ha un download per questa copia di DroidDeck</string>
     <string name="upd_stop_first">Interrompi prima la sessione in corso, poi aggiorna</string>
     <string name="upd_stage_downloading">Download</string>
+    <string name="upd_stage_paused">Download in pausa</string>
     <string name="upd_stage_installing">Installazione</string>
     <string name="upd_stage_confirm">In attesa della tua conferma</string>
     <string name="epic_copy_code">Tieni premute le lettere e i numeri dopo authorizationCode, copiali, poi torna qui</string>
@@ -1845,9 +1856,11 @@
     <string name="session_swap_failed">Sostituzione non riuscita: %1$s</string>
     <string name="session_profile_save_failed">Salvataggio del profilo non riuscito: %1$s</string>
     <string name="session_desktop_paused">Il desktop è in pausa</string>
+    <string name="session_terminal_paused">Il terminale è in pausa</string>
     <string name="session_named_paused">%1$s è in pausa</string>
     <string name="session_program_paused">Il programma è in pausa</string>
     <string name="session_starting_desktop">Avvio del desktop</string>
+    <string name="session_starting_terminal">Avvio del terminale</string>
     <string name="session_starting_named">Avvio di %1$s</string>
     <string name="session_starting_program">Avvio del programma</string>
     <string name="session_no_logs">Nessun log per questa sessione.</string>
@@ -1878,6 +1891,7 @@
     <string name="session_ended_named">%1$s si è interrotto in modo imprevisto. Condividi i log in una segnalazione di bug o riprova.</string>
     <string name="session_ended_program">Il programma si è interrotto in modo imprevisto. Condividi i log in una segnalazione di bug o riprova.</string>
     <string name="session_ended_desktop">Il desktop si è interrotto in modo imprevisto. Condividi i log in una segnalazione di bug o riprova.</string>
+    <string name="session_ended_terminal">Il terminale si è interrotto in modo imprevisto. Condividi i log in una segnalazione di bug o riprova.</string>
     <string name="session_ended_detail">Stato di uscita %1$d · %2$s</string>
     <string name="session_ended_no_log">nessun log</string>
     <plurals name="session_hint_enosys">
@@ -2093,6 +2107,8 @@
     <string name="swap_screens_unavailable">Lo schermo inferiore non è libero al momento</string>
     <string name="swap_game_screen_group">Schermo di gioco</string>
     <string name="swap_game_screen">Mostra il gioco su</string>
+    <string name="monitor_resolution">Risoluzione monitor</string>
+    <string name="monitor_resolution_hint">I giochi usano la risoluzione impostata in Steam.</string>
     <string name="swap_game_screen_top">Schermo superiore</string>
     <string name="swap_game_screen_bottom">Schermo inferiore</string>
     <string name="bottom_page_downloads">Download</string>
@@ -2829,6 +2845,7 @@
     <string name="stores_itch_tag_add">Aggiungi un tag</string>
     <string name="stores_itch_tag_title">Filtra per tag</string>
     <string name="stores_itch_browse_failed">Impossibile caricare i giochi da itch.io</string>
+    <string name="stores_itch_full_search">Apri la ricerca completa su itch.io</string>
     <string name="stores_itch_archive">Gli archivi %1$s non sono supportati</string>
     <string name="stores_itch_download_failed">itch.io ha risposto HTTP %1$d</string>
     <string name="stores_itch_pick_title">Scegli una versione</string>
@@ -4719,6 +4736,7 @@
     <string name="settings_place_settings">Impostazioni</string>
     <string name="settings_place_drawer">Menu in gioco</string>
     <string name="settings_place_sheet">Opzioni Steam o Desktop (scorri verso l\'alto)</string>
+    <string name="settings_place_steam_sheet">Opzioni Steam (scorri verso l’alto)</string>
     <string name="settings_place_steam_qam">Menu di accesso rapido di Steam (•••)</string>
     <string name="dev_group_diagnostics">Diagnostica</string>
     <string name="dev_group_previews">Anteprime dell\'interfaccia</string>

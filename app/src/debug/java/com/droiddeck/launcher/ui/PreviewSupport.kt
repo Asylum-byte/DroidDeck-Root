@@ -56,6 +56,7 @@ internal fun sampleState(
     adbPaired: Boolean = false,
     clearCachedApps: Boolean = false,
     offlineAccount: String? = null,
+    updates: UpdatesState = UpdatesState(),
 ): FrontEndState = FrontEndState(
     installed = "ubuntu-r1", ready = ready, available = "ubuntu-r1", busy = false, stage = "", percent = 0,
     desktopInstalled = true, offlineAccount = offlineAccount, frameGenLabel = "Off", romsDir = null, logsEnabled = true,
@@ -65,7 +66,7 @@ internal fun sampleState(
         FrozenEntry("slot-2", "Steam", System.currentTimeMillis() - 80 * 60_000, 1_200_000_000L, null),
     ) else emptyList(),
     sessionSnapshots = frozen != null, storesSort = storesSort, pageKey = pageKey,
-    adbPaired = adbPaired, clearCachedApps = clearCachedApps,
+    adbPaired = adbPaired, clearCachedApps = clearCachedApps, updates = updates,
 )
 
 internal val sampleActions: FrontEndActions = FrontEndActions(
@@ -79,7 +80,8 @@ internal val sampleActions: FrontEndActions = FrontEndActions(
 /** The in-game menu's actions with settled sample values; its switches do nothing. */
 internal fun sampleDrawerActions(
     steam: Boolean = true, desktop: Boolean = false, secondScreen: SecondScreenMode? = null, inputGame: Pair<String, String>? = null,
-    snapshotsOn: Boolean = false, wowChat: String? = null, picturePosition: String = "center",
+    snapshotsOn: Boolean = false, monitor: Boolean = false, wowChat: String? = null, picturePosition: String = "center",
+    touchMode: String = SessionPrefs.TOUCH_AUTO, touchActive: String = "", touchpadClicks: Boolean = true,
 ): DrawerActions = DrawerActions(
     snapshotsOn = snapshotsOn, adaptiveDelay = if (snapshotsOn) 120 else 0,
     steam = steam, desktop = desktop, title = if (!steam && !desktop) "Hades" else null,
@@ -90,13 +92,17 @@ internal fun sampleDrawerActions(
     oscMode = SessionPrefs.OSC_AUTO, onOsc = {},
     suspendPolicy = SessionPrefs.SUSPEND_MANUAL, onSuspendPolicy = {},
     backActionsInverted = false, onBackActionsInverted = {},
-    touchMode = SessionPrefs.TOUCH_AUTO, onTouch = {}, touchAuto = "direct",
+    touchMode = touchMode, onTouch = {}, touchAuto = "direct",
+    touchActive = touchActive, touchControls = TouchControlsMenu(touchpadClicks = touchpadClicks),
     fexPreset = "", onFexPreset = {},
     picturePosition = picturePosition,
     secondScreenMode = secondScreen ?: SecondScreenMode.NONE, onSecondScreenMode = {}, secondScreenNone = secondScreen == null,
-    secondScreenDisplays = listOfNotNull(secondScreen?.let { SecondScreenDisplay(2, "Built-in · 1240×1080") }),
-    selectedSecondScreenDisplay = if (secondScreen != null) 2 else -1, onSecondScreenDisplay = {},
-    gameSwapAvailable = secondScreen != null, sessionPanelsAvailable = secondScreen != null,
+    secondScreenDisplays = listOfNotNull(secondScreen?.let { SecondScreenDisplay(2, "Built-in · 1240×1080") },
+        SecondScreenDisplay(3, "Monitor · 3440×1440").takeIf { monitor }),
+    selectedSecondScreenDisplay = if (monitor) 3 else if (secondScreen != null) 2 else -1, onSecondScreenDisplay = {},
+    gameSwapAvailable = secondScreen != null || monitor, sessionPanelsAvailable = secondScreen != null,
+    gameOnBottom = monitor, gameSwapBuiltIn = !monitor,
+    monitor = MonitorMenu(3440 to 1440).takeIf { monitor },
     onKeyboard = {}, onHardwareKeyboard = {},
     onSteamMenu = if (steam) ({}) else null, onQam = if (steam) ({}) else null,
     onLaunchAndroidApp = { _, _ -> }, onBackground = {}, onShareLogs = {}, onStop = {}, onClose = {},

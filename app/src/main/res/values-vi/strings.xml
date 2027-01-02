@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">Touchpad</string>
     <string name="mode_touch_direct">Trực tiếp</string>
     <string name="mode_touch_note">Tự động: touchpad ở Desktop, trực tiếp ở Steam.</string>
+    <string name="mode_touchpad_clicks">Nhấp bằng touchpad</string>
+    <string name="mode_touchpad_clicks_hint">Chạm, chạm hai lần và giữ để nhấp ở chế độ touchpad. Tắt để di chuyển con trỏ mà không nhấp.</string>
     <string name="mode_pen">Bút</string>
     <string name="mode_pen_mouse">Chuột</string>
     <string name="mode_pen_touch">Chạm</string>
@@ -355,7 +357,7 @@
     <string name="mode_suspend_note">Tự động tạm dừng ở nền và tiếp tục khi hiển thị lại. Thủ công chờ nhấn Tiếp tục. Không bao giờ giữ nó luôn chạy.</string>
     <string name="mode_startup">Khởi động</string>
     <string name="mode_startup_session">Mở khi khởi chạy</string>
-    <string name="mode_startup_session_hint">Bắt đầu phiên này khi DroidDeck khởi chạy.</string>
+    <string name="mode_startup_session_hint">Mở màn hình hoặc phiên này khi DroidDeck khởi chạy.</string>
     <string name="mode_decky_checking">Đang kiểm tra bản phát hành…</string>
     <string name="mode_decky_ready">Sẵn sàng cài %1$s.</string>
     <string name="mode_decky_none">Không tìm thấy bản build tương thích. Hãy thử lại sau.</string>
@@ -1125,6 +1127,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">Cập nhật%1$s</string>
     <string name="upd_install_button">Cài%1$s</string>
     <string name="upd_install_anyway">Vẫn cài Stable %1$s</string>
@@ -1412,10 +1415,11 @@
     <string name="redmagic_app_held">RedMagic đang đặt: %1$s</string>
     <string name="redmagic_app_other">Giá trị riêng của RedMagic (%1$s)</string>
     <string name="redmagic_app_failed">Không thể đọc hoặc đặt chế độ của RedMagic: %1$s</string>
+    <string name="redmagic_app_hint">Chế độ riêng của RedMagic cho %1$s. Chế độ này cũng áp dụng khi bạn mở trò chơi bên ngoài DroidDeck.</string>
     <string name="redmagic_live_hint_game">Được lưu cho trò chơi này nên cài đặt khởi chạy của nó cũng thay đổi. Áp dụng ngay và được trả lại khi phiên kết thúc.</string>
     <string name="redmagic_live_hint_default">Không có trò chơi nào đang chạy nên thao tác này thay đổi mặc định cho mọi trò chơi. Áp dụng ngay.</string>
-    <string name="redmagic_live_diablo">Diablo đang bật cho DroidDeck nên chế độ được đặt trong lớp phủ của RedMagic.</string>
-    <string name="redmagic_live_not_listed">RedMagic không liệt kê chế độ nào cho DroidDeck nên không có gì để thay đổi.</string>
+    <string name="redmagic_app_diablo">Diablo đang bật cho %1$s nên chế độ được đặt trong lớp phủ của RedMagic.</string>
+    <string name="redmagic_app_not_listed">RedMagic không liệt kê chế độ nào cho %1$s nên không có gì để thay đổi.</string>
     <string name="ctrl_dead_zone">Vùng chết của cần điều khiển</string>
     <string name="ctrl_steam_button">Nút Steam</string>
     <string name="ctrl_qam_button">Nút QAM</string>
@@ -1471,6 +1475,9 @@
     <string name="content_also_in">Cũng có trong %1$s</string>
     <string name="content_page_gone">Trang đó không còn nữa. Chọn một mục ở bên trái.</string>
     <string name="content_open_desktop">Mở desktop</string>
+    <string name="content_open_terminal">Mở terminal</string>
+    <string name="terminal_session">Phiên terminal</string>
+    <string name="terminal_hint">Một shell trong phiên Linux, không cần desktop hay đăng nhập Steam.</string>
     <string name="content_install_open_desktop">Cài &amp; mở desktop</string>
     <string name="desktop_remove_title">Gỡ cài đặt desktop</string>
     <string name="desktop_remove_text">Gỡ desktop và các ứng dụng đi kèm. Giữ lại game, ứng dụng đã thêm, thiết lập và thư viện dùng chung.</string>
@@ -1572,6 +1579,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">Thư viện</string>
     <string name="rail_desktop">Desktop</string>
+    <string name="rail_terminal">Terminal</string>
     <string name="rail_store">Cửa hàng</string>
     <string name="rail_components">Thành phần</string>
     <string name="rail_apps">Ứng dụng</string>
@@ -1645,6 +1653,8 @@
     <string name="pip_not_ready">Hình trong hình chỉ khả dụng khi phiên đã sẵn sàng.</string>
     <string name="pip_permission">Cho phép hình trong hình cho DroidDeck trong thiết lập Android.</string>
     <string name="pip_unavailable">Android không thể mở hình trong hình.</string>
+    <string name="split_open_beside">Mở ở chế độ chia đôi màn hình</string>
+    <string name="game_more">Thêm</string>
     <string name="game_edit_art">Sửa ảnh bìa</string>
     <string name="game_unhide">Bỏ ẩn</string>
     <string name="game_hide_failed">Không thể đồng bộ với Steam. Hãy đóng Steam rồi thử lại.</string>
@@ -1753,6 +1763,7 @@
     <string name="upd_no_download">Bản build này không có tệp tải cho bản DroidDeck này</string>
     <string name="upd_stop_first">Dừng phiên đang chạy trước, rồi cập nhật</string>
     <string name="upd_stage_downloading">Đang tải</string>
+    <string name="upd_stage_paused">Đã tạm dừng tải xuống</string>
     <string name="upd_stage_installing">Đang cài</string>
     <string name="upd_stage_confirm">Đang chờ bạn xác nhận</string>
     <string name="epic_copy_code">Nhấn giữ các chữ và số sau authorizationCode, sao chép rồi quay lại đây</string>
@@ -1821,9 +1832,11 @@
     <string name="session_swap_failed">Thay thất bại: %1$s</string>
     <string name="session_profile_save_failed">Lưu hồ sơ thất bại: %1$s</string>
     <string name="session_desktop_paused">Desktop đang tạm dừng</string>
+    <string name="session_terminal_paused">Terminal đang tạm dừng</string>
     <string name="session_named_paused">%1$s đang tạm dừng</string>
     <string name="session_program_paused">Chương trình đang tạm dừng</string>
     <string name="session_starting_desktop">Đang khởi động desktop</string>
+    <string name="session_starting_terminal">Đang khởi động terminal</string>
     <string name="session_starting_named">Đang khởi động %1$s</string>
     <string name="session_starting_program">Đang khởi động chương trình</string>
     <string name="session_no_logs">Không có log cho phiên này.</string>
@@ -1852,6 +1865,7 @@
     <string name="session_ended_named">%1$s đã dừng ngoài ý muốn. Hãy chia sẻ log cùng báo cáo lỗi, hoặc thử lại.</string>
     <string name="session_ended_program">Chương trình đã dừng ngoài ý muốn. Hãy chia sẻ log cùng báo cáo lỗi, hoặc thử lại.</string>
     <string name="session_ended_desktop">Desktop đã dừng ngoài ý muốn. Hãy chia sẻ log cùng báo cáo lỗi, hoặc thử lại.</string>
+    <string name="session_ended_terminal">Terminal đã dừng ngoài ý muốn. Hãy chia sẻ log cùng báo cáo lỗi, hoặc thử lại.</string>
     <string name="session_ended_detail">Mã thoát %1$d · %2$s</string>
     <string name="session_ended_no_log">không có log</string>
     <plurals name="session_hint_enosys">
@@ -2057,6 +2071,8 @@
     <string name="swap_screens_unavailable">Màn hình dưới hiện đang bận</string>
     <string name="swap_game_screen_group">Màn hình trò chơi</string>
     <string name="swap_game_screen">Hiển thị trò chơi trên</string>
+    <string name="monitor_resolution">Độ phân giải màn hình</string>
+    <string name="monitor_resolution_hint">Trò chơi dùng độ phân giải được đặt trong Steam.</string>
     <string name="swap_game_screen_top">Màn hình trên</string>
     <string name="swap_game_screen_bottom">Màn hình dưới</string>
     <string name="bottom_page_downloads">Tải xuống</string>
@@ -2791,6 +2807,7 @@
     <string name="stores_itch_tag_add">Thêm thẻ</string>
     <string name="stores_itch_tag_title">Lọc theo thẻ</string>
     <string name="stores_itch_browse_failed">Không tải được game từ itch.io</string>
+    <string name="stores_itch_full_search">Mở tìm kiếm đầy đủ trên itch.io</string>
     <string name="stores_itch_archive">Không hỗ trợ tệp %1$s</string>
     <string name="stores_itch_download_failed">itch.io trả về HTTP %1$d</string>
     <string name="stores_itch_pick_title">Chọn phiên bản</string>
@@ -4654,6 +4671,7 @@
     <string name="settings_place_settings">Cài đặt</string>
     <string name="settings_place_drawer">Menu trong trò chơi</string>
     <string name="settings_place_sheet">Tùy chọn Steam hoặc Desktop (vuốt lên)</string>
+    <string name="settings_place_steam_sheet">Tùy chọn Steam (vuốt lên)</string>
     <string name="settings_place_steam_qam">Menu nhanh của Steam (•••)</string>
     <string name="dev_group_diagnostics">Chẩn đoán</string>
     <string name="dev_group_previews">Xem trước giao diện</string>

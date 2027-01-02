@@ -41,20 +41,22 @@ object EpicBackend : StoreBackend, EpicLaunchSupport {
 
     override fun syncLibrary(context: Context, force: Boolean) {
         val app = context.applicationContext
-        Thread({
+        StoresState.launchLibrarySync(store, force, "epic-sync") { runForce ->
             val cached = EpicLibrary.cached(app).map { EpicLibrary.toCatalogItem(app, it) }
-            val quiet = cached.isNotEmpty() && !force
+            val quiet = cached.isNotEmpty() && !runForce
             StoresState.post {
                 if (cached.isNotEmpty()) StoresState.library[store] = mergeItems(StoresState.library[store], cached)
                 if (!quiet) StoresState.status[store] = app.getString(R.string.stores_sync_library)
             }
-            val result = EpicLibrary.sync(app, force) { line -> if (!quiet) StoresState.post { StoresState.status[store] = line } }
+            val result = EpicLibrary.sync(app, runForce) { line -> if (!quiet) StoresState.post { StoresState.status[store] = line } }
             val fresh = if (result == EpicLibrary.SyncResult.Throttled) EpicLibrary.cached(app).map { EpicLibrary.toCatalogItem(app, it) } else cached
             StoresState.post {
                 StoresState.status.remove(store)
                 when (result) {
                     is EpicLibrary.SyncResult.Ok -> {
-                        StoresState.library[store] = mergeItems(StoresState.library[store], result.games.map { EpicLibrary.toCatalogItem(app, it) })
+                        val merged = mergeItems(StoresState.library[store], result.games.map { EpicLibrary.toCatalogItem(app, it) })
+                        StoresState.library[store] = merged
+                        StoresState.shelves[store]?.let { StoresState.shelves[store] = EpicShelves.markOwned(it, merged) }
                         StoresState.problems.remove(store)
                     }
                     is EpicLibrary.SyncResult.Failed -> StoresState.problems[store] = result.message
@@ -63,7 +65,7 @@ object EpicBackend : StoreBackend, EpicLaunchSupport {
                     EpicLibrary.SyncResult.Busy -> {}
                 }
             }
-        }, "epic-sync").start()
+        }
     }
 
     override fun loadShelves(context: Context, force: Boolean) {

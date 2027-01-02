@@ -116,12 +116,19 @@ const void *vkp_framegen_device_features(VkInstance i, PFN_vkGetInstanceProcAddr
 void vkp_framegen_device_ready(VkDevice d, VkQueue q, uint32_t f, int e) {}
 void vkp_framegen_device_lost(void) { ++lost_notifications; }
 int vkp_framegen_active(void) { return generated != 0; }
+int vkp_framegen_engine_kind(void) { return VKP_FG_ENGINE_LSFG; }
 int vkp_framegen_extra_images(void) { return generated; }
 int vkp_framegen_format_ok(VkFormat f) { return 0; }
 int vkp_framegen_run(VkCommandBuffer c, VkImage s, VkImageView v, int w, int h,
                      VkFormat f, VkImage images[VKP_FG_MAX_GENERATIONS]) {
     for (int i = 0; i < generated; ++i) images[i] = s;
     return generated;
+}
+int vkp_framegen_run_direct(VkCommandBuffer c, VkImage s, VkImageView v, int w, int h,
+                            VkFormat f, const VkImage *dst_images, const VkImageView *dst_views,
+                            int dst_count, VkImage images[VKP_FG_MAX_GENERATIONS]) {
+    (void)dst_images; (void)dst_views; (void)dst_count;
+    return vkp_framegen_run(c, s, v, w, h, f, images);
 }
 void vkp_framegen_presented(int n) { ++presented_notifications; }
 void vkp_framegen_set_layer_timing(int layer) {}

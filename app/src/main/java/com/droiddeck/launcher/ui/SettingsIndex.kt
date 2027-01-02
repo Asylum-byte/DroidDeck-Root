@@ -29,6 +29,7 @@ internal enum class SettingsPlace(@StringRes val title: Int) {
     TAB(R.string.settings_place_tab),
     DRAWER(R.string.settings_place_drawer),
     SHEET(R.string.settings_place_sheet),
+    STEAM_SHEET(R.string.settings_place_steam_sheet),
     STEAM_QAM(R.string.settings_place_steam_qam),
 }
 
@@ -45,6 +46,7 @@ internal class SettingsEntry(
     val gameSpaceFan: Boolean = false,
     val discordPresence: Boolean = false,
     val arm64Steam: Boolean = false,
+    val stretch16x9: Boolean = false,
 ) {
     /** Settings that only some devices or choices draw: [frost] is whether the frosted launcher is on. */
     fun shown(frost: Boolean): Boolean =
@@ -58,10 +60,14 @@ internal class SettingsEntry(
     fun path(context: Context): List<String> =
         listOfNotNull(context.getString(place.title), within?.let(context::getString), context.getString(title))
 
+    fun available(context: Context): Boolean =
+        !stretch16x9 || com.droiddeck.launcher.session.SessionDisplay.gameFitAvailable(context)
+
     fun matches(context: Context, query: String): Boolean {
         val q = query.trim().lowercase()
         if (q.isEmpty()) return false
         if (arm64Steam && com.droiddeck.launcher.session.SessionPrefs.steamClientArch(context) == "x86_64") return false
+        if (!available(context)) return false
         val text = (path(context) + words).joinToString(" ").lowercase()
         return q.split(Regex("\\s+")).all { it in text }
     }
@@ -214,6 +220,7 @@ internal object SettingsIndex {
         d(R.string.drawer_page_power, R.string.power_fan_mode, "fan", "quiet", "smart", "sport", "power"),
         d(R.string.drawer_page_power, R.string.power_back_to_stock, "reset", "restore", "power"),
         d(R.string.drawer_page_controller, R.string.input_touchscreen, "touch", "mouse", "direct", "touchpad", "click"),
+        d(R.string.drawer_page_controller, R.string.mode_touchpad_clicks, "touchpad", "tap", "hold", "click", "drag", "mouse"),
         d(R.string.drawer_page_controller, R.string.flow_touch_controls, "on-screen", "controls", "steam touch", "visibility", "opacity", "size"),
         d(R.string.drawer_page_controller, R.string.flow_layout, "touch layout", "edit layout", "on-screen", "osc", "custom", "import", "community", "icp"),
         d(R.string.drawer_page_controller, R.string.flow_buttons, "remap", "mapping", "bindings", "buttons", "per game", "profile"),
@@ -230,12 +237,18 @@ internal object SettingsIndex {
         SettingsEntry(SettingsPlace.STEAM_QAM, R.string.perf_title, words = listOf("performance overlay", "fps", "counter", "tdp")),
 
         sh(R.string.drawer_page_display, R.string.display_session, "resolution", "scaling", "hdr", "refresh", "zero-copy"),
+        SettingsEntry(
+            SettingsPlace.STEAM_SHEET, R.string.display_game_fit, group = R.string.drawer_page_display,
+            words = listOf("stretch", "16:9", "aspect", "fill", "bars", "non-steam"),
+            stretch16x9 = true,
+        ),
         sh(R.string.drawer_page_display, R.string.sheet_graphics_drivers, "turnip", "driver", "gpu", "adreno", "mali"),
         sh(R.string.mode_tab_steam, R.string.setup_offline, "offline", "steam"),
         sh(R.string.mode_audio, R.string.mode_mic, "microphone", "voice"),
         sh(R.string.mode_session, R.string.mode_suspend, "sleep", "background"),
         sh(R.string.mode_session, R.string.mode_hibernate, "steam", "adaptive suspend", "save states", "background"),
         sh(R.string.mode_session, R.string.mode_hibernate_low_memory, "steam", "adaptive suspend", "ram"),
+        sh(R.string.mode_session, R.string.mode_startup_session, "startup", "launch", "boot", "steam", "desktop", "library"),
         sh(R.string.stores_tab_library, R.string.stores_tab_library, "second library", "sd card", "steam library"),
     )
 

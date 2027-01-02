@@ -69,14 +69,14 @@ object GogBackend : StoreBackend {
 
     override fun syncLibrary(context: Context, force: Boolean) {
         val app = context.applicationContext
-        Thread({
+        StoresState.launchLibrarySync(store, force, "gog-sync") { runForce ->
             val cached = GogLibrary.cached(app).map { GogLibrary.toCatalogItem(app, it) }
-            val quiet = cached.isNotEmpty() && !force
+            val quiet = cached.isNotEmpty() && !runForce
             StoresState.post {
                 if (cached.isNotEmpty()) StoresState.library[store] = com.droiddeck.launcher.stores.mergeItems(StoresState.library[store], cached)
                 if (!quiet) StoresState.status[store] = app.getString(com.droiddeck.launcher.R.string.stores_sync_library)
             }
-            val result = GogLibrary.sync(app, force, onStatus = { line -> if (!quiet) StoresState.post { StoresState.status[store] = line } }, onList = { list ->
+            val result = GogLibrary.sync(app, runForce, onStatus = { line -> if (!quiet) StoresState.post { StoresState.status[store] = line } }, onList = { list ->
                 val items = list.map { GogLibrary.toCatalogItem(app, it) }
                 if (items.isNotEmpty()) StoresState.post { StoresState.library[store] = com.droiddeck.launcher.stores.mergeItems(StoresState.library[store], items) }
             }, onItems = { changed ->
@@ -96,7 +96,7 @@ object GogBackend : StoreBackend {
                     GogLibrary.SyncResult.Busy -> {}
                 }
             }
-        }, "gog-sync").start()
+        }
     }
 
     override fun search(context: Context, query: String): List<CatalogItem> = GogStoreCatalog.search(query)

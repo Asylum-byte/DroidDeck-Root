@@ -40,6 +40,7 @@ class App : Application(), ImageLoaderFactory {
         com.droiddeck.launcher.input.SteamTouchBindings.clearCache()
         com.droiddeck.launcher.files.clearEntryArtCache()
         com.droiddeck.launcher.frontend.SteamAppInfo.clearCache()
+        com.droiddeck.launcher.stores.gog.GogStoreCatalog.clearSearchCache()
     }
 
     override fun attachBaseContext(base: android.content.Context) {

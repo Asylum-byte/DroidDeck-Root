@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">터치패드</string>
     <string name="mode_touch_direct">직접 터치</string>
     <string name="mode_touch_note">자동: 데스크톱에서는 터치패드, Steam에서는 직접 터치를 사용합니다.</string>
+    <string name="mode_touchpad_clicks">터치패드 클릭</string>
+    <string name="mode_touchpad_clicks_hint">터치패드 모드에서 탭, 두 번 탭, 길게 눌러 클릭합니다. 끄면 클릭 없이 포인터만 움직입니다.</string>
     <string name="mode_pen">펜</string>
     <string name="mode_pen_mouse">마우스</string>
     <string name="mode_pen_touch">터치</string>
@@ -355,7 +357,7 @@
     <string name="mode_suspend_note">자동: 백그라운드에서 일시 중지되고 다시 표시되면 재개됩니다. 수동: \"재개\"를 탭할 때까지 기다립니다. 안 함: 계속 실행됩니다.</string>
     <string name="mode_startup">시작</string>
     <string name="mode_startup_session">실행 시 열기</string>
-    <string name="mode_startup_session_hint">DroidDeck을 실행할 때 이 세션을 시작합니다.</string>
+    <string name="mode_startup_session_hint">DroidDeck을 실행할 때 이 화면이나 세션을 엽니다.</string>
     <string name="mode_decky_checking">릴리스 확인 중…</string>
     <string name="mode_decky_ready">%1$s을(를) 설치할 준비가 되었습니다.</string>
     <string name="mode_decky_none">호환되는 버전을 찾을 수 없습니다. 나중에 다시 시도하세요.</string>
@@ -1125,6 +1127,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">업데이트%1$s</string>
     <string name="upd_install_button">설치%1$s</string>
     <string name="upd_install_anyway">그래도 안정판 %1$s 설치</string>
@@ -1412,10 +1415,11 @@
     <string name="redmagic_app_held">RedMagic 설정: %1$s</string>
     <string name="redmagic_app_other">RedMagic 자체 값(%1$s)</string>
     <string name="redmagic_app_failed">RedMagic 모드를 읽거나 설정할 수 없습니다: %1$s</string>
+    <string name="redmagic_app_hint">%1$s에 대한 RedMagic 자체 모드입니다. DroidDeck 밖에서 게임을 열 때도 적용됩니다.</string>
     <string name="redmagic_live_hint_game">이 게임에 저장되므로 실행 설정도 함께 바뀝니다. 지금 적용되고 세션이 끝나면 원래대로 돌아갑니다.</string>
     <string name="redmagic_live_hint_default">실행 중인 게임이 없으므로 모든 게임의 기본값이 바뀝니다. 지금 적용됩니다.</string>
-    <string name="redmagic_live_diablo">DroidDeck에 Diablo가 켜져 있어 모드는 RedMagic 오버레이에서 설정합니다.</string>
-    <string name="redmagic_live_not_listed">RedMagic에 DroidDeck용 모드가 등록되어 있지 않아 변경할 것이 없습니다.</string>
+    <string name="redmagic_app_diablo">%1$s에 Diablo가 켜져 있어 모드는 RedMagic 오버레이에서 설정합니다.</string>
+    <string name="redmagic_app_not_listed">RedMagic에 %1$s용 모드가 등록되어 있지 않아 변경할 것이 없습니다.</string>
     <string name="ctrl_dead_zone">스틱 데드존</string>
     <string name="ctrl_steam_button">Steam 버튼</string>
     <string name="ctrl_qam_button">QAM 버튼</string>
@@ -1471,6 +1475,9 @@
     <string name="content_also_in">%1$s에도 있음</string>
     <string name="content_page_gone">해당 페이지가 더 이상 존재하지 않습니다. 왼쪽에서 항목을 선택하세요.</string>
     <string name="content_open_desktop">데스크톱 열기</string>
+    <string name="content_open_terminal">터미널 열기</string>
+    <string name="terminal_session">터미널 세션</string>
+    <string name="terminal_hint">데스크톱이나 Steam 로그인 없이 사용하는 Linux 세션의 셸입니다.</string>
     <string name="content_install_open_desktop">설치 및 데스크톱 열기</string>
     <string name="desktop_remove_title">데스크톱 제거</string>
     <string name="desktop_remove_text">데스크톱과 번들 앱을 제거합니다. 게임, 추가한 앱, 설정 및 공유 라이브러리는 유지됩니다.</string>
@@ -1572,6 +1579,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">라이브러리</string>
     <string name="rail_desktop">데스크톱</string>
+    <string name="rail_terminal">터미널</string>
     <string name="rail_store">스토어</string>
     <string name="rail_components">구성 요소</string>
     <string name="rail_apps">앱</string>
@@ -1645,6 +1653,8 @@
     <string name="pip_not_ready">세션이 준비되면 PIP를 사용할 수 있습니다.</string>
     <string name="pip_permission">Android 설정에서 DroidDeck의 PIP 사용을 허용하세요.</string>
     <string name="pip_unavailable">Android에서 PIP를 열 수 없습니다.</string>
+    <string name="split_open_beside">화면 분할로 열기</string>
+    <string name="game_more">더보기</string>
     <string name="game_edit_art">아트 편집</string>
     <string name="game_unhide">숨김 해제</string>
     <string name="game_hide_failed">Steam과 동기화하지 못했습니다. Steam을 종료한 후 다시 시도하세요.</string>
@@ -1753,6 +1763,7 @@
     <string name="upd_no_download">이 빌드에는 이 DroidDeck 복사본용 다운로드가 없습니다</string>
     <string name="upd_stop_first">실행 중인 세션을 먼저 중지한 후 업데이트하세요</string>
     <string name="upd_stage_downloading">다운로드 중</string>
+    <string name="upd_stage_paused">다운로드 일시 중지됨</string>
     <string name="upd_stage_installing">설치 중</string>
     <string name="upd_stage_confirm">확인 대기 중</string>
     <string name="epic_copy_code">authorizationCode 뒤의 문자와 숫자를 길게 눌러 복사한 다음 여기로 돌아오세요</string>
@@ -1821,9 +1832,11 @@
     <string name="session_swap_failed">교체 실패: %1$s</string>
     <string name="session_profile_save_failed">프로필 저장 실패: %1$s</string>
     <string name="session_desktop_paused">데스크톱이 일시 중지됨</string>
+    <string name="session_terminal_paused">터미널이 일시 중지됨</string>
     <string name="session_named_paused">%1$s 일시 중지됨</string>
     <string name="session_program_paused">프로그램이 일시 중지됨</string>
     <string name="session_starting_desktop">데스크톱 시작 중</string>
+    <string name="session_starting_terminal">터미널 시작 중</string>
     <string name="session_starting_named">%1$s 시작 중</string>
     <string name="session_starting_program">프로그램 시작 중</string>
     <string name="session_no_logs">이 세션의 로그가 없습니다.</string>
@@ -1852,6 +1865,7 @@
     <string name="session_ended_named">%1$s이(가) 예기치 않게 중지되었습니다. 버그 리포트와 함께 로그를 공유하거나 다시 시도하세요.</string>
     <string name="session_ended_program">프로그램이 예기치 않게 중지되었습니다. 버그 리포트와 함께 로그를 공유하거나 다시 시도하세요.</string>
     <string name="session_ended_desktop">데스크톱이 예기치 않게 중지되었습니다. 버그 리포트와 함께 로그를 공유하거나 다시 시도하세요.</string>
+    <string name="session_ended_terminal">터미널이 예기치 않게 중지되었습니다. 버그 리포트와 함께 로그를 공유하거나 다시 시도하세요.</string>
     <string name="session_ended_detail">종료 상태 %1$d · %2$s</string>
     <string name="session_ended_no_log">로그 없음</string>
     <plurals name="session_hint_enosys">
@@ -2057,6 +2071,8 @@
     <string name="swap_screens_unavailable">현재 하단 화면이 사용 중입니다.</string>
     <string name="swap_game_screen_group">게임 화면</string>
     <string name="swap_game_screen">게임을 표시할 화면</string>
+    <string name="monitor_resolution">모니터 해상도</string>
+    <string name="monitor_resolution_hint">게임은 Steam에서 설정한 해상도를 사용합니다.</string>
     <string name="swap_game_screen_top">상단 화면</string>
     <string name="swap_game_screen_bottom">하단 화면</string>
     <string name="bottom_page_downloads">다운로드</string>
@@ -2791,6 +2807,7 @@
     <string name="stores_itch_tag_add">태그 추가</string>
     <string name="stores_itch_tag_title">태그로 필터링</string>
     <string name="stores_itch_browse_failed">itch.io에서 게임을 불러오지 못했습니다</string>
+    <string name="stores_itch_full_search">itch.io에서 전체 검색 열기</string>
     <string name="stores_itch_archive">%1$s 압축 파일은 지원하지 않습니다</string>
     <string name="stores_itch_download_failed">itch.io가 HTTP %1$d을(를) 반환했습니다</string>
     <string name="stores_itch_pick_title">버전 선택</string>
@@ -4654,6 +4671,7 @@
     <string name="settings_place_settings">설정</string>
     <string name="settings_place_drawer">게임 내 메뉴</string>
     <string name="settings_place_sheet">Steam 또는 데스크톱 옵션 (위로 밀기)</string>
+    <string name="settings_place_steam_sheet">Steam 옵션 (위로 밀기)</string>
     <string name="settings_place_steam_qam">Steam 빠른 메뉴 (•••)</string>
     <string name="dev_group_diagnostics">진단</string>
     <string name="dev_group_previews">UI 미리보기</string>

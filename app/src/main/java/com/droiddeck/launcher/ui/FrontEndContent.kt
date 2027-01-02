@@ -331,6 +331,10 @@ private fun Content(
         DesktopPage(s, a, modifier, onSelect)
         return
     }
+    if (selected == "terminal") {
+        TerminalPage(s, a, modifier.padding(horizontal = padH).padding(top = padV))
+        return
+    }
     if (selected == NavTabs.MORE) {
         Box(modifier) {
             MorePage(s, a, onSelect, Modifier.padding(horizontal = padH).padding(top = padV))

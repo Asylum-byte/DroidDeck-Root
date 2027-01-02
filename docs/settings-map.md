@@ -137,6 +137,7 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | Fan mode | In-game menu › Power | fan, quiet, smart, sport, power |
 | Back to stock | In-game menu › Power | reset, restore, power |
 | Touchscreen | In-game menu › Controller | touch, mouse, direct, touchpad, click |
+| Touchpad clicks | In-game menu › Controller | touchpad, tap, hold, click, drag, mouse |
 | Touch controls | In-game menu › Controller | on-screen, controls, steam touch, visibility, opacity, size |
 | On-screen layout | In-game menu › Controller | touch layout, edit layout, on-screen, osc, custom, import, community, icp |
 | Controller mappings | In-game menu › Controller | remap, mapping, bindings, buttons, per game, profile |
@@ -167,5 +168,12 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | Background behavior | Steam or Desktop options (swipe up) › Session | sleep, background |
 | Hibernate in background | Steam or Desktop options (swipe up) › Session | steam, adaptive suspend, save states, background |
 | Hibernate early on low memory | Steam or Desktop options (swipe up) › Session | steam, adaptive suspend, ram |
+| Open at launch | Steam or Desktop options (swipe up) › Session | startup, launch, boot, steam, desktop, library |
 | Library | Steam or Desktop options (swipe up) › Library | second library, sd card, steam library |
+
+## Steam options (swipe up)
+
+| Setting | Where | Also matches |
+| --- | --- | --- |
+| 16:9 game fit | Steam options (swipe up) › Display | stretch, 16:9, aspect, fill, bars, non-steam |
 

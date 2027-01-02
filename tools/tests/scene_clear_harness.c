@@ -33,6 +33,8 @@ static uint64_t g_flights_in;
 static int g_dev_state = 1;
 static const struct vkp_draw *g_effects_draws;
 static int g_effects_draw_count;
+static int g_effects_cmd_ended;
+static unsigned g_device_generation;
 static struct vkp_image *g_moved;
 static struct vkp_image inputs[3];
 static uint64_t trace;

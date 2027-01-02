@@ -294,6 +294,8 @@
     <string name="mode_touch_touchpad">Touchpad</string>
     <string name="mode_touch_direct">Direkte</string>
     <string name="mode_touch_note">Auto: touchpad på Skrivebord, direkte i Steam.</string>
+    <string name="mode_touchpad_clicks">Klik med touchpad</string>
+    <string name="mode_touchpad_clicks_hint">Tryk, dobbelttryk og hold for at klikke i touchpadtilstand. Slå fra for at flytte markøren uden at klikke.</string>
     <string name="mode_pen">Pen</string>
     <string name="mode_pen_mouse">Mus</string>
     <string name="mode_pen_touch">Berøring</string>
@@ -355,7 +357,7 @@
     <string name="mode_suspend_note">Auto sætter på pause i baggrunden og genoptager, når den vises. Manuel venter på Genoptag. Aldrig fortsætter med at køre.</string>
     <string name="mode_startup">Opstart</string>
     <string name="mode_startup_session">Åbn ved start</string>
-    <string name="mode_startup_session_hint">Starter denne session, når DroidDeck startes.</string>
+    <string name="mode_startup_session_hint">Åbner denne skærm eller session, når DroidDeck startes.</string>
     <string name="mode_decky_checking">Søger efter udgivelser…</string>
     <string name="mode_decky_ready">Klar til at installere %1$s.</string>
     <string name="mode_decky_none">Ingen kompatibel build fundet. Prøv igen senere.</string>
@@ -1128,6 +1130,7 @@
     <string name="upd_dot_ago">· %1$s</string>
     <string name="upd_stage_percent">%1$s… %2$d%%</string>
     <string name="upd_stage">%1$s…</string>
+    <string name="upd_stage_paused_percent">%1$s · %2$d%%</string>
     <string name="upd_update_button">Opdater%1$s</string>
     <string name="upd_install_button">Installer%1$s</string>
     <string name="upd_install_anyway">Installer Stable %1$s alligevel</string>
@@ -1419,10 +1422,11 @@
     <string name="redmagic_app_held">RedMagic har: %1$s</string>
     <string name="redmagic_app_other">RedMagics egen værdi (%1$s)</string>
     <string name="redmagic_app_failed">Kunne ikke læse eller indstille RedMagics tilstand: %1$s</string>
+    <string name="redmagic_app_hint">RedMagics egen tilstand for %1$s. Den gælder også, når du åbner spillet uden for DroidDeck.</string>
     <string name="redmagic_live_hint_game">Gemt for dette spil, så dets startindstilling ændres også. Gælder nu og sættes tilbage, når sessionen slutter.</string>
     <string name="redmagic_live_hint_default">Der kører ikke noget spil, så dette ændrer standarden for alle spil. Gælder nu.</string>
-    <string name="redmagic_live_diablo">Diablo er slået til for DroidDeck, så tilstanden indstilles i RedMagic-overlayet.</string>
-    <string name="redmagic_live_not_listed">RedMagic har ingen tilstand angivet for DroidDeck, så der er intet at ændre.</string>
+    <string name="redmagic_app_diablo">Diablo er slået til for %1$s, så tilstanden indstilles i RedMagic-overlayet.</string>
+    <string name="redmagic_app_not_listed">RedMagic har ingen tilstand angivet for %1$s, så der er intet at ændre.</string>
     <string name="ctrl_dead_zone">Dødzone for styrepind</string>
     <string name="ctrl_steam_button">Steam-knap</string>
     <string name="ctrl_qam_button">QAM-knap</string>
@@ -1478,6 +1482,9 @@
     <string name="content_also_in">Også i %1$s</string>
     <string name="content_page_gone">Den side findes ikke længere. Vælg et afsnit til venstre.</string>
     <string name="content_open_desktop">Åbn skrivebord</string>
+    <string name="content_open_terminal">Åbn terminal</string>
+    <string name="terminal_session">Terminalsession</string>
+    <string name="terminal_hint">En shell i Linux-sessionen, uden behov for skrivebord eller Steam-login.</string>
     <string name="content_install_open_desktop">Installer og åbn skrivebord</string>
     <string name="desktop_remove_title">Afinstaller skrivebord</string>
     <string name="desktop_remove_text">Fjerner skrivebordet og dets medfølgende apps. Spil, tilføjede apps, indstillinger og delte biblioteker bevares.</string>
@@ -1580,6 +1587,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">Bibliotek</string>
     <string name="rail_desktop">Skrivebord</string>
+    <string name="rail_terminal">Terminal</string>
     <string name="rail_store">Butik</string>
     <string name="rail_components">Komponenter</string>
     <string name="rail_apps">Apps</string>
@@ -1653,6 +1661,8 @@
     <string name="pip_not_ready">Billede i billede er tilgængeligt, når sessionen er klar.</string>
     <string name="pip_permission">Tillad billede i billede for DroidDeck i Android-indstillingerne.</string>
     <string name="pip_unavailable">Android kunne ikke åbne billede i billede.</string>
+    <string name="split_open_beside">Åbn i delt skærm</string>
+    <string name="game_more">Mere</string>
     <string name="game_edit_art">Rediger grafik</string>
     <string name="game_unhide">Fjern fra skjulte</string>
     <string name="game_hide_failed">Kunne ikke synkronisere med Steam. Luk Steam og prøv igen.</string>
@@ -1766,6 +1776,7 @@
     <string name="upd_no_download">Denne build har ingen download til denne kopi af DroidDeck</string>
     <string name="upd_stop_first">Stop den kørende session først, og opdater derefter</string>
     <string name="upd_stage_downloading">Downloader</string>
+    <string name="upd_stage_paused">Download sat på pause</string>
     <string name="upd_stage_installing">Installerer</string>
     <string name="upd_stage_confirm">Venter på din bekræftelse</string>
     <string name="epic_copy_code">Tryk længe på bogstaverne og tallene efter authorizationCode, kopiér dem, og vend så tilbage hertil</string>
@@ -1837,9 +1848,11 @@
     <string name="session_swap_failed">Udskiftning mislykkedes: %1$s</string>
     <string name="session_profile_save_failed">Lagring af profil mislykkedes: %1$s</string>
     <string name="session_desktop_paused">Skrivebordet er sat på pause</string>
+    <string name="session_terminal_paused">Terminalen er sat på pause</string>
     <string name="session_named_paused">%1$s er sat på pause</string>
     <string name="session_program_paused">Programmet er sat på pause</string>
     <string name="session_starting_desktop">Starter skrivebordet</string>
+    <string name="session_starting_terminal">Starter terminalen</string>
     <string name="session_starting_named">Starter %1$s</string>
     <string name="session_starting_program">Starter programmet</string>
     <string name="session_no_logs">Ingen logs for denne session.</string>
@@ -1869,6 +1882,7 @@
     <string name="session_ended_named">%1$s stoppede uventet. Del logs med en fejlrapport, eller prøv igen.</string>
     <string name="session_ended_program">Programmet stoppede uventet. Del logs med en fejlrapport, eller prøv igen.</string>
     <string name="session_ended_desktop">Skrivebordet stoppede uventet. Del logs med en fejlrapport, eller prøv igen.</string>
+    <string name="session_ended_terminal">Terminalen stoppede uventet. Del logs med en fejlrapport, eller prøv igen.</string>
     <string name="session_ended_detail">Afslutningsstatus %1$d · %2$s</string>
     <string name="session_ended_no_log">ingen log</string>
     <plurals name="session_hint_enosys">
@@ -2079,6 +2093,8 @@
     <string name="swap_screens_unavailable">Den nederste skærm er ikke ledig lige nu</string>
     <string name="swap_game_screen_group">Spilskærm</string>
     <string name="swap_game_screen">Vis spillet på</string>
+    <string name="monitor_resolution">Skærmopløsning</string>
+    <string name="monitor_resolution_hint">Spil bruger den opløsning, der er valgt i Steam.</string>
     <string name="swap_game_screen_top">Øverste skærm</string>
     <string name="swap_game_screen_bottom">Nederste skærm</string>
     <string name="bottom_page_downloads">Downloads</string>
@@ -2814,6 +2830,7 @@
     <string name="stores_itch_tag_add">Tilføj et tag</string>
     <string name="stores_itch_tag_title">Filtrer efter tag</string>
     <string name="stores_itch_browse_failed">Kunne ikke hente spil fra itch.io</string>
+    <string name="stores_itch_full_search">Åbn fuld søgning på itch.io</string>
     <string name="stores_itch_archive">%1$s-arkiver understøttes ikke</string>
     <string name="stores_itch_download_failed">itch.io svarede HTTP %1$d</string>
     <string name="stores_itch_pick_title">Vælg en version</string>
@@ -4682,6 +4699,7 @@
     <string name="settings_place_settings">Indstillinger</string>
     <string name="settings_place_drawer">Sessionsmenu</string>
     <string name="settings_place_sheet">Steam- eller desktopindstillinger (stryg op)</string>
+    <string name="settings_place_steam_sheet">Steam-indstillinger (stryg op)</string>
     <string name="settings_place_steam_qam">Steams hurtigmenu (•••)</string>
     <string name="dev_group_diagnostics">Diagnostik</string>
     <string name="dev_group_previews">UI-previews</string>

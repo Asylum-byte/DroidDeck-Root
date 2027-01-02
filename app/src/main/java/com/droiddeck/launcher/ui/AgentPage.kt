@@ -162,7 +162,7 @@ private fun keyboardHeight(): Int =
     WindowInsets.ime.getBottom(LocalDensity.current).takeIf { it > 0 } ?: LocalWindowKeyboard.current ?: 0
 
 /** [imePadding], or where the host window gives the keyboard's height instead, room for the part of this node it covers. */
-private fun Modifier.keyboardPadding(): Modifier = composed {
+internal fun Modifier.keyboardPadding(): Modifier = composed {
     val keyboard = LocalWindowKeyboard.current
     if (keyboard == null || WindowInsets.ime.getBottom(LocalDensity.current) > 0) imePadding() else {
         val window = LocalView.current.rootView
