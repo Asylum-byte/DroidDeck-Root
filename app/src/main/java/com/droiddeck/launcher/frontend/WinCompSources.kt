@@ -174,7 +174,7 @@ object WinCompSources {
             }
         }
         folder?.let { DependencyDetector.detect(it) }?.forEach { rec ->
-            out += Finding(rec.componentName, rec.reason, Origin.FOLDER, false, listOf(rec.reason, rec.kind.name))
+            out += Finding(rec.componentName, rec.reason, Origin.FOLDER, rec.kind == DependencyDetector.Kind.IMPORTED, listOf(rec.reason, rec.kind.name))
         }
         return out
     }

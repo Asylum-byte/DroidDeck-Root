@@ -466,6 +466,7 @@
     <string name="wincomp_auto_steam">Steam installs %1$s with %2$s (app %3$s)</string>
     <string name="wincomp_auto_gog">From GOG\'s list for this game</string>
     <string name="wincomp_auto_epic">From Epic\'s prerequisites for this game</string>
+    <string name="wincomp_auto_program">%1$s can\'t start without it</string>
     <string name="wincomp_auto_amazon">From Amazon\'s install steps for this game</string>
     <string name="wincomp_steam_by_name">Steam installs %1$s with app %2$s, matched by name</string>
     <string name="wincomp_suggestions">Also listed</string>

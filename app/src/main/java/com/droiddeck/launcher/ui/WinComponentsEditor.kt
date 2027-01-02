@@ -72,6 +72,8 @@ private fun autoReason(r: WinComponents.AutoReason): String = when (r.kind) {
     WinCompSources.Origin.EPIC.name -> stringResource(R.string.wincomp_auto_epic)
     WinCompSources.Origin.AMAZON.name -> stringResource(R.string.wincomp_auto_amazon)
     WinCompSources.Origin.UBISOFT.name -> "From Ubisoft's install steps for this game"
+    WinCompSources.Origin.FOLDER.name ->
+        if (r.args.lastOrNull() == DependencyDetector.Kind.IMPORTED.name) stringResource(R.string.wincomp_auto_program, r.args[0]) else ""
     WinCompSources.Origin.XBOX.name -> "Xbox games install it with the game (${r.args.getOrElse(0) { "VC14" }})"
     else -> ""
 }
@@ -79,7 +81,11 @@ private fun autoReason(r: WinComponents.AutoReason): String = when (r.kind) {
 @Composable
 private fun findingReason(f: WinCompSources.Finding): String = when (f.origin) {
     WinCompSources.Origin.FOLDER -> stringResource(
-        if (f.args.getOrNull(1) == DependencyDetector.Kind.SHIPPED.name) R.string.wincomp_found_shipped else R.string.wincomp_found_bundled,
+        when (f.args.getOrNull(1)) {
+            DependencyDetector.Kind.SHIPPED.name -> R.string.wincomp_found_shipped
+            DependencyDetector.Kind.IMPORTED.name -> R.string.wincomp_auto_program
+            else -> R.string.wincomp_found_bundled
+        },
         f.args.getOrElse(0) { f.original },
     )
     WinCompSources.Origin.STEAM_NAME -> stringResource(R.string.wincomp_steam_by_name, f.args.getOrElse(0) { f.original }, f.args.getOrElse(2) { "" })

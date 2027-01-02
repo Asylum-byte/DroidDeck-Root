@@ -16,6 +16,41 @@ class DependencyDetectorTest {
         assertEquals(listOf("vcredist2013"), DependencyDetector.detect(folder).map { it.componentName })
     }
 
+    private fun program(name: String, vararg imports: String): File {
+        val b = java.nio.ByteBuffer.allocate(0x600).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        b.putShort(0, 0x5A4D).putInt(0x3C, 0x80).putInt(0x80, 0x4550).putShort(0x86, 1).putShort(0x94, 0xE0)
+        b.putShort(0x98, 0x10B).putInt(0x98 + 96 + 8, 0x1000)
+        val section = 0x98 + 0xE0
+        b.putInt(section + 8, 0x400).putInt(section + 12, 0x1000).putInt(section + 16, 0x400).putInt(section + 20, 0x200)
+        imports.forEachIndexed { i, dll ->
+            b.putInt(0x200 + i * 20 + 12, 0x1200 + i * 32)
+            dll.toByteArray().forEachIndexed { j, c -> b.put(0x400 + i * 32 + j, c) }
+        }
+        return File(tmp.root, name).apply { parentFile!!.mkdirs(); writeBytes(b.array()) }
+    }
+
+    @Test fun aProgramThatImportsTheVisualBasicRuntimeNeedsIt() {
+        program("Game/data/game.exe", "KERNEL32.dll", "MSVBVM60.DLL")
+        program("Game/other.exe", "KERNEL32.dll")
+        val found = DependencyDetector.detect(File(tmp.root, "Game"))
+        assertEquals(listOf("vbrun6" to DependencyDetector.Kind.IMPORTED), found.map { it.componentName to it.kind })
+        assertEquals("data/game.exe", found.single().reason)
+    }
+
+    @Test fun aRuntimeBesideTheProgramIsNotInstalledAgain() {
+        program("Game/game.exe", "MSVBVM60.DLL")
+        File(tmp.root, "Game/MSVBVM60.DLL").writeText("x")
+        assertEquals(emptyList<String>(), DependencyDetector.detect(File(tmp.root, "Game")).map { it.componentName })
+    }
+
+    @Test fun brokenProgramsImportNothing() {
+        val whole = program("Game/game.exe", "MSVBVM60.DLL").readBytes()
+        for (size in listOf(0, 1, 0x40, 0x90, 0x180, 0x210, 0x400)) {
+            File(tmp.root, "Game/game.exe").writeBytes(whole.copyOf(size))
+            assertEquals("$size bytes", emptyList<String>(), DependencyDetector.detect(File(tmp.root, "Game")).map { it.componentName })
+        }
+    }
+
     @Test fun xboxLiveLibrariesAreNotGamesForWindowsLive() {
         assertEquals(emptyList<String>(), DependencyDetector.componentsFor("Game/Binaries/WinGDK/PartyXboxLive.dll"))
         assertEquals(emptyList<String>(), DependencyDetector.componentsFor("Game/Plugins/XboxLive/xboxlive_client.dll"))
