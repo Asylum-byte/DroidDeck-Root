@@ -40,14 +40,15 @@ account() {
 }
 
 # Commits go out as the signed-in account with its no-reply address, unless git already has an identity.
+# It reads the identity git would use, from any scope, and writes only what is missing, in the scope given.
 identity() {
   local scope=("$@") user id login name
-  [ -n "$(git config "${scope[@]}" user.name)" ] && [ -n "$(git config "${scope[@]}" user.email)" ] && return 0
+  [ -n "$(git config user.name)" ] && [ -n "$(git config user.email)" ] && return 0
   user=$(account) || return 1
   read -r id login name <<<"$user"
   [ -n "$id" ] && [ -n "$login" ] || return 1
-  [ -n "$(git config "${scope[@]}" user.name)" ] || git config "${scope[@]}" user.name "${name:-$login}"
-  [ -n "$(git config "${scope[@]}" user.email)" ] || git config "${scope[@]}" user.email "$id-$login@users.noreply.$host"
+  [ -n "$(git config user.name)" ] || git config "${scope[@]}" user.name "${name:-$login}"
+  [ -n "$(git config user.email)" ] || git config "${scope[@]}" user.email "$id-$login@users.noreply.$host"
 }
 
 # --web, not --device: gitlab.com rejected glab's built-in application for the device flow (invalid_client).
@@ -93,7 +94,17 @@ remotes() {
   fi
   forked=$(fork) || die "No fork of $upstream on your account: fork it on $host, then run this again"
   read -r path url <<<"$forked"
-  if git remote get-url fork >/dev/null 2>&1; then git remote set-url fork "$url"; else git remote add fork "$url"; fi
+  if git remote get-url fork >/dev/null 2>&1; then
+    git remote set-url fork "$url"
+    local pushurl
+    pushurl=$(git config --get-all remote.fork.pushurl || true)
+    if [ -n "$pushurl" ] && [ "$pushurl" != "$url" ]; then
+      git config --unset-all remote.fork.pushurl
+      echo "fork pushed to $pushurl; it pushes to $url now"
+    fi
+  else
+    git remote add fork "$url"
+  fi
   identity --local || die "Could not read your GitLab account for git's identity"
   git fetch --quiet origin main || die "Could not fetch origin's main"
   echo "origin $upstream · fork $path"
@@ -101,18 +112,29 @@ remotes() {
 
 # The newest local branch with commits on origin/main, other than main and the lab branches made here.
 candidate() {
-  git -C "$checkout" for-each-ref --sort=-committerdate --format='%(refname:short)' refs/heads |
+  git -C "$checkout" rev-parse --verify --quiet origin/main >/dev/null || return 0
+  # --no-merged lists the branches with a commit that origin/main doesn't have, in one call.
+  git -C "$checkout" for-each-ref --no-merged origin/main --sort=-committerdate --format='%(refname:short)' refs/heads |
     while read -r branch; do
       case "$branch" in main | master | lab/*) continue ;; esac
-      [ "$(git -C "$checkout" rev-list --count "origin/main..$branch" 2>/dev/null || echo 0)" -gt 0 ] && { echo "$branch"; break; }
+      echo "$branch"
+      break
     done
+}
+
+# Fetches origin's main unless it was fetched in the last few minutes.
+fetch_main() {
+  local head
+  head=$(git -C "$checkout" rev-parse --path-format=absolute --git-path FETCH_HEAD 2>/dev/null)
+  [ -n "$head" ] && [ -n "$(find "$head" -mmin -5 2>/dev/null)" ] && git -C "$checkout" rev-parse --verify --quiet origin/main >/dev/null && return 0
+  timeout 30 git -C "$checkout" fetch --quiet origin main 2>/dev/null
 }
 
 # key=value lines: the installed commit, origin/main, how far main is ahead of it, and the merge request branch.
 status() {
   local installed=${1:-} main behind
   [ -d "$checkout/.git" ] || die "No checkout at $checkout"
-  timeout 30 git -C "$checkout" fetch --quiet origin main 2>/dev/null || echo "fetched=0"
+  fetch_main || echo "fetched=0"
   main=$(git -C "$checkout" rev-parse --verify --quiet origin/main) || main=
   echo "installed=$installed"
   echo "main=$main"
@@ -170,6 +192,7 @@ mr() {
   else
     description=$(git log --reverse --format='- %s' "origin/main..$branch")
   fi
+  [ "$(git remote get-url --push fork)" = "$url" ] || die "The fork remote pushes to $(git remote get-url --push fork), not $path: set up the remotes again"
   git push --quiet -u fork "$branch" || die "Could not push $branch to $path"
   "$glab" mr create --repo "$upstream" --head "$path" --source-branch "$branch" --target-branch main \
     --title "$title" --description "$description" --push=false --web || die "glab could not open the merge request form"

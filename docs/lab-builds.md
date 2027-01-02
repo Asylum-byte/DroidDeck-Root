@@ -100,6 +100,8 @@ are in, a DroidDeck source card. Each runs `dd-gitlab` in the userland:
 - Remote Control, with Claude Code, runs `claude remote-control` in the checkout so the session
   shows up in the Claude app. It has no terminal, so when it asks to trust the folder or to turn
   Remote Control on, the row says to run it once in DroidDeck's terminal and answer there.
+  It is the server the Claude app connects to, so it keeps running, with DroidDeck in the background
+  too, until the switch is turned off.
 
 A Lab build carries dex and linked resources, not assets, so a change to `dd-gitlab`
 (`app/src/main/assets/agent`) needs an APK. To try one on a Lab build, install the checkout's copy
