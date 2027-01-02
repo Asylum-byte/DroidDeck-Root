@@ -839,10 +839,10 @@ class InputSettingsTest {
     }
 
     @Test @Config(qualifiers = "w320dp-h640dp-port")
-    fun aSharedDropdownFollowsItsTranslatedOptionsAndFitsTheWindow() {
+    fun anEditorDropdownFollowsItsTranslatedOptionsAndFitsTheWindow() {
         val label = mutableStateOf("按键")
         compose.setContent { DroidDeckTheme {
-            ChoiceRow(rememberMenuHost(), "translated", "A", null, listOf(1 to label.value, 2 to "B"), 1) {}
+            androidx.compose.runtime.CompositionLocalProvider(LocalInputEditor provides true) { ChoiceRow(rememberMenuHost(), "translated", "A", null, listOf(1 to label.value, 2 to "B"), 1) {} }
         } }
         fun measure(): Pair<Int, Int> {
             val chip = compose.onNodeWithTag("setting-translated")
