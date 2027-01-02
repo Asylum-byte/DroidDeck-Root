@@ -332,6 +332,8 @@
     <string name="mode_touch_touchpad">Touchpad</string>
     <string name="mode_touch_direct">Direct</string>
     <string name="mode_touch_note">Auto: touchpad on Desktop, direct in Steam.</string>
+    <string name="mode_touchpad_clicks">Touchpad clicks</string>
+    <string name="mode_touchpad_clicks_hint">Tap, double-tap and hold to click in touchpad mode. Turn off to move the pointer without clicking.</string>
     <string name="mode_pen">Pen</string>
     <string name="mode_pen_mouse">Mouse</string>
     <string name="mode_pen_touch">Touch</string>

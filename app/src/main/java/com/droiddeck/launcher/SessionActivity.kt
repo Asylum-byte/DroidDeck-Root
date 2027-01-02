@@ -163,6 +163,7 @@ import com.droiddeck.launcher.ui.CursorOverlay
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.droiddeck.launcher.ui.DrawerActions
+import com.droiddeck.launcher.ui.TouchControlsMenu
 import com.droiddeck.launcher.ui.rememberDrawerCornerTap
 import com.droiddeck.launcher.ui.rememberSteamMenuSwipes
 import com.droiddeck.launcher.ui.keyboardPadding
@@ -451,6 +452,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private var scrollRestX = 0f
     private var scrollRestY = 0f
     private var touchMode by mutableStateOf(SessionPrefs.TOUCH_AUTO)
+    private var touchpadClicks by mutableStateOf(true)
     private var cursorPos by mutableStateOf(androidx.compose.ui.geometry.Offset(-100f, -100f))
     private var cursorVisible by mutableStateOf(false)
     private var floodColor by mutableStateOf<Int?>(null)
@@ -981,6 +983,12 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             steamDownloadsInBackground = SessionPrefs.steamDownloadsInBackground(this)
             adaptiveDelay = SessionPrefs.adaptiveSuspendDelaySeconds(this)
             adaptiveLowMemory = SessionPrefs.adaptiveSuspendOnLowMemory(this)
+        }
+    }
+    private val touchpadClicksPrefListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == null || key == SessionPrefs.TOUCHPAD_CLICKS_KEY) uiHandler.post {
+            touchpadClicks = SessionPrefs.touchpadClicks(this)
+            if (::touchpad.isInitialized) touchpad.clicks = touchpadClicksEnabled()
         }
     }
     private val shortcutPrefListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -2118,6 +2126,11 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private val menuOnRumble: (Boolean) -> Unit = { on -> updateControllerPrefs { ControllerPrefs.setRumble(this@SessionActivity, on) } }
     private val menuOnDiskSpill: (Boolean) -> Unit = { on -> SessionPrefs.setDiskSpill(this@SessionActivity, on); diskSpill = on }
     private val menuOnTouch: (String) -> Unit = { v -> SessionPrefs.setTouchMode(this@SessionActivity, v); readPrefs() }
+    private val menuOnTouchpadClicks: (Boolean) -> Unit = { on ->
+        SessionPrefs.setTouchpadClicks(this@SessionActivity, on)
+        touchpadClicks = on
+        if (::touchpad.isInitialized) touchpad.clicks = touchpadClicksEnabled()
+    }
     private val menuOnInputSettings: () -> Unit = { leaveImmersiveForDialog(); releasePads(); drawerOpen = false; inputEditor = null; inputSettingsOpen = true }
     private val menuOnInputSelection: (com.droiddeck.launcher.input.InputRole?) -> Unit = { releasePads(); refreshInputProfile() }
     private val menuOnGameDeadZone: (Int?) -> Unit = { percent ->
@@ -2384,6 +2397,12 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             lossless = lossless,
             oscMode = oscMode, suspendPolicy = suspendPolicy,
             steamDownloadsInBackground = steamDownloadsInBackground, diskSpill = diskSpill, touchMode = touchMode,
+            touchControls = TouchControlsMenu(
+                touchpadClicks = touchpadClicks,
+                onTouchpadClicks = menuOnTouchpadClicks,
+                directHoldBehavior = directHoldBehavior,
+                onDirectHoldBehavior = menuOnDirectHoldBehavior,
+            ),
             adaptiveDelay = adaptiveDelay, adaptiveLowMemory = adaptiveLowMemory,
             micAvailable = SessionState.micAvailable && !SessionState.suspended,
             micEnabled = SessionState.micEnabled,
@@ -2540,8 +2559,6 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             },
             onGestureSettings = menuOnGestureSettings,
             touchActive = drawerTouchMode(),
-            directHoldBehavior = directHoldBehavior,
-            onDirectHoldBehavior = menuOnDirectHoldBehavior,
             relativeMouseMode = relativeMouseMode,
             onRelativeMouseMode = menuOnRelativeMouseMode,
             onFexPreset = menuOnFexPreset,
@@ -3522,6 +3539,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             if (nextTouchMode == SessionPrefs.TOUCH_OFF || !usingTouchpad()) cursorVisible = false
         }
         touchMode = nextTouchMode
+        touchpadClicks = SessionPrefs.touchpadClicks(this)
+        if (::touchpad.isInitialized) touchpad.clicks = touchpadClicksEnabled()
         val nextPen = SessionPrefs.pen(this)
         if (penSettings != nextPen) cancelPen()
         penSettings = nextPen
@@ -6868,6 +6887,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private fun onScreenLeftMouseButtonShown(): Boolean =
         inputSurfaces().any { it.isShown && inputProfile.showsLeftMouseButton(it.inputRole, it.shownElements, stockInputProfile) }
 
+    private fun touchpadClicksEnabled(): Boolean = touchpadClicks && !onScreenLeftMouseButtonShown()
+
     private fun holdOnScreen(elementId: String, trigger: AirTrigger, held: Boolean, cancelled: Boolean): Boolean {
         val surfaces = inputSurfaces().filter { it.inputRole == InputRole.PRIMARY }
         if (held) return surfaces.any { it.isShown && it.hold(elementId, trigger.ordinal, true) }
@@ -6926,7 +6947,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         val route = com.droiddeck.launcher.input.TouchRouter.decide(snapshot)
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             screenTapsClick = !onScreenLeftMouseButtonShown()
-            if (::touchpad.isInitialized) touchpad.clicks = screenTapsClick
+            if (::touchpad.isInitialized) touchpad.clicks = touchpadClicks && screenTapsClick
             if (::scrollTouch.isInitialized) scrollTouch.clicks = screenTapsClick
         }
         if (route != touchRoute) {
@@ -7021,7 +7042,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             if (fresh) touchpad.place(rect.centerX(), rect.centerY())
         }
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            touchpad.clicks = !onScreenLeftMouseButtonShown()
+            touchpad.clicks = touchpadClicksEnabled()
             touchpad.desktop = SessionState.mode == SessionService.MODE_DESKTOP
             placeTouchpadAtGuest(rect)
         }
@@ -8242,6 +8263,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         SessionPrefs.sessionPrefs(this).registerOnSharedPreferenceChangeListener(screenEffectsProfilePrefListener)
         SessionPrefs.sessionPrefs(this).registerOnSharedPreferenceChangeListener(hdrPrefListener)
         SessionPrefs.sessionPrefs(this).registerOnSharedPreferenceChangeListener(suspendPrefListener)
+        SessionPrefs.sessionPrefs(this).registerOnSharedPreferenceChangeListener(touchpadClicksPrefListener)
         observedScreenEffectsProfileId = SessionPrefs.activeScreenEffectsProfileId(this)
         readPrefs()
         observedScreenEffectsProfileId = SessionPrefs.activeScreenEffectsProfileId(this)
@@ -8424,6 +8446,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         SessionPrefs.sessionPrefs(this).unregisterOnSharedPreferenceChangeListener(cardboardPrefListener)
         SessionPrefs.sessionPrefs(this).unregisterOnSharedPreferenceChangeListener(hdrPrefListener)
         SessionPrefs.sessionPrefs(this).unregisterOnSharedPreferenceChangeListener(suspendPrefListener)
+        SessionPrefs.sessionPrefs(this).unregisterOnSharedPreferenceChangeListener(touchpadClicksPrefListener)
         SessionPrefs.sessionPrefs(this).unregisterOnSharedPreferenceChangeListener(screenEffectsProfilePrefListener)
         ControllerPrefs.prefs(this).unregisterOnSharedPreferenceChangeListener(shortcutPrefListener)
         updateHeadTracker()

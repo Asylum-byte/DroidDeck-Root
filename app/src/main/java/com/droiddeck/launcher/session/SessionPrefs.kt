@@ -905,6 +905,14 @@ object SessionPrefs {
         prefs(context).edit().putString("touch", mode).apply()
     }
 
+    const val TOUCHPAD_CLICKS_KEY = "touchpadClicks"
+
+    fun touchpadClicks(context: Context): Boolean = prefs(context).getBoolean(TOUCHPAD_CLICKS_KEY, true)
+
+    fun setTouchpadClicks(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(TOUCHPAD_CLICKS_KEY, on).apply()
+    }
+
     const val PEN_MOUSE = "mouse"
     const val PEN_TOUCH = "touch"
     const val PEN_BUTTON_RIGHT = "right"

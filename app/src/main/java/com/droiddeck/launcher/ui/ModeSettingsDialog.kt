@@ -96,6 +96,7 @@ class ModeSettings(
     val upscaleFrameGenOrder: Int = SessionPrefs.UPSCALE_ORDER_AUTO,
     val frameGen: FrameGen.Mode = FrameGen.Mode.OFF,
     val touchMode: String,
+    val touchpadClicks: Boolean = true,
     val pen: SessionPrefs.Pen? = null,
     val suspendPolicy: String,
     val steamDownloadsInBackground: Boolean = false,
@@ -168,6 +169,7 @@ class ModeSettingsActions(
     val onUpscaleSharpness: (Int) -> Unit = {},
     val onUpscaleFrameGenOrder: (Int) -> Unit = {},
     val onTouch: (String) -> Unit,
+    val onTouchpadClicks: (Boolean) -> Unit = {},
     val onPen: (key: String, value: String) -> Unit = { _, _ -> },
     val onPenPalm: (Boolean) -> Unit = {},
     val onSuspendPolicy: (String) -> Unit,
@@ -424,6 +426,11 @@ fun ModeSheetRows(s: ModeSettings, a: ModeSettingsActions, tab: String, extras: 
                 listOf(SessionPrefs.TOUCH_AUTO to stringResource(R.string.common_auto), SessionPrefs.TOUCH_PAD to stringResource(R.string.mode_touch_touchpad), SessionPrefs.TOUCH_DIRECT to stringResource(R.string.mode_touch_direct), SessionPrefs.TOUCH_GESTURES to stringResource(R.string.mode_touch_gestures), SessionPrefs.TOUCH_OFF to stringResource(R.string.widgets_off)), s.touchMode,
                 note = stringResource(R.string.mode_touch_note),
                 onPick = a.onTouch,
+            )
+            if (s.touchMode == SessionPrefs.TOUCH_PAD || s.touchMode == SessionPrefs.TOUCH_AUTO) ToggleRow(
+                host, "touchpad-clicks", stringResource(R.string.mode_touchpad_clicks),
+                stringResource(R.string.mode_touchpad_clicks_hint),
+                s.touchpadClicks, onChange = a.onTouchpadClicks,
             )
             if (steam && s.oscMode != null) {
                 val source = touchSource(s.oscMode)
