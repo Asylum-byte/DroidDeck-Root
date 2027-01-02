@@ -1786,6 +1786,8 @@ class Helper:
         self.vr_launch = None
         self.chooser = None
         self.controls_state = None
+        self.controls_file_stamp = None
+        self.controls_file_data = None
         self.controls_installed = False
         self.frame_limit_state = None
         self.frame_limit_retry = 0
@@ -1920,10 +1922,30 @@ class Helper:
         self.cloud_runs[appid] = run
         self.cloud_run_dirs[appid] = data
 
+    def read_controls_state(self):
+        path = os.path.join(CONTROLS_DIR, "state.json")
+        try:
+            st = os.stat(path)
+            stamp = (st.st_mtime_ns, st.st_size)
+            if stamp == self.controls_file_stamp and self.controls_file_data is not None:
+                return self.controls_file_data
+            with open(path) as source:
+                data = json.load(source)
+            if not isinstance(data, dict):
+                return None
+            self.controls_file_stamp = stamp
+            self.controls_file_data = data
+            return data
+        except (OSError, ValueError):
+            self.controls_file_stamp = None
+            self.controls_file_data = None
+            return None
+
     def sync_controls(self):
         try:
-            with open(os.path.join(CONTROLS_DIR, "state.json")) as source:
-                state = json.load(source)
+            state = self.read_controls_state()
+            if state is None:
+                return
             value = state.get("brightness")
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 <= value <= 1:
                 return
@@ -2128,8 +2150,10 @@ class Helper:
 
     def sync_hdr(self):
         try:
-            with open(os.path.join(CONTROLS_DIR, "state.json")) as source:
-                value = json.load(source).get("hdr")
+            state = self.read_controls_state()
+            if state is None:
+                return
+            value = state.get("hdr")
             if not isinstance(value, bool):
                 return
             if not self.hdr_installed:
@@ -2281,6 +2305,8 @@ class Helper:
         self.page = page
         self.note_browser()
         self.controls_state = None
+        self.controls_file_stamp = None
+        self.controls_file_data = None
         self.controls_installed = False
         self.frame_limit_state = None
         self.frame_limit_retry = 0
