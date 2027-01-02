@@ -4213,6 +4213,14 @@
     <string name="stores_owned_in_library">Jeux possédés dans la Bibliothèque</string>
     <string name="library_filter_added">Ajoutés</string>
     <string name="library_filter">Filtrer</string>
+    <string name="library_tags">Tags</string>
+    <string name="library_tags_manage">Gérer les tags</string>
+    <string name="library_tags_manage_hint">Renommez ou supprimez les tags de vos jeux.</string>
+    <string name="library_tags_search">Rechercher ou saisir un nouveau tag</string>
+    <string name="library_tags_delete_body">Il sera retiré de tous les jeux qui le portent. Les jeux restent.</string>
+    <string name="library_tags_clear">Tout effacer</string>
+    <string name="library_tags_match_all">Jeux avec tous les tags choisis</string>
+    <string name="library_tags_match_any">Jeux avec au moins un des tags choisis</string>
     <string name="library_random">Jeu aléatoire</string>
     <string name="library_filter_installed">Installés uniquement</string>
     <string name="library_filter_all_owned">Tous les jeux possédés</string>

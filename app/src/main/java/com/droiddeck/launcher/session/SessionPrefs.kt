@@ -574,6 +574,14 @@ object SessionPrefs {
         prefs(context).edit().putStringSet("libraryFavorites", keys.toSet()).apply()
     }
 
+    fun libraryTags(context: Context): Set<String> = prefs(context).getStringSet("libraryTags", null)?.toSet().orEmpty()
+
+    fun libraryTagNames(context: Context): Set<String> = prefs(context).getStringSet("libraryTagNames", null)?.toSet().orEmpty()
+
+    fun setLibraryTags(context: Context, tags: Set<String>, names: Set<String>) {
+        prefs(context).edit().putStringSet("libraryTags", tags.toSet()).putStringSet("libraryTagNames", names.toSet()).apply()
+    }
+
     fun storesTabOrderCustomized(context: Context): Boolean =
         prefs(context).getBoolean("storesTabOrderCustomized", false)
 

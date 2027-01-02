@@ -3124,7 +3124,7 @@ case $mode in
         [ "$((tick % 10))" -eq 0 ] || continue
         beat=$((beat + 1))
         steam_check_exits
-        if [ "$beat" -le 720 ] && [ -n "${DD_CLIENT_CPUS:-}" ]; then
+        if [ "$beat" -le 720 ] && { [ "$beat" -le 12 ] || [ "$((beat % 6))" -eq 0 ]; } && [ -n "${DD_CLIENT_CPUS:-}" ]; then
           for _d in /proc/[0-9]*; do
             { IFS= read -r -d '' _c && { IFS= read -r -d '' _c1 || _c1=; }; } < "$_d/cmdline" 2>/dev/null || continue
             case $_c in FEX|*/FEX|FEXInterpreter|*/FEXInterpreter) _c=$_c1 ;; esac

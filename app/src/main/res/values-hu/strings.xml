@@ -4178,6 +4178,14 @@
     <string name="stores_owned_in_library">Saját játékok a könyvtárban</string>
     <string name="library_filter_added">Hozzáadott</string>
     <string name="library_filter">Szűrő</string>
+    <string name="library_tags">Címkék</string>
+    <string name="library_tags_manage">Címkék kezelése</string>
+    <string name="library_tags_manage_hint">Nevezd át vagy töröld a játékaid címkéit.</string>
+    <string name="library_tags_search">Keress, vagy írj be új címkét</string>
+    <string name="library_tags_delete_body">Minden játékról lekerül, amelyen rajta van. A játékok megmaradnak.</string>
+    <string name="library_tags_clear">Összes törlése</string>
+    <string name="library_tags_match_all">Az összes kiválasztott címkével ellátott játékok</string>
+    <string name="library_tags_match_any">A kiválasztott címkék bármelyikével ellátott játékok</string>
     <string name="library_random">Véletlenszerű játék</string>
     <string name="library_filter_installed">Csak telepítettek</string>
     <string name="library_filter_all_owned">Összes birtokolt játék</string>

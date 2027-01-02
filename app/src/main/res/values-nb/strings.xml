@@ -4178,6 +4178,14 @@
     <string name="stores_owned_in_library">Eide spill i Bibliotek</string>
     <string name="library_filter_added">Lagt til</string>
     <string name="library_filter">Filter</string>
+    <string name="library_tags">Tagger</string>
+    <string name="library_tags_manage">Administrer tagger</string>
+    <string name="library_tags_manage_hint">Gi nytt navn til eller slett taggene på spillene dine.</string>
+    <string name="library_tags_search">Søk eller skriv en ny tagg</string>
+    <string name="library_tags_delete_body">Den fjernes fra alle spill som har den. Spillene blir værende.</string>
+    <string name="library_tags_clear">Fjern alle</string>
+    <string name="library_tags_match_all">Spill med alle de valgte taggene</string>
+    <string name="library_tags_match_any">Spill med minst én av de valgte taggene</string>
     <string name="library_random">Tilfeldig spill</string>
     <string name="library_filter_installed">Bare installerte</string>
     <string name="library_filter_all_owned">Alle eide spill</string>

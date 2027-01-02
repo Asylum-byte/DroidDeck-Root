@@ -192,6 +192,7 @@ internal object SettingsIndex {
             words = listOf("discord", "rich presence", "status", "activity"), discordPresence = true,
         ),
         s(SettingsSection.LAUNCHER, R.string.mode_sgdb_key, "artwork", "steamgriddb"),
+        s(SettingsSection.LAUNCHER, R.string.library_tags_manage, "genre", "category", "filter", "custom games"),
         s(SettingsSection.LAUNCHER, R.string.setup_download_source, "mirror", "china"),
         s(SettingsSection.LAUNCHER, R.string.setup_download_proxy),
         s(SettingsSection.LAUNCHER, R.string.settings_export, "backup", "save", "file", "config", "transfer"),

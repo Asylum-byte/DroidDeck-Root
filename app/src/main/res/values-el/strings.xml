@@ -4178,6 +4178,14 @@
     <string name="stores_owned_in_library">Παιχνίδια σας στη Βιβλιοθήκη</string>
     <string name="library_filter_added">Προστέθηκαν</string>
     <string name="library_filter">Φίλτρο</string>
+    <string name="library_tags">Ετικέτες</string>
+    <string name="library_tags_manage">Διαχείριση ετικετών</string>
+    <string name="library_tags_manage_hint">Μετονομάστε ή διαγράψτε τις ετικέτες των παιχνιδιών σας.</string>
+    <string name="library_tags_search">Αναζητήστε ή πληκτρολογήστε νέα ετικέτα</string>
+    <string name="library_tags_delete_body">Θα αφαιρεθεί από κάθε παιχνίδι που την έχει. Τα παιχνίδια παραμένουν.</string>
+    <string name="library_tags_clear">Απαλοιφή όλων</string>
+    <string name="library_tags_match_all">Παιχνίδια με όλες τις επιλεγμένες ετικέτες</string>
+    <string name="library_tags_match_any">Παιχνίδια με οποιαδήποτε από τις επιλεγμένες ετικέτες</string>
     <string name="library_random">Τυχαίο παιχνίδι</string>
     <string name="library_filter_installed">Μόνο εγκατεστημένα</string>
     <string name="library_filter_all_owned">Όλα τα παιχνίδια που διαθέτετε</string>

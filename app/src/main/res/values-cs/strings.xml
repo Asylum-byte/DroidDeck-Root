@@ -4252,6 +4252,14 @@
     <string name="stores_owned_in_library">Vlastněné hry v knihovně</string>
     <string name="library_filter_added">Přidané</string>
     <string name="library_filter">Filtr</string>
+    <string name="library_tags">Štítky</string>
+    <string name="library_tags_manage">Spravovat štítky</string>
+    <string name="library_tags_manage_hint">Přejmenujte nebo smažte štítky svých her.</string>
+    <string name="library_tags_search">Hledejte nebo napište nový štítek</string>
+    <string name="library_tags_delete_body">Odebere se ze všech her, které ho mají. Hry zůstanou.</string>
+    <string name="library_tags_clear">Odebrat vše</string>
+    <string name="library_tags_match_all">Hry se všemi vybranými štítky</string>
+    <string name="library_tags_match_any">Hry s některým z vybraných štítků</string>
     <string name="library_random">Náhodná hra</string>
     <string name="library_filter_installed">Jen nainstalované</string>
     <string name="library_filter_all_owned">Všechny vlastněné hry</string>
