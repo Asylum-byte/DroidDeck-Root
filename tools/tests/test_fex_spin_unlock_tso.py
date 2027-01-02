@@ -643,7 +643,7 @@ def after_lines(section):
 
 
 class FexSpinUnlockTsoTest(unittest.TestCase):
-    @unittest.skipUnless(shutil.which("g++"), "needs a C++ compiler")
+    @unittest.skipUnless(shutil.which("g++") or shutil.which("clang++"), "needs a C++ compiler")
     def test_mark_spin_unlock_stores_covers_unlock_shapes_and_rejects_non_unlocks(self):
         sections = file_sections(PATCH.read_text())
         cpp_after = after_lines(sections["FEXCore/Source/Interface/Core/Frontend.cpp"])
@@ -656,7 +656,7 @@ class FexSpinUnlockTsoTest(unittest.TestCase):
             cpp = Path(tmp) / "harness.cpp"
             exe = Path(tmp) / "harness"
             cpp.write_text(src)
-            subprocess.run(["g++", "-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror", str(cpp), "-o", str(exe)], check=True)
+            subprocess.run([shutil.which("g++") or shutil.which("clang++"), "-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror", str(cpp), "-o", str(exe)], check=True)
             out = subprocess.check_output([str(exe)], text=True)
             self.assertEqual(out.strip(), "ALL_OK")
 

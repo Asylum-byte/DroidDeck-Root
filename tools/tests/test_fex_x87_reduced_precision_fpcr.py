@@ -105,7 +105,7 @@ class FexX87RoundingTest(unittest.TestCase):
         self.assertEqual(conversions.count("_PushX87RoundingMode("), 3)
         self.assertEqual(conversions.count("_PopX87RoundingMode("), 3)
 
-    @unittest.skipUnless(shutil.which("g++"), "needs a C++ compiler")
+    @unittest.skipUnless(shutil.which("g++") or shutil.which("clang++"), "needs a C++ compiler")
     def test_jit_ops_switch_to_fcw_rounding_and_back(self):
         jit = lines(sections(PATCH.read_text())[JIT], "+")
         source = HARNESS.replace("@PUSH@", body(jit, "PushX87RoundingMode")).replace("@POP@", body(jit, "PopX87RoundingMode"))
@@ -113,7 +113,7 @@ class FexX87RoundingTest(unittest.TestCase):
             cpp = Path(tmp) / "harness.cpp"
             exe = Path(tmp) / "harness"
             cpp.write_text(source)
-            subprocess.run(["g++", "-std=c++20", "-O2", str(cpp), "-o", str(exe)], check=True)
+            subprocess.run([shutil.which("g++") or shutil.which("clang++"), "-std=c++20", "-O2", str(cpp), "-o", str(exe)], check=True)
             self.assertEqual(subprocess.check_output([str(exe)], text=True).strip(), "OK")
 
 
