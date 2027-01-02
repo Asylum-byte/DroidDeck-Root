@@ -1,6 +1,7 @@
 #include "mali_compat.h"
 
 #include <assert.h>
+#include <pthread.h>
 #include <spirv/unified1/spirv.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,6 +24,7 @@ static int instance_table, device_table;
 static struct object mock_instance = {&instance_table};
 static struct object mock_lacking = {&instance_table}, mock_capable = {&instance_table};
 static struct object mock_device = {&device_table}, mock_command_buffer = {&device_table};
+static struct object *mock_create_device_target = &mock_device;
 
 static VkBool32 driver_saw_dual_source;
 static bool mock_maintenance4_enabled;
@@ -315,7 +317,7 @@ static VkResult VKAPI_CALL mock_create_device(VkPhysicalDevice physical, const V
     mock_features(physical, &supported);
     if (driver_saw_dual_source && !supported.dualSrcBlend)
         return VK_ERROR_FEATURE_NOT_PRESENT;
-    *device = (VkDevice)&mock_device;
+    *device = (VkDevice)mock_create_device_target;
     return VK_SUCCESS;
 }
 
@@ -530,6 +532,61 @@ static void VKAPI_CALL mock_cmd_copy_buffer_to_image(VkCommandBuffer cmd, VkBuff
 
 static void VKAPI_CALL mock_cmd_copy_buffer_to_image2(VkCommandBuffer cmd, const VkCopyBufferToImageInfo2 *info) {}
 
+static void VKAPI_CALL mock_get_image_memory_requirements(VkDevice device, VkImage image, VkMemoryRequirements *req)
+{
+    memset(req, 0, sizeof(*req));
+    req->size = 4096;
+    req->alignment = 64;
+    req->memoryTypeBits = 1;
+}
+
+static VkResult VKAPI_CALL mock_bind_image_memory(VkDevice device, VkImage image, VkDeviceMemory memory,
+                                                  VkDeviceSize offset)
+{
+    return VK_SUCCESS;
+}
+
+static VkResult VKAPI_CALL mock_create_image_view(VkDevice device, const VkImageViewCreateInfo *info,
+                                                  const VkAllocationCallbacks *allocator, VkImageView *view)
+{
+    *view = (VkImageView)(uintptr_t)(mock_next_handle++);
+    return VK_SUCCESS;
+}
+
+static void VKAPI_CALL mock_destroy_image_view(VkDevice device, VkImageView view,
+                                               const VkAllocationCallbacks *allocator) {}
+
+static VkResult VKAPI_CALL mock_create_buffer_view(VkDevice device, const VkBufferViewCreateInfo *info,
+                                                   const VkAllocationCallbacks *allocator, VkBufferView *view)
+{
+    *view = (VkBufferView)(uintptr_t)(mock_next_handle++);
+    return VK_SUCCESS;
+}
+
+static void VKAPI_CALL mock_destroy_buffer_view(VkDevice device, VkBufferView view,
+                                                const VkAllocationCallbacks *allocator) {}
+
+static uint32_t mock_descriptor_updates, mock_vertex_binds;
+
+static void VKAPI_CALL mock_update_descriptor_sets(VkDevice device, uint32_t write_count,
+                                                   const VkWriteDescriptorSet *writes, uint32_t copy_count,
+                                                   const VkCopyDescriptorSet *copies)
+{
+    for (uint32_t i = 0; i < write_count; i++) {
+        assert(writes[i].pBufferInfo[0].buffer != VK_NULL_HANDLE);
+        __atomic_fetch_add(&mock_descriptor_updates, 1, __ATOMIC_RELAXED);
+    }
+}
+
+static void VKAPI_CALL mock_bind_vertex_buffers(VkCommandBuffer cmd, uint32_t first, uint32_t count,
+                                                const VkBuffer *buffers, const VkDeviceSize *offsets)
+{
+    for (uint32_t i = 0; i < count; i++) {
+        assert(buffers[i] != VK_NULL_HANDLE && !offsets[i]);
+        __atomic_fetch_add(&mock_vertex_binds, 1, __ATOMIC_RELAXED);
+    }
+}
+
 #define MOCK(name, function) if (!strcmp(requested, name)) return (PFN_vkVoidFunction)function
 static VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL mock_gipa(VkInstance instance, const char *requested)
 {
@@ -583,6 +640,14 @@ static VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL mock_gdpa(VkDevice device, const
     MOCK("vkDestroyCommandPool", mock_destroy_command_pool);
     MOCK("vkCmdCopyBufferToImage", mock_cmd_copy_buffer_to_image);
     MOCK("vkCmdCopyBufferToImage2", mock_cmd_copy_buffer_to_image2);
+    MOCK("vkGetImageMemoryRequirements", mock_get_image_memory_requirements);
+    MOCK("vkBindImageMemory", mock_bind_image_memory);
+    MOCK("vkCreateImageView", mock_create_image_view);
+    MOCK("vkDestroyImageView", mock_destroy_image_view);
+    MOCK("vkCreateBufferView", mock_create_buffer_view);
+    MOCK("vkDestroyBufferView", mock_destroy_buffer_view);
+    MOCK("vkUpdateDescriptorSets", mock_update_descriptor_sets);
+    MOCK("vkCmdBindVertexBuffers", mock_bind_vertex_buffers);
     return NULL;
 }
 
@@ -1289,6 +1354,63 @@ static void test_bc_decode(void)
     destroy_device(device);
 }
 
+static void test_second_device_lookup(void)
+{
+    static int second_table;
+    static struct object second = {&second_table};
+    VkDevice first, other;
+    assert(create_device((VkPhysicalDevice)&mock_lacking, NULL, NULL, &first) == VK_SUCCESS);
+    assert(device_from_handle(first)->handle == first);
+    mock_create_device_target = &second;
+    assert(create_device((VkPhysicalDevice)&mock_lacking, NULL, NULL, &other) == VK_SUCCESS);
+    mock_create_device_target = &mock_device;
+    assert(device_from_handle(first)->handle == first);
+    assert(device_from_handle(other)->handle == other);
+    destroy_device(other);
+    assert(device_from_handle(first)->handle == first);
+    destroy_device(first);
+}
+
+struct null_worker {
+    VkDevice device;
+    PFN_vkUpdateDescriptorSets update;
+    PFN_vkCmdBindVertexBuffers bind;
+};
+
+static void *null_worker(void *arg)
+{
+    const struct null_worker *w = arg;
+    for (int i = 0; i < 200; i++) {
+        VkDescriptorBufferInfo info = {.buffer = VK_NULL_HANDLE, .range = VK_WHOLE_SIZE};
+        VkWriteDescriptorSet write = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .descriptorCount = 1,
+                                      .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .pBufferInfo = &info};
+        w->update(w->device, 1, &write, 0, NULL);
+        VkBuffer buffer = VK_NULL_HANDLE;
+        VkDeviceSize offset = 128;
+        w->bind((VkCommandBuffer)&mock_command_buffer, 0, 1, &buffer, &offset);
+    }
+    return NULL;
+}
+
+static void test_concurrent_null_descriptors(void)
+{
+    const char *extensions[] = {VK_EXT_ROBUSTNESS_2_EXTENSION_NAME};
+    VkDevice device;
+    assert(create_device_with_extensions((VkPhysicalDevice)&mock_lacking, NULL, NULL, extensions, 1, &device) ==
+           VK_SUCCESS);
+    struct null_worker w = {device, (PFN_vkUpdateDescriptorSets)layer_gdpa(device, "vkUpdateDescriptorSets"),
+                            (PFN_vkCmdBindVertexBuffers)layer_gdpa(device, "vkCmdBindVertexBuffers")};
+    enum { THREADS = 8 };
+    pthread_t threads[THREADS];
+    for (int i = 0; i < THREADS; i++)
+        assert(pthread_create(&threads[i], NULL, null_worker, &w) == 0);
+    for (int i = 0; i < THREADS; i++)
+        assert(pthread_join(threads[i], NULL) == 0);
+    assert(mock_descriptor_updates == THREADS * 200);
+    assert(mock_vertex_binds == THREADS * 200);
+    destroy_device(device);
+}
+
 int main(int argc, char **argv)
 {
     test_spirv(argc > 1 ? argv[1] : NULL);
@@ -1319,6 +1441,8 @@ int main(int argc, char **argv)
     test_render_node();
     test_promoted_command_aliases();
     test_bc_decode();
+    test_second_device_lookup();
+    test_concurrent_null_descriptors();
 
     ((PFN_vkDestroyInstance)layer_gipa(instance, "vkDestroyInstance"))(instance, NULL);
     free(driver_code);
