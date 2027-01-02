@@ -152,6 +152,8 @@ class SettingsCatalogTest {
                 "steam_offline steam_offline_mode steam_offline_auto steam_offline_by_network " +
                 // Needs Wireless debugging or the device's own kernel
                 "clearCachedApps backgroundAppLimit childProcessHandoff diskSpill sessionSnapshots cardboard cardboardSourceBeforeSteamVr switchProInputDevice " +
+                // Root fork: the chroot switch, an old boost and a limit still to be lifted
+                "liveLimitLeft rootChroot rootGameBoost " +
                 // Diagnostics
                 "logs enhancedDiagnosticsNext gameDebugLogsEnabled detailedGraphicsLogs storageDiagnostics vac_diagnostics shaderPrepManual " +
                 // Seen, asked and searched
@@ -163,7 +165,7 @@ class SettingsCatalogTest {
             "added_games_played agent android-steam-apps app_updates arm-nss background-app-limit battlenet_agent_installs companions download-source driver_bundles " +
                 "epic_code_login file_manager_prefs folder_sizes game_files game_picker gpu_auto_trial graphics_driver graphics_report hexen " +
                 "home-recents input-profiles input-surfaces loading lossless lossless_install lsfg_npu mods onboarding phantom-process-limit play_time " +
-                "proton-auto-updates quest_xr_panels redmagic-air-triggers redmagic-performance-state remote-controllers runtime-auto-update settings-copy " +
+                "proton-auto-updates quest_xr_panels redmagic-air-triggers redmagic-performance-state remote-controllers root-game-profiles runtime-auto-update settings-copy " +
                 "steam-store steam_featured steam_guides steamvr_recovery stores stores.amazon stores.cloud stores.ea stores.epic stores.gamejolt " +
                 "stores.gog stores.humble stores.itch stores.rockstar stores.ubisoft syncthing turnip_releases upscaler-bionic-pending upscaler-output " +
                 "xbox-backcompat-components xbox_cloud xbox_cloud_games"

@@ -1531,41 +1531,10 @@ object SessionPrefs {
         prefs(context).edit().putBoolean("mountSharedStorage", on).apply()
     }
 
-    fun prootNoSeccomp(context: Context): Boolean = prefs(context).getBoolean("prootNoSeccomp", false)
-
-    fun setProotNoSeccomp(context: Context, on: Boolean) {
-        prefs(context).edit().putBoolean("prootNoSeccomp", on).apply()
-    }
-
     fun rootAutoPhantom(context: Context): Boolean = prefs(context).getBoolean("rootAutoPhantom", true)
 
     fun setRootAutoPhantom(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean("rootAutoPhantom", on).apply()
-    }
-
-    fun rootPerfProfile(context: Context): String =
-        prefs(context).getString("rootPerfProfile", "off") ?: "off"
-
-    fun setRootPerfProfile(context: Context, profile: String) {
-        prefs(context).edit().putString("rootPerfProfile", profile).apply()
-    }
-
-    fun rootGpuCapMhz(context: Context): Int = prefs(context).getInt("rootGpuCapMhz", 0)
-
-    fun setRootGpuCapMhz(context: Context, mhz: Int) {
-        prefs(context).edit().putInt("rootGpuCapMhz", mhz).apply()
-    }
-
-    fun rootCpuCapPercent(context: Context): Int = prefs(context).getInt("rootCpuCapPercent", 0)
-
-    fun setRootCpuCapPercent(context: Context, percent: Int) {
-        prefs(context).edit().putInt("rootCpuCapPercent", percent).apply()
-    }
-
-    fun rootPrimeCapPercent(context: Context): Int = prefs(context).getInt("rootPrimeCapPercent", 0)
-
-    fun setRootPrimeCapPercent(context: Context, percent: Int) {
-        prefs(context).edit().putInt("rootPrimeCapPercent", percent).apply()
     }
 
     /** Switch the display to the lowest refresh rate that fits a game's own FPS limit. */
@@ -1630,14 +1599,6 @@ object SessionPrefs {
     fun setRootChroot(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean("rootChroot", on).apply()
     }
-
-    fun rootFanMax(context: Context): Boolean = prefs(context).getBoolean("rootFanMax", false)
-
-    fun setRootFanMax(context: Context, on: Boolean) {
-        prefs(context).edit().putBoolean("rootFanMax", on).apply()
-    }
-
-    fun nativeUserland(context: Context): Boolean = prefs(context).getBoolean("nativeUserland", true)
 
     /** The session's long-lived programs run in worker processes Android does not count (GuestWorkers). */
     fun childProcessHandoff(context: Context): Boolean = prefs(context).getBoolean("childProcessHandoff", true)
