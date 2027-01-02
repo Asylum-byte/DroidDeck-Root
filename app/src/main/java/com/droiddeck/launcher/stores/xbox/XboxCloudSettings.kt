@@ -106,6 +106,12 @@ data class XboxCloudSettings(
             return decode(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null))
         }
 
+        /** Whether [value] would be kept as it is, rather than replaced by the default or the nearest allowed value. */
+        internal fun accepts(key: String, value: Any): Boolean = runCatching {
+            val kept = JSONObject(decode(JSONObject().put(key, value).toString()).toJson()).opt(key)
+            if (kept is Number && value is Number) kept.toFloat() == value.toFloat() else kept == value
+        }.getOrDefault(false)
+
         internal fun decode(text: String?): XboxCloudSettings = decodeOrNull(text) ?: XboxCloudSettings()
 
         private fun decodeOrNull(text: String?): XboxCloudSettings? = runCatching {

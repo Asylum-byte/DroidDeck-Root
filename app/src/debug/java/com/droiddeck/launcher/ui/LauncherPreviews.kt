@@ -160,6 +160,31 @@ private fun AndroidAppDisplaySetting(open: Boolean = false) = PreviewHost {
     }
 }
 
+@Composable
+private fun SettingsFile() = PreviewHost {
+    Column(Modifier.padding(24.dp)) { SettingsFileGroup(rememberMenuHost(), true, {}, {}, {}) }
+}
+
+@Composable
+private fun SettingsFileAsk(restore: Boolean) = PreviewHost {
+    val content = com.droiddeck.launcher.settings.SettingsContent(
+        device = "AYN Thor", app = "0.9.3", savedAt = 1_798_800_000_000, install = "",
+        values = mapOf(com.droiddeck.launcher.settings.SettingsCatalog.groups.first() to (1..64).associate { "$it" to true }),
+        environment = com.droiddeck.launcher.core.GameEnvironment.Config(emptyMap(), emptyMap()), controls = null, xboxCloud = emptyMap(),
+        notUsable = if (restore) 0 else 2, otherDevice = if (restore) 0 else 5,
+    )
+    SettingsFileDialog(
+        content,
+        androidx.compose.ui.res.stringResource(if (restore) R.string.settings_restore_title else R.string.settings_import_title),
+        androidx.compose.ui.res.stringResource(if (restore) R.string.common_restore else R.string.companion_import_action),
+        androidx.compose.ui.res.stringResource(if (restore) R.string.fm_conflict_skip else R.string.common_cancel), {}, {}, {},
+    )
+}
+
+@DroidDeckPreviews @Composable private fun SettingsFilePreview() = SettingsFile()
+@DroidDeckPreviews @Composable private fun SettingsImportPreview() = SettingsFileAsk(restore = false)
+@DroidDeckPreviews @Composable private fun SettingsRestorePreview() = SettingsFileAsk(restore = true)
+
 @DroidDeckPreviews @Composable private fun AndroidAppDisplayPreview() = AndroidAppDisplaySetting()
 @DroidDeckPreviews @Composable private fun AndroidAppDisplayOptionsPreview() = AndroidAppDisplaySetting(open = true)
 
@@ -566,6 +591,9 @@ internal val previewCases: List<PreviewCase> = com.droiddeck.launcher.files.expl
     PreviewCase("game-resolution-21x9") { GameResolutionPickerPreviewContent("game-settings-res-21:9") },
     PreviewCase("startup-session") { StartupSessionSetting() },
     PreviewCase("startup-session-options") { StartupSessionSetting(open = true) },
+    PreviewCase("settings-file") { SettingsFile() },
+    PreviewCase("settings-import") { SettingsFileAsk(restore = false) },
+    PreviewCase("settings-restore") { SettingsFileAsk(restore = true) },
     PreviewCase("runtime-missing") { Launcher("setup", ready = false) },
     PreviewCase("frosted-steam-tab") { FrostedLauncher("steam") },
     PreviewCase("frosted-library", storesLoaded) { FrostedLauncher("games") },

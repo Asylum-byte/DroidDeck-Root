@@ -77,6 +77,9 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | SteamGridDB API key | Settings › Launcher (`droiddeck://settings/launcher`) | artwork, steamgriddb |
 | Source | Settings › Launcher (`droiddeck://settings/launcher`) | mirror, china |
 | HTTP proxy | Settings › Launcher (`droiddeck://settings/launcher`) |  |
+| Export settings | Settings › Launcher (`droiddeck://settings/launcher`) | backup, save, file, config, transfer |
+| Import settings | Settings › Launcher (`droiddeck://settings/launcher`) | backup, restore, file, config, transfer |
+| Keep a copy of your settings | Settings › Launcher (`droiddeck://settings/launcher`) | backup, restore, reinstall, config |
 | Latest session logs | Settings › Developer (`droiddeck://settings/developer`) | logs, log, bug, report, crash, zip |
 | Session logs | Settings › Developer (`droiddeck://settings/developer`) | logs |
 | Game debug logs | Settings › Developer (`droiddeck://settings/developer`) | logs, wine, proton |

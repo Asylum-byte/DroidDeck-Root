@@ -236,6 +236,26 @@ object SessionPrefs {
         prefs(context).edit().remove("dualScreenLauncher").putString("dualScreenMode", launcher).putString("dualScreenSessionMode", mode).apply()
     }
 
+    /** Stores what the settings under earlier names come to under the names that replaced them, and removes the earlier ones. */
+    fun settleReplacedKeys(context: Context) {
+        val p = prefs(context)
+        if (p.contains("dualScreenLauncher")) setDualScreenMode(context, dualScreenMode(context))
+        if (p.getString("suspendPolicy.${SessionService.MODE_STEAM}", null) == LEGACY_SUSPEND_DOWNLOADS) setSteamDownloadsInBackground(context, true)
+        if (p.contains("runSteamAtStartup")) setStartupSession(context, startupSession(context))
+        if (p.contains("launcherFullscreen")) {
+            setLauncherFullscreenMode(context, launcherFullscreenMode(context))
+            p.edit().remove("launcherFullscreen").apply()
+        }
+        if (p.contains("picturePosition")) {
+            listOf(true, false).forEach { setPicturePosition(context, it, picturePosition(context, it)) }
+            p.edit().remove("picturePosition").apply()
+        }
+        if (p.contains("secondScreenPanel")) {
+            val panel = secondScreenPanel(context, desktop = false)
+            p.edit().apply { if (panel != null) putString("secondScreenPanel.game", panel) }.remove("secondScreenPanel").apply()
+        }
+    }
+
     fun secondScreenPanel(context: Context, desktop: Boolean): String? = prefs(context).let {
         it.getString(secondScreenPanelKey(desktop), null) ?: if (desktop) null else it.getString("secondScreenPanel", null)?.takeIf { id -> id != "custom-controls" }
     }
@@ -1250,6 +1270,18 @@ object SessionPrefs {
 
     private fun steamConfig(context: Context) =
         java.io.File(steamRoot(context, steamClientArch(context)), "config/config.vdf")
+
+    @Volatile private var steamShaderPrecacheRead: Pair<String, Boolean>? = null
+
+    /** Steam's own stored choice, which replaces the one from [setShaderPrecache] once a session has applied that. */
+    fun steamShaderPrecache(context: Context): Boolean? {
+        val config = steamConfig(context)
+        if (!config.exists()) return null
+        val state = "$config ${config.length()} ${config.lastModified()}"
+        steamShaderPrecacheRead?.takeIf { it.first == state }?.let { return it.second }
+        return runCatching { com.droiddeck.launcher.storage.SteamStorage.shaderPrecache(config.readText()) }.getOrNull()
+            ?.also { steamShaderPrecacheRead = state to it }
+    }
 
     fun shaderPrecache(context: Context): Boolean = pendingShaderPrecache(context)
         ?: runCatching { com.droiddeck.launcher.storage.SteamStorage.shaderPrecache(

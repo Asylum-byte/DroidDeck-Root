@@ -162,6 +162,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     private var switchPoll: Runnable? = null
     private var switchDeadline = 0L
     private var showResetSettings by mutableStateOf(false)
+    private val settingsFile = com.droiddeck.launcher.settings.SettingsFileMenu(this) { appRestartBlocked() }
     private var lowSpace by mutableStateOf<Long?>(null)
     private var showNonAdreno by mutableStateOf<LinuxRuntimeInstaller.Release?>(null)
     private var glThread by mutableStateOf(true)
@@ -1926,6 +1927,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                         gameStoresSpeedTier = gameStoresSpeedTier,
                         navigate = navRequest,
                         addedGamesArt = addedGamesArt,
+                        settingsCopy = settingsFile.copying,
                         sgdbUserKey = sgdbUserKey,
                         storesShowMature = storesShowMature,
                         storesSort = storesSort,
@@ -2207,6 +2209,9 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                             if (SessionState.running) android.widget.Toast.makeText(this, R.string.setup_reset_settings_session_running, android.widget.Toast.LENGTH_LONG).show()
                             else showResetSettings = true
                         },
+                        onExportSettings = settingsFile::export,
+                        onImportSettings = settingsFile::pickImport,
+                        onSettingsCopy = settingsFile::keepCopy,
                         onOfflineMode = { selected ->
                             if (selected != offlineMode) OfflineMode.setMode(this, selected)
                             offlineMode = OfflineMode.mode(this)
@@ -2447,6 +2452,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                     onConfirm = { gameProfiles -> resetSettings(gameProfiles) },
                     onDismiss = { showResetSettings = false },
                 )
+                com.droiddeck.launcher.ui.SettingsFileDialogs(settingsFile)
                 thawFlight?.let { t ->
                     com.droiddeck.launcher.ui.FrozenThawFlight(t.image, t.from) {
                         if (!launchCoordinator.isCurrent(t.ticket)) {
@@ -2965,6 +2971,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         inFrontState = true
         SessionState.consumeLauncherThawSlot()?.let(::thawHibernated)
         com.droiddeck.launcher.session.Onboarding.resumed()
+        settingsFile.refresh()
         if (!com.droiddeck.launcher.session.SessionState.running) com.droiddeck.launcher.ui.runPendingBionicMoves(this)
         if (!com.droiddeck.launcher.session.SessionState.running) com.droiddeck.launcher.core.RedmagicPerformance.recoverAsync(this)
         com.droiddeck.launcher.power.PowerManager.syncGameSpaceFan(this)
@@ -3191,6 +3198,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         floodProgress = 0f
         com.droiddeck.launcher.ui.LaunchOrigin.flooding = null
         com.droiddeck.launcher.ui.LauncherPictures.launcherStopped(this)
+        com.droiddeck.launcher.settings.SettingsCopy.refreshAsync(this)
         super.onStop()
     }
 
