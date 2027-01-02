@@ -55,7 +55,7 @@ identity() {
 login() {
   install_glab || exit 1
   "$glab" auth login --hostname "$host" --web --git-protocol https --setup-git-credential-helper </dev/null 2>&1 |
-    grep -v -e '^[[:space:]]*$' -e 'keyring is unavailable'
+    grep --line-buffered -v -e '^[[:space:]]*$' -e 'keyring is unavailable'
   local status=${PIPESTATUS[0]}
   if [ "$status" = 0 ] && ! identity --global; then
     echo "Signed in, but git has no identity yet: run dd-gitlab identity"
@@ -79,13 +79,15 @@ remotes() {
   [ -d "$checkout/.git" ] || die "No checkout at $checkout yet: set up the build tools first"
   signed_in || die "Sign in to GitLab first"
   cd "$checkout" || exit 1
-  local old forked path url
+  local old keep forked path url
   old=$(git remote get-url origin 2>/dev/null || true)
   if [ -z "$old" ]; then
     git remote add origin "$upstream_url"
   elif [ "$old" != "$upstream_url" ]; then
     # The old origin stays reachable under its own name.
-    case "$old" in *github.com*) git remote get-url github >/dev/null 2>&1 || git remote add github "$old" ;; esac
+    keep=origin-old
+    case "$old" in *github.com*) git remote get-url github >/dev/null 2>&1 || keep=github ;; esac
+    git remote add "$keep" "$old" 2>/dev/null || git remote set-url "$keep" "$old"
     git remote set-url origin "$upstream_url"
     echo "origin was $old"
   fi

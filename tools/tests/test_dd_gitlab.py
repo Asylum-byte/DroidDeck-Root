@@ -80,6 +80,13 @@ class DdGitlabTest(unittest.TestCase):
         self.assertEqual('Some One', git(self.checkout, 'config', '--local', 'user.name'))
         self.assertEqual(0, self.run_script('remotes', '--check').returncode)
 
+    def test_another_origin_is_kept_as_origin_old(self):
+        git(self.checkout, 'remote', 'set-url', 'origin', 'git@gitlab.com:someone/DroidDeck.git')
+
+        self.assertEqual(0, self.run_script('remotes').returncode)
+
+        self.assertEqual('git@gitlab.com:someone/DroidDeck.git', git(self.checkout, 'remote', 'get-url', 'origin-old'))
+
     def test_an_identity_the_user_set_is_kept(self):
         git(self.checkout, 'config', 'user.name', 'Mine')
         git(self.checkout, 'config', 'user.email', 'mine@example.com')

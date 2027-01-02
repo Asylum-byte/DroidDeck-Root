@@ -36,6 +36,7 @@ object AgentDev {
     var remoteControlDetail by mutableStateOf<String?>(null)
         private set
     @Volatile private var remoteProcess: Process? = null
+    @Volatile private var remoteWanted = false
 
     private val main = Handler(Looper.getMainLooper())
     private const val TIMEOUT_S = 120L
@@ -103,6 +104,7 @@ object AgentDev {
      */
     fun setRemoteControl(context: Context, on: Boolean) {
         val app = context.applicationContext
+        remoteWanted = on
         if (!on) {
             remoteProcess?.let { stop(it) }
             return
@@ -128,17 +130,22 @@ object AgentDev {
         val pid = AgentProcesses.pidOf(child)
         OrphanReaper.keep(pid)
         remoteProcess = child
+        // Turned off while the process was still starting.
+        if (!remoteWanted) stop(child)
         var question = false
         var last = ""
         try {
-            child.inputStream.bufferedReader().forEachLine { raw ->
-                val line = plain(raw)
-                if (line.isEmpty()) return@forEachLine
-                last = line
-                if (asksFirst(line)) {
-                    question = true
-                    stop(child)
-                } else main.post { if (remoteProcess === child) remoteControlDetail = line.take(160) }
+            // Reading a stopped child's stream can throw.
+            runCatching {
+                child.inputStream.bufferedReader().forEachLine { raw ->
+                    val line = plain(raw)
+                    if (line.isEmpty()) return@forEachLine
+                    last = line
+                    if (asksFirst(line)) {
+                        question = true
+                        stop(child)
+                    } else main.post { if (remoteProcess === child) remoteControlDetail = line.take(160) }
+                }
             }
             child.waitFor()
         } finally {
