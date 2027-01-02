@@ -110,7 +110,7 @@ internal object SettingsCopy {
     }
 
     /** An edit made since the file was [seen] is kept as the previous file. */
-    private fun write(context: Context, file: File, settings: JSONObject, seen: String? = null) {
+    internal fun write(context: Context, file: File, settings: JSONObject, seen: String? = null) {
         val folder = requireNotNull(file.parentFile)
         if (!folder.isDirectory && !folder.mkdirs()) throw IOException("Could not create $folder")
         val pending = File(folder, "${file.name}.new")
@@ -122,11 +122,11 @@ internal object SettingsCopy {
                 move(file, replaced)
                 if (replaced.readText() != seen) move(replaced, previous(file))
             }
-            move(pending, file)
+            Files.move(pending.toPath(), file.toPath()) // Fails when another app has just saved a file there.
             remember(context, file, text, settings)
         } finally {
             pending.delete()
-            replaced.delete()
+            if (file.exists()) replaced.delete() else if (replaced.exists()) move(replaced, file)
         }
     }
 

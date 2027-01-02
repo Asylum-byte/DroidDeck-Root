@@ -73,7 +73,7 @@ class SettingsCatalogTest {
         val chosen = Regex("""(?:fun \w*Key\([^=]*=|get\w+\(if \(\w+\))[^\n]*\n?[^\n]*""").findAll(text)
             .flatMap { Regex(""""([A-Za-z][\w.]+)"""").findAll(it.value) }.map { it.groupValues[1] }
         val reset = SettingsReset.SESSION_KEYS + SettingsReset.SESSION_PREFIXES.map { it + "1" }
-        val found = (passed + chosen + reset).toSortedSet()
+        val found = (passed + chosen + reset).filterNot { it.endsWith(".") }.toSortedSet()
         assertTrue("the source scan found too little: $found", found.containsAll(listOf("pen", "steamUiLite", "hudDeck", "gamepadLeft", "picturePosition.portrait")))
         val rules = requireNotNull(SettingsCatalog.group("session"))
         val undecided = found.filter { rules.rule(it) == null && it !in LOCAL_SESSION && it !in RETIRED_SESSION }
@@ -121,6 +121,9 @@ class SettingsCatalogTest {
             "HomeFolders.kt" to "id name",
             "HomeIcons.kt" to "icon_overrides",
             "HomeWidgets.kt" to "widgets id w h",
+            "InputLibraries.kt" to
+                "base bindings control desktop device id keyCode kind library name physical profile scanCode selected steam template version",
+            "PhysicalShortcuts.kt" to "action device keyCode name scanCode",
             "PowerAccess.kt" to "root.allowed",
             "PowerConfig.kt" to "learn.*.*.* foreign.choice snapshot batt gmax gmin perf",
             "PowerManager.kt" to "root.allowed",
@@ -148,7 +151,7 @@ class SettingsCatalogTest {
                 // Needs Wireless debugging or the device's own kernel
                 "clearCachedApps backgroundAppLimit childProcessHandoff diskSpill sessionSnapshots cardboard cardboardSourceBeforeSteamVr switchProInputDevice " +
                 // Diagnostics
-                "logs gameDebugLogsEnabled detailedGraphicsLogs storageDiagnostics vac_diagnostics shaderPrepManual " +
+                "logs enhancedDiagnosticsNext gameDebugLogsEnabled detailedGraphicsLogs storageDiagnostics vac_diagnostics shaderPrepManual " +
                 // Seen, asked and searched
                 "appsTabHomeSeen deckyZipWarningSeen penSeen ntsyncDefaultV1 settingsSearches slowUsbDismissed"
             ).split(' ').toSet()
@@ -157,7 +160,7 @@ class SettingsCatalogTest {
         val LOCAL_FILES = (
             "added_games_played agent android-steam-apps app_updates arm-nss background-app-limit battlenet_agent_installs companions download-source driver_bundles " +
                 "epic_code_login file_manager_prefs folder_sizes game_files game_picker gpu_auto_trial graphics_driver graphics_report hexen " +
-                "home-recents input-profiles input-surfaces loading lossless lossless_install lsfg_npu onboarding phantom-process-limit " +
+                "home-recents input-profiles input-surfaces loading lossless lossless_install lsfg_npu mods onboarding phantom-process-limit " +
                 "proton-auto-updates quest_xr_panels redmagic-air-triggers redmagic-performance-state remote-controllers runtime-auto-update settings-copy " +
                 "steam-store steam_featured steam_guides steamvr_recovery stores stores.amazon stores.cloud stores.ea stores.epic stores.gamejolt " +
                 "stores.gog stores.humble stores.itch stores.rockstar stores.ubisoft syncthing turnip_releases upscaler-bionic-pending upscaler-output " +

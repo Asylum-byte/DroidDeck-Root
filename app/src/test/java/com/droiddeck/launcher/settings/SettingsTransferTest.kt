@@ -283,6 +283,16 @@ class SettingsTransferTest {
         assertEquals(listOf("settings.json"), copy.parentFile!!.list()!!.toList())
     }
 
+    @Test fun anEditMadeWhileTheCopyIsWrittenIsKept() {
+        val copy = File(folder.root, "DroidDeck/settings.json")
+        assertNull(SettingsCopy.refresh(app, copy))
+        val seen = copy.readText()
+        copy.writeText("edited meanwhile")
+        SettingsCopy.write(app, copy, SettingsTransfer.export(app), seen)
+        assertEquals("edited meanwhile", File(copy.parentFile, "settings.previous.json").readText())
+        assertEquals(setOf("settings.json", "settings.previous.json"), copy.parentFile!!.list()!!.toSet())
+    }
+
     @Test fun aCopyThatCannotBeReadIsKeptAside() {
         val copy = File(folder.root, "DroidDeck/settings.json").apply { parentFile!!.mkdirs(); writeText("{ my notes") }
         assertNull(SettingsCopy.refresh(app, copy))
