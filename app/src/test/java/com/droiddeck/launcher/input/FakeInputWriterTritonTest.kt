@@ -28,7 +28,7 @@ class FakeInputWriterTritonTest {
 
     @Test fun anOutputReportIsHandedOutOnceHoweverManyTransportsReadIt() {
         val input = folder.newFolder("input")
-        FakeInputWriter.prepareRingSlots(input, 1)
+        FakeInputWriter.prepareRingSlots(input)
         RandomAccessFile(FakeInputRingPaths.ringFile(input, 0), "rw").use { file ->
             val ring = file.channel.map(FileChannel.MapMode.READ_WRITE, 0, file.length()).order(ByteOrder.LITTLE_ENDIAN)
             assertNull(FakeInputWriter.readTritonOutput(0, 0L))
