@@ -8229,7 +8229,6 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
 
     override fun onStop() {
         if (runtimeRemovalBlocked) { super.onStop(); return }
-        com.droiddeck.launcher.settings.SettingsCopy.refreshAsync(this)
         started = false
         entered = false
         launcherPanelLeaving = false
@@ -8461,6 +8460,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         cancelFocusReclaim()
         departureCleanup()
         com.droiddeck.launcher.session.KeepTopActivity.end()
+        com.droiddeck.launcher.settings.SettingsCopy.refreshAsync(this)
         super.onPause()
     }
 
