@@ -14,7 +14,9 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.UUID
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /**
  * Keeps `DroidDeck/settings.json` in shared storage up to date, where it outlives the app. Another installation's file
@@ -29,7 +31,8 @@ internal object SettingsCopy {
     private const val WRITTEN = "written"
     private const val SETTINGS = "settings"
     private const val STATE = "state"
-    private val worker = Executors.newSingleThreadExecutor { Thread(it, "settings-copy") }
+    private val worker = ThreadPoolExecutor(1, 1, 5, TimeUnit.SECONDS, LinkedBlockingQueue()) { Thread(it, "settings-copy") }
+        .apply { allowCoreThreadTimeOut(true) }
 
     fun file(): File = File(Environment.getExternalStorageDirectory(), "DroidDeck/settings.json")
 
