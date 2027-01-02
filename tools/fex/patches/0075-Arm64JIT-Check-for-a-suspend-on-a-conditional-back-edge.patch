@@ -1,4 +1,4 @@
-From 3f1098e7456d36fe4194d97b4bd3634b92219d86 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kurt Himebauch <136133082+xXJSONDeruloXx@users.noreply.github.com>
 Date: Thu, 24 Dec 2026 23:10:32 -0500
 Subject: [PATCH] Arm64JIT: Check for a suspend on a conditional back edge
@@ -12,31 +12,14 @@ return and ExitProcess() hangs.
 Check the doorbell on the taken path of such a branch. A suspend taken there
 resumes at the branch target, since the branch is already decided and LOOP has
 already decremented RCX.
-
-The disk cache format changes so that code translated without the check is not
-reused.
 ---
- FEXCore/Source/Interface/Core/DiskCache.h     |  2 +-
  .../Source/Interface/Core/JIT/BranchOps.cpp   | 51 +++++++++++++++++--
  FEXCore/Source/Interface/Core/JIT/JIT.cpp     | 19 ++++++-
  FEXCore/Source/Interface/Core/JIT/JITClass.h  |  4 +-
- 4 files changed, 68 insertions(+), 8 deletions(-)
+ 3 files changed, 67 insertions(+), 7 deletions(-)
 
-diff --git a/FEXCore/Source/Interface/Core/DiskCache.h b/FEXCore/Source/Interface/Core/DiskCache.h
-index 138467bd7..ffe8829b9 100644
---- a/FEXCore/Source/Interface/Core/DiskCache.h
-+++ b/FEXCore/Source/Interface/Core/DiskCache.h
-@@ -254,7 +254,7 @@ namespace DiskCache {
-   // The current version of the diskcache.
-   // This must be changed any time codegen changes occur!
-   // Be aware of the impact of changing this frequently!
--  static constexpr uint16_t FormatVersion = 0x8000 | (1 << 8) | 52;
-+  static constexpr uint16_t FormatVersion = 0x8000 | (2 << 8) | 52;
- 
-   static constexpr uint32_t LOOKUP_KEY_MAX_BUCKET_DEPTH = 500;
- 
 diff --git a/FEXCore/Source/Interface/Core/JIT/BranchOps.cpp b/FEXCore/Source/Interface/Core/JIT/BranchOps.cpp
-index 7b9c15b61..57085c584 100644
+index 7b9c15b..57085c5 100644
 --- a/FEXCore/Source/Interface/Core/JIT/BranchOps.cpp
 +++ b/FEXCore/Source/Interface/Core/JIT/BranchOps.cpp
 @@ -8,6 +8,7 @@ $end_info$
@@ -125,7 +108,7 @@ index 7b9c15b61..57085c584 100644
  }
  
 diff --git a/FEXCore/Source/Interface/Core/JIT/JIT.cpp b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
-index 223551de6..da94e5fae 100644
+index 8fca57d..172deb9 100644
 --- a/FEXCore/Source/Interface/Core/JIT/JIT.cpp
 +++ b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
 @@ -776,7 +776,15 @@ void Arm64JITCore::EmitTFCheck() {
@@ -166,10 +149,10 @@ index 223551de6..da94e5fae 100644
  }
  
 diff --git a/FEXCore/Source/Interface/Core/JIT/JITClass.h b/FEXCore/Source/Interface/Core/JIT/JITClass.h
-index 684ac9d9d..b20e013ec 100644
+index fd655fa..409b20d 100644
 --- a/FEXCore/Source/Interface/Core/JIT/JITClass.h
 +++ b/FEXCore/Source/Interface/Core/JIT/JITClass.h
-@@ -654,7 +654,9 @@ private:
+@@ -655,7 +655,9 @@ private:
    void EmitDivllu(ARMEmitter::Register Quotient, ARMEmitter::Register Remainder, ARMEmitter::Register Upper, ARMEmitter::Register Lower,
                    ARMEmitter::Register Divisor);
  
@@ -180,6 +163,3 @@ index 684ac9d9d..b20e013ec 100644
  
    void EmitEntryPoint(ARMEmitter::BackwardLabel& HeaderLabel, bool CheckTF);
  
--- 
-2.50.0.windows.1
-

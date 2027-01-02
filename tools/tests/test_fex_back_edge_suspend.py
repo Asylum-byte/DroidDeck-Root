@@ -3,11 +3,12 @@ import unittest
 from pathlib import Path
 
 PATCHES = Path(__file__).resolve().parents[1] / "fex/patches"
-PATCH = PATCHES / "0064-Arm64JIT-Check-for-a-suspend-on-a-conditional-back-edge.patch"
+PATCH = PATCHES / "0075-Arm64JIT-Check-for-a-suspend-on-a-conditional-back-edge.patch"
+VERSION = PATCHES / "0078-DiskCache-Raise-the-format-version-for-suspend-checks-and-ordering.patch"
 
 
-def added(path):
-    section = PATCH.read_text().split(f"diff --git a/{path} b/{path}\n", 1)[1].split("\ndiff --git ", 1)[0]
+def added(path, patch=PATCH):
+    section = patch.read_text().split(f"diff --git a/{path} b/{path}\n", 1)[1].split("\ndiff --git ", 1)[0]
     return "\n".join(line[1:] for line in section.splitlines() if line.startswith("+") and not line.startswith("+++"))
 
 
@@ -19,9 +20,9 @@ class BackEdgeSuspendTest(unittest.TestCase):
         self.assertIn("EmitSuspendInterruptCheck(TrueTargetLabel);", ops)
 
     def test_cached_code_without_the_check_is_not_reused(self):
-        header = added("FEXCore/Source/Interface/Core/DiskCache.h")
+        header = added("FEXCore/Source/Interface/Core/DiskCache.h", VERSION)
         revision = int(re.search(r"\((\d+) << 8\)", header).group(1))
-        self.assertGreaterEqual(revision, 2)
+        self.assertGreaterEqual(revision, 5)
 
 
 if __name__ == "__main__":
