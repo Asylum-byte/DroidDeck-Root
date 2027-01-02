@@ -139,7 +139,7 @@ class SettingsCatalogTest {
             "addedAdopted:*:* addedAdopted:Exe:* addedAppId:* addedArt:*:* addedExe:* addedExeSeen:* addedGamesDir addedGamesDirs " +
                 "addedLaunch:* addedName:* addedStartIn:* addedTrainers:* removedAddedGames gamesFoldersMigrated romsDir gameFolderBinds " +
                 "gameStorage gameStorageLabel defaultStorage defaultStorageFolder defaultStorageFolderLabel storesInstallTarget storeFolder:* " +
-                "battleNetFolder:* battleNetNoSteamSet steamLibraries steamLibraryNextId protonOnCard cacheOnCard.* " +
+                "battleNetFolder:* battleNetNoSteamSet steamLibraries steamLibraryNextId protonOnCard cacheOnCard.* allOnCard cardReturns " +
                 // Earlier names, which SessionPrefs turns into the current ones before an export
                 "launcherFullscreen runSteamAtStartup dualScreenLauncher secondScreenPanel picturePosition soundtracksEnabled gameStoresEnabled " +
                 // Installed packages and programs
@@ -155,7 +155,7 @@ class SettingsCatalogTest {
                 // Diagnostics
                 "logs enhancedDiagnosticsNext gameDebugLogsEnabled detailedGraphicsLogs storageDiagnostics vac_diagnostics shaderPrepManual " +
                 // Seen, asked and searched
-                "appsTabHomeSeen deckyZipWarningSeen penSeen ntsyncDefaultV1 settingsSearches slowUsbDismissed"
+                "appsTabHomeSeen deckyZipWarningSeen penSeen ntsyncDefaultV1 settingsSearches slowUsbDismissed displayCpusIgnored"
             ).split(' ').toSet()
 
         /** Accounts, caches, packages, permissions and what belongs to this device alone. */

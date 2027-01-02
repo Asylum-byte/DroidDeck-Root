@@ -107,14 +107,14 @@ internal object SettingsCatalog {
                 flags(
                     """
                     tuSysmem glThread noGlError zinkLazy mangoapp gpuClockPin gamescopeRealtime producerAcquireFences
-                    paceCores gameThreadHints fastSync fsyncFirst syncFallback forceSsbs clientCpusOverride lowLatency
+                    paceCores gameThreadHints fastSync fsyncFirst syncFallback forceSsbs clientCpusOverride displayCpusOwn lowLatency
                     renderOnCommit vsyncThread hdr.* zeroCopy.*
                     """,
                 )
                 ints("orientation orientation.* drawerWidthDp resolutionCap.* fpsLimit.* graphicsMemoryLimitMb")
                 texts(
                     """
-                    displayResolution.* customRes.* clientCpus gameCpus tpUbwcMode xwaylandRedraw
+                    displayResolution.* customRes.* clientCpus gameCpus displayCpus tpUbwcMode xwaylandRedraw
                     mirrorRegion.app.* mirrorHide.app.* __KEEP_droidDeckHudPos__
                     """,
                 )
