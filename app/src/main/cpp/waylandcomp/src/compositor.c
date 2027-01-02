@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <stdint.h>
+#include <limits.h>
 #include <stdatomic.h>
 #include <fcntl.h>
 #include <time.h>
@@ -2769,7 +2770,34 @@ static void bind_output(struct wl_client *c, void *data, uint32_t ver, uint32_t 
 }
 
 
-struct draw_list { struct vkp_draw *d; int n, cap; };
+struct draw_list {
+    struct vkp_draw *d;
+    int n, cap;
+    struct vkp_draw local[32];
+};
+
+static void draw_list_init(struct draw_list *dl) {
+    dl->d = dl->local;
+    dl->n = 0;
+    dl->cap = sizeof(dl->local) / sizeof(dl->local[0]);
+}
+
+static int draw_reserve(struct draw_list *dl, int extra) {
+    if (extra <= dl->cap - dl->n) return 1;
+    int cap = dl->cap;
+    do {
+        if (cap > INT_MAX / 2) return 0;
+        cap *= 2;
+    } while (extra > cap - dl->n);
+    if ((size_t)cap > SIZE_MAX / sizeof(*dl->d)) return 0;
+    const int local = dl->d == dl->local;
+    struct vkp_draw *d = realloc(local ? NULL : dl->d, (size_t)cap * sizeof(*d));
+    if (!d) return 0;
+    if (local) memcpy(d, dl->local, (size_t)dl->n * sizeof(*d));
+    dl->d = d;
+    dl->cap = cap;
+    return 1;
+}
 
 #define ZERO_COPY_FALLBACK_SIGNATURES 32u
 enum zero_copy_fallback_reason {
@@ -2880,13 +2908,7 @@ static void add_surface(struct draw_list *dl, struct surface *s, int ox, int oy)
     if (s->src_set) { sx = s->src[0]; sy = s->src[1]; sw = s->src[2]; sh = s->src[3]; }
     surface_size(s, &dw, &dh);
     if (dw <= 0 || dh <= 0 || sw <= 0 || sh <= 0) return;
-    if (dl->n == dl->cap) {
-        int cap = dl->cap ? dl->cap * 2 : 32;
-        struct vkp_draw *d = realloc(dl->d, (size_t)cap * sizeof(*d));
-        if (!d) return;
-        dl->d = d;
-        dl->cap = cap;
-    }
+    if (!draw_reserve(dl, 1)) return;
     dl->d[dl->n++] = (struct vkp_draw){img, sx, sy, sw, sh, ox, oy, dw, dh,
                                       surface_translucent(s, dw, dh)};
     s->drawn = 1;
@@ -3499,7 +3521,8 @@ static void render_scene(int64_t scene_clock_ns) {
         render_stream();
         return;
     }
-    struct draw_list dl = {0};
+    struct draw_list dl;
+    draw_list_init(&dl);
     struct surface *s;
     int w, h;
     const int64_t t_scene = now_ns();
@@ -3788,7 +3811,7 @@ static void render_scene(int64_t scene_clock_ns) {
                                                     on_frame_timer, NULL);
         if (g_frame_timer) wl_event_source_timer_update(g_frame_timer, copy_retry ? copy_retry : 16);
     }
-    free(dl.d);
+    if (dl.d != dl.local) free(dl.d);
     wl_display_flush_clients(g_display);
     if (rendered && copy) g_perf.copy_scenes++;
     g_perf.scenes++;
@@ -4253,13 +4276,7 @@ static int add_cursor(struct draw_list *dl, int scene_w) {
         droiddeck_log("cursor", "pointer drawn %d time(s) in a %d wide scene (%s picture)", count, scene_w,
                       source == CARDBOARD_SOURCE_SBS ? "side-by-side" : "single");
     }
-    if (dl->n + count > dl->cap) {
-        int cap = dl->cap ? dl->cap : 32;
-        while (cap < dl->n + count) cap *= 2;
-        struct vkp_draw *d = realloc(dl->d, (size_t)cap * sizeof(*d));
-        if (!d) return 0;
-        dl->d = d; dl->cap = cap;
-    }
+    if (!draw_reserve(dl, count)) return 0;
     const int sbs = source == CARDBOARD_SOURCE_SBS && scene_w > 1;
     const int pointer_eye = ptr_x < scene_w / 2 ? 0 : 1;
     int appended = 0;
