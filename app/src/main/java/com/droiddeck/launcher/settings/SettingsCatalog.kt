@@ -150,7 +150,7 @@ internal object SettingsCatalog {
             texts("emulate")
         },
         group("frameGeneration", "frame_gen") {
-            flags("pacer")
+            flags("pacer pacer_ddfg")
             ints("multiplier target lsfg_flow lsfg_model game.*.multiplier game.*.target")
             texts("engine game.*.engine")
             onSameDevice { flags("npu npu_hud_hold game.*.npu game.*.npu_hud_hold") }

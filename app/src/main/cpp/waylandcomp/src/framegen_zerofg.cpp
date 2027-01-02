@@ -475,15 +475,13 @@ int zfg_start(void) {
         return 1;
     }
     /* The pinned ZeroFG resolves Auto to Modern and picks ReallyZero's patch pass from these facts
-     * (src/df/df_context.cc): quad shuffle (q8), else subgroup arithmetic (sg), else workgroup (wg, Compat's form). */
+     * (src/df/df_context.cc): quad shuffle (q8), else workgroup (wg, Compat's form). */
     const zerofg::Capabilities &caps = info.capabilities;
     const bool compute = (caps.subgroup_supported_stages & VK_SHADER_STAGE_COMPUTE_BIT) != 0;
     const bool quad = compute && caps.subgroup_size >= 8 && (caps.subgroup_min_size == 0 || caps.subgroup_min_size >= 8) &&
                       (caps.subgroup_supported_operations & VK_SUBGROUP_FEATURE_SHUFFLE_BIT) != 0;
-    const bool sg = compute && caps.subgroup_size >= 64 && (caps.subgroup_min_size == 0 || caps.subgroup_min_size >= 64) &&
-                    (caps.subgroup_supported_operations & VK_SUBGROUP_FEATURE_ARITHMETIC_BIT) != 0;
     ZFG_LOG("ReallyZero engine ready: Auto -> Modern, patch pass %s (subgroup %u, min %u, ops 0x%x, compute %s)",
-            quad ? "q8 (quad shuffle)" : sg ? "sg (subgroup arithmetic)" : "wg (workgroup, as Compat)",
+            quad ? "q8 (quad shuffle)" : "wg (workgroup, as Compat)",
             caps.subgroup_size, caps.subgroup_min_size, (unsigned)caps.subgroup_supported_operations,
             compute ? "yes" : "no");
     return 1;

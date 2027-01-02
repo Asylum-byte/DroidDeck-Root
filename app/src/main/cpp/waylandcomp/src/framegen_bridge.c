@@ -144,17 +144,18 @@ static int64_t g_completion_issue;
 static int g_paced_route = 1;
 static int g_run_pending;
 
-void vkp_framegen_set_pacer(int on) {
-    if (atomic_exchange(&g_pacer_on, on ? 1 : 0) != (on ? 1 : 0)) {
+static int pacer_wanted(int kind) { return (atomic_load(&g_pacer_on) >> kind) & 1; }
+
+void vkp_framegen_set_pacer(int zerofg, int ddfg) {
+    const int on = (zerofg ? 1 << VKP_FG_ENGINE_ZEROFG : 0) | (ddfg ? 1 << VKP_FG_ENGINE_DDFG : 0);
+    if (atomic_exchange(&g_pacer_on, on) != on) {
         fge_pacer_reset();
-        FGLOG("ZeroFG pacer %s", on ? "on: frame generation times its frames itself" : "off: the display layer times them");
+        FGLOG("ZeroPacer: ZeroFG %s, DD-FG %s", zerofg ? "on" : "off", ddfg ? "on" : "off");
     }
 }
 
-static int pacer_wanted(void) { return atomic_load(&g_pacer_on); }
-
 int vkp_framegen_pacer_needs_pass(void) {
-    return g_engine_kind == VKP_FG_ENGINE_ZEROFG && pacer_wanted();
+    return g_engine_kind == VKP_FG_ENGINE_ZEROFG && pacer_wanted(VKP_FG_ENGINE_ZEROFG);
 }
 
 void vkp_framegen_pacer_abort(void) {
@@ -239,7 +240,7 @@ void vkp_framegen_set_paced_route(int composed) {
     composed = composed != 0;
     if (composed == g_paced_route) return;
     g_paced_route = composed;
-    if (atomic_load(&g_pacer_on)) {
+    if (pacer_wanted(VKP_FG_ENGINE_ZEROFG)) {
         fge_pacer_reset();
         FGLOG("ZeroPacer %s", composed ? "times the layer's frames again (composed route)"
                                        : "waits: the direct route presents the real frame on its own timing");
@@ -722,7 +723,8 @@ static int framegen_run_internal(VkCommandBuffer cmd, VkImage scene, VkImageView
         }
     }
     fge_set_phases(NULL, 0);
-    if (kind == VKP_FG_ENGINE_ZEROFG && pacer_wanted() && g_layer_path && g_paced_route) {
+    /* DD-FG is timed on the direct route too; ZeroFG's pacer forces the composed one. */
+    if (pacer_wanted(kind) && g_layer_path && (kind == VKP_FG_ENGINE_DDFG || g_paced_route)) {
         int64_t vsync = 0, period = 0;
         sc_layer_timeline(&vsync, &period);
         int64_t planned[VKP_FG_MAX_GENERATIONS + 1];
@@ -744,7 +746,8 @@ static int framegen_run_internal(VkCommandBuffer cmd, VkImage scene, VkImageView
             if (!window_ns) window_ns = issue;
             if (issue - window_ns >= 10000000000LL) {
                 FGLOG("ZeroPacer last 10 s: %u pairs, %u held one refresh for an early game frame, %u generated frames "
-                      "skipped", pairs, held_pairs, skipped_frames);
+                      "skipped (%s, %s route)", pairs, held_pairs, skipped_frames, fge_engine_name(kind),
+                      g_paced_route ? "composed" : "direct");
                 window_ns = issue;
                 pairs = held_pairs = skipped_frames = 0;
             }

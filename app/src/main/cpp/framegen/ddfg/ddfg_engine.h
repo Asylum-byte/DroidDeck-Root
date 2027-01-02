@@ -27,6 +27,7 @@ public:
     bool prepare(uint32_t width, uint32_t height, VkFormat format);
 
     uint32_t plan(uint32_t capacity) const;
+    void setPhases(const float* phases, uint32_t count);
 
     void process(VkCommandBuffer cmd, VkImage source, uint32_t width, uint32_t height,
                  uint32_t generations);
@@ -64,6 +65,8 @@ private:
 
     FrameGen fg_;
     Config   cfg_;
+    float    phases_[kMaxGenerations]{};
+    uint32_t phaseCount_ = 0;
     bool     unavailable_ = false;
     bool     buildTerminalFailure_ = false;
 
