@@ -66,11 +66,11 @@ internal object SettingsCatalog {
                 discordPresence addedGamesArt dualScreenSessionControls
                 androidTextFieldKeyboard soundtracksIngame storesShowMature
                 storesTabOrderCustomized railLabels developerTools moreTabRows customThemeRgb gradientFromSystem
-                libraryShowHidden libraryShowNonSteamGames libraryShowRatings libraryShowSize libraryShowStoreNames
+                libraryShowHidden libraryShowAndroidGames libraryShowNonSteamGames libraryShowRatings libraryShowSize libraryShowStoreNames
                 libraryShowTitle libraryShowUninstalled showGlassesShortcut previewShortcuts buildWatermark
                 hud hudDeck hudFps hudBattery hudGraph hudOnlyDuringGame bottomHud telemetryAuto memoryKillNotice slowUsbWarningOff
                 backHold backActionsInverted dockedMenuController drawerCornerTap steamMenuSwipes penPalm pipAutoEnter
-                unfoldedControls unfoldedControlsWithController oscRearButtons oscTrackpads directCursor evdevMouse
+                unfoldedControls unfoldedControlsWithController oscRearButtons oscTrackpads directCursor evdevMouse touchpadClicks
                 stretch16x9 avoidNotch integerScaling blackFrameInsertion bottomDesktopDirectTouch monitorPhoneOff
                 returnAfterGame protonAutoUpdates valveProtonOnDemand noXalia steamSleep steamDownloadsInBackground
                 shaderPrecache adaptiveSuspendOnLowMemory directAudio desktopAsUser cursorComposite
@@ -97,7 +97,7 @@ internal object SettingsCatalog {
                 secondScreenPanel.desktop secondScreenPanel.game secondScreenPanel.app.* bottomPage.app.* bottomQamLayout bottomStripMetrics
                 deckPanel statsStrip statsHud statsDash statsSpeedUnit __KEEP_droidDeckHud__ touch pen penButton osc shape
                 steamController desktopKeyboard pcKeyboardHiddenKeys wowChatInput
-                picturePosition.portrait picturePosition.landscape screenEffects screenEffects.profiles
+                monitorResolution.* picturePosition.portrait picturePosition.landscape screenEffects screenEffects.profiles
                 screenEffects.activeProfile upscaler.gameOverrides textureLodBias gameTextureFiltering suspendPolicy.*
                 componentMode.* fexPreset guestHostname steamUiLite steamDownloadPause gamepadLeft gamepadRight
                 """,
@@ -182,6 +182,7 @@ internal object SettingsCatalog {
             flags("fmCompactRows fmFolderSizes fmFoldersFirst fmGridView fmSortDesc fxSecond places_folded")
             texts("fmSortBy fxLayout")
         },
+        group("libraryNames", "entry_names") { texts("*") },
         group("storage", "storage-cleanup") { flags("keepGameFiles") },
         group("nexus") { flags("show_adult") },
         group("xbox") { texts("libraryFilter") },

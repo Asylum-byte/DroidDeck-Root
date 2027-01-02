@@ -162,7 +162,7 @@ class SettingsCatalogTest {
         val LOCAL_FILES = (
             "added_games_played agent android-steam-apps app_updates arm-nss background-app-limit battlenet_agent_installs companions download-source driver_bundles " +
                 "epic_code_login file_manager_prefs folder_sizes game_files game_picker gpu_auto_trial graphics_driver graphics_report hexen " +
-                "home-recents input-profiles input-surfaces loading lossless lossless_install lsfg_npu mods onboarding phantom-process-limit " +
+                "home-recents input-profiles input-surfaces loading lossless lossless_install lsfg_npu mods onboarding phantom-process-limit play_time " +
                 "proton-auto-updates quest_xr_panels redmagic-air-triggers redmagic-performance-state remote-controllers runtime-auto-update settings-copy " +
                 "steam-store steam_featured steam_guides steamvr_recovery stores stores.amazon stores.cloud stores.ea stores.epic stores.gamejolt " +
                 "stores.gog stores.humble stores.itch stores.rockstar stores.ubisoft syncthing turnip_releases upscaler-bionic-pending upscaler-output " +
