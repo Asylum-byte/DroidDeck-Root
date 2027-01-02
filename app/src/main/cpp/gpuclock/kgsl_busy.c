@@ -53,9 +53,9 @@ static void *sample_loop(void *arg) {
         } else {
             busy = kgsl_busy_sample(r->map, r->first, r->last, &moved);
         }
-        if (busy) atomic_fetch_add(&r->busy, 1);
-        if (moved) atomic_fetch_add(&r->moves, 1);
-        atomic_fetch_add(&r->samples, 1);
+        if (busy) atomic_fetch_add_explicit(&r->busy, 1, memory_order_relaxed);
+        if (moved) atomic_fetch_add_explicit(&r->moves, 1, memory_order_relaxed);
+        atomic_fetch_add_explicit(&r->samples, 1, memory_order_relaxed);
         nanosleep(&gap, NULL);
     }
     return NULL;

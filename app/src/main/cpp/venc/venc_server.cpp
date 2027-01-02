@@ -480,7 +480,10 @@ private:
         size_t capacity = 0;
         uint8_t *dst = AMediaCodec_getInputBuffer(codec_, (size_t)in, &capacity);
         size_t need = (size_t)dst_stride_ * dst_rows_ + (size_t)dst_stride_ * ((config_.height + 1) / 2);
-        if (!dst || capacity < need) return false;
+        if (!dst || capacity < need) {
+            AMediaCodec_queueInputBuffer(codec_, (size_t)in, 0, 0, 0, 0);
+            return false;
+        }
         const uint8_t *src = inputs_[f.input].data;
         for (uint32_t y = 0; y < config_.height; y++)
             memcpy(dst + (size_t)y * dst_stride_, src + (size_t)y * config_.stride, config_.width);
