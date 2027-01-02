@@ -123,8 +123,17 @@ class DdGitlabTest(unittest.TestCase):
         result = self.run_script('mr', 'fix-thing')
 
         self.assertNotEqual(0, result.returncode)
-        self.assertIn('set up the remotes again', result.stderr)
+        self.assertIn('set up the remotes', result.stderr.lower())
+        self.assertNotEqual(0, self.run_script('remotes', '--check').returncode)
         self.assertNotIn('mr create', self.log.read_text())
+
+    def test_remotes_that_stop_early_stay_to_do(self):
+        git(self.checkout, 'remote', 'add', 'fork', 'https://github.com/someone/DroidDeck.git')
+        self.forks.write_text('[]')
+
+        self.assertNotEqual(0, self.run_script('remotes').returncode)
+
+        self.assertNotEqual(0, self.run_script('remotes', '--check').returncode)
 
     def test_remotes_need_a_fork_and_a_sign_in(self):
         self.forks.write_text('[]')

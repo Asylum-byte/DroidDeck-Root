@@ -17,7 +17,10 @@ import java.util.concurrent.TimeUnit
  * installed build for Lab builds, the merge request form (`dd-gitlab`), and Claude Code's Remote Control.
  */
 object AgentDev {
-    data class Checkout(val installed: String, val main: String, val behind: Int?, val branch: String, val remotes: Boolean) {
+    /** [fetched] is false when origin/main could not be fetched, so [main] and [behind] may be old. */
+    data class Checkout(
+        val installed: String, val main: String, val behind: Int?, val branch: String, val remotes: Boolean, val fetched: Boolean = true,
+    ) {
         /** The installed build is origin/main itself; either id may be abbreviated. */
         val current get() = installed.isNotEmpty() && main.isNotEmpty() && (main.startsWith(installed) || installed.startsWith(main))
     }
@@ -122,6 +125,8 @@ object AgentDev {
         remoteWanted = true
         remoteControl = true
         remoteControlDetail = app.getString(R.string.agent_remote_control_starting)
+        // The agent service keeps the app, and so the server, alive with DroidDeck in the background.
+        AgentHostService.remoteControlStarted(app)
         Thread({ serveRemoteControl(app) }, "agent-remote-control").start()
     }
 
@@ -134,6 +139,7 @@ object AgentDev {
             main.post {
                 remoteControl = false
                 remoteControlDetail = it.message ?: app.getString(R.string.agent_dev_failed)
+                AgentHostService.remoteControlEnded(app)
             }
             return
         }
@@ -172,6 +178,7 @@ object AgentDev {
         if (remoteProcess === child) remoteProcess = null
         main.post {
             remoteControl = false
+            AgentHostService.remoteControlEnded(app)
             remoteControlDetail = when {
                 question -> app.getString(R.string.agent_remote_control_first, AgentSetup.CHECKOUT)
                 else -> last.take(160).ifEmpty { null }
@@ -214,7 +221,10 @@ object AgentDev {
     internal fun parseStatus(output: String): Checkout? {
         val values = output.lines().mapNotNull { line -> line.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0].trim() to it[1].trim() } }.toMap()
         val installed = values["installed"] ?: return null
-        return Checkout(installed, values["main"].orEmpty(), values["behind"]?.toIntOrNull(), values["branch"].orEmpty(), values["remotes"] == "1")
+        return Checkout(
+            installed, values["main"].orEmpty(), values["behind"]?.toIntOrNull(), values["branch"].orEmpty(), values["remotes"] == "1",
+            fetched = values["fetched"] != "0",
+        )
     }
 
     private fun lastLine(output: String) = output.lines().map { plain(it) }.lastOrNull { it.isNotEmpty() && !it.startsWith("proot warning") }?.take(160).orEmpty()

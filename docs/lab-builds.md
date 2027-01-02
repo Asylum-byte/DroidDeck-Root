@@ -91,8 +91,8 @@ are in, a DroidDeck source card. Each runs `dd-gitlab` in the userland:
 - Git remotes (`dd-gitlab remotes`) points `origin` at `droiddeck/DroidDeck`, keeps a GitHub
   `origin` as `github`, adds the account's fork as `fork`, and gives the checkout the GitLab
   account's identity if it has none.
-- Installed build shows `apkCommit` next to `origin/main`. Branch from it
-  (`dd-gitlab branch-installed`) makes `lab/<commit>` in a worktree next to the checkout, where a
+- Installed build shows `apkCommit` (from `droiddeckctl state`) next to `origin/main`. Branch from it
+  (`dd-gitlab branch-installed <apkCommit>`) makes `lab/<commit>` in a worktree next to the checkout, where a
   newer branch's commits are cherry-picked for a Lab build.
 - Merge request (`dd-gitlab mr`) pushes the newest branch with commits on `origin/main`, other than
   `main` and `lab/*`, to `fork` and runs `glab mr create --web`. That opens GitLab's form; the merge
