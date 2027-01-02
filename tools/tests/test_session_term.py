@@ -12,8 +12,9 @@ class SessionTermTest(unittest.TestCase):
         source = SCRIPT.read_text()
         outer = source.index('unset DD_ARM_SETUP DD_ARM_WORKER')
         branch = source.index('[ "$mode" = term ]', outer)
-        self.assertLess(branch, source.index('exec gamescope', outer))
-        self.assertIn('exec sleep', source[outer:source.index('exec gamescope', outer)])
+        gamescope = source.index('exec "${gamescope_command[@]:-gamescope}"', outer)
+        self.assertLess(branch, gamescope)
+        self.assertIn('exec sleep', source[outer:gamescope])
 
     def test_the_service_names_the_terminal_mode_and_skips_the_frame_bridge(self):
         source = SESSION_SERVICE.read_text()

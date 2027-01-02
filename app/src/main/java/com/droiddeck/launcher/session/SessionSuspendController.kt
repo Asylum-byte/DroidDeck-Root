@@ -163,6 +163,19 @@ internal class SessionSuspendController(
         cancelled = true
     }
 
+    // A shell forked after the freeze took its snapshot misses the stop; freeze it with the session so a
+    // resume continues it with the rest. Skipped unless a freeze is currently holding the guests.
+    fun freezeLateRoot(pid: Int) {
+        submit({
+            if (closing || pid <= 1 || frozen.isEmpty()) return@submit
+            if (frozen.any { it.pid == pid }) return@submit
+            val info = readProcess(pid) ?: return@submit
+            val record = ProcessRecord(info.pid, info.started, Role.HELPER_ROOT)
+            frozen = frozen + record
+            stop(listOf(record))
+        }, {})
+    }
+
     fun resume(readBack: Boolean = true, resumeAudioOnWake: Boolean = true, completion: (Boolean) -> Unit) {
         submit({
             val records = frozen
