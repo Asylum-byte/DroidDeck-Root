@@ -31,7 +31,7 @@ class GameThreadHintsTest {
         }
     }
 
-    @Test fun `hints run on the Snapdragon 8 Elite and 8 Gen 2`() {
+    @Test fun `hints run on the Snapdragon 8 Elite, 8 Elite Gen 5 and 8 Gen 2`() {
         assertTrue(GameThreadHints.supported("CQ8725S"))
         assertTrue(GameThreadHints.supported("SM8750"))
         assertTrue(GameThreadHints.supported("QTI SM8750"))
@@ -39,8 +39,23 @@ class GameThreadHintsTest {
         assertTrue(GameThreadHints.supported("SM8550"))
         assertTrue(GameThreadHints.supported("QCS8550"))
         assertFalse(GameThreadHints.supported("SM8650"))
-        assertFalse(GameThreadHints.supported("SM8850"))
+        assertTrue(GameThreadHints.supported("SM8850"))
         assertFalse(GameThreadHints.supported(""))
+    }
+
+    @Test fun `nothing is boosted until a game puts frames out`() {
+        assertFalse(GameThreadHints.drawing(1, 60.0))
+        assertFalse(GameThreadHints.drawing(4, 0.0))
+        assertFalse(GameThreadHints.drawing(4, 2.0))
+        assertTrue(GameThreadHints.drawing(2, 30.0))
+    }
+
+    @Test fun `a process niced below normal, like Steam's shader processing, is not a game`() {
+        val fields = { nice: Int -> "12935 (exe) S 1 2 3 0 -1 4194560 10 0 0 0 9000 300 0 0 39 $nice 4 0 100 1000 200" }
+        assertTrue(GameThreadHints.lowPriority(fields(19)))
+        assertFalse(GameThreadHints.lowPriority(fields(0)))
+        assertFalse(GameThreadHints.lowPriority(fields(-10)))
+        assertFalse(GameThreadHints.lowPriority(""))
     }
 
     @Test fun `a thread joins above 60 percent and leaves under 15`() {
