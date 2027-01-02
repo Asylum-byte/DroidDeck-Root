@@ -71,14 +71,19 @@ The source is checked out at `/root/DroidDeck` once the Agent tab's build tools 
 - To try a change, commit it and go straight to `dd-lab-build`: it compiles the app, so a Gradle
   compile first only adds time. It refuses changes since the installed build (`apkCommit` in
   `droiddeckctl state`) that need a new APK. For a branch from a newer `origin/main`, cherry-pick
-  its commits onto a branch from `apkCommit` and build that.
+  its commits onto a branch from `apkCommit` and build that: `dd-gitlab branch-installed <apkCommit>`
+  makes one, `lab/<commit>`, in a worktree next to the checkout.
 - Python tests run from the repository root: `python3 -m unittest tools.tests.test_x`. Some fail on
   the device on `origin/main` too; run them on a worktree of `origin/main` before blaming a change.
 - Gradle runs on the device once the build tools are set up, but slowly: run the test classes that cover
   your change, and leave full suites and native builds to CI. `PreviewRenderTest` cannot run here
   (Robolectric's native graphics has no aarch64 Linux build).
-- If `git push` asks for credentials, run `gh auth setup-git` once.
-- Commits and pull requests you make are the user's own: no co-author line, AI credit or
+- DroidDeck is on GitLab. After the Agent tab's Git remotes row, `origin` is
+  `droiddeck/DroidDeck` and `fork` is the user's fork. Push branches to `fork`; `dd-gitlab mr <branch>`
+  pushes one and opens GitLab's merge request form in the browser, where the user submits it.
+- If `git push` to GitLab asks for credentials, the user signs in with the Agent tab's GitLab row
+  (`dd-gitlab login`), which makes glab git's credential helper for gitlab.com.
+- Commits and merge requests you make are the user's own: no co-author line, AI credit or
   generated-by note.
 
 ## This file
