@@ -1487,7 +1487,7 @@ static void display_reservation_unused(void) {
     layer_feedback(&s, submission, reserved);
     assert(!feedback_pending() && !retry_scheduled() && !reserved->serial);
     assert(s.feedback.requests == 1 && !presented && !discarded);
-    feedback_present_all(&s.feedback, now, feedback_refresh_ns());
+    feedback_present_all(&s.feedback, now, feedback_refresh_ns(), 0);
     assert(presented == 1 && feedback_period == 33333333);
 }
 
