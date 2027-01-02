@@ -3511,6 +3511,7 @@
     <string name="storage_droiddeck_uses">O DroidDeck ocupa %1$s. Medido a %2$s.</string>
     <string name="storage_rescanning">a medir novamente…</string>
     <string name="storage_other_apps">Outras aplicações Android</string>
+    <string name="storage_other_files">Outros ficheiros</string>
     <string name="storage_safe_now">Pode libertar-se agora</string>
     <string name="storage_safe_hint">Ambientes de execução sem uso, resíduos, registos antigos</string>
     <string name="storage_safe_hint_protected">A estimativa exclui os prefixos de jogos protegidos que restam; a janela de limpeza mostra o que pode ser libertado com a proteção ativa.</string>

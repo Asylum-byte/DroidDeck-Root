@@ -3,6 +3,7 @@
  */
 
 #define _GNU_SOURCE
+#include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <limits.h>
@@ -25,6 +26,10 @@
 #define UINPUT_BASE 16
 #define PAD_MAX 64
 #define EVENT_MINOR_BASE 64
+#define PAD_SYSPATH_SIZE 80
+#define PAD_UEVENT_SIZE 256
+
+_Static_assert(PAD_MAX <= 64, "virtual pad mask must cover every node");
 
 #define PAD_UEVENT_FORMAT                                                                          \
   "PRODUCT=6/28de/11ff/110\n"                                                                      \
@@ -45,26 +50,20 @@
 #define EVENT_SYSPATH_FORMAT PARENT_SYSPATH_FORMAT "/event%d"
 
 struct pad {
-  char syspath[80];
+  char syspath[PAD_SYSPATH_SIZE];
   char devnode[32];
   char sysname[24];
-  char uevent[256];
+  char uevent[PAD_UEVENT_SIZE];
   dev_t devnum;
   int node;
   int parent;
-  int live;
 };
-
-static const char *ring_uevent_format(void);
 
 static int is_ring_pad(long slot) {
   return slot >= 0 && slot < UINPUT_BASE && slot != RING_MOUSE;
 }
 
-static struct pad pads[PAD_MAX];
-static struct pad parents[PAD_MAX];
-static int pad_count;
-static pthread_mutex_t virtual_lock = PTHREAD_MUTEX_INITIALIZER;
+static char ring_slots[UINPUT_BASE];
 static pthread_mutex_t enumerate_lock = PTHREAD_MUTEX_INITIALIZER;
 
 /* The event device's parent has to answer as a separate device so that its syspath differs from
@@ -77,11 +76,6 @@ static void make_parent(int node, const struct pad *pad, struct pad *parent) {
   parent->devnum = makedev(0, 0);
   parent->node = node;
   parent->parent = 1;
-  parent->live = pad->live;
-}
-
-static void sync_parent(int node) {
-  make_parent(node, &pads[node], &parents[node]);
 }
 
 static void discover_pads(void) {
@@ -93,31 +87,11 @@ static void discover_pads(void) {
     char *end;
     long slot = strtol(entry, &end, 10);
 
-    if (end != entry && *end == '=' && is_ring_pad(slot)) {
-      struct pad *pad = &pads[slot];
-
-      if (pad->devnode[0] == '\0') {
-        snprintf(pad->sysname, sizeof(pad->sysname), "event%ld", slot);
-        snprintf(pad->syspath, sizeof(pad->syspath), EVENT_SYSPATH_FORMAT, (int)slot, (int)slot,
-                 (int)slot);
-        snprintf(pad->devnode, sizeof(pad->devnode), "/dev/input/event%ld", slot);
-        snprintf(pad->uevent, sizeof(pad->uevent), ring_uevent_format(), (int)slot, (int)slot);
-        pad->devnum = makedev(13, EVENT_MINOR_BASE + (unsigned int)slot);
-        pad->node = (int)slot;
-        pad->live = 1;
-        if (slot >= pad_count) pad_count = (int)slot + 1;
-        sync_parent((int)slot);
-      }
-    }
+    if (end != entry && *end == '=' && is_ring_pad(slot)) ring_slots[slot] = 1;
     entry = strchr(entry, ';');
     if (entry == NULL) break;
     entry++;
   }
-}
-
-static void ensure_pads(void) {
-  static pthread_once_t once = PTHREAD_ONCE_INIT;
-  pthread_once(&once, discover_pads);
 }
 
 static int uinput_enabled(void) {
@@ -140,68 +114,6 @@ static int read_virtual_uevent(int node, char *buf, size_t size) {
   return length > 0;
 }
 
-static int any_virtual_pad(void) {
-  char uevent[256];
-  int node;
-
-  for (node = UINPUT_BASE; node < PAD_MAX; node++)
-    if (read_virtual_uevent(node, uevent, sizeof(uevent))) return 1;
-  return 0;
-}
-
-static const char *ring_uevent_format(void) {
-  return uinput_enabled() && any_virtual_pad() ? PAD_PHYSICAL_UEVENT_FORMAT : PAD_UEVENT_FORMAT;
-}
-
-static void refresh_locked(int node) {
-  struct pad *pad = &pads[node];
-
-  if (node >= UINPUT_BASE) {
-    char uevent[sizeof(pad->uevent)];
-
-    if (read_virtual_uevent(node, uevent, sizeof(uevent))) {
-      snprintf(pad->sysname, sizeof(pad->sysname), "event%d", node);
-      snprintf(pad->syspath, sizeof(pad->syspath), EVENT_SYSPATH_FORMAT, node, node, node);
-      memcpy(pad->uevent, uevent, sizeof(uevent));
-      pad->devnum = makedev(13, EVENT_MINOR_BASE + (unsigned int)node);
-      snprintf(pad->devnode, sizeof(pad->devnode), "/dev/input/event%d", node);
-      pad->node = node;
-      pad->live = 1;
-      if (node >= pad_count) pad_count = node + 1;
-    } else {
-      pad->devnode[0] = '\0';
-      pad->live = 0;
-    }
-  } else if (pad->sysname[0] != '\0') {
-    char path[PATH_MAX];
-    const char *dir = getenv("FAKE_EVDEV_DIR");
-
-    if (dir == NULL || snprintf(path, sizeof(path), "%s/event%d", dir, node) >= (int)sizeof(path) ||
-        access(path, F_OK) != 0) {
-      pad->devnode[0] = '\0';
-      pad->live = 0;
-    } else {
-      snprintf(pad->devnode, sizeof(pad->devnode), "/dev/input/event%d", node);
-      pad->live = 1;
-      snprintf(pad->uevent, sizeof(pad->uevent), ring_uevent_format(), node, node);
-    }
-  }
-  sync_parent(node);
-}
-
-static int snapshot_pad(int node, int parent, struct pad *out) {
-  int found;
-
-  if (node < 0 || node >= PAD_MAX) return 0;
-  ensure_pads();
-  pthread_mutex_lock(&virtual_lock);
-  refresh_locked(node);
-  found = parent ? parents[node].live : pads[node].devnode[0] != '\0';
-  if (found) *out = parent ? parents[node] : pads[node];
-  pthread_mutex_unlock(&virtual_lock);
-  return found;
-}
-
 static int parse_number(const char **cursor) {
   int value = 0;
 
@@ -211,6 +123,87 @@ static int parse_number(const char **cursor) {
     (*cursor)++;
   }
   return value;
+}
+
+/* A directory may allow opening a known name without allowing a listing. */
+static uint64_t virtual_candidates(void) {
+  static const char prefix[] = ".uinput-event";
+  const char *dir = getenv("FAKE_EVDEV_DIR");
+  DIR *listing;
+  uint64_t mask = 0;
+
+  if (dir == NULL) return 0;
+  listing = opendir(dir);
+  if (listing == NULL) return UINT64_MAX;
+  for (;;) {
+    struct dirent *entry;
+    const char *cursor;
+    int node;
+
+    errno = 0;
+    entry = readdir(listing);
+    if (entry == NULL) {
+      if (errno != 0) mask = UINT64_MAX;
+      break;
+    }
+    if (strncmp(entry->d_name, prefix, sizeof(prefix) - 1) != 0) continue;
+    cursor = entry->d_name + sizeof(prefix) - 1;
+    node = parse_number(&cursor);
+    if (node >= UINPUT_BASE && node < PAD_MAX && strcmp(cursor, ".uevent") == 0)
+      mask |= UINT64_C(1) << node;
+  }
+  closedir(listing);
+  return mask;
+}
+
+static int any_virtual_pad(void) {
+  char uevent[PAD_UEVENT_SIZE];
+  uint64_t mask;
+  int node;
+
+  if (read_virtual_uevent(UINPUT_BASE, uevent, sizeof(uevent))) return 1;
+  mask = virtual_candidates();
+  for (node = UINPUT_BASE + 1; node < PAD_MAX; node++)
+    if ((mask & (UINT64_C(1) << node)) && read_virtual_uevent(node, uevent, sizeof(uevent))) return 1;
+  return 0;
+}
+
+static int ring_present(int node) {
+  static pthread_once_t once = PTHREAD_ONCE_INIT;
+  char path[PATH_MAX];
+  const char *dir;
+
+  pthread_once(&once, discover_pads);
+  if (!ring_slots[node]) return 0;
+  dir = getenv("FAKE_EVDEV_DIR");
+  return dir != NULL && snprintf(path, sizeof(path), "%s/event%d", dir, node) < (int)sizeof(path) &&
+         access(path, F_OK) == 0;
+}
+
+static int snapshot_pad(int node, int parent, struct pad *out) {
+  struct pad pad = {0};
+
+  if (node < 0 || node >= PAD_MAX) return 0;
+  if (node >= UINPUT_BASE) {
+    if (!read_virtual_uevent(node, pad.uevent, sizeof(pad.uevent))) return 0;
+  } else {
+    const char *format;
+
+    if (!ring_present(node)) return 0;
+    format = uinput_enabled() && any_virtual_pad() ? PAD_PHYSICAL_UEVENT_FORMAT : PAD_UEVENT_FORMAT;
+    snprintf(pad.uevent, sizeof(pad.uevent), format, node, node);
+  }
+  if (parent) {
+    make_parent(node, &pad, out);
+  } else {
+    snprintf(pad.sysname, sizeof(pad.sysname), "event%d", node);
+    snprintf(pad.syspath, sizeof(pad.syspath), EVENT_SYSPATH_FORMAT, node, node, node);
+    snprintf(pad.devnode, sizeof(pad.devnode), "/dev/input/event%d", node);
+    pad.devnum = makedev(13, EVENT_MINOR_BASE + (unsigned int)node);
+    pad.node = node;
+    *out = pad;
+  }
+  return 1;
 }
 
 static int match_numbered(const char **cursor, const char *literal, int node) {
@@ -872,10 +865,10 @@ int udev_device_set_sysattr_value(void *device, const char *sysattr, const char 
 void *udev_device_new_from_devnum(void *udev, char type, dev_t devnum) {
   static void *(*real_new)(void *, char, dev_t);
   struct pad pad;
-  int node;
+  unsigned int node = minor(devnum) - EVENT_MINOR_BASE;
 
-  for (node = 0; node < PAD_MAX; node++)
-    if (snapshot_pad(node, 0, &pad) && pad.devnum == devnum) return claim_handle(&pad, udev);
+  if (type == 'c' && major(devnum) == 13 && node < PAD_MAX && snapshot_pad((int)node, 0, &pad))
+    return claim_handle(&pad, udev);
   if (real_new == NULL) real_new = next_symbol("udev_device_new_from_devnum");
   return real_new != NULL ? real_new(udev, type, devnum) : NULL;
 }
@@ -903,7 +896,7 @@ struct enumerate {
   int real_listed;
   int scanned;
   int refs;
-  char names[ENTRY_MAX][sizeof(pads[0].syspath)];
+  char names[ENTRY_MAX][PAD_SYSPATH_SIZE];
 };
 
 static struct enumerate *enumerates;
@@ -1041,7 +1034,8 @@ static void *real_get_list_entry(void *enumerate) {
 int udev_enumerate_scan_devices(void *enumerate) {
   static int (*real_scan)(void *);
   struct enumerate *state = enumerate_state(enumerate);
-  char names[ENTRY_MAX][sizeof(pads[0].syspath)];
+  char names[ENTRY_MAX][PAD_SYSPATH_SIZE] = {0};
+  uint64_t candidates;
   int include;
   int parent_node;
   int added = 0;
@@ -1055,20 +1049,22 @@ int udev_enumerate_scan_devices(void *enumerate) {
   parent_node = state->parent_node;
   include = !state->real_parent && (state->filtered ? state->matched : parent_node >= 0);
   pthread_mutex_unlock(&enumerate_lock);
-  for (node = 0; node < PAD_MAX; node++) {
-    struct pad pad;
+  candidates = include && parent_node < 0 ? virtual_candidates() : UINT64_MAX;
+  for (node = 0; include && node < PAD_MAX; node++) {
+    char uevent[PAD_UEVENT_SIZE];
 
-    names[2 * node][0] = '\0';
-    names[2 * node + 1][0] = '\0';
-    if (!include || (parent_node >= 0 && parent_node != node)) continue;
-    if (parent_node >= 0 && snapshot_pad(node, 1, &pad)) {
-      memcpy(names[2 * node], pad.syspath, sizeof(names[0]));
+    if (parent_node >= 0 && parent_node != node) continue;
+    if (node < UINPUT_BASE) {
+      if (!ring_present(node)) continue;
+    } else if (!(candidates & (UINT64_C(1) << node)) || !read_virtual_uevent(node, uevent, sizeof(uevent))) {
+      continue;
+    }
+    if (parent_node >= 0) {
+      snprintf(names[2 * node], sizeof(names[0]), PARENT_SYSPATH_FORMAT, node, node);
       added++;
     }
-    if (snapshot_pad(node, 0, &pad)) {
-      memcpy(names[2 * node + 1], pad.syspath, sizeof(names[0]));
-      added++;
-    }
+    snprintf(names[2 * node + 1], sizeof(names[0]), EVENT_SYSPATH_FORMAT, node, node, node);
+    added++;
   }
   pthread_mutex_lock(&enumerate_lock);
   memcpy(state->names, names, sizeof(names));

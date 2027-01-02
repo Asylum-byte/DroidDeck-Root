@@ -6,6 +6,74 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 
 class NexusLayoutTest {
+    private fun game(vararg folders: String) = java.nio.file.Files.createTempDirectory("game").toFile().apply {
+        for (f in folders) java.io.File(this, f).mkdirs()
+        deleteOnExit()
+    }
+
+    private fun placed(dir: java.io.File, vararg paths: String, archive: String = "mod.zip") =
+        (NexusLayout.plan("", paths.toList(), archive, dir) as NexusLayout.Plan.Files).files
+
+    @Test
+    fun unrealPaksGoInTheProjectsModsFolder() {
+        val dir = game("Engine/Binaries", "SparkingZERO/Content/Paks", "SparkingZERO/Binaries/Win64")
+        assertEquals(
+            mapOf(
+                "Cool/goku_P.pak" to "SparkingZERO/Content/Paks/~mods/goku_P.pak",
+                "Cool/extra/hair_P.utoc" to "SparkingZERO/Content/Paks/~mods/extra/hair_P.utoc",
+            ),
+            placed(dir, "Cool/goku_P.pak", "Cool/extra/hair_P.utoc", "Cool/readme.txt", "Cool/preview.png"),
+        )
+        assertEquals("SparkingZERO/Content/Paks/~mods/a/b.pak", placed(dir, "~mods/a/b.pak").values.single())
+        assertEquals("SparkingZERO/Content/Paks/LogicMods/b.pak", placed(dir, "x/LogicMods/b.pak").values.single())
+        assertEquals("SparkingZERO/Content/Paks/~mods/b.pak", placed(dir, "Mod/SparkingZERO/Content/Paks/~mods/b.pak").values.single())
+        assertEquals("SparkingZERO/Binaries/Win64/dwmapi.dll", placed(dir, "Binaries/Win64/dwmapi.dll").values.single())
+    }
+
+    @Test
+    fun unrealPluginsGoInTheProjectsModsAndAsiFilesInPlugins() {
+        val dir = game("SparkingZERO/Content/Paks")
+        val pak = "Content/Paks/Windows/TurlesSparkingZERO-Windows.pak"
+        val expected = setOf("SparkingZERO/Mods/Turles/Turles.uplugin", "SparkingZERO/Mods/Turles/$pak", "SparkingZERO/Binaries/Win64/plugins/Turles.asi")
+        assertEquals(expected, placed(dir, "SparkingZERO/Mods/Turles/Turles.uplugin", "SparkingZERO/Mods/Turles/$pak",
+            "SparkingZERO/Binaries/Win64/plugins/Turles.asi", "README.txt").values.toSet())
+        assertEquals(expected, placed(dir, "Turles/Turles.uplugin", "Turles/$pak", "PUT_THIS_IN_plugins/Turles.asi", "README.txt").values.toSet())
+    }
+
+    @Test
+    fun codeOfAnUnrealModWithNoPlaceOfItsOwnKeepsTheArchivesLayout() {
+        val dir = game("Game/Content/Paks")
+        assertEquals(mapOf("a.pak" to "a.pak", "hook.dll" to "hook.dll"), placed(dir, "a.pak", "hook.dll"))
+    }
+
+    @Test
+    fun aPakWithNoUnrealFolderStaysWhereTheArchiveHasIt() {
+        assertEquals("re_chunk_000.pak.patch_004.pak", placed(game(), "re_chunk_000.pak.patch_004.pak").values.single())
+        assertEquals("natives/STM/x.tex", placed(game(), "Mod/natives/STM/x.tex").values.single())
+    }
+
+    @Test
+    fun aFolderTheGameHasIsNotTakenForAWrapper() {
+        assertEquals("Levels/a.bin", placed(game("levels"), "Levels/a.bin").values.single())
+        assertEquals("a.bin", placed(game(), "Levels/a.bin").values.single())
+    }
+
+    @Test
+    fun aModIniFolderGoesInModsAndNeedsTheGamesLoader() {
+        val plan = NexusLayout.plan("", listOf("Modern Sonic/mod.ini", "Modern Sonic/Data/a.gif"), "m.zip", game()) as NexusLayout.Plan.Files
+        assertEquals(mapOf("Modern Sonic/mod.ini" to "mods/Modern Sonic/mod.ini", "Modern Sonic/Data/a.gif" to "mods/Modern Sonic/Data/a.gif"), plan.files)
+        assertEquals(true, plan.loader)
+    }
+
+    @Test
+    fun payday2ScriptsGoInModsAndReplacedFilesInOverrides() {
+        val dir = game("assets").apply { java.io.File(this, "payday2_win32_release.exe").writeText("") }
+        assertEquals("mods/HUD/lua/a.lua", placed(dir, "HUD/mod.txt", "HUD/lua/a.lua")["HUD/lua/a.lua"])
+        assertEquals("assets/mod_overrides/Gold AK/units/a.texture", placed(dir, "Gold AK/units/a.texture").values.single())
+        assertEquals("assets/mod_overrides/Gold AK/units/a.texture", placed(dir, "units/a.texture", "guis/b.texture", archive = "Gold AK.zip")["units/a.texture"])
+        assertEquals("assets/mod_overrides/X/a.texture", placed(dir, "mod_overrides/X/a.texture").values.single())
+    }
+
     private fun files(domain: String, vararg paths: String, archive: String = "mod.7z") =
         (NexusLayout.plan(domain, paths.toList(), archive) as NexusLayout.Plan.Files).files
 

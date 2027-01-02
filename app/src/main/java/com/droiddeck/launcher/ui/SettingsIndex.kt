@@ -53,7 +53,7 @@ internal class SettingsEntry(
         (!developer || DeveloperTools.on) && (!this.frost || frost) &&
             (!gameSpaceFan || com.droiddeck.launcher.power.GameSpaceFan.listed) &&
             (!discordPresence || com.droiddeck.launcher.discord.DiscordPresence.available) &&
-            (tab != NEXUS_TAB || com.droiddeck.launcher.nexus.NexusOAuth.available)
+            (subtab != NEXUS_TAB || com.droiddeck.launcher.nexus.NexusOAuth.available)
 
     val within: Int? get() = section?.title ?: tab?.let { railLabelIcon(it).first } ?: group
 
@@ -151,7 +151,10 @@ internal object SettingsIndex {
         SettingsEntry(SettingsPlace.TAB, R.string.rail_sync, tab = "sync", words = listOf("syncthing", "saves")),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_decky, tab = "decky", words = listOf("plugins", "plugin store", "homebrew", "loader")),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_companions, tab = COMPANIONS_TAB, words = listOf("dual screen", "bottom screen", "companion", "ddcompanion", "mods")),
-        SettingsEntry(SettingsPlace.TAB, R.string.rail_nexus, tab = NEXUS_TAB, words = listOf("nexus", "nexusmods", "mods", "mod manager", "skse", "smapi", "plugins")),
+        SettingsEntry(SettingsPlace.TAB, R.string.rail_mods, tab = MODS_TAB, words = listOf("mods", "mod", "modding", "mod manager", "gamebanana", "thunderstore", "modworkshop", "bepinex", "mod site")),
+        SettingsEntry(SettingsPlace.TAB, R.string.mods_settings_title, tab = MODS_TAB, subtab = MODS_SETTINGS, words = listOf("mods settings", "download folder", "mod downloads", "download location", "nsfw", "adult", "mature")),
+        SettingsEntry(SettingsPlace.TAB, R.string.rail_nexus, tab = MODS_TAB, subtab = NEXUS_TAB, words = listOf("nexus", "nexusmods", "mods", "mod manager", "skse", "smapi", "plugins")),
+        SettingsEntry(SettingsPlace.TAB, R.string.rail_jackify, tab = MODS_TAB, subtab = JACKIFY_TAB, words = listOf("jackify", "wabbajack", "modlist", "modlists", "mod organizer", "skyrim", "fallout")),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_boot_movies, tab = "boot-movies", words = listOf("startup movie", "boot video", "animation", "steamdeckrepo")),
         s(SettingsSection.GLASSES, R.string.setup_tab_glasses, "xreal", "viture", "vr", "ar"),
 

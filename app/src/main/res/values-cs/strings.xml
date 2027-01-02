@@ -3526,6 +3526,7 @@
     <string name="storage_droiddeck_uses">DroidDeck využívá %1$s. Změřeno %2$s.</string>
     <string name="storage_rescanning">měření znovu…</string>
     <string name="storage_other_apps">Ostatní aplikace pro Android</string>
+    <string name="storage_other_files">Ostatní soubory</string>
     <string name="storage_safe_now">Lze uvolnit hned</string>
     <string name="storage_safe_hint">Nevyužitá prostředí, zbytky, staré logy</string>
     <string name="storage_safe_hint_protected">Odhad nezahrnuje chráněné zbytkové prefixy; dialog čištění ukazuje, co lze uvolnit při zapnuté ochraně.</string>

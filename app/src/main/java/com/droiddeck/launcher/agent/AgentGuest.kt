@@ -323,7 +323,26 @@ object AgentGuest {
         return applied
     }
 
-    fun call(context: Context, request: JSONObject, timeoutMs: Long, trusted: Boolean = false): JSONObject {
+    /**
+     * Hands [staged] over as [published]. With [publishIf], that check and the hand-over happen under
+     * [SessionEvents.begin]'s lock, so no new session is counted in between; a new session resets the agent folder after
+     * it is counted, so a request handed over just before is never run there.
+     */
+    internal fun handOver(staged: File, published: File, publishIf: (() -> Boolean)? = null) {
+        val handed = if (publishIf == null) staged.renameTo(published) else synchronized(SessionState) {
+            if (!publishIf()) {
+                staged.delete()
+                throw AgentException("SESSION_CHANGED", "The session changed before the request was handed over")
+            }
+            staged.renameTo(published)
+        }
+        if (!handed) {
+            staged.delete()
+            throw AgentException("AGENT_UNAVAILABLE", "Could not hand the request to the guest agent")
+        }
+    }
+
+    fun call(context: Context, request: JSONObject, timeoutMs: Long, trusted: Boolean = false, publishIf: (() -> Boolean)? = null): JSONObject {
         if (!trusted && request.optString("kind") in setOf("exec", "cdp")) AgentAccess.requireCommands(context)
         if (!SessionState.running) throw AgentException("NO_ACTIVE_SESSION", "There is no running session")
         // These are answered by Steam's web helpers, which may be held while a game is in front.
@@ -337,10 +356,7 @@ object AgentGuest {
         val published = File(requests, "$id.json")
         val answer = File(answers, "$id.json")
         staged.writeText(request.toString())
-        if (!staged.renameTo(published)) {
-            staged.delete()
-            throw AgentException("AGENT_UNAVAILABLE", "Could not hand the request to the guest agent")
-        }
+        handOver(staged, published, publishIf)
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             if (answer.isFile) {

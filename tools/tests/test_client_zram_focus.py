@@ -490,6 +490,7 @@ DISPLAY=:0 STEAM_GAME_DISPLAY_0=:1
     def test_only_the_program_itself_goes_to_storage(self):
         small = {**self.PROGRAMS, 21: ('S:/g/Game.exe', 255, 1)}
         self.assertEqual([], self.program('', programs=small))
+        self.assertEqual([], self.program("printf 'Name: VmSwap: 900000 kB\\nVmSwap: 900000bad kB\\n' > /proc/21/status"))
         # A Linux program counts when this session started it.
         self.assertEqual('move:60 24 /var/tmp 1024 20', self.program('', programs={**small, 24: ('/opt/game', 256, 50)})[0])
         self.assertEqual([], self.program('', programs={**small, 24: ('/opt/game', 256, 1)}))
@@ -858,6 +859,22 @@ check "" "" " 413150"
         self.assertEqual('7000010|7000010|7000012 7000013 7000014 7000015 7000016 7000017 7000018 7000019',
                          self.scan_with_focus(tasks, self.focus((5, 413150, 7000018))))
 
+    def test_zram_usage_ignores_dead_processes_and_falls_back_to_resident_memory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = Path(tmp)
+            for pid, status in {
+                101: 'Name: VmSwap: 999999 kB\nVmRSS:\t4096 kB\nRssAnon: 1024 kB\nVmSwap: 512 kB\n',
+                102: 'VmRSS: 2048 kB\nVmSwap:\t1536 kB\n',
+                103: 'VmRSS: 1024 kB\nRssAnon: 0 kB\nVmSwap: 8192bad kB\n',
+                104: 'VmRSS: 512 kB\nRssAnon: -1 kB\nVmSwap: 0 kB\n',
+            }.items():
+                (proc / str(pid)).mkdir()
+                (proc / str(pid) / 'status').write_text(status)
+            source = function_source('dd_zram_usage').replace('/proc/$_p/status', tmp + '/$_p/status')
+            result = run_bash(source + '\nset -u\ndd_zram_usage 101 102 103 104 105\necho "$_dd_rss|$_dd_anon|$_dd_swap"')
+        self.assertEqual((0, ''), (result.returncode, result.stderr))
+        self.assertEqual(['5 processes, resident 7 MB, in zram 2 MB', '7680|3584|2048'], result.stdout.splitlines())
+
     def test_the_client_is_trimmed_largest_first(self):
         source = function_source('dd_largest_first')
         with tempfile.TemporaryDirectory() as tmp:
@@ -941,13 +958,15 @@ nap() {{
       printf 'line1\\nline2\\n' >> "$DD_DEBUG_DIR/session.log"
       mkdir -p {shlex.quote(str(proc))}/1001
       printf 'proc1\\n' > {shlex.quote(str(proc))}/1001/comm
-      printf 'cmd1\\0' > {shlex.quote(str(proc))}/1001/cmdline
+      printf '%s\\0' cmd1 a b c d e f g h > {shlex.quote(str(proc))}/1001/cmdline
+      mkdir -p {shlex.quote(str(proc))}/1100
       ;;
     2)
       printf 'part' >> "$DD_DEBUG_DIR/session.log"
       mkdir -p {shlex.quote(str(proc))}/1002
       printf 'proc2\\n' > {shlex.quote(str(proc))}/1002/comm
       printf 'cmd2\\0' > {shlex.quote(str(proc))}/1002/cmdline
+      printf '\\0%.0s' {{1..4096}} >> {shlex.quote(str(proc))}/1002/cmdline
       ;;
     3)
       mkdir -p {shlex.quote(str(proc))}/1003
@@ -1005,8 +1024,10 @@ echo kept >&2
 """
             result = run_bash(harness)
             self.assertEqual(0, result.returncode, result.stderr)
-            self.assertIn('kept', result.stderr)
+            self.assertEqual('kept\n', result.stderr)
             rows = [line.split('\t') for line in (dbg / 'processes.txt').read_text().splitlines()[1:]]
+        self.assertEqual('cmd1 a b c d e f g', rows[0][-1])
+        self.assertEqual('cmd2' + ' ' * 7, rows[1][-1])
         got = [(r[2], int(r[1])) for r in rows]
         self.assertEqual(
             [('1001', 2), ('1002', 3), ('1003', 3), ('1004', 3), ('1005', 4),

@@ -176,7 +176,7 @@ class MacProgramTest(unittest.TestCase):
 
     def test_a_macos_program_starts_in_machlator(self):
         launcher = "/Steam/compatibilitytools.d/.machlator/machlator-tool"
-        for head in (self.MAC, b"\xca\xfe\xba\xbe\x00\x00\x00\x02"):
+        for head in (self.MAC, b"\xca\xfe\xba\xbe\x00\x00\x00\x02", b"\xca\xfe\xba\xbf\x00\x00\x00\x02"):
             self.assertEqual(self.start(head), (None, [([launcher, "waitforexitandrun", "/Game/program", "-windowed"],
                                                         "/Steam/steamapps/compatdata/2733369024")]))
 
@@ -184,7 +184,8 @@ class MacProgramTest(unittest.TestCase):
         self.assertEqual(self.start(self.MAC, staged=False), (69, []))
 
     def test_every_other_program_starts_in_proton(self):
-        for head in (b"MZ\x90\x00\x03\x00\x00\x00", b"@echo off", b"\xca\xfe\xba\xbe\x00\x00\x00\x41", b""):
+        for head in (b"MZ\x90\x00\x03\x00\x00\x00", b"@echo off", b"\xca\xfe\xba\xbe\x00\x00\x00\x41",
+                     b"\xca\xfe\xba\xbf\x00\x00\x00\x00", b"\xca\xfe\xba\xbf\x01", self.MAC[:4], b""):
             (argv, _), = self.start(head)[1]
             self.assertEqual(argv[0], "/Steam/compatibilitytools.d/proton/proton")
 

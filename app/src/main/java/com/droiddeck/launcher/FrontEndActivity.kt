@@ -868,29 +868,36 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     private var gameSpaceOffered = false
 
     override fun startActivity(intent: Intent?) {
+        // Open Jackify asks for a desktop itself; an ended session screen still open would take the intent and start none.
+        if (intent?.component?.className == SessionActivity::class.java.name && intent.hasExtra(SessionService.EXTRA_OPEN_REQUEST) &&
+            !SessionState.running && (SessionState.closing || SessionState.phase == SessionPhase.STOPPING ||
+                (SessionState.phase in SESSION_ENDED && SessionState.closeEndedScreen != null))) {
+            awaitSessionEnd(intent, android.os.SystemClock.uptimeMillis() + SESSION_CLOSE_WAIT_MS)
+            return
+        }
         val compat = protons.protonBusyId != null || ProtonExtras.installInProgress
         val checkBusy = intent?.component?.className == SessionActivity::class.java.name &&
             SessionLaunchGate.shouldCheckBusyState(intent, SessionState.running)
         if (checkBusy) {
-            if (compatLaunch != null) return
+            if (compatLaunch != null) return turnDown(intent)
             when {
                 busy || LinuxRuntimeInstaller.isBusy() || saveBusy != null -> {
                     android.widget.Toast.makeText(this, R.string.main_wait_runtime, android.widget.Toast.LENGTH_SHORT).show()
-                    return
+                    return turnDown(intent)
                 }
                 SessionState.installing != null && !SessionState.running -> {
                     android.widget.Toast.makeText(this, R.string.main_wait_desktop_install, android.widget.Toast.LENGTH_SHORT).show()
-                    return
+                    return turnDown(intent)
                 }
                 compat -> Unit
                 pkgStage != null -> {
                     android.widget.Toast.makeText(this, R.string.main_wait_desktop_install, android.widget.Toast.LENGTH_SHORT).show()
-                    return
+                    return turnDown(intent)
                 }
             }
         }
         if (intent?.component?.className == SessionActivity::class.java.name) {
-            if (flood != null) return
+            if (flood != null) return turnDown(intent)
             val from = com.droiddeck.launcher.ui.LaunchOrigin.take()
             if (from != null && !SessionState.running && com.droiddeck.launcher.ui.Motion.scale != 0f) {
                 flood = PendingFlood(from, intent)
@@ -911,6 +918,19 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         }
     }
 
+    /** Records that [intent] will not start a session, so an Open Jackify waiting on its request ends at once. */
+    private fun turnDown(intent: Intent?) {
+        intent?.getStringExtra(SessionService.EXTRA_OPEN_REQUEST)?.let { SessionState.refusedRequest = it }
+    }
+
+    /** Records the launches still waiting as turned down, where they are dropped for good rather than handed on. */
+    private fun turnDownWaiting() {
+        turnDown(pendingSwitch)
+        turnDown(switchingTo)
+        turnDown(flood?.intent)
+        turnDown(compatLaunch?.intent)
+    }
+
     private fun launchFlooded(f: PendingFlood) {
         if (flood !== f) return
         if (busy || LinuxRuntimeInstaller.isBusy() || (SessionState.installing != null && !SessionState.running) ||
@@ -923,7 +943,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                 (protons.protonBusyId != null || ProtonExtras.installInProgress)) {
                 compatFlood = com.droiddeck.launcher.ui.Themes.byId(theme).signal
                 waitForCompat(f.intent)
-            }
+            } else turnDown(f.intent)
             return
         }
         val signal = com.droiddeck.launcher.ui.Themes.byId(theme).signal
@@ -932,7 +952,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     }
 
     private fun waitForCompat(next: Intent, menuInstall: Boolean = protons.protonBusyId != null) {
-        if (compatLaunch != null) return
+        if (compatLaunch != null) return turnDown(next)
         protons.yieldToLaunch(desktop = next.getStringExtra(SessionService.EXTRA_MODE) == SessionService.MODE_DESKTOP)
         com.droiddeck.launcher.ui.LaunchOrigin.take()
         com.droiddeck.launcher.ui.LaunchOrigin.flooding = null
@@ -963,7 +983,10 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                     return
                 }
                 compatLaunchPoll = null
-                if (problem != null) waiting.loading.showEnded(problem)
+                if (problem != null) {
+                    turnDown(waiting.intent)
+                    waiting.loading.showEnded(problem)
+                }
                 else {
                     compatLaunch = null
                     startActivity(waiting.intent)
@@ -972,6 +995,12 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         }
         compatLaunchPoll = poll
         poll.run()
+    }
+
+    /** The user ends the launch waiting on its runtime: it is turned down, then dropped. */
+    private fun abandonCompatLaunch() {
+        turnDown(compatLaunch?.intent)
+        cancelCompatLaunch()
     }
 
     private fun cancelCompatLaunch() {
@@ -1078,7 +1107,8 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         request.getStringExtra(com.droiddeck.launcher.stores.download.StoreDownloadService.EXTRA_NAV)?.let { navRequest = it; request.removeExtra(com.droiddeck.launcher.stores.download.StoreDownloadService.EXTRA_NAV) }
         request.data?.takeIf { com.droiddeck.launcher.nexus.NexusOAuth.available && com.droiddeck.launcher.nexus.NexusOAuth.isCallback(it) }?.let { uri ->
             if (fresh && request.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) com.droiddeck.launcher.nexus.NexusOAuth.receive(this, uri)
-            navRequest = com.droiddeck.launcher.ui.NEXUS_TAB
+            com.droiddeck.launcher.ui.ModsView.show(com.droiddeck.launcher.ui.ModsSection.NEXUS)
+            navRequest = com.droiddeck.launcher.ui.MODS_TAB
             shortcutLaunch = true
             request.data = null
             request.action = Intent.ACTION_MAIN
@@ -1088,7 +1118,8 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         }
         request.data?.takeIf { com.droiddeck.launcher.nexus.NexusOAuth.available }?.let(com.droiddeck.launcher.nexus.NexusInstaller::parseLink)?.let { link ->
             com.droiddeck.launcher.nexus.NexusInstaller.incoming = link
-            navRequest = com.droiddeck.launcher.ui.NEXUS_TAB
+            com.droiddeck.launcher.ui.ModsView.show(com.droiddeck.launcher.ui.ModsSection.NEXUS)
+            navRequest = com.droiddeck.launcher.ui.MODS_TAB
             shortcutLaunch = true
             request.data = null
             request.action = Intent.ACTION_MAIN
@@ -1110,9 +1141,11 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         }
         request.data?.takeIf { it.scheme == "droiddeck" && it.host == "settings" }?.let { uri ->
             val section = uri.pathSegments.firstOrNull()
-            val tabs = setOf("files", "storage", "sync", "downloads", "decky", "boot-movies", "npu") +
-                if (com.droiddeck.launcher.nexus.NexusOAuth.available) setOf("nexus") else emptySet()
-            navRequest = if (section in tabs) section
+            val tabs = setOf("files", "storage", "sync", "downloads", "decky", "boot-movies", "npu", com.droiddeck.launcher.ui.MODS_TAB)
+            // Links from before the Mods tab name the Nexus Mods tab, now its section.
+            val nexus = section == com.droiddeck.launcher.ui.NEXUS_TAB && com.droiddeck.launcher.nexus.NexusOAuth.available
+            if (nexus) com.droiddeck.launcher.ui.ModsView.show(com.droiddeck.launcher.ui.ModsSection.NEXUS)
+            navRequest = if (nexus) com.droiddeck.launcher.ui.MODS_TAB else if (section in tabs) section
                 else "settings:" + (com.droiddeck.launcher.ui.SettingsSection.of(section) ?: com.droiddeck.launcher.ui.SettingsSection.OVERVIEW).key
             shortcutLaunch = true
             request.data = null
@@ -1585,6 +1618,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                     } else {
                         switchPoll = null
                         switchingTo = null
+                        turnDown(next)
                         android.widget.Toast.makeText(this@FrontEndActivity, R.string.game_link_session_busy, android.widget.Toast.LENGTH_LONG).show()
                     }
                     return
@@ -1592,7 +1626,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                 switchPoll = null
                 switchingTo = null
                 if (com.droiddeck.launcher.stores.epic.EpicClient.uninstalling && opensEpicLauncher(next)) return
-                startSessionOrWait(next)
+                if (!startSessionOrWait(next)) turnDown(next)
             }
         }
         switchPoll = poll
@@ -2400,13 +2434,13 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                         com.droiddeck.launcher.ui.LaunchOrigin.flooding = null
                     }
                 }
-                androidx.activity.compose.BackHandler(compatLaunch != null) { cancelCompatLaunch() }
+                androidx.activity.compose.BackHandler(compatLaunch != null, ::abandonCompatLaunch)
                 compatLaunch?.loading?.let { loading ->
                     if (!loading.ended) com.droiddeck.launcher.ui.VeilRing()
                     com.droiddeck.launcher.ui.LoadingOverlay(
                         loading.step, loading.percent, loading.elapsed, getString(R.string.load_compat_hint), loading.ended,
                         loading.topic, loading.readable, title = getString(R.string.load_compat_title),
-                        onCancel = ::cancelCompatLaunch, onClose = ::cancelCompatLaunch,
+                        onCancel = ::abandonCompatLaunch, onClose = ::abandonCompatLaunch,
                         flood = compatFlood, onFlooded = { compatFlood = null },
                     )
                 }
@@ -2474,6 +2508,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     private fun supersedeUncommittedLaunch() {
         launchCoordinator.cancelAll()
         if (intent.action == SteamIntegration.ACTION_SETUP || GameLaunchIntent.accepts(intent.action)) {
+            turnDownWaiting()
             clearUndispatchedLaunch()
         } else {
             thawFlight?.let { it.ticket = launchCoordinator.beginLaunch() }
@@ -2483,6 +2518,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     private fun clearUncommittedUiLaunch() {
         queuedLaunch.clear()
         showPhantomGate = false
+        turnDownWaiting()
         clearUndispatchedLaunch()
     }
 
@@ -2711,7 +2747,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         if (com.droiddeck.launcher.ui.AgentPet.handleBack(this, event)) return true
         if (compatLaunch != null) {
             if (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_BUTTON_B) {
-                if (event.action == KeyEvent.ACTION_UP) cancelCompatLaunch()
+                if (event.action == KeyEvent.ACTION_UP) abandonCompatLaunch()
                 return true
             }
             if (!compatLaunch!!.loading.ended && event.keyCode !in listOf(

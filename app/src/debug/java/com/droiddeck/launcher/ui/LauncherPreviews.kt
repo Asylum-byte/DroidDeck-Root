@@ -35,7 +35,7 @@ import com.droiddeck.launcher.session.SessionPrefs
 
 /** The launcher as a whole: rail and page, opened on each tab through FrontEndState.navigate. */
 @Composable
-private fun Launcher(tab: String, games: List<com.droiddeck.launcher.frontend.Library.SteamGame> = sampleGames, ready: Boolean = true) =
+internal fun Launcher(tab: String, games: List<com.droiddeck.launcher.frontend.Library.SteamGame> = sampleGames, ready: Boolean = true) =
     PreviewHost { FrontEndScreen(sampleState(games = games, navigate = tab, ready = ready), sampleActions) }
 
 @DroidDeckPreviews @Composable private fun NpuFlowPreview() = NpuFlow(80)
@@ -527,7 +527,7 @@ private fun UpdatesDownloadPreview(paused: Boolean) = PreviewHost {
 private val storesLoaded = { com.droiddeck.launcher.stores.StoresState.accountsLoaded }
 
 /** Every preview above, for the render test. Add a case when adding a preview. */
-internal val previewCases: List<PreviewCase> = com.droiddeck.launcher.files.explorerPreviewCases + portsPreviewCases + componentsPreviewCases + nexusPreviewCases + statsArtworkPreviewCases + storagePreviewCases + listOf(
+internal val previewCases: List<PreviewCase> = com.droiddeck.launcher.files.explorerPreviewCases + portsPreviewCases + componentsPreviewCases + nexusPreviewCases + modsPreviewCases + statsArtworkPreviewCases + storagePreviewCases + listOf(
     PreviewCase("more-grid") { MoreLayout(rows = false) },
     PreviewCase("more-list") { MoreLayout(rows = true) },
     PreviewCase("npu-flow") { NpuFlowPreview() },

@@ -729,7 +729,12 @@ object PowerManager {
             val floor = IntArray(count) { autoFloor(hw, it, bound[it]) }
             val learned = PowerStore.learned(context, game, config.targetFps, config.bias)
             val initial = if (learned != null && learned.size == count) learned else bound.copyOf()
-            AutoGovernor(bound, floor, initial).also { governor = it }
+            val pinned = hw.clusters.indices.filterTo(mutableSetOf()) { i ->
+                val cluster = hw.clusters[i]
+                val min = saved?.limits?.cpu?.get(cluster.policy)?.minKhz ?: 0
+                floor[i] < bound[i] && min >= cluster.highest * 0.9
+            }
+            AutoGovernor(bound, floor, initial, pinnedCpus = pinned).also { governor = it }
         }
         if (g.tick(sample(hw, g.ceilings), config.targetFps, config.bias, config.batteryLimitC)) {
             PowerStore.saveLearned(context, game, config.targetFps, config.bias, g.ceilings)

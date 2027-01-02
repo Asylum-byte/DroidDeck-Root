@@ -3582,6 +3582,7 @@
     <string name="storage_droiddeck_uses">يستخدم DroidDeck %1$s. قيس في %2$s.</string>
     <string name="storage_rescanning">جارٍ القياس من جديد…</string>
     <string name="storage_other_apps">تطبيقات Android الأخرى</string>
+    <string name="storage_other_files">ملفات أخرى</string>
     <string name="storage_safe_now">يمكن تحريره الآن</string>
     <string name="storage_safe_hint">بيئات تشغيل غير مستخدمة وبقايا وسجلات قديمة</string>
     <string name="storage_safe_hint_protected">تستثني التقديرات بادئات الألعاب المتبقية المحمية؛ يعرض مربع التنظيف ما يمكن تحريره مع تفعيل الحماية.</string>

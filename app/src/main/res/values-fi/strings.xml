@@ -3470,6 +3470,7 @@
     <string name="storage_droiddeck_uses">DroidDeck käyttää %1$s. Mitattu %2$s.</string>
     <string name="storage_rescanning">mitataan uudelleen…</string>
     <string name="storage_other_apps">Muut Android-sovellukset</string>
+    <string name="storage_other_files">Muut tiedostot</string>
     <string name="storage_safe_now">Vapautettavissa nyt</string>
     <string name="storage_safe_hint">Käyttämättömät ajonaikaympäristöt, jäänteet, vanhat lokit</string>
     <string name="storage_safe_hint_protected">Arvio ei sisällä suojattuja jäljelle jääneitä pelupäätteitä; siivousikkuna näyttää, mitä voidaan vapauttaa suojauksen ollessa käytössä.</string>

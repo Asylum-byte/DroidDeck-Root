@@ -680,7 +680,12 @@ static void check_occlusion(void) {
         if (!offscreen) assert(logical_w == 1920 && logical_h == 1080);
         reset(); g_cur.scaling = 6;
         run_path(offscreen, layers, 2, NULL); check_input(1920, 1080);
-        assert(copy_count == 2);
+        assert(copy_count == 1 && recorded_draws[0].img == &image);
+        reset(); g_cur.scaling = 6;
+        layers[1].blend = 1;
+        run_path(offscreen, layers, 2, NULL);
+        assert(copy_count == 2 && recorded_draws[0].img == &background);
+        layers[1].blend = 0;
         reset();
         struct vkp_hdr_frame hdr = {0};
         run_path(offscreen, layers, 2, &hdr); check_input(1920, 1080);
@@ -757,6 +762,13 @@ static void check_overlay_barriers(void) {
         int last_cursor_draw = -1;
         for (int i = 0; i < copy_count; i++) if (recorded_draws[i].img == &cursor) last_cursor_draw = i;
         assert(last_cursor_draw >= 0 && released >= recorded_barrier_marks[last_cursor_draw]);
+        reset(); g_cur.scaling = 6;
+        struct vkp_draw hidden[] = {cursor_draw(), fullscreen()};
+        run_path(offscreen, hidden, 2, NULL);
+        assert(copy_count == 1 && recorded_draws[0].img == &image);
+        acquired = find_barrier(cursor.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        released = find_barrier(cursor.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL);
+        assert(acquired >= 0 && released > acquired);
     }
 }
 static void check_postprocessing(void) {
@@ -767,7 +779,7 @@ static void check_postprocessing(void) {
         assert(effects_source_draw(1920, 1080, layers, 2, &selected, &in_w, &in_h) == 2);
         assert(!effects_source_draw(1920, 1080, layers, 3, &selected, &in_w, &in_h));
         run_path(offscreen, layers, 3, NULL); check_input(1920, 1080);
-        assert(copy_count == 3);
+        assert(copy_count == 2 && recorded_draws[0].img == &image && recorded_draws[1].img == &cursor);
         for (int i = 0; i < copy_count; i++)
             assert(!recorded_after_effects[i] && recorded_targets[i] == g_scene.img);
     }
@@ -776,13 +788,16 @@ static void check_allocation(void) {
     fail_scene = 1;
     struct vkp_draw layers[] = {background_draw(), fullscreen()};
     run_path(0, layers, 2, NULL);
-    assert(effects_count == 0 && copy_count == 2);
-    assert(recorded_draws[0].img == &background && recorded_draws[1].img == &image);
-    assert(recorded_draws[0].dw == 640 && recorded_draws[0].dh == 480);
-    assert(recorded_draws[1].dw == 1920 && recorded_draws[1].dh == 1080);
-    assert(recorded_blits[0].dstOffsets[0].x == 40 && recorded_blits[0].dstOffsets[0].y == 30);
-    assert(recorded_blits[1].dstOffsets[1].x == 1920 && recorded_blits[1].dstOffsets[1].y == 1080);
+    assert(effects_count == 0 && copy_count == 1 && recorded_draws[0].img == &image);
+    assert(recorded_draws[0].dw == 1920 && recorded_draws[0].dh == 1080);
+    assert(recorded_blits[0].dstOffsets[1].x == 1920 && recorded_blits[0].dstOffsets[1].y == 1080);
     assert(target_w == 1920 && target_h == 1080);
+    reset(); fail_scene = 1;
+    layers[1].dw--;
+    run_path(0, layers, 2, NULL);
+    assert(effects_count == 0 && copy_count == 2 && recorded_draws[0].img == &background);
+    assert(recorded_draws[0].dw == 640 && recorded_draws[0].dh == 480);
+    assert(recorded_blits[0].dstOffsets[0].x == 40 && recorded_blits[0].dstOffsets[0].y == 30);
 }
 static void check_framegen_output(int scaling, int cas, int grading, int panel, int post_upscale) {
     reset(); framegen = 1; postprocessing = grading;

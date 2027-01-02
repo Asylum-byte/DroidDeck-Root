@@ -3875,6 +3875,8 @@ class SessionService : Service() {
         const val EXTRA_PROGRAM_ARGS = "programArgs"
         const val EXTRA_STEAM_UI = "steamUi"
         const val EXTRA_STEAM_URL = "steamUrl"
+        // Names the request that asked for a session, so the one who asked knows which session it started.
+        internal const val EXTRA_OPEN_REQUEST = "com.droiddeck.launcher.OPEN_REQUEST"
         // Set by the first-party Library play action on the private SessionActivity/Service path.
         // Never copied from an exported intent or Agent command.
         internal const val EXTRA_FRONTEND_STEAM_GAME = "com.droiddeck.launcher.FRONTEND_STEAM_GAME"

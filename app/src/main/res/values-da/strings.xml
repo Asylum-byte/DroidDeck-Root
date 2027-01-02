@@ -3470,6 +3470,7 @@
     <string name="storage_droiddeck_uses">DroidDeck bruger %1$s. Målt %2$s.</string>
     <string name="storage_rescanning">måler igen…</string>
     <string name="storage_other_apps">Andre Android-apps</string>
+    <string name="storage_other_files">Andre filer</string>
     <string name="storage_safe_now">Kan frigøres nu</string>
     <string name="storage_safe_hint">Ubrugte kørselsmiljøer, rester, gamle logfiler</string>
     <string name="storage_safe_hint_protected">Estimatet udelader beskyttede resterende præfikser; oprydningsdialogen viser, hvad der kan frigøres med beskyttelsen slået til.</string>
