@@ -234,7 +234,37 @@ class DroidDeckHudPanelTest {
         assertTrue(full().toString(), full().any { "RAM67%" in it })
         val noRam = full("showRAM" to "0")
         assertFalse(noRam.toString(), noRam.any { "RAM67%" in it })
-        assertTrue(noRam.toString(), noRam.any { "FPS0.0" in it })
+        assertTrue(noRam.toString(), noRam.any { it == "0.0fps" })
+        val noGraph = full("showFPSGraph" to "0")
+        assertTrue(noGraph.toString(), noGraph.any { "FPS0.0" in it })
+    }
+
+    @Test fun theGraphStaysWithTheFpsNumberWhereverItsRowWasMoved() {
+        for (size in DroidDeckHudSize.values()) {
+            fun graph(vararg settings: Pair<String, String>): RectF {
+                val app = RuntimeEnvironment.getApplication()
+                val parent = FrameLayout(app)
+                val view = DroidDeckHudView(app)
+                parent.addView(view)
+                parent.layout(0, 0, 4000, 1080)
+                view.applyConfig(DroidDeckHudConfig.encode(DroidDeckHudConfig.DEFAULTS + ("hudSize" to size.token) + settings))
+                view.showForTest(SNAPSHOT, "DXVK", 0L)
+                val lines = view.linesForTest()
+                if (size != DroidDeckHudSize.SIDE_STRIP && settings.none { it.first == "showFPS" }) {
+                    assertTrue("$size: $lines", lines.any { "0.0fps" in it })
+                    assertFalse("$size: $lines", lines.any { "FPS0.0" in it })
+                }
+                return RectF(requireNotNull(view.graphForTest()) { "$size $settings" })
+            }
+            val graphLast = size.rows - "showFPSGraph" + "showFPSGraph"
+            assertEquals("$size", graph(), graph("hudOrder" to "${size.token}:${graphLast.joinToString("|")}"))
+            val fpsLast = size.rows - "showFPS" + "showFPS"
+            val moved = graph("hudOrder" to "${size.token}:${fpsLast.joinToString("|")}")
+            if (size != DroidDeckHudSize.STRIP && size != DroidDeckHudSize.SIDE_STRIP) assertEquals("$size", graph(), moved)
+            assertFalse("$size without FPS", graph("showFPS" to "0").isEmpty)
+            val only = graph(*DroidDeckHudConfig.ORDER.map { it to "0" }.toTypedArray(), "showFPSGraph" to "1")
+            assertFalse("$size with nothing else", only.isEmpty)
+        }
     }
 
     @Test fun theSavedOrderDecidesTheRowOrder() {
