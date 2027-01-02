@@ -815,6 +815,17 @@ dropdown, every menu in FL Studio.
 A window without an app now takes the one set on another window of the same process, as it would under `reaper`. Steam's
 own process is left out. `tools/gamescope/tests/app-of-process.cpp` checks the rule.
 
+## 0168 Steam's overscan scale applies only to an external screen
+
+Steam publishes `STEAM_SCREEN_SCALE` on the root window to shrink the picture inside a TV's overscan. gamescope
+multiplied every window's scale by it on any screen. The nested Wayland backend always reports an internal screen,
+and Steam offers no control there to put the value back, so a value Steam had stored (0.86 on an AYN Odin 3, 0.98
+in armada-os/armada#557) kept the Steam UI and every game inset with black borders on all four sides. The value now
+counts only while the current screen is external, and it is read again whenever the screen type differs from the one
+it was last read for, including after a connector change made inside a failed present, so moving between a built-in
+and an external DRM screen applies or drops it. Magnification (`STEAM_SCREEN_MAGNIFICATION`)
+is read as before. `tools/tests/test_gamescope_overscan_screen_type.py` covers the rule and every place that sets it.
+
 ## 1000 Wayland backend skips repeated detaches of empty child planes
 
 Gamescope presents a null buffer on each unused plane. A frame using only the base layer can
