@@ -352,7 +352,7 @@ static int parse(const struct wlp_msg *m, const uint32_t *w, size_t nwords, stru
   return at == nwords ? 0 : -1;
 }
 
-static void side_queue(struct side *sd, const uint32_t *words, size_t nwords, const int *fds, int nfds) {
+static void side_queue_fds(struct side *sd, const uint32_t *words, size_t nwords, int *fds, int nfds, int take_fds) {
   struct chunk *c = sd->out_tail;
   if (!c || c->nfds + nfds > MAX_FDS_OUT || c->len > 65536 || c->off) {
     if (sd->spare) {
@@ -371,7 +371,22 @@ static void side_queue(struct side *sd, const uint32_t *words, size_t nwords, co
   }
   memcpy(c->data + c->len, words, nwords * 4);
   c->len += nwords * 4;
-  for (int i = 0; i < nfds; i++) c->fds[c->nfds++] = fcntl(fds[i], F_DUPFD_CLOEXEC, 64);
+  for (int i = 0; i < nfds; i++) {
+    if (take_fds) {
+      c->fds[c->nfds++] = fds[i];
+      fds[i] = -1;
+    } else {
+      c->fds[c->nfds++] = fcntl(fds[i], F_DUPFD_CLOEXEC, 64);
+    }
+  }
+}
+
+static void side_queue(struct side *sd, const uint32_t *words, size_t nwords, const int *fds, int nfds) {
+  side_queue_fds(sd, words, nwords, (int *)fds, nfds, 0);
+}
+
+static void side_queue_take(struct side *sd, const uint32_t *words, size_t nwords, int *fds, int nfds) {
+  side_queue_fds(sd, words, nwords, fds, nfds, 1);
 }
 
 // Returns 0 when everything went out, 1 when the socket is full, -1 when it failed.
@@ -640,7 +655,7 @@ static void on_request(struct conn *k, uint32_t *w, size_t nwords, int *fds, int
   struct obj *o = obj_get(k, id);
   if (!o || !o->iface || opcode >= (uint32_t)o->iface->nreq) {
     if (verbose) say("request %u on unknown object %u", opcode, id);
-    side_queue(&k->s, w, nwords, fds, nfds);
+    side_queue_take(&k->s, w, nwords, fds, nfds);
     return;
   }
   const struct wlp_msg *m = &o->iface->req[opcode];
@@ -649,7 +664,7 @@ static void on_request(struct conn *k, uint32_t *w, size_t nwords, int *fds, int
   if (!p) {
     if (parse(m, w, nwords, &local_p) != 0) {
       say("malformed %s.%s", o->iface->name, m->name);
-      side_queue(&k->s, w, nwords, fds, nfds);
+      side_queue_take(&k->s, w, nwords, fds, nfds);
       return;
     }
     p = &local_p;
@@ -763,7 +778,7 @@ static void on_request(struct conn *k, uint32_t *w, size_t nwords, int *fds, int
         }
     }
   }
-  if (!k->s.dead && !k->replaying) side_queue(&k->s, w, nwords, fds, nfds);
+  if (!k->s.dead && !k->replaying) side_queue_take(&k->s, w, nwords, fds, nfds);
 }
 
 static struct glob *glob_by(struct obj *reg, int server, uint32_t name) {
@@ -791,7 +806,7 @@ static uint32_t glob_fresh_cname(struct obj *reg) {
 /* ------------------------------------------------------------- events */
 
 static void queue_client(struct conn *k, uint32_t *w, size_t nwords, int *fds, int nfds) {
-  side_queue(&k->c, w, nwords, fds, nfds);
+  side_queue_take(&k->c, w, nwords, fds, nfds);
 }
 
 static void on_event(struct conn *k, uint32_t *w, size_t nwords, int *fds, int nfds, const struct parsed *pre) {

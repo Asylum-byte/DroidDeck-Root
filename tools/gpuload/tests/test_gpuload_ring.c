@@ -64,7 +64,6 @@ int main(void) {
            mine[0].pCommandBuffers[1] == app[0] && mine[0].pCommandBuffers[2] == app[1] &&
            mine[0].pCommandBuffers[3] == r.slot[0].end);
     assert(mine[1].commandBufferCount == 0 && mine[2].commandBufferCount == 1 && mine[2].pCommandBuffers == app);
-    free(mine);
 
     assert(gpuload_ring_harvest(&r, &v) == 0 && r.inflight == 1);  // not finished yet
     finish(0, 1000, 1192);                                           // 192 ticks = 10 us
@@ -75,13 +74,11 @@ int main(void) {
     assert(used == 1 && r.inflight == 1);
     gpuload_ring_unwind(&r, used);
     assert(r.inflight == 0 && r.next == 1);
-    free(mine);
 
     // Fill the ring: the 65th batch goes out untimed.
-    for (int i = 0; i < GPULOAD_RING; i++) { mine = gpuload_ring_wrap(&r, 1, batches, &used); assert(used == 1); free(mine); }
+    for (int i = 0; i < GPULOAD_RING; i++) { mine = gpuload_ring_wrap(&r, 1, batches, &used); assert(used == 1); }
     mine = gpuload_ring_wrap(&r, 1, batches, &used);
     assert(used == 0 && mine[0].commandBufferCount == 2);
-    free(mine);
 
     // Slot 0 comes round again: until the GPU resets it, it still shows the old pair, which must not count twice.
     // Slots 1..63 finish after a counter restart (smaller ticks than slot 0's old pair); each still counts.

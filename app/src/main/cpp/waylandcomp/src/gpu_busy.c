@@ -34,7 +34,6 @@ static VkResult VKAPI_CALL timed_submit(VkQueue queue, uint32_t count, const VkS
     VkResult r = g_submit(queue, count, mine ? mine : infos, fence);
     if (mine && r != VK_SUCCESS) gpuload_ring_unwind(&g_ring, used);
     pthread_mutex_unlock(&g_lock);
-    free(mine);
     return r;
 }
 
