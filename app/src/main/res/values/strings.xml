@@ -1876,6 +1876,9 @@
     <string name="content_also_in">Also in %1$s</string>
     <string name="content_page_gone">That page is gone. Pick a section on the left.</string>
     <string name="content_open_desktop">Open desktop</string>
+    <string name="content_open_terminal">Open terminal</string>
+    <string name="terminal_session">Terminal session</string>
+    <string name="terminal_hint">A shell in the Linux session, with no desktop or Steam login needed.</string>
     <string name="content_install_open_desktop">Install &amp; open desktop</string>
     <string name="desktop_remove_title">Uninstall desktop</string>
     <string name="desktop_remove_text">Remove the desktop and its bundled apps. Keep games, added apps, settings and shared libraries.</string>
@@ -1994,6 +1997,7 @@
     <string name="rail_steam">Steam</string>
     <string name="rail_games">Library</string>
     <string name="rail_desktop">Desktop</string>
+    <string name="rail_terminal">Terminal</string>
     <string name="rail_store">Store</string>
     <string name="rail_components">Components</string>
     <string name="rail_apps">Apps</string>
@@ -2260,9 +2264,11 @@
     <string name="session_swap_failed">Swap failed: %1$s</string>
     <string name="session_profile_save_failed">Profile save failed: %1$s</string>
     <string name="session_desktop_paused">The desktop is paused</string>
+    <string name="session_terminal_paused">The terminal is paused</string>
     <string name="session_named_paused">%1$s is paused</string>
     <string name="session_program_paused">The program is paused</string>
     <string name="session_starting_desktop">Starting the desktop</string>
+    <string name="session_starting_terminal">Starting the terminal</string>
     <string name="session_starting_named">Starting %1$s</string>
     <string name="session_starting_program">Starting the program</string>
     <string name="session_no_logs">No logs for this session.</string>
@@ -2292,6 +2298,7 @@
     <string name="session_ended_named">%1$s stopped unexpectedly. Share the logs with a bug report, or try again.</string>
     <string name="session_ended_program">The program stopped unexpectedly. Share the logs with a bug report, or try again.</string>
     <string name="session_ended_desktop">The desktop stopped unexpectedly. Share the logs with a bug report, or try again.</string>
+    <string name="session_ended_terminal">The terminal stopped unexpectedly. Share the logs with a bug report, or try again.</string>
     <string name="session_ended_detail">Exit status %1$d · %2$s</string>
     <string name="session_ended_no_log">no log</string>
     <plurals name="session_hint_enosys">

@@ -262,8 +262,13 @@ class SessionService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_AUXILIARY_EXITED -> {
+                val pid = intent.getIntExtra(EXTRA_AUXILIARY_PID, -1)
                 synchronized(auxiliaryProcessesLock) {
-                    auxiliaryProcesses.remove(intent.getIntExtra(EXTRA_AUXILIARY_PID, -1))
+                    auxiliaryProcesses.remove(pid)
+                }
+                if (SessionState.running && SessionState.mode == MODE_TERMINAL && pid > 1 && pid == SessionTerminal.shellPid()) {
+                    Log.i(TAG, "terminal shell exited; stopping the session")
+                    stopSession(0)
                 }
                 return START_NOT_STICKY
             }
@@ -817,7 +822,9 @@ class SessionService : Service() {
         val fastPathAt = guest.size
 
         val pulse = SessionEvents.step("audio") { startAudio(guest, sessionDir, directAudioPack) }
-        SessionEvents.step("vk-bridge") { startVkBridge(guest, sessionDir) }
+        // A terminal session shows no frames; without a frame the bridge exits uncleanly after 60s and
+        // would leave the no-frame preference behind.
+        if (SessionState.mode != MODE_TERMINAL) SessionEvents.step("vk-bridge") { startVkBridge(guest, sessionDir) }
         val tegraSteam = SessionState.mode == MODE_STEAM && SessionPrefs.steamClientArch(this) == "arm64"
         val tegraVirglEnabled = android.provider.Settings.Global.getInt(contentResolver, "droiddeck_tegra_virgl", 0) == 1
         if ((tegraSteam || SessionState.mode == MODE_RUN) && com.droiddeck.launcher.core.DeviceSupport.switchTegra() &&
@@ -832,7 +839,7 @@ class SessionService : Service() {
                 guest.add("DD_TEGRA_VIRGL_SOCKET=${LinuxRuntime.GUEST_RUNTIME_DIR}/${socket.name}")
             }
         }
-        if (VenusComponent.wanted(this)) {
+        if (VenusComponent.wanted(this) && SessionState.mode != MODE_TERMINAL) {
             components.add(VenusComponent(File(sessionDir, "venus.log")).also { it.attach(this) })
         }
         if (steamHere) {
@@ -1284,7 +1291,9 @@ class SessionService : Service() {
                 helperRoots = {
                     components.mapNotNull { it.suspendPid().takeIf { pid -> pid > 1 } } +
                         listOfNotNull(BottomDesktop.suspendPid.takeIf { it > 1 }) +
-                        (if (workers > 0) com.droiddeck.launcher.runtime.GuestWorkers.guestPids(workers) else emptyList())
+                        (if (workers > 0) com.droiddeck.launcher.runtime.GuestWorkers.guestPids(workers) else emptyList()) +
+                        // The terminal's shell is forked by the app, outside the session tree.
+                        (if (SessionState.mode == MODE_TERMINAL) listOfNotNull(SessionTerminal.shellPid().takeIf { it > 1 }) else emptyList())
                 },
                 suspendAudio = {
                     val relay = components.firstNotNullOfOrNull { it as? DirectAudioRelayComponent }
@@ -1488,7 +1497,7 @@ class SessionService : Service() {
         guest.add("MESA_LOADER_DRIVER_OVERRIDE=zink")
         guest.add("GALLIUM_DRIVER=zink")
         guest.add("LIBGL_KOPPER_DRI2=true")
-        val venus = VenusComponent.wanted(this)
+        val venus = VenusComponent.wanted(this) && SessionState.mode != MODE_TERMINAL
         if (venus) {
             VenusComponent.guestEnv(this).forEach { guest.add(it) }
         } else {
@@ -3858,6 +3867,7 @@ class SessionService : Service() {
         const val MODE_STEAM = "steam"
         const val MODE_DESKTOP = "lxqt"
         const val MODE_RUN = "run"
+        const val MODE_TERMINAL = "term"
         const val EXTRA_PROGRAM = "program"
         private const val RUN_STATUS = "run-status"
         private const val GAMESCOPE_STATUS = "gamescope-status"

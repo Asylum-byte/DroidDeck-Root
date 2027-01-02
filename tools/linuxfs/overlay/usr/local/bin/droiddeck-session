@@ -899,6 +899,10 @@ fi
 
 if [ -z "${DD_INSIDE:-}" ]; then
   unset DD_ARM_SETUP DD_ARM_WORKER
+  if [ "$mode" = term ]; then
+    step "starting the terminal"
+    exec sleep 2147483647
+  fi
   if [ "$mode" = steam ] && [ "${DD_TEGRA_XWAYLAND:-0}" != 1 ] && [[ ${DD_GAMESCOPE_BACKEND:-wayland} = @(wayland|sdl|drm) ]]; then
     steam_root=$XDG_DATA_HOME/Steam
     if [ -z "${DD_DESKTOP:-}" ] && [ "${DD_STEAM_CLIENT_ARCH:-}" != x86_64 ] && [ -x "$steam_root/steamrtarm64/steam" ] &&

@@ -55,6 +55,7 @@ private fun NpuFlow(percent: Int) = PreviewHost {
 
 @DroidDeckPreviews @Composable private fun SteamTabPreview() = Launcher("steam")
 @DroidDeckPreviews @Composable private fun RemoteControllerPreview() = Launcher("remote-controller")
+@DroidDeckPreviews @Composable private fun TerminalTabPreview() = Launcher("terminal")
 @DroidDeckPreviews @Composable private fun SteamEmptyPreview() = Launcher("steam", games = emptyList())
 @DroidDeckPreviews @Composable private fun LibraryPreview() = Launcher("games")
 @DroidDeckPreviews @Composable private fun LibraryEmptyPreview() = Launcher("games", games = emptyList())
@@ -458,6 +459,7 @@ internal val previewCases: List<PreviewCase> = com.droiddeck.launcher.files.expl
     PreviewCase("npu-resolution") { NpuResolutionPreview() },
     PreviewCase("steam-tab") { Launcher("steam") },
     PreviewCase("remote-controller") { Launcher("remote-controller") },
+    PreviewCase("terminal") { Launcher("terminal") },
     PreviewCase("steam-tab-hibernated") { PreviewHost { FrontEndScreen(sampleState(navigate = "steam", frozen = samplePicture()), sampleActions) } },
     PreviewCase("steam-tab-signed-in") {
         PreviewHost { FrontEndScreen(sampleState(navigate = "steam", offlineAccount = ""), sampleActions) }

@@ -1954,6 +1954,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                             android.widget.Toast.makeText(this, R.string.game_link_copied, android.widget.Toast.LENGTH_SHORT).show()
                         },
                         onDesktop = { startDesktopSession() },
+                        onTerminal = { startTerminalSession() },
                         onEmulator = { e -> launchProgram(e.program) },
                         onUserApp = { app -> launchUserApp(app) },
                         onUserAppShortcut = { app -> com.droiddeck.launcher.frontend.UserAppShortcuts.pin(this, app) },
@@ -2556,6 +2557,17 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         beginUiLaunch()
         return startSession(Intent(this, SessionActivity::class.java)
             .putExtra(SessionService.EXTRA_MODE, SessionService.MODE_DESKTOP))
+    }
+
+    private fun startTerminalSession(): Boolean {
+        beginUiLaunch()
+        val next = Intent(this, SessionActivity::class.java)
+            .putExtra(SessionService.EXTRA_MODE, SessionService.MODE_TERMINAL)
+        if (SessionState.running && !SessionState.closing) {
+            pendingSwitch = next
+            return true
+        }
+        return startSession(next)
     }
 
     private fun startSteamSession(steamVr: Boolean = false) {
@@ -4220,6 +4232,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         }
         runningLabel = if (SessionState.running) when (SessionState.mode) {
             SessionService.MODE_DESKTOP -> getString(R.string.rail_desktop)
+            SessionService.MODE_TERMINAL -> getString(R.string.rail_terminal)
             SessionService.MODE_RUN -> Library.nameForProgram(SessionState.program)
                 ?: SessionState.program?.substringAfterLast('/')?.substringBefore('.') ?: getString(R.string.main_running_program)
             else -> "Steam"

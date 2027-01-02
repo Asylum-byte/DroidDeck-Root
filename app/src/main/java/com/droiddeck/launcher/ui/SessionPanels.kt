@@ -196,6 +196,7 @@ class SessionTerminalPanel(context: Context, private val keepShell: Boolean = fa
         override fun onEmulatorSet() {
             terminalView?.onScreenUpdated()
             registerTerminalPid()
+            if (!keepShell) SessionTerminal.publishShellPid(terminalSession?.pid ?: -1)
         }
     }
 }
