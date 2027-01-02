@@ -217,6 +217,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     private var paceCores by mutableStateOf(true)
     private var steamSleep by mutableStateOf(false)
     private var gpuClockPin by mutableStateOf(false)
+    private var forkModded by mutableStateOf(true)
     private var rootAutoPhantom by mutableStateOf(true)
     private var rootChroot by mutableStateOf(false)
     private var rootSoftThrottle by mutableStateOf(false)
@@ -3850,7 +3851,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             fsyncFirst = fsyncFirst,
             gamescopeRealtime = gamescopeRealtime,
             gpuClockPin = gpuClockPin,
-            rootAutoPhantom = rootAutoPhantom, rootChroot = rootChroot, rootSoftThrottle = rootSoftThrottle,
+            forkModded = forkModded, rootAutoPhantom = rootAutoPhantom, rootChroot = rootChroot, rootSoftThrottle = rootSoftThrottle,
             matchRefresh = matchRefresh,
             rootWattTargetTenths = rootWattTargetTenths, rootQuietBackground = rootQuietBackground, rootSteamThrottle = rootSteamThrottle, sessionBrightness = sessionBrightness,
             steamUiLite = steamUiLite,
@@ -3870,6 +3871,14 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             onFsyncFirst = { on -> SessionPrefs.setFsyncFirst(this, on); fsyncFirst = on },
             onGamescopeRealtime = { on -> SessionPrefs.setGamescopeRealtime(this, on); gamescopeRealtime = on },
             onGpuClockPin = { on -> SessionPrefs.setGpuClockPin(this, on); gpuClockPin = on },
+            onForkModded = { on ->
+                com.droiddeck.launcher.session.ForkMode.choose(this, on)
+                forkModded = on
+                rootQuietBackground = SessionPrefs.rootQuietBackground(this)
+                rootSteamThrottle = SessionPrefs.rootSteamThrottle(this)
+                rootSoftThrottle = SessionPrefs.rootSoftThrottle(this)
+                if (SessionState.running) android.widget.Toast.makeText(this, R.string.fork_mode_next_session, android.widget.Toast.LENGTH_LONG).show()
+            },
             onRootAutoPhantom = { on ->
                 SessionPrefs.setRootAutoPhantom(this, on); rootAutoPhantom = on
                 if (on) Thread({
@@ -4255,6 +4264,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         steamSleep = SessionPrefs.steamSleep(this)
         steamClientArch = SessionPrefs.steamClientArch(this)
         gpuClockPin = SessionPrefs.gpuClockPin(this)
+        forkModded = SessionPrefs.forkModded(this)
         rootAutoPhantom = SessionPrefs.rootAutoPhantom(this)
         rootChroot = SessionPrefs.rootChroot(this)
         rootSoftThrottle = SessionPrefs.rootSoftThrottle(this)

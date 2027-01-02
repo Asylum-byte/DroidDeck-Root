@@ -4272,14 +4272,17 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
      */
     private fun gameDisplayFps(): Int {
         val game = SessionState.liveFpsLimit.takeIf { it > 0 } ?: SessionState.gameFpsLimit
-        if (game <= 0 || !SessionPrefs.matchRefreshToGame(this) || mirrorRefreshLimit() > 0) return 0
+        if (game <= 0 || !matchesRefreshToGame() || mirrorRefreshLimit() > 0) return 0
         val frameGenOff = runCatching { com.droiddeck.launcher.gpu.FrameGen.mode(this).engine == com.droiddeck.launcher.gpu.FrameGen.Mode.OFF.engine }.getOrDefault(false)
         return if (frameGenOff) game else 0
     }
 
+    private fun matchesRefreshToGame() =
+        com.droiddeck.launcher.session.ForkMode.active(this) && SessionPrefs.matchRefreshToGame(this)
+
     /** A fixed, lower brightness for the session saves power in the panel; 0 leaves the system's alone. */
     private fun applySessionBrightness() {
-        val percent = SessionPrefs.sessionBrightnessPercent(this)
+        val percent = if (com.droiddeck.launcher.session.ForkMode.active(this)) SessionPrefs.sessionBrightnessPercent(this) else 0
         val wanted = if (percent in 1..100) percent / 100f else android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         if (window.attributes.screenBrightness != wanted) window.attributes = window.attributes.apply { screenBrightness = wanted }
     }
@@ -4321,7 +4324,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         val paced = PerfMode.pacedRate(ownLimit, guestFrameRate, guestRefresh, contentCadence.rate)
             .takeIf { it > 0 } ?: gameDisplayFps()
         val content = PerfMode.contentRate(paced, frameGenFactor, frameGenTarget)
-        val preferLow = ownLimit <= 0 && frameGenFactor <= 1 && SessionPrefs.matchRefreshToGame(this)
+        val preferLow = ownLimit <= 0 && frameGenFactor <= 1 && matchesRefreshToGame()
         val requested = PerfMode.requestedRefresh(ownLimit, guestRefresh, frameGenFactor, frameGenTarget)
         if (glassesScreen == null && !bottomOutputActive && panelHold.hasHoldState) {
             val ratesChanged = panelHold.onAvailableRatesChanged(PerfMode.panelRates(this, mirrorRefreshLimit()))

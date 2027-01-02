@@ -1,6 +1,7 @@
 package com.droiddeck.launcher.agent
 
 import android.content.Context
+import com.droiddeck.launcher.session.ForkMode
 import com.droiddeck.launcher.session.RootGameProfiles
 import com.droiddeck.launcher.session.RootPerfProfile
 import com.droiddeck.launcher.session.RootPowerBridge
@@ -17,7 +18,20 @@ import java.io.File
 internal object AgentRoot {
     private const val INHERIT = RootGameProfiles.INHERIT
 
-    fun handle(context: Context, request: JSONObject): JSONObject = when (val op = request.optString("op", "status")) {
+    fun handle(context: Context, request: JSONObject): JSONObject {
+        val op = request.optString("op", "status")
+        if (op == "global") request.optJSONObject("values")?.takeIf { it.has("modded") }?.let { v ->
+            ForkMode.choose(context, v.getBoolean("modded"))
+            v.remove("modded")
+        }
+        val changes = op == "set" || op == "trial" || (op == "fan" && request.has("on")) ||
+            (op == "global" && (request.optJSONObject("values")?.length() ?: 0) > 0)
+        if (changes && !ForkMode.active(context)) throw AgentException("ORIGINAL_MODE",
+            "DroidDeck runs as Original; switch to Modded (Settings, Performance) and start a new session")
+        return answer(context, request, op)
+    }
+
+    private fun answer(context: Context, request: JSONObject, op: String): JSONObject = when (op) {
         "status" -> status(context)
         "games" -> games(context)
         "get" -> profile(context, scope(request))
@@ -263,6 +277,7 @@ internal object AgentRoot {
                 .put("brightness", SessionPrefs.sessionBrightnessPercent(context))
                 .put("gameCpus", SessionPrefs.gameCpus(context))
                 .put("clientCpus", if (SessionPrefs.clientCpusOverride(context)) SessionPrefs.clientCpus(context) else ""))
+            .put("modded", ForkMode.chosen(context)).put("moddedNow", ForkMode.active(context))
             .put("steamThrottled", com.droiddeck.launcher.session.RootSteamThrottle.active)
             .put("fpsRates", JSONArray(runCatching { com.droiddeck.launcher.session.LiveFpsLimit.achievable(context) }.getOrDefault(emptyList())))
             .put("coreGhz", JSONArray(com.droiddeck.launcher.core.CpuCores.all.map { com.droiddeck.launcher.core.CpuCores.maxGhz(it) ?: 0.0 }))

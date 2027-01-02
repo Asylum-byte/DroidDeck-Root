@@ -811,6 +811,7 @@ class SessionService : Service() {
             return
         }
         val sessionLog = File(sessionDir, "session.log")
+        ForkMode.sessionStarted(this)
         // Root fork: the proot-free start (upstream's default since 2026-11-22) takes precedence over chroot.
         val prootLine = if (com.droiddeck.launcher.runtime.NativeGuest.enabled(this)) "== native userland (no proot)" +
             (if (com.droiddeck.launcher.runtime.ChrootMode.active(this)) "; chroot switch ignored" else "")
@@ -827,6 +828,7 @@ class SessionService : Service() {
             Log.i(TAG, line)
             runCatching { synchronized(sessionLog) { sessionLog.appendText("== $line\n") } }
         }
+        rootLine("DroidDeck ${if (ForkMode.active(this)) "Modded" else "Original"}")
         Thread({ rootLine(RootPerfProfile.start(this)) }, "root-perf-start").start()
         RootGameProfiles.watch(this, File(filesDir, ".wayland-rt"), rootLine)
         RootSoftThrottle.start(this, rootLine)
@@ -906,6 +908,7 @@ class SessionService : Service() {
         }
 
         guest.add("DD_WIDTH=" + size.first)
+        if (!ForkMode.active(this)) guest.add("DROIDDECK_FORK=original")
         guest.add("DD_HEIGHT=" + size.second)
         if (noSteamGame()) runCatching {
             val scope = NoSteamLaunch.scopeOf(SessionState.program, SessionState.programArgs) { NoSteamLaunch.battleNetTitleScope(this, it) }
@@ -3480,6 +3483,7 @@ class SessionService : Service() {
         RootGameProfiles.unwatch()
         Thread({ RootPerfProfile.stop(this) }, "root-perf-stop").start()
         Thread({ RootGameBoost.stop(this) }, "root-boost-stop").start()
+        ForkMode.sessionEnded()
         GameThreadHints.stop()
         DisplayCores.stop()
         runCatching { com.droiddeck.launcher.power.PowerManager.onSessionStop(this) }

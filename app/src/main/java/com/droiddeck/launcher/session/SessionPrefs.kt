@@ -1531,6 +1531,13 @@ object SessionPrefs {
         prefs(context).edit().putBoolean("mountSharedStorage", on).apply()
     }
 
+    /** Root fork: the fork's own features on (modded) or the app as upstream ships it; see [ForkMode]. */
+    fun forkModded(context: Context): Boolean = prefs(context).getBoolean("forkModded", true)
+
+    fun setForkModded(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("forkModded", on).apply()
+    }
+
     fun rootAutoPhantom(context: Context): Boolean = prefs(context).getBoolean("rootAutoPhantom", true)
 
     fun setRootAutoPhantom(context: Context, on: Boolean) {

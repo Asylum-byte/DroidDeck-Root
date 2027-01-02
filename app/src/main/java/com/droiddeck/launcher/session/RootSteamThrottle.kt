@@ -30,7 +30,7 @@ object RootSteamThrottle {
     /** Called when a game starts or exits. */
     @Synchronized
     fun game(context: Context, running: Boolean) {
-        if (!running || !SessionPrefs.rootSteamThrottle(context)) { release(); return }
+        if (!running || !ForkMode.active(context) || !SessionPrefs.rootSteamThrottle(context)) { release(); return }
         if (thread != null) return
         thread = Thread({ loop() }, "root-steam-throttle").apply { isDaemon = true; start() }
     }

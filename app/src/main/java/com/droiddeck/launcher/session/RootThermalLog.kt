@@ -40,7 +40,7 @@ object RootThermalLog {
     @Synchronized
     fun start(context: Context) {
         stop()
-        if (!RootShell.available()) return
+        if (!ForkMode.active(context) || !RootShell.available()) return
         val app = context.applicationContext
         val dir = dir(app).apply { mkdirs() }
         dir.listFiles { f -> f.name.endsWith(".csv") }?.sortedByDescending { it.name }?.drop(KEEP - 1)?.forEach { it.delete() }

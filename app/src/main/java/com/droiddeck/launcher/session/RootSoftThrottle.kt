@@ -46,7 +46,8 @@ object RootSoftThrottle {
     @Volatile var fpsLimit: Int = 0
         private set
 
-    fun wanted(context: Context): Boolean = SessionPrefs.rootSoftThrottle(context) || SessionPrefs.rootWattTargetTenths(context) > 0
+    fun wanted(context: Context): Boolean = ForkMode.active(context) &&
+        (SessionPrefs.rootSoftThrottle(context) || SessionPrefs.rootWattTargetTenths(context) > 0)
 
     @Synchronized
     fun start(context: Context, report: (String) -> Unit) {

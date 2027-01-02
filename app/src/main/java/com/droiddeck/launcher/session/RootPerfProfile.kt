@@ -35,7 +35,7 @@ object RootPerfProfile {
     @Synchronized
     fun start(context: Context): String {
         if (File(context.filesDir, SNAPSHOT).exists() && RootShell.known()) restore(context)
-        if (!SessionPrefs.rootQuietBackground(context)) return "root: background cores unchanged"
+        if (!ForkMode.active(context) || !SessionPrefs.rootQuietBackground(context)) return "root: background cores unchanged"
         if (!RootShell.available()) return "root: no root, background cores left alone"
         restore(context)
         val cores = backgroundCores() ?: return "root: no second CPU cluster for background apps"

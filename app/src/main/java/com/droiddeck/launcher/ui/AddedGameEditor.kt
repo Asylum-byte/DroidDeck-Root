@@ -326,7 +326,7 @@ internal fun SteamLaunchOptionsPanel(appId: Int, shortcut: Boolean = false) {
             detail = if (value == null || saving || loading) "…" else value.ifEmpty { "—" },
         ) { if (!saving && !loading) options?.let { editing = it } }
         val api = value?.let { com.droiddeck.launcher.frontend.DirectXChoice.of(it) }
-        MenuItem(
+        if (com.droiddeck.launcher.session.ForkMode.chosen(app)) MenuItem(
             stringResource(R.string.game_directx), checked = false, enabled = value != null && !saving && !loading,
             detail = when (api) {
                 null -> "…"

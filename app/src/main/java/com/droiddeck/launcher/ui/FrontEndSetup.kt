@@ -490,7 +490,7 @@ internal fun SetupPanel(
                         }
                         SettingsGroup(stringResource(R.string.setup_runtime)) { runtimeCheck(false) }
                         SteamIntegrationGroup(s.integration, s.integrationFocus, a.onIntegration, a.onIntegrationAppInfo, a.onIntegrationLocation, collapsible = true)
-                        SettingsGroup(stringResource(R.string.setup_quit_group)) {
+                        if (com.droiddeck.launcher.session.ForkMode.chosen(androidx.compose.ui.platform.LocalContext.current)) SettingsGroup(stringResource(R.string.setup_quit_group)) {
                             ActionRow(stringResource(R.string.setup_quit), stringResource(R.string.setup_quit_hint), stringResource(R.string.setup_quit_button), a.onQuitApp)
                         }
                     }

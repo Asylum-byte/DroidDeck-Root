@@ -66,6 +66,7 @@ object PhantomProcessLimit {
     }
 
     fun disableWithRootIfNeeded(context: Context): Boolean {
+        if (!com.droiddeck.launcher.session.ForkMode.active(context)) return false
         if (!com.droiddeck.launcher.session.SessionPrefs.rootAutoPhantom(context)) return false
         if (!blocksSteam(read(context))) return false
         return disableWithRoot(context)

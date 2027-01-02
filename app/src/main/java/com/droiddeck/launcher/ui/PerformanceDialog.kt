@@ -57,6 +57,7 @@ fun PerformancePage(
     fsyncFirst: Boolean,
     gamescopeRealtime: Boolean,
     gpuClockPin: Boolean,
+    forkModded: Boolean,
     rootAutoPhantom: Boolean,
     rootChroot: Boolean,
     rootSoftThrottle: Boolean,
@@ -85,6 +86,7 @@ fun PerformancePage(
     onFsyncFirst: (Boolean) -> Unit,
     onGamescopeRealtime: (Boolean) -> Unit,
     onGpuClockPin: (Boolean) -> Unit,
+    onForkModded: (Boolean) -> Unit,
     onRootAutoPhantom: (Boolean) -> Unit,
     onRootChroot: (Boolean) -> Unit,
     onRootSoftThrottle: (Boolean) -> Unit,
@@ -123,6 +125,13 @@ fun PerformancePage(
         if (jump != null && jump.label in compatibilityLabels) showCompatibility = true
     }
     val body: @Composable () -> Unit = {
+        SettingsGroup(stringResource(R.string.fork_mode_group)) {
+            ChoiceRow(
+                host, "forkmode", stringResource(R.string.fork_mode), stringResource(R.string.fork_mode_hint),
+                listOf(false to stringResource(R.string.fork_mode_original), true to stringResource(R.string.fork_mode_modded)),
+                forkModded, onPick = onForkModded,
+            )
+        }
         SettingsGroup(stringResource(R.string.setup_performance_cpu)) {
             ToggleRow(
                 host, "override", stringResource(R.string.perf_override),
@@ -190,7 +199,7 @@ fun PerformancePage(
                 onClick = { showCompatibility = !showCompatibility }, sideBySide = true,
             )
         }
-        SettingsGroup(stringResource(R.string.perf_root)) {
+        if (forkModded) SettingsGroup(stringResource(R.string.perf_root)) {
             ChoiceRow(
                 host, "rootwatt", stringResource(R.string.perf_root_watt),
                 stringResource(R.string.perf_root_watt_hint),

@@ -118,8 +118,8 @@ class AgentBridgeProvider : ContentProvider() {
         "glasses" -> glasses(context, request)
         "logs" -> logs(context)
         "access" -> JSONObject().put("ok", true).put("commands", AgentAccess.commandsAllowed(context))
-        "root" -> AgentRoot.handle(context, request)
             .put("debugBuild", BuildConfig.DEBUG).put("inbox", AgentEnv.inbox(context).absolutePath)
+        "root" -> AgentRoot.handle(context, request)
         else -> error("UNKNOWN_COMMAND", "Unknown agent command '$method'")
     }
 

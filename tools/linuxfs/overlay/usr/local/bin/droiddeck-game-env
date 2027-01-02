@@ -3824,7 +3824,7 @@ def game_resolution(env):
         return None
     try:
         scale = float(text)
-        width, height = int(env.get("BL_WIDTH", "0")), int(env.get("BL_HEIGHT", "0"))
+        width, height = int(env.get("DD_WIDTH", "0")), int(env.get("DD_HEIGHT", "0"))
     except ValueError:
         print("droiddeck-game-env: ignoring game scale %r" % text, file=sys.stderr)
         return None
@@ -3851,6 +3851,8 @@ def set_game_mode(env, size):
 
 def announce_game(app_id, env=None):
     """Tells the Android side which game runs, for its per-game root profiles; gone once the game exits."""
+    if os.environ.get("DROIDDECK_FORK") == "original":
+        return
     run_dir = os.environ.get("XDG_RUNTIME_DIR", "")
     if not run_dir or not os.path.isdir(run_dir):
         return
@@ -3866,7 +3868,7 @@ def announce_game(app_id, env=None):
     if env is not None:
         size = game_resolution(env)
         if size and set_game_mode(env, size):
-            scaled = (int(env.get("BL_WIDTH", "0")), int(env.get("BL_HEIGHT", "0")))
+            scaled = (int(env.get("DD_WIDTH", "0")), int(env.get("DD_HEIGHT", "0")))
             print("droiddeck-game-env: game renders at %dx%d (scale %s)" % (size[0], size[1], env.get(GAME_SCALE)), file=sys.stderr)
         elif size:
             print("droiddeck-game-env: game scale not applied (gamescope did not take the size)", file=sys.stderr)

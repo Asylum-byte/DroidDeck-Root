@@ -109,7 +109,7 @@ internal object SettingsCatalog {
                     tuSysmem glThread noGlError zinkLazy mangoapp gpuClockPin gamescopeRealtime producerAcquireFences
                     paceCores gameThreadHints fastSync fsyncFirst syncFallback forceSsbs clientCpusOverride displayCpusOwn lowLatency
                     renderOnCommit vsyncThread hdr.* zeroCopy.*
-                    matchRefreshToGame rootAutoPhantom rootQuietBackground rootSoftThrottle rootSteamThrottle
+                    forkModded matchRefreshToGame rootAutoPhantom rootQuietBackground rootSoftThrottle rootSteamThrottle
                     """,
                 )
                 ints("orientation orientation.* drawerWidthDp resolutionCap.* fpsLimit.* graphicsMemoryLimitMb rootWattTargetTenths sessionBrightnessPercent")

@@ -92,6 +92,10 @@ object RootGameProfiles {
         val file = File(runtimeDir, GAME_FILE)
         file.delete()
         gameFile = file
+        if (!ForkMode.active(app)) {
+            clearLastLimit(app)
+            return
+        }
         applied = effective(app, null)
         watcher = Thread({
             var current: String? = null
@@ -113,6 +117,17 @@ object RootGameProfiles {
                 try { Thread.sleep(POLL_MS) } catch (_: InterruptedException) { break }
             }
         }, "root-game-profiles").apply { isDaemon = true; start() }
+    }
+
+    /** In Original mode the one thing left to do: take a limit an earlier modded session left out of Steam's settings. */
+    private fun clearLastLimit(app: Context) {
+        if (!SessionPrefs.liveLimitLeft(app)) return
+        watcher = Thread({
+            while (!Thread.currentThread().isInterrupted && SessionPrefs.liveLimitLeft(app)) {
+                try { Thread.sleep(POLL_MS * 5) } catch (_: InterruptedException) { break }
+                runCatching { LiveFpsLimit.settle(app) }
+            }
+        }, "root-limit-cleanup").apply { isDaemon = true; start() }
     }
 
     @Synchronized

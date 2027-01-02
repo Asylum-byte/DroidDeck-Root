@@ -1111,7 +1111,7 @@ private fun ShortcutFields(game: Library.SteamGame, folder: File) {
         MenuItem(stringResource(R.string.edit_start_in), checked = false, detail = preview.startIn ?: "—") { edit(false) }
         MenuItem(stringResource(R.string.edit_launch_options), checked = false, detail = preview.launchOptions.ifEmpty { "—" }) { edit(false) }
         val api = com.droiddeck.launcher.frontend.DirectXChoice.of(preview.launchOptions)
-        MenuItem(
+        if (com.droiddeck.launcher.session.ForkMode.chosen(ctx)) MenuItem(
             stringResource(R.string.game_directx), checked = false,
             detail = when (api) {
                 com.droiddeck.launcher.frontend.DirectXChoice.Api.AUTO -> stringResource(R.string.game_directx_auto)

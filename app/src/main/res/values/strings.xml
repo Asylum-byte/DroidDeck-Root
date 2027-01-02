@@ -804,6 +804,12 @@
     <string name="setup_quit_hint">Ends the running game and session cleanly, then closes every part of the app. Swiping the app away can leave the session running.</string>
     <string name="setup_quit_button">Quit</string>
     <string name="setup_quit_progress">Closing DroidDeck…</string>
+    <string name="fork_mode_group">DroidDeck version</string>
+    <string name="fork_mode">Original or Modded</string>
+    <string name="fork_mode_hint">Original: the app as its developers ship it. Modded: adds this fork\'s root and heat features, set below under Root. Applies from the next session; your settings are kept.</string>
+    <string name="fork_mode_original">DroidDeck Original</string>
+    <string name="fork_mode_modded">DroidDeck Modded</string>
+    <string name="fork_mode_next_session">Applies from the next session.</string>
     <string name="perf_root">Root</string>
     <string name="perf_root_profile">CPU and GPU profile</string>
     <string name="perf_root_profile_hint">Needs root. Applied while a session runs and undone when it ends.</string>
