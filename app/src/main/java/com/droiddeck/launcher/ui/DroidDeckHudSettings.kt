@@ -195,6 +195,7 @@ private val METRICS = listOf(
     HudMetric("showBattery", R.string.hud_metric_battery),
     HudMetric("showBatteryTime", R.string.hud_metric_battery_time),
     HudMetric("showPower", R.string.hud_metric_power),
+    HudMetric("showFrameEnergy", R.string.hud_metric_frame_energy),
     HudMetric("showFPS", R.string.drawer_hud_fps),
     HudMetric("showFPSGraph", R.string.hud_metric_graph),
     HudMetric("showLatency", R.string.hud_metric_latency),

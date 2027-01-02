@@ -773,6 +773,7 @@
     <string name="hud_metric_battery">Pil seviyesi</string>
     <string name="hud_metric_battery_time">Kalan pil süresi</string>
     <string name="hud_metric_power">Güç tüketimi</string>
+    <string name="hud_metric_frame_energy">Kare başına enerji</string>
     <string name="hud_metric_network">Ağ</string>
     <string name="hud_metric_resolution">Çözünürlük</string>
     <string name="hud_metric_proton">Proton sürümü</string>

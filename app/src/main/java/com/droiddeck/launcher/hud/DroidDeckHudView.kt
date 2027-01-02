@@ -123,6 +123,8 @@ class DroidDeckHudView(context: Context) : View(context) {
     private var snap: HudMetrics.Snapshot? = null
     private var fpsNow = 0f
     private var fpsAvg = 0f
+    private val frameEnergy = FrameEnergy()
+    private var frameEnergyMj: Float? = null
     private var lows: FrameStats.Lows = FrameStats.Lows.EMPTY
     private val graphBuf = FloatArray(FrameStats.GRAPH_FRAMES)
     private val graphLine = HudGraphLine()
@@ -418,11 +420,23 @@ class DroidDeckHudView(context: Context) : View(context) {
                 lows = collected.second ?: FrameStats.Lows.EMPTY
                 fpsNow = stats?.fps ?: 0f
                 fpsAvg = stats?.averageFps() ?: 0f
+                sampleFrameEnergy(now)
                 onRefresh?.run()
                 rebuildAndInvalidate()
                 withTimeoutOrNull(REFRESH_MS) { periodDone.receive() }
             }
         }
+    }
+
+    private fun sampleFrameEnergy(nowNs: Long) {
+        val battery = snap?.battery
+        if (battery == null || "showFrameEnergy" !in enabledRows) {
+            frameEnergy.reset()
+            frameEnergyMj = null
+            return
+        }
+        val displayed = if (differs(fpsNow)) presentedFps else fpsNow
+        frameEnergyMj = frameEnergy.sample(nowNs, battery.watts, battery.onBattery, displayed)
     }
 
     var onRefresh: Runnable? = null
@@ -812,6 +826,7 @@ class DroidDeckHudView(context: Context) : View(context) {
         "showTemp" -> "CPU.T" to colCpu
         "showBatteryTemp" -> "BAT.T" to colBat
         "showPower" -> "PWR" to colBat
+        "showFrameEnergy" -> "mJ/F" to colBat
         "showBattery" -> "BAT" to colBat
         "showBatteryTime" -> "BAT TIME" to colBat
         "showVram" -> "VRAM" to colVram
@@ -857,6 +872,7 @@ class DroidDeckHudView(context: Context) : View(context) {
             )
             "showPerCore" -> listOf(Span(s.perCorePercent.size.toString(), colValue, valuePx))
             "showFPS" -> glowing(numUnit(fpsText(fpsNow), "", valuePx, unitPx))
+            "showFrameEnergy" -> numUnit(frameEnergyMj?.let { if (it < 100f) fmt1(it) else it.roundToInt().toString() }, "", valuePx, unitPx)
             "showLatency" -> numUnit(fmt1(1000f / max(fpsNow, 1f)), "ms", valuePx, unitPx)
             "showAvg" -> numUnit(fmt1(fpsAvg), "", valuePx, unitPx)
             "showLow1" -> numUnit(lowText(lows.low1Fps), "", valuePx, unitPx)
@@ -1353,6 +1369,8 @@ class DroidDeckHudView(context: Context) : View(context) {
         snap = snapshot
         lows = frames?.lows(nowNs) ?: FrameStats.Lows.EMPTY
         fpsNow = frames?.fps ?: 0f
+        fpsAvg = frames?.averageFps() ?: 0f
+        sampleFrameEnergy(nowNs)
         rebuild()
     }
 

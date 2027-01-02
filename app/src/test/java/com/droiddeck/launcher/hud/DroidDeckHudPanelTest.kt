@@ -286,6 +286,33 @@ class DroidDeckHudPanelTest {
         assertEquals(ramFirst.toString(), listOf("RAM", "FPS", "PWR"), ramFirst.map { it.take(3) })
     }
 
+    @Test fun energyPerFrameIsOnInEveryLayoutAndNeedsBatteryPower() {
+        val stats = FrameStats()
+        var now = 1_000_000_000L
+        repeat(200) { now += 20_000_000L; stats.add(20_000_000L, now) }
+        fun line(size: DroidDeckHudSize, onBattery: Boolean): String {
+            val app = RuntimeEnvironment.getApplication()
+            val parent = FrameLayout(app)
+            val view = DroidDeckHudView(app)
+            parent.addView(view)
+            parent.layout(0, 0, 4000, 1080)
+            view.applyConfig(DroidDeckHudConfig.encode(DroidDeckHudConfig.DEFAULTS + ("hudSize" to size.token)))
+            view.setFrameStats(stats)
+            val s = SNAPSHOT
+            val battery = HudMetrics.Battery(6f, false, 79, 34, null, onBattery)
+            view.showForTest(HudMetrics.Snapshot(s.cpuPercent, s.gpuPercent, s.cpuClockMhz, s.gpuClockMhz, s.cpuTempC, s.gpuTempC,
+                s.ramUsedBytes, s.ramTotalBytes, s.ramPercent, s.vramUsedBytes, battery, s.perCorePercent, s.perCoreClockMhz,
+                s.swapUsedBytes, s.swapTotalBytes, s.netDownBps, s.netUpBps), "DXVK", now)
+            return view.linesForTest().joinToString(" ")
+        }
+        for (size in DroidDeckHudSize.values()) {
+            val shown = line(size, onBattery = true)
+            assertTrue("$size: $shown", "mJ/F" in shown && "120" in shown)
+            val plugged = line(size, onBattery = false)
+            assertTrue("$size: $plugged", "mJ/F" in plugged && "120" !in plugged)
+        }
+    }
+
     @Test fun optionalLowsCanBeSavedAndResetToOff() {
         val app = RuntimeEnvironment.getApplication()
         val defaults = DroidDeckHudConfig.load(app)
@@ -549,7 +576,7 @@ class DroidDeckHudPanelTest {
 
     internal companion object {
         val SNAPSHOT = HudMetrics.Snapshot(64, 52, 3302, 1050, 89, 79, 10_800_000_000L, 16_000_000_000L, 67f,
-            1_800_000_000L, HudMetrics.Battery(16f, false, 79, 34, null),
+            1_800_000_000L, HudMetrics.Battery(16f, false, 79, 34, null, true),
             intArrayOf(91, 91, 48, 50, 48, 19, 17, 73), intArrayOf(2265, 2265, 3148, 3148, 3148, 2956, 2956, 3302),
             2_700_000_000L, 6_400_000_000L, 31_000L, 9_000L)
     }

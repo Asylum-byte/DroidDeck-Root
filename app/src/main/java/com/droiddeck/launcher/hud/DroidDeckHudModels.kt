@@ -75,33 +75,33 @@ enum class DroidDeckHudSize(val token: String, val label: String) {
             FULL to listOf(
                 "showFPS", "showFPSGraph", "showGpuModel", "showDisplayServer", "showHdr", "showGPULoad", "showGpuTemp",
                 "showCPUUsage", "showTemp", "showVram", "showRAM", "showBattery", "showBatteryTemp", "showBatteryTime",
-                "showPower", "showLatency", "showAvg", "showLow1", "showLow01", "showLow001", "showUpscale",
+                "showPower", "showFrameEnergy", "showLatency", "showAvg", "showLow1", "showLow01", "showLow001", "showUpscale",
             ),
             TILES to listOf(
                 "showFPS", "showFPSGraph", "showLatency", "showGPULoad", "showGpuTemp", "showCPUUsage", "showTemp",
                 "showVram", "showRAM", "showEngine", "showDisplayServer", "showHdr", "showAvg", "showLow1",
                 "showLow01", "showLow001", "showGpuModel", "showBattery", "showBatteryTemp", "showBatteryTime", "showPower",
-                "showUpscale",
+                "showFrameEnergy", "showUpscale",
             ),
             PILL to listOf(
                 "showFPS", "showFPSGraph", "showGpuModel", "showGPULoad", "showGpuTemp", "showCPUUsage", "showTemp",
-                "showRAM", "showBattery", "showBatteryTemp", "showBatteryTime", "showPower", "showLatency", "showDisplayServer",
+                "showRAM", "showBattery", "showBatteryTemp", "showBatteryTime", "showPower", "showFrameEnergy", "showLatency", "showDisplayServer",
                 "showVram", "showHdr",
             ),
             MINIMAL to listOf(
                 "showFPS", "showBatteryTime", "showFPSGraph", "showLow1", "showLow01", "showLow001", "showAvg", "showLatency",
-                "showEngine", "showDisplayServer", "showHdr",
+                "showFrameEnergy", "showEngine", "showDisplayServer", "showHdr",
             ),
             MEGA to DroidDeckHudConfig.ORDER.filter { it !in EXTRAS },
             STRIP to listOf(
                 "showFPS", "showFPSGraph", "showLow1", "showLow01", "showLow001", "showGPULoad", "showGpuTemp",
                 "showCPUUsage", "showTemp", "showVram", "showRAM", "showBattery", "showBatteryTemp", "showBatteryTime",
-                "showPower", "showDisplayServer", "showHdr", "showGpuModel",
+                "showPower", "showFrameEnergy", "showDisplayServer", "showHdr", "showGpuModel",
             ),
             SIDE_STRIP to listOf(
                 "showFPS", "showFPSGraph", "showAvg", "showLow1",
                 "showGPULoad", "showGpuTemp", "showCPUUsage", "showTemp", "showRAM", "showVram",
-                "showPower", "showBattery", "showBatteryTemp", "showBatteryTime",
+                "showPower", "showFrameEnergy", "showBattery", "showBatteryTemp", "showBatteryTime",
             ),
         )
 

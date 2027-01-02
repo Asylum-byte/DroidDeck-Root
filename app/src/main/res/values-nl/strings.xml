@@ -773,6 +773,7 @@
     <string name="hud_metric_battery">Accuniveau</string>
     <string name="hud_metric_battery_time">Resterende batterijduur</string>
     <string name="hud_metric_power">Stroomverbruik</string>
+    <string name="hud_metric_frame_energy">Energie per frame</string>
     <string name="hud_metric_network">Netwerk</string>
     <string name="hud_metric_resolution">Resolutie</string>
     <string name="hud_metric_proton">Proton-versie</string>
