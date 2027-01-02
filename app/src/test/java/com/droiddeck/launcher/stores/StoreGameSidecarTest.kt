@@ -246,14 +246,12 @@ class StoreGameSidecarTest {
         assertEquals("-x=\"a b\"", StoreLaunch.quoteArg("-x=\"a b\""))
     }
 
-    @Test fun gogLauncherForwardsBatchArgumentsWhileOtherDefaultStoresStayUnchanged() {
+    @Test fun directlyStartedGamesForwardBatchArguments() {
         val gogEnvOnly = StoreGameSidecar(Store.GOG, "1", "T", "SinglePlayer/Binaries/Win32/BatmanOrigins.exe", env = mapOf("FOO" to "bar"))
         assertTrue(StoreLaunch.launcherText(gogEnvOnly).contains("\"%~dp0SinglePlayer\\Binaries\\Win32\\BatmanOrigins.exe\" %*\r\n"))
 
         val amazon = StoreGameSidecar(Store.AMAZON, "1", "T", "game.exe", args = listOf("-windowed"))
-        val amazonText = StoreLaunch.launcherText(amazon)
-        assertTrue(amazonText.contains("\"%~dp0game.exe\" -windowed\r\n"))
-        assertFalse(amazonText.contains("%*"))
+        assertTrue(StoreLaunch.launcherText(amazon).contains("\"%~dp0game.exe\" -windowed %*\r\n"))
     }
 
     @Test fun prepareRefreshesExistingGogLauncherBeforeCallingOnReady() {

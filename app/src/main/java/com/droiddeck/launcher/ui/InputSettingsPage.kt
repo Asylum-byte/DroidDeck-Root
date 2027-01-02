@@ -96,7 +96,7 @@ internal fun InputSideSheet(onBack: () -> Unit, transparent: Boolean = false, co
         val limit = if (maxWidth < 480.dp) maxWidth else (maxWidth * .60f).coerceIn(320.dp, 520.dp)
         val width = preferred.coerceIn(minOf(limit, 320.dp), limit)
         Box(Modifier.matchParentSize().pointerInput(onBack) { detectTapGestures { onBack() } })
-        CompositionLocalProvider(LocalNarrowPane provides (width < NarrowPaneWidth), LocalCompactSettings provides true) {
+        CompositionLocalProvider(LocalNarrowPane provides (width < NarrowPaneWidth), LocalCompactSettings provides true, LocalChipMinWidth provides 96.dp) {
             Surface(Modifier.width(width).fillMaxHeight().testTag("input-side-sheet").graphicsLayer {
                 translationX = (1f - entry.value) * size.width * .25f * direction
                 alpha = entry.value

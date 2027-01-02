@@ -267,7 +267,7 @@ internal fun BumperKey(label: String, description: String, onClick: () -> Unit) 
     }
 }
 
-val LocalChipMinWidth = androidx.compose.runtime.compositionLocalOf { 64.dp }
+val LocalChipMinWidth = androidx.compose.runtime.compositionLocalOf { 150.dp }
 internal val LocalCompactSettings = androidx.compose.runtime.compositionLocalOf { false }
 internal val LocalInputEditor = androidx.compose.runtime.compositionLocalOf { false }
 
@@ -324,7 +324,7 @@ private fun PassTriggerMotion(host: android.view.View) {
 @Composable
 fun AnchoredMenu(
     open: Boolean, onDismiss: () -> Unit, title: String? = null, note: String? = null,
-    compact: Boolean = false, minWidth: Dp = 96.dp,
+    compact: Boolean = false, minWidth: Dp = 120.dp,
     content: @Composable ColumnScope.(FocusRequester) -> Unit,
 ) {
     val state = remember { MutableTransitionState(false) }
@@ -376,10 +376,12 @@ fun AnchoredMenu(
             label = "menu",
         ) {
             val maxHeight = (configuration.screenHeightDp * 0.86f).dp
+            val fit = compact || LocalInputEditor.current
             val maxWidth = minOf(if (compact) 260.dp else 340.dp, (configuration.screenWidthDp - 16).coerceAtLeast(1).dp)
             Column(
                 modifier = Modifier
-                    .widthIn(min = minOf(minWidth, maxWidth), max = maxWidth).width(androidx.compose.foundation.layout.IntrinsicSize.Max)
+                    .widthIn(min = minOf(if (fit) minWidth else 220.dp, maxWidth), max = maxWidth)
+                    .then(if (fit) Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max) else Modifier)
                     .heightIn(max = maxHeight)
                     .shadow(24.dp, RowShape, ambientColor = Color.Black, spotColor = Color.Black)
                     .clip(RowShape)
@@ -485,7 +487,7 @@ fun ValueChip(text: String, open: Boolean, enabled: Boolean = true, modifier: Mo
     Row(
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
         modifier = modifier
-            .widthIn(min = LocalChipMinWidth.current)
+            .widthIn(min = if (editor) 64.dp else LocalChipMinWidth.current)
             .heightIn(min = if (editor) 36.dp else 44.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(colors.surfaceVariant)
