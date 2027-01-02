@@ -244,6 +244,7 @@ internal object SettingsIndex {
         ),
         sh(R.string.drawer_page_display, R.string.sheet_graphics_drivers, "turnip", "driver", "gpu", "adreno", "mali"),
         sh(R.string.mode_tab_steam, R.string.setup_offline, "offline", "steam"),
+        sh(R.string.mode_tab_steam, R.string.mode_steam_deck_identity, "friends", "presence", "big picture"),
         sh(R.string.mode_audio, R.string.mode_mic, "microphone", "voice"),
         sh(R.string.mode_session, R.string.mode_suspend, "sleep", "background"),
         sh(R.string.mode_session, R.string.mode_hibernate, "steam", "adaptive suspend", "save states", "background"),
