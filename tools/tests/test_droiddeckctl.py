@@ -1065,6 +1065,18 @@ class ProviderFallbackTest(unittest.TestCase):
         self.assertEqual(("shell", "am", "start"), calls[2][:3])
         self.assertTrue(any(c[:3] == ("shell", "am", "broadcast") for c in calls))
 
+    def test_opening_a_setting_reuses_the_screen_already_open(self):
+        entry = {"title": "Theme", "section": "launcher", "opens": True}
+        calls = []
+        with unittest.mock.patch.object(ctl, "run_adb", lambda adb, serial, *args, timeout=None: calls.append(args)), \
+                unittest.mock.patch.object(ctl, "settings_request", return_value={"ok": True, "settings": [entry]}), \
+                unittest.mock.patch.object(ctl, "wait_sleep"):
+            ctl.settings_open("adb", "s", "Theme")
+        start = calls[0]
+        flags = int(start[start.index("-f") + 1], 16)
+        single_top, reorder_to_front = 0x20000000, 0x00020000
+        self.assertEqual(single_top | reorder_to_front, flags)
+
 
 if __name__ == "__main__":
     unittest.main()
