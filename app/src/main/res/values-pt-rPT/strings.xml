@@ -5477,4 +5477,7 @@
     <string name="fx_view">Ordenar e ver</string>
     <string name="perf_cursor_size">Tamanho do cursor do rato</string>
     <string name="perf_cursor_size_hint">Ajusta o tamanho do cursor do Gamescope nas sessões Steam. O modo de ambiente de trabalho utiliza a definição de tamanho do cursor do Plasma. Aplica-se às novas sessões.</string>
+    <string name="comp_game_native">Versão nativa para Linux</string>
+    <string name="comp_game_native_hint">A versão do próprio jogo para Linux, sem Proton: as versões ARM64 são executadas diretamente, as x86 através do FEX.</string>
+    <string name="comp_game_native_saved">%1$s executa agora a sua própria versão para Linux. O Steam transfere-a em vez da versão para Windows antes de o iniciar.</string>
 </resources>

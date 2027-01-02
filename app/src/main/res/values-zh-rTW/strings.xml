@@ -5407,4 +5407,7 @@
     <string name="fx_view">排序與檢視</string>
     <string name="perf_cursor_size">滑鼠游標大小</string>
     <string name="perf_cursor_size_hint">調整 Steam 工作階段中 Gamescope 游標的大小。桌面模式使用 Plasma 的游標大小設定。套用於新的工作階段。</string>
+    <string name="comp_game_native">原生 Linux 版本</string>
+    <string name="comp_game_native_hint">遊戲本身的 Linux 版本，不經過 Proton：ARM64 版本直接執行，x86 版本透過 FEX 執行。</string>
+    <string name="comp_game_native_saved">%1$s 現在會執行它本身的 Linux 版本。啟動前，Steam 會下載它來取代 Windows 版本。</string>
 </resources>

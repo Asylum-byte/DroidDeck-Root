@@ -19,9 +19,18 @@ object ProtonDefault {
 
     data class Tool(val name: String, val display: String, val dir: String, val valve: Boolean)
     data class Request(val seq: Long, val valve: Boolean, val dir: String)
+    /** [linuxBuilds]: the games the guest found a Linux build for, which may run without Proton. */
     data class State(val default: String?, val applied: Long, val live: Boolean, val pending: String?, val tools: List<Tool>,
-                     val source: String? = null)
-    data class GameChoice(val valve: Boolean, val dir: String)
+                     val source: String? = null, val linuxBuilds: Set<String> = emptySet())
+    /** [native]: the game's own Linux build, with no Proton; FEX runs it when that build is x86 only. */
+    data class GameChoice(val valve: Boolean, val dir: String, val native: Boolean = false) {
+        companion object {
+            val NATIVE = GameChoice(valve = false, dir = "", native = true)
+        }
+    }
+
+    /** The per-game pick lists' id for [GameChoice.NATIVE]; no Proton has it. */
+    const val NATIVE_ID = "native-linux-build"
 
     enum class Outcome { LIVE, NEXT_START, NOT_RUNNABLE }
 
@@ -41,6 +50,9 @@ object ProtonDefault {
                 }?.takeIf { it.name.isNotEmpty() }
             },
             source = o.optString("source").ifEmpty { null },
+            linuxBuilds = o.optJSONArray("linux_builds")?.let { builds ->
+                (0 until builds.length()).mapNotNull { i -> builds.optString(i).takeIf(GameEnvironment::validScope) }.toSet()
+            }.orEmpty(),
         )
     }
 
@@ -58,6 +70,10 @@ object ProtonDefault {
     }
 
     internal fun runnable(state: State, proton: ComponentsManager.Proton): Boolean = listed(state, GameChoice(proton.valve, proton.dir.name))
+
+    /** Whether the game can be offered its own Linux build: the guest found one, or it already runs on it. */
+    fun offersNative(context: Context, scope: String): Boolean =
+        scope in state(context).linuxBuilds || gameChoice(context, scope)?.native == true
 
     /** The guest resolves a pick against the tools it lists; before it has listed any, nothing counts as missing. */
     internal fun listed(state: State, choice: GameChoice): Boolean =
@@ -84,6 +100,10 @@ object ProtonDefault {
                     put(id, null)
                 } else {
                     val value = games.optJSONObject(id) ?: return@forEach
+                    if (value.optBoolean("native")) {
+                        put(id, GameChoice.NATIVE)
+                        return@forEach
+                    }
                     val gameDir = value.optString("dir")
                     val valve = value.opt("valve")
                     if (gameDir.isNotEmpty() && valve is Boolean) put(id, GameChoice(valve, gameDir))
@@ -121,6 +141,7 @@ object ProtonDefault {
 
     fun gameSelectedId(context: Context, scope: String, protons: List<ComponentsManager.Proton>): String? {
         val pick = gameChoice(context, scope) ?: return null
+        if (pick.native) return NATIVE_ID
         return protons.firstOrNull { it.valve == pick.valve && it.dir.name == pick.dir }?.id
     }
 
@@ -228,7 +249,11 @@ object ProtonDefault {
     private fun writeGames(d: File, choices: Map<String, GameChoice?>) {
         val games = JSONObject()
         choices.forEach { (id, choice) ->
-            games.put(id, choice?.let { JSONObject().put("valve", it.valve).put("dir", it.dir) } ?: JSONObject.NULL)
+            games.put(id, when {
+                choice == null -> JSONObject.NULL
+                choice.native -> JSONObject().put("native", true)
+                else -> JSONObject().put("valve", choice.valve).put("dir", choice.dir)
+            })
         }
         val staged = File(d, "$GAMES.staged")
         try {
@@ -253,6 +278,19 @@ object ProtonDefault {
         require(GameEnvironment.validScope(scope))
         val choice = proton?.let { GameChoice(it.valve, it.dir.name) }
         editGames(dir(context)) { it + (scope to choice) }
+        return outcome(context, proton)
+    }
+
+    /** The game runs its own Linux build from its next start; Steam downloads it in place of the Windows one. */
+    @Synchronized
+    fun requestNative(context: Context, scope: String): Outcome {
+        require(GameEnvironment.validScope(scope))
+        editGames(dir(context)) { it + (scope to GameChoice.NATIVE) }
+        val state = state(context)
+        return if (SessionState.running && state.live) Outcome.LIVE else Outcome.NEXT_START
+    }
+
+    private fun outcome(context: Context, proton: ComponentsManager.Proton?): Outcome {
         val state = state(context)
         val tool = proton?.let { selected -> state.tools.firstOrNull { it.valve == selected.valve && it.dir == selected.dir.name } }
         return if (SessionState.running && state.live && (proton == null || tool != null && state.pending != tool.name)) {

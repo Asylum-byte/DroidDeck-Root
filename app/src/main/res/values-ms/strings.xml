@@ -5409,4 +5409,7 @@
     <string name="fx_view">Isih dan paparan</string>
     <string name="perf_cursor_size">Saiz kursor tetikus</string>
     <string name="perf_cursor_size_hint">Mengubah saiz kursor Gamescope dalam sesi Steam. Mod desktop menggunakan tetapan saiz kursor Plasma. Digunakan untuk sesi baharu.</string>
+    <string name="comp_game_native">Binaan Linux asli</string>
+    <string name="comp_game_native_hint">Binaan Linux permainan itu sendiri, tanpa Proton: binaan ARM64 berjalan terus, binaan x86 melalui FEX.</string>
+    <string name="comp_game_native_saved">%1$s kini menjalankan binaan Linuxnya sendiri. Steam memuat turunnya menggantikan binaan Windows sebelum ia bermula.</string>
 </resources>

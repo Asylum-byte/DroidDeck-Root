@@ -5479,4 +5479,7 @@
     <string name="fx_view">Orden y vista</string>
     <string name="perf_cursor_size">Tamaño del cursor del ratón</string>
     <string name="perf_cursor_size_hint">Ajusta el tamaño del cursor de Gamescope en las sesiones de Steam. El modo escritorio usa el ajuste de tamaño del cursor de Plasma. Se aplica a las sesiones nuevas.</string>
+    <string name="comp_game_native">Compilación nativa de Linux</string>
+    <string name="comp_game_native_hint">La compilación de Linux del propio juego, sin Proton: las de ARM64 se ejecutan directamente y las x86 mediante FEX.</string>
+    <string name="comp_game_native_saved">%1$s ahora ejecuta su propia compilación de Linux. Steam la descarga en lugar de la de Windows antes de que inicie.</string>
 </resources>

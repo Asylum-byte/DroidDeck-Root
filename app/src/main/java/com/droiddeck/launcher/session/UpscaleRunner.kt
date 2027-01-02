@@ -123,6 +123,8 @@ object UpscaleRunner {
         val tool = bionic
         val protons = ComponentsManager.protons(context)
         val pick = ProtonDefault.gameChoice(context, scope)
+        // The game's own Linux build runs without Proton, so there is no Proton to move.
+        if (pick?.native == true) return@runCatching Result.NOT_WANTED to null
         val defaultDir = ProtonDefault.selectedId(context, protons)?.let { id -> protons.firstOrNull { it.id == id }?.dir?.name }
         val current = effectiveDir(pick, defaultDir)
         if (isBionic(current, tool.prefix)) return@runCatching Result.ALREADY to null

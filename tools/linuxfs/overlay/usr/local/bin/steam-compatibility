@@ -2344,6 +2344,8 @@ def app_order(app):
 
 DEFERRED_GAME_TOOL = object()
 NATIVE_CHOICE = object()
+# The player asked DroidDeck for the game's own Linux build: no compatibility tool, or FEX when that build is x86 only.
+NATIVE_REQUEST = object()
 
 
 def plan_mapping(current, installed, runnable, default, auto, native=None, picks=(), overrides=None, managed=None,
@@ -2369,7 +2371,7 @@ def plan_mapping(current, installed, runnable, default, auto, native=None, picks
                     changes[app] = None
                 continue
             if app in overrides:
-                target = overrides[app]
+                target = None if overrides[app] is NATIVE_REQUEST else overrides[app]
                 if target is not DEFERRED_GAME_TOOL and (target or None) != (name or None):
                     changes[app] = target or None
             elif name and (name == auto.get(app) or unrunnable(name, runnable) or name.lower() in removed):
@@ -2378,6 +2380,11 @@ def plan_mapping(current, installed, runnable, default, auto, native=None, picks
         if app in overrides:
             target = overrides[app]
             if target is DEFERRED_GAME_TOOL:
+                continue
+            if target is NATIVE_REQUEST:
+                wanted = FEX_TOOL if needs_fex and needs_fex(app) else ""
+                if name != wanted:
+                    changes[app] = wanted or None
                 continue
             target = target or default
             if name != target:
@@ -2553,9 +2560,13 @@ def write_game_requests(requests, original, directory=None):
         return write_json(path, {"version": 1, "games": requests})
 
 
+def native_request(request):
+    return isinstance(request, dict) and request.get("native") is True
+
+
 def valid_game_request(app, request):
     return (isinstance(app, str) and re.fullmatch(r"[1-9][0-9]*", app) is not None and int(app) <= 0xFFFFFFFF and
-            (request is None or isinstance(request, dict) and isinstance(request.get("dir"), str) and
+            (request is None or native_request(request) or isinstance(request, dict) and isinstance(request.get("dir"), str) and
              request["dir"] != "" and isinstance(request.get("valve"), bool)))
 
 
@@ -2566,7 +2577,26 @@ def previous_game_requests(requests, state):
     return dict(requests) if "tools" in state else {}
 
 
-def settle_game_requests(requests, state, current, catalog, missing_is_cleared=False, removed=(), mac=None):
+def native_selections(requests, state, current, live, saved, valve_tools):
+    """Steam answers for a game without a tool with the one it would inherit. For an applied native request that is a
+    player's pick only when Steam's config names it after having been seen without one; otherwise nothing is picked."""
+    applied = previous_game_requests(requests, state)
+    before = state.get("native_cleared") if isinstance(state.get("native_cleared"), list) else []
+    cleared = set()
+    for app, request in requests.items():
+        if not native_request(request) or applied.get(app) != request:
+            continue
+        written = None if saved is None else saved.get(app, "")
+        if app in before or written in ("", FEX_TOOL):
+            cleared.add(app)
+        inherited = {VALVE_DEPOTS.get(name, name) for name in (current.get("0"), valve_tools.get(app))}
+        if app in live and VALVE_DEPOTS.get(live[app], live[app]) in inherited and not (app in cleared and written == live[app]):
+            current[app] = ""
+    state["native_cleared"] = sorted(cleared, key=app_order)
+
+
+def settle_game_requests(requests, state, current, catalog, missing_is_cleared=False, removed=(), mac=None, saved=False):
+    """saved: current was read from Steam's config, which can still hold a tool that a native request cleared live."""
     applied = previous_game_requests(requests, state)
     mac = set(mac or ()) | set(state["mac"] if isinstance(state.get("mac"), list) else ())
     by_name = {t["name"]: t for t in catalog}
@@ -2577,6 +2607,12 @@ def settle_game_requests(requests, state, current, catalog, missing_is_cleared=F
             del out[app]
             continue
         if not valid_game_request(app, request) or app not in applied or applied[app] != request:
+            continue
+        if native_request(request):
+            tool = by_name.get(current.get(app)) or by_name.get(built_from(current.get(app), catalog))
+            if (tool and tool["dir"] and tool["name"] not in (FEX_TOOL, MAC_TOOL) and
+                    (not saved or app in state.get("native_cleared", ()))):
+                out[app] = {"valve": tool["valve"], "dir": tool["dir"]}
             continue
         if request is None:
             del out[app]
@@ -2604,7 +2640,7 @@ def settle_game_requests(requests, state, current, catalog, missing_is_cleared=F
 def settled_game_requests(state, current, catalog, missing_is_cleared=False, directory=None, removed=(), mac=None):
     for _ in range(2):
         requests, text = read_game_requests(directory)
-        settled, moved = settle_game_requests(requests, state, current, catalog, missing_is_cleared, removed, mac)
+        settled, moved = settle_game_requests(requests, state, current, catalog, missing_is_cleared, removed, mac, saved=True)
         if not moved or write_game_requests(settled, text, directory):
             return settled
     return None
@@ -2628,6 +2664,9 @@ def requested_games(requests, catalog, runnable=None):
             continue
         if request is None:
             resolved[app] = None
+            continue
+        if native_request(request):
+            resolved[app] = NATIVE_REQUEST
             continue
         if (not isinstance(request, dict) or not isinstance(request.get("dir"), str) or
                 not request["dir"] or not isinstance(request.get("valve"), bool)):
@@ -2971,7 +3010,8 @@ def register_default(config_path, apps=(), protect=(), default=None, catalog=Non
         overrides = requested_games(requests or {}, catalog)
         managed = state.get("auto", {}).keys() if isinstance(state.get("auto"), dict) else ()
         native_choices = state.get("native_choices", ())
-        native = native_targets(steam_root, set(apps) | set(picks) | set(managed) | set(native_choices))
+        native = native_targets(steam_root, set(apps) | set(picks) | set(managed) | set(native_choices) | set(overrides))
+        state["linux_builds"] = sorted(native, key=app_order)
         if linux_tool != FEX_TOOL:
             native = {app: linux_tool if tool == FEX_TOOL else tool for app, tool in native.items()}
         if linux is not None:
@@ -2996,6 +3036,7 @@ def register_default(config_path, apps=(), protect=(), default=None, catalog=Non
         state["native_choices"] = sorted(app for app, tool in auto.items() if tool is NATIVE_CHOICE)
         state["picked"] = picked_after(current, changes)
         state["games_applied"] = applied_game_requests(requests, overrides, state)
+        state["native_cleared"] = sorted((app for app, tool in overrides.items() if tool is NATIVE_REQUEST), key=app_order)
         if linux is not None:
             state["linux"] = sorted(set(linux), key=app_order)
         state.pop("native", None)

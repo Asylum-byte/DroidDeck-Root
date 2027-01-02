@@ -263,8 +263,8 @@ internal object SteamStore {
 
     internal enum class LinuxBuildRoute { PROTON, DEFAULT_PROTON, REFUSE }
 
-    /** A per-game request the guest has not applied yet: none, follow the default, or a Proton it lists or does not. */
-    internal enum class PendingPick { NONE, DEFAULT, LISTED, UNLISTED }
+    /** A per-game request: none, follow the default, a Proton the guest lists or does not, or the game's own Linux build. */
+    internal enum class PendingPick { NONE, DEFAULT, LISTED, UNLISTED, NATIVE }
 
     /**
      * The engine installs the Windows depots; a game with a Linux build gets those from the client only when it is mapped
@@ -273,6 +273,7 @@ internal object SteamStore {
      * mapping from a game whose Linux build runs natively on arm64.
      */
     internal fun linuxBuildRoute(mapping: String?, pick: PendingPick, arm64Client: Boolean, arm64Build: Boolean): LinuxBuildRoute = when {
+        pick == PendingPick.NATIVE -> LinuxBuildRoute.REFUSE
         mapping?.contains("proton", ignoreCase = true) == true -> LinuxBuildRoute.PROTON
         !arm64Client || pick == PendingPick.UNLISTED -> LinuxBuildRoute.REFUSE
         pick == PendingPick.LISTED -> LinuxBuildRoute.PROTON
@@ -292,6 +293,7 @@ internal object SteamStore {
     private fun pendingPick(context: Context, scope: String): PendingPick {
         if (!ProtonDefault.hasGameRequest(context, scope)) return PendingPick.NONE
         val choice = ProtonDefault.gameChoice(context, scope) ?: return PendingPick.DEFAULT
+        if (choice.native) return PendingPick.NATIVE
         return if (ProtonDefault.listed(ProtonDefault.state(context), choice)) PendingPick.LISTED else PendingPick.UNLISTED
     }
 

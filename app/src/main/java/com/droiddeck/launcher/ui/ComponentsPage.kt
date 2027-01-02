@@ -295,17 +295,22 @@ fun ComponentsPage(
     }
     fun setGameProton(id: String?) {
         val game = selectedGame ?: return
+        val native = id == ProtonDefault.NATIVE_ID
         val proton = id?.let { wanted -> snapshot?.protons?.firstOrNull { it.proton.id == wanted }?.proton }
         environmentBusy = true
         profileNotice = null
         coroutine.launch {
-            runCatching { withContext(Dispatchers.IO) { ProtonDefault.requestGame(ctx, game.profileKey, proton) } }
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    if (native) ProtonDefault.requestNative(ctx, game.profileKey) else ProtonDefault.requestGame(ctx, game.profileKey, proton)
+                }
+            }
                 .onSuccess { outcome ->
                     if (selectedGameKey == game.profileKey) {
-                        gameProtonChoice = proton?.let { ProtonDefault.GameChoice(it.valve, it.dir.name) }
+                        gameProtonChoice = if (native) ProtonDefault.GameChoice.NATIVE else proton?.let { ProtonDefault.GameChoice(it.valve, it.dir.name) }
                         gameProtonId = id
                         environmentError = false
-                        profileNotice = ctx.getString(
+                        profileNotice = if (native) ctx.getString(R.string.comp_game_native_saved, game.name) else ctx.getString(
                             when (outcome) {
                                 ProtonDefault.Outcome.LIVE -> R.string.comp_game_proton_live
                                 ProtonDefault.Outcome.NEXT_START -> R.string.comp_game_proton_next
@@ -805,7 +810,8 @@ fun ComponentsPage(
                 runCatching {
                     val chips = mutableListOf<String>()
                     ProtonDefault.gameChoice(ctx, key)?.let { c ->
-                        chips += protonsNow.firstOrNull { it.valve == c.valve && it.dir.name == c.dir }?.name ?: c.dir
+                        chips += if (c.native) ctx.getString(R.string.comp_game_native)
+                            else protonsNow.firstOrNull { it.valve == c.valve && it.dir.name == c.dir }?.name ?: c.dir
                     }
                     ComponentsManager.gameComponents(ctx, key).forEach { (c, f) -> chips += "${ComponentsManager.LABEL[c] ?: c}: ${f.removeSuffix(".wcp")}" }
                     if (env != null && GameEnvironment.validScope(key)) {
@@ -1341,6 +1347,8 @@ private fun GameComponentOverrides(
     val proton = protons.firstOrNull { it.id == protonId }
     val effectiveProton = if (protonChoice == null) generalProton else proton
     val picks = remember(game.profileKey, winComponentsRevision) { WinComponents.picks(context, game.profileKey) }
+    val native = protonChoice?.native == true
+    val offersNative = remember(game.profileKey, protonChoice) { ProtonDefault.offersNative(context, game.profileKey) }
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = modifier.verticalScroll(rememberScrollState()).padding(top = 14.dp, bottom = 16.dp),
@@ -1380,13 +1388,18 @@ private fun GameComponentOverrides(
         SettingsGroup(stringResource(R.string.comp_game_compatibility)) {
             SettingsRow(
                 stringResource(R.string.comp_proton),
-                stringResource(if (protonChoice == null) R.string.comp_game_proton_inherited else R.string.comp_game_proton_override),
+                stringResource(when {
+                    native -> R.string.comp_game_native_hint
+                    protonChoice == null -> R.string.comp_game_proton_inherited
+                    else -> R.string.comp_game_proton_override
+                }),
             ) {
                 Box {
                     ValueChip(
-                        proton?.name ?: protonChoice?.dir ?: stringResource(R.string.comp_game_use_general),
+                        if (native) stringResource(R.string.comp_game_native)
+                        else proton?.name ?: protonChoice?.dir ?: stringResource(R.string.comp_game_use_general),
                         protonMenu,
-                        enabled = protons.isNotEmpty() && !busy,
+                        enabled = (offersNative || protons.isNotEmpty()) && !busy,
                         modifier = Modifier.widthIn(max = 280.dp),
                     ) { onProtonMenu(!protonMenu) }
                     AnchoredMenu(
@@ -1399,6 +1412,10 @@ private fun GameComponentOverrides(
                             checked = protonChoice == null,
                             focusRequester = first,
                         ) { onProton(null); onProtonMenu(false) }
+                        if (offersNative) MenuItem(stringResource(R.string.comp_game_native), checked = native) {
+                            onProton(ProtonDefault.NATIVE_ID)
+                            onProtonMenu(false)
+                        }
                         protons.forEach { option ->
                             MenuItem(option.name, checked = proton?.id == option.id) {
                                 onProton(option.id)
@@ -1408,7 +1425,7 @@ private fun GameComponentOverrides(
                     }
                 }
             }
-            GamePackageRow(
+            if (!native) GamePackageRow(
                 comp = "dxvk",
                 runtimeManaged = ComponentsManager.runtimeManaged("dxvk", systemPowerVr),
                 packages = packages,
@@ -1420,7 +1437,7 @@ private fun GameComponentOverrides(
                 onPick = onComponent,
                 onRuntimeOptions = onEnvironment,
             )
-            GamePackageRow(
+            if (!native) GamePackageRow(
                 comp = "vkd3d",
                 packages = packages,
                 selectedFile = componentChoices["vkd3d"],

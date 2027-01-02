@@ -44,6 +44,29 @@ __attribute__((visibility("hidden"))) int dd_program_lookup(const char *file, ch
   }
 }
 
+// Steam starts a native arm64 game as "<SteamLinuxRuntime_N-arm64>/_v2-entry-point --verb=... -- <game>".
+// Its pressure-vessel container needs user namespaces, which Android never gives an app, so the game
+// runs as the command after "--", as the Steam client itself runs without its container.
+__attribute__((visibility("hidden"))) char *const *dd_steamrt_command(const char *path, char *const argv[], char *out, size_t size) {
+  if (!path || !argv || !argv[0]) return NULL;
+  const char *base = strrchr(path, '/');
+  if (!base || strcmp(base + 1, "_v2-entry-point")) return NULL;
+  const char *dir = base;
+  while (dir > path && dir[-1] != '/') dir--;
+  size_t dir_len = (size_t)(base - dir);
+  if (dir_len < 24 || strncmp(dir, "SteamLinuxRuntime_", 18) || strncmp(base - 6, "-arm64", 6)) return NULL;
+  int verb = 0;
+  for (int i = 1; argv[i]; i++) {
+    if (!strcmp(argv[i], "--")) {
+      if (!verb || !argv[i + 1] || !dd_program_lookup(argv[i + 1], out, size)) return NULL;
+      return argv + i + 1;
+    }
+    if (!strcmp(argv[i], "--verb=waitforexitandrun") || !strcmp(argv[i], "--verb=run")) verb = 1;
+    else if (!strncmp(argv[i], "--verb=", 7)) return NULL;
+  }
+  return NULL;
+}
+
 #if defined(__aarch64__) || defined(BINFMT_TEST)
 
 static int flag(const char *name) {
@@ -160,6 +183,9 @@ __attribute__((visibility("hidden"))) int dd_binfmt_spawn(pid_t *pid, const char
 }
 
 int execvpe(const char *file, char *const argv[], char *const envp[]) {
+  char game[PATH_MAX];
+  char *const *command = dd_steamrt_command(file, argv, game, sizeof game);
+  if (command) file = game, argv = command;
   char resolved[PATH_MAX];
   const char *path = dd_program_lookup(file, resolved, sizeof resolved) ? resolved : file;
   char *const *adjusted = dd_webhelper_argv(path, argv, envp);
@@ -172,6 +198,9 @@ int execvpe(const char *file, char *const argv[], char *const envp[]) {
 
 int posix_spawnp(pid_t *pid, const char *file, const posix_spawn_file_actions_t *fa, const posix_spawnattr_t *attr,
                  char *const argv[], char *const envp[]) {
+  char game[PATH_MAX];
+  char *const *command = dd_steamrt_command(file, argv, game, sizeof game);
+  if (command) file = game, argv = command;
   char path[PATH_MAX];
   int found = dd_program_lookup(file, path, sizeof path);
   char *const *adjusted = dd_webhelper_argv(found ? path : file, argv, envp);

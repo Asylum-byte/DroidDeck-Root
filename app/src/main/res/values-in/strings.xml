@@ -5410,4 +5410,7 @@
     <string name="fx_view">Urutan dan tampilan</string>
     <string name="perf_cursor_size">Ukuran kursor mouse</string>
     <string name="perf_cursor_size_hint">Mengubah ukuran kursor Gamescope dalam sesi Steam. Mode desktop menggunakan pengaturan ukuran kursor Plasma. Berlaku untuk sesi baru.</string>
+    <string name="comp_game_native">Build Linux native</string>
+    <string name="comp_game_native_hint">Build Linux milik gim itu sendiri, tanpa Proton: build ARM64 berjalan langsung, build x86 lewat FEX.</string>
+    <string name="comp_game_native_saved">%1$s kini menjalankan build Linux-nya sendiri. Steam mengunduhnya sebagai pengganti build Windows sebelum gim dimulai.</string>
 </resources>

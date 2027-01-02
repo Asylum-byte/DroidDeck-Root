@@ -5478,4 +5478,7 @@
     <string name="fx_view">Ordine e vista</string>
     <string name="perf_cursor_size">Dimensione del cursore del mouse</string>
     <string name="perf_cursor_size_hint">Modifica la dimensione del cursore Gamescope nelle sessioni Steam. La modalità desktop usa l\'impostazione della dimensione del cursore di Plasma. Si applica alle nuove sessioni.</string>
+    <string name="comp_game_native">Build Linux nativa</string>
+    <string name="comp_game_native_hint">La build Linux del gioco stesso, senza Proton: le build ARM64 girano direttamente, quelle x86 tramite FEX.</string>
+    <string name="comp_game_native_saved">%1$s ora usa la sua build Linux. Steam la scarica al posto della build Windows prima dell\'avvio.</string>
 </resources>

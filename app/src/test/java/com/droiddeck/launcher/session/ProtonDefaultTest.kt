@@ -66,6 +66,16 @@ class ProtonDefaultTest {
     }
 
     @Test
+    fun aNativeChoiceAndTheGamesWithLinuxBuildsAreRead() {
+        val games = ProtonDefault.parseGames("""{"version":1,"games":{"546560":{"native":true},"42":{"native":false}}}""")
+        assertEquals(ProtonDefault.GameChoice.NATIVE, games["546560"])
+        assertFalse(games.containsKey("42"))
+        val state = ProtonDefault.parseState("""{"tools":[],"linux_builds":["546560","bad","620"]}""")
+        assertEquals(setOf("546560", "620"), state.linuxBuilds)
+        assertFalse(ProtonDefault.listed(ProtonDefault.parseState("""{"tools":[{"name":"a","dir":"a"}]}"""), ProtonDefault.GameChoice.NATIVE))
+    }
+
+    @Test
     fun perGameChoicesPreserveCustomizeAndInheritSemantics() {
         val games = ProtonDefault.parseGames(
             """{"version":1,"games":{"42":{"valve":false,"dir":"GE-Proton11-7"},"43":null,"0":null,"bad":{},"44":{"valve":"false","dir":"GE-Proton9-1"}}}""",

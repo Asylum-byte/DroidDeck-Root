@@ -5439,4 +5439,7 @@
     <string name="fx_view">Sorteren en weergave</string>
     <string name="perf_cursor_size">Grootte van de muiscursor</string>
     <string name="perf_cursor_size_hint">Past de grootte van de Gamescope-cursor aan in Steam-sessies. De bureaubladmodus gebruikt de cursorinstelling van Plasma. Geldt voor nieuwe sessies.</string>
+    <string name="comp_game_native">Eigen Linux-build</string>
+    <string name="comp_game_native_hint">De eigen Linux-build van de game, zonder Proton: ARM64-builds draaien direct, x86-builds via FEX.</string>
+    <string name="comp_game_native_saved">%1$s draait nu zijn eigen Linux-build. Steam downloadt die in plaats van de Windows-build voordat de game start.</string>
 </resources>

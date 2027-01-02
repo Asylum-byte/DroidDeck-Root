@@ -5439,4 +5439,7 @@
     <string name="fx_view">Сортиране и изглед</string>
     <string name="perf_cursor_size">Размер на курсора на мишката</string>
     <string name="perf_cursor_size_hint">Променя размера на курсора на Gamescope в Steam сесиите. В режим Desktop се използва настройката за размер на курсора в Plasma. Прилага се за новите сесии.</string>
+    <string name="comp_game_native">Собствена сборка за Linux</string>
+    <string name="comp_game_native_hint">Собствената Linux сборка на играта, без Proton: сборките за ARM64 работят директно, а x86 – чрез FEX.</string>
+    <string name="comp_game_native_saved">%1$s вече работи със собствената си Linux сборка. Steam я изтегля вместо сборката за Windows, преди играта да стартира.</string>
 </resources>

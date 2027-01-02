@@ -5407,4 +5407,7 @@
     <string name="fx_view">Sắp xếp và hiển thị</string>
     <string name="perf_cursor_size">Kích thước con trỏ chuột</string>
     <string name="perf_cursor_size_hint">Điều chỉnh kích thước con trỏ Gamescope trong các phiên Steam. Chế độ máy tính để bàn sử dụng cài đặt kích thước con trỏ của Plasma. Áp dụng cho các phiên mới.</string>
+    <string name="comp_game_native">Bản dựng Linux gốc</string>
+    <string name="comp_game_native_hint">Bản dựng Linux riêng của game, không qua Proton: bản ARM64 chạy trực tiếp, bản x86 chạy qua FEX.</string>
+    <string name="comp_game_native_saved">%1$s giờ chạy bản dựng Linux riêng của nó. Steam sẽ tải bản này thay cho bản Windows trước khi game khởi động.</string>
 </resources>

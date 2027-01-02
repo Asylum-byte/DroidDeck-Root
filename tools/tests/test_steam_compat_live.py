@@ -1688,6 +1688,86 @@ class ReconcileTest(unittest.TestCase):
         self.assertEqual(page.sets, [])
         self.assertEqual(self.games(), {})
 
+    def native_request(self):
+        app, page = self.dual_platform_game({"default": TOOL, "auto": {"10": TOOL, "11": TOOL}})
+        page.mapping[app] = TOOL_11
+        self.write_games({app: {"native": True}})
+        self.save_config({app: TOOL_11})
+        state = self.reconcile(page)
+        self.assertEqual(page.sets, [(app, "")])
+        self.assertEqual(state["games_applied"], {app: {"native": True}})
+        page.sets.clear()
+        return app, page
+
+    def save_config(self, tools):
+        entries = " ".join('"%s" { "name" "%s" }' % entry for entry in {"0": TOOL, **tools}.items())
+        (self.steam / "config/config.vdf").write_text(
+            '"InstallConfigStore" { "Software" { "Valve" { "Steam" { "CompatToolMapping" { %s } } } } }' % entries)
+
+    def test_a_native_request_from_proton_picks_fex_for_an_x86_only_build(self):
+        app, page = self.dual_platform_game({"default": TOOL, "auto": {"10": TOOL, "11": TOOL}})
+        page.known.append(COMPAT["FEX_TOOL"])
+        page.mapping[app] = TOOL_11
+        self.write_games({app: {"native": True}})
+        self.save_config({app: TOOL_11})
+        with mock.patch.dict(COMPAT, {"linux_build_needs_fex": lambda _root, game: game == app}):
+            self.reconcile(page)
+        self.assertEqual(page.sets, [(app, COMPAT["FEX_TOOL"])])
+
+    def test_a_steam_pick_after_a_native_request_is_kept_live(self):
+        app, page = self.native_request()
+        page.mapping[app] = TOOL_11
+        state = self.reconcile(page)
+        self.assertEqual(page.sets, [])
+        self.assertEqual(self.games(), {app: {"valve": True, "dir": "Proton 11.0 (ARM64)"}})
+        self.assertEqual(state["games_applied"], self.games())
+
+    def test_a_native_request_stands_while_steam_shows_the_inherited_default(self):
+        app, page = self.native_request()
+        page.mapping[app] = TOOL
+        for tools in ({app: TOOL}, {app: TOOL_11}, {}):
+            self.save_config(tools)
+            self.reconcile(page)
+            self.assertEqual(page.sets, [])
+            self.assertEqual(self.games(), {app: {"native": True}})
+        self.save_config({app: TOOL})
+        self.reconcile(page)
+        self.assertEqual(page.sets, [])
+        self.assertEqual(self.games(), {app: {"valve": True, "dir": "Proton Experimental (ARM64)"}})
+
+    def test_a_native_request_stands_while_steam_shows_valves_own_pick(self):
+        app, page = self.native_request()
+        page.mapping[app] = TOOL_11
+        with mock.patch.dict(COMPAT, {"valve_pick_tools": lambda _root: {app: TOOL_11}}):
+            self.reconcile(page)
+        self.assertEqual(page.sets, [])
+        self.assertEqual(self.games(), {app: {"native": True}})
+
+    def keeps_valves_proton_picked_after_a_native_request(self, name, folder):
+        app, page = self.native_request()
+        page.known.append(name)
+        page.mapping[app] = name
+        for _ in range(2):
+            state = self.reconcile(page)
+            self.assertNotIn((app, ""), page.sets)
+            self.assertEqual(self.games(), {app: {"valve": True, "dir": folder}})
+            self.assertEqual(state["games_applied"], self.games())
+
+    def test_valves_experimental_picked_after_a_native_request_is_kept_live(self):
+        self.keeps_valves_proton_picked_after_a_native_request("proton_experimental", "Proton Experimental (ARM64)")
+
+    def test_valves_arm64_proton_picked_after_a_native_request_is_kept_live(self):
+        self.keeps_valves_proton_picked_after_a_native_request("proton_11-arm64", "Proton 11.0 (ARM64)")
+
+    def test_a_native_request_stands_while_steam_spells_valves_pick_another_way(self):
+        app, page = self.native_request()
+        page.known.append("proton_11-arm64")
+        page.mapping[app] = "proton_11-arm64"
+        with mock.patch.dict(COMPAT, {"valve_pick_tools": lambda _root: {app: "proton_11"}}):
+            self.reconcile(page)
+        self.assertEqual(page.sets, [])
+        self.assertEqual(self.games(), {app: {"native": True}})
+
     def test_an_app_choice_written_during_a_sync_is_not_overwritten(self):
         self.write_games({"10": {"valve": True, "dir": "Proton 11.0 (ARM64)"}})
         requests, text = COMPAT["read_game_requests"]()

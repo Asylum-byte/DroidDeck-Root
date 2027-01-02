@@ -5439,4 +5439,7 @@
     <string name="fx_view">Rendezés és nézet</string>
     <string name="perf_cursor_size">Egérkurzor mérete</string>
     <string name="perf_cursor_size_hint">A Gamescope kurzor méretét módosítja a Steam-munkamenetekben. Az asztali mód a Plasma kurzorméret-beállítását használja. Az új munkamenetekre érvényes.</string>
+    <string name="comp_game_native">Natív Linux-build</string>
+    <string name="comp_game_native_hint">A játék saját Linux-buildje, Proton nélkül: az ARM64-buildek közvetlenül futnak, az x86-osak a FEX-en keresztül.</string>
+    <string name="comp_game_native_saved">%1$s mostantól a saját Linux-buildjét futtatja. Indítás előtt a Steam ezt tölti le a Windows-build helyett.</string>
 </resources>

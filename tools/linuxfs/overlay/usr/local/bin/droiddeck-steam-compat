@@ -2371,6 +2371,7 @@ class Helper:
                 tools = {app: platforms for app, platforms in tools.items() if app not in refused}
             current["0"] = top["selected"]
             native = COMPAT["native_targets"](self.steam_root, apps)
+            linux_builds = sorted(native, key=COMPAT["app_order"])
             native.update({app: tool for app, tool in linux.items() if app not in refused})
             raw_mapping = COMPAT["read_config_mapping"](
                 os.path.join(self.steam_root, "config", "config.vdf"))
@@ -2404,6 +2405,9 @@ class Helper:
                 # Legacy requests predate the mirror. Only runnable choices could have been applied.
                 prior = COMPAT["requested_games"](game_requests, catalog, listed)
                 state["games_applied"] = COMPAT["applied_game_requests"](game_requests, prior, state)
+            valve_tools = (COMPAT["valve_pick_tools"](self.steam_root)
+                           if any(map(COMPAT["native_request"], game_requests.values())) else {})
+            COMPAT["native_selections"](game_requests, state, current, live_tools, raw_mapping, valve_tools)
             requests, mirror = COMPAT["settle_game_requests"](game_requests, state, current, catalog, mac=mac)
             requested = COMPAT["requested_games"](requests or {}, catalog, listed)
             overrides = dict(requested)
@@ -2423,12 +2427,15 @@ class Helper:
                 current, installed, listed, default,
                 following, native, picks, overrides,
                 prior_auto.keys(), native_choices, tools, proton_picks=proton_picks,
-                needs_fex=lambda app: live_tools.get(app) not in self.known - {COMPAT["FEX_TOOL"]} and
+                needs_fex=lambda app: (overrides.get(app) is COMPAT["NATIVE_REQUEST"] or
+                                       live_tools.get(app) not in self.known - {COMPAT["FEX_TOOL"]}) and
                 COMPAT["linux_build_needs_fex"](self.steam_root, app))
             changes = dict(moved, **changes)
             satisfied = {app: target for app, target in requested.items()
                          if app in overrides and target is not COMPAT["DEFERRED_GAME_TOOL"] and
-                         (target is None or changes.get(app, live_tools.get(app)) == target)}
+                         (target is None or changes.get(app, live_tools.get(app)) == target or
+                          target is COMPAT["NATIVE_REQUEST"] and
+                          (changes.get(app, current.get(app)) or "") in ("", COMPAT["FEX_TOOL"]))}
             writes = [app for app in sorted(changes, key=COMPAT["app_order"])
                       if changes[app] != COMPAT["FEX_TOOL"] or live_tools.get(app) != changes[app]]
             # Steam's picker ignores our lock. Validate slow scans before the first write
@@ -2516,6 +2523,7 @@ class Helper:
             state.update(
                 auto={app: tool for app, tool in auto.items() if tool is not COMPAT["NATIVE_CHOICE"]},
                 native_choices=sorted(refused_native | {app for app, tool in auto.items() if tool is COMPAT["NATIVE_CHOICE"]}),
+                linux_builds=linux_builds,
                 picked=COMPAT["picked_after"](current, changes), tools=catalog, live=True, written=default,
                 games_applied=COMPAT["applied_game_requests"](game_requests if retry else requests, satisfied, state))
             if listed_linux is not None:
