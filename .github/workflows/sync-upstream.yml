@@ -1,7 +1,8 @@
 name: Sync upstream
 
-# Merges Droid-Deck/DroidDeck main into this fork and starts a build. A conflict stops the sync
-# without touching main, so it can be resolved by hand.
+# Merges upstream's main (on GitLab since its GitHub repository went away) into this fork and starts a build.
+# Upstream's state is mirrored to the upstream-main branch first. A conflict stops the sync without touching
+# main, so it can be resolved by hand from that branch.
 
 on:
   schedule:
@@ -17,7 +18,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  UPSTREAM: Droid-Deck/DroidDeck
+  UPSTREAM: droiddeck/DroidDeck
+  UPSTREAM_URL: https://gitlab.com/droiddeck/DroidDeck.git
 
 jobs:
   sync:
@@ -36,7 +38,9 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch --no-tags "https://github.com/$UPSTREAM.git" main
+          git fetch --no-tags "$UPSTREAM_URL" main
+          echo "common ancestor: $(git merge-base HEAD FETCH_HEAD)"
+          git push --force origin FETCH_HEAD:refs/heads/upstream-main
           behind=$(git rev-list --count HEAD..FETCH_HEAD)
           echo "upstream is $behind commits ahead"
           if [ "$behind" = 0 ]; then echo "changed=0" >> "$GITHUB_OUTPUT"; exit 0; fi
