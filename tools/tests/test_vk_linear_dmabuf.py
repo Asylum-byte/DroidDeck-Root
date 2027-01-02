@@ -228,7 +228,7 @@ static struct {
 
 static int show(struct vkp_image *img) {
     if (refresh_linear_dmabuf(img) != 0) return -1;
-    stage_linear_dmabuf((VkCommandBuffer)(uintptr_t)0x50, img);
+    stage_linear_buffer((VkCommandBuffer)(uintptr_t)0x50, img);
     return 0;
 }
 
@@ -402,7 +402,7 @@ int main(void) {
                                  .linear_buf = (VkBuffer)(uintptr_t)0x21, .linear_copy = copy};
     barriers = copies = 0;
     memset(staging, 0, sizeof(staging));
-    stage_linear_dmabuf((VkCommandBuffer)(uintptr_t)0x50, &imported);
+    stage_linear_buffer((VkCommandBuffer)(uintptr_t)0x50, &imported);
     assert(copies == 1 && barriers == 2);
     assert(first_buffer_barrier.srcQueueFamilyIndex == VK_QUEUE_FAMILY_FOREIGN_EXT);
     assert(first_buffer_barrier.dstQueueFamilyIndex == g_qfam);
@@ -543,7 +543,7 @@ class VkLinearDmabufTest(unittest.TestCase):
 
     def test_readback_orders_general_transition_after_staging_copy(self):
         body = function((SRC / "vk_present.c").read_text(), "vkp_image_readback")
-        stage = body.index("stage_linear_dmabuf(cmd, src);")
+        stage = body.index("stage_linear_buffer(cmd, src);")
         barrier = body.index("vkp_linear_dmabuf_readback_stage(src->in_general)")
         self.assertLess(stage, barrier)
         self.assertIn(".srcAccessMask = vkp_linear_dmabuf_readback_access(src->in_general)", body[stage:barrier])
@@ -669,7 +669,7 @@ class VkLinearDmabufTest(unittest.TestCase):
             "memory_type": function(vk, "memory_type"),
             "copy": function(vk, "sync_mapped_dmabuf").replace("static int", "static int g_copy_retry;\nstatic int", 1) + "\n" +
                     "\n".join(function(vk, name) for name in ("copy_mapped_dmabuf", "refresh_linear_dmabuf", "vkp_image_unread", "read_linear_dmabuf_now", "vkp_take_copy_retry")),
-            "stage": function(vk, "stage_linear_dmabuf"),
+            "stage": function(vk, "stage_linear_buffer"),
             "destroy": function(vk, "destroy_image_objects"),
             "map": function(vk, "map_dmabuf_buffer"),
         }
@@ -702,7 +702,7 @@ class VkLinearDmabufTest(unittest.TestCase):
                             ("vkp_blit_images", "take_wait_fd("), ("vkp_image_readback", "BeginCommandBuffer(")):
             body = function(vk, name)
             self.assertLess(re.search(r"(refresh|read)_linear_dmabuf", body).start(), body.index(later), name)
-            self.assertLess(body.index(later), body.index("stage_linear_dmabuf"), name)
+            self.assertLess(body.index(later), body.index("stage_linear_buffer"), name)
 
     def test_a_frame_that_was_not_read_is_not_reported_as_shown(self):
         body = function((SRC / "compositor.c").read_text(), "render_scene")

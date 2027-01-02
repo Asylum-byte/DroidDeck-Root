@@ -64,7 +64,8 @@ struct vkp_image {
     int sampled;
     VkImageView sampled_view;
     AHardwareBuffer *android_buffer;
-    int staged;
+    int staged, shm_dirty;
+    uint64_t shm_flight;
     VkBuffer linear_buf;
     VkDeviceMemory linear_mem;
     VkBufferImageCopy linear_copy;
@@ -1132,11 +1133,16 @@ static void suspend_client_images(void) {
     for (struct vkp_image *img = g_client_images; img; img = img->next) {
         if (img->source_type == VKP_IMAGE_SOURCE_SHM && !img->recovery_pixels)
             img->source_type = VKP_IMAGE_SOURCE_NONE;
-        if (img->map && g_vk.UnmapMemory && g_dev && g_dev_state != -2 && g_dev_state != -3)
-            g_vk.UnmapMemory(g_dev, img->mem);
-        img->map = NULL;
         destroy_image_objects(img);
     }
+}
+
+static void restore_shm_pixels(struct vkp_image *img, const uint8_t *pixels) {
+    const size_t row_bytes = (size_t)img->w * 4;
+    for (int y = 0; y < img->h; y++)
+        memcpy((uint8_t *)img->map + img->offset + (size_t)y * img->row_pitch,
+               pixels + (size_t)y * row_bytes, row_bytes);
+    img->shm_dirty = img->staged;
 }
 
 static int restore_client_image(struct vkp_image *img) {
@@ -1178,10 +1184,7 @@ static int restore_client_image(struct vkp_image *img) {
     if (old_type == VKP_IMAGE_SOURCE_DMABUF && old_fd >= 0) close(old_fd);
     if (old_ahb) AHardwareBuffer_release(old_ahb);
     if (old_type == VKP_IMAGE_SOURCE_SHM && pixels && img->map) {
-        const size_t row_bytes = (size_t)img->w * 4;
-        for (int y = 0; y < img->h; y++)
-            memcpy((uint8_t *)img->map + img->offset + (size_t)y * img->row_pitch,
-                   pixels + (size_t)y * row_bytes, row_bytes);
+        restore_shm_pixels(img, pixels);
         img->recovery_pixels = pixels;
         pixels = NULL;
     }
@@ -1837,8 +1840,8 @@ int vkp_take_copy_retry(void) {
     return 16 << (failed < 6 ? failed++ : failed);
 }
 
-static void stage_linear_dmabuf(VkCommandBuffer cmd, struct vkp_image *img) {
-    if (!img || !img->linear_buf) return;
+static void stage_linear_buffer(VkCommandBuffer cmd, struct vkp_image *img) {
+    if (!img || !img->linear_buf || (!img->dmabuf && !img->shm_dirty)) return;
     const int mapped = img->cpu_src != NULL;
     if (mapped) {
         if (!img->cpu_ready) return;
@@ -1853,7 +1856,7 @@ static void stage_linear_dmabuf(VkCommandBuffer cmd, struct vkp_image *img) {
         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .image = img->image, .subresourceRange = range, .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT};
     g_vk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0,
-                            0, NULL, 1, &acquire, 1, &write);
+                            0, NULL, img->dmabuf, &acquire, 1, &write);
     g_vk.CmdCopyBufferToImage(cmd, img->linear_buf, img->image, VK_IMAGE_LAYOUT_GENERAL, 1, &img->linear_copy);
     VkBufferMemoryBarrier release = vkp_linear_dmabuf_ownership(img->linear_buf, g_qfam, VK_ACCESS_TRANSFER_READ_BIT, 0);
     VkImageMemoryBarrier read = {
@@ -1863,14 +1866,14 @@ static void stage_linear_dmabuf(VkCommandBuffer cmd, struct vkp_image *img) {
         .image = img->image, .subresourceRange = range, .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
         .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_SHADER_READ_BIT};
     g_vk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0,
-                            0, NULL, mapped ? 0 : 1, &release, 1, &read);
+                            0, NULL, img->dmabuf && !mapped, &release, 1, &read);
 }
 
-static void stage_linear_dmabufs(VkCommandBuffer cmd, const struct vkp_draw *draws, int count) {
+static void stage_linear_buffers(VkCommandBuffer cmd, const struct vkp_draw *draws, int count) {
     for (int i = 0; i < count; i++) {
         int seen = 0;
         for (int j = 0; j < i; j++) if (draws[j].img == draws[i].img) { seen = 1; break; }
-        if (!seen) stage_linear_dmabuf(cmd, draws[i].img);
+        if (!seen) stage_linear_buffer(cmd, draws[i].img);
     }
 }
 
@@ -1965,7 +1968,7 @@ static int optimal_sampled(VkFormat fmt) {
 
 static void destroy_image_objects(struct vkp_image *img) {
     if (img->map && g_dev && g_vk.UnmapMemory && img->mem && g_dev_state != -2 && g_dev_state != -3)
-        g_vk.UnmapMemory(g_dev, img->mem);
+        g_vk.UnmapMemory(g_dev, img->staged ? img->linear_mem : img->mem);
     img->map = NULL;
     if (img->sampled_view && g_dev && g_vk.DestroyImageView)
         g_vk.DestroyImageView(g_dev, img->sampled_view, NULL);
@@ -1982,11 +1985,34 @@ static void destroy_image_objects(struct vkp_image *img) {
     img->linear_buf = VK_NULL_HANDLE; img->linear_mem = VK_NULL_HANDLE;
     img->cpu_src = NULL; img->cpu_dst = NULL;
     img->staged = 0; img->in_general = 0;
+    img->shm_dirty = 0; img->shm_flight = 0;
 }
 
 static void close_refused_import_fd(int dupfd, int fd) {
     if (vkp_fds_name_same_file(dupfd, fd)) close(dupfd);
     else droiddeck_log("error", "dmabuf: the driver closed the descriptor of an import it refused");
+}
+
+static VkResult create_staging_target(struct vkp_image *img) {
+    VkImageCreateInfo ici = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D, .format = img->fmt,
+        .extent = {(uint32_t)img->w, (uint32_t)img->h, 1}, .mipLevels = 1, .arrayLayers = 1,
+        .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL,
+        .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                 (img->sampled ? VK_IMAGE_USAGE_SAMPLED_BIT : 0),
+        .sharingMode = VK_SHARING_MODE_EXCLUSIVE, .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED};
+    VkResult r = g_vk.CreateImage(g_dev, &ici, NULL, &img->image);
+    if (r != VK_SUCCESS) { img->image = VK_NULL_HANDLE; return r; }
+    VkMemoryRequirements ireq;
+    g_vk.GetImageMemoryRequirements(g_dev, img->image, &ireq);
+    int iidx = memory_type(ireq.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    if (iidx < 0) iidx = memory_type(ireq.memoryTypeBits, 0);
+    if (iidx < 0) return VK_ERROR_FORMAT_NOT_SUPPORTED;
+    VkMemoryAllocateInfo iai = {.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+                                .allocationSize = ireq.size, .memoryTypeIndex = (uint32_t)iidx};
+    r = g_vk.AllocateMemory(g_dev, &iai, NULL, &img->mem);
+    if (r != VK_SUCCESS) { img->mem = VK_NULL_HANDLE; return r; }
+    return g_vk.BindImageMemory(g_dev, img->image, img->mem, 0);
 }
 
 static int dmabuf_import_usable(int fd, int as_blit_dst) {
@@ -2105,26 +2131,7 @@ static int import_linear_dmabuf(struct vkp_image *img, int fd, const VkBufferIma
                         : bind_dmabuf_buffer(img, &dupfd, size);
     if (r != VK_SUCCESS) goto fail;
 
-    VkImageCreateInfo ici = {
-        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D, .format = img->fmt,
-        .extent = {(uint32_t)img->w, (uint32_t)img->h, 1}, .mipLevels = 1, .arrayLayers = 1,
-        .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL,
-        .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
-                 (img->sampled ? VK_IMAGE_USAGE_SAMPLED_BIT : 0),
-        .sharingMode = VK_SHARING_MODE_EXCLUSIVE, .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED};
-    r = g_vk.CreateImage(g_dev, &ici, NULL, &img->image);
-    if (r != VK_SUCCESS) goto fail;
-    VkMemoryRequirements ireq;
-    g_vk.GetImageMemoryRequirements(g_dev, img->image, &ireq);
-    int iidx = memory_type(ireq.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-    if (iidx < 0) iidx = memory_type(ireq.memoryTypeBits, 0);
-    r = VK_ERROR_FORMAT_NOT_SUPPORTED;
-    if (iidx < 0) goto fail;
-    VkMemoryAllocateInfo iai = {.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
-                                .allocationSize = ireq.size, .memoryTypeIndex = (uint32_t)iidx};
-    r = g_vk.AllocateMemory(g_dev, &iai, NULL, &img->mem);
-    if (r != VK_SUCCESS) goto fail;
-    r = g_vk.BindImageMemory(g_dev, img->image, img->mem, 0);
+    r = create_staging_target(img);
     if (r != VK_SUCCESS) goto fail;
     img->linear_copy = *copy;
     img->staged = 1;
@@ -2490,6 +2497,80 @@ static int shm_sampled(void) {
     return known == 1;
 }
 
+static VkResult create_linear_shm(struct vkp_image *img, const char **step) {
+    const int w = img->w, h = img->h;
+    VkImageCreateInfo ici = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D,
+        .format = img->fmt, .extent = {w, h, 1}, .mipLevels = 1, .arrayLayers = 1,
+        .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_LINEAR,
+        .usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | (img->sampled ? VK_IMAGE_USAGE_SAMPLED_BIT : 0),
+        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+        .initialLayout = VK_IMAGE_LAYOUT_PREINITIALIZED};
+    *step = "create";
+    VkResult r = g_vk.CreateImage(g_dev, &ici, NULL, &img->image);
+    if (r != VK_SUCCESS) { img->image = VK_NULL_HANDLE; return r; }
+
+    VkMemoryRequirements req;
+    g_vk.GetImageMemoryRequirements(g_dev, img->image, &req);
+    *step = "memory-type";
+    int idx = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    if (idx < 0) return VK_ERROR_FEATURE_NOT_PRESENT;
+    VkMemoryAllocateInfo mai = {.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+                                .allocationSize = req.size, .memoryTypeIndex = (uint32_t)idx};
+    *step = "allocate";
+    r = g_vk.AllocateMemory(g_dev, &mai, NULL, &img->mem);
+    if (r != VK_SUCCESS) { img->mem = VK_NULL_HANDLE; return r; }
+    *step = "bind";
+    r = g_vk.BindImageMemory(g_dev, img->image, img->mem, 0);
+    if (r != VK_SUCCESS) return r;
+
+    VkImageSubresource subr = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0};
+    VkSubresourceLayout lay;
+    g_vk.GetImageSubresourceLayout(g_dev, img->image, &subr, &lay);
+    *step = "layout";
+    const VkDeviceSize bytes = (VkDeviceSize)w * 4;
+    if (lay.rowPitch < bytes || lay.offset > req.size || bytes > req.size - lay.offset ||
+        (VkDeviceSize)(h - 1) > (req.size - lay.offset - bytes) / lay.rowPitch)
+        return VK_ERROR_FORMAT_NOT_SUPPORTED;
+    img->offset = lay.offset;
+    img->row_pitch = lay.rowPitch;
+    *step = "map";
+    r = g_vk.MapMemory(g_dev, img->mem, 0, req.size, 0, &img->map);
+    if (r != VK_SUCCESS) img->map = NULL;
+    return r;
+}
+
+static VkResult create_staged_shm(struct vkp_image *img) {
+    const VkDeviceSize pitch = (VkDeviceSize)img->w * 4;
+    if (pitch > SIZE_MAX / img->h) return VK_ERROR_OUT_OF_HOST_MEMORY;
+    img->sampled = optimal_sampled(img->fmt);
+    VkResult r = create_staging_target(img);
+    if (r != VK_SUCCESS) return r;
+    VkBufferCreateInfo bc = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = pitch * img->h,
+                             .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT, .sharingMode = VK_SHARING_MODE_EXCLUSIVE};
+    r = g_vk.CreateBuffer(g_dev, &bc, NULL, &img->linear_buf);
+    if (r != VK_SUCCESS) { img->linear_buf = VK_NULL_HANDLE; return r; }
+    VkMemoryRequirements req;
+    g_vk.GetBufferMemoryRequirements(g_dev, img->linear_buf, &req);
+    int idx = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    if (idx < 0) return VK_ERROR_FEATURE_NOT_PRESENT;
+    VkMemoryAllocateInfo mai = {.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+                                .allocationSize = req.size, .memoryTypeIndex = (uint32_t)idx};
+    r = g_vk.AllocateMemory(g_dev, &mai, NULL, &img->linear_mem);
+    if (r != VK_SUCCESS) { img->linear_mem = VK_NULL_HANDLE; return r; }
+    r = g_vk.BindBufferMemory(g_dev, img->linear_buf, img->linear_mem, 0);
+    if (r != VK_SUCCESS) return r;
+    r = g_vk.MapMemory(g_dev, img->linear_mem, 0, req.size, 0, &img->map);
+    if (r != VK_SUCCESS) { img->map = NULL; return r; }
+    img->linear_copy = (VkBufferImageCopy){.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                                          .imageExtent = {(uint32_t)img->w, (uint32_t)img->h, 1}};
+    img->offset = 0;
+    img->row_pitch = pitch;
+    img->staged = 1;
+    img->in_general = 1;
+    return VK_SUCCESS;
+}
+
 struct vkp_image *vkp_image_create_shm(int w, int h) {
     if (w <= 0 || h <= 0 || dev_init() != 0) return NULL;
 
@@ -2499,33 +2580,25 @@ struct vkp_image *vkp_image_create_shm(int w, int h) {
     img->fmt = VK_FORMAT_B8G8R8A8_UNORM;
     img->sampled = shm_sampled();
 
-    VkImageCreateInfo ici = {
-        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D,
-        .format = img->fmt, .extent = {w, h, 1}, .mipLevels = 1, .arrayLayers = 1,
-        .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_LINEAR,
-        .usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | (img->sampled ? VK_IMAGE_USAGE_SAMPLED_BIT : 0),
-        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-        .initialLayout = VK_IMAGE_LAYOUT_PREINITIALIZED};
-    if (g_vk.CreateImage(g_dev, &ici, NULL, &img->image) != VK_SUCCESS) { free(img); return NULL; }
-
-    VkMemoryRequirements req;
-    g_vk.GetImageMemoryRequirements(g_dev, img->image, &req);
-    int idx = memory_type(req.memoryTypeBits,
-                          VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-    VkMemoryAllocateInfo mai = {.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
-                                .allocationSize = req.size, .memoryTypeIndex = (uint32_t)idx};
-    if (idx < 0 || g_vk.AllocateMemory(g_dev, &mai, NULL, &img->mem) != VK_SUCCESS) {
-        g_vk.DestroyImage(g_dev, img->image, NULL); free(img); return NULL;
-    }
-    g_vk.BindImageMemory(g_dev, img->image, img->mem, 0);
-
-    VkImageSubresource subr = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0};
-    VkSubresourceLayout lay;
-    g_vk.GetImageSubresourceLayout(g_dev, img->image, &subr, &lay);
-    img->offset = lay.offset;
-    img->row_pitch = lay.rowPitch;
-    if (g_vk.MapMemory(g_dev, img->mem, 0, req.size, 0, &img->map) != VK_SUCCESS) {
-        vkp_image_destroy(img); return NULL;
+    const char *step;
+    VkResult linear = create_linear_shm(img, &step);
+    if (linear != VK_SUCCESS) {
+        destroy_image_objects(img);
+        if (linear == VK_ERROR_DEVICE_LOST) device_lost("linear SHM allocation");
+        if (g_dev_state != 1) { free(img); return NULL; }
+        VkResult staged = create_staged_shm(img);
+        static int64_t next_log;
+        int64_t now = perf_now();
+        if (now >= next_log) {
+            droiddeck_log("gpu", "SHM %dx%d linear=%s result=%d staging=%d", w, h, step, (int)linear, (int)staged);
+            next_log = now + 3000000000LL;
+        }
+        if (staged != VK_SUCCESS) {
+            destroy_image_objects(img);
+            if (staged == VK_ERROR_DEVICE_LOST) device_lost("staged SHM allocation");
+            free(img);
+            return NULL;
+        }
     }
     img->source_type = VKP_IMAGE_SOURCE_SHM;
     image_register(img);
@@ -2538,8 +2611,7 @@ void vkp_image_upload_shm(struct vkp_image *img, const void *data, int stride) {
         return;
 
     const size_t full_rowbytes = (size_t)img->w * 4;
-    size_t rowbytes = full_rowbytes;
-    if ((size_t)stride < rowbytes) rowbytes = (size_t)stride;
+    if ((size_t)stride < full_rowbytes || (size_t)img->h > SIZE_MAX / (size_t)stride) return;
 
     if (img->source_type == VKP_IMAGE_SOURCE_SHM && !img->recovery_pixels) {
         if ((size_t)img->h <= SIZE_MAX / full_rowbytes) {
@@ -2551,13 +2623,23 @@ void vkp_image_upload_shm(struct vkp_image *img, const void *data, int stride) {
     if (img->source_type == VKP_IMAGE_SOURCE_SHM && img->recovery_pixels) {
         for (int y = 0; y < img->h; y++)
             memcpy(img->recovery_pixels + (size_t)y * full_rowbytes,
-                   (const uint8_t *)data + (size_t)y * stride, rowbytes);
+                   (const uint8_t *)data + (size_t)y * stride, full_rowbytes);
     }
 
     if (g_dev_state != 1 || !img->map) return;
+    if (img->staged) {
+        const uint64_t mark = img->shm_flight;
+        if (mark && g_unsettled && g_flights_in - mark < FLIGHTS) {
+            VkResult r = timed_wait(g_flight[(mark - 1) % FLIGHTS].in_done, 1000000000ULL);
+            if (r == VK_ERROR_DEVICE_LOST) device_lost("SHM transfer");
+            if (r != VK_SUCCESS) return;
+        }
+        img->shm_flight = 0;
+        img->shm_dirty = 1;
+    }
     for (int y = 0; y < img->h; y++)
         memcpy((uint8_t *)img->map + img->offset + (size_t)y * img->row_pitch,
-               (const uint8_t *)data + (size_t)y * stride, rowbytes);
+               (const uint8_t *)data + (size_t)y * stride, full_rowbytes);
 }
 
 static void drop_storage_view(int i) {
@@ -2644,12 +2726,19 @@ int vkp_image_mapped(const struct vkp_image *img) { return img && img->map != NU
 /* The shared-memory images the pass being recorded moves to GENERAL. They are there once its submission is accepted. */
 static struct vkp_image *g_moved;
 static void moved_add(struct vkp_image *img) {
+    if (img->blit_dst || (img->in_general && !img->shm_dirty)) return;
     img->next_moved = g_moved;
     g_moved = img;
 }
 
-static void moved_submitted(void) {
-    for (; g_moved; g_moved = g_moved->next_moved) g_moved->in_general = 1;
+static void moved_submitted(uint64_t mark) {
+    for (; g_moved; g_moved = g_moved->next_moved) {
+        g_moved->in_general = 1;
+        if (g_moved->shm_dirty) {
+            g_moved->shm_dirty = 0;
+            g_moved->shm_flight = mark;
+        }
+    }
 }
 static void moved_forget(const struct vkp_image *img) {
     for (struct vkp_image **p = &g_moved; *p; p = &(*p)->next_moved)
@@ -2798,7 +2887,10 @@ static int find_opaque_cover(const struct vkp_draw *draws, int n, int scene_w, i
 static void shm_draws_in_general(const struct vkp_draw *draws, int count) {
     for (int i = 0; i < count; i++) {
         struct vkp_image *im = draws[i].img;
-        if (im && !im->blit_dst && !foreign_image(im)) im->in_general = 1;
+        if (im && !im->blit_dst && !foreign_image(im)) {
+            im->in_general = 1;
+            im->shm_dirty = 0;
+        }
     }
 }
 
@@ -3425,9 +3517,10 @@ static int record_draw_barriers(VkCommandBuffer cmd, const struct vkp_draw *draw
                 .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
                 .image = im->image, .subresourceRange = target.subresourceRange,
                 .srcAccessMask = VK_ACCESS_HOST_WRITE_BIT, .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT};
-            if (track_moved) moved_add(im);
             pending = 1;
         }
+        if (im->shm_dirty) pending = 1;
+        if (track_moved && !foreign_image(im)) moved_add(im);
         if (nb == sizeof(bars) / sizeof(bars[0])) {
             g_vk.CmdPipelineBarrier(cmd, src, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, nb, bars);
             nb = 0;
@@ -3555,7 +3648,7 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
     vkp_effects_begin_frame();
     sc_layer_share_npu();
     if (g_dev_state != 1) return -1; /* it may have waited for the GPU */
-    stage_linear_dmabufs(cmd, draws, n);
+    stage_linear_buffers(cmd, draws, n);
     VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
 
     VkImageMemoryBarrier dst_barrier = {
@@ -4084,7 +4177,10 @@ int vkp_blit_images(const struct vkp_blit *blits, int n) {
     g_vk.BeginCommandBuffer(g_cmd, &bi);
     for (int i = 0; i < n; i++) {
         struct vkp_image *src = blits[i].src, *dst = blits[i].dst;
-        stage_linear_dmabuf(g_cmd, src);
+        int repeated_shm = 0;
+        if (src->shm_dirty)
+            for (int j = 0; j < i; j++) if (blits[j].src == src) repeated_shm = 1;
+        if (!repeated_shm) stage_linear_buffer(g_cmd, src);
         struct vkp_external_client_barrier_pair src_pair;
         const int src_external = vkp_external_client_barrier_pair(
             src->image, g_qfam, foreign_image(src), src->blit_dst, &src_pair);
@@ -4126,7 +4222,10 @@ int vkp_blit_images(const struct vkp_blit *blits, int n) {
         return -1;
     }
     for (int i = 0; i < n; i++)
-        if (!foreign_image(blits[i].src)) blits[i].src->in_general = 1;
+        if (!foreign_image(blits[i].src)) {
+            blits[i].src->in_general = 1;
+            blits[i].src->shm_dirty = 0;
+        }
     VkResult fr = timed_wait(g_fence, 1000000000ULL);
     if (fr == VK_ERROR_DEVICE_LOST) { device_lost("layer blit"); return -1; }
     if (fr != VK_SUCCESS) { LOGE("layer: blit fence wait -> %s", vk_result_name(fr)); return -1; }
@@ -4180,7 +4279,7 @@ int vkp_image_readback(struct vkp_image *src, uint32_t *out, int max_px) {
     VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
                                    .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
     g_vk.BeginCommandBuffer(cmd, &bi);
-    stage_linear_dmabuf(cmd, src);
+    stage_linear_buffer(cmd, src);
     struct vkp_external_client_barrier_pair src_pair;
     const int src_external = vkp_external_client_barrier_pair(
         src->image, g_qfam, foreign_image(src), src->blit_dst, &src_pair);
@@ -4235,6 +4334,7 @@ int vkp_image_readback(struct vkp_image *src, uint32_t *out, int max_px) {
     VkResult fr = timed_wait(g_fence, 1000000000ULL);
     if (fr == VK_ERROR_DEVICE_LOST) { device_lost("cursor readback"); return -1; }
     if (fr != VK_SUCCESS) return -1;
+    src->shm_dirty = 0;
     for (int y = 0; y < src->h; y++)
         memcpy(out + (size_t)y * src->w, (const uint8_t *)g_rb->map + g_rb->offset + (size_t)y * g_rb->row_pitch,
                (size_t)src->w * 4);
@@ -4407,7 +4507,7 @@ VkFence vkp_pass_queue(void) {
         refuse_queue();
         return VK_NULL_HANDLE;
     }
-    moved_submitted();
+    moved_submitted(g_flights_in + 1);
     g_cmds[0] = g_flight[k].in;
     g_flight[k].in = cmd;
     g_flights_in++;
@@ -4597,7 +4697,7 @@ int vkp_pass_begin_generate_t2(int scene_w, int scene_h, const struct vkp_draw *
     vkp_effects_begin_frame();
     sc_layer_share_npu();
     if (g_dev_state != 1) return -1; /* it may have waited for the GPU */
-    stage_linear_dmabufs(cmd, draws, n);
+    stage_linear_buffers(cmd, draws, n);
     const VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
 
     g_moved = NULL;
@@ -4820,7 +4920,7 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
     vkp_effects_begin_frame();
     sc_layer_share_npu();
     if (g_dev_state != 1) return -1; /* it may have waited for the GPU */
-    stage_linear_dmabufs(cmd, draws, n);
+    stage_linear_buffers(cmd, draws, n);
     VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
 
     g_moved = NULL;
@@ -5062,7 +5162,7 @@ static int pass_finish(const VkImage *srcs, VkImageLayout src_layout, struct vkp
         else LOGE("layer: effects pass submit failed (%d)", (int)qr);
         return -1;
     }
-    moved_submitted();
+    moved_submitted(0);
     vkp_framegen_timing_submitted();
     zfg_commit_history_update();
     VkResult fr = timed_wait(g_fence, 1000000000ULL);

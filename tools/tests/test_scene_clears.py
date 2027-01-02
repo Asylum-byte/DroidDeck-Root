@@ -145,7 +145,7 @@ def build_harness(source, folder, compiler, headers, sanitize=False):
     names = ["static int foreign_image(", "int vkp_image_is_dmabuf(", "static int record_bars_clear(", "static void release_external_client_image(",
              "static void release_external_client_draws(", "static int map_draw(",
              "static int draw_to_blit(", "static int draw_to_scene_blit(",
-             "static void stage_linear_dmabuf(", "static void stage_linear_dmabufs("]
+             "static void stage_linear_buffer(", "static void stage_linear_buffers("]
     helpers = "static int find_opaque_cover(" in source
     if helpers:
         names += ["static int find_opaque_cover(", "static int scene_fully_replaced("]
@@ -158,7 +158,7 @@ def build_harness(source, folder, compiler, headers, sanitize=False):
               "static int compose_hdr(", "static int pass_begin_impl(",
               "int vkp_pass_begin(", "int vkp_pass_begin_hdr("]
     (folder / "present_functions.inc").write_text(
-        "#define HAS_COVER_HELPERS %d\n" % helpers + "\n".join(function(source, name) for name in names))
+        "static int64_t perf_now(void) { return 0; }\n#define HAS_COVER_HELPERS %d\n" % helpers + "\n".join(function(source, name) for name in names))
     include = folder / "include"
     if not include.exists():
         shutil.copytree(headers, include / "vulkan", ignore=shutil.ignore_patterns("*.hpp"))
