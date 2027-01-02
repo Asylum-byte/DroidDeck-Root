@@ -2868,6 +2868,8 @@
     <string name="stores_sort_release_date">Megjelenés dátuma</string>
     <string name="stores_sort_metacritic">Metacritic-pontszám</string>
     <string name="stores_sort_steam_rating">Steam-értékelés</string>
+    <string name="stores_sort_story_asc">Fő történet: legrövidebb</string>
+    <string name="stores_sort_story_desc">Fő történet: leghosszabb</string>
     <string name="stores_view_list">Listanézet</string>
     <string name="stores_view_cards">Kártyanézet</string>
     <string name="stores_view_capsules">Borítónézet</string>

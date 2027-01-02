@@ -692,7 +692,9 @@ object SessionPrefs {
     private fun idList(raw: String?): List<String> = raw.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
     val RATING_SORTS = setOf("metacriticDesc", "steamRatingDesc")
-    val STORES_SORTS = listOf("lastPlayed", "recentlyInstalled", "titleAsc", "titleDesc", "sizeDesc", "sizeAsc", "releaseDateDesc") + RATING_SORTS
+    val STORY_SORTS = setOf("storyAsc", "storyDesc")
+    val GAME_ONLY_SORTS = RATING_SORTS + STORY_SORTS
+    val STORES_SORTS = listOf("lastPlayed", "recentlyInstalled", "titleAsc", "titleDesc", "sizeDesc", "sizeAsc", "releaseDateDesc") + GAME_ONLY_SORTS
     val STORES_VIEWS = listOf("cards", "capsules", "list")
     const val DEFAULT_STORES_VIEW = "capsules"
 

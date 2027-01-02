@@ -2845,6 +2845,8 @@
     <string name="stores_sort_release_date">출시일</string>
     <string name="stores_sort_metacritic">Metacritic 점수</string>
     <string name="stores_sort_steam_rating">Steam 평가</string>
+    <string name="stores_sort_story_asc">메인 스토리: 짧은 순</string>
+    <string name="stores_sort_story_desc">메인 스토리: 긴 순</string>
     <string name="stores_view_list">목록 보기</string>
     <string name="stores_view_cards">카드 보기</string>
     <string name="stores_view_capsules">표지 보기</string>

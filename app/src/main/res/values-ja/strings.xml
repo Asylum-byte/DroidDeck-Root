@@ -2845,6 +2845,8 @@
     <string name="stores_sort_release_date">リリース日</string>
     <string name="stores_sort_metacritic">Metacritic スコア</string>
     <string name="stores_sort_steam_rating">Steam の評価</string>
+    <string name="stores_sort_story_asc">メインストーリー: 短い順</string>
+    <string name="stores_sort_story_desc">メインストーリー: 長い順</string>
     <string name="stores_view_list">リスト表示</string>
     <string name="stores_view_cards">カード表示</string>
     <string name="stores_view_capsules">パッケージ表示</string>

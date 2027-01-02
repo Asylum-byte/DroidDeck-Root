@@ -2868,6 +2868,8 @@
     <string name="stores_sort_release_date">Дата на издаване</string>
     <string name="stores_sort_metacritic">Оценка в Metacritic</string>
     <string name="stores_sort_steam_rating">Оценка в Steam</string>
+    <string name="stores_sort_story_asc">Основна история: най-кратка</string>
+    <string name="stores_sort_story_desc">Основна история: най-дълга</string>
     <string name="stores_view_list">Изглед на списък</string>
     <string name="stores_view_cards">Изглед с карти</string>
     <string name="stores_view_capsules">Изглед с обложки</string>

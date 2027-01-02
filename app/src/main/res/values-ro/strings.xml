@@ -2892,6 +2892,8 @@
     <string name="stores_sort_release_date">Data lansării</string>
     <string name="stores_sort_metacritic">Scor Metacritic</string>
     <string name="stores_sort_steam_rating">Evaluare Steam</string>
+    <string name="stores_sort_story_asc">Povestea principală: cea mai scurtă</string>
+    <string name="stores_sort_story_desc">Povestea principală: cea mai lungă</string>
     <string name="stores_view_list">Vizualizare listă</string>
     <string name="stores_view_cards">Vizualizare carduri</string>
     <string name="stores_view_capsules">Vizualizare coperți</string>

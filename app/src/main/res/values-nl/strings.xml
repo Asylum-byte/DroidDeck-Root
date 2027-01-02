@@ -2868,6 +2868,8 @@
     <string name="stores_sort_release_date">Releasedatum</string>
     <string name="stores_sort_metacritic">Metacritic-score</string>
     <string name="stores_sort_steam_rating">Steam-beoordeling</string>
+    <string name="stores_sort_story_asc">Hoofdverhaal: kortste</string>
+    <string name="stores_sort_story_desc">Hoofdverhaal: langste</string>
     <string name="stores_view_list">Lijstweergave</string>
     <string name="stores_view_cards">Kaartweergave</string>
     <string name="stores_view_capsules">Hoesweergave</string>

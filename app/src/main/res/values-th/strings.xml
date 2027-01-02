@@ -2845,6 +2845,8 @@
     <string name="stores_sort_release_date">วันวางจำหน่าย</string>
     <string name="stores_sort_metacritic">คะแนน Metacritic</string>
     <string name="stores_sort_steam_rating">คะแนน Steam</string>
+    <string name="stores_sort_story_asc">เนื้อเรื่องหลัก: สั้นที่สุด</string>
+    <string name="stores_sort_story_desc">เนื้อเรื่องหลัก: ยาวที่สุด</string>
     <string name="stores_view_list">มุมมองรายการ</string>
     <string name="stores_view_cards">มุมมองการ์ด</string>
     <string name="stores_view_capsules">มุมมองปก</string>

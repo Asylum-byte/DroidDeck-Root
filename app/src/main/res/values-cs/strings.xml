@@ -2916,6 +2916,8 @@
     <string name="stores_sort_release_date">Datum vydání</string>
     <string name="stores_sort_metacritic">Skóre Metacritic</string>
     <string name="stores_sort_steam_rating">Hodnocení na Steamu</string>
+    <string name="stores_sort_story_asc">Hlavní příběh: nejkratší</string>
+    <string name="stores_sort_story_desc">Hlavní příběh: nejdelší</string>
     <string name="stores_view_list">Zobrazení seznamu</string>
     <string name="stores_view_cards">Zobrazení karet</string>
     <string name="stores_view_capsules">Zobrazení obalů</string>

@@ -547,19 +547,26 @@ internal fun LibraryPage(
     val sizesPending = sizeSort && !sizesWaited && candidates.any { sizeOf(it) == null && sizeComing(it) }
     val ratingSort = !soundMode && sort in SessionPrefs.RATING_SORTS
     val wantRatings = ratingSort || (!soundMode && LibraryDisplay.ratings)
-    LaunchedEffect(wantRatings, candidates.map { it.scoreKey }) {
-        if (!wantRatings) return@LaunchedEffect
+    val storySort = !soundMode && sort in SessionPrefs.STORY_SORTS
+    LaunchedEffect(wantRatings, storySort, candidates.map { it.scoreKey }) {
+        if (!wantRatings && !storySort) return@LaunchedEffect
         val wants = candidates.map { scoreWant(it) }
         var token = 0
         try {
             // Asking again retries the lookups that failed (offline, rate-limited); remembered scores are skipped.
-            while (true) { token = LibraryScores.request(ctx, wants); kotlinx.coroutines.delay(60_000) }
+            while (true) {
+                token = LibraryScores.request(ctx, wants, ratings = wantRatings, stories = storySort)
+                kotlinx.coroutines.delay(60_000)
+            }
         } finally { LibraryScores.release(token) }
     }
     var ratingsWaited by remember(ratingSort) { mutableStateOf(false) }
     LaunchedEffect(ratingSort) { if (ratingSort) { kotlinx.coroutines.delay(8_000); ratingsWaited = true } }
     val ratingsPending = ratingSort && !ratingsWaited && candidates.any { !LibraryScores.known(it.scoreKey) }
-    val sortPending = sizesPending || ratingsPending
+    var storiesWaited by remember(storySort) { mutableStateOf(false) }
+    LaunchedEffect(storySort) { if (storySort) { kotlinx.coroutines.delay(8_000); storiesWaited = true } }
+    val storiesPending = storySort && !storiesWaited && candidates.any { it.scoreKey !in LibraryScores.mainStory }
+    val sortPending = sizesPending || ratingsPending || storiesPending
     val sorted = sortGames(
         candidates, sort, title = { it.title }, releaseDate = { it.item?.releaseDate.orEmpty() },
         lastPlayed = { e -> entryTime(e.game?.lastPlayed, e.storeKey?.let { lastPlayed[it] }) },
@@ -567,6 +574,7 @@ internal fun LibraryPage(
         size = { e -> sizeOf(e) ?: 0L },
         metacritic = { e -> LibraryScores.metacritic[e.scoreKey] ?: 0 },
         steamRating = { e -> LibraryScores.steam[e.scoreKey]?.rating ?: -1.0 },
+        mainStory = { e -> LibraryScores.mainStory[e.scoreKey] ?: 0 },
     )
     var stable by remember { mutableStateOf(emptyList<LibraryEntry>()) }
     val ordered = if (sortPending) retainOrder(candidates, stable) { it.key } else sorted
@@ -1695,16 +1703,16 @@ internal fun DisplayButton(ratings: Boolean = false, storeNames: Boolean = false
     }
 }
 
-/** The sort the Library uses: Soundtracks have no ratings, so a saved rating sort falls back to the first sort there. */
+/** The sort the Library uses: Soundtracks have no ratings or story lengths, so such a saved sort falls back to the first sort there. */
 internal fun librarySort(saved: String, ratings: Boolean): String =
-    saved.takeIf { ratings || it !in SessionPrefs.RATING_SORTS } ?: SessionPrefs.STORES_SORTS.first()
+    saved.takeIf { ratings || it !in SessionPrefs.GAME_ONLY_SORTS } ?: SessionPrefs.STORES_SORTS.first()
 
 @Composable
 private fun SortButton(s: FrontEndState, a: FrontEndActions, ratings: Boolean) {
     val pal = LocalPalette.current
     val title = stringResource(R.string.stores_sort)
     var at by remember { mutableStateOf<Rect?>(null) }
-    val sorts = if (ratings) SessionPrefs.STORES_SORTS else SessionPrefs.STORES_SORTS - SessionPrefs.RATING_SORTS
+    val sorts = if (ratings) SessionPrefs.STORES_SORTS else SessionPrefs.STORES_SORTS - SessionPrefs.GAME_ONLY_SORTS
     val current = librarySort(s.storesSort, ratings)
     Box(Modifier.onGloballyPositioned { at = it.boundsInRoot() }) {
         HeaderIconButton(title, Icons.Filled.Sort, "sort") {
@@ -1725,6 +1733,8 @@ private fun SortButton(s: FrontEndState, a: FrontEndActions, ratings: Boolean) {
                             "sizeAsc" -> stringResource(R.string.stores_sort_size_asc)
                             "metacriticDesc" -> stringResource(R.string.stores_sort_metacritic)
                             "steamRatingDesc" -> stringResource(R.string.stores_sort_steam_rating)
+                            "storyAsc" -> stringResource(R.string.stores_sort_story_asc)
+                            "storyDesc" -> stringResource(R.string.stores_sort_story_desc)
                             else -> stringResource(R.string.stores_sort_release_date)
                         }
                         StepChoice(

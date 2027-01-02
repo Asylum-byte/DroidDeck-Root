@@ -2868,6 +2868,8 @@
     <string name="stores_sort_release_date">Ημερομηνία κυκλοφορίας</string>
     <string name="stores_sort_metacritic">Βαθμολογία Metacritic</string>
     <string name="stores_sort_steam_rating">Βαθμολογία Steam</string>
+    <string name="stores_sort_story_asc">Κύρια ιστορία: συντομότερη</string>
+    <string name="stores_sort_story_desc">Κύρια ιστορία: μεγαλύτερη</string>
     <string name="stores_view_list">Προβολή λίστας</string>
     <string name="stores_view_cards">Προβολή καρτών</string>
     <string name="stores_view_capsules">Προβολή εξωφύλλων</string>

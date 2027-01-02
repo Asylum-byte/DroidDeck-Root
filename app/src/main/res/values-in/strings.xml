@@ -2846,6 +2846,8 @@
     <string name="stores_sort_release_date">Tanggal rilis</string>
     <string name="stores_sort_metacritic">Skor Metacritic</string>
     <string name="stores_sort_steam_rating">Rating Steam</string>
+    <string name="stores_sort_story_asc">Cerita utama: terpendek</string>
+    <string name="stores_sort_story_desc">Cerita utama: terpanjang</string>
     <string name="stores_view_list">Tampilan daftar</string>
     <string name="stores_view_cards">Tampilan kartu</string>
     <string name="stores_view_capsules">Tampilan sampul</string>

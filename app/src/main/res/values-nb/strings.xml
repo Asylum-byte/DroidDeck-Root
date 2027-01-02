@@ -2868,6 +2868,8 @@
     <string name="stores_sort_release_date">Utgivelsesdato</string>
     <string name="stores_sort_metacritic">Metacritic-poeng</string>
     <string name="stores_sort_steam_rating">Steam-vurdering</string>
+    <string name="stores_sort_story_asc">Hovedhistorien: kortest</string>
+    <string name="stores_sort_story_desc">Hovedhistorien: lengst</string>
     <string name="stores_view_list">Listevisning</string>
     <string name="stores_view_cards">Kortvisning</string>
     <string name="stores_view_capsules">Omslagsvisning</string>

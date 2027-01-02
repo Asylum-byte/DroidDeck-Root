@@ -2868,6 +2868,8 @@
     <string name="stores_sort_release_date">रिलीज़ तिथि</string>
     <string name="stores_sort_metacritic">Metacritic स्कोर</string>
     <string name="stores_sort_steam_rating">Steam रेटिंग</string>
+    <string name="stores_sort_story_asc">मुख्य कहानी: सबसे छोटी</string>
+    <string name="stores_sort_story_desc">मुख्य कहानी: सबसे लंबी</string>
     <string name="stores_view_list">सूची दृश्य</string>
     <string name="stores_view_cards">कार्ड दृश्य</string>
     <string name="stores_view_capsules">कवर व्यू</string>

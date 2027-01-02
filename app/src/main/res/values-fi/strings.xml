@@ -2868,6 +2868,8 @@
     <string name="stores_sort_release_date">Julkaisupäivä</string>
     <string name="stores_sort_metacritic">Metacritic-pisteet</string>
     <string name="stores_sort_steam_rating">Steam-arvio</string>
+    <string name="stores_sort_story_asc">Päätarina: lyhin</string>
+    <string name="stores_sort_story_desc">Päätarina: pisin</string>
     <string name="stores_view_list">Luettelonäkymä</string>
     <string name="stores_view_cards">Korttinäkymä</string>
     <string name="stores_view_capsules">Kansinäkymä</string>

@@ -2916,6 +2916,8 @@
     <string name="stores_sort_release_date">Data wydania</string>
     <string name="stores_sort_metacritic">Ocena Metacritic</string>
     <string name="stores_sort_steam_rating">Ocena na Steamie</string>
+    <string name="stores_sort_story_asc">Główna fabuła: najkrótsza</string>
+    <string name="stores_sort_story_desc">Główna fabuła: najdłuższa</string>
     <string name="stores_view_list">Widok listy</string>
     <string name="stores_view_cards">Widok kart</string>
     <string name="stores_view_capsules">Widok okładek</string>

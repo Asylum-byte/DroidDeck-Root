@@ -2897,6 +2897,8 @@
     <string name="stores_sort_release_date">Data de lançamento</string>
     <string name="stores_sort_metacritic">Pontuação Metacritic</string>
     <string name="stores_sort_steam_rating">Classificação Steam</string>
+    <string name="stores_sort_story_asc">História principal: mais curta</string>
+    <string name="stores_sort_story_desc">História principal: mais longa</string>
     <string name="stores_view_list">Vista de lista</string>
     <string name="stores_view_cards">Vista de cartões</string>
     <string name="stores_view_capsules">Vista de capas</string>

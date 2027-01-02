@@ -2964,6 +2964,8 @@
     <string name="stores_sort_release_date">تاريخ الإصدار</string>
     <string name="stores_sort_metacritic">تقييم Metacritic</string>
     <string name="stores_sort_steam_rating">تقييم Steam</string>
+    <string name="stores_sort_story_asc">القصة الرئيسية: الأقصر</string>
+    <string name="stores_sort_story_desc">القصة الرئيسية: الأطول</string>
     <string name="stores_view_list">عرض القائمة</string>
     <string name="stores_view_cards">عرض البطاقات</string>
     <string name="stores_view_capsules">عرض الأغلفة</string>

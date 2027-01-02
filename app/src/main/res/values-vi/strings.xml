@@ -2845,6 +2845,8 @@
     <string name="stores_sort_release_date">Ngày phát hành</string>
     <string name="stores_sort_metacritic">Điểm Metacritic</string>
     <string name="stores_sort_steam_rating">Đánh giá Steam</string>
+    <string name="stores_sort_story_asc">Cốt truyện chính: ngắn nhất</string>
+    <string name="stores_sort_story_desc">Cốt truyện chính: dài nhất</string>
     <string name="stores_view_list">Chế độ danh sách</string>
     <string name="stores_view_cards">Chế độ thẻ</string>
     <string name="stores_view_capsules">Chế độ xem bìa</string>

@@ -2860,6 +2860,8 @@
     <string name="stores_sort_release_date">Çıkış tarihi</string>
     <string name="stores_sort_metacritic">Metacritic puanı</string>
     <string name="stores_sort_steam_rating">Steam değerlendirmesi</string>
+    <string name="stores_sort_story_asc">Ana hikâye: en kısa</string>
+    <string name="stores_sort_story_desc">Ana hikâye: en uzun</string>
     <string name="stores_view_list">Liste görünümü</string>
     <string name="stores_view_cards">Kart görünümü</string>
     <string name="stores_view_capsules">Kapak görünümü</string>

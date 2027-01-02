@@ -2917,6 +2917,8 @@
     <string name="stores_sort_release_date">Дата выхода</string>
     <string name="stores_sort_metacritic">Оценка Metacritic</string>
     <string name="stores_sort_steam_rating">Рейтинг в Steam</string>
+    <string name="stores_sort_story_asc">Основной сюжет: сначала короткие</string>
+    <string name="stores_sort_story_desc">Основной сюжет: сначала длинные</string>
     <string name="stores_view_list">Вид списком</string>
     <string name="stores_view_cards">Вид карточками</string>
     <string name="stores_view_capsules">Вид обложек</string>
