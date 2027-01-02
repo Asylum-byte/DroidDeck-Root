@@ -447,6 +447,13 @@ internal object SteamStore {
         return File(apps, "$namespace/$name")
     }
 
+    /** The namespace another app's same-named folder sits in when no manifest records it: the one left outside [ours], or nothing when that says nothing. */
+    private fun otherNamespace(apps: File, dir: String, ours: String?): String? = when (ours) {
+        "music" -> "common".takeIf { File(apps, "common/$dir").isDirectory }
+        "common" -> "music".takeIf { File(apps, "music/$dir").isDirectory }
+        else -> null
+    }
+
     /** False for a folder put there since, even under the recorded name. */
     private fun holds(folder: File, token: String?): Boolean =
         token != null && runCatching { File(folder, CLAIM).readText() == token }.getOrDefault(false)
@@ -513,8 +520,14 @@ internal object SteamStore {
             forgetJournal(context, appId, guest)
             return
         }
+        val namespace = record?.first?.substringBefore('/')
         val shared = dir != null && apps.listFiles { f -> f.name.startsWith("appmanifest_") && f.name != acf.name }.orEmpty().any { f ->
-            runCatching { SteamStorage.parseManifest(f, f.readText()) }.getOrNull()?.installDir == dir
+            val text = runCatching { f.readText() }.getOrDefault("")
+            if (SteamStorage.parseManifest(f, text)?.installDir != dir) return@any false
+            // Our claim names the folder this download made; another app's namespace comes from its
+            // manifest when it records one, and otherwise from the folder left outside our own.
+            val other = SteamStorage.namespace(text) ?: otherNamespace(apps, dir, namespace)
+            other == null || other == namespace
         }
         if (ours) {
             if (shared) File(folder, CLAIM).delete() else StoreInstalls.deleteTree(folder!!)
