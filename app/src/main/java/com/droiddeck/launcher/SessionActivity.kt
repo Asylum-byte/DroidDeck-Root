@@ -4613,7 +4613,6 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                 if (loading.visible && !loading.ended && SessionState.running &&
                     SessionState.mode == SessionService.MODE_TERMINAL && SessionState.guestPid > 1) {
                     loading.visible = false
-                    hud.start()
                 }
                 if (loading.visible && !loading.ended) {
                     if (!installingRuntime) loading.update(this@SessionActivity, SessionState.logFile)

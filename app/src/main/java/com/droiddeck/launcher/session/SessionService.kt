@@ -250,6 +250,8 @@ class SessionService : Service() {
                         } else false
                     }
                     if (!tracked) Thread({ teardown(pid, started) }, "auxiliary-stop-$pid").start()
+                    // An auxiliary that starts while the session is frozen (a terminal shell) must freeze with it.
+                    else suspendController?.freezeLateRoot(pid)
                 }
                 return START_NOT_STICKY
             }
@@ -830,7 +832,10 @@ class SessionService : Service() {
         if (steamHere) guest.add("DD_EPIC_APP_ID=" + com.droiddeck.launcher.stores.epic.EpicClient.shortcutAppId)
         val fastPathAt = guest.size
 
-        val pulse = SessionEvents.step("audio") { startAudio(guest, sessionDir, directAudioPack) }
+        // A terminal session runs no audio apps; skip PulseAudio there like the vk-bridge below.
+        val pulse = if (SessionState.mode != MODE_TERMINAL) {
+            SessionEvents.step("audio") { startAudio(guest, sessionDir, directAudioPack) }
+        } else null
         // A terminal session shows no frames; without a frame the bridge exits uncleanly after 60s and
         // would leave the no-frame preference behind.
         if (SessionState.mode != MODE_TERMINAL) SessionEvents.step("vk-bridge") { startVkBridge(guest, sessionDir) }
@@ -1308,8 +1313,8 @@ class SessionService : Service() {
                     val relay = components.firstNotNullOfOrNull { it as? DirectAudioRelayComponent }
                     val relayOutputStopping = relay?.setOutputEnabled(false)
                     if (relayOutputStopping == false) Log.w(TAG, "could not stop DirectAudio output")
-                    if (!pulse.setSinkSuspended(true)) Log.w(TAG, "could not suspend audio sink")
-                    if (!pulse.setMicSuspended(true)) Log.w(TAG, "could not suspend microphone source")
+                    if (pulse?.setSinkSuspended(true) == false) Log.w(TAG, "could not suspend audio sink")
+                    if (pulse?.setMicSuspended(true) == false) Log.w(TAG, "could not suspend microphone source")
                     if (relay != null && !relay.awaitMicReleased(MIC_RELEASE_TIMEOUT_MS)) {
                         Log.w(TAG, "microphone still open after ${MIC_RELEASE_TIMEOUT_MS} ms; suspending anyway")
                     }
@@ -1318,8 +1323,8 @@ class SessionService : Service() {
                     }
                 },
                 resumeAudio = {
-                    if (!pulse.setSinkSuspended(false)) Log.w(TAG, "could not resume audio sink")
-                    if (!pulse.setMicSuspended(false)) Log.w(TAG, "could not resume microphone source")
+                    if (pulse?.setSinkSuspended(false) == false) Log.w(TAG, "could not resume audio sink")
+                    if (pulse?.setMicSuspended(false) == false) Log.w(TAG, "could not resume microphone source")
                     val relay = components.firstNotNullOfOrNull { it as? DirectAudioRelayComponent }
                     if (relay?.setOutputEnabled(true) == false) Log.w(TAG, "could not resume DirectAudio output")
                 },
