@@ -280,6 +280,13 @@ data class MonitorMenu(
     val onResolution: (String) -> Unit = {},
 )
 
+/** One object, because a constructor with more than 255 argument slots does not load on Android and [DrawerActions] is near that. */
+class InputMenuActions(
+    val onSettings: () -> Unit = {},
+    val onLayouts: () -> Unit = onSettings,
+    val onSelection: (com.droiddeck.launcher.input.InputRole?) -> Unit = {},
+)
+
 class DrawerActions(
     val hexen: com.droiddeck.launcher.Hexen? = null,
     val nss: com.droiddeck.launcher.Hexen? = null,
@@ -429,9 +436,7 @@ class DrawerActions(
     val directCursor: Boolean = false,
     val onDirectCursor: (Boolean) -> Unit = {},
     val onTouch: (String) -> Unit,
-    val onInputSettings: () -> Unit = {},
-    val onInputLayouts: (() -> Unit)? = null,
-    val onInputSelection: (com.droiddeck.launcher.input.InputRole?) -> Unit = {},
+    val inputMenu: InputMenuActions = InputMenuActions(),
     /** The game in front, as its key and name, when its controls can differ from the profile's. */
     val inputGame: Pair<String, String>? = null,
     /** The game in front's own stick dead zone; null follows the global one. */

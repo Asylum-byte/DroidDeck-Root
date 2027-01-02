@@ -604,11 +604,11 @@ class SessionSecondScreenTest {
         onMonitorResolution: (String) -> Unit = {},
         editLayout: (() -> Unit)? = null, openLayouts: (() -> Unit)? = null, openSettings: () -> Unit = {},
         select: (SecondScreenMode) -> Unit = {}) =
-        DrawerActions(steam = steam, desktop = desktop, direct = direct, onInputSelection = onInputSelection,
+        DrawerActions(steam = steam, desktop = desktop, direct = direct,
             picturePosition = picturePosition, onPicturePosition = onPicturePosition,
             isHomeApp = false, androidApps = emptyList(), hudOn = false,
             controller = controller, onControllerOpacity = onOpacity,
-            onEditLayout = editLayout, onInputLayouts = openLayouts, onInputSettings = openSettings,
+            onEditLayout = editLayout, inputMenu = InputMenuActions(openSettings, openLayouts ?: openSettings, onInputSelection),
             micAvailable = micAvailable, micEnabled = micEnabled, onMicEnabled = onMic,
             frameGen = FrameGen.Mode.OFF, lossless = Lossless.State.NONE, oscMode = "never",
             suspendPolicy = "auto", backActionsInverted = false,

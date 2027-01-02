@@ -95,7 +95,7 @@ internal fun DrawerControlsGroup(host: MenuHost, a: DrawerActions, track: (Strin
     var clearing by remember(game?.first) { mutableStateOf(false) }
     val gameScope = game != null && !forAll
     fun update(role: InputRole? = null, change: (InputLibrary) -> InputLibrary) {
-        runCatching { InputLibraries.update(context, change) }.onSuccess { a.onInputSelection(role) }
+        runCatching { InputLibraries.update(context, change) }.onSuccess { a.inputMenu.onSelection(role) }
             .onFailure { failure = it.message ?: context.getString(R.string.input_save_failed) }
     }
     val gameKey = game?.first
@@ -128,7 +128,7 @@ internal fun DrawerControlsGroup(host: MenuHost, a: DrawerActions, track: (Strin
             Text(if (gameScope) game.second else stringResource(R.string.flow_shared_defaults),
                 Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(track("input-settings").testTag("input-profile-edit").focusRow(onClick = a.onInputSettings)
+            Row(track("input-settings").testTag("input-profile-edit").focusRow(onClick = a.inputMenu.onSettings)
                 .heightIn(min = 40.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Default.Tune, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
@@ -136,7 +136,7 @@ internal fun DrawerControlsGroup(host: MenuHost, a: DrawerActions, track: (Strin
                     color = MaterialTheme.colorScheme.onSurface)
             }
         }
-        LayoutShortcuts(layoutLabel, a.onEditLayout, a.onInputLayouts ?: a.onInputSettings, track)
+        LayoutShortcuts(layoutLabel, a.onEditLayout, a.inputMenu.onLayouts, track)
     }
     SettingsGroup(stringResource(R.string.input_profiles), key = "controller-input", detail = detail) {
         if (game != null) ChoiceRow(host, "input-scope", stringResource(R.string.flow_apply_to), null,
