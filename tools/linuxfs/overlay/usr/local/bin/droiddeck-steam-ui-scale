@@ -259,12 +259,40 @@ def initialize_screensaver_choice(steam_root):
                      '== steam: bouncing logo screensaver')
 
 
+def game_width(width, height):
+    """The width of 720 lines in the output's shape, cut to even as the app sizes the session, never narrower than 16:9."""
+    return max(GAME_LINES * width // height & ~1, (GAME_LINES * 16 + 4) // 9 // 2 * 2)
+
+
 def game_resolution(width, height):
     """Steam's Maximum Game Resolution for a session output: 720 lines in its shape, never narrower than 16:9."""
     if width < height or height <= GAME_LINES:
         return None
-    width = max(round(GAME_LINES * width / height / 2) * 2, (GAME_LINES * 16 + 4) // 9 // 2 * 2)
-    return f'{width}x{GAME_LINES}'
+    return f'{game_width(width, height)}x{GAME_LINES}'
+
+
+def repair_game_resolution(steam_root, width, height):
+    """A value seeded when the width was rounded up, 2808x1256 giving 1610x720, set to the session's own width.
+    The marker holds the value DroidDeck seeded, so a size the player picked is left alone."""
+    if width < height or height < GAME_LINES:
+        return False
+    account = account_dir(steam_root)
+    config = account / 'config/localconfig.vdf' if account is not None else None
+    marker = config.with_name('droiddeck-game-resolution-initialized') if config is not None else None
+    if config is None or not marker.exists() or not config.exists():
+        return False
+    text = config.read_text()
+    found = list(re.finditer(r'("GameResolutionGlobal"\s+")(\d+)x' + str(GAME_LINES) + '"', text))
+    target = game_width(width, height)
+    if len(found) != 1 or not 0 < int(found[0].group(2)) - target <= 2:
+        return False
+    match = found[0]
+    if marker.read_text().strip() != f'{match.group(2)}x{GAME_LINES}':
+        return False
+    atomic_write(config, text[:match.start(2)] + str(target) + text[match.end(2):])
+    atomic_write(marker, f'{target}x{GAME_LINES}\n')
+    print(f'== steam: Maximum Game Resolution {match.group(2)}x{GAME_LINES} -> {target}x{GAME_LINES}, the session\'s width')
+    return True
 
 
 def account_dir(steam_root):
@@ -319,6 +347,7 @@ if __name__ == '__main__':
         status = 1
     try:
         initialize_game_resolution(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]))
+        repair_game_resolution(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]))
     except (OSError, ValueError, RecursionError) as error:
         print('== steam: left Maximum Game Resolution unchanged: ' + str(error), file=sys.stderr)
         status = 1
