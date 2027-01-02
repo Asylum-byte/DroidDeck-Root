@@ -281,6 +281,13 @@ object ProtonDefault {
         return outcome(context, proton)
     }
 
+    /** Moves the game to [proton] only while its choice is still [seen], so a pick saved meanwhile is kept; false when it was. */
+    @Synchronized
+    fun requestGameIfUnchanged(context: Context, scope: String, seen: GameChoice?, proton: ComponentsManager.Proton): Boolean {
+        require(GameEnvironment.validScope(scope))
+        return editGames(dir(context)) { if (it[scope] != seen) null else it + (scope to GameChoice(proton.valve, proton.dir.name)) }
+    }
+
     /** The game runs its own Linux build from its next start; Steam downloads it in place of the Windows one. */
     @Synchronized
     fun requestNative(context: Context, scope: String): Outcome {

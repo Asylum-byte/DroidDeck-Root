@@ -106,6 +106,22 @@ class ProtonDefaultTest {
     }
 
     @Test
+    fun anAutomaticMoveKeepsAPickSavedMeanwhile() {
+        val context = RuntimeEnvironment.getApplication()
+        val file = File(LinuxRuntime.rootDir(context), "root/.local/share/droiddeck-compat/games.json")
+        file.parentFile?.deleteRecursively()
+        val bionic = proton("DroidDeck-Bionic-12.8-r30", false)
+        val moved = ProtonDefault.GameChoice(false, "DroidDeck-Bionic-12.8-r30")
+
+        assertTrue(ProtonDefault.requestGameIfUnchanged(context, "42", null, bionic))
+        assertEquals(moved, ProtonDefault.gameChoice(context, "42"))
+
+        ProtonDefault.requestNative(context, "42")
+        assertEquals(false, ProtonDefault.requestGameIfUnchanged(context, "42", moved, bionic))
+        assertEquals(ProtonDefault.GameChoice.NATIVE, ProtonDefault.gameChoice(context, "42"))
+    }
+
+    @Test
     fun missingPerGameProtonIdentityRemainsStoredButUnresolved() {
         val context = RuntimeEnvironment.getApplication()
         val file = File(LinuxRuntime.rootDir(context), "root/.local/share/droiddeck-compat/games.json")
