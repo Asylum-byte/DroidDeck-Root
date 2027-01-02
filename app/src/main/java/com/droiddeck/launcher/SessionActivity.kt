@@ -432,6 +432,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         overlayPlanes.restart()
         gamescopeFrameLimit.applied = null
         gamescopeFrameLimit.restart()
+        touchCursor.applied = null
+        touchCursor.restart()
     }
     private val appTextFocus get() = wowChat.request != null
     private val wowChat by lazy { com.droiddeck.launcher.ui.WowChat(this, ::sendWowChat, ::cancelWowChat, ::readGameField, ::returnGameField) }
@@ -2343,6 +2345,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private val menuOnDirectCursor: (Boolean) -> Unit = { on ->
         SessionPrefs.setDirectCursor(this@SessionActivity, on)
         directCursorOn = on
+        touchCursor.restart()
         if (!on && directTouchCursorHidden()) cursorVisible = false
     }
     private val menuOnOsc: (String) -> Unit = { v ->
@@ -3637,6 +3640,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         evdevMouseOn = SessionPrefs.evdevMouse(this)
         if (!evdevMouseOn) releaseEvdevMouse()
         directCursorOn = SessionPrefs.directCursor(this)
+        touchCursor.request()
         padType = SessionPrefs.steamController(this)
         updateSwitchProInput(padType)
     }
@@ -5469,6 +5473,9 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private val overlayPlanes = gamescopeConvar("wayland_overlay_planes", -1) { desiredOverlayPlanes }
     private val gamescopeFrameLimit = gamescopeConvar("debug_set_fps_limit", null) {
         SessionPrefs.gamescopeFrameLimit(noSteamSession(), SessionState.fpsLimit)
+    }
+    private val touchCursor = gamescopeConvar("touch_cursor", null) {
+        if (SessionState.mode == SessionService.MODE_STEAM) com.droiddeck.launcher.input.TouchGestureConfig.gamescopeTouchCursor(directCursorOn) else null
     }
     @Volatile private var guestRefresh = 0
     @Volatile private var guestFrameRate = 0

@@ -826,6 +826,22 @@ it was last read for, including after a connector change made inside a failed pr
 and an external DRM screen applies or drops it. Magnification (`STEAM_SCREEN_MAGNIFICATION`)
 is read as before. `tools/tests/test_gamescope_overscan_screen_type.py` covers the rule and every place that sets it.
 
+## 0169 wlserver: a finger shows the cursor only while the app's Touch cursor is on
+
+With `gamescope_cursor_composite=2` gamescope paints the pointer itself and the app only receives an empty cursor, so
+the app's "Touch cursor" switch (off by default) no longer hid anything: in the touch click modes every finger warp
+and the X pointer move that follows it cleared `bCursorHidden`, and a game's own cursor image appeared under the
+finger. The new int convar `touch_cursor` (default 1, upstream behaviour; an int because the environment override goes
+through Lua, where 0 is true) is set from that switch, at session start through `gamescope_touch_cursor` and live
+through `gamescopectl`. At 0 a finger warp keeps the cursor hidden and marks it `bCursorHiddenByTouch`; a warp that
+moves the pointer also stamps `ulLastHiddenTouchMoveTime`. X cannot say who moved its pointer, so
+`MouseCursor::UpdatePosition` leaves the cursor hidden for an X pointer move within `TouchPointerMoveWindow` (500 ms)
+of that stamp, which covers Xwayland's lag and coalesced warps without counting them, and forced relative mouse no
+longer re-shows a cursor a finger hid. Both checks run under `wlserver_lock`, which finger warps hold. Mouse motion,
+button presses and nested pointer warps clear both and show the cursor; controller cursors moved through XTest and the
+game's own warps show it and clear both once the window has passed, and right away after a tap that did not move the
+pointer. Passthrough, which Big Picture uses, never warps the pointer for a finger and is unchanged.
+
 ## 1000 Wayland backend skips repeated detaches of empty child planes
 
 Gamescope presents a null buffer on each unused plane. A frame using only the base layer can
