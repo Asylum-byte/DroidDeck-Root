@@ -1812,7 +1812,7 @@ case $mode in
         # The four biggest processes this user runs, the phone app among them, with the GPU memory the kernel counts for each.
         dd_memory_top() {
           local _rss _name _pid _gpu _f _v _out=""
-          while read -r _rss _name _pid; do
+          while IFS=$'\t' read -r _rss _pid _name; do
             _gpu=0
             for _f in /sys/class/kgsl/kgsl/proc/"$_pid"/gpumem_mapped /sys/class/kgsl/kgsl/proc/"$_pid"/gpumem_unmapped; do
               [ -r "$_f" ] && read -r _v < "$_f" || continue
@@ -1821,7 +1821,8 @@ case $mode in
             done
             _out+="${_out:+, }$_name $((_rss / 1024)) MB"
             [ "$_gpu" = 0 ] || _out+=" + GPU $_gpu MB"
-          done < <(awk '/^Name:/ { n = $2 } /^VmRSS:/ { split(FILENAME, a, "/"); print $2, n, a[3]; nextfile }' /proc/[0-9]*/status 2>/dev/null | sort -rn | head -4)
+          done < <(grep -HE '^(Name|VmRSS):' /proc/[0-9]*/status 2>/dev/null |
+            awk -F '\t' '{ split($1, a, "/") } $1 ~ /:Name:$/ { n[a[3]] = $2 } $1 ~ /:VmRSS:$/ { print $2 + 0 "\t" a[3] "\t" n[a[3]] }' | sort -rn | head -4)
           printf '%s' "$_out"
         }
         dd_memory_note() {

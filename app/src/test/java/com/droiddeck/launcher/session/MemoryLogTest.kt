@@ -19,6 +19,27 @@ class MemoryLogTest {
         SessionState.suspended = false
     }
 
+    @Test fun processesCountFilePagesAndReadMapsOnSchedule() {
+        val proc = java.nio.file.Files.createTempDirectory("proc").toFile()
+        try {
+            fun process(pid: String, name: String, uid: Int, maps: String) = java.io.File(proc, pid).apply { mkdirs() }.let {
+                java.io.File(it, "status").writeText("Name:\t$name\nUid:\t$uid\t$uid\nVmRSS:\t    9000 kB\nRssAnon:\t    1000 kB\nRssFile:\t    8000 kB\nVmSwap:\t      20 kB\n")
+                java.io.File(it, "maps").writeText(maps)
+            }
+            process("10", "Game Name.exe", 7, "1000-2000 rw-s 0 00:00 1 /dev/kgsl-3d0\n")
+            process("11", "other", 8, "")
+            var now = 0L
+            val mapped = MemoryReadout.MappedGpu(keepMs = 55_000) { now }
+            assertEquals(listOf(MemoryLog.Usage("Game Name.exe", 9000, 20, 4)), MemoryLog.processes(mapped, proc, 7))
+            java.io.File(proc, "10/maps").writeText("1000-3000 rw-s 0 00:00 1 /dev/kgsl-3d0\n")
+            assertEquals(4L, MemoryLog.processes(mapped, proc, 7).single().gpuMappedKb)
+            now = 55_000
+            assertEquals(8L, MemoryLog.processes(mapped, proc, 7).single().gpuMappedKb)
+        } finally {
+            proc.deleteRecursively()
+        }
+    }
+
     @Test fun detailNamesGpuCountersAndLargestProcessesFirst() {
         val meminfo = "MemTotal: 11395116 kB\nGPUUsed: 819200 kB\nKGSLCached: 3276800 kB\n"
         val processes = listOf(
