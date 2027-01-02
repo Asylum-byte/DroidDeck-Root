@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.dp
+import androidx.core.view.allViews
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.input.ControllerPrefs
 import com.droiddeck.launcher.input.InputLibraries
@@ -27,6 +28,7 @@ import com.droiddeck.launcher.input.InputProfiles
 import com.droiddeck.launcher.input.InputRole
 import com.droiddeck.launcher.input.InputStockLayouts
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import com.droiddeck.launcher.input.InputAction
 import com.droiddeck.launcher.input.InputControl
 import org.junit.Before
@@ -93,6 +95,31 @@ class InputUiLayoutTest {
         bitmap.recycle()
     }
 
+    @Test @Config(qualifiers = "w420dp-h360dp-land")
+    fun controllerDiagramDrawsBeforeAnyButtonIsPicked() {
+        val bindings = InputLibraries.read(RuntimeEnvironment.getApplication()).activePart(false, InputRole.PHYSICAL).bindings
+        compose.setContent {
+            root = LocalView.current
+            DroidDeckTheme { Surface { InputButtonsPane(bindings, "Player", null, {}, {}) } }
+        }
+        compose.onNodeWithTag("input-buttons-press").assertIsDisplayed()
+        compose.runOnIdle {
+            val pad = root.allViews.filterIsInstance<InputSurfaceEditorView>().single()
+            val y = pad.rendered().single { it.id == "legacy:y" }
+            val image = Bitmap.createBitmap(pad.width, pad.height, Bitmap.Config.ARGB_8888)
+            pad.draw(Canvas(image))
+            val left = (y.x * pad.width).toInt()
+            val top = (y.y * pad.height).toInt()
+            val ink = (top until (top + y.height * pad.height).toInt()).any { row ->
+                (left until (left + y.width * pad.width).toInt()).any { col ->
+                    android.graphics.Color.alpha(image.getPixel(col, row)) > 0
+                }
+            }
+            image.recycle()
+            assertTrue("An unselected button must be drawn on first open", ink)
+        }
+    }
+
     @Test @Config(qualifiers = "w360dp-h800dp")
     fun phoneKeepsLibraryNavigationAndProfileEditingReachable() {
         compose.setContent { root = LocalView.current; DroidDeckTheme { Surface { BoxWithConstraints {
@@ -146,7 +173,7 @@ class InputUiLayoutTest {
                 }
             }
         }
-        compose.onNodeWithText(context.getString(R.string.setup_tab_controller)).performClick()
+        compose.onNodeWithText(context.getString(R.string.input_hub)).performClick()
         compose.onNodeWithTag("input-profile-game").assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.ctrl_layout)).assertDoesNotExist()
         screenshot("controller-tab")

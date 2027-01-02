@@ -36,7 +36,13 @@ object OnScreenLayout {
     fun elements(context: Context, saved: SavedInputLayout?, width: Int, height: Int, safe: Rect,
         buttonsOnly: Boolean = false, dock: Dock? = null, rearButtons: Boolean? = null,
         trackpads: Boolean? = null): List<InputSurfaceElement> {
-        val placed = placeElements(context, saved, width, height, safe, buttonsOnly, dock, rearButtons, trackpads)
+        val bounds = safeBounds(context, saved?.safeArea, width, height, safe)
+        val raw = placeElements(context, saved, width, height, bounds, buttonsOnly, dock, rearButtons, trackpads)
+        val placed = if (width <= 0 || height <= 0 || raw.none { it.fixedAspect != null }) raw else {
+            val area = EditorArea(bounds.left.toFloat() / width, bounds.top.toFloat() / height,
+                1f - bounds.right.toFloat() / width, 1f - bounds.bottom.toFloat() / height)
+            raw.map { it.fitAspect(width.toFloat() / height, area) }
+        }
         // Docked sticks stay visible and only pick up touches inside their own bounds.
         return if (dock == null) placed else placed.map {
             if (it.kind == InputElementKind.STICK) it.copy(hideWhenIdle = false, adaptiveCapture = false) else it
@@ -266,6 +272,16 @@ object OnScreenLayout {
         }
     }
 
+    internal fun safeBounds(context: Context, area: InputSafeArea?, width: Int, height: Int, cutout: Rect): Rect {
+        if (area == null || area.avoidCutout && area.marginDp == 0 && area.cutouts.isEmpty() && area.margins.isEmpty()) return cutout
+        val limit = min(width, height).coerceAtLeast(0) / 4
+        val density = context.resources.displayMetrics.density
+        fun inset(side: SafeEdge, px: Int) = max(if (area.avoids(side)) px else 0,
+            (area.margin(side) * density).roundToInt().coerceIn(0, limit))
+        return Rect(inset(SafeEdge.LEFT, cutout.left), inset(SafeEdge.TOP, cutout.top),
+            inset(SafeEdge.RIGHT, cutout.right), inset(SafeEdge.BOTTOM, cutout.bottom))
+    }
+
     fun safeInsets(insets: android.view.WindowInsets?, docked: Boolean): Rect {
         val cutout = if (android.os.Build.VERSION.SDK_INT >= 28) insets?.displayCutout else null
         return Rect(cutout?.safeInsetLeft ?: 0, if (docked) 0 else cutout?.safeInsetTop ?: 0, cutout?.safeInsetRight ?: 0, cutout?.safeInsetBottom ?: 0)
@@ -310,10 +326,18 @@ object OnScreenLayout {
         for (i in elements.indices) for (j in i + 1 until elements.size) {
             val a = elements[i]
             val b = elements[j]
+            val shoulderPair = when (a.id) {
+                "legacy:lt" -> b.id == "legacy:lb"
+                "legacy:lb" -> b.id == "legacy:lt"
+                "legacy:rt" -> b.id == "legacy:rb"
+                "legacy:rb" -> b.id == "legacy:rt"
+                else -> false
+            }
             val gap = minOf(a.width * referenceWidth, a.height * referenceHeight, b.width * referenceWidth, b.height * referenceHeight) * .25f
             val apartX = max(a.x, b.x) * referenceWidth - min(a.x + a.width, b.x + b.width) * referenceWidth
             val apartY = max(a.y, b.y) * referenceHeight - min(a.y + a.height, b.y + b.height) * referenceHeight
-            if (apartX <= gap && apartY <= gap) parent[root(i)] = root(j)
+            // Saved stock shoulders have a 30 px gap at 68 px height. Clamp the pair together at a cutout.
+            if (apartX <= (if (shoulderPair) 4 * gap else gap) && apartY <= gap) parent[root(i)] = root(j)
         }
         return elements.indices.groupBy(::root).values.toList()
     }

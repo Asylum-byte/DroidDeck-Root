@@ -10,6 +10,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import com.droiddeck.launcher.R
 import com.droiddeck.launcher.input.*
 import java.io.File
 import org.junit.After
@@ -28,6 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], manifest = Config.NONE, shadows = [JoyConPadTest.RecordingWriter::class])
 class InputSurfaceTouchTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
+    private val downLabel get() = context.getString(R.string.editor_pressed)
     private val bridge = PadBridge(File(context.cacheDir, "surface-touch"))
     private val events = mutableListOf<String>()
     private val router = InputRouter(object : InputOutput {
@@ -67,6 +69,130 @@ class InputSurfaceTouchTest {
     }
 
     private fun state() = JoyConPadTest.RecordingWriter.pads[0] ?: PadState()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun anInvisibleButtonStaysInvisibleWhenPressedAndStillSendsInput() {
+        show(a.copy(opacity = 0f, buttonStyle = InputButtonStyle.GLASS))
+        fun pixels() {
+            val bitmap = Bitmap.createBitmap(1000, 600, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            val area = IntArray(200 * 120)
+            bitmap.getPixels(area, 0, 200, 700, 180, 200, 120)
+            assertTrue(area.all { Color.alpha(it) == 0 })
+            bitmap.recycle()
+        }
+        pixels()
+        touch(MotionEvent.ACTION_DOWN, 1 to (800f to 240f))
+        assertTrue(state().isDown(PadState.A))
+        pixels()
+        touch(MotionEvent.ACTION_UP, 1 to (800f to 240f))
+        assertFalse(state().isDown(PadState.A))
+    }
+
+    @Test fun localTestSeparatesThreeFingersAndReleasesInvisibleCombosWithoutWritingToTheGame() {
+        val keys = a.copy(id = "run", opacity = 0f)
+        val output = LayoutTestOutput(context, InputProfile("draft", elements = mapOf(
+            InputRole.PRIMARY to mapOf(keys.id to InputAction.Keys(listOf(42, 17))))), null)
+        val surface = InputSurfaceView(context, inputRole = InputRole.PRIMARY).apply {
+            simulate(output)
+            updateCustomLayout(listOf(stick, keys, b))
+            measure(this)
+        }
+        val move = 3 to (200f to 300f)
+        val chord = 6 to (800f to 240f)
+        val button = 7 to (800f to 420f)
+        val forward = 3 to (200f to 201f)
+        touch(MotionEvent.ACTION_DOWN, move, target = surface)
+        touch(MotionEvent.ACTION_MOVE, forward, target = surface)
+        touch(MotionEvent.ACTION_POINTER_DOWN or (1 shl 8), forward, chord, target = surface)
+        touch(MotionEvent.ACTION_POINTER_DOWN or (2 shl 8), forward, chord, button, target = surface)
+        assertTrue(output.lines.toString(), output.lines.any { it.contains(" + ") && it.endsWith(downLabel) })
+        assertTrue(output.lines.any { it.contains("Y -") })
+        assertTrue(output.lines.any { it == "B  $downLabel" })
+        assertFalse(state().isDown(PadState.B))
+        assertEquals(0f, state().leftY, .001f)
+        assertTrue(events.isEmpty())
+        touch(MotionEvent.ACTION_POINTER_UP or (1 shl 8), forward, chord, button, target = surface)
+        assertFalse(output.lines.any { it.contains(" + ") })
+        assertTrue(output.lines.any { it.contains("Y -") })
+        assertTrue(output.lines.any { it == "B  $downLabel" })
+        touch(MotionEvent.ACTION_POINTER_UP, forward, button, target = surface)
+        assertFalse(output.lines.any { it.contains("Y -") })
+        assertTrue(output.lines.any { it == "B  $downLabel" })
+        touch(MotionEvent.ACTION_UP, button, target = surface)
+        assertFalse(output.lines.any { it.endsWith(downLabel) })
+        surface.releaseInputs()
+        output.clear()
+        assertTrue(output.lines.isEmpty())
+    }
+
+    @Test fun localTestShowsDPadDiagonalsStickClickAndMouseButton() {
+        val directions = InputSurfaceElement(InputControl.LS, .4f, .3f, .24f, .4f, "dpad", InputElementKind.DPAD)
+        val mouse = a.copy(id = "fire")
+        val output = LayoutTestOutput(context, InputProfile("draft", elements = mapOf(InputRole.PRIMARY to mapOf(
+            directions.id to InputAction.Native(), mouse.id to InputAction.MouseButton(272)))), null)
+        val surface = InputSurfaceView(context, inputRole = InputRole.PRIMARY).apply {
+            simulate(output)
+            updateCustomLayout(listOf(stick, directions, mouse))
+            measure(this)
+        }
+        val diagonal = 1 to (595f to 225f)
+        touch(MotionEvent.ACTION_DOWN, diagonal, target = surface)
+        assertTrue(output.lines.toString(), output.lines.any { it.endsWith("↑→  $downLabel") })
+        touch(MotionEvent.ACTION_UP, diagonal, target = surface)
+        assertFalse(output.lines.any { it.endsWith(downLabel) })
+        val tap = 1 to (200f to 300f)
+        touch(MotionEvent.ACTION_DOWN, tap, target = surface)
+        touch(MotionEvent.ACTION_UP, tap, target = surface)
+        touch(MotionEvent.ACTION_DOWN, tap, target = surface)
+        assertTrue(output.lines.toString(), output.lines.any { it == "L3  $downLabel" })
+        touch(MotionEvent.ACTION_UP, tap, target = surface)
+        val click = 1 to (800f to 240f)
+        touch(MotionEvent.ACTION_DOWN, click, target = surface)
+        assertTrue(output.lines.any { it.endsWith(downLabel) && !it.startsWith("L3") })
+        touch(MotionEvent.ACTION_UP, click, target = surface)
+        assertFalse(output.lines.any { it.endsWith(downLabel) })
+        surface.releaseInputs()
+        output.clear()
+    }
+
+    @Test fun directionFeedbackSeparatesTheArrowFromThePressState() {
+        val output = LayoutTestOutput(context, InputProfile("draft"), null)
+        val owner = Any()
+        val direction = context.getString(R.string.input_element_dpad) + " ↑"
+        output.native(owner, InputControl.UP, 1f, 0f, false, false)
+        assertEquals(listOf("$direction  $downLabel"), output.lines)
+        output.native(owner, InputControl.UP, 0f, 0f, false, false)
+        assertEquals(listOf("$direction  " + context.getString(R.string.editor_released)), output.lines)
+        output.clear()
+    }
+
+    @Test fun stoppingATestWhileTurboIsLatchedCancelsFuturePulsesAndClearsTheTrigger() {
+        val output = LayoutTestOutput(context, InputProfile("draft"), null)
+        val trigger = InputSurfaceElement(InputControl.RT, .7f, .6f, .2f, .2f, toggle = true)
+        val surface = InputSurfaceView(context, inputRole = InputRole.PRIMARY).apply {
+            simulate(output)
+            updateCustomLayout(listOf(a.copy(turbo = true, toggle = true), trigger))
+            measure(this)
+        }
+        for (y in listOf(240f, 420f)) {
+            touch(MotionEvent.ACTION_DOWN, 1 to (800f to y), target = surface)
+            touch(MotionEvent.ACTION_UP, 1 to (800f to y), target = surface)
+        }
+        assertTrue(output.lines.toString(), output.lines.any { it.contains("100%") })
+        assertTrue(output.lines.any { it == "A  $downLabel" })
+        val looper = shadowOf(android.os.Looper.getMainLooper())
+        looper.idleFor(java.time.Duration.ofMillis(60))
+        assertFalse(output.lines.any { it == "A  $downLabel" })
+        surface.releaseInputs()
+        output.clear()
+        looper.idleFor(java.time.Duration.ofMillis(400))
+        assertTrue(output.lines.isEmpty())
+        touch(MotionEvent.ACTION_DOWN, 1 to (800f to 420f), target = surface)
+        assertTrue(output.lines.any { it.contains("100%") })
+        surface.releaseInputs()
+        output.clear()
+    }
 
     @Test fun aFingerSlidingBetweenButtonsMovesThePress() {
         touch(MotionEvent.ACTION_DOWN, 1 to (800f to 240f))

@@ -20,6 +20,59 @@ class InputLayoutFileTest {
 
     private fun import(raw: String) = InputLayoutFile.import(context, raw, "Fallback", InputLayoutScreen.MAIN, InputSurfaceStyle(), 1000, 500, 2f)
 
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun nativeExportKeepsTheWholePadAndOnlyItsOwnImagesAndBindings() {
+        val original = InputLibraries.read(context)
+        val stock = original.activeLayout(false, InputRole.PRIMARY)!!
+        val actions = original.activeBindings(false, InputRole.PRIMARY)
+        val file = requireNotNull(InputButtonImages.file(context, "original.png"))
+        file.parentFile?.mkdirs()
+        val image = android.graphics.Bitmap.createBitmap(32, 16, android.graphics.Bitmap.Config.ARGB_8888)
+        file.outputStream().use { assertTrue(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+        image.recycle()
+        val layout = stock.copy(name = "冒险", safeArea = InputSafeArea(false, 6), elements = stock.elements.map {
+            if (it.id == "legacy:a") it.copy(opacity = 0f, image = file.name, imageCrop = InputImageCrop(1.2f),
+                decoration = InputDecoration(backgroundImage = file.name), turbo = true, turboSettings = TurboSettings(17, 4)) else it
+        })
+        val bytes = java.io.ByteArrayOutputStream()
+        InputLayoutArchive.write(context, bytes, layout, actions)
+        assertEquals("冒险.ddlayout", InputLayoutArchive.fileName(layout))
+        val (saved, bindings) = InputLayoutArchive.read(context, bytes.toByteArray().inputStream(), InputLayoutScreen.MAIN) {
+            error("Unexpected legacy import")
+        }!!
+        assertNotEquals(layout.id, saved.id)
+        assertNotEquals(actions.id, bindings.id)
+        assertTrue(bindings.compatible(saved))
+        assertEquals(actions.elements, bindings.elements)
+        assertEquals(actions.controls, bindings.controls)
+        assertEquals(actions.clicks, bindings.clicks)
+        assertEquals(layout.safeArea, saved.safeArea)
+        assertEquals(layout.elements.size, saved.elements.size)
+        val key = saved.elements.single { it.id == "legacy:a" }
+        assertNotEquals(file.name, key.image)
+        assertEquals(key.image, key.decoration.backgroundImage)
+        assertArrayEquals(file.readBytes(), InputButtonImages.file(context, key.image)!!.readBytes())
+        assertEquals(0f, key.opacity, 0f)
+        assertEquals(InputImageCrop(1.2f), key.imageCrop)
+        assertEquals(TurboSettings(17, 4), key.turboSettings)
+        InputLibraries.update(context) { it.withLayout(saved).withPreset(bindings) }
+        assertEquals(saved, InputLibraries.read(context).layouts.single { it.id == saved.id })
+        assertEquals(stock, InputLibraries.read(context).activeLayout(false, InputRole.PRIMARY))
+    }
+
+    @Test fun invalidArchiveDoesNotFallBackToImportingPartialControls() {
+        val bytes = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(bytes).use {
+            it.putNextEntry(java.util.zip.ZipEntry("layout.json"))
+            it.write(ByteArray(1_000_001))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            InputLayoutArchive.read(context, bytes.toByteArray().inputStream(), InputLayoutScreen.MAIN) {
+                error("Unexpected legacy import")
+            }
+        }
+    }
+
     @Test fun exportThenImportKeepsKeysShapesCentresSizesAndToggles() {
         val keys = LegacyScreenKeyMigration.convert(context,
             "28:0.25,0.6,50::::0.8:2:0:1;29+33:0.7,0.8,40::Find::0.6:3:1:1;103+0+106+0+108+0+105+0:0.5,0.5,80::::1:6:0:1;17+32+31+30:0.2,0.3,70::::1:5:0:1",
@@ -50,6 +103,21 @@ class InputLayoutFileTest {
         assertEquals(InputAction.Directions(17, 32, 31, 30), codes[3])
         InputLibraries.update(context) { it.withLayout(imported).withPreset(actions).chooseLayout(InputProfile.GAME, InputRole.PRIMARY, imported.id) }
         assertEquals(imported.id, InputLibraries.read(context).layout(InputProfile.GAME, InputRole.PRIMARY)!!.id)
+    }
+
+    @Test fun zeroOpacitySurvivesMigrationExportImportAndLibraryReload() {
+        val migrated = LegacyScreenKeyMigration.convert(context, "28:0.25,0.6,50::::0:2:0:1", 1000, 500, 2f).single()
+        assertEquals(0f, migrated.first.opacity, 0f)
+        val button = migrated.first.copy(lockedAspect = 1f)
+        val layout = SavedInputLayout("source", "Zero", listOf(button))
+        val preset = SavedInputBindings("preset", "Zero", false, layout.id, elements = mapOf(button.id to migrated.second))
+        val (imported, bindings) = import(InputLayoutFile.export(layout, preset, 1000, 500)!!)!!
+        InputLibraries.update(context) { it.withLayout(imported).withPreset(bindings) }
+        val library = InputLibraries.read(context)
+        val saved = library.layouts.single { it.id == imported.id }.elements.single()
+        assertEquals(0f, saved.opacity, 0f)
+        assertEquals(1f, saved.lockedAspect)
+        assertEquals(InputAction.Keys(listOf(28)), library.preset(bindings.id).action(saved))
     }
 
     @Test fun externalRectButtonsOfEqualScaleShareWidthAndTwoToOneAspect() {

@@ -14,6 +14,7 @@ import android.graphics.Typeface
 import com.droiddeck.launcher.input.DpadStyle
 import com.droiddeck.launcher.input.FaceGlyphs
 import com.droiddeck.launcher.input.InputControl
+import com.droiddeck.launcher.input.InputButtonStyle
 import com.droiddeck.launcher.input.PadKit
 import com.droiddeck.launcher.input.StickCap
 import kotlin.math.atan2
@@ -40,20 +41,20 @@ internal class PadArt(context: Context) {
 
     private fun dp(value: Float) = value * density
 
-    fun button(canvas: Canvas, width: Int, height: Int, control: InputControl, kit: PadKit, pressed: Boolean): Boolean {
+    fun button(canvas: Canvas, width: Int, height: Int, control: InputControl, kit: PadKit, pressed: Boolean, finish: ControlFinish? = null): Boolean {
         val w = width.toFloat()
         val h = height.toFloat()
         if (min(w, h) <= dp(4f)) return false
         when (control) {
             InputControl.A, InputControl.B, InputControl.X, InputControl.Y ->
-                face(canvas, w / 2f, h / 2f, min(w, h) / 2f - dp(2f), control, kit, pressed)
-            InputControl.LB, InputControl.RB, InputControl.LT, InputControl.RT -> shoulder(canvas, w, h, control, kit, pressed)
-            InputControl.L4, InputControl.L5, InputControl.R4, InputControl.R5 -> grip(canvas, w, h, control.label, pressed)
-            InputControl.L3, InputControl.R3 -> small(canvas, w, h, control.label, pressed)
-            InputControl.UP, InputControl.RIGHT, InputControl.DOWN, InputControl.LEFT -> arrow(canvas, w, h, control, pressed)
+                face(canvas, w / 2f, h / 2f, min(w, h) / 2f - dp(2f), control, kit, pressed, finish = finish)
+            InputControl.LB, InputControl.RB, InputControl.LT, InputControl.RT -> shoulder(canvas, w, h, control, kit, pressed, finish = finish)
+            InputControl.L4, InputControl.L5, InputControl.R4, InputControl.R5 -> grip(canvas, w, h, control.label, pressed, finish = finish)
+            InputControl.L3, InputControl.R3 -> small(canvas, w, h, control.label, pressed, finish = finish)
+            InputControl.UP, InputControl.RIGHT, InputControl.DOWN, InputControl.LEFT -> arrow(canvas, w, h, control, pressed, finish = finish)
             InputControl.SELECT, InputControl.START, InputControl.GUIDE, InputControl.QAM -> {
                 val (shape, icon) = systemLook(kit, control)
-                system(canvas, w, h, shape, icon, pressed)
+                system(canvas, w, h, shape, icon, pressed, finish = finish)
             }
             else -> return false
         }
@@ -81,9 +82,16 @@ internal class PadArt(context: Context) {
         }
     }
 
-    fun glass(canvas: Canvas, shape: Path, pressed: Boolean, tint: Int = BODY) {
+    fun glass(canvas: Canvas, shape: Path, pressed: Boolean, tint: Int? = null, finish: ControlFinish? = null) {
+        edge.color = if (pressed) EDGE_PRESSED else EDGE
+        edge.strokeWidth = dp(1.25f)
+        if (finish?.hasImage == true) return finish.draw(canvas, shape, pressed, edge)
         shape.computeBounds(rect, false)
-        body.color = if (pressed) PRESSED else tint
+        body.color = when {
+            pressed -> PRESSED
+            tint != null -> androidx.core.graphics.ColorUtils.blendARGB(BODY, tint, .58f)
+            else -> BODY
+        }
         body.setShadowLayer(dp(2.5f), 0f, dp(1.5f), SHADOW)
         canvas.drawPath(shape, body)
         body.clearShadowLayer()
@@ -94,9 +102,7 @@ internal class PadArt(context: Context) {
             }
             canvas.drawPath(shape, shine)
         }
-        edge.color = if (pressed) EDGE_PRESSED else EDGE
-        edge.strokeWidth = dp(1.25f)
-        canvas.drawPath(shape, edge)
+        if (finish != null) finish.draw(canvas, shape, pressed, edge) else canvas.drawPath(shape, edge)
     }
 
     fun circle(cx: Float, cy: Float, r: Float): Path = path.apply { reset(); addCircle(cx, cy, r, Path.Direction.CW) }
@@ -117,8 +123,8 @@ internal class PadArt(context: Context) {
         canvas.drawText(value, cx, cy - (ink.ascent() + ink.descent()) / 2f, ink)
     }
 
-    fun face(canvas: Canvas, cx: Float, cy: Float, r: Float, control: InputControl, kit: PadKit, pressed: Boolean) {
-        glass(canvas, circle(cx, cy, r), pressed)
+    fun face(canvas: Canvas, cx: Float, cy: Float, r: Float, control: InputControl, kit: PadKit, pressed: Boolean, finish: ControlFinish? = null) {
+        glass(canvas, circle(cx, cy, r), pressed, finish = finish)
         when (kit.face) {
             FaceGlyphs.COLOR_SYMBOLS -> symbol(canvas, cx, cy, r, control, if (pressed) ON_ACCENT else SYMBOL_COLORS[control] ?: INK)
             FaceGlyphs.MONO_SYMBOLS -> symbol(canvas, cx, cy, r, control, if (pressed) ON_ACCENT else INK_SOFT)
@@ -138,47 +144,73 @@ internal class PadArt(context: Context) {
         }
     }
 
-    fun shoulder(canvas: Canvas, w: Float, h: Float, control: InputControl, kit: PadKit, pressed: Boolean) {
+    fun shoulder(canvas: Canvas, w: Float, h: Float, control: InputControl, kit: PadKit, pressed: Boolean, finish: ControlFinish? = null) {
+        glass(canvas, shoulderShape(w, h, control), pressed, finish = finish)
+        text(canvas, kit.label(control), w / 2f, h / 2f, (h - dp(4f)) * .46f, if (pressed) ON_ACCENT else INK, (w - dp(4f)) * .8f)
+    }
+
+    fun shoulderShape(w: Float, h: Float, control: InputControl): Path {
         val inset = dp(2f)
         val l = inset; val t = inset; val r = w - inset; val b = h - inset
         val trigger = control == InputControl.LT || control == InputControl.RT
         val big = (b - t) * if (trigger) .9f else .62f
         val small = dp(5f)
         val left = control == InputControl.LT || control == InputControl.LB
-        glass(canvas, if (left) corners(l, t, r, b, big, small, small, small) else corners(l, t, r, b, small, big, small, small), pressed)
-        text(canvas, kit.label(control), w / 2f, h / 2f, (b - t) * .46f, if (pressed) ON_ACCENT else INK, (r - l) * .8f)
+        return if (left) corners(l, t, r, b, big, small, small, small) else corners(l, t, r, b, small, big, small, small)
     }
 
     /** A back grip: a capsule along the long side of its box, at most 2.2 times as long as it is thick. */
-    fun grip(canvas: Canvas, w: Float, h: Float, label: String, pressed: Boolean) {
+    private fun gripShape(w: Float, h: Float): Path {
         val inset = dp(3f)
         val thick = (min(w, h) - 2 * inset).coerceAtLeast(1f)
         val long = (max(w, h) - 2 * inset).coerceAtMost(thick * 2.2f)
         val bw = if (w >= h) long else thick; val bh = if (w >= h) thick else long
         val cx = w / 2f; val cy = h / 2f
-        glass(canvas, roundRect(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2, thick / 2), pressed)
-        text(canvas, label, cx, cy, thick * .42f, if (pressed) ON_ACCENT else INK_SOFT)
+        return roundRect(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2, thick / 2)
     }
 
-    fun small(canvas: Canvas, w: Float, h: Float, label: String, pressed: Boolean) {
+    fun grip(canvas: Canvas, w: Float, h: Float, label: String, pressed: Boolean, finish: ControlFinish? = null) {
+        glass(canvas, gripShape(w, h), pressed, finish = finish)
+        text(canvas, label, w / 2, h / 2, (min(w, h) - dp(6f)).coerceAtLeast(1f) * .42f, if (pressed) ON_ACCENT else INK_SOFT)
+    }
+
+    fun small(canvas: Canvas, w: Float, h: Float, label: String, pressed: Boolean, finish: ControlFinish? = null) {
         val r = min(w, h) / 2f * VISUAL
-        glass(canvas, circle(w / 2f, h / 2f, r), pressed)
+        glass(canvas, circle(w / 2f, h / 2f, r), pressed, finish = finish)
         text(canvas, label, w / 2f, h / 2f, r * .62f, if (pressed) ON_ACCENT else INK)
     }
 
     enum class Shape { ROUND, PILL, CHIP }
     enum class Icon { VIEW, MENU, QAM, KEYBOARD, BACK, START, CREATE, HOME, STEAM, SHARE, OPTIONS }
 
-    fun system(canvas: Canvas, w: Float, h: Float, shape: Shape, icon: Icon, pressed: Boolean, ink: Int = INK) {
+    private fun systemShape(w: Float, h: Float, shape: Shape): Path {
         val cx = w / 2f; val cy = h / 2f
-        val size = when (shape) {
-            Shape.ROUND -> { val r = min(w, h) / 2f * VISUAL; glass(canvas, circle(cx, cy, r), pressed); r * 1.2f }
-            Shape.PILL -> { val vh = min(h * VISUAL, w * VISUAL / 2.3f); val vw = vh * 2.3f
-                glass(canvas, roundRect(cx - vw / 2, cy - vh / 2, cx + vw / 2, cy + vh / 2, vh / 2), pressed); vh * 1.1f }
-            Shape.CHIP -> { val vh = min(h * VISUAL, w * VISUAL / 1.9f); val vw = vh * 1.9f
-                glass(canvas, roundRect(cx - vw / 2, cy - vh / 2, cx + vw / 2, cy + vh / 2, vh * .32f), pressed); vh * 1.05f }
+        if (shape == Shape.ROUND) return circle(cx, cy, min(w, h) / 2f * VISUAL)
+        val ratio = if (shape == Shape.PILL) 2.3f else 1.9f
+        val vh = min(h * VISUAL, w * VISUAL / ratio)
+        val vw = vh * ratio
+        return roundRect(cx - vw / 2, cy - vh / 2, cx + vw / 2, cy + vh / 2, vh * if (shape == Shape.PILL) .5f else .32f)
+    }
+
+    fun nativeOutline(w: Float, h: Float, control: InputControl, kit: PadKit, keyboard: Boolean): Path {
+        if (keyboard) return systemShape(w, h, Shape.ROUND)
+        return when (control) {
+            InputControl.LB, InputControl.LT, InputControl.RB, InputControl.RT -> shoulderShape(w, h, control)
+            InputControl.L4, InputControl.L5, InputControl.R4, InputControl.R5 -> gripShape(w, h)
+            InputControl.L3, InputControl.R3 -> systemShape(w, h, Shape.ROUND)
+            InputControl.SELECT, InputControl.START, InputControl.GUIDE, InputControl.QAM ->
+                systemShape(w, h, systemLook(kit, control).first)
+            InputControl.UP, InputControl.LEFT, InputControl.RIGHT, InputControl.DOWN -> arrowShape(w, h)
+            else -> circle(w / 2, h / 2, min(w, h) / 2 - dp(2f))
         }
-        icon(canvas, cx, cy, size, icon, if (pressed) ON_ACCENT else ink)
+    }
+
+    fun system(canvas: Canvas, w: Float, h: Float, shape: Shape, icon: Icon, pressed: Boolean, ink: Int = INK, finish: ControlFinish? = null) {
+        val outline = systemShape(w, h, shape)
+        glass(canvas, outline, pressed, finish = finish)
+        outline.computeBounds(rect, false)
+        val size = rect.height() * when (shape) { Shape.ROUND -> .6f; Shape.PILL -> 1.1f; Shape.CHIP -> 1.05f }
+        icon(canvas, w / 2, h / 2, size, icon, if (pressed) ON_ACCENT else ink)
     }
 
     fun icon(canvas: Canvas, cx: Float, cy: Float, size: Float, icon: Icon, color: Int) {
@@ -239,7 +271,12 @@ internal class PadArt(context: Context) {
         op(bar, Path.Op.UNION)
     }
 
-    fun arrow(canvas: Canvas, w: Float, h: Float, control: InputControl, pressed: Boolean) {
+    private fun arrowShape(w: Float, h: Float): Path {
+        val s = min(w, h) / 2f - dp(2f)
+        return roundRect(w / 2 - s, h / 2 - s, w / 2 + s, h / 2 + s, s * .32f)
+    }
+
+    fun arrow(canvas: Canvas, w: Float, h: Float, control: InputControl, pressed: Boolean, finish: ControlFinish? = null) {
         val cx = w / 2f; val cy = h / 2f
         val s = min(w, h) / 2f - dp(2f)
         val (dx, dy) = when (control) {
@@ -248,28 +285,47 @@ internal class PadArt(context: Context) {
             InputControl.DOWN -> 0f to 1f
             else -> -1f to 0f
         }
-        glass(canvas, roundRect(cx - s, cy - s, cx + s, cy + s, s * .32f), pressed)
+        glass(canvas, arrowShape(w, h), pressed, finish = finish)
         chevron(canvas, cx, cy, dx, dy, s * .3f, if (pressed) ON_ACCENT else INK, s * .14f)
     }
 
+    fun dpadOutline(w: Float, h: Float, kit: PadKit): Path {
+        val s = min(w, h) / 2f - dp(3f)
+        if (kit.dpad != DpadStyle.CROSS) return circle(w / 2, h / 2, s)
+        val half = s * .37f
+        return cross(arm, w / 2, h / 2, s, half, half * .43f)
+    }
+
     /** [held] bits: up 1, right 2, down 4, left 8. */
-    fun dpad(canvas: Canvas, w: Float, h: Float, kit: PadKit, held: Int, chevrons: Boolean = true, ink: Int = INK) {
+    fun dpad(canvas: Canvas, w: Float, h: Float, kit: PadKit, held: Int, chevrons: Boolean = true, ink: Int = INK, tint: Int? = null,
+        finish: ControlFinish? = null, style: InputButtonStyle = InputButtonStyle.AUTO, arrowMask: Int = 15) {
         val cx = w / 2f; val cy = h / 2f
         val s = min(w, h) / 2f - dp(3f)
         if (s <= 0f) return
         val dirs = arrayOf(floatArrayOf(0f, -1f), floatArrayOf(1f, 0f), floatArrayOf(0f, 1f), floatArrayOf(-1f, 0f))
+        fun drawBase(shape: Path, pressed: Boolean) {
+            if (style == InputButtonStyle.AUTO || style == InputButtonStyle.GLASS) {
+                glass(canvas, shape, pressed, tint, finish)
+                return
+            }
+            body.color = if (pressed) PRESSED else tint ?: BODY
+            if (finish?.hasImage != true && (pressed || style == InputButtonStyle.SOLID)) canvas.drawPath(shape, body)
+            edge.color = if (pressed) EDGE_PRESSED else tint ?: EDGE
+            edge.strokeWidth = dp(1.25f)
+            finish?.draw(canvas, shape, pressed, edge) ?: canvas.drawPath(shape, edge)
+        }
         when (kit.dpad) {
             DpadStyle.CROSS, DpadStyle.DISC -> {
                 val disc = kit.dpad == DpadStyle.DISC
                 val arms = if (disc) s * .78f else s
                 val half = if (disc) s * .25f else s * .37f
+                drawBase(dpadOutline(w, h, kit), false)
                 if (disc) {
-                    glass(canvas, circle(cx, cy, s), false)
                     fill.shader = null; fill.color = Color.argb(18, 255, 255, 255)
                     canvas.drawPath(cross(arm, cx, cy, arms, half, half * .5f), fill)
                     edge.color = Color.argb(56, 255, 255, 255); edge.strokeWidth = dp(1f)
                     canvas.drawPath(arm, edge)
-                } else glass(canvas, cross(arm, cx, cy, arms, half, half * .43f), false)
+                }
                 for (i in 0..3) {
                     val dx = dirs[i][0]; val dy = dirs[i][1]
                     val on = held and (1 shl i) != 0
@@ -281,7 +337,8 @@ internal class PadArt(context: Context) {
                         canvas.drawRoundRect(rect, half * .4f, half * .4f, fill)
                     }
                     val m = (arms + half) / 2f
-                    if (chevrons) chevron(canvas, cx + dx * m, cy + dy * m, dx, dy, half * .32f, if (on) ON_ACCENT else ink, half * .17f)
+                    if (chevrons && arrowMask and (1 shl i) != 0)
+                        chevron(canvas, cx + dx * m, cy + dy * m, dx, dy, half * .32f, if (on) ON_ACCENT else ink, half * .17f)
                 }
                 if (!disc) { fill.shader = null; fill.color = Color.argb(18, 255, 255, 255); canvas.drawCircle(cx, cy, half * .36f, fill) }
             }
@@ -299,24 +356,26 @@ internal class PadArt(context: Context) {
                     arm.quadTo(cx - bw / 2, cy - top, cx - bw / 2 + rc, cy - top); arm.lineTo(cx + bw / 2 - rc, cy - top)
                     arm.quadTo(cx + bw / 2, cy - top, cx + bw / 2, cy - top + rc); arm.lineTo(cx + bw / 2, cy - base); arm.close()
                     val on = held and (1 shl i) != 0
-                    glass(canvas, arm, on)
+                    drawBase(arm, on)
                     val ty = cy - (base + top) / 2f; val ts = s * .07f
                     fill.shader = null; fill.color = if (on) ON_ACCENT else INK_SOFT
-                    if (chevrons) canvas.drawPath(path.apply { reset(); moveTo(cx, ty - ts); lineTo(cx + ts, ty + ts * .7f); lineTo(cx - ts, ty + ts * .7f); close() }, fill)
+                    if (chevrons && arrowMask and (1 shl i) != 0)
+                        canvas.drawPath(path.apply { reset(); moveTo(cx, ty - ts); lineTo(cx + ts, ty + ts * .7f); lineTo(cx - ts, ty + ts * .7f); close() }, fill)
                     canvas.restore()
                 }
             }
         }
     }
 
-    fun stick(canvas: Canvas, cx: Float, cy: Float, radius: Float, kit: PadKit, kx: Float, ky: Float, active: Boolean) {
+    fun stick(canvas: Canvas, cx: Float, cy: Float, radius: Float, kit: PadKit, kx: Float, ky: Float, active: Boolean, finish: ControlFinish? = null) {
         fill.alpha = 255
         fill.shader = RadialGradient(cx, cy, radius, WELL_IN, WELL_OUT, Shader.TileMode.CLAMP)
         fill.setShadowLayer(dp(2.5f), 0f, dp(1.5f), SHADOW)
         canvas.drawCircle(cx, cy, radius, fill)
         fill.clearShadowLayer(); fill.shader = null
         edge.color = Color.argb(61, 255, 255, 255); edge.strokeWidth = dp(1.25f)
-        canvas.drawCircle(cx, cy, radius, edge)
+        if (finish == null) canvas.drawCircle(cx, cy, radius, edge)
+        else finish.draw(canvas, circle(cx, cy, radius), false, edge)
         line.color = Color.argb(71, 255, 255, 255); line.strokeWidth = dp(1.4f)
         for (i in 0 until 8) {
             val a = i * Math.PI / 4

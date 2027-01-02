@@ -142,4 +142,13 @@
     <string name="input_button_style">Fyll</string>
     <string name="input_button_style_solid">Fylt</string>
     <string name="input_button_style_outline">Kontur</string>
+    <string name="input_button_style_glass">Glass</string>
+    <string name="input_label_size">Tekststørrelse</string>
+    <string name="input_label_bold">Fet</string>
+    <string name="input_label_italic">Kursiv</string>
+    <string name="input_label_color">Tekstfarge</string>
+    <string name="input_keyboard_key">Tastaturtast</string>
+    <string name="input_key_combo">Kombinasjon</string>
+    <string name="input_avoid_cutout">Unngå skjermhakk</string>
+    <string name="input_safe_margin">Sikker marg</string>
 </resources>

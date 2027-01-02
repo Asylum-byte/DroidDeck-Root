@@ -6,7 +6,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
-import android.os.Build
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -18,7 +17,8 @@ import com.droiddeck.launcher.ui.InputSurfaceView
 class OnScreenControls(context: Context, pad: PadBridge?, val dock: OnScreenLayout.Dock? = null) : FrameLayout(context) {
     private val surface = InputSurfaceView(context, pad, inputRole = InputRole.PRIMARY, haptics = dock != null)
     private var layout: SavedInputLayout? = null
-    private val safe = Rect()
+    private val safe = androidx.compose.runtime.mutableStateOf(Rect())
+    internal val controlInsets get() = Rect(safe.value)
     private var viewWidth = 0
     private var viewHeight = 0
     private val placements = object : LinkedHashMap<Placement, List<InputSurfaceElement>>(4, .75f, true) {
@@ -40,7 +40,7 @@ class OnScreenControls(context: Context, pad: PadBridge?, val dock: OnScreenLayo
     init {
         addView(surface, LayoutParams(-1, -1))
         val size = (QUICK_HIT_DP * 2 * resources.displayMetrics.density).toInt()
-        addView(quickToggle, LayoutParams(size, size, Gravity.START or Gravity.BOTTOM))
+        addView(quickToggle, LayoutParams(size, size, Gravity.LEFT or Gravity.BOTTOM))
     }
 
     fun updateLayout(value: SavedInputLayout?) {
@@ -77,9 +77,9 @@ class OnScreenControls(context: Context, pad: PadBridge?, val dock: OnScreenLayo
 
     private fun placed(): List<InputSurfaceElement> {
         val optional = OnScreenLayout.optionalControls(context)
-        val key = Placement(layout, viewWidth, viewHeight, Rect(safe), isButtonsOnly, PadKit.forOverlay(context, layout), optional)
+        val key = Placement(layout, viewWidth, viewHeight, controlInsets, isButtonsOnly, PadKit.forOverlay(context, layout), optional)
         return placements.getOrPut(key) {
-            OnScreenLayout.elements(context, layout, viewWidth, viewHeight, safe, isButtonsOnly, dock,
+            OnScreenLayout.elements(context, layout, viewWidth, viewHeight, key.safe, isButtonsOnly, dock,
                 rearButtons = optional.first, trackpads = optional.second)
         }
     }
@@ -92,6 +92,7 @@ class OnScreenControls(context: Context, pad: PadBridge?, val dock: OnScreenLayo
             else -> elements
         })
         quickToggle.visibility = if (isButtonsOnly || isPinnedOnly || layout == null || dock != null) GONE else VISIBLE
+        if (quickToggle.visibility == VISIBLE && viewWidth > 0 && viewHeight > 0) positionToggle(elements)
         refreshAppearance()
     }
 
@@ -122,20 +123,46 @@ class OnScreenControls(context: Context, pad: PadBridge?, val dock: OnScreenLayo
 
     override fun onDetachedFromWindow() { releaseAll(); super.onDetachedFromWindow() }
 
-    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
-        val cutout = if (Build.VERSION.SDK_INT >= 28) insets.displayCutout else null
-        val offset = ((QUICK_CENTER_DP - QUICK_HIT_DP) * resources.displayMetrics.density).toInt()
+    private fun positionToggle(elements: List<InputSurfaceElement>) {
+        val safe = controlInsets
         val params = quickToggle.layoutParams as LayoutParams
-        val left = (cutout?.safeInsetLeft ?: 0) + offset
-        val bottom = (cutout?.safeInsetBottom ?: 0) + offset
+        val offset = ((QUICK_CENTER_DP - QUICK_HIT_DP) * resources.displayMetrics.density).toInt()
+        val start = safe.left + offset
+        val floor = safe.bottom + offset
+        val occupied = layout?.style?.shown(elements).orEmpty()
+        fun free(x: Int, y: Int) = occupied.none {
+            x < (it.x + it.width) * viewWidth && x + params.width > it.x * viewWidth &&
+                y < (1f - it.y) * viewHeight && y + params.height > (1f - it.y - it.height) * viewHeight
+        }
+        var left = start
+        var bottom = floor
+        if (!free(start, floor)) {
+            val step = (params.width / 3).coerceAtLeast(1)
+            val maxX = viewWidth - safe.right - params.width
+            val maxY = viewHeight - safe.top - params.height
+            search@ for (distance in 0..(viewWidth + viewHeight) step step) {
+                for (dx in 0..minOf(distance, maxX - safe.left) step step) {
+                    val x = safe.left + dx
+                    val y = safe.bottom + distance - dx
+                    if (y <= maxY && free(x, y)) {
+                        left = x
+                        bottom = y
+                        break@search
+                    }
+                }
+            }
+        }
         if (params.leftMargin != left || params.bottomMargin != bottom) {
             params.leftMargin = left
             params.bottomMargin = bottom
             quickToggle.layoutParams = params
         }
+    }
+
+    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
         val fresh = OnScreenLayout.safeInsets(insets, dock != null)
-        if (fresh != safe) {
-            safe.set(fresh)
+        if (fresh != safe.value) {
+            safe.value = fresh
             render()
         }
         return super.onApplyWindowInsets(insets)

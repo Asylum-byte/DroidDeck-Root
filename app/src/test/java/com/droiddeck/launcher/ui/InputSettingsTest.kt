@@ -7,8 +7,10 @@ import android.view.Display
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.dp
+import androidx.core.view.allViews
 import com.droiddeck.launcher.input.*
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.session.SessionPrefs
@@ -147,6 +149,8 @@ class InputSettingsTest {
 
     @Test fun controllerSearchResultsOpenTheirRows() {
         val queries = mapOf(
+            "virtual buttons" to R.string.touch_edit_layout,
+            "layouts export" to R.string.layouts_title,
             "rumble" to R.string.ctrl_rumble,
             "dead zone" to R.string.ctrl_dead_zone,
             "joycon" to R.string.ctrl_joycon_vr,
@@ -157,7 +161,7 @@ class InputSettingsTest {
         )
         compose.setContent { DroidDeckTheme { InputSettingsPage(onBack = {}, embedded = true) } }
         for ((query, title) in queries) {
-            val result = SettingsIndex.search(context, query).single { it.title == title }
+            val result = SettingsIndex.search(context, query).single { it.title == title && it.place == SettingsPlace.SETTINGS }
             assertEquals(SettingsSection.CONTROLLER, result.section)
             val label = context.getString(result.title)
             compose.runOnIdle { SettingsJump.to(label) }
@@ -538,8 +542,10 @@ class InputSettingsTest {
         compose.runOnIdle { assertEquals(.6f, element.value.opacity, .001f) }
         compose.onNodeWithTag("setting-element-label").performScrollTo().performClick()
         compose.runOnIdle { assertFalse(element.value.showLabel) }
+        compose.onNodeWithTag("input-foreground-image").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("input-background-image").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.input_button_text)).performScrollTo().performClick()
-        compose.onNodeWithText(context.getString(R.string.screen_key_image)).assertExists()
+        compose.onNodeWithText(context.getString(R.string.screen_key_image)).assertDoesNotExist()
         compose.runOnIdle { element.value = element.value.copy(icon = InputButtonIcons.MENU) }
         compose.onNodeWithTag("setting-element-label").assertDoesNotExist()
         compose.runOnIdle { element.value = InputSurfaceElement(InputControl.LEFT_PAD, .1f, .1f, .4f, .4f, "pad", InputElementKind.TRACKPAD, "Pad") }
@@ -578,6 +584,71 @@ class InputSettingsTest {
         compose.runOnIdle { assertEquals(layout.elements, InputLibraries.read(context).layouts.first { it.id == layout.id }.elements) }
     }
 
+    @Test @Config(sdk = [34], qualifiers = "w960dp-h540dp-land")
+    fun draggingLayoutSlidersRevealsTheCanvasUntilReleaseOrCancellation() {
+        compose.setContent { DroidDeckTheme { InputSurfaceDialog("game", {}, {}, role = InputRole.PRIMARY) } }
+        fun sample(points: List<androidx.compose.ui.geometry.Offset>) = compose.runOnIdle {
+            val view = ShadowDialog.getLatestDialog().window!!.decorView
+            val image = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(image))
+            points.map { image.getPixel(it.x.toInt(), it.y.toInt()) }.also { image.recycle() }
+        }
+        val canvas = compose.onNodeWithTag("input-layout-canvas").fetchSemanticsNode().boundsInRoot
+        val background = sample(listOf(canvas.center)).single()
+        val tools = compose.onNodeWithTag("input-editor-tools")
+        tools.performClick()
+        val header = tools.fetchSemanticsNode().boundsInRoot.center
+        for (tag in listOf("input-editor-scale", "input-safe-margin")) {
+            val slider = compose.onNodeWithTag(tag).performScrollTo()
+            val bounds = slider.fetchSemanticsNode().boundsInRoot
+            val labelGap = bounds.center.copy(x = bounds.left + bounds.width * .29f)
+            val points = listOf(header, labelGap)
+            val before = sample(points)
+            assertNotEquals(background, before.first())
+            assertNotEquals(background, before.last())
+            slider.performTouchInput { down(percentOffset(.4f, .5f)); moveTo(percentOffset(.55f, .5f)) }
+            val during = sample(points)
+            assertEquals(background, during.first())
+            assertNotEquals(background, during.last())
+            assertNotEquals(before.last(), during.last())
+            slider.performTouchInput { if (tag == "input-editor-scale") up() else cancel() }
+            assertEquals(before, sample(points))
+            assertEquals(bounds, slider.fetchSemanticsNode().boundsInRoot)
+        }
+    }
+
+    @Test @Config(sdk = [34]) fun safeAreaIsSavedAfterUndoingJustTheLastMarginAdjustment() {
+        compose.setContent { DroidDeckTheme { InputSurfaceDialog("game", {}, {}, role = InputRole.PRIMARY) } }
+        compose.runOnIdle {
+            ShadowDialog.getLatestDialog().window!!.decorView.allViews.filterIsInstance<InputSurfaceEditorView>().first().applyLeftCutout()
+        }
+        compose.onNodeWithTag("input-editor-tools").performClick()
+        compose.onNodeWithTag("setting-editor-cutout").performScrollTo().performClick()
+        for (value in listOf(12f, 24f)) compose.onNodeWithTag("input-safe-margin").performScrollTo()
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(value) }
+        compose.onNodeWithText(context.getString(R.string.input_editor_undo)).performScrollTo().performClick()
+        compose.onNodeWithText(context.getString(R.string.input_editor_done)).performClick()
+        compose.runOnIdle {
+            assertEquals(InputSafeArea(false, 0), InputLibraries.read(context).layout("game", InputRole.PRIMARY)!!.safeArea)
+        }
+    }
+
+    @Test fun changingStrengthPreviewsTheConfiguredVibration() {
+        val vibrator = shadowOf(context.getSystemService(android.os.Vibrator::class.java))
+        vibrator.setHasVibrator(true)
+        vibrator.setHasAmplitudeControl(true)
+        compose.setContent { DroidDeckTheme { InputSurfaceDialog("game", {}, {}, role = InputRole.PRIMARY, initialSelection = "legacy:a") } }
+        compose.onNodeWithTag("input-editor-more").performClick()
+        compose.onNodeWithTag("setting-element-haptic-amp").performScrollTo()
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(130f) }
+        compose.mainClock.advanceTimeBy(120)
+        compose.runOnIdle { assertEquals(8L, vibrator.milliseconds) }
+        compose.onNodeWithTag("setting-element-haptic-ms").performScrollTo()
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(32f) }
+        compose.mainClock.advanceTimeBy(120)
+        compose.runOnIdle { assertEquals(32L, vibrator.milliseconds) }
+    }
+
     @Test fun editorSnapChoiceIsRemembered() {
         com.droiddeck.launcher.input.ControllerPrefs.setSnap(context, true)
         val library = InputLibraries.read(context)
@@ -601,8 +672,8 @@ class InputSettingsTest {
         val target = layout.elements.first { !it.dpadPiece }
         compose.setContent { DroidDeckTheme { InputSurfaceDialog("game", {}, {}, role = InputRole.PRIMARY, layoutId = layout.id,
             bindingsId = library.profile("game").binding(InputRole.PRIMARY), initialSelection = target.id) } }
-        compose.onNodeWithTag("input-editor-appearance").performScrollTo().performClick()
-        compose.onNode(hasSetTextAction()).performScrollTo().performTextClearance()
+        compose.onNodeWithTag(if (target.isButton) "input-editor-text" else "input-editor-appearance").performClick()
+        compose.onNode(hasSetTextAction()).assertIsDisplayed().performTextClearance()
         compose.onNodeWithTag("input-editor-done").performClick()
         compose.onNodeWithText(context.getString(R.string.input_save_failed)).assertDoesNotExist()
         compose.runOnIdle {
@@ -662,8 +733,220 @@ class InputSettingsTest {
             val profile = updated.compile("game")
             assertEquals(InputAction.Keys(listOf(28)), profile.elementAction(InputRole.SECONDARY, added[0].id, added[0].control))
             assertEquals(InputAction.Keys(listOf(28)), profile.elementAction(InputRole.SECONDARY, added[1].id, added[1].control))
-            assertEquals(added[0].x + .03f, added[1].x, .001f)
+            val (original, copy) = added
+            assertEquals(original.width, copy.width, .001f)
+            assertEquals(original.height, copy.height, .001f)
+            assertTrue(kotlin.math.abs(original.x - copy.x) >= original.width || kotlin.math.abs(original.y - copy.y) >= original.height)
         }
+    }
+
+    @Test @Config(qualifiers = "w411dp-h960dp-port")
+    fun compactToolsKeepTheSelectionAndLetMeRemapACopyAndAddAnotherControl() {
+        val before = InputLibraries.read(context).layout("game", InputRole.PRIMARY)!!
+        compose.setContent { DroidDeckTheme { InputSurfaceDialog("game", {}, {}, role = InputRole.PRIMARY) } }
+        fun addButton() {
+            compose.onNodeWithTag("input-editor-add").assertIsDisplayed().performClick()
+            compose.onNodeWithText(context.getString(R.string.input_element_button)).performClick()
+        }
+        addButton()
+        compose.onNodeWithTag("input-editor-bind-b").performClick().assertIsSelected()
+        val panel = compose.onNodeWithTag("input-editor-panel")
+        val height = panel.fetchSemanticsNode().boundsInRoot.height
+        compose.onNodeWithTag("input-editor-collapse").performClick()
+        assertTrue(panel.fetchSemanticsNode().boundsInRoot.height < height / 2)
+        compose.onNodeWithTag("input-editor-duplicate").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("input-editor-expand").performClick()
+        compose.onNodeWithTag("input-editor-bind-b").assertIsSelected()
+        compose.onNodeWithTag("input-editor-bind-y").performClick().assertIsSelected()
+        compose.onNodeWithTag("input-editor-bind-b").assertIsNotSelected()
+        addButton()
+        val canvas = compose.onNodeWithTag("input-layout-canvas").fetchSemanticsNode().size
+        compose.onNodeWithTag("input-editor-done").performClick()
+        compose.runOnIdle {
+            val after = InputLibraries.read(context)
+            val layout = after.layout("game", InputRole.PRIMARY)!!
+            val shown = OnScreenLayout.editorElements(context, layout, canvas.width, canvas.height)
+            val added = shown.filter { e -> before.elements.none { it.id == e.id } }
+            val profile = after.compile("game")
+            assertEquals(listOf(InputAction.Native(InputControl.B), InputAction.Native(InputControl.Y), InputAction.Disabled),
+                added.map { profile.elementAction(InputRole.PRIMARY, it.id, it.control) })
+            for (a in added) for (b in shown) if (a.id != b.id) {
+                assertTrue("${a.name} overlaps ${b.name}", a.x + a.width <= b.x || b.x + b.width <= a.x ||
+                    a.y + a.height <= b.y || b.y + b.height <= a.y)
+            }
+        }
+    }
+
+    @Test @Config(qualifiers = "w800dp-h360dp-land")
+    fun keyboardButtonsFollowTheirBindingUntilRenamed() {
+        val before = InputLibraries.read(context).layout("game", InputRole.PRIMARY)!!
+        compose.setContent { DroidDeckTheme { InputSurfaceDialog("game", {}, {}, role = InputRole.PRIMARY) } }
+        fun key(code: Int) = compose.onNodeWithTag("input-key-$code")
+        fun title() = compose.onNodeWithTag("input-editor-name")
+        compose.onNodeWithTag("input-editor-add").performClick()
+        compose.onNodeWithText(context.getString(R.string.input_keyboard_key)).performClick()
+        compose.onNodeWithTag("input-key-save").assertIsNotEnabled()
+        key(17).performClick()
+        key(30).performClick()
+        key(17).assertIsNotSelected()
+        compose.onNodeWithTag("input-key-combo").performClick()
+        key(29).performClick()
+        compose.onNodeWithTag("input-key-save").performClick()
+        val ctrl = pcKeyLabel(context, 29)
+        title().assertTextEquals("$ctrl+A")
+        compose.onNodeWithTag("input-edit-keys").performScrollTo().performClick()
+        key(30).assertIsSelected()
+        key(29).assertIsSelected()
+        key(17).performClick()
+        key(30).assertIsSelected()
+        compose.onNodeWithTag("input-key-combo").performClick()
+        key(30).assertIsNotSelected()
+        key(29).assertIsNotSelected()
+        key(17).assertIsSelected()
+        compose.onNodeWithTag("input-key-save").performClick()
+        title().assertTextEquals("W")
+        compose.onNodeWithTag("input-editor-appearance").performClick()
+        title().performTouchInput { doubleClick() }
+        compose.onNodeWithTag("input-editor-text").assertIsSelected()
+        compose.onNode(hasSetTextAction()).assertIsFocused().assertTextEquals("W").performTextReplacement("Move")
+        compose.onNodeWithTag("input-editor-action").performClick()
+        compose.onNodeWithTag("input-editor-bind-y").performClick()
+        title().assertTextEquals("Move")
+        compose.onNodeWithTag("input-editor-done").performClick()
+        compose.runOnIdle {
+            val after = InputLibraries.read(context)
+            val added = after.layout("game", InputRole.PRIMARY)!!.elements.single { e -> before.elements.none { it.id == e.id } }
+            assertEquals("Move", added.name)
+            assertFalse(added.followBinding)
+            assertEquals(InputAction.Native(InputControl.Y), after.compile("game").elementAction(InputRole.PRIMARY, added.id, added.control))
+        }
+    }
+
+    @Test @Config(qualifiers = "w640dp-h320dp-land")
+    fun cancellingAKeyboardAdditionDoesNotCreateAnEmptyControl() {
+        var changed = false
+        compose.setContent { DroidDeckTheme { InputSurfaceDialog("game", {}, { changed = true }, role = InputRole.PRIMARY) } }
+        compose.onNodeWithTag("input-editor-add").performClick()
+        compose.onNodeWithText(context.getString(R.string.input_keyboard_key)).performClick()
+        val first = compose.onNodeWithTag("input-key-1").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val last = compose.onNodeWithTag("input-key-57").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertEquals(first.height, last.height, 1f)
+        compose.onNodeWithTag("input-key-30").performClick()
+        compose.onNodeWithContentDescription(context.getString(R.string.common_close)).performClick()
+        compose.onNodeWithTag("input-editor-tools").performClick()
+        compose.onNodeWithText(context.getString(R.string.input_editor_done)).performClick()
+        compose.runOnIdle { assertFalse(changed) }
+    }
+
+    @Test @Config(qualifiers = "w320dp-h640dp-port")
+    fun aSharedDropdownFollowsItsTranslatedOptionsAndFitsTheWindow() {
+        val label = mutableStateOf("按键")
+        compose.setContent { DroidDeckTheme {
+            ChoiceRow(rememberMenuHost(), "translated", "A", null, listOf(1 to label.value, 2 to "B"), 1) {}
+        } }
+        fun measure(): Pair<Int, Int> {
+            val chip = compose.onNodeWithTag("setting-translated")
+            val width = chip.fetchSemanticsNode().size.width
+            chip.performClick()
+            val popup = compose.onNode(isPopup()).fetchSemanticsNode().size.width
+            compose.onNodeWithText("B").assertIsDisplayed().performClick()
+            compose.waitForIdle()
+            return width to popup
+        }
+        val short = measure()
+        compose.runOnIdle { label.value = "Tastenkombination" }
+        val long = measure()
+        assertTrue(short.first < long.first)
+        assertTrue(short.second < long.second)
+        compose.runOnIdle { label.value = "Tastenkombination ".repeat(5) }
+        val capped = measure()
+        assertTrue(capped.second <= context.resources.displayMetrics.widthPixels)
+    }
+
+    @Test @Config(qualifiers = "w960dp-h540dp-land")
+    fun changingBackgroundKeepsTheCustomShapeTextAndMapping() {
+        val before = InputLibraries.read(context).layout("game", InputRole.PRIMARY)!!
+        compose.setContent { DroidDeckTheme { InputSurfaceDialog("game", {}, {}, role = InputRole.PRIMARY) } }
+        compose.onNodeWithTag("input-editor-add").performClick()
+        compose.onNodeWithText(context.getString(R.string.input_element_button)).performClick()
+        compose.onNodeWithTag("input-editor-bind-b").performClick()
+        compose.onNodeWithTag("input-editor-text").performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("Jump")
+        compose.onNodeWithTag("input-label-bold").performScrollTo().performClick()
+        compose.onNodeWithTag("input-label-italic").performClick()
+        compose.onNodeWithTag("input-label-size").performScrollTo()
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(125f) }
+        compose.onNodeWithTag("input-editor-appearance").performClick()
+        compose.onNodeWithTag("setting-element-shape").performClick()
+        compose.onNodeWithText(context.getString(R.string.input_shape_rectangle)).performClick()
+        compose.onNodeWithTag("setting-element-button-style").performClick()
+        compose.onNodeWithText(context.getString(R.string.input_button_style_outline)).performClick()
+        compose.onNodeWithContentDescription(context.getString(R.string.touch_button_color)).performScrollTo().performClick()
+        fun setSlider(label: Int, value: Float) = compose.onNodeWithContentDescription(context.getString(label))
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(value) }
+        setSlider(R.string.theme_color_hue, 240f)
+        setSlider(R.string.theme_color_saturation, 100f)
+        setSlider(R.string.theme_color_brightness, 100f)
+        compose.onNodeWithText(context.getString(R.string.common_ok)).assertIsDisplayed().performClick()
+        compose.onNodeWithTag("input-editor-duplicate").performClick()
+        compose.onNodeWithTag("input-editor-appearance").performClick()
+        compose.onNodeWithTag("input-color-reset").performScrollTo().performClick()
+        compose.onNodeWithTag("setting-element-button-style").performClick()
+        compose.onNodeWithText(context.getString(R.string.input_button_style_glass)).performClick()
+        compose.onNodeWithTag("input-editor-done").performClick()
+        compose.runOnIdle {
+            val after = InputLibraries.read(context)
+            val added = after.layout("game", InputRole.PRIMARY)!!.elements.filter { e -> before.elements.none { it.id == e.id } }
+            assertEquals(listOf(InputButtonStyle.OUTLINE, InputButtonStyle.GLASS), added.map { it.buttonStyle })
+            assertEquals(listOf(android.graphics.Color.BLUE, null), added.map { it.backgroundColor })
+            for (button in added) {
+                assertEquals("Jump", button.name)
+                assertEquals(InputLabelStyle(125, bold = false, italic = true), button.labelStyle)
+                assertEquals(InputButtonShape.RECTANGLE, button.buttonShape)
+                assertEquals(added.first().width, button.width, .0001f)
+                assertEquals(added.first().height, button.height, .0001f)
+                assertEquals(InputAction.Native(InputControl.B), after.compile("game").elementAction(InputRole.PRIMARY, button.id, button.control))
+            }
+        }
+    }
+
+    @Test @Config(qualifiers = "w960dp-h540dp-land")
+    fun stickShortcutAndClickBindingStayIndependentInTheCompactBar() {
+        compose.setContent { DroidDeckTheme { InputSurfaceDialog("game", {}, {}, role = InputRole.PRIMARY,
+            initialSelection = "legacy:ls") } }
+        compose.onNodeWithTag("input-editor-wasd").performClick().assertIsSelected()
+        compose.onNodeWithTag("input-editor-click").performClick()
+        compose.onNodeWithTag("input-editor-collapse").performClick()
+        compose.onNodeWithTag("input-editor-keys").performClick()
+        compose.onNodeWithText("F2").performClick()
+        compose.onNodeWithText(context.getString(R.string.gesture_save_changes)).performClick()
+        compose.onNodeWithTag("input-editor-done").performClick()
+        compose.runOnIdle {
+            val after = InputLibraries.read(context)
+            val stick = after.layout("game", InputRole.PRIMARY)!!.elements.single { it.id == "legacy:ls" }
+            val profile = after.compile("game")
+            assertEquals(InputAction.Directions(up = 17, right = 32, down = 31, left = 30),
+                profile.elementAction(InputRole.PRIMARY, stick.id, stick.control))
+            assertEquals(InputAction.Keys(listOf(60)), profile.elementClickAction(InputRole.PRIMARY, stick))
+        }
+    }
+
+    @Test fun thePanelGetsOutOfTheWayUntilADragEndsOrIsCancelled() {
+        compose.setContent { DroidDeckTheme { InputSurfaceDialog("game", {}, {}, role = InputRole.PRIMARY) } }
+        compose.onNodeWithTag("input-editor-add").performClick()
+        compose.onNodeWithText(context.getString(R.string.input_element_button)).performClick()
+        val canvas = compose.onNodeWithTag("input-layout-canvas")
+        val panel = compose.onNodeWithTag("input-editor-panel")
+        val bounds = canvas.fetchSemanticsNode().boundsInRoot
+        canvas.performTouchInput { down(center); moveTo(percentOffset(.65f, .5f)) }
+        panel.assertDoesNotExist()
+        canvas.performTouchInput { cancel() }
+        panel.assertIsDisplayed()
+        canvas.performTouchInput { down(percentOffset(.65f, .5f)); moveTo(percentOffset(.25f, .5f)) }
+        panel.assertDoesNotExist()
+        canvas.performTouchInput { up() }
+        assertTrue(panel.fetchSemanticsNode().boundsInRoot.left >= bounds.center.x)
+        assertEquals(bounds, canvas.fetchSemanticsNode().boundsInRoot)
     }
 
     @Test @Config(qualifiers = "w960dp-h400dp-land")
@@ -690,6 +973,33 @@ class InputSettingsTest {
         compose.runOnIdle { assertEquals("legacy:y", drawing.selected) }
         compose.onNodeWithTag("input-other-right-click").performScrollTo().performClick()
         compose.onAllNodesWithText(InputControl.RIGHT_CLICK.label, substring = false).assertCountEquals(2)
+    }
+
+    @Test @Config(qualifiers = "w960dp-h540dp-land")
+    fun savingAnOnScreenKeyForOneGameKeepsTheOtherGamesOnTheirSharedLayout() {
+        val role = InputRole.PRIMARY
+        val library = InputLibraries.read(context)
+        val edit = GameInputEdit(false, "game:one", "One", role)
+        val part = edit.part(library)
+        val shared = library.activeLayout(false, role)!!
+        compose.setContent { DroidDeckTheme {
+            InputSurfaceDialog(library.activeId(false, edit.game), {}, {}, role = role, layoutId = part.layout,
+                bindingsId = part.bindings, scope = edit.name, gameEdit = edit)
+        } }
+        compose.onNodeWithTag("input-editor-add").performClick()
+        compose.onNodeWithText(context.getString(R.string.input_keyboard_key)).performClick()
+        compose.onNodeWithTag("input-key-17").performClick()
+        compose.onNodeWithTag("input-key-save").performClick()
+        compose.onNodeWithTag("input-editor-done").performClick()
+        compose.runOnIdle {
+            val after = InputLibraries.read(context)
+            val added = after.activeLayout(false, role, edit.game)!!.elements.single { e -> shared.elements.none { it.id == e.id } }
+            assertEquals("W", added.name)
+            assertEquals(shared, after.activeLayout(false, role, "game:two"))
+            assertEquals(library.activeBindings(false, role), after.activeBindings(false, role, "game:two"))
+            val reopened = InputLibraries.read(context).compileActive(false, game = edit.game)
+            assertEquals(InputAction.Keys(listOf(17)), reopened.elementAction(role, added.id, added.control))
+        }
     }
 
     @Test fun theGameBinderGoesBackToTheSharedActionByDroppingTheOverride() {
@@ -738,6 +1048,90 @@ class InputSettingsTest {
         compose.runOnIdle { assertTrue(InputLibraries.read(context).games.isEmpty()) }
     }
 
+    @Test fun layoutLibraryEditsAndRenamesAnInactiveLayoutWithoutSwitching() {
+        val original = InputLibraries.update(context) { it.copyLayout(InputLibraries.OVERLAY, "Spare", "spare") }
+        val active = original.activePart(false, InputRole.PRIMARY)
+        compose.setContent { DroidDeckTheme { InputSettingsPage({}) } }
+        compose.onNodeWithTag("input-open-layouts").performClick()
+        compose.onNodeWithTag("layout-rename-spare").performScrollTo().performClick()
+        compose.onNodeWithTag("input-name").performTextReplacement("Travel")
+        compose.onNodeWithText(context.getString(R.string.gesture_save_changes)).performClick()
+        compose.onNodeWithTag("layout-edit-spare").performScrollTo().performClick()
+        compose.onNodeWithTag("input-editor-tools").performClick()
+        compose.onNodeWithTag("input-editor-scale").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(110f) }
+        compose.onNodeWithText(context.getString(R.string.input_editor_done)).performScrollTo().performClick()
+        compose.runOnIdle {
+            val saved = InputLibraries.read(context)
+            assertEquals(active, saved.activePart(false, InputRole.PRIMARY))
+            assertEquals(original.activeLayout(false, InputRole.PRIMARY), saved.activeLayout(false, InputRole.PRIMARY))
+            val changed = saved.layouts.single { it.id == "spare" }
+            assertEquals("Travel", changed.name)
+            assertEquals(1.1f, changed.scale)
+        }
+    }
+
+    @Test @Config(qualifiers = "w900dp-h410dp-land")
+    fun sessionLayoutsStayInTheSideSheetAndReturnDirectly() {
+        var closed = false
+        compose.setContent { DroidDeckTheme {
+            InputSettingsDialog({ closed = true }, {}, InputLayoutScope(false, "game:42" to "Adventure"))
+        } }
+        val bounds = compose.onNodeWithTag("input-side-sheet").fetchSemanticsNode().boundsInRoot
+        assertTrue(bounds.width <= context.resources.displayMetrics.widthPixels * .6f)
+        compose.onNodeWithText("Adventure").assertIsDisplayed()
+        compose.onNodeWithTag("input-layout-import").assertIsDisplayed()
+        compose.onNodeWithTag("layout-edit-${InputLibraries.OVERLAY}").assertIsDisplayed()
+        compose.onNodeWithTag("layout-export-${InputLibraries.OVERLAY}").assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.mode_back)).performClick()
+        compose.runOnIdle { assertTrue(closed) }
+    }
+
+    @Test @Config(qualifiers = "w800dp-h360dp-land")
+    fun sessionSettingsOpenAtTheCurrentProfileWithNoDuplicateTouchShortcuts() {
+        compose.setContent { DroidDeckTheme { InputSettingsDialog({}, {}) } }
+        compose.onNodeWithTag("input-profile-game").assertIsDisplayed()
+        compose.onNodeWithTag("input-open-layouts").assertDoesNotExist()
+        compose.onNodeWithTag("input-edit-layout").assertDoesNotExist()
+        compose.onNodeWithTag("setting-rumble-left-min").assertIsNotDisplayed()
+    }
+
+    @Test fun renamingAnInheritedLayoutOnlyAffectsTheCurrentGame() {
+        val before = InputLibraries.read(context).activeLayout(false, InputRole.PRIMARY)!!
+        compose.setContent { DroidDeckTheme {
+            InputSettingsDialog({}, {}, InputLayoutScope(false, "game:42" to "Adventure"))
+        } }
+        compose.onNodeWithTag("layout-rename-${before.id}").performScrollTo().performClick()
+        compose.onNodeWithTag("input-name").performTextReplacement("Game only")
+        compose.onNodeWithText(context.getString(R.string.gesture_save_changes)).performClick()
+        compose.runOnIdle {
+            val updated = InputLibraries.read(context)
+            val own = updated.activeLayout(false, InputRole.PRIMARY, "game:42")!!
+            assertNotEquals(before.id, own.id)
+            assertEquals("Game only", own.name)
+            assertEquals(before.elements, own.elements)
+            assertEquals(before, updated.activeLayout(false, InputRole.PRIMARY))
+        }
+    }
+
+    @Test fun applyingASavedLayoutRespectsGameAndMixedScope() {
+        val source = InputLibraries.read(context)
+        val original = source.activeLayout(false, InputRole.PRIMARY)!!
+        val layout = original.derived("alt", "Alternate").copy(scale = 1.2f)
+        val actions = source.activeBindings(false, InputRole.PRIMARY).copy(id = "keys", layoutId = layout.id)
+        val shared = source.withLayout(layout).withPreset(actions)
+        val target = InputLayoutScope(false, "game:42" to "Adventure")
+        val applied = target.apply(shared, layout, actions, false).validate()
+        val own = applied.activeLayout(false, InputRole.PRIMARY, "game:42")!!
+        assertEquals(1.2f, own.scale)
+        assertNotEquals(layout.id, own.id)
+        assertEquals(original, applied.activeLayout(false, InputRole.PRIMARY, "game:1"))
+        assertEquals(shared.profiles, applied.profiles)
+        val mixed = shared.selectPart(false, InputRole.PRIMARY, actions.id)
+        val changed = InputLayoutScope(false).apply(mixed, original, source.activeBindings(false, InputRole.PRIMARY), true).validate()
+        assertEquals(original, changed.activeLayout(false, InputRole.PRIMARY))
+        assertEquals(mixed.profiles, changed.profiles)
+    }
+
     @Test fun layoutsCanBeImportedAndExported() {
         val source = java.io.File(context.cacheDir, "jump.icp").apply {
             writeText("""{"name":"Jump keys","elements":[{"type":"BUTTON","shape":"CIRCLE","bindings":["KEY_SPACE"],"scale":1.0,"x":0.8,"y":0.7,"text":"Jump"}]}""")
@@ -755,18 +1149,20 @@ class InputSettingsTest {
         } }
         compose.onNodeWithTag("input-profile-game").performScrollTo().performClick()
         compose.onNodeWithTag("input-part-primary").performScrollTo().performClick()
-        compose.onNodeWithText(context.getString(R.string.input_saved_layouts)).performScrollTo().performClick()
-        compose.onNodeWithTag("layout-manage-${InputLibraries.OVERLAY}").performScrollTo().performClick()
-        compose.onNodeWithText(context.getString(R.string.screen_key_layout_export)).assertDoesNotExist()
-        compose.onNodeWithText(context.getString(R.string.common_close)).performClick()
+        compose.onNodeWithText(context.getString(R.string.layouts_title)).performScrollTo().performClick()
+        compose.onNodeWithTag("layout-export-${InputLibraries.OVERLAY}").performScrollTo().performClick()
+        compose.waitUntil(5_000) {
+            runCatching { java.util.zip.ZipFile(target).use { it.getEntry("layout.json") != null } }.getOrDefault(false)
+        }
+        target.delete()
         compose.onNodeWithTag("input-layout-import").performScrollTo().performClick()
         compose.waitUntil(5_000) { InputLibraries.read(context).layout("game", InputRole.PRIMARY)!!.name == "Jump keys" }
         val imported = InputLibraries.read(context).layout("game", InputRole.PRIMARY)!!
         assertEquals(InputLayoutScreen.MAIN, imported.screen)
         assertEquals(InputAction.Keys(listOf(57)), InputLibraries.read(context).compile("game").elementAction(InputRole.PRIMARY, imported.elements.single().id, InputControl.A))
-        compose.onNodeWithText(context.getString(R.string.input_saved_layouts)).performScrollTo().performClick()
-        compose.onNodeWithTag("layout-manage-${imported.id}").performScrollTo().performClick()
-        compose.onNodeWithText(context.getString(R.string.screen_key_layout_export)).performClick()
+        compose.onNodeWithText(context.getString(R.string.layouts_title)).performScrollTo().performClick()
+        compose.onNodeWithTag("layout-export-${imported.id}").performScrollTo().performClick()
+        compose.onNodeWithTag("layout-format-icp").performClick()
         compose.waitUntil(5_000) { target.isFile && target.length() > 0 }
         assertEquals(source.readText().let { org.json.JSONObject(it).getString("name") }, org.json.JSONObject(target.readText()).getString("name"))
         assertEquals("KEY_SPACE", org.json.JSONObject(target.readText()).getJSONArray("elements").getJSONObject(0).getJSONArray("bindings").getString(0))
@@ -851,7 +1247,7 @@ class InputSettingsTest {
         compose.runOnIdle { editor().onSelect("legacy:a") }
         slider().assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "100%"))
         slider().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(120f) }
-        compose.onNodeWithText(context.getString(R.string.input_editor_undo)).performClick()
+        compose.onNodeWithTag("input-editor-undo").assertIsEnabled().performClick()
         val undone = compose.runOnIdle { editor().rendered().associateBy { it.id } }
         assertEquals(moved.getValue("legacy:b").x, undone.getValue("legacy:b").x, .0001f)
         assertEquals(resized.getValue("legacy:a").width, undone.getValue("legacy:a").width, .0001f)

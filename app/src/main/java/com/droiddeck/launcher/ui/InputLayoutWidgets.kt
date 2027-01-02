@@ -7,6 +7,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DriveFileRenameOutline
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -14,27 +19,62 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.input.*
 
 @Composable
-internal fun InputLayoutRow(layout: SavedInputLayout, role: InputRole, detail: String?, onManage: () -> Unit, onPick: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).focusRow(onClick = onPick).padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            InputLayoutThumbnail(layout, role)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(layout.name, style = MaterialTheme.typography.titleMedium)
-                Text(detail ?: stringResource(R.string.input_layout_count, layout.elements.size),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        PadTextButton(onClick = onManage, modifier = Modifier.testTag("layout-manage-${layout.id}")) { Text("⋮", style = MaterialTheme.typography.titleLarge) }
-    }
+internal fun layoutLabel(layout: SavedInputLayout, role: InputRole): String {
+    if (layout.id == InputLibraries.OVERLAY && layout.name == "Gamepad") return stringResource(R.string.flow_profile_game)
+    val suffix = " / " + role.name.lowercase()
+    return if (layout.origin != null && layout.name.endsWith(suffix))
+        layout.name.removeSuffix(suffix) + " · " + roleLabel(role) else layout.name
 }
 
+@Composable
+internal fun InputLayoutRow(layout: SavedInputLayout, role: InputRole, current: Boolean, onEdit: () -> Unit,
+    onRename: () -> Unit, onExport: () -> Unit, onDelete: (() -> Unit)?, onPick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+    Column(Modifier.fillMaxWidth().padding(vertical = 3.dp).background(colors.surface, shape)
+        .border(1.dp, if (current) colors.primary.copy(alpha = .65f) else LocalPalette.current.line, shape)
+        .padding(horizontal = 8.dp, vertical = 4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.width(76.dp).height(46.dp)) { InputLayoutThumbnail(layout, role) }
+            Column(Modifier.weight(1f).testTag("layout-rename-${layout.id}").focusRow(onClick = onRename)
+                .padding(vertical = 4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(layoutLabel(layout, role), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Icon(Icons.Default.DriveFileRenameOutline, stringResource(R.string.input_rename),
+                        Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                }
+                Text(if (current) stringResource(R.string.input_current_layout) else stringResource(R.string.input_layout_count, layout.elements.size),
+                    style = MaterialTheme.typography.bodySmall, color = if (current) colors.primary else colors.onSurfaceVariant)
+            }
+            if (!current) PadTextButton(onClick = onPick, modifier = Modifier.testTag("layout-use-${layout.id}")) {
+                Text(stringResource(R.string.flow_use))
+            }
+        }
+        if (layout.editable) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            PadTextButton(onClick = onEdit, modifier = Modifier.weight(1f).testTag("layout-edit-${layout.id}")) {
+                Icon(Icons.Default.Edit, null, Modifier.size(17.dp))
+                Spacer(Modifier.width(5.dp))
+                Text(stringResource(R.string.ctrl_edit))
+            }
+            PadTextButton(onClick = onExport, modifier = Modifier.weight(1f).testTag("layout-export-${layout.id}")) {
+                Icon(Icons.Default.FileUpload, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(5.dp))
+                Text(stringResource(R.string.screen_key_layout_export))
+            }
+            if (onDelete != null) HeaderIconButton(stringResource(R.string.input_delete), Icons.Default.DeleteOutline,
+                "layout-delete-${layout.id}", Modifier.size(42.dp).testTag("layout-delete-${layout.id}"), onClick = onDelete)
+        }
+    }
+}
 @Composable
 internal fun InputLayoutThumbnail(layout: SavedInputLayout, role: InputRole) {
     AndroidView(factory = { InputLayoutPreviewView(it) }, modifier = Modifier.width(112.dp).height(76.dp).testTag("layout-preview-${layout.id}"),

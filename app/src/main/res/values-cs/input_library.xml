@@ -142,4 +142,13 @@
     <string name="input_button_style">Výplň</string>
     <string name="input_button_style_solid">Plný</string>
     <string name="input_button_style_outline">Obrys</string>
+    <string name="input_button_style_glass">Sklo</string>
+    <string name="input_label_size">Velikost textu</string>
+    <string name="input_label_bold">Tučně</string>
+    <string name="input_label_italic">Kurzíva</string>
+    <string name="input_label_color">Barva textu</string>
+    <string name="input_keyboard_key">Klávesa</string>
+    <string name="input_key_combo">Kombinace</string>
+    <string name="input_avoid_cutout">Vyhnout se výřezu displeje</string>
+    <string name="input_safe_margin">Bezpečný okraj</string>
 </resources>

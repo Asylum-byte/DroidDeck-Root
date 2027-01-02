@@ -24,6 +24,30 @@ data class InputSurfaceStyle(val tint: Int? = ControllerPrefs.STEAM_BLUE, val op
     fun shown(elements: List<InputSurfaceElement>) = if (hidden.isEmpty()) elements else elements.filterNot(::hides)
 }
 
+enum class SafeEdge { LEFT, TOP, RIGHT, BOTTOM }
+
+data class InputSafeArea(val avoidCutout: Boolean = true, val marginDp: Int = 0,
+    val margins: Map<SafeEdge, Int> = emptyMap(), val cutouts: Map<SafeEdge, Boolean> = emptyMap()) {
+    fun margin(side: SafeEdge?) = margins[side] ?: marginDp
+    fun avoids(side: SafeEdge?) = cutouts[side] ?: avoidCutout
+
+    fun withMargin(side: SafeEdge?, value: Int) = when {
+        side == null -> copy(marginDp = value, margins = emptyMap())
+        value == marginDp -> copy(margins = margins - side)
+        else -> copy(margins = margins + (side to value))
+    }
+
+    fun withCutout(side: SafeEdge?, avoid: Boolean) = when {
+        side == null -> copy(avoidCutout = avoid, cutouts = emptyMap())
+        avoid == avoidCutout -> copy(cutouts = cutouts - side)
+        else -> copy(cutouts = cutouts + (side to avoid))
+    }
+
+    companion object {
+        val MARGIN = 0..48
+    }
+}
+
 data class SavedInputLayout(
     val id: String, val name: String, val elements: List<InputSurfaceElement> = emptyList(),
     val template: InputLayoutTemplate = InputLayoutTemplate.CUSTOM,
@@ -37,6 +61,7 @@ data class SavedInputLayout(
     val rotatedScale: Float = 1f,
     val frameWidth: Int = 0,
     val frameHeight: Int = 0,
+    val safeArea: InputSafeArea = InputSafeArea(),
 ) {
     val editable get() = template == InputLayoutTemplate.CUSTOM
     val overlay get() = (origin ?: id).let { it == InputLibraries.OVERLAY || it.startsWith("migrated.layout.") }
@@ -292,7 +317,7 @@ data class InputLibrary(
                 before == null || before != e || mine.action(e) != theirs.action(e) || (e.hasClick && mine.clickAction(e) != theirs.clickAction(e))
             } + if (layout == null) 0 else baseLayout?.elements.orEmpty().count { e -> layout.elements.none { it.id == e.id } }
             val styled = if (layout != null && layout.id != baseLayout?.id && (baseLayout == null || layout.style != baseLayout.style ||
-                layout.scale != baseLayout.scale || layout.aspect != baseLayout.aspect || layout.rotated != baseLayout.rotated ||
+                layout.scale != baseLayout.scale || layout.aspect != baseLayout.aspect || layout.rotated != baseLayout.rotated || layout.safeArea != baseLayout.safeArea ||
                 layout.rotatedAspect != baseLayout.rotatedAspect || layout.rotatedScale != baseLayout.rotatedScale)) 1 else 0
             controls + keys + styled + if (layout?.id == baseLayout?.id) 0 else elements
         }
@@ -418,16 +443,24 @@ data class InputLibrary(
         for (layout in layouts) {
             require(layout.style.opacity in 1..100 && layout.style.hidden.all { it in QUICK_BUTTONS })
             require(layout.aspect == 0f || layout.aspect.isFinite() && layout.aspect in .05f..20f)
+            require(layout.safeArea.marginDp in InputSafeArea.MARGIN && layout.safeArea.margins.values.all { it in InputSafeArea.MARGIN })
             require(layout.rotated.isEmpty() || layout.rotatedAspect.isFinite() && layout.rotatedAspect in .05f..20f && layout.rotatedScale.isFinite() && layout.rotatedScale in .5f..2f)
             require(layout.rotated.size <= 64 && layout.rotated.all { r -> listOf(r.x, r.y, r.width, r.height).all { it.isFinite() } &&
                 (!r.turbo || r.kind == InputElementKind.BUTTON || r.kind == InputElementKind.TRIGGER) })
             require(layout.scale.isFinite() && layout.scale in .5f..2f)
             inputName(layout.name); require(layout.elements.size <= 64); unique(layout.elements.map { it.id })
+            for (e in layout.elements + layout.rotated) {
+                require(e.opacity.isFinite() && e.opacity in 0f..1f)
+                require(e.lockedAspect == null || e.lockedAspect.isFinite() && e.lockedAspect > 0f)
+                require(e.turboSettings.rate in TurboSettings.RATE && e.turboSettings.count in TurboSettings.COUNT)
+                require(e.decoration.strokeDp == null || e.decoration.strokeDp in InputDecoration.WIDTH)
+                require(e.decoration.backgroundImage.isEmpty() || InputButtonImages.validName(e.decoration.backgroundImage))
+            }
             for (e in layout.elements) {
                 inputName(e.name)
                 require(e.icon == 0 || InputButtonIcons.has(e.icon))
-                require(e.image.isEmpty() || e.image.matches(Regex("[A-Za-z0-9_.-]{1,128}")) && e.image != "." && e.image != "..")
-                require(e.opacity.isFinite() && e.opacity in 0.01f..1f)
+                require(e.image.isEmpty() || InputButtonImages.validName(e.image))
+                require(e.labelStyle.scale in InputLabelStyle.SCALE)
                 require(!e.toggle && !e.turbo || e.kind == InputElementKind.BUTTON || e.kind == InputElementKind.TRIGGER)
                 require(listOf(e.x, e.y, e.width, e.height).all { it.isFinite() })
                 require(e == e.bounded())

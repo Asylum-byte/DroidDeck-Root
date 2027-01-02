@@ -35,7 +35,7 @@ internal fun InputQuickSettings(host: MenuHost, desktop: Boolean, onChanged: (In
         if (id != mixedId) update(null) { it.selectProfile(desktop, id) }
     }
     SharedInputRoleMix(host, desktop, library, track, ::update)
-    ActionRow(stringResource(R.string.flow_all_settings), null, stringResource(R.string.ctrl_edit), onEdit,
+    ActionRow(stringResource(R.string.input_hub), null, stringResource(R.string.ctrl_edit), onEdit,
         modifier = track("input-settings").testTag("input-profile-edit"))
     failure?.let { message -> AlertDialog(onDismissRequest = { failure = null }, title = { Text(stringResource(R.string.input_save_failed)) },
         text = { Text(message) }, confirmButton = { PadTextButton(onClick = { failure = null }) { Text(stringResource(R.string.common_ok)) } }) }

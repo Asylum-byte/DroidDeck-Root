@@ -142,4 +142,13 @@
     <string name="input_button_style">การเติม</string>
     <string name="input_button_style_solid">ทึบ</string>
     <string name="input_button_style_outline">เส้นขอบ</string>
+    <string name="input_button_style_glass">กระจก</string>
+    <string name="input_label_size">ขนาดข้อความ</string>
+    <string name="input_label_bold">ตัวหนา</string>
+    <string name="input_label_italic">ตัวเอียง</string>
+    <string name="input_label_color">สีข้อความ</string>
+    <string name="input_keyboard_key">ปุ่มแป้นพิมพ์</string>
+    <string name="input_key_combo">ปุ่มผสม</string>
+    <string name="input_avoid_cutout">หลีกเลี่ยงรอยบากหน้าจอ</string>
+    <string name="input_safe_margin">ระยะขอบปลอดภัย</string>
 </resources>
