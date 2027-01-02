@@ -4821,7 +4821,7 @@
     <string name="onboarding_button_getting_ready">กำลังเตรียม · %1$d%%</string>
     <string name="onboarding_button_finish">ตั้งค่าเสร็จ · %1$d%%</string>
     <string name="producer_acquire_fences">เฟรมเกมโดยตรง (ทดลอง)</string>
-    <string name="producer_acquire_fences_summary">เมื่อเปิด Zero-copy เกม Steam ที่เข้ากันได้จะข้ามการคัดลอกเฟรมหนึ่งครั้ง มีผลในเซสชันถัดไป</string>
+    <string name="producer_acquire_fences_summary">เมื่อเปิด Zero-copy เกม ที่เข้ากันได้จะข้ามการคัดลอกเฟรมหนึ่งครั้ง มีผลในเซสชันถัดไป</string>
     <string name="agent_action_manage_keys">จัดการคีย์ API</string>
     <string name="agent_action_sign_out">ออกจากระบบ</string>
     <string name="agent_sign_out_title">ออกจากระบบของ %1$s?</string>

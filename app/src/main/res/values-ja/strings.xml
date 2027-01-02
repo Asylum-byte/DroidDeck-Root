@@ -4821,7 +4821,7 @@
     <string name="onboarding_button_getting_ready">準備中 · %1$d%%</string>
     <string name="onboarding_button_finish">セットアップを完了 · %1$d%%</string>
     <string name="producer_acquire_fences">ゲームフレームを直接（実験的）</string>
-    <string name="producer_acquire_fences_summary">ゼロコピーを有効にすると、対応する Steam のゲームはフレームのコピー1回を省けます。次回のセッションから有効になります。</string>
+    <string name="producer_acquire_fences_summary">ゼロコピーを有効にすると、対応する ゲームはフレームのコピー1回を省けます。次回のセッションから有効になります。</string>
     <string name="agent_action_manage_keys">APIキーを管理</string>
     <string name="agent_action_sign_out">サインアウト</string>
     <string name="agent_sign_out_title">%1$s からサインアウトしますか？</string>

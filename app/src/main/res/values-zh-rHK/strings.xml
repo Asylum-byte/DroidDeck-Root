@@ -4825,7 +4825,7 @@
     <string name="onboarding_button_getting_ready">正在準備 · %1$d%%</string>
     <string name="onboarding_button_finish">完成設定 · %1$d%%</string>
     <string name="producer_acquire_fences">直通遊戲幀（實驗性）</string>
-    <string name="producer_acquire_fences_summary">開啟零複製後，相容的 Steam 遊戲可以省去一次幀複製。下次工作階段生效。</string>
+    <string name="producer_acquire_fences_summary">開啟零複製後，相容的 遊戲可以省去一次幀複製。下次工作階段生效。</string>
     <string name="agent_action_manage_keys">管理 API 金鑰</string>
     <string name="agent_action_sign_out">登出</string>
     <string name="agent_sign_out_title">登出 %1$s？</string>

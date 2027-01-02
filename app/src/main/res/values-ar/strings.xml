@@ -5001,7 +5001,7 @@
     <string name="onboarding_button_getting_ready">جارٍ الاستعداد · %1$d%%</string>
     <string name="onboarding_button_finish">إنهاء الإعداد · %1$d%%</string>
     <string name="producer_acquire_fences">إطارات اللعبة المباشرة (تجريبي)</string>
-    <string name="producer_acquire_fences_summary">مع تفعيل Zero-copy، يمكن لألعاب Steam المتوافقة تجنّب نسخ إطار. تسري في الجلسة التالية.</string>
+    <string name="producer_acquire_fences_summary">مع تفعيل Zero-copy، يمكن للألعاب المتوافقة تجنّب نسخ إطار. تسري في الجلسة التالية.</string>
     <string name="agent_action_manage_keys">إدارة مفاتيح API</string>
     <string name="agent_action_sign_out">تسجيل الخروج</string>
     <string name="agent_sign_out_title">تسجيل الخروج من %1$s؟</string>

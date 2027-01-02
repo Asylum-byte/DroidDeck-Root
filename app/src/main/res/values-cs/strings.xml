@@ -4925,7 +4925,7 @@
     <string name="onboarding_button_getting_ready">Připravuje se · %1$d %%</string>
     <string name="onboarding_button_finish">Dokončit přípravu · %1$d %%</string>
     <string name="producer_acquire_fences">Přímé snímky hry (experimentální)</string>
-    <string name="producer_acquire_fences_summary">Se zapnutým Zero-copy můžou kompatibilní hry ze Steamu vynechat kopírování snímku. Použije se od příští relace.</string>
+    <string name="producer_acquire_fences_summary">Se zapnutým Zero-copy můžou kompatibilní hry vynechat kopírování snímku. Použije se od příští relace.</string>
     <string name="agent_action_manage_keys">Spravovat klíče API</string>
     <string name="agent_action_sign_out">Odhlásit</string>
     <string name="agent_sign_out_title">Odhlásit se z %1$s?</string>

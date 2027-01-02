@@ -4925,7 +4925,7 @@
     <string name="onboarding_button_getting_ready">Przygotowywanie · %1$d%%</string>
     <string name="onboarding_button_finish">Zakończ konfigurację · %1$d%%</string>
     <string name="producer_acquire_fences">Bezpośrednie klatki gry (eksperymentalne)</string>
-    <string name="producer_acquire_fences_summary">Przy włączonym Zero-copy zgodne gry Steam mogą uniknąć kopiowania klatki. Zacznie działać od następnej sesji.</string>
+    <string name="producer_acquire_fences_summary">Przy włączonym Zero-copy zgodne gry mogą uniknąć kopiowania klatki. Zacznie działać od następnej sesji.</string>
     <string name="agent_action_manage_keys">Zarządzaj kluczami API</string>
     <string name="agent_action_sign_out">Wyloguj</string>
     <string name="agent_sign_out_title">Wylogować się z %1$s?</string>

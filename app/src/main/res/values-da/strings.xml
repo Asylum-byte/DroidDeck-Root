@@ -4849,7 +4849,7 @@
     <string name="onboarding_button_getting_ready">Gør klar · %1$d%%</string>
     <string name="onboarding_button_finish">Afslut opsætning · %1$d%%</string>
     <string name="producer_acquire_fences">Direkte spilframes (eksperimentel)</string>
-    <string name="producer_acquire_fences_summary">Med Zero-copy slået til kan kompatible Steam-spil undgå at kopiere en frame. Træder i kraft næste session.</string>
+    <string name="producer_acquire_fences_summary">Med Zero-copy slået til kan kompatible spil undgå at kopiere en frame. Træder i kraft næste session.</string>
     <string name="agent_action_manage_keys">Administrer API-nøgler</string>
     <string name="agent_action_sign_out">Log ud</string>
     <string name="agent_sign_out_title">Log ud af %1$s?</string>

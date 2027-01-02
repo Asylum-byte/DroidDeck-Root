@@ -4849,7 +4849,7 @@
     <string name="onboarding_button_getting_ready">Előkészítés · %1$d%%</string>
     <string name="onboarding_button_finish">Beállítás befejezése · %1$d%%</string>
     <string name="producer_acquire_fences">Közvetlen képkockák a játékból (kísérleti)</string>
-    <string name="producer_acquire_fences_summary">Zero-copy mellett a kompatibilis Steam-játékok elkerülhetik a képkocka másolását. A következő munkamenettől lép életbe.</string>
+    <string name="producer_acquire_fences_summary">Zero-copy mellett a kompatibilis játékok elkerülhetik a képkocka másolását. A következő munkamenettől lép életbe.</string>
     <string name="agent_action_manage_keys">API-kulcsok kezelése</string>
     <string name="agent_action_sign_out">Kijelentkezés</string>
     <string name="agent_sign_out_title">Kijelentkezel: %1$s?</string>

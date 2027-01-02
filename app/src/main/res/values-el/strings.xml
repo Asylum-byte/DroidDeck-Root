@@ -4849,7 +4849,7 @@
     <string name="onboarding_button_getting_ready">Προετοιμασία · %1$d%%</string>
     <string name="onboarding_button_finish">Ολοκλήρωση ρύθμισης · %1$d%%</string>
     <string name="producer_acquire_fences">Άμεσα καρέ παιχνιδιού (πειραματικό)</string>
-    <string name="producer_acquire_fences_summary">Με το Zero-copy ενεργό, συμβατά παιχνίδια Steam μπορούν να αποφύγουν την αντιγραφή καρέ. Ισχύει από την επόμενη συνεδρία.</string>
+    <string name="producer_acquire_fences_summary">Με το Zero-copy ενεργό, συμβατά παιχνίδια μπορούν να αποφύγουν την αντιγραφή καρέ. Ισχύει από την επόμενη συνεδρία.</string>
     <string name="agent_action_manage_keys">Διαχείριση κλειδιών API</string>
     <string name="agent_action_sign_out">Αποσύνδεση</string>
     <string name="agent_sign_out_title">Αποσύνδεση από %1$s;</string>

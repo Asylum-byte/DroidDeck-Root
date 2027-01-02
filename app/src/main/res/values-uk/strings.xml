@@ -4925,7 +4925,7 @@
     <string name="onboarding_button_getting_ready">Підготовка · %1$d%%</string>
     <string name="onboarding_button_finish">Завершити налаштування · %1$d%%</string>
     <string name="producer_acquire_fences">Прямі кадри гри (експериментально)</string>
-    <string name="producer_acquire_fences_summary">За увімкненого Zero-copy сумісні ігри Steam можуть уникнути копіювання кадру. Набуде чинності з наступної сесії.</string>
+    <string name="producer_acquire_fences_summary">За увімкненого Zero-copy сумісні ігри можуть уникнути копіювання кадру. Набуде чинності з наступної сесії.</string>
     <string name="agent_action_manage_keys">Керування ключами API</string>
     <string name="agent_action_sign_out">Вийти</string>
     <string name="agent_sign_out_title">Вийти з %1$s?</string>

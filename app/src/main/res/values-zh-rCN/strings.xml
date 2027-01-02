@@ -4825,7 +4825,7 @@
     <string name="onboarding_button_getting_ready">正在准备 · %1$d%%</string>
     <string name="onboarding_button_finish">完成配置 · %1$d%%</string>
     <string name="producer_acquire_fences">直通游戏帧（实验性）</string>
-    <string name="producer_acquire_fences_summary">开启零拷贝后，兼容的 Steam 游戏可以省去一次帧复制。下次会话生效。</string>
+    <string name="producer_acquire_fences_summary">开启零拷贝后，兼容的 游戏可以省去一次帧复制。下次会话生效。</string>
     <string name="agent_action_manage_keys">管理 API 密钥</string>
     <string name="agent_action_sign_out">退出登录</string>
     <string name="agent_sign_out_title">退出 %1$s？</string>

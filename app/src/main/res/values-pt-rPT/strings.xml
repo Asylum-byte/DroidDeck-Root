@@ -4885,7 +4885,7 @@
     <string name="onboarding_button_getting_ready">A preparar · %1$d%%</string>
     <string name="onboarding_button_finish">Concluir a configuração · %1$d%%</string>
     <string name="producer_acquire_fences">Fotogramas diretos do jogo (experimental)</string>
-    <string name="producer_acquire_fences_summary">Com o Zero-copy ativado, jogos do Steam compatíveis podem evitar uma cópia de fotograma. Tem efeito na próxima sessão.</string>
+    <string name="producer_acquire_fences_summary">Com o Zero-copy ativado, jogos compatíveis podem evitar uma cópia de fotograma. Tem efeito na próxima sessão.</string>
     <string name="agent_action_manage_keys">Gerir chaves API</string>
     <string name="agent_action_sign_out">Terminar sessão</string>
     <string name="agent_sign_out_title">Terminar sessão de %1$s?</string>

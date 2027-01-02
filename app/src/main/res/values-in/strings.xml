@@ -4822,7 +4822,7 @@
     <string name="onboarding_button_getting_ready">Menyiapkan · %1$d%%</string>
     <string name="onboarding_button_finish">Selesaikan penyiapan · %1$d%%</string>
     <string name="producer_acquire_fences">Frame game langsung (eksperimental)</string>
-    <string name="producer_acquire_fences_summary">Dengan Zero-copy aktif, game Steam yang kompatibel dapat melewati satu penyalinan frame. Berlaku pada sesi berikutnya.</string>
+    <string name="producer_acquire_fences_summary">Dengan Zero-copy aktif, game yang kompatibel dapat melewati satu penyalinan frame. Berlaku pada sesi berikutnya.</string>
     <string name="agent_action_manage_keys">Kelola kunci API</string>
     <string name="agent_action_sign_out">Keluar</string>
     <string name="agent_sign_out_title">Keluar dari %1$s?</string>

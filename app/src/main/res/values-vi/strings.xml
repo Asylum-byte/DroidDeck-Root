@@ -4821,7 +4821,7 @@
     <string name="onboarding_button_getting_ready">Đang chuẩn bị · %1$d%%</string>
     <string name="onboarding_button_finish">Hoàn tất thiết lập · %1$d%%</string>
     <string name="producer_acquire_fences">Khung hình trò chơi trực tiếp (thử nghiệm)</string>
-    <string name="producer_acquire_fences_summary">Khi bật Zero-copy, trò chơi Steam tương thích có thể bỏ qua một lần sao chép khung hình. Có hiệu lực từ phiên sau.</string>
+    <string name="producer_acquire_fences_summary">Khi bật Zero-copy, trò chơi tương thích có thể bỏ qua một lần sao chép khung hình. Có hiệu lực từ phiên sau.</string>
     <string name="agent_action_manage_keys">Quản lý khóa API</string>
     <string name="agent_action_sign_out">Đăng xuất</string>
     <string name="agent_sign_out_title">Đăng xuất khỏi %1$s?</string>

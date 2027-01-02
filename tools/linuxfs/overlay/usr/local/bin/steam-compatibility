@@ -428,14 +428,13 @@ dd_anticheat_files() {
   printf '%s' "$markers"
 }
 
-dd_anticheat() {
-  case ${verb:-} in waitforexitandrun | run) ;; *) return 0 ;; esac
-  case ${DROIDDECK_ANTICHEAT:-auto} in off | 0 | false) return 0 ;; esac
-  local game=${STEAM_COMPAT_INSTALL_PATH:-} found markers= near= near_markers= marker eac= battleye= tool runtime= up=0
+dd_anticheat_search() {
+  local markers= near= near_markers= marker up=0
+  game=${STEAM_COMPAT_INSTALL_PATH:-}
   if [ ! -d "$game" ] || [ "$game" = / ]; then
     game=$(dirname -- "${1:-}")
-    [ -d "$game" ] && [ "$game" != / ] || return 0
-    game=$(CDPATH= cd -P -- "$game" 2>/dev/null && pwd -P) || return 0
+    [ -d "$game" ] && [ "$game" != / ] || return 1
+    game=$(CDPATH= cd -P -- "$game" 2>/dev/null && pwd -P) || return 1
     while :; do
       if [ -f "$game/.droiddeck-store.json" ]; then markers=$(dd_anticheat_files "$game" 45; printf '\\n%s' "$near_markers"); break; fi
       if [ -z "$near_markers" ]; then
@@ -464,7 +463,40 @@ dd_anticheat() {
     esac
   done <<< "$markers"
   found=${eac:-$battleye}
-  [ -n "$found" ] || return 0
+  [ -n "$found" ]
+}
+
+dd_anticheat_bridge() {
+  local runtime
+  if [ -n "$eac" ] && runtime=$(dd_anticheat_runtime "${PROTON_EAC_RUNTIME:-}" "Proton EasyAntiCheat Runtime" easyanticheat_x64.so); then
+    export PROTON_EAC_RUNTIME="$runtime"
+    found=$eac
+  elif [ -n "$battleye" ] && runtime=$(dd_anticheat_runtime "${PROTON_BATTLEYE_RUNTIME:-}" "Proton BattlEye Runtime" beclient_x64.so); then
+    export PROTON_BATTLEYE_RUNTIME="$runtime"
+    found=$battleye
+  else
+    return 1
+  fi
+}
+
+dd_anticheat_x86_64() {
+  case ${verb:-} in waitforexitandrun | run) ;; *) return 0 ;; esac
+  case ${DROIDDECK_ANTICHEAT:-auto} in off | 0 | false) return 0 ;; esac
+  local game found eac= battleye=
+  dd_anticheat_search "$@" || return 0
+  DD_AC_ROOT=${STEAM_COMPAT_CLIENT_INSTALL_PATH:-${XDG_DATA_HOME:-$HOME/.local/share}/Steam}
+  if dd_anticheat_bridge; then
+    echo "droiddeck-proton: anti-cheat files in ${found#$game/}; this x86-64 tool runs with its Proton runtime" >&2
+  else
+    echo "droiddeck-proton: anti-cheat files in ${found#$game/}; its Proton runtime is not installed" >&2
+  fi
+}
+
+dd_anticheat() {
+  case ${verb:-} in waitforexitandrun | run) ;; *) return 0 ;; esac
+  case ${DROIDDECK_ANTICHEAT:-auto} in off | 0 | false) return 0 ;; esac
+  local game found eac= battleye= tool
+  dd_anticheat_search "$@" || return 0
   case ${DD_AC_TOOL:-DroidDeck-Proton} in
     DroidDeck-Proton*) ;;
     *)
@@ -486,16 +518,7 @@ dd_anticheat() {
     echo "droiddeck-proton: anti-cheat files in ${found#$game/}; no x86-64 DroidDeck-Proton is installed, so this launch stays on ARM64 and the x86-64 build is queued for download" >&2
     return 0
   fi
-  if [ -n "$eac" ] && runtime=$(dd_anticheat_runtime "${PROTON_EAC_RUNTIME:-}" "Proton EasyAntiCheat Runtime" easyanticheat_x64.so); then
-    export PROTON_EAC_RUNTIME="$runtime"
-    found=$eac
-  elif [ -n "$battleye" ] && runtime=$(dd_anticheat_runtime "${PROTON_BATTLEYE_RUNTIME:-}" "Proton BattlEye Runtime" beclient_x64.so); then
-    export PROTON_BATTLEYE_RUNTIME="$runtime"
-    found=$battleye
-  else
-    runtime=
-  fi
-  if [ -z "$runtime" ]; then
+  if ! dd_anticheat_bridge; then
     echo "droiddeck-proton: anti-cheat files in ${found#$game/}; its Proton runtime is not installed, so this launch stays on ARM64" >&2
     return 0
   fi
@@ -735,6 +758,7 @@ fi
 dd_light
 if dd_x86_64_proton "$here"; then
   dd_arm64_store_proton "$here"
+  dd_anticheat_x86_64 "$@"
   DD_RUN_PROTON="$here/%s"; export DD_RUN_PROTON
   dd_game_cpus
   dd_store_launch "$@"

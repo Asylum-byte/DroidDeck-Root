@@ -4886,7 +4886,7 @@
     <string name="onboarding_button_getting_ready">Preparazione · %1$d%%</string>
     <string name="onboarding_button_finish">Termina configurazione · %1$d%%</string>
     <string name="producer_acquire_fences">Frame di gioco diretti (sperimentale)</string>
-    <string name="producer_acquire_fences_summary">Con Zero-copy attivo, i giochi Steam compatibili evitano una copia dei frame. Vale dalla prossima sessione.</string>
+    <string name="producer_acquire_fences_summary">Con Zero-copy attivo, i giochi compatibili evitano una copia dei frame. Vale dalla prossima sessione.</string>
     <string name="agent_action_manage_keys">Gestisci chiavi API</string>
     <string name="agent_action_sign_out">Esci</string>
     <string name="agent_sign_out_title">Uscire da %1$s?</string>

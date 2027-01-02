@@ -72,6 +72,15 @@ class ShaderPrecompManagerTest {
         assertEquals(listOf(meta), ShaderPrecompManager.findArchives(dir))
     }
 
+    @Test fun gamesLaunchedWithBionicProtonAreRecognised() {
+        val dir = temp.newFolder("460")
+        assertFalse(ShaderPrecompManager.usesBionic(dir))
+        File(dir, ShaderPrecompManager.ENV_FILE).writeText("DD_REPLAY_BIONIC=1\n")
+        assertTrue(ShaderPrecompManager.usesBionic(dir))
+        File(dir, ShaderPrecompManager.ENV_FILE).writeText("MESA_DISK_CACHE_SINGLE_FILE=1\n")
+        assertFalse(ShaderPrecompManager.usesBionic(dir))
+    }
+
     @Test fun recordedEnvKeepsDriverAndCacheModeKeysAndDropsTheCacheLocation() {
         val file = temp.newFile("env").apply {
             writeText("MESA_SHADER_CACHE_DIR=/old\nTU_DEBUG=sysmem\nVK_DRIVER_FILES=/d/icd.json\nPATH=/bin\nMESA_DISK_CACHE_SINGLE_FILE=1\nMESA_DISK_CACHE_DATABASE=1\nbroken\n")

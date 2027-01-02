@@ -4849,7 +4849,7 @@
     <string name="onboarding_button_getting_ready">Gjør klar · %1$d%%</string>
     <string name="onboarding_button_finish">Fullfør oppsettet · %1$d%%</string>
     <string name="producer_acquire_fences">Direkte spillbilder (eksperimentelt)</string>
-    <string name="producer_acquire_fences_summary">Med Zero-copy på kan kompatible Steam-spill unngå en bildekopi. Gjelder fra neste sesjon.</string>
+    <string name="producer_acquire_fences_summary">Med Zero-copy på kan kompatible spill unngå en bildekopi. Gjelder fra neste sesjon.</string>
     <string name="agent_action_manage_keys">Administrer API-nøkler</string>
     <string name="agent_action_sign_out">Logg ut</string>
     <string name="agent_sign_out_title">Logge ut av %1$s?</string>
