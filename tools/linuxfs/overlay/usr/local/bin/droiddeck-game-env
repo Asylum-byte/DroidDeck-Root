@@ -1119,6 +1119,33 @@ def death_stranding_allocator(app_id, exe):
     return True
 
 
+def cod4_steam_dll(app_id, exe, env):
+    # Call of Duty 4 single player loads Steam.dll from its own folder, where nothing puts one.
+    if app_id != "7940" or os.path.basename(exe).lower() != "iw3sp.exe":
+        return False
+    folder = Path(exe).parent
+    temporary = None
+    try:
+        if any(name.lower() == "steam.dll" for name in os.listdir(folder)):
+            return False
+        data = (steam_root(env) / "legacycompat/Steam.dll").read_bytes()
+        with tempfile.NamedTemporaryFile(dir=folder, prefix=".steam.dll.", delete=False) as copy:
+            temporary = copy.name
+            copy.write(data)
+        os.link(temporary, folder / "Steam.dll")
+    except OSError as error:
+        print("droiddeck-game-env: Call of Duty 4: Steam.dll not placed (%s)" % error, file=sys.stderr)
+        return False
+    finally:
+        if temporary is not None:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+    print("droiddeck-game-env: Call of Duty 4: put the Steam client's Steam.dll beside iw3sp.exe", file=sys.stderr)
+    return True
+
+
 MSI_INSTALL = Path(__file__).resolve().parent / "droiddeck-msi-install"
 X64_MACHINE = 0x8664
 APP_LOCAL_UCRTBASE = {
@@ -4226,6 +4253,7 @@ def main():
             native_ucrtbase = False
             if len(command) > 2:
                 death_stranding_allocator(app_id, command[2])
+                cod4_steam_dll(app_id, command[2], effective_env)
                 native_ucrtbase = app_local_ucrtbase(app_id, command[2], command[0], effective_env)
                 dragon_quest_monsters_4_mesh_detail(command[2], effective_env)
             own_length = len(command)

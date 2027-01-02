@@ -45,6 +45,39 @@ def loader(path, resources=b"", machine=0x14C, section=b".rsrc", legacy=False, t
     return str(path)
 
 
+class Cod4SteamDllTest(unittest.TestCase):
+    def layout(self, tmp):
+        client = Path(tmp) / "client"
+        (client / "legacycompat").mkdir(parents=True)
+        (client / "legacycompat/Steam.dll").write_bytes(b"loader")
+        game = Path(tmp) / "game"
+        game.mkdir()
+        return game, {"STEAM_COMPAT_CLIENT_INSTALL_PATH": str(client)}
+
+    def place(self, game, env):
+        with contextlib.redirect_stderr(io.StringIO()):
+            return MODULE["cod4_steam_dll"]("7940", str(game / "iw3sp.exe"), env)
+
+    def test_copies_the_loader_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            game, env = self.layout(tmp)
+            self.assertTrue(self.place(game, env))
+            self.assertFalse(self.place(game, env))
+            self.assertEqual(["Steam.dll"], os.listdir(game))
+            self.assertEqual(b"loader", (game / "Steam.dll").read_bytes())
+
+    def test_keeps_an_existing_file_or_link_in_any_case(self):
+        for link in (False, True):
+            with tempfile.TemporaryDirectory() as tmp:
+                game, env = self.layout(tmp)
+                if link:
+                    (game / "steam.DLL").symlink_to(game / "missing")
+                else:
+                    (game / "steam.DLL").write_bytes(b"own")
+                self.assertFalse(self.place(game, env))
+                self.assertEqual(["steam.DLL"], os.listdir(game))
+
+
 class UpscalerSettingsTest(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp()
