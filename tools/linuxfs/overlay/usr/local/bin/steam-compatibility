@@ -524,6 +524,7 @@ dd_anticheat() {
   fi
   dd_game_cpus
   declare -F dd_components >/dev/null && dd_components "$tool"
+  declare -F dd_libpath >/dev/null && dd_libpath
   if declare -F dd_store_launch >/dev/null; then
     DD_RUN_PROTON="$tool/proton"; export DD_RUN_PROTON
     dd_store_launch "$@"
@@ -761,6 +762,7 @@ if dd_x86_64_proton "$here"; then
   dd_anticheat_x86_64 "$@"
   DD_RUN_PROTON="$here/%s"; export DD_RUN_PROTON
   dd_game_cpus
+  dd_libpath
   dd_store_launch "$@"
   DD_STORE_ARGS=("$@")
   dd_run "${DD_TASKSET[@]}" /usr/local/bin/droiddeck-fex proton "$here/%s" "$verb" "$@"

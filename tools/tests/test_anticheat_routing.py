@@ -576,6 +576,8 @@ class AntiCheatRoutingTest(unittest.TestCase):
         branch = branch[:branch.index('\nfi\n')]
         self.assertIn('dd_arm64_store_proton "$here"', branch)
         self.assertIn('dd_anticheat_x86_64 "$@"', branch)
+        self.assertLess(branch.index('dd_libpath'), branch.index('dd_run '))
+        self.assertIn('declare -F dd_libpath >/dev/null && dd_libpath', COMPAT["DD_ANTICHEAT_SETUP"])
         self.assertIn('dd_store_launch "$@"', branch)
         self.assertLess(branch.index('dd_arm64_store_proton "$here"'), branch.index('dd_store_launch "$@"'))
         self.assertIn('dd_run "${DD_TASKSET[@]}" /usr/local/bin/droiddeck-fex proton "$here/proton"', branch)
