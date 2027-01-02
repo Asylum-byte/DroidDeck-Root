@@ -85,7 +85,7 @@ internal object SettingsTransfer {
                 }.commit()
             }
         }
-        content.controls?.let { part("controls") { InputLibraries.replace(context, it) } }
+        content.controls?.let { part("controls") { InputLibraries.merge(context, it) } }
         if (content.xboxCloud.isNotEmpty()) part("xboxCloud") {
             val merged = JSONObject(XboxCloudSettings.load(context).toJson())
             content.xboxCloud.forEach { (key, value) -> merged.put(key, value) }

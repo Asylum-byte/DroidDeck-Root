@@ -111,10 +111,24 @@ object InputLibraries {
     /** The library as it is stored. [read] first takes over what versions before it kept elsewhere. */
     fun stored(context: Context): String = encode(read(context))
 
-    /** Puts a library saved elsewhere in place; [read] brings one of an earlier version up to date. */
+    /**
+     * Takes over a library saved elsewhere. Profiles, layouts, mappings and games that only this device has stay. When
+     * both do not fit together, the saved one is used and this device's is kept as a recovery copy.
+     */
     @Synchronized
-    fun replace(context: Context, raw: String): Boolean =
-        usable(context, raw) && prefs(context).edit().putString(KEY, raw).commit()
+    fun merge(context: Context, raw: String): Boolean {
+        if (!usable(context, raw)) return false
+        val p = prefs(context)
+        val own = read(context)
+        if (!p.edit().putString(KEY, raw).commit()) return false
+        val saved = read(context)
+        val merged = saved.withMissingFrom(own)
+        if (merged == saved) return true
+        val encoded = runCatching { encode(merged.validate()) }.getOrNull()?.takeIf { it.length <= 2_000_000 }
+        if (encoded != null) return p.edit().putString(KEY, encoded).commit()
+        val kept = encode(own)
+        return p.edit().putString(RECOVERY + UUID.nameUUIDFromBytes(kept.toByteArray(Charsets.UTF_8)), kept).commit()
+    }
 
     fun usable(context: Context, raw: String): Boolean {
         val version = runCatching { JSONObject(raw).getInt("version") }.getOrNull() ?: return false

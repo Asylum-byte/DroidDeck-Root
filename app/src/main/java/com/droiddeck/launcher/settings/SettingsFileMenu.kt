@@ -31,7 +31,7 @@ internal class SettingsFileMenu(private val activity: ComponentActivity, private
 
     /** Counts the answers, so that a check that began before one does not ask again. */
     private var answers = 0
-    private var answering = false
+    private var answering by mutableStateOf(false)
 
     var copying by mutableStateOf(false)
         private set
@@ -99,8 +99,8 @@ internal class SettingsFileMenu(private val activity: ComponentActivity, private
         answers++
         answering = true
         background {
-            action()
-            if (copy) runCatching { SettingsCopy.settle(activity.applicationContext, SettingsCopy.file()) }
+            val done = runCatching(action).onFailure { android.util.Log.w(TAG, "Could not import the settings", it) }.isSuccess
+            if (done && copy) runCatching { SettingsCopy.settle(activity.applicationContext, SettingsCopy.file()) }
                 .onFailure { android.util.Log.w(TAG, "Could not replace the settings copy", it) }
             activity.runOnUiThread {
                 answers++
@@ -136,7 +136,7 @@ internal class SettingsFileMenu(private val activity: ComponentActivity, private
         SettingsCopy.refreshAsync(activity) { content -> activity.runOnUiThread { if (asked == answers && !answering) found = content } }
     }
 
-    private fun blocked() = busy() || StoresState.latestDownloads.any { it.isActive }
+    private fun blocked() = busy() || answering || StoresState.latestDownloads.any { it.isActive }
 
     /** A session or download that began during the import goes first; the launcher asks again when it returns. */
     private fun restartWhenDue() {

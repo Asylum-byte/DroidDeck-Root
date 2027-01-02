@@ -97,6 +97,12 @@ data class InputLibrary(
     val selections: Map<String, InputSelection> = emptyMap(),
     val games: Map<String, GameInput> = emptyMap(),
 ) {
+    fun withMissingFrom(other: InputLibrary) = copy(
+        profiles = (profiles + other.profiles).distinctBy { it.id },
+        layouts = (layouts + other.layouts).distinctBy { it.id },
+        bindings = (bindings + other.bindings).distinctBy { it.id },
+        games = other.games + games,
+    )
     fun profile(id: String) = profiles.first { it.id == id }
     fun preset(id: String) = bindings.first { it.id == id }
     fun layout(profile: String, role: InputRole) = profiles.firstOrNull { it.id == profile }?.parts?.get(role)?.layout

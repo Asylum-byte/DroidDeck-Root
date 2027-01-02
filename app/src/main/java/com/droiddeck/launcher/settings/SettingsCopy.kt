@@ -88,8 +88,7 @@ internal object SettingsCopy {
                 is SettingsRead.Ready -> {
                     if (found.content.install != install) return wait(found.content)
                     if (settings(JSONObject(text)) == settings(now)) return null.also { remember(context, stamp, text, now) }
-                    val written = kept.getString(WRITTEN, null)
-                    if (written != null && written != fingerprint(text)) return wait(found.content)
+                    if (kept.getString(WRITTEN, null) != fingerprint(text)) return wait(found.content)
                 }
                 SettingsRead.TooNew -> return wait(null)
                 SettingsRead.NotSettings -> setAside(file)

@@ -209,6 +209,50 @@ class SettingsTransferTest {
         assertEquals(before, InputLibraries.read(app))
     }
 
+    @Test fun controllerLayoutsTheFileLacksStay() {
+        fun add(id: String, name: String) = InputLibraries.update(app) {
+            it.copy(
+                profiles = it.profiles + it.profiles.first().copy(id = "profile-$id", name = name),
+                layouts = it.layouts + it.layouts.first().derived("layout-$id", name),
+                games = it.games + (id to GameInput(name, deadZone = 12)),
+            )
+        }
+        add("both", "From the file")
+        val text = SettingsTransfer.export(app).toString()
+        wipe()
+        add("both", "From the device")
+        add("mine", "Mine")
+        assertTrue(SettingsTransfer.apply(app, ready(text)))
+        val library = InputLibraries.read(app)
+        assertEquals(listOf("From the file", "Mine"), library.profiles.filter { it.id.startsWith("profile-") }.map { it.name })
+        assertEquals(listOf("From the file", "Mine"), library.layouts.filter { it.id.startsWith("layout-") }.map { it.name })
+        assertEquals(mapOf("both" to "From the file", "mine" to "Mine"), library.games.mapValues { it.value.name })
+        assertFalse(InputLibraries.hasLibraryRecovery(app))
+    }
+
+    @Test fun tooManyControllerLayoutsLeaveARecoveryCopy() {
+        fun fill(prefix: String) = InputLibraries.update(app) { library ->
+            library.copy(profiles = library.profiles + (1..40).map { library.profiles.first().copy(id = "$prefix$it", name = "$prefix$it") })
+        }
+        fill("file")
+        val saved = InputLibraries.read(app)
+        val text = SettingsTransfer.export(app).toString()
+        wipe()
+        fill("mine")
+        assertTrue(SettingsTransfer.apply(app, ready(text)))
+        assertEquals(saved, InputLibraries.read(app))
+        assertTrue(InputLibraries.hasLibraryRecovery(app))
+    }
+
+    @Test fun anEditOfACopyThatWasNotRecordedIsOffered() {
+        val copy = File(folder.root, "DroidDeck/settings.json")
+        SessionPrefs.setTheme(app, "ocean")
+        assertNull(SettingsCopy.refresh(app, copy))
+        prefs("settings-copy").edit().remove("written").remove("settings").remove("state").commit()
+        copy.writeText(copy.readText().replace("ocean", "graphite"))
+        assertEquals("graphite", requireNotNull(SettingsCopy.refresh(app, copy)).values.values.single()["theme"])
+    }
+
     @Test fun anEarlierVariableNameReplacesTheCurrentOne() {
         fun shared(values: String) = ready(file("{}", extra = ""","gameEnvironment":{"shared":$values}""")).environment.shared
         assertEquals(mapOf("DD_SYNC" to "1"), shared("""{"BL_SYNC":"1"}"""))

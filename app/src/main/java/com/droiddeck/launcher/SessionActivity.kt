@@ -3441,6 +3441,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         Thread({
             val message = try {
                 GameEnvironmentStore.setGameLocale(this, appId.toString(), locale)
+                com.droiddeck.launcher.settings.SettingsCopy.refreshAsync(this) // The session may have been left already.
                 getString(R.string.comp_game_saved_next, name)
             } catch (error: Exception) {
                 Log.w(TAG, "Could not save the locale for $appId", error)
