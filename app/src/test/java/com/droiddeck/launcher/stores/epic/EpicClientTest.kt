@@ -320,8 +320,11 @@ class EpicClientTest {
     }
 
     @Test fun signInUrlsMustRedirectToLoopback() {
-        val good = "https://www.epicgames.com/id/authorize?client_id=c85f4c6238b04d3399bc0080e83b83fd&response_type=code&redirect_uri=http%3A%2F%2F127.0.0.1%3A41234%2Flauncher%2Fauthorized&state=x"
+        val good = "https://www.epicgames.com/id/login?client_id=c85f4c6238b04d3399bc0080e83b83fd&response_type=code&redirect_uri=http%3A%2F%2F127.0.0.1%3A41234%2Flauncher%2Fauthorized&state=x"
         assertEquals("http://127.0.0.1:41234/launcher/authorized", EpicClient.redirectOf(good))
+        assertEquals("http://127.0.0.1:41234/launcher/authorized", EpicClient.redirectOf(good.replace("/id/login", "/id/authorize")))
+        assertNull(EpicClient.redirectOf(good.replace("/id/login", "/store/login")))
+        assertNull(EpicClient.redirectOf("https://www.epicgames.com/id/login"))
         assertNull(EpicClient.redirectOf(good.replace("www.epicgames.com", "evil.example")))
         assertNull(EpicClient.redirectOf(good.replace("https://", "http://")))
         assertNull(EpicClient.redirectOf(good.replace("127.0.0.1%3A41234", "example.com%3A80")))

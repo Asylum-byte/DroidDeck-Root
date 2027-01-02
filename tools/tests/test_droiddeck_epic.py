@@ -397,11 +397,14 @@ class ArgumentsTest(EpicTestCase):
 
 
 class SignInTest(EpicTestCase):
-    AUTH = ("https://www.epicgames.com/id/authorize?client_id=c85f&response_type=code"
+    AUTH = ("https://www.epicgames.com/id/login?client_id=c85f&response_type=code"
             "&redirect_uri=http%3A%2F%2F127.0.0.1%3A41234%2Flauncher%2Fauthorized&state=s")
 
     def test_only_epic_loopback_sign_ins_count(self):
         self.assertTrue(G["sign_in_url"](self.AUTH))
+        self.assertTrue(G["sign_in_url"](self.AUTH.replace("/id/login", "/id/authorize")))
+        self.assertFalse(G["sign_in_url"](self.AUTH.replace("/id/login", "/store/login")))
+        self.assertFalse(G["sign_in_url"]("https://www.epicgames.com/id/login"))
         self.assertFalse(G["sign_in_url"](self.AUTH.replace("www.epicgames.com", "example.com")))
         self.assertFalse(G["sign_in_url"](self.AUTH.replace("127.0.0.1%3A41234", "example.com%3A80")))
         self.assertFalse(G["sign_in_url"](self.AUTH.replace("%3A41234", "")))
