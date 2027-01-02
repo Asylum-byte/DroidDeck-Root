@@ -471,7 +471,7 @@ impl CMClientCore {
         &self,
         packages: Vec<PicsPackageInfoReq>,
         apps: Vec<PicsAppInfoReq>,
-        meta_data_only: bool,
+        num_prev_failed: u32,
         job_id: u64,
     ) -> Option<OutboundProtoMessage> {
         self.build_job_proto_message(
@@ -480,8 +480,7 @@ impl CMClientCore {
             CMsgClientPICSProductInfoRequest {
                 packages,
                 apps,
-                meta_data_only,
-                single_response: false,
+                num_prev_failed,
                 ..Default::default()
             }
             .serialize(),
@@ -847,12 +846,12 @@ mod tests {
                     access_token: 8,
                     only_public_obsolete: false,
                 }],
-                true,
+                1,
                 3,
             )
             .unwrap();
         assert_eq!(product.emsg, EMsg::CLIENT_PICS_PRODUCT_INFO_REQUEST);
-        assert!(product.body.windows(2).any(|w| w == [0x18, 1]));
+        assert!(product.body.windows(2).any(|w| w == [0x20, 1]));
 
         let free = core.build_request_free_license(&[440], 50).unwrap();
         assert_eq!(free.emsg, EMsg::CLIENT_REQUEST_FREE_LICENSE);
