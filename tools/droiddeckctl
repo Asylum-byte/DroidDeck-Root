@@ -1099,6 +1099,7 @@ def xr_capture(adb: str, serial: str, destination: Path, timeout: float) -> dict
 
 FRONT_END = "com.droiddeck.launcher.FrontEndActivity"
 SESSION_ACTIVITY = "com.droiddeck.launcher.SessionActivity"
+REUSE_SCREEN = "0x20020000"
 
 
 def screen_digest(adb: str, serial: str, physical: str | None) -> str:
@@ -1266,7 +1267,7 @@ def session_on_top(adb: str, serial: str, timeout: float = 5.0) -> bool:
 
 def app_control(adb: str, serial: str, op: str) -> dict:
     def open_launcher() -> None:
-        result = run_adb(adb, serial, "shell", "am", "start", "-W", "-n", f"{PACKAGE}/{FRONT_END}", timeout=60)
+        result = run_adb(adb, serial, "shell", "am", "start", "-W", "-f", REUSE_SCREEN, "-n", f"{PACKAGE}/{FRONT_END}", timeout=60)
         output = (result.stdout + result.stderr).decode(errors="replace")
         if result.returncode != 0 or "Error" in output:
             raise ControlError(output.strip() or "The launcher did not open", "ACTIVITY_START_FAILED")
@@ -1441,7 +1442,7 @@ def settings_open(adb: str, serial: str, query: str) -> dict:
     if not entries:
         raise ControlError(f"No settings page holds {query!r}; try `settings list {query}`", "NOT_IN_SETTINGS")
     entry = next((e for e in entries if str(e.get("title", "")).casefold() == query.casefold()), entries[0])
-    command = ["shell", "am", "start", "-W", "-n", f"{PACKAGE}/{FRONT_END}"]
+    command = ["shell", "am", "start", "-W", "-f", REUSE_SCREEN, "-n", f"{PACKAGE}/{FRONT_END}"]
     if entry.get("section"):
         command += ["-a", "android.intent.action.VIEW", "-d", f"droiddeck://settings/{entry['section']}"]
     run_adb(adb, serial, *command, timeout=60)
