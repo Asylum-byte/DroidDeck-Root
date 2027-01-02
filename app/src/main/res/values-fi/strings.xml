@@ -634,6 +634,10 @@
     <string name="perf_game_cores_group">Pelin ytimet</string>
     <string name="perf_game_cores">Pelin ytimet</string>
     <string name="perf_game_cores_hint">Ytimet peleille. Kun kaikki on valittuna, Android ajoittaa vapaasti.</string>
+    <string name="perf_display_follows">Näyttö käyttää pelien ytimiä</string>
+    <string name="perf_display_cores">Näytön ytimet</string>
+    <string name="perf_display_crowded">Peli täyttää ytimensä, joten kuva voi viivästyä. Saako näyttö käyttää kaikkia ytimiä?</string>
+    <string name="perf_display_ignore">Ohita</string>
     <string name="perf_steam_sleep">Vapauta Steamin muisti pelatessa</string>
     <string name="perf_steam_sleep_hint">Siirtää Steamin valikot sivuun minuutin kuluttua pelin alusta. Steam-valikko avautuu silloin hieman myöhemmin.</string>
     <string name="perf_pace_cores">Säästä virtaa tasaisissa peleissä</string>
@@ -3480,6 +3484,12 @@
     <string name="storage_default_hint">Uudet kauppa-asennukset menevät valittuun sijaintiin. Nykyiset pelit pysyvät paikoillaan. Steam-kirjastoilla on oma asetuksensa.</string>
     <string name="storage_shared_mount">Puhelimen tallennustila Linuxissa</string>
     <string name="storage_shared_mount_hint">Liittää puhelimen sisäisen tallennustilan polkuun /root/Storage. Kun pois päältä, liitetään vain sieltä lisäämäsi pelikansiot. SD-kortit eivät muutu. Tulee voimaan seuraavassa istunnossa.</string>
+    <string name="storage_card_all">Pidä mahdollisimman paljon SD-kortilla</string>
+    <string name="storage_card_all_hint">Steam, Proton ja pelitiedot siirtyvät kortille, ja uudet tiedostot seuraavat perässä. Tallennukset pysyvät laitteessa. Steam ja pelit käynnistyvät hieman hitaammin ja tarvitsevat kortin.</string>
+    <string name="storage_card_choose">Valitse, mitä kortille siirretään</string>
+    <string name="storage_card_insert">Aseta SD-kortti, jos haluat muuttaa tätä.</string>
+    <string name="storage_card_format">Tälle SD-kortille ei voi tallentaa Steamia ja Linux-järjestelmää. Alusta se exFAT-muotoon, jotta ne voi siirtää.</string>
+    <string name="storage_card_held">Tallennettu istunto käyttää vielä näitä tiedostoja. Ne siirtyvät, kun se on poissa.</string>
     <string name="storage_proton_card">Pidä Proton SD-kortilla</string>
     <string name="storage_proton_card_hint">Siirtää Protonin Windows-tiedostot kortille, noin 1,5 Gt per versio. Pelit käynnistyvät muutaman sekunnin hitaammin ja vaativat kortin paikallaan.</string>
     <string name="storage_proton_card_moving">Siirretään Protonia… %1$d%%</string>
@@ -3497,6 +3507,9 @@
     <string name="storage_card_steam_art_hint">Steam käynnistyy yhtä nopeasti. Ilman korttia Steam lataa kuvat uudelleen.</string>
     <string name="storage_card_steam_tools">Säilytä Steamin Linux-ympäristöt ja asennusohjelmat SD-kortilla</string>
     <string name="storage_card_steam_tools_hint">Pelit käynnistyvät yhtä nopeasti, mutta muutamilla kestää kerran pidempään. Ilman korttia jotkin pelit eivät ehkä käynnisty.</string>
+    <string name="storage_card_programs">Pidä Steam ja Linux-järjestelmä SD-kortilla</string>
+    <string name="storage_card_programs_hint">Steam ja pelit käynnistyvät hieman hitaammin. Ilman korttia mikään ei käynnisty.</string>
+    <string name="storage_card_programs_missing">Steam ja Linux-järjestelmä ovat SD-kortilla, jota ei ole asetettu. Aseta kortti tai korjaa ajoympäristö, niin ne ladataan uudelleen.</string>
     <string name="storage_card_frees">Vapauttaa %1$s.</string>
     <string name="storage_card_moving">Siirretään tiedostoja… %1$d%%</string>
     <string name="storage_card_no_space">Vapaata tilaa ei ole tarpeeksi: näiden tiedostojen siirto vaatii noin %1$s</string>

@@ -319,6 +319,7 @@ private fun Performance() = PreviewHost {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState())) {
         PerformancePage(
             cores = (0..7).map { CoreRow(it, "cpu$it") }, clientOverride = false, clientCores = emptySet(), gameCores = setOf(4, 5, 6, 7),
+            displayFollows = true, displayCores = emptySet(),
             paceCores = true, steamSleep = false, tuSysmem = false, zinkLazy = false, glThread = false, noGlError = false, noXalia = false, fastSync = true,
             syncFallback = false, fsyncFirst = false, gamescopeRealtime = false, gpuClockPin = false,
             steamUiLite = com.droiddeck.launcher.session.SessionPrefs.STEAM_UI_AUTO,
@@ -327,7 +328,7 @@ private fun Performance() = PreviewHost {
             onClientOverride = {}, onPaceCores = {}, onSteamSleep = {}, onTuSysmem = {}, onZinkLazy = {}, onGlThread = {}, onNoGlError = {}, onNoXalia = {},
             onFastSync = {}, onSyncFallback = {}, onFsyncFirst = {}, onGamescopeRealtime = {}, onGpuClockPin = {}, onSteamUiLite = {},
             onSteamDownloadPause = {}, onDesktopAsUser = {}, onCursorComposite = {}, onGuestHostname = {}, onClientCore = { _, _ -> },
-            onGameCore = { _, _ -> }, onDismiss = {}, embedded = true,
+            onGameCore = { _, _ -> }, onDisplayFollows = {}, onDisplayCore = { _, _ -> }, onDismiss = {}, embedded = true,
         )
     }
 }

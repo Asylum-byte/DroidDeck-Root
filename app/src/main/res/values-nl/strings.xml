@@ -634,6 +634,10 @@
     <string name="perf_game_cores_group">Gamecores</string>
     <string name="perf_game_cores">Gamecores</string>
     <string name="perf_game_cores_hint">Cores voor games. Met alles geselecteerd verdeelt Android vrij.</string>
+    <string name="perf_display_follows">Weergave gebruikt de gamecores</string>
+    <string name="perf_display_cores">Weergavecores</string>
+    <string name="perf_display_crowded">Deze game vult zijn cores, waardoor het beeld kan haperen. De weergave alle cores laten gebruiken?</string>
+    <string name="perf_display_ignore">Negeren</string>
     <string name="perf_steam_sleep">Geheugen van Steam vrijmaken tijdens het spelen</string>
     <string name="perf_steam_sleep_hint">Zet de menu’s van Steam een minuut na het begin van een game weg. Het Steam-menu opent dan iets later.</string>
     <string name="perf_pace_cores">Stroom besparen bij stabiele games</string>
@@ -3480,6 +3484,12 @@
     <string name="storage_default_hint">Nieuwe winkelinstallaties gaan naar de gekozen locatie. Bestaande games blijven waar ze zijn. Steam-bibliotheken houden hun eigen instelling.</string>
     <string name="storage_shared_mount">Telefoonopslag in Linux</string>
     <string name="storage_shared_mount_hint">Koppelt de interne opslag van je telefoon aan /root/Storage. Als dit uit staat, worden alleen gamemappen gekoppeld die je daaruit hebt toegevoegd. SD-kaarten veranderen niet. Geldt vanaf de volgende sessie.</string>
+    <string name="storage_card_all">Zoveel mogelijk op de SD-kaart bewaren</string>
+    <string name="storage_card_all_hint">Steam, Proton en gamegegevens gaan naar de kaart en nieuwe bestanden volgen. Opgeslagen games blijven op het apparaat. Steam en games starten iets langzamer en hebben de kaart nodig.</string>
+    <string name="storage_card_choose">Kies wat er op de kaart komt</string>
+    <string name="storage_card_insert">Plaats de SD-kaart om dit te wijzigen.</string>
+    <string name="storage_card_format">Deze SD-kaart kan Steam en het Linux-systeem niet bevatten. Formatteer de kaart als exFAT om ze te verplaatsen.</string>
+    <string name="storage_card_held">Een opgeslagen sessie gebruikt deze bestanden nog. Ze worden verplaatst zodra die weg is.</string>
     <string name="storage_proton_card">Proton op de SD-kaart houden</string>
     <string name="storage_proton_card_hint">Verplaatst de Windows-bestanden van Proton naar de kaart, ongeveer 1,5 GB per versie. Games starten enkele seconden trager en de kaart moet erin zitten.</string>
     <string name="storage_proton_card_moving">Proton verplaatsen… %1$d%%</string>
@@ -3497,6 +3507,9 @@
     <string name="storage_card_steam_art_hint">Steam start even snel. Zonder de kaart downloadt Steam de afbeeldingen opnieuw.</string>
     <string name="storage_card_steam_tools">Linux-omgevingen en installatieprogramma\'s van Steam op de SD-kaart bewaren</string>
     <string name="storage_card_steam_tools_hint">Games starten net zo snel, maar enkele hebben eenmalig meer tijd nodig. Zonder de kaart starten sommige games mogelijk niet.</string>
+    <string name="storage_card_programs">Steam en het Linux-systeem op de SD-kaart bewaren</string>
+    <string name="storage_card_programs_hint">Steam en games starten iets langzamer. Zonder de kaart start er niets.</string>
+    <string name="storage_card_programs_missing">Steam en het Linux-systeem staan op een SD-kaart die niet is geplaatst. Plaats de kaart of repareer de runtime om ze opnieuw te downloaden.</string>
     <string name="storage_card_frees">Maakt %1$s vrij.</string>
     <string name="storage_card_moving">Bestanden verplaatsen… %1$d%%</string>
     <string name="storage_card_no_space">Te weinig vrije ruimte: deze bestanden verplaatsen vereist ongeveer %1$s</string>

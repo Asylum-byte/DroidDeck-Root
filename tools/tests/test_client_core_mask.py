@@ -42,6 +42,22 @@ class ClientCoreMaskTest(unittest.TestCase):
     def test_multi_core_masks_keep_the_existing_thread_count_policy(self):
         self.assertEqual(self.matches('0,1,2,3', []), 0)
 
+    def test_only_the_steam_client_is_bound_to_the_client_cores(self):
+        loop = SOURCE[SOURCE.index('-n "${DD_CLIENT_CPUS:-}" ]; then\n          for _d'):].split('then\n', 1)[1]
+        loop = loop.split('\n          done\n', 1)[0] + '\n          done\n'
+        self.assertIn('/proc/', loop)
+        commands = {1: ['/opt/steamrtarm64/steam'], 2: ['/usr/bin/FEX', '/opt/steamrt64/steam'],
+                    3: ['/opt/steamwebhelper', '--type=gpu'], 4: ['gamescope-wl', '--', 'steamrtarm64/steam'],
+                    5: ['/usr/bin/Xwayland'], 6: ['/usr/bin/FEX', 'game.exe']}
+        with tempfile.TemporaryDirectory(prefix='client cores ') as tmp:
+            for pid, command in commands.items():
+                (Path(tmp) / f'{pid}/task/{pid}').mkdir(parents=True)
+                (Path(tmp) / f'{pid}/cmdline').write_bytes(b''.join(arg.encode() + b'\0' for arg in command))
+            script = (FUNCTION + '\ndeclare -A _dd_pinned\ntaskset() { echo "$4"; }\n'
+                      + 'DD_CLIENT_CPUS=0,1\n' + loop.replace('/proc/', '"$1"/').replace('>/dev/null 2>&1', ''))
+            bound = subprocess.run(['bash', '-c', script, 'test', tmp], capture_output=True, text=True, check=True).stdout.split()
+        self.assertEqual(sorted(bound), ['1', '2', '3'])
+
     def program_cores(self, freqs):
         with tempfile.TemporaryDirectory() as tmp:
             for i, freq in enumerate(freqs):

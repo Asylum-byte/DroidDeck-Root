@@ -638,6 +638,10 @@
     <string name="perf_game_cores_group">Ядра игры</string>
     <string name="perf_game_cores">Ядра игры</string>
     <string name="perf_game_cores_hint">Ядра, используемые играми. При выборе всех ядер Android планирует свободно.</string>
+    <string name="perf_display_follows">Экран использует ядра для игр</string>
+    <string name="perf_display_cores">Ядра для экрана</string>
+    <string name="perf_display_crowded">Игра полностью занимает свои ядра, и картинка может отставать. Разрешить экрану использовать все ядра?</string>
+    <string name="perf_display_ignore">Игнорировать</string>
     <string name="perf_steam_sleep">Освобождать память Steam во время игры</string>
     <string name="perf_steam_sleep_hint">Через минуту после начала игры убирает меню Steam из памяти. Меню Steam после этого открывается чуть позже.</string>
     <string name="perf_pace_cores">Экономить энергию в стабильных играх</string>
@@ -3537,6 +3541,12 @@
     <string name="storage_default_hint">Новые установки из магазинов попадают в выбранное место. Установленные игры остаются на месте. У библиотек Steam своя настройка.</string>
     <string name="storage_shared_mount">Память телефона в Linux</string>
     <string name="storage_shared_mount_hint">Подключает внутреннюю память телефона в /root/Storage. Если выключено, подключаются только добавленные из неё папки с играми. На SD-карты не влияет. Применяется со следующего сеанса.</string>
+    <string name="storage_card_all">Хранить как можно больше на SD-карте</string>
+    <string name="storage_card_all_hint">Steam, Proton и данные игр переносятся на карту, новые файлы — следом. Сохранения остаются в устройстве. Steam и игры запускаются немного дольше, и им нужна карта.</string>
+    <string name="storage_card_choose">Выбрать, что хранить на карте</string>
+    <string name="storage_card_insert">Чтобы изменить это, вставьте SD-карту.</string>
+    <string name="storage_card_format">Эта SD-карта не может хранить Steam и систему Linux. Отформатируйте её в exFAT, чтобы перенести их.</string>
+    <string name="storage_card_held">Эти файлы ещё использует сохранённый сеанс. Они переместятся, когда его не станет.</string>
     <string name="storage_proton_card">Хранить Proton на SD-карте</string>
     <string name="storage_proton_card_hint">Переносит файлы Windows из Proton на карту, примерно 1,5 ГБ на версию. Игры запускаются на несколько секунд медленнее и требуют, чтобы карта была вставлена.</string>
     <string name="storage_proton_card_moving">Перенос Proton… %1$d%%</string>
@@ -3554,6 +3564,9 @@
     <string name="storage_card_steam_art_hint">Steam запускается так же быстро. Без карты Steam скачает обложки снова.</string>
     <string name="storage_card_steam_tools">Хранить среды Linux и установщики Steam на SD-карте</string>
     <string name="storage_card_steam_tools_hint">Игры запускаются так же быстро, но некоторым один раз потребуется больше времени. Без карты некоторые игры могут не запуститься.</string>
+    <string name="storage_card_programs">Хранить Steam и систему Linux на SD-карте</string>
+    <string name="storage_card_programs_hint">Steam и игры запускаются немного дольше. Без карты ничего не запустится.</string>
+    <string name="storage_card_programs_missing">Steam и система Linux находятся на SD-карте, которая не вставлена. Вставьте её или восстановите среду, чтобы скачать их заново.</string>
     <string name="storage_card_frees">Освободит %1$s.</string>
     <string name="storage_card_moving">Перенос файлов… %1$d%%</string>
     <string name="storage_card_no_space">Недостаточно свободного места: для переноса этих файлов нужно около %1$s</string>

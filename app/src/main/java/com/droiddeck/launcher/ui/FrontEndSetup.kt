@@ -1862,6 +1862,26 @@ internal fun OnboardingCard(limitBlocks: Boolean = false, onSetUpLimit: () -> Un
                 }
             }
         }
+        val ctx = LocalContext.current
+        val card = remember(com.droiddeck.launcher.storage.StorageState.mounts) { com.droiddeck.launcher.session.ProtonOnCard.card(ctx) != null }
+        if (card) {
+            var onCard by remember { mutableStateOf(com.droiddeck.launcher.session.SessionPrefs.allOnCard(ctx)) }
+            val label = stringResource(R.string.storage_card_all)
+            Box(Modifier.fillMaxWidth().height(1.dp).background(pal.line))
+            Row(
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground)
+                    Text(stringResource(R.string.storage_card_all_hint), fontSize = 13.sp, color = colors.onSurfaceVariant)
+                }
+                ToggleSwitch(onCard, label = label) {
+                    onCard = it
+                    if (it) com.droiddeck.launcher.session.SessionPrefs.setAllOnCard(ctx, true) else com.droiddeck.launcher.session.CardCaches.leaveCard(ctx)
+                }
+            }
+        }
         if (limitBlocks) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(pal.line))
             Row(

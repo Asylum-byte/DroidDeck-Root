@@ -634,6 +634,10 @@
     <string name="perf_game_cores_group">Spilkerner</string>
     <string name="perf_game_cores">Spilkerner</string>
     <string name="perf_game_cores_hint">Kerner til spil. Med alle valgt planlægger Android frit.</string>
+    <string name="perf_display_follows">Skærmen bruger spilkernerne</string>
+    <string name="perf_display_cores">Skærmkerner</string>
+    <string name="perf_display_crowded">Spillet fylder sine kerner, så billedet kan halte. Må skærmen bruge alle kerner?</string>
+    <string name="perf_display_ignore">Ignorer</string>
     <string name="perf_steam_sleep">Frigør Steams hukommelse under spil</string>
     <string name="perf_steam_sleep_hint">Lægger Steams menuer væk et minut inde i et spil. Steam-menuen åbner så lidt senere.</string>
     <string name="perf_pace_cores">Spar strøm i stabile spil</string>
@@ -3480,6 +3484,12 @@
     <string name="storage_default_hint">Nye butiksinstallationer går til den valgte placering. Eksisterende spil bliver, hvor de er. Steam-biblioteker har deres egen indstilling.</string>
     <string name="storage_shared_mount">Telefonens lager i Linux</string>
     <string name="storage_shared_mount_hint">Monterer telefonens interne lager på /root/Storage. Når det er slået fra, monteres kun de spilmapper, du har tilføjet derfra. SD-kort påvirkes ikke. Træder i kraft ved næste session.</string>
+    <string name="storage_card_all">Behold så meget som muligt på SD-kortet</string>
+    <string name="storage_card_all_hint">Steam, Proton og spildata flyttes til kortet, og nye filer følger med. Gemte spil bliver på enheden. Steam og spil er lidt længere om at starte og skal bruge kortet.</string>
+    <string name="storage_card_choose">Vælg, hvad der ligger på kortet</string>
+    <string name="storage_card_insert">Sæt SD-kortet i for at ændre dette.</string>
+    <string name="storage_card_format">Dette SD-kort kan ikke rumme Steam og Linux-systemet. Formatér det som exFAT for at flytte dem dertil.</string>
+    <string name="storage_card_held">En gemt session bruger stadig disse filer. De flyttes, når den er væk.</string>
     <string name="storage_proton_card">Behold Proton på SD-kortet</string>
     <string name="storage_proton_card_hint">Flytter Protons Windows-filer til kortet, ca. 1,5 GB pr. version. Spil starter nogle sekunder langsommere og kræver, at kortet er isat.</string>
     <string name="storage_proton_card_moving">Flytter Proton… %1$d%%</string>
@@ -3497,6 +3507,9 @@
     <string name="storage_card_steam_art_hint">Steam starter lige så hurtigt. Uden kortet henter Steam billederne igen.</string>
     <string name="storage_card_steam_tools">Behold Steams Linux-miljøer og installationsprogrammer på SD-kortet</string>
     <string name="storage_card_steam_tools_hint">Spil starter lige så hurtigt, men nogle få er længere om det en enkelt gang. Uden kortet starter nogle spil måske ikke.</string>
+    <string name="storage_card_programs">Behold Steam og Linux-systemet på SD-kortet</string>
+    <string name="storage_card_programs_hint">Steam og spil er lidt længere om at starte. Intet starter uden kortet.</string>
+    <string name="storage_card_programs_missing">Steam og Linux-systemet ligger på et SD-kort, der ikke er sat i. Sæt det i, eller reparer miljøet for at hente dem igen.</string>
     <string name="storage_card_frees">Frigør %1$s.</string>
     <string name="storage_card_moving">Flytter filer… %1$d%%</string>
     <string name="storage_card_no_space">Ikke nok ledig plads: flytning af disse filer kræver ca. %1$s</string>

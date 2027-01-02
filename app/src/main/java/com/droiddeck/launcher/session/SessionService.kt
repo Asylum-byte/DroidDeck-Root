@@ -713,6 +713,13 @@ class SessionService : Service() {
             }
         }
         CardCaches.prepare(this)
+        if (CardPrograms.missing(this)) {
+            val message = getString(R.string.storage_card_programs_missing)
+            Log.e(TAG, "programs of the Linux system are on an SD card that is not mounted")
+            failSession(gen, CardPrograms.FAILURE_CODE, message, -1)
+            stopSession(-1, gen)
+            return
+        }
         if (runCatching { ProtonOnCard.missing(this) }.getOrDefault(false)) {
             Log.w(TAG, "DroidDeck-Proton has files on an SD card that is not mounted")
             mainHandler.post { Toast.makeText(this, R.string.storage_proton_card_missing, Toast.LENGTH_LONG).show() }
@@ -789,6 +796,7 @@ class SessionService : Service() {
         val directGame = GpuClockPin.directGame(this, SessionState.mode, SessionState.gameId, SessionState.program, SessionState.programArgs)
         Log.i(TAG, SessionEvents.step("gpu-clock-pin") { GpuClockPin.start(this, directGame) })
         Log.i(TAG, SessionEvents.step("thread-hints") { GameThreadHints.start(this) })
+        Log.i(TAG, SessionEvents.step("display-cores") { DisplayCores.start(this, SessionState.mode == MODE_STEAM) })
         com.droiddeck.launcher.power.PowerManager.sessionShown = { hasVisibleSurface }
         runCatching { com.droiddeck.launcher.power.PowerManager.onSessionStart(this, directGame) }.onFailure { Log.w(TAG, "power", it) }
 
@@ -1378,6 +1386,7 @@ class SessionService : Service() {
                 components.clear()
                 GpuClockPin.stop(this)
                 GameThreadHints.stop()
+                DisplayCores.stop()
                 runCatching { com.droiddeck.launcher.power.PowerManager.onSessionStop(this) }
                 runCatching { com.droiddeck.launcher.sync.Syncthing.notifySessionChanged() }
                 com.droiddeck.launcher.stores.StoreLaunchRequests.stop()
@@ -3427,6 +3436,7 @@ class SessionService : Service() {
         SessionState.stopRequested = false
         GpuClockPin.stop(this)
         GameThreadHints.stop()
+        DisplayCores.stop()
         runCatching { com.droiddeck.launcher.power.PowerManager.onSessionStop(this) }
         runCatching { com.droiddeck.launcher.sync.Syncthing.notifySessionChanged() }
         suspendOperationPending = false
@@ -3527,6 +3537,7 @@ class SessionService : Service() {
     override fun onDestroy() {
         stopSession(0)
         GameThreadHints.stop()
+        DisplayCores.stop()
         runCatching { com.droiddeck.launcher.power.PowerManager.onSessionStop(this) }
         runCatching { com.droiddeck.launcher.sync.Syncthing.notifySessionChanged() }
         if (screenReceiverRegistered) {

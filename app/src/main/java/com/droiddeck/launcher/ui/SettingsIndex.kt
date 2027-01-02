@@ -90,6 +90,7 @@ internal object SettingsIndex {
 
         s(SettingsSection.PERFORMANCE, R.string.perf_override, "steam client cores", "cpu"),
         s(SettingsSection.PERFORMANCE, R.string.perf_game_cores, "cpu", "pin", "cores", "affinity"),
+        s(SettingsSection.PERFORMANCE, R.string.perf_display_follows, "cpu", "prime", "gamescope", "affinity"),
         s(SettingsSection.PERFORMANCE, R.string.perf_pace_cores, "cpu"),
         SettingsEntry(
             SettingsPlace.SETTINGS, R.string.perf_steam_sleep, section = SettingsSection.PERFORMANCE,
@@ -140,12 +141,14 @@ internal object SettingsIndex {
         SettingsEntry(SettingsPlace.TAB, R.string.fm_rail_title, tab = "files", words = listOf("file manager", "explorer", "folder", "zip", "extract", "copy", "trash")),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_storage, tab = "storage", words = listOf("sd card", "space", "uninstall", "disk")),
         SettingsEntry(SettingsPlace.TAB, R.string.storage_proton_card, tab = "storage", words = listOf("sdcard", "wine", "space")),
+        SettingsEntry(SettingsPlace.TAB, R.string.storage_card_all, tab = "storage", words = listOf("sdcard", "move", "external", "everything", "space")),
         SettingsEntry(SettingsPlace.TAB, R.string.storage_card_shaders, tab = "storage", words = listOf("sdcard", "cache", "space")),
         SettingsEntry(SettingsPlace.TAB, R.string.storage_card_game_code, tab = "storage", words = listOf("sdcard", "fex", "cache", "space")),
         SettingsEntry(SettingsPlace.TAB, R.string.storage_card_windows, tab = "storage", words = listOf("sdcard", "prefix", "wine", "space")),
         SettingsEntry(SettingsPlace.TAB, R.string.storage_card_steam_updates, tab = "storage", words = listOf("sdcard", "package", "space")),
         SettingsEntry(SettingsPlace.TAB, R.string.storage_card_steam_art, tab = "storage", words = listOf("sdcard", "library", "covers", "space")),
         SettingsEntry(SettingsPlace.TAB, R.string.storage_card_steam_tools, tab = "storage", words = listOf("sdcard", "linux", "runtime", "redistributables", "space")),
+        SettingsEntry(SettingsPlace.TAB, R.string.storage_card_programs, tab = "storage", words = listOf("sdcard", "linux", "system", "client", "space")),
         SettingsEntry(SettingsPlace.TAB, R.string.storage_shared_mount, tab = "storage", words = listOf("sdcard", "mount", "privacy", "files")),
         SettingsEntry(SettingsPlace.TAB, R.string.proton_auto_updates_title, tab = "components", subtab = PROTON_TAB, words = listOf("proton", "update", "updates", "automatic", "manual", "download", "stop")),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_sync, tab = "sync", words = listOf("syncthing", "saves")),

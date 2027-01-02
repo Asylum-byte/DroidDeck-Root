@@ -636,6 +636,10 @@
     <string name="perf_game_cores_group">Nuclee pentru joc</string>
     <string name="perf_game_cores">Nuclee pentru joc</string>
     <string name="perf_game_cores_hint">Nuclee pentru jocuri. Cu toate selectate, Android le programează liber.</string>
+    <string name="perf_display_follows">Afișarea folosește nucleele jocului</string>
+    <string name="perf_display_cores">Nuclee pentru afișare</string>
+    <string name="perf_display_crowded">Jocul își ocupă toate nucleele, iar imaginea poate rămâne în urmă. Permiți afișării să folosească toate nucleele?</string>
+    <string name="perf_display_ignore">Ignoră</string>
     <string name="perf_steam_sleep">Eliberează memoria Steam în timpul jocului</string>
     <string name="perf_steam_sleep_hint">Pune deoparte meniurile Steam după un minut de joc. Meniul Steam se deschide apoi puțin mai târziu.</string>
     <string name="perf_pace_cores">Economisește energie în jocurile stabile</string>
@@ -3508,6 +3512,12 @@
     <string name="storage_default_hint">Instalările noi din magazine merg în locația selectată. Jocurile existente rămân unde sunt. Bibliotecile Steam își păstrează propria setare.</string>
     <string name="storage_shared_mount">Stocarea telefonului în Linux</string>
     <string name="storage_shared_mount_hint">Montează stocarea internă a telefonului în /root/Storage. Când este dezactivat, se montează doar folderele de jocuri pe care le-ați adăugat de acolo. Cardurile SD nu sunt afectate. Se aplică din următoarea sesiune.</string>
+    <string name="storage_card_all">Păstrează cât mai mult pe cardul SD</string>
+    <string name="storage_card_all_hint">Steam, Proton și datele jocurilor trec pe card, iar fișierele noi le urmează. Salvările rămân în dispozitiv. Steam și jocurile pornesc puțin mai greu și au nevoie de card.</string>
+    <string name="storage_card_choose">Alege ce se pune pe card</string>
+    <string name="storage_card_insert">Introdu cardul SD pentru a schimba asta.</string>
+    <string name="storage_card_format">Acest card SD nu poate păstra Steam și sistemul Linux. Formatează-l ca exFAT pentru a le muta acolo.</string>
+    <string name="storage_card_held">O sesiune salvată folosește încă aceste fișiere. Se mută după ce aceasta dispare.</string>
     <string name="storage_proton_card">Păstrează Proton pe cardul SD</string>
     <string name="storage_proton_card_hint">Mută fișierele Windows ale Proton pe card, circa 1,5 GB per versiune. Jocurile pornesc cu câteva secunde mai lent și au nevoie de cardul introdus.</string>
     <string name="storage_proton_card_moving">Se mută Proton… %1$d%%</string>
@@ -3525,6 +3535,9 @@
     <string name="storage_card_steam_art_hint">Steam pornește la fel de repede. Fără card, Steam descarcă din nou imaginile.</string>
     <string name="storage_card_steam_tools">Păstrează mediile Linux și programele de instalare Steam pe cardul SD</string>
     <string name="storage_card_steam_tools_hint">Jocurile pornesc la fel de repede, dar câteva durează mai mult o singură dată. Fără card, este posibil ca unele jocuri să nu pornească.</string>
+    <string name="storage_card_programs">Păstrează Steam și sistemul Linux pe cardul SD</string>
+    <string name="storage_card_programs_hint">Steam și jocurile pornesc puțin mai greu. Fără card nu pornește nimic.</string>
+    <string name="storage_card_programs_missing">Steam și sistemul Linux sunt pe un card SD care nu este introdus. Introdu-l sau repară mediul pentru a le descărca din nou.</string>
     <string name="storage_card_frees">Eliberează %1$s.</string>
     <string name="storage_card_moving">Se mută fișierele… %1$d%%</string>
     <string name="storage_card_no_space">Spațiu liber insuficient: mutarea acestor fișiere necesită aproximativ %1$s</string>

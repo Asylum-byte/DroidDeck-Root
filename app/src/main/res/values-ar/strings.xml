@@ -642,6 +642,10 @@
     <string name="perf_game_cores_group">أنوية الألعاب</string>
     <string name="perf_game_cores">أنوية الألعاب</string>
     <string name="perf_game_cores_hint">الأنوية المخصّصة للألعاب. عند تحديدها جميعًا، يوزّع Android المهام بحرية.</string>
+    <string name="perf_display_follows">العرض يستخدم أنوية اللعبة</string>
+    <string name="perf_display_cores">أنوية العرض</string>
+    <string name="perf_display_crowded">تشغل هذه اللعبة أنويتها بالكامل، وقد تتأخر الصورة. هل تسمح للعرض باستخدام كل الأنوية؟</string>
+    <string name="perf_display_ignore">تجاهل</string>
     <string name="perf_steam_sleep">تحرير ذاكرة Steam أثناء اللعب</string>
     <string name="perf_steam_sleep_hint">يضع قوائم Steam جانبًا بعد دقيقة من بدء اللعبة. تُفتح قائمة Steam بعدها متأخرة قليلًا.</string>
     <string name="perf_pace_cores">توفير الطاقة في الألعاب الثابتة</string>
@@ -3592,6 +3596,12 @@
     <string name="storage_default_hint">تُثبَّت ألعاب المتاجر الجديدة في الموقع المحدد. تبقى الألعاب الحالية في مكانها. تحتفظ مكتبات Steam بإعدادها الخاص.</string>
     <string name="storage_shared_mount">مساحة تخزين الهاتف في Linux</string>
     <string name="storage_shared_mount_hint">يربط مساحة التخزين الداخلية لهاتفك في /root/Storage. عند إيقافه، تُربط فقط مجلدات الألعاب التي أضفتها منها. لا تتأثر بطاقات SD. يُطبَّق في الجلسة التالية.</string>
+    <string name="storage_card_all">الاحتفاظ بأكبر قدر ممكن على بطاقة SD</string>
+    <string name="storage_card_all_hint">ينتقل Steam وProton وبيانات الألعاب إلى البطاقة، وتتبعها الملفات الجديدة. تبقى ملفات الحفظ في الداخل. يستغرق بدء تشغيل Steam والألعاب وقتًا أطول قليلًا ويحتاج إلى البطاقة.</string>
+    <string name="storage_card_choose">اختر ما يوضع على البطاقة</string>
+    <string name="storage_card_insert">أدخل بطاقة SD لتغيير هذا الإعداد.</string>
+    <string name="storage_card_format">لا يمكن لبطاقة SD هذه حفظ Steam ونظام Linux. هيّئها بتنسيق exFAT لنقلهما إليها.</string>
+    <string name="storage_card_held">لا تزال جلسة محفوظة تستخدم هذه الملفات. ستُنقل بعد زوالها.</string>
     <string name="storage_proton_card">إبقاء Proton على بطاقة SD</string>
     <string name="storage_proton_card_hint">ينقل ملفات Proton الخاصة بنظام Windows إلى البطاقة، بحجم نحو 1.5 غيغابايت لكل إصدار. تبدأ الألعاب بعد بضع ثوانٍ أبطأ، وتحتاج إلى إدخال البطاقة.</string>
     <string name="storage_proton_card_moving">جارٍ نقل Proton… %1$d%%</string>
@@ -3609,6 +3619,9 @@
     <string name="storage_card_steam_art_hint">يبدأ Steam بالسرعة نفسها. من دون البطاقة، ينزّل Steam الصور الفنية من جديد.</string>
     <string name="storage_card_steam_tools">الاحتفاظ ببيئات تشغيل Linux وبرامج التثبيت الخاصة بـ Steam على بطاقة SD</string>
     <string name="storage_card_steam_tools_hint">تبدأ الألعاب بالسرعة نفسها، لكن بعضها يستغرق وقتًا أطول مرة واحدة. بدون البطاقة، قد لا تبدأ بعض الألعاب.</string>
+    <string name="storage_card_programs">الاحتفاظ بـ Steam ونظام Linux على بطاقة SD</string>
+    <string name="storage_card_programs_hint">يستغرق بدء تشغيل Steam والألعاب وقتًا أطول قليلًا. لا يبدأ أي شيء من دون البطاقة.</string>
+    <string name="storage_card_programs_missing">يوجد Steam ونظام Linux على بطاقة SD غير مُدخلة. أدخلها، أو أصلح بيئة التشغيل لتنزيلهما مجددًا.</string>
     <string name="storage_card_frees">يحرّر %1$s.</string>
     <string name="storage_card_moving">جارٍ نقل الملفات… %1$d%%</string>
     <string name="storage_card_no_space">المساحة الحرة غير كافية: نقل هذه الملفات يحتاج نحو %1$s</string>

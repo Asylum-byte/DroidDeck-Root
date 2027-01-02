@@ -13,6 +13,7 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | Steam account | Settings › Overview (`droiddeck://settings/overview`) | steam, login, sign in |
 | Override Steam's core choice | Settings › Performance (`droiddeck://settings/performance`) | steam client cores, cpu |
 | Game cores | Settings › Performance (`droiddeck://settings/performance`) | cpu, pin, cores, affinity |
+| Display uses the game cores | Settings › Performance (`droiddeck://settings/performance`) | cpu, prime, gamescope, affinity |
 | Save power on steady games | Settings › Performance (`droiddeck://settings/performance`) | cpu |
 | Free Steam’s memory while playing | Settings › Performance (`droiddeck://settings/performance`) | ram, memory |
 | Threaded GL | Settings › Performance (`droiddeck://settings/performance`) | opengl, gl |
@@ -92,12 +93,14 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | Files | Tabs › Files | file manager, explorer, folder, zip, extract, copy, trash |
 | Storage | Tabs › Storage | sd card, space, uninstall, disk |
 | Keep Proton on the SD card | Tabs › Storage | sdcard, wine, space |
+| Keep as much as possible on the SD card | Tabs › Storage | sdcard, move, external, everything, space |
 | Keep shader caches on the SD card | Tabs › Storage | sdcard, cache, space |
 | Keep translated game code on the SD card | Tabs › Storage | sdcard, fex, cache, space |
 | Keep each game's Windows files on the SD card | Tabs › Storage | sdcard, prefix, wine, space |
 | Keep Steam's update files on the SD card | Tabs › Storage | sdcard, package, space |
 | Keep Steam's game art on the SD card | Tabs › Storage | sdcard, library, covers, space |
 | Keep Steam's Linux runtimes and installers on the SD card | Tabs › Storage | sdcard, linux, runtime, redistributables, space |
+| Keep Steam and the Linux system on the SD card | Tabs › Storage | sdcard, linux, system, client, space |
 | Phone storage in Linux | Tabs › Storage | sdcard, mount, privacy, files |
 | Automatic Proton updates | Tabs › Components | proton, update, updates, automatic, manual, download, stop |
 | Syncthing | Tabs › Syncthing | syncthing, saves |

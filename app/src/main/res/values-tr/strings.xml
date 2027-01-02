@@ -634,6 +634,10 @@
     <string name="perf_game_cores_group">Oyun çekirdekleri</string>
     <string name="perf_game_cores">Oyun çekirdekleri</string>
     <string name="perf_game_cores_hint">Oyunlar için çekirdekler. Tümü seçiliyse Android serbestçe zamanlar.</string>
+    <string name="perf_display_follows">Görüntü oyun çekirdeklerini kullansın</string>
+    <string name="perf_display_cores">Görüntü çekirdekleri</string>
+    <string name="perf_display_crowded">Bu oyun çekirdeklerini dolduruyor, görüntü geride kalabilir. Görüntü tüm çekirdekleri kullansın mı?</string>
+    <string name="perf_display_ignore">Yok say</string>
     <string name="perf_steam_sleep">Oynarken Steam belleğini boşalt</string>
     <string name="perf_steam_sleep_hint">Oyunun başlamasından bir dakika sonra Steam menülerini kenara kaldırır. Bundan sonra Steam menüsü biraz daha geç açılır.</string>
     <string name="perf_pace_cores">Kararlı oyunlarda güç tasarrufu</string>
@@ -3480,6 +3484,12 @@
     <string name="storage_default_hint">Yeni mağaza yüklemeleri seçilen konuma gider. Mevcut oyunlar yerinde kalır. Steam kütüphaneleri kendi ayarlarını korur.</string>
     <string name="storage_shared_mount">Linux\'ta telefon depolaması</string>
     <string name="storage_shared_mount_hint">Telefonunuzun dahili depolamasını /root/Storage konumuna bağlar. Kapalıyken yalnızca oradan eklediğiniz oyun klasörleri bağlanır. SD kartlar etkilenmez. Sonraki oturumda uygulanır.</string>
+    <string name="storage_card_all">SD kartta mümkün olduğunca çok şey tut</string>
+    <string name="storage_card_all_hint">Steam, Proton ve oyun verileri karta taşınır, yeni dosyalar da onları izler. Kayıtlar cihazda kalır. Steam ve oyunlar biraz daha geç başlar ve karta ihtiyaç duyar.</string>
+    <string name="storage_card_choose">Kartta nelerin duracağını seç</string>
+    <string name="storage_card_insert">Bunu değiştirmek için SD kartı takın.</string>
+    <string name="storage_card_format">Bu SD kart Steam\'i ve Linux sistemini barındıramaz. Oraya taşımak için kartı exFAT olarak biçimlendirin.</string>
+    <string name="storage_card_held">Kayıtlı bir oturum bu dosyaları hâlâ kullanıyor. Oturum ortadan kalkınca taşınırlar.</string>
     <string name="storage_proton_card">Proton\'u SD kartta tut</string>
     <string name="storage_proton_card_hint">Proton\'un Windows dosyalarını karta taşır, sürüm başına yaklaşık 1,5 GB. Oyunlar birkaç saniye daha yavaş başlar ve kartın takılı olmasını gerektirir.</string>
     <string name="storage_proton_card_moving">Proton taşınıyor… %1$d%%</string>
@@ -3497,6 +3507,9 @@
     <string name="storage_card_steam_art_hint">Steam aynı hızda başlar. Kart olmadan Steam görselleri yeniden indirir.</string>
     <string name="storage_card_steam_tools">Steam\'in Linux çalışma ortamlarını ve yükleyicilerini SD kartta tut</string>
     <string name="storage_card_steam_tools_hint">Oyunlar aynı hızda başlar, ancak birkaçı bir kez daha uzun sürer. Kart olmadan bazı oyunlar başlamayabilir.</string>
+    <string name="storage_card_programs">Steam\'i ve Linux sistemini SD kartta tut</string>
+    <string name="storage_card_programs_hint">Steam ve oyunlar biraz daha geç başlar. Kart olmadan hiçbir şey başlamaz.</string>
+    <string name="storage_card_programs_missing">Steam ve Linux sistemi takılı olmayan bir SD kartta. Kartı takın veya yeniden indirmek için çalışma ortamını onarın.</string>
     <string name="storage_card_frees">%1$s yer açar.</string>
     <string name="storage_card_moving">Dosyalar taşınıyor… %1$d%%</string>
     <string name="storage_card_no_space">Yeterli boş alan yok: bu dosyaları taşımak için yaklaşık %1$s gerekir</string>

@@ -765,6 +765,10 @@
     <string name="perf_game_cores_group">Game cores</string>
     <string name="perf_game_cores">Game cores</string>
     <string name="perf_game_cores_hint">Cores for games. With all selected, Android schedules freely.</string>
+    <string name="perf_display_follows">Display uses the game cores</string>
+    <string name="perf_display_cores">Display cores</string>
+    <string name="perf_display_crowded">This game fills its cores, so the picture can lag. Let the display use every core?</string>
+    <string name="perf_display_ignore">Ignore</string>
     <string name="perf_steam_sleep">Free Steam’s memory while playing</string>
     <string name="perf_steam_sleep_hint">Puts Steam’s menus away a minute into a game. The Steam menu then opens a little later.</string>
     <string name="perf_pace_cores">Save power on steady games</string>
@@ -4329,6 +4333,12 @@
     <string name="storage_default_hint">New store installs go to the selected location. Existing games stay where they are. Steam libraries keep their own setting.</string>
     <string name="storage_shared_mount">Phone storage in Linux</string>
     <string name="storage_shared_mount_hint">Mounts your phone\'s internal storage at /root/Storage. When off, only game folders you\'ve added from it are mounted. SD cards are not affected. Applies to the next session.</string>
+    <string name="storage_card_all">Keep as much as possible on the SD card</string>
+    <string name="storage_card_all_hint">Steam, Proton and game data move to the card, and new files follow. Saves stay inside. Steam and games take a little longer to start, and need the card.</string>
+    <string name="storage_card_choose">Choose what goes on the card</string>
+    <string name="storage_card_insert">Insert the SD card to change this.</string>
+    <string name="storage_card_format">This SD card cannot hold Steam and the Linux system. Format it as exFAT to move them there.</string>
+    <string name="storage_card_held">A saved session still uses these files. They move once it is gone.</string>
     <string name="storage_proton_card">Keep Proton on the SD card</string>
     <string name="storage_proton_card_hint">Moves Proton\'s Windows files to the card, about 1.5 GB per version. Games start a few seconds slower and need the card inserted.</string>
     <string name="storage_proton_card_moving">Moving Proton… %1$d%%</string>
@@ -4346,6 +4356,9 @@
     <string name="storage_card_steam_art_hint">Steam starts just as fast. Without the card, Steam downloads the art again.</string>
     <string name="storage_card_steam_tools">Keep Steam\'s Linux runtimes and installers on the SD card</string>
     <string name="storage_card_steam_tools_hint">Games start just as fast, though a few take longer the first time. Without the card, some games may not start.</string>
+    <string name="storage_card_programs">Keep Steam and the Linux system on the SD card</string>
+    <string name="storage_card_programs_hint">Steam and games take a little longer to start. Nothing starts without the card.</string>
+    <string name="storage_card_programs_missing">Steam and the Linux system are on an SD card that is not inserted. Insert it, or repair the runtime to download them again.</string>
     <string name="storage_card_frees">Frees %1$s.</string>
     <string name="storage_card_moving">Moving files… %1$d%%</string>
     <string name="storage_card_no_space">Not enough free space: moving these files needs about %1$s</string>

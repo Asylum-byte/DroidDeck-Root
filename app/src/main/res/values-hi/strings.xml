@@ -634,6 +634,10 @@
     <string name="perf_game_cores_group">गेम कोर</string>
     <string name="perf_game_cores">गेम कोर</string>
     <string name="perf_game_cores_hint">गेम के लिए कोर। सभी चुने होने पर, Android खुद शेड्यूल करता है।</string>
+    <string name="perf_display_follows">डिस्प्ले गेम वाले कोर इस्तेमाल करे</string>
+    <string name="perf_display_cores">डिस्प्ले कोर</string>
+    <string name="perf_display_crowded">यह गेम अपने सारे कोर भर रहा है, इसलिए तस्वीर पिछड़ सकती है। क्या डिस्प्ले सभी कोर इस्तेमाल करे?</string>
+    <string name="perf_display_ignore">अनदेखा करें</string>
     <string name="perf_steam_sleep">खेलते समय Steam की मेमरी खाली करें</string>
     <string name="perf_steam_sleep_hint">गेम शुरू होने के एक मिनट बाद Steam के मेनू अलग रख देता है। फिर Steam मेनू थोड़ी देर से खुलता है।</string>
     <string name="perf_pace_cores">स्थिर गेम में बिजली बचाएँ</string>
@@ -3480,6 +3484,12 @@
     <string name="storage_default_hint">स्टोर से नए इंस्टॉल चुनी गई जगह पर जाते हैं। मौजूदा गेम जहां हैं वहीं रहते हैं। Steam लाइब्रेरी अपनी सेटिंग रखती हैं।</string>
     <string name="storage_shared_mount">Linux में फ़ोन स्टोरेज</string>
     <string name="storage_shared_mount_hint">आपके फ़ोन का इंटरनल स्टोरेज /root/Storage पर माउंट करता है। बंद होने पर केवल वही गेम फ़ोल्डर माउंट होते हैं जो आपने उसमें से जोड़े हैं। SD कार्ड पर असर नहीं पड़ता। अगले सत्र से लागू होता है।</string>
+    <string name="storage_card_all">जितना हो सके SD कार्ड पर रखें</string>
+    <string name="storage_card_all_hint">Steam, Proton और गेम का डेटा कार्ड पर चला जाता है और नई फ़ाइलें भी वहीं जाती हैं। सेव डिवाइस में ही रहते हैं। Steam और गेम शुरू होने में थोड़ा ज़्यादा समय लेते हैं और उन्हें कार्ड चाहिए।</string>
+    <string name="storage_card_choose">चुनें कि कार्ड पर क्या जाए</string>
+    <string name="storage_card_insert">इसे बदलने के लिए SD कार्ड लगाएँ।</string>
+    <string name="storage_card_format">यह SD कार्ड Steam और Linux सिस्टम नहीं रख सकता। उन्हें वहाँ ले जाने के लिए इसे exFAT में फ़ॉर्मैट करें।</string>
+    <string name="storage_card_held">एक सेव किया गया सेशन अब भी इन फ़ाइलों का इस्तेमाल कर रहा है। उसके हटने पर ये चली जाएँगी।</string>
     <string name="storage_proton_card">Proton को SD कार्ड पर रखें</string>
     <string name="storage_proton_card_hint">Proton की Windows फ़ाइलों को कार्ड पर ले जाता है, प्रति संस्करण लगभग 1.5 GB। गेम कुछ सेकंड धीरे शुरू होते हैं और कार्ड लगा होना ज़रूरी है।</string>
     <string name="storage_proton_card_moving">Proton ले जाया जा रहा है… %1$d%%</string>
@@ -3497,6 +3507,9 @@
     <string name="storage_card_steam_art_hint">Steam उतनी ही तेज़ी से शुरू होता है। कार्ड न होने पर Steam आर्टवर्क दोबारा डाउनलोड करता है।</string>
     <string name="storage_card_steam_tools">Steam के Linux रनटाइम और इंस्टॉलर SD कार्ड पर रखें</string>
     <string name="storage_card_steam_tools_hint">गेम उतनी ही तेज़ी से शुरू होते हैं, लेकिन कुछ को एक बार ज़्यादा समय लगता है। कार्ड के बिना, हो सकता है कि कुछ गेम शुरू न हों।</string>
+    <string name="storage_card_programs">Steam और Linux सिस्टम को SD कार्ड पर रखें</string>
+    <string name="storage_card_programs_hint">Steam और गेम शुरू होने में थोड़ा ज़्यादा समय लेते हैं। कार्ड के बिना कुछ भी शुरू नहीं होता।</string>
+    <string name="storage_card_programs_missing">Steam और Linux सिस्टम ऐसे SD कार्ड पर हैं जो लगा नहीं है। उसे लगाएँ, या उन्हें फिर से डाउनलोड करने के लिए रनटाइम की मरम्मत करें।</string>
     <string name="storage_card_frees">%1$s जगह खाली होती है।</string>
     <string name="storage_card_moving">फ़ाइलें ले जाई जा रही हैं… %1$d%%</string>
     <string name="storage_card_no_space">पर्याप्त खाली जगह नहीं है: इन फ़ाइलों को ले जाने के लिए लगभग %1$s चाहिए</string>

@@ -636,6 +636,10 @@
     <string name="perf_game_cores_group">Core dei giochi</string>
     <string name="perf_game_cores">Core dei giochi</string>
     <string name="perf_game_cores_hint">Core per i giochi. Con tutti selezionati, Android li gestisce liberamente.</string>
+    <string name="perf_display_follows">Lo schermo usa i core di gioco</string>
+    <string name="perf_display_cores">Core dello schermo</string>
+    <string name="perf_display_crowded">Questo gioco occupa tutti i suoi core e l’immagine può rallentare. Consentire allo schermo di usare tutti i core?</string>
+    <string name="perf_display_ignore">Ignora</string>
     <string name="perf_steam_sleep">Libera la memoria di Steam durante il gioco</string>
     <string name="perf_steam_sleep_hint">Mette da parte i menu di Steam dopo un minuto di gioco. Il menu di Steam si apre poi un po’ più tardi.</string>
     <string name="perf_pace_cores">Risparmia energia nei giochi stabili</string>
@@ -3507,6 +3511,12 @@
     <string name="storage_default_hint">Le nuove installazioni dai negozi vanno nella posizione selezionata. I giochi esistenti restano dove sono. Le librerie di Steam mantengono la propria impostazione.</string>
     <string name="storage_shared_mount">Memoria del telefono in Linux</string>
     <string name="storage_shared_mount_hint">Monta la memoria interna del telefono in /root/Storage. Se disattivato, vengono montate solo le cartelle dei giochi che hai aggiunto da lì. Le schede SD non sono interessate. Si applica dalla prossima sessione.</string>
+    <string name="storage_card_all">Tieni il più possibile sulla scheda SD</string>
+    <string name="storage_card_all_hint">Steam, Proton e i dati dei giochi passano sulla scheda e i nuovi file li seguono. I salvataggi restano nel dispositivo. Steam e i giochi impiegano un po\' di più ad avviarsi e hanno bisogno della scheda.</string>
+    <string name="storage_card_choose">Scegli cosa va sulla scheda</string>
+    <string name="storage_card_insert">Inserisci la scheda SD per modificare questa opzione.</string>
+    <string name="storage_card_format">Questa scheda SD non può contenere Steam e il sistema Linux. Formattala in exFAT per spostarli lì.</string>
+    <string name="storage_card_held">Una sessione salvata usa ancora questi file. Verranno spostati quando non esisterà più.</string>
     <string name="storage_proton_card">Mantieni Proton sulla scheda SD</string>
     <string name="storage_proton_card_hint">Sposta i file Windows di Proton sulla scheda, circa 1,5 GB per versione. I giochi si avviano alcuni secondi più lentamente e richiedono che la scheda sia inserita.</string>
     <string name="storage_proton_card_moving">Spostamento di Proton… %1$d%%</string>
@@ -3524,6 +3534,9 @@
     <string name="storage_card_steam_art_hint">Steam si avvia con la stessa velocità. Senza la scheda, Steam scarica di nuovo le immagini.</string>
     <string name="storage_card_steam_tools">Tieni gli ambienti Linux e i programmi di installazione di Steam sulla scheda SD</string>
     <string name="storage_card_steam_tools_hint">I giochi si avviano altrettanto velocemente, ma alcuni impiegano di più una sola volta. Senza la scheda, alcuni giochi potrebbero non avviarsi.</string>
+    <string name="storage_card_programs">Tieni Steam e il sistema Linux sulla scheda SD</string>
+    <string name="storage_card_programs_hint">Steam e i giochi impiegano un po\' di più ad avviarsi. Senza la scheda non si avvia nulla.</string>
+    <string name="storage_card_programs_missing">Steam e il sistema Linux sono su una scheda SD non inserita. Inseriscila, oppure ripara il runtime per scaricarli di nuovo.</string>
     <string name="storage_card_frees">Libera %1$s.</string>
     <string name="storage_card_moving">Spostamento dei file… %1$d%%</string>
     <string name="storage_card_no_space">Spazio libero insufficiente: spostare questi file richiede circa %1$s</string>

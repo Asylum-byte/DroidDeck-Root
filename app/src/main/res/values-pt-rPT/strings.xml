@@ -636,6 +636,10 @@
     <string name="perf_game_cores_group">Núcleos dos jogos</string>
     <string name="perf_game_cores">Núcleos dos jogos</string>
     <string name="perf_game_cores_hint">Núcleos para os jogos. Com todos selecionados, o Android distribui livremente.</string>
+    <string name="perf_display_follows">O ecrã usa os núcleos do jogo</string>
+    <string name="perf_display_cores">Núcleos do ecrã</string>
+    <string name="perf_display_crowded">Este jogo ocupa todos os seus núcleos e a imagem pode atrasar-se. Permitir que o ecrã use todos os núcleos?</string>
+    <string name="perf_display_ignore">Ignorar</string>
     <string name="perf_steam_sleep">Libertar a memória do Steam durante o jogo</string>
     <string name="perf_steam_sleep_hint">Guarda os menus do Steam ao fim de um minuto de jogo. O menu do Steam passa a abrir um pouco mais tarde.</string>
     <string name="perf_pace_cores">Poupar energia em jogos estáveis</string>
@@ -3521,6 +3525,12 @@
     <string name="storage_default_hint">As novas instalações das lojas vão para o local selecionado. Os jogos existentes ficam onde estão. As bibliotecas do Steam mantêm a sua própria definição.</string>
     <string name="storage_shared_mount">Armazenamento do telemóvel no Linux</string>
     <string name="storage_shared_mount_hint">Monta o armazenamento interno do telemóvel em /root/Storage. Desativado, só são montadas as pastas de jogos que adicionou a partir dele. Os cartões SD não são afetados. Aplica-se na próxima sessão.</string>
+    <string name="storage_card_all">Manter o máximo possível no cartão SD</string>
+    <string name="storage_card_all_hint">O Steam, o Proton e os dados dos jogos passam para o cartão, e os novos ficheiros também. Os jogos guardados ficam no dispositivo. O Steam e os jogos demoram um pouco mais a iniciar e precisam do cartão.</string>
+    <string name="storage_card_choose">Escolher o que vai para o cartão</string>
+    <string name="storage_card_insert">Insira o cartão SD para alterar isto.</string>
+    <string name="storage_card_format">Este cartão SD não pode guardar o Steam e o sistema Linux. Formate-o como exFAT para os mover para lá.</string>
+    <string name="storage_card_held">Uma sessão guardada ainda usa estes ficheiros. Serão movidos quando deixar de existir.</string>
     <string name="storage_proton_card">Manter o Proton no cartão SD</string>
     <string name="storage_proton_card_hint">Move os ficheiros Windows do Proton para o cartão, cerca de 1,5 GB por versão. Os jogos arrancam uns segundos mais devagar e precisam de o cartão estar inserido.</string>
     <string name="storage_proton_card_moving">A mover o Proton… %1$d%%</string>
@@ -3538,6 +3548,9 @@
     <string name="storage_card_steam_art_hint">O Steam arranca com a mesma rapidez. Sem o cartão, o Steam volta a transferir as imagens.</string>
     <string name="storage_card_steam_tools">Manter os ambientes Linux e os instaladores do Steam no cartão SD</string>
     <string name="storage_card_steam_tools_hint">Os jogos iniciam com a mesma rapidez, mas alguns demoram mais uma única vez. Sem o cartão, alguns jogos podem não iniciar.</string>
+    <string name="storage_card_programs">Manter o Steam e o sistema Linux no cartão SD</string>
+    <string name="storage_card_programs_hint">O Steam e os jogos demoram um pouco mais a iniciar. Nada inicia sem o cartão.</string>
+    <string name="storage_card_programs_missing">O Steam e o sistema Linux estão num cartão SD que não está inserido. Insira-o ou repare o ambiente para os transferir novamente.</string>
     <string name="storage_card_frees">Liberta %1$s.</string>
     <string name="storage_card_moving">A mover ficheiros… %1$d%%</string>
     <string name="storage_card_no_space">Espaço livre insuficiente: mover estes ficheiros precisa de cerca de %1$s</string>

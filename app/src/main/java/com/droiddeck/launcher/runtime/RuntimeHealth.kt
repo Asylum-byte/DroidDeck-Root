@@ -1,6 +1,7 @@
 package com.droiddeck.launcher.runtime
 
 import android.content.Context
+import com.droiddeck.launcher.session.CardPrograms
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
@@ -25,7 +26,7 @@ object RuntimeHealth {
         var hops = 0
         while (Files.isSymbolicLink(path) && hops++ < MAX_HOPS) {
             val target = Files.readSymbolicLink(path)
-            path = if (target.isAbsolute) File(root, target.toString()).toPath() else path.parent.resolve(target)
+            path = if (CardPrograms.holds(target)) target else if (target.isAbsolute) File(root, target.toString()).toPath() else path.parent.resolve(target)
         }
         !Files.isSymbolicLink(path) && Files.exists(path)
     } catch (e: Exception) {

@@ -632,6 +632,10 @@
     <string name="perf_game_cores_group">游戏核心</string>
     <string name="perf_game_cores">游戏核心</string>
     <string name="perf_game_cores_hint">分配给游戏的核心。全选时由 Android 自由调度。</string>
+    <string name="perf_display_follows">显示使用游戏核心</string>
+    <string name="perf_display_cores">显示核心</string>
+    <string name="perf_display_crowded">此游戏已占满其核心，画面可能会延迟。允许显示使用所有核心吗？</string>
+    <string name="perf_display_ignore">忽略</string>
     <string name="perf_steam_sleep">游戏时释放 Steam 的内存</string>
     <string name="perf_steam_sleep_hint">游戏开始一分钟后收起 Steam 的菜单。之后打开 Steam 菜单会稍慢一些。</string>
     <string name="perf_pace_cores">稳定的游戏省电运行</string>
@@ -3453,6 +3457,12 @@
     <string name="storage_default_hint">新的商店安装将保存到所选位置。现有游戏保持原位。Steam 库使用各自的设置。</string>
     <string name="storage_shared_mount">在 Linux 中使用手机存储</string>
     <string name="storage_shared_mount_hint">将手机内部存储挂载到 /root/Storage。关闭后，只会挂载你从中添加的游戏文件夹。不影响 SD 卡。下次会话生效。</string>
+    <string name="storage_card_all">尽可能多地保留在 SD 卡上</string>
+    <string name="storage_card_all_hint">Steam、Proton 和游戏数据会移到卡上，新文件也会随之移动。存档保留在设备中。Steam 和游戏的启动时间会稍长，并且需要该卡。</string>
+    <string name="storage_card_choose">选择放在卡上的内容</string>
+    <string name="storage_card_insert">请插入 SD 卡以更改此项。</string>
+    <string name="storage_card_format">此 SD 卡无法存放 Steam 和 Linux 系统。请将其格式化为 exFAT 后再移动。</string>
+    <string name="storage_card_held">已保存的会话仍在使用这些文件。该会话不在后，文件会移动。</string>
     <string name="storage_proton_card">将 Proton 保留在 SD 卡上</string>
     <string name="storage_proton_card_hint">将 Proton 的 Windows 文件移到卡上，每个版本约 1.5 GB。游戏启动会慢几秒，且需要插入 SD 卡。</string>
     <string name="storage_proton_card_moving">正在移动 Proton… %1$d%%</string>
@@ -3470,6 +3480,9 @@
     <string name="storage_card_steam_art_hint">Steam 启动速度不变。没有 SD 卡时，Steam 会重新下载美术图。</string>
     <string name="storage_card_steam_tools">将 Steam 的 Linux 运行环境和安装程序保存在 SD 卡上</string>
     <string name="storage_card_steam_tools_hint">游戏启动速度不变，但少数游戏会有一次启动较慢。没有存储卡时，部分游戏可能无法启动。</string>
+    <string name="storage_card_programs">将 Steam 和 Linux 系统保存在 SD 卡上</string>
+    <string name="storage_card_programs_hint">Steam 和游戏的启动时间会稍长。没有该卡时，任何内容都无法启动。</string>
+    <string name="storage_card_programs_missing">Steam 和 Linux 系统位于未插入的 SD 卡上。请插入该卡，或修复运行环境以重新下载。</string>
     <string name="storage_card_frees">可释放 %1$s。</string>
     <string name="storage_card_moving">正在移动文件… %1$d%%</string>
     <string name="storage_card_no_space">可用空间不足：移动这些文件大约需要 %1$s</string>
