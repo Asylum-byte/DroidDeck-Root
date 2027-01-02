@@ -357,7 +357,7 @@ internal object AgentRoot {
         }
         val choice = SessionPrefs.resolutionChoice(context, mode, display.panelSize(context))
         val upscalers = JSONArray()
-        SessionPrefs.upscalerChoices(context).forEach { (id, label) -> upscalers.put(JSONObject().put("id", id).put("name", label)) }
+        SessionPrefs.upscalerChoices(context, SessionPrefs.upscaler(context)).forEach { (id, label) -> upscalers.put(JSONObject().put("id", id).put("name", label)) }
         return JSONObject().put("resolution", choice)
             .put("scale", display.followScale(choice)?.toDouble() ?: JSONObject.NULL)
             .put("upscaler", SessionPrefs.upscaler(context)).put("upscalers", upscalers)
