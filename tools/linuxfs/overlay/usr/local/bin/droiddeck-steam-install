@@ -1,6 +1,8 @@
 #!/bin/bash
 set -eu
 cdn_list="https://client-update.steamstatic.com https://client-update.akamai.steamstatic.com https://client-update.fastly.steamstatic.com"
+# Valve serves the same files under other names, for networks that block steamstatic.com.
+other_cdns="https://media.steampowered.com/client https://steamcdn-a.akamaihd.net/client"
 steam_root=${XDG_DATA_HOME:-$HOME/.local/share}/Steam
 branch_file=$steam_root/package/beta
 branch_chosen=$steam_root/package/droiddeck-linux-arm64
@@ -30,7 +32,7 @@ if [ "${1:-}" = --build ]; then
 fi
 reaches_valve() {
   local host
-  for host in $cdn_list; do
+  for host in $cdn_list $other_cdns; do
     curl -fsS --connect-timeout 3 --max-time 5 -o /dev/null "$host/steam_client_${steam_channel}_linuxarm64" 2>/dev/null && return 0
   done
   return 1
@@ -319,10 +321,17 @@ run_parallel() {
 }
 
 fetch_manifest() {
-  local http
+  local http sources=$cdn_list
   cdn=""
   manifest_missing=""
-  for candidate in $cdn_list; do
+  for candidate in $cdn_list $other_cdns; do
+    case " $cdn_list " in
+      *" $candidate "*) ;;
+      *)
+        [ -z "$manifest_missing" ] || break
+        sources=$other_cdns
+        ;;
+    esac
     if http=$(curl -fsSL --connect-timeout 10 --max-time 30 --retry 2 --retry-connrefused --retry-delay 3 \
         -w '%{http_code}' "$candidate/$manifest" -o "$work/manifest"); then
       cdn=$candidate
@@ -335,6 +344,7 @@ fetch_manifest() {
     [ -z "$sync" ] || return 1
     exit 1
   fi
+  cdn_list=$sources
   cdn_order=("$cdn")
   for candidate in $cdn_list; do
     [ "$candidate" = "$cdn" ] || cdn_order+=("$candidate")
