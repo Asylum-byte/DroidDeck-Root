@@ -190,6 +190,29 @@ class CardProgramsTest {
         assertEquals(setOf(lib, game), links.found.toSet())
     }
 
+    @Test fun downloadsThatLostFilesAreFetchedAgain() {
+        val s = setup()
+        val steam = File(s.root, "root/.local/share/Steam")
+        val apps = File(steam, "steamapps")
+        val store = File(s.root, "opt/droiddeck/wincomponents")
+        val lost = listOf(File(apps, "common/SteamLinuxRuntime_sniper/files/liba.so"), File(store, "vcrun/x64/big.dll"))
+        val whole = listOf(File(apps, "common/SteamLinuxRuntime_4/files/liba.so"), File(store, "vb6/x86/big.dll"))
+        for (f in lost + whole) file(f, 300_000, library)
+        file(File(apps, "common/Some Game/big"), 300_000)
+        for ((id, dir) in listOf("1" to "SteamLinuxRuntime_sniper", "2" to "SteamLinuxRuntime_4", "3" to "Some Game")) {
+            File(apps, "appmanifest_$id.acf").writeText("\"AppState\"\n{\n\t\"installdir\"\t\t\"$dir\"\n}\n")
+        }
+        CardFolders.moveOut(s.files, lost.map { it.relativeTo(s.files).path }, s.card, { CardPrograms.place(s.card, it) })
+        assertEquals(emptyList<File>(), CardCaches.incomplete(listOf(steam), store))
+        s.card.renameTo(File(s.card.parentFile, "away"))
+        val gone = CardCaches.incomplete(listOf(steam), store)
+        assertEquals(setOf("SteamLinuxRuntime_sniper", "vcrun"), gone.map { it.name }.toSet())
+        gone.forEach(CardCaches::forget)
+        assertEquals(setOf("SteamLinuxRuntime_4", "Some Game"), File(apps, "common").list()!!.toSet())
+        assertEquals(setOf("common", "appmanifest_2.acf", "appmanifest_3.acf"), apps.list()!!.toSet())
+        assertEquals(listOf("vb6"), store.list()!!.toList())
+    }
+
     @Test fun theCardKeepsAFileThatOtherLinksMayNeed() {
         val s = setup()
         val lib = file(File(s.root, "usr/lib/liba.so"), 300_000, library)

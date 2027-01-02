@@ -183,7 +183,10 @@ class NativeHookCardProgramsTest(unittest.TestCase):
             with subprocess.Popen([*wrap, str(Path(self.tmp.name) / "writer"), "/lib/log", "99"], env=env, stdin=subprocess.PIPE) as writer:
                 def holder():
                     for name in os.listdir(listed):
-                        pid = int(os.readlink(listed / name).split("/")[2])
+                        try:
+                            pid = int(os.readlink(listed / name).split("/")[2])
+                        except FileNotFoundError:  # the new writer removes the old one's links
+                            continue
                         if os.path.exists(f"/proc/{pid}/fd"):
                             return pid
                 deadline = time.monotonic() + 60

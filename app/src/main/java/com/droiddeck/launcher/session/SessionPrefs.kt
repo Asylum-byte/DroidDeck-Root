@@ -1436,6 +1436,11 @@ object SessionPrefs {
         prefs(context).edit().putStringSet(CARD_RETURNS, cardReturns(context) + cardKey(kind)).apply()
     }
 
+    /** The files of [kind] are back. Does nothing when its switch was turned on again since. */
+    fun returned(context: Context, kind: CardCaches.Kind?) = synchronized(cardLock) {
+        if (returning(context, kind)) setOnCard(context, kind, false)
+    }
+
     fun returnAllFromCard(context: Context) = synchronized(cardLock) {
         val kinds = CardCaches.switches(context)
         val were = kinds.associateWith { onCard(context, it) }

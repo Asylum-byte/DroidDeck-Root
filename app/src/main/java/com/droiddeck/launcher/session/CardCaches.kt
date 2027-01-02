@@ -2,6 +2,7 @@ package com.droiddeck.launcher.session
 
 import android.content.Context
 import android.util.Log
+import com.droiddeck.launcher.core.FileUtils
 import com.droiddeck.launcher.runtime.LinuxRuntime
 import com.droiddeck.launcher.storage.Bucket
 import java.io.File
@@ -141,6 +142,28 @@ object CardCaches {
         else -> Bucket.GAME_DATA
     }
 
+    /**
+     * Steam's runtimes and installers of [clients], and the Windows components in [components], that have files on a card
+     * that is gone. Each is complete for whoever downloaded it, so nothing would fetch single files again.
+     */
+    internal fun incomplete(clients: List<File>, components: File): List<File> =
+        (clients.flatMap { File(it, "steamapps/common").listFiles { f -> f.name.startsWith(RUNTIME) || f.name == INSTALLERS }.orEmpty().asList() } +
+            components.listFiles().orEmpty()).filter(CardFolders::real).filter { dir ->
+            (below(dir, { false }, first = true) + CardPrograms.linksBelow(dir) { false }.found.take(1)).any { onCard(it)?.exists() == false }
+        }
+
+    /** Steam downloads what it has no record of again when a game needs it. */
+    internal fun forget(download: File) {
+        val steamapps = download.parentFile?.takeIf { it.name == "common" }?.parentFile
+        steamapps?.listFiles { f -> f.name.startsWith("appmanifest_") && f.name.endsWith(".acf") }.orEmpty()
+            .filter { installDir(it) == download.name }.forEach { it.delete() }
+        FileUtils.delete(download)
+    }
+
+    private fun installDir(manifest: File): String? = runCatching {
+        manifest.useLines { lines -> lines.map { it.split('"') }.firstOrNull { it.size >= 5 && it[1] == "installdir" }?.get(3) }
+    }.getOrNull()
+
     private fun inCaches(folder: File): File? = CardFolders.link(folder)?.toFile()?.takeIf { it.isAbsolute && "/$FOLDER/" in it.invariantSeparatorsPath }
 
     private fun onCard(folder: File): File? = inCaches(folder) ?: CardPrograms.onCard(folder)
@@ -277,8 +300,7 @@ object CardCaches {
             synchronized(CardFolders.lock) {
                 if (!SessionPrefs.returning(context, kind)) return@synchronized
                 if (kind == null) ProtonOnCard.apply(context, on = false, cancelled) else apply(context, kind, on = false, cancelled)
-                // The switch may have been turned on again since
-                if (SessionPrefs.returning(context, kind)) SessionPrefs.setOnCard(context, kind, false)
+                SessionPrefs.returned(context, kind)
             }
         }.onFailure { Log.w(TAG, "$kind stays on the card: $it") }
     }

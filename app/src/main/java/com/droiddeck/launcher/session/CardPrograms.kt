@@ -176,16 +176,18 @@ internal object CardPrograms {
     fun giveUp(context: Context) = synchronized(CardFolders.lock) {
         if (!missing(context)) return@synchronized
         LinuxRuntimeInstaller.forgetVersion(context)
+        if (!SteamRepair.queue(context)) throw IOException("cannot queue the repair of Steam")
         val clients = CardCaches.clients(context)
         val protons = ProtonExtras.glibcBuildDirs(context)
         val root = LinuxRuntime.rootDir(context)
+        CardCaches.incomplete(clients, File(root, WinComponents.STORE)).forEach(CardCaches::forget)
         protons.filter { libraries(it).any { file -> onCard(file) != null } }.forEach { FileUtils.delete(it) }
         files(root, clients, emptyList()).filter { onCard(it) != null }.forEach { it.delete() }
         // droiddeck-fex makes its tree again when it is not there
         FileUtils.delete(File(root, FEX_TREE))
-        File(context.filesDir, SAMPLE).delete()
         SessionPrefs.setOnCard(context, CardCaches.Kind.PROGRAMS, false)
-        SteamRepair.queue(context)
+        // Last: until then an interrupted repair is offered again
+        File(context.filesDir, SAMPLE).delete()
     }
 
     /** Before a move: one that is cut short leaves files on [card], too. */
