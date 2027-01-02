@@ -236,7 +236,7 @@ internal object SteamStore {
             out += CatalogItem(
                 Store.STEAM, id.toString(), name,
                 imageUrl = "$CDN$id/header.jpg",
-                tallImageUrl = art[id]?.let { Uri.fromFile(it).toString() } ?: "$CDN$id/library_600x900.jpg",
+                tallImageUrl = art[id]?.let { Uri.fromFile(it).toString() } ?: "$CDN$id/library_600x900.jpg".takeIf { type != "music" },
                 isFree = game.optBoolean("free"),
                 storeUrl = "https://store.steampowered.com/app/$id/",
                 owned = true,
