@@ -109,6 +109,10 @@ class QueuedFramesTest(unittest.TestCase):
     def test_a_light_filter_upscales_every_picture_when_it_is_shown(self):
         self.check('upscale')
 
+    def test_tier1_retries_a_pending_vulkan_output_after_a_failed_sync_query(self):
+        self.check('tier1-pending')
+        self.check('tier1-direct-pending')
+
     def test_tier1_direct_compose_and_direct_generate_skip_redundant_blits(self):
         self.check('direct-tier1')
 
@@ -152,6 +156,9 @@ class QueuedFramesTest(unittest.TestCase):
     def test_a_client_picture_is_marked_until_the_gpu_has_read_it(self):
         self.check('marks')
 
+    def test_what_one_frame_used_is_waited_for_without_the_later_frames(self):
+        self.check('frame-use')
+
     def test_frames_are_waited_for_after_the_gpu_refuses_one(self):
         for what in ('frame', 'pass', 'fence'):
             self.check('refused-' + what)
@@ -161,6 +168,7 @@ class QueuedFramesTest(unittest.TestCase):
         self.check('framegen-resize-quarantine')
         self.check('begin-frame-quarantine')
         self.check('queued-begin-frame-quarantine')
+        self.check('blend-quarantine')
 
     def test_a_frame_sent_in_two_halves_never_keeps_the_games_image(self):
         for how in (1, 2, 3, 4, 5):

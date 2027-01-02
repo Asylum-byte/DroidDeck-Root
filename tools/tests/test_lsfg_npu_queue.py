@@ -20,8 +20,11 @@ HEADERS = {
 #include <vector>
 #include <vulkan/vulkan.h>
 namespace lsfg {
+constexpr size_t LSFG_MAX_TARGETS = 7;
 class Device {
 public:
+    Device() = default;
+    Device(VkDevice, VkPhysicalDevice) {}
     VkDevice Handle() const { return (VkDevice)(uintptr_t)1; }
     VkPhysicalDevice PhysicalHandle() const { return (VkPhysicalDevice)(uintptr_t)1; }
     uint32_t FindMemoryType(uint32_t, VkMemoryPropertyFlags) const { return 0; }
@@ -46,11 +49,47 @@ public:
 };
 }
 ''',
-    'lsfg_shaders.hpp': '#pragma once\nnamespace lsfg { class LsfgShaders {}; }\n',
+    'lsfg_shaders.hpp': '''#pragma once
+#include "lsfg_common.hpp"
+#include <string>
+namespace lsfg {
+class LsfgShaders {
+public:
+    LsfgShaders() = default;
+    LsfgShaders(const Device&, const std::string&, uint32_t) {}
+    bool IsValid() const { return true; }
+    bool HasLsfg4() const { return true; }
+};
+}
+''',
+    'lsfg4_chain.hpp': '''#pragma once
+#include "lsfg_common.hpp"
+namespace lsfg {
+class LsfgShaders;
+class Lsfg4Chain {
+public:
+    LsfgImage input[2];
+    inline static int built, destroyed, restarts;
+    Lsfg4Chain(const Device&, const LsfgShaders&, VkExtent2D, VkFormat, float) { ++built; }
+    ~Lsfg4Chain() { ++destroyed; }
+    bool Valid() const { return true; }
+    LsfgImage& Input(uint64_t n) { return input[n % 2]; }
+    VkExtent2D FlowExtent() const { return {16, 8}; }
+    void ForgetTargets() {}
+    void Restart() { ++restarts; }
+    void DispatchShared(VkCommandBuffer, uint64_t) {}
+    bool SetTarget(const Device&, size_t, size_t, uint32_t, VkImageView) { return true; }
+    bool DispatchGeneration(VkCommandBuffer, uint64_t, size_t, size_t, uint32_t, VkImage, VkExtent2D) { return true; }
+};
+}
+''',
+    'android/log.h': '#pragma once\n#define __android_log_print(...) ((void)0)\n',
     'lsfg_vkd.h': '''#pragma once
 #include <vulkan/vulkan.h>
 namespace lsfg {
+inline bool lsfgVkdReady() { return true; }
 struct LsfgVkDispatch {
+    PFN_vkDeviceWaitIdle DeviceWaitIdle;
     PFN_vkWaitForFences WaitForFences; PFN_vkCreateBuffer CreateBuffer; PFN_vkDestroyBuffer DestroyBuffer;
     PFN_vkGetBufferMemoryRequirements GetBufferMemoryRequirements; PFN_vkAllocateMemory AllocateMemory;
     PFN_vkFreeMemory FreeMemory; PFN_vkBindBufferMemory BindBufferMemory; PFN_vkMapMemory MapMemory;
@@ -88,6 +127,13 @@ public:
     int queuedGenCalls{};
     uint32_t drawn{};
     int step{}, picture{}, generate{};   // the order of the recorded commands: the last image copied, a frame's first generate pass
+    inline static int sharedCalls;
+    inline static uint64_t sharedFrame;
+    LsfgChain(const Device&, const LsfgShaders&, VkExtent2D, VkFormat, float, VkExtent2D, bool) : LsfgChain() {}
+    bool Valid() const { return true; }
+    void ForgetTargets() {}
+    void DispatchShared(VkCommandBuffer, uint64_t frame) { ++sharedCalls; sharedFrame = frame; }
+    void DispatchGeneration(VkCommandBuffer, uint64_t, size_t, size_t, uint32_t, VkImage, VkExtent2D) {}
     LsfgChain() {
         for (int s = 0; s < 2; s++)
             for (int i = 0; i < 7; i++) flow[s][i].extent = {std::max(1u, 64u >> i), std::max(1u, 32u >> i)};
@@ -180,12 +226,15 @@ class LsfgNpuQueueTest(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory(prefix='droiddeck-lsfg-npu-queue-')
         cls.addClassCleanup(cls.tmp.cleanup)
         tmp = Path(cls.tmp.name)
+        (tmp / 'android').mkdir()
         for name, text in HEADERS.items():
             (tmp / name).write_text(text)
         (tmp / 'npu').mkdir()
         for file in (LSFG / 'npu').glob('*.h'):
             shutil.copy(file, tmp / 'npu')
-        for file in ('lsfg_npu_host.hpp', 'lsfg_npu_host.cpp', 'lsfg_bacteria_vk.hpp', 'lsfg_bacteria_spv.hpp'):
+        for file in ('lsfg_npu_host.hpp', 'lsfg_npu_host.cpp', 'lsfg_bacteria_vk.hpp', 'lsfg_bacteria_spv.hpp',
+                     'lsfg_engine.h', 'lsfg_engine.cpp', 'lsfg_dll.h', 'lsfg_governor.h', 'lsfg_governor.cpp',
+                     'lsfg_pacer.hpp', 'lsfg_pacer.cpp'):
             shutil.copy(LSFG / file, tmp)
         shutil.copy(Path(__file__).with_name('lsfg_npu_queue_harness.cpp'), tmp)
         # The flow sizes are the engine's own answer. The rest of these two files needs a DSP.
@@ -201,7 +250,8 @@ class LsfgNpuQueueTest(unittest.TestCase):
                         [cc, '-std=gnu11', '-g', '-I', str(tmp), '-c', str(tmp / 'fits.c'), '-o', str(tmp / 'fits.o')],
                         [cxx, '-std=c++17', '-g', '-Wall', '-Wextra', '-Wno-unused-parameter', '-UNDEBUG', '-Dclock_gettime=test_clock', *include,
                          str(tmp / 'lsfg_npu_host.cpp'), str(tmp / 'lsfg_npu_queue_harness.cpp'), str(tmp / 'pipe.o'), str(tmp / 'vtcm.o'), str(tmp / 'fits.o'),
-                         '-pthread', '-o', str(cls.binary)]):
+                         str(tmp / 'lsfg_engine.cpp'), str(tmp / 'lsfg_pacer.cpp'), str(tmp / 'lsfg_governor.cpp'),
+                         '-pthread', '-ldl', '-o', str(cls.binary)]):
             built = subprocess.run(command, capture_output=True, text=True)
             if built.returncode:
                 raise AssertionError(built.stdout + built.stderr)
@@ -209,6 +259,12 @@ class LsfgNpuQueueTest(unittest.TestCase):
     def check(self, case):
         ran = subprocess.run([str(self.binary), case], capture_output=True, text=True, timeout=30)
         self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+
+    def test_gpu_history_survives_a_positive_plan_fitted_to_zero(self):
+        self.check('gpu-history')
+
+    def test_an_lsfg4_chain_is_kept_until_the_gpu_is_done_with_it(self):
+        self.check('lsfg4-rebuild')
 
     def test_five_frames_are_on_their_way_and_leave_in_order(self):
         self.check('order')
@@ -227,6 +283,9 @@ class LsfgNpuQueueTest(unittest.TestCase):
 
     def test_frames_are_given_up_when_frame_generation_goes_off(self):
         self.check('off')
+
+    def test_an_empty_host_does_not_wait_for_the_gpu_each_frame(self):
+        self.check('off_each_frame')
 
     def test_a_frame_that_cannot_be_queued_leaves_the_queue_usable(self):
         self.check('between')

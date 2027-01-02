@@ -89,6 +89,7 @@ Engine::Engine() = default;
 Engine::~Engine() {
     if (!npu_.detach()) {
         (void)chain_.release();
+        (void)chain4_.release();
         (void)shaders_.release();
     }
     chain_.reset();
@@ -202,8 +203,9 @@ bool Engine::prepare(uint32_t width, uint32_t height, VkFormat format) {
     };
     if (npuOn_) {
         fitFlow(lsfg4);
-    } else if (!npu_.detach()) {
+    } else if (!npu_.detachIfAttached()) {
         (void)chain_.release();
+        (void)chain4_.release();
         unavailable_ = true;
         return false;
     }
@@ -215,8 +217,14 @@ bool Engine::prepare(uint32_t width, uint32_t height, VkFormat format) {
 
     float scale = effectiveFlowScale(width);
 
+    /* Frames that use the old chain may still be on the GPU. */
+    if (built()) {
+        const VkResult idle = vkd.DeviceWaitIdle(device_.Handle());
+        if (idle != VK_SUCCESS && idle != VK_ERROR_DEVICE_LOST) return false;
+    }
     if (!npu_.detach()) {
         (void)chain_.release();
+        (void)chain4_.release();
         unavailable_ = true;
         return false;
     }
@@ -351,6 +359,11 @@ void Engine::process(VkCommandBuffer cmd, VkImage source, uint32_t width, uint32
     }
 
     if (warm_ && (generations > 0 || followEveryFrame())) chain_->DispatchShared(cmd, count);
+}
+
+void Engine::historyLost() {
+    haveCopied_ = false;
+    if (chain4_) chain4_->Restart();
 }
 
 bool Engine::generateInto(VkCommandBuffer cmd, uint32_t generation, uint32_t targetIndex,
