@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: maxjivi05 <maxjividen@gmail.com>
+Date: Sat, 02 Jan 2027 01:40:00 -0500
+Subject: [PATCH] ARM64EC: Count NoExec retries per FEX thread
+
+The retry counter was thread_local. This DLL is linked without a TLS
+directory, so the loader gives it no slot and its index stays 0, which is the
+slot of the program itself. An execute fault in a program without thread-local
+data read a null pointer inside FEX and the exception never reached the
+program; in a program with thread-local data it overwrote the first 12 bytes.
+Keep the counter with the other per-thread data instead.
+---
+diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
+--- a/Source/Windows/ARM64EC/Module.cpp
++++ b/Source/Windows/ARM64EC/Module.cpp
+@@ -148,6 +148,8 @@
+   // Where the thread left the JIT when it was last looked at, and since when it is there.
+   uint64_t WaitingRIP {};
+   uint64_t WaitingSince {};
++  uint64_t LastNoExecRIP {};
++  uint32_t NoExecRetries {};
+   FrontendThreadData(FEX::Windows::ScopedHandle&& ThreadHandle, ThreadCPUArea CPUArea)
+     : ThreadHandle {std::move(ThreadHandle)}
+     , CPUArea {CPUArea} {}
+@@ -707,12 +709,11 @@
+   const uint64_t Rip = Thread->CurrentFrame->State.rip;
+ 
+   // Bound the retries so a disagreement between the tracker and the compiler can never become a hang.
+-  static thread_local uint64_t LastRip {};
+-  static thread_local uint32_t Retries {};
+-  Retries = (Rip == LastRip) ? Retries + 1 : 0;
+-  LastRip = Rip;
+-  if (Retries >= 16) {
+-    Retries = 0;
++  auto* Data = GetFrontendThreadData(Thread);
++  Data->NoExecRetries = (Rip == Data->LastNoExecRIP) ? Data->NoExecRetries + 1 : 0;
++  Data->LastNoExecRIP = Rip;
++  if (Data->NoExecRetries >= 16) {
++    Data->NoExecRetries = 0;
+     return false;
+   }
+ 
