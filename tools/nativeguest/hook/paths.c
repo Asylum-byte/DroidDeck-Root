@@ -2037,7 +2037,9 @@ static int may_lead_to_card_file(const char *host, long long size) {
     if (!g_card_programs || !host) return 0;
     const char *slash = strrchr(host, '/');
     long long digits = size - (long long)g_card_programs->src_len - 2 - (long long)strlen(slash ? slash + 1 : host);
-    return (digits > 0 && digits <= 8) || (host[0] == '/' && !in_wine_prefix(host)); // a program renamed the link
+    if (digits > 0 && digits <= 8) return 1;
+    // A program renamed the link. Where a relative name is costs as much to ask as where the link leads.
+    return host[0] == '/' ? !in_wine_prefix(host) : size > (long long)g_card_programs->src_len + 1;
 #else
     (void)host; (void)size;
     return 0;

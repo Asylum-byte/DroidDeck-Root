@@ -74,13 +74,22 @@ internal object CardPrograms {
 
     private fun below(top: File, librariesOnly: Boolean = false, moved: Boolean = false): List<File> {
         val found = ArrayList<File>()
+        var kept: Path? = null
         if (CardFolders.real(top)) Files.walkFileTree(top.toPath(), object : SimpleFileVisitor<Path>() {
-            override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes) =
-                if (staysInside(dir.toFile())) FileVisitResult.SKIP_SUBTREE else FileVisitResult.CONTINUE
+            override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                // What stays inside changes with the language: a link in there is one from before
+                if (kept == null && staysInside(dir.toFile())) kept = dir
+                return FileVisitResult.CONTINUE
+            }
+
+            override fun postVisitDirectory(dir: Path, error: IOException?): FileVisitResult {
+                if (dir == kept) kept = null
+                return FileVisitResult.CONTINUE
+            }
 
             override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
                 val f = file.toFile()
-                if (if (attrs.isSymbolicLink) onCard(f) != null else !moved && attrs.isRegularFile && canMove(f, attrs.size(), librariesOnly)) found += f
+                if (if (attrs.isSymbolicLink) onCard(f) != null else !moved && kept == null && attrs.isRegularFile && canMove(f, attrs.size(), librariesOnly)) found += f
                 return FileVisitResult.CONTINUE
             }
 
@@ -123,16 +132,19 @@ internal object CardPrograms {
         }
     }
 
-    /** One folder for all: exFAT reads a whole folder the first time anything looks in it. */
+    /**
+     * One folder for all: exFAT reads a whole folder the first time anything looks in it. It also takes names that
+     * differ only in case for one, so the number in front comes from the whole path.
+     */
     fun place(card: File, file: String): File {
         val path = File(file).invariantSeparatorsPath
-        val parent = CRC32().apply { update(path.substringBeforeLast('/').toByteArray()) }.value
-        return File(card, "${parent.toString(16)}-${path.substringAfterLast('/')}")
+        val hash = CRC32().apply { update(path.toByteArray()) }.value
+        return File(card, "${hash.toString(16)}-${path.substringAfterLast('/')}")
     }
 
     /**
      * Whether [card] keeps the time of a file to the second. FAT does not, and Steam loads a file again whose time is
-     * not the one it wrote down.
+     * not the one it wrote down. Throws when the card takes no file at all.
      */
     fun keepsTimes(card: File): Boolean {
         card.mkdirs()
@@ -140,18 +152,19 @@ internal object CardPrograms {
         return try {
             probe.writeBytes(ByteArray(0))
             listOf(1_700_000_001_000L, 1_700_000_002_000L).all { probe.setLastModified(it) && probe.lastModified() == it }
-        } catch (e: IOException) {
-            Log.w(TAG, "$card: $e")
-            false
         } finally {
             probe.delete()
         }
     }
 
     /** Whether programs are on a card that is not there now: nothing in the Linux system starts without them. */
-    fun missing(files: File): Boolean {
-        val sample = runCatching { File(files, SAMPLE).readText() }.getOrDefault("")
-        return sample.isNotEmpty() && !File(sample).exists()
+    fun missing(context: Context) = missing(context.filesDir) { files(context, CardCaches.clients(context), moved = true) }
+
+    internal fun missing(files: File, moved: () -> List<File>): Boolean {
+        val sample = File(runCatching { File(files, SAMPLE).readText() }.getOrDefault(""))
+        if (sample.path.isEmpty() || sample.exists()) return false
+        // The card's folder itself: a move was cut short, maybe before its first file
+        return sample.name != FOLDER || moved().any { onCard(it) != null }
     }
 
     /**
@@ -159,7 +172,7 @@ internal object CardPrograms {
      * the next download put the files inside again. A Proton build that lost libraries goes as a whole.
      */
     fun giveUp(context: Context) = synchronized(CardFolders.lock) {
-        if (!missing(context.filesDir)) return@synchronized
+        if (!missing(context)) return@synchronized
         val clients = CardCaches.clients(context)
         val protons = ProtonExtras.glibcBuildDirs(context)
         val root = LinuxRuntime.rootDir(context)
@@ -168,7 +181,7 @@ internal object CardPrograms {
         // droiddeck-fex makes its tree again when it is not there
         FileUtils.delete(File(root, FEX_TREE))
         File(context.filesDir, SAMPLE).delete()
-        SessionPrefs.setCacheOnCard(context, CardCaches.Kind.PROGRAMS, false)
+        SessionPrefs.setOnCard(context, CardCaches.Kind.PROGRAMS, false)
         SteamRepair.queue(context)
     }
 

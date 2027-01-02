@@ -35,6 +35,8 @@ internal object CardFolders {
 
     class WrongFormat : IOException("the card does not keep file times")
 
+    class OtherCard : IOException("another card holds some of these files")
+
     /** The app's folder on a removable card, or null while none is mounted. */
     fun root(context: Context): File? {
         val primary = context.getExternalFilesDir(null)?.absolutePath

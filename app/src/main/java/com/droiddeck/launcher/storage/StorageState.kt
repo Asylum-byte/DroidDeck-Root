@@ -23,6 +23,7 @@ import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.session.SessionState
 import com.droiddeck.launcher.stores.StoreGameSidecar
 import java.io.File
+import java.io.IOException
 import java.io.InterruptedIOException
 
 enum class CleanItem { OLD_TOOLS, LEFTOVERS, LEFTOVERS_UNSURE, LOGS, SYSTEM_CACHES, UNUSED_CUSTOM, UNUSED_COMPONENTS, SHADERS }
@@ -50,6 +51,12 @@ object StorageState {
     /** The SD cards and USB drives that are in. */
     var cards by mutableStateOf<List<CardVolume>>(emptyList())
         private set
+    /** Changes when a card comes or goes. */
+    var mounts by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+
+    fun mountsChanged() { mounts++ }
+
     internal var cardLister: (Context) -> List<CardVolume> = { CardVolumes.list(it) }
     internal var cardMeasure: (CardVolume) -> Map<Bucket, Long>? = { CardVolumes.moved(it) }
     private val cardMoved = java.util.concurrent.ConcurrentHashMap<String, Map<Bucket, Long>>()
@@ -60,6 +67,7 @@ object StorageState {
     private fun errorMessage(t: Throwable): String = when (t) {
         is CardFolders.Held -> appContext?.getString(R.string.storage_card_held)
         is CardFolders.WrongFormat -> appContext?.getString(R.string.storage_card_format)
+        is CardFolders.OtherCard -> appContext?.getString(R.string.storage_card_programs_missing)
         else -> null
     } ?: t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
 
@@ -522,9 +530,6 @@ object StorageState {
 
     fun cacheOnCard(context: Context, kind: CardCaches.Kind, on: Boolean, onDone: (Long?) -> Unit) = onCard(context, kind, on, onDone)
 
-    private fun prefer(app: Context, kind: CardCaches.Kind?, on: Boolean) =
-        if (kind == null) SessionPrefs.setProtonOnCard(app, on) else SessionPrefs.setCacheOnCard(app, kind, on)
-
     private fun move(app: Context, kind: CardCaches.Kind?, on: Boolean, tidy: Boolean = true, shown: (Int) -> Unit) =
         if (kind == null) ProtonOnCard.apply(app, on, { SessionState.running }, shown)
         else CardCaches.apply(app, kind, on, { SessionState.running }, tidy, shown)
@@ -542,30 +547,30 @@ object StorageState {
     private fun onCard(context: Context, kind: CardCaches.Kind?, on: Boolean, onDone: (Long?) -> Unit) = cardAct(context, kind?.key ?: "proton", on, { app ->
         try {
             // Set first: a move that is cut short goes on after the next session.
-            if (on) prefer(app, kind, true)
+            if (on) SessionPrefs.setOnCard(app, kind, true) else SessionPrefs.returnFromCard(app, kind)
             nextMove {
                 move(app, kind, on) { pct ->
                     main.post { progress = app.getString(if (kind == null) R.string.storage_proton_card_moving else R.string.storage_card_moving, pct) }
                 }
-                prefer(app, kind, on)
+                SessionPrefs.setOnCard(app, kind, on)
             }
             // Bringing the files back frees nothing worth reporting.
             on
         } catch (e: CardFolders.NoSpace) {
-            if (on) prefer(app, kind, kind == null && ProtonOnCard.anyMoved(app))
+            SessionPrefs.setOnCard(app, kind, !on || kind == null && ProtonOnCard.anyMoved(app))
             main.post { lastError = app.getString(if (kind == null) R.string.storage_proton_card_no_space else R.string.storage_card_no_space, format(e.needed)) }
             false
         } catch (e: CardFolders.WrongFormat) {
-            prefer(app, kind, false)
+            SessionPrefs.setOnCard(app, kind, false)
             throw e
         }
     }, onDone)
 
     /** All the switches at once. One that finds no room, or the wrong card, is left as it was; the others go on. */
     fun allOnCard(context: Context, on: Boolean, onDone: (Long?) -> Unit) = cardAct(context, "all", on, { app ->
-        val kinds = listOf<CardCaches.Kind?>(null) + CardCaches.offered(app)
-        val was = kinds.filter { if (it == null) SessionPrefs.protonOnCard(app) else SessionPrefs.cacheOnCard(app, it) }
-        if (on) SessionPrefs.setAllOnCard(app, true)
+        val kinds = CardCaches.switches(app)
+        val was = kinds.filter { SessionPrefs.onCard(app, it) }
+        if (on) SessionPrefs.setAllOnCard(app, true) else SessionPrefs.returnAllFromCard(app)
         nextMove {
             val sizes = kinds.map { kind -> if (!on) 1L else (if (kind == null) ProtonOnCard.inside(app) else CardCaches.inside(app, kind)).coerceAtLeast(1) }
             val left = LinkedHashMap<CardCaches.Kind?, Exception>()
@@ -576,15 +581,15 @@ object StorageState {
                         val all = ((before * 100 + sizes[i] * pct) / sizes.sum()).toInt()
                         main.post { progress = app.getString(R.string.storage_card_moving, all) }
                     }
-                } catch (e: CardFolders.NoSpace) {
-                    left[kind] = e
-                } catch (e: CardFolders.WrongFormat) {
+                    if (!on) SessionPrefs.setOnCard(app, kind, false)
+                } catch (e: IOException) {
+                    if (e !is CardFolders.NoSpace && e !is CardFolders.WrongFormat && e !is CardFolders.OtherCard) throw e
                     left[kind] = e
                 }
                 before += sizes[i]
             }
             if (!on) SessionPrefs.setAllOnCard(app, false)
-            left.keys.forEach { prefer(app, it, it in was) }
+            left.keys.forEach { SessionPrefs.setOnCard(app, it, it in was) }
             left.values.firstOrNull()?.let { e ->
                 main.post { lastError = if (e is CardFolders.NoSpace) app.getString(R.string.storage_card_no_space, format(e.needed)) else errorMessage(e) }
             }

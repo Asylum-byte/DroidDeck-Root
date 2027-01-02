@@ -168,6 +168,8 @@ object CardCaches {
         }
         if (on) {
             card ?: throw IOException("no SD card")
+            // A phone with one slot could never have both cards in
+            if (programs && all.mapNotNull { onCard(it)?.parentFile }.toSet().any { !it.isDirectory }) throw CardFolders.OtherCard()
             if (programs && !CardPrograms.keepsTimes(card)) throw CardFolders.WrongFormat()
             val inside = all.filter { CardFolders.stopIf(cancelled); CardFolders.size(it) > 0 && (kind.kept || CardFolders.canMove(it)) }.map { it.relativeTo(files).path }
             if (programs && inside.isNotEmpty()) CardPrograms.starting(files, LinuxRuntime.rootDir(context), card)
@@ -246,19 +248,47 @@ object CardCaches {
 
     /** After a session: moves out what games that had no folder yet have made. */
     fun follow(context: Context) {
+        val cancelled = { SessionState.running || makeWay }
+        finishReturns(context, cancelled)
         ProtonOnCard.follow(context)
         if (CardFolders.root(context) == null) return
-        val cancelled = { SessionState.running || makeWay }
-        val kinds = offered(context).filter { SessionPrefs.cacheOnCard(context, it) }
+        val kinds = offered(context).filter { SessionPrefs.staysOnCard(context, it) }
         for (kind in kinds) if (!cancelled()) {
             runCatching {
                 // The switch may have been turned off since: its own move had the lock first
-                synchronized(CardFolders.lock) { if (SessionPrefs.cacheOnCard(context, kind)) apply(context, kind, on = true, cancelled, tidy = false) }
+                synchronized(CardFolders.lock) { if (SessionPrefs.staysOnCard(context, kind)) apply(context, kind, on = true, cancelled, tidy = false) }
             }.onFailure { Log.w(TAG, "$kind stays inside: $it") }
         }
         if (kinds.isNotEmpty() && !cancelled()) runCatching {
             synchronized(CardFolders.lock) { tidy(context, cancelled) }
         }.onFailure { Log.w(TAG, "tidy-up: $it") }
+    }
+
+    /** Everything that a switch can move. Null is Proton, which has its own ([ProtonOnCard]). */
+    fun switches(context: Context) = listOf<Kind?>(null) + offered(context)
+
+    /** Goes on with the switches that were turned off when that was cut short, or had to wait for a saved session. */
+    private fun finishReturns(context: Context, cancelled: () -> Boolean) {
+        if (CardFolders.root(context) == null) return
+        for (kind in switches(context)) if (SessionPrefs.returning(context, kind) && !cancelled()) runCatching {
+            synchronized(CardFolders.lock) {
+                if (!SessionPrefs.returning(context, kind)) return@synchronized
+                if (kind == null) ProtonOnCard.apply(context, on = false, cancelled) else apply(context, kind, on = false, cancelled)
+                // The switch may have been turned on again since
+                if (SessionPrefs.returning(context, kind)) SessionPrefs.setOnCard(context, kind, false)
+            }
+        }.onFailure { Log.w(TAG, "$kind stays on the card: $it") }
+    }
+
+    /** Turns every switch off while the app is being set up. Proton may be on the card by then. */
+    fun leaveCard(context: Context) {
+        val app = context.applicationContext
+        SessionPrefs.returnAllFromCard(app)
+        makeWay = true
+        Thread({
+            synchronized(CardFolders.lock) { makeWay = false }
+            finishReturns(app) { SessionState.running || makeWay }
+        }, "leave-card").start()
     }
 
     internal fun standIn(folder: File) {

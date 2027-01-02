@@ -11,6 +11,7 @@ from tools.tests.test_usr2_preload import runner
 PROBE = r"""
 #define _GNU_SOURCE
 #include <dirent.h>
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -43,6 +44,10 @@ static void look(const char *name) {
   int at = openat(dir, name, O_PATH | O_NOFOLLOW);
   printf("%s path\t%s\n", name, at < 0 || fstat(at, &st) ? "fails" : kind(st.st_mode));
   printf("%s realpath\t%s\n", name, realpath(path, out) ? out : "fails");
+  printf("%s realpath, relative\t%s\n", name, chdir("/lib") == 0 && realpath(name, out) ? out : "fails");
+  struct { unsigned long long flags, mode, resolve; } how = {O_RDONLY | O_NOFOLLOW, 0, 0};
+  int (*openat2)(int, const char *, void *, size_t) = (int (*)(int, const char *, void *, size_t))dlsym(RTLD_DEFAULT, "openat2");
+  printf("%s openat2\t%s\n", name, openat2(dir, name, &how, sizeof(how)) >= 0 ? "opens" : errno == ELOOP ? "loop" : "fails");
   DIR *all = opendir("/lib");
   for (struct dirent *e; (e = readdir(all));)
     if (!strcmp(e->d_name, name)) printf("%s readdir\t%s\n", name, e->d_type == DT_LNK ? "link" : e->d_type == DT_REG ? "file" : "other");
@@ -170,14 +175,16 @@ class NativeHookCardProgramsTest(unittest.TestCase):
     def test_a_file_on_the_card_is_an_ordinary_file(self):
         said, _ = self.seen("storage/1234-ABCD/Android/data/com.example/files/programs")
         self.assertEqual({"lstat": "file 5000", "fstatat": "file", "statx": "file", "readlink": "no link", "readlinkat": "no link",
-                          "nofollow": "opens", "nofollow, relative": "opens", "path": "file", "realpath": "/lib/libbig.so.1.2", "readdir": "file"},
+                          "nofollow": "opens", "nofollow, relative": "opens", "path": "file", "realpath": "/lib/libbig.so.1.2", "realpath, relative": "/lib/libbig.so.1.2", "openat2": "opens",
+                          "readdir": "file"},
                          said["libbig.so.1.2"])
 
     def test_the_systems_own_links_stay_links(self):
         said, _ = self.seen("storage/1234-ABCD/Android/data/com.example/files/programs")
         self.assertEqual({"lstat": "link 13", "fstatat": "link", "statx": "link", "readlink": "libbig.so.1.2",
                           "readlinkat": "libbig.so.1.2", "nofollow": "loop", "nofollow, relative": "loop", "path": "link",
-                          "realpath": "/lib/libbig.so.1.2", "readdir": "link"}, said["libbig.so"])
+                          "realpath": "/lib/libbig.so.1.2", "realpath, relative": "/lib/libbig.so.1.2", "openat2": "loop",
+                          "readdir": "link"}, said["libbig.so"])
         self.assertEqual("link", said["other"]["statx"])
         self.assertEqual("/lib/plain", said["other"]["realpath"])
         self.assertEqual("file 5", said["plain"]["lstat"])
@@ -186,6 +193,8 @@ class NativeHookCardProgramsTest(unittest.TestCase):
         said, _ = self.seen("storage/1234-ABCD/Android/data/com.example/files/programs")
         self.assertEqual("file 5000", said["renamed-by-a-program"]["lstat"])
         self.assertEqual("no link", said["renamed-by-a-program"]["readlink"])
+        for relative, answer in (("fstatat", "file"), ("statx", "file"), ("readlinkat", "no link")):
+            self.assertEqual(answer, said["renamed-by-a-program"][relative])
         self.assertEqual("file", said["renamed-by-a-program"]["readdir"])
 
     def test_links_to_other_folders_of_a_card_stay_links(self):

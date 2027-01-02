@@ -93,6 +93,7 @@ class CardProgramsTest {
     private class Setup(val files: File, val card: File) {
         val root = File(files, "linuxfs")
         fun found() = CardPrograms.files(root, emptyList(), emptyList())
+        fun missing() = CardPrograms.missing(files, ::found)
         fun moveOut() = CardFolders.moveOut(files, found().map { it.relativeTo(files).path }, card, { CardPrograms.place(card, it) })
     }
 
@@ -117,11 +118,11 @@ class CardProgramsTest {
         assertEquals(emptyList<String>(), RuntimeHealth.brokenLibraryLinks(s.root))
 
         CardPrograms.settled(s.files, s.root, s.found(), true)
-        assertFalse(CardPrograms.missing(s.files))
+        assertFalse(s.missing())
         assertTrue(File(s.root, "var/cache/droiddeck-card-code").isDirectory)
         val away = File(s.card.path + "-away")
         assertTrue(s.card.renameTo(away))
-        assertTrue(CardPrograms.missing(s.files))
+        assertTrue(s.missing())
         assertEquals(listOf("liba.so"), RuntimeHealth.brokenLibraryLinks(s.root))
         assertTrue(away.renameTo(s.card))
 
@@ -131,8 +132,37 @@ class CardProgramsTest {
         assertEquals(time, lib.lastModified())
         assertTrue(bytes.contentEquals(lib.readBytes()))
         assertEquals(0, s.card.list()!!.size)
-        assertFalse(CardPrograms.missing(s.files))
+        assertFalse(s.missing())
         assertFalse(File(s.root, "var/cache/droiddeck-card-code").exists())
+    }
+
+    @Test fun aMoveCutShortBeforeItsFirstFileNeedsNoCard() {
+        val s = setup()
+        val lib = file(File(s.root, "usr/lib/liba.so"), 300_000, library)
+        CardPrograms.starting(s.files, s.root, s.card)
+        assertTrue(s.card.renameTo(File(s.card.path + "-away")))
+        assertFalse(s.missing())
+        lib.delete()
+        Files.createSymbolicLink(lib.toPath(), File(s.card, "1-liba.so").toPath())
+        assertTrue(s.missing())
+    }
+
+    @Test fun aFileThatWouldStayInsideNowStillComesBack() {
+        val s = setup()
+        val name = "usr/lib/locale/${java.util.Locale.getDefault().toString().take(5)}.utf8/LC_CTYPE"
+        val locale = file(File(s.root, name), 100_000)
+        assertEquals(emptyList<File>(), s.found())
+        locale.delete()
+        Files.createSymbolicLink(locale.toPath(), file(File(s.card, "1-LC_CTYPE"), 100_000).toPath())
+        assertEquals(listOf(locale), s.found())
+    }
+
+    @Test fun namesThatDifferOnlyInCaseGetTheirOwnPlaces() {
+        val card = File("/card")
+        val (one, other) = listOf("dir/A.bin", "dir/a.bin").map { CardPrograms.place(card, it).name.lowercase() }
+        assertTrue(one != other)
+        val (big, small) = listOf("files/share/A.dll", "files/share/a.dll").map { ProtonOnCard.place(card, File("Proton"), it).name.lowercase() }
+        assertTrue(big != small)
     }
 
     @Test fun twoLinksToOneFileBothComeBack() {

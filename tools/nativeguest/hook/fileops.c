@@ -920,10 +920,12 @@ char *realpath(const char *path, char *resolved_path) {
     if (!rewrite_for_metadata(AT_FDCWD, &target, 0, pbuf, sizeof(pbuf))) return NULL;
     // libc walks the path again for each of its folders, and on a memory card every folder of every walk is a
     // question to Android's storage service: 9 ms for a DLL of Proton's there, with wineserver asking for each one.
-    char real[PATH_MAX];
+    char real[PATH_MAX], whole[PATH_MAX];
+    const char *from = target;
+    if (g_card_programs && target[0] && target[0] != '/' && real_place(AT_FDCWD, target, whole, sizeof(whole))) from = whole;
     char *res;
-    size_t real_len = ddnatv_kernel_realpath(target, real) ? strlen(real) : 0;
-    if (real_len > 0 && is_card_file(real) && card_file_place(target, real)) real_len = strlen(real);
+    size_t real_len = ddnatv_kernel_realpath(from, real) ? strlen(real) : 0;
+    if (real_len > 0 && is_card_file(real) && card_file_place(from, real)) real_len = strlen(real);
     if (real_len > 0 && !(real_len > 10 && strcmp(real + real_len - 10, " (deleted)") == 0)) {
         res = resolved_path ? memcpy(resolved_path, real, real_len + 1) : strdup(real);
     } else {

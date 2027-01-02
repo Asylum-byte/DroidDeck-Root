@@ -81,11 +81,12 @@ object ProtonOnCard {
 
     /**
      * Where the file [rel] of [build] goes: all of a build's in one folder. exFAT reads a whole folder, about 160 ms,
-     * the first time anything looks in it, and a game's start looks in 40 of Proton's.
+     * the first time anything looks in it, and a game's start looks in 40 of Proton's. The number in front comes from
+     * the whole path, as exFAT takes names that differ only in case for one.
      */
     internal fun place(card: File, build: File, rel: String): File {
-        val parent = CRC32().apply { update(rel.substringBeforeLast('/').toByteArray()) }.value
-        return File(File(card, build.name), "${parent.toString(16)}-${rel.substringAfterLast('/')}")
+        val hash = CRC32().apply { update(rel.toByteArray()) }.value
+        return File(File(card, build.name), "${hash.toString(16)}-${rel.substringAfterLast('/')}")
     }
 
     /** Moves every movable file of [build] into [card]; returns the bytes moved. */
@@ -163,7 +164,7 @@ object ProtonOnCard {
 
     /** After an install, a removal or a session: moves new builds out while the option is on, and tidies the card. */
     fun follow(context: Context) {
-        if (!SessionPrefs.protonOnCard(context) || SessionState.running) return
+        if (!SessionPrefs.staysOnCard(context, null) || SessionState.running) return
         runCatching {
             val builds = ProtonExtras.glibcBuildDirs(context)
             val cancelled = { SessionState.running || CardCaches.makeWay }
@@ -171,7 +172,7 @@ object ProtonOnCard {
             val more = builds.any { movable(it).isNotEmpty() || !File(it, SPLIT).exists() }
             synchronized(CardFolders.lock) {
                 // The switch may have been turned off since: its own move had the lock first
-                if (more && SessionPrefs.protonOnCard(context)) apply(context, on = true, cancelled)
+                if (more && SessionPrefs.staysOnCard(context, null)) apply(context, on = true, cancelled)
                 else card(context)?.let { prune(it, builds, cancelled) }
             }
         }.onFailure { Log.w(TAG, "kept new Proton files inside: $it") }

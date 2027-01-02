@@ -603,6 +603,12 @@ int openat2(int dirfd, const char *pathname, struct ddnatv_open_how *how, size_t
     }
     if (how && usize >= sizeof(*how) &&
         (refuses_card_link(target, (int)how->flags) || writes_proton_on_card(dirfd, target, (int)how->flags))) return -1;
+    struct ddnatv_open_how file_how;
+    if (how && usize == sizeof(*how) && !how->resolve && (how->flags & O_NOFOLLOW) && leads_to_card_file(dirfd, target, reached)) {
+        file_how = *how;
+        file_how.flags &= ~(unsigned long long)O_NOFOLLOW;
+        how = &file_how;
+    }
     if (orig_openat2) {
         int ret = orig_openat2(dirfd, target, how, usize);
         if (ret >= 0 || errno != ENOSYS) return openat2_or_reopen_memfd(ret, pathname, how);

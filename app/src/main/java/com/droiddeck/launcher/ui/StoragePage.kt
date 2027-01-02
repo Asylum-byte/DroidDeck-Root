@@ -917,12 +917,12 @@ private val CARD_SWITCHES = listOf(
 private fun CardGroup(sessionRunning: Boolean) {
     val ctx = LocalContext.current
     var changes by remember { mutableIntStateOf(0) }
-    val card = remember(changes) { ProtonOnCard.card(ctx) } != null || StorageState.cards.isNotEmpty()
+    val card = remember(changes, StorageState.mounts) { ProtonOnCard.card(ctx) } != null || StorageState.cards.isNotEmpty()
     val states = remember(changes) {
-        CARD_SWITCHES.associateWith { s -> if (s.kind == null) SessionPrefs.protonOnCard(ctx) else SessionPrefs.cacheOnCard(ctx, s.kind) }
+        CARD_SWITCHES.associateWith { s -> SessionPrefs.staysOnCard(ctx, s.kind) }
             .filter { (s, on) -> s.kind != CardCaches.Kind.PROGRAMS || on || CardPrograms.offered(ctx) }
     }
-    if (!card && states.values.none { it }) return
+    if (!card && states.keys.none { SessionPrefs.onCard(ctx, it.kind) }) return
     val inside by produceState(emptyMap<CardSwitch, Long>(), changes) {
         value = withContext(Dispatchers.IO) {
             states.filterValues { !it }.keys.associateWith { runCatching { if (it.kind == null) ProtonOnCard.inside(ctx) else CardCaches.inside(ctx, it.kind) }.getOrDefault(0L) }
@@ -962,7 +962,8 @@ private fun CardGroup(sessionRunning: Boolean) {
                 modifier = Modifier.testTag("card-choose"),
             ) { open = !open }
         }
-        if (open) for ((s, on) in states) row(s.label, s.hint, s.tag, on, if (on) 0L else inside[s] ?: 0L) { to, done ->
+        // A move's progress, and what stopped it, stay in sight
+        for ((s, on) in states) if (open || s.tag == StorageState.cardMove?.tag || s.tag == StorageState.cardProblem) row(s.label, s.hint, s.tag, on, if (on) 0L else inside[s] ?: 0L) { to, done ->
             if (s.kind == null) StorageState.protonOnCard(ctx, to, done) else StorageState.cacheOnCard(ctx, s.kind, to, done)
         }
     }

@@ -708,7 +708,7 @@ class SessionService : Service() {
             }
         }
         CardCaches.prepare(this)
-        if (CardPrograms.missing(filesDir)) {
+        if (CardPrograms.missing(this)) {
             val message = getString(R.string.storage_card_programs_missing)
             Log.e(TAG, "programs of the Linux system are on an SD card that is not mounted")
             failSession(gen, CardPrograms.FAILURE_CODE, message, -1)

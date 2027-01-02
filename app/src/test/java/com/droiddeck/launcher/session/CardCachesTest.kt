@@ -56,15 +56,35 @@ class CardCachesTest {
     @Test fun theMainSwitchLeadsUntilOneIsSetByItself() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         assertFalse(SessionPrefs.cacheOnCard(app, CardCaches.Kind.PROGRAMS))
-        SessionPrefs.setCacheOnCard(app, CardCaches.Kind.SHADERS, false)
+        SessionPrefs.setOnCard(app, CardCaches.Kind.SHADERS, false)
         SessionPrefs.setAllOnCard(app, true)
         assertTrue(SessionPrefs.protonOnCard(app) && CardCaches.Kind.entries.all { SessionPrefs.cacheOnCard(app, it) })
-        SessionPrefs.setCacheOnCard(app, CardCaches.Kind.SHADERS, false)
+        SessionPrefs.setOnCard(app, CardCaches.Kind.SHADERS, false)
         assertEquals(CardCaches.Kind.entries - CardCaches.Kind.SHADERS, CardCaches.Kind.entries.filter { SessionPrefs.cacheOnCard(app, it) })
         SessionPrefs.setAllOnCard(app, false)
         assertFalse(SessionPrefs.protonOnCard(app) || CardCaches.Kind.entries.any { SessionPrefs.cacheOnCard(app, it) })
         SessionPrefs.startOnCard(app)
         assertFalse(SessionPrefs.allOnCard(app))
+    }
+
+    @Test fun aSwitchThatWasTurnedOffSaysSoWhileItsFilesAreOnTheWay() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val shaders = CardCaches.Kind.SHADERS
+        fun says(kind: CardCaches.Kind?) = listOf(SessionPrefs.onCard(app, kind), SessionPrefs.returning(app, kind), SessionPrefs.staysOnCard(app, kind))
+        SessionPrefs.setAllOnCard(app, true)
+        SessionPrefs.returnFromCard(app, shaders)
+        assertEquals(listOf(true, true, false), says(shaders))
+        assertEquals(listOf(true, false, true), says(null))
+        SessionPrefs.setOnCard(app, shaders, false)
+        assertEquals(listOf(false, false, false), says(shaders))
+        SessionPrefs.returnAllFromCard(app)
+        assertFalse(SessionPrefs.allOnCard(app))
+        assertEquals(listOf(true, true, false), says(null))
+        assertEquals(listOf(false, true, false), says(shaders))
+        SessionPrefs.setOnCard(app, null, true)
+        assertEquals(listOf(true, false, true), says(null))
+        SessionPrefs.setAllOnCard(app, false)
+        assertFalse(CardCaches.switches(app).any { SessionPrefs.onCard(app, it) || SessionPrefs.returning(app, it) })
     }
 
     @Test fun onlyProtonsOwnCopiesLeaveAPrefix() {
