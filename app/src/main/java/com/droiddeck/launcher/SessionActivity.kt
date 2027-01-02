@@ -107,6 +107,7 @@ import com.droiddeck.launcher.input.PhysicalShortcutRouter
 import com.droiddeck.launcher.input.PadMouse
 import com.droiddeck.launcher.input.PadState
 import com.droiddeck.launcher.input.SteamControllerBle
+import com.droiddeck.launcher.input.SteamControllerUsb
 import com.droiddeck.launcher.input.DirectTouchHold
 import com.droiddeck.launcher.input.GestureTouchStreamGate
 import com.droiddeck.launcher.input.PalmFilter
@@ -358,10 +359,17 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     }
 
     private fun updatePadMotion() {
-        if (resumed && !pipUi && SessionState.deckPad && !SteamControllerBle.connected) padMotion?.start()
+        if (resumed && !pipUi && SessionState.deckPad && !SteamControllerBle.connected && !SteamControllerUsb.connected) padMotion?.start()
         else padMotion?.stop()
     }
+    private val tritonPadListener: () -> Unit = {
+        steamControllerUsb?.onRouteChanged()
+    }
+    private val suspendedListener: () -> Unit = {
+        steamControllerUsb?.onSuspendChanged()
+    }
     private var steamController: SteamControllerBle? = null
+    private var steamControllerUsb: SteamControllerUsb? = null
     private var onScreenControls: OnScreenControls? = null
     private var bottomInputControls: OnScreenControls? = null
     private var primaryInputLayout: com.droiddeck.launcher.input.SavedInputLayout? = null
@@ -1346,9 +1354,13 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             joyConVr = vr
         }
         SteamControllerBle.listener = steamControllerListener
+        SteamControllerUsb.listener = steamControllerUsbListener
         steamController = SteamControllerBle(this, inputRouter).also { it.start() }
+        steamControllerUsb = SteamControllerUsb(this, inputRouter).also { it.start() }
         padMotion = com.droiddeck.launcher.input.PadMotion(this, ::displayRotation)
         SessionState.deckPadListener = deckPadListener
+        SessionState.tritonPadListener = tritonPadListener
+        SessionState.suspendedListener = suspendedListener
         openDeckRing("activity created")
         bridge.setOnPlayerInput(::onPadInput)
         onScreenControls = OnScreenControls(this, bridge).also { controls ->
@@ -7697,7 +7709,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             SessionPrefs.OSC_NEVER -> false
             SessionPrefs.OSC_STEAM_TOUCH -> SessionState.mode == SessionService.MODE_STEAM ||
                 (!PadBridge.anyControllerConnected() && SessionState.mode != SessionService.MODE_DESKTOP && !desktopHostAutoHide)
-            else -> !PadBridge.anyControllerConnected() && !SteamControllerBle.connected &&
+            else -> !PadBridge.anyControllerConnected() && !SteamControllerBle.connected && !SteamControllerUsb.connected &&
                 SessionState.mode != SessionService.MODE_DESKTOP && !desktopHostAutoHide &&
                 !com.droiddeck.launcher.session.NoSteamLaunch.isWindowsDesktop(SessionState.program, SessionState.programArgs)
         }
@@ -9237,6 +9249,15 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         padBridge?.reconcileGuestControllers()
         uiHandler.post { updatePadMotion(); refreshControls() }
     }
+    // The USB driver also reports a device or interface that it gives back. The USB mouse fallback may have been
+    // refused that one while it was reserved, so it looks again.
+    private val steamControllerUsbListener: () -> Unit = {
+        uiHandler.post {
+            updatePadMotion()
+            refreshControls()
+            if (!isDestroyed && pointerCaptureWanted == true) updateUsbMouse(true)
+        }
+    }
     private val fpsTargetListener: (Int) -> Unit = { fps ->
         runOnUiThread {
             val value = if (fps > 0) fps else SessionPrefs.savedFpsLimit(this, fpsLimitKey())
@@ -9271,6 +9292,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         com.droiddeck.launcher.agent.AgentDrawer.detach(agentDrawerHost)
         com.droiddeck.launcher.power.PowerManager.clearTargetListener(fpsTargetListener)
         if (SteamControllerBle.listener === steamControllerListener) SteamControllerBle.listener = null
+        if (SteamControllerUsb.listener === steamControllerUsbListener) SteamControllerUsb.listener = null
         releasePictureHolds()
         releaseFreezeHold()
         com.droiddeck.launcher.session.xr.XrPanels.clearMenuHost(this)
@@ -9332,9 +9354,12 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         clearHeldKeys()
         heldButtons.clear()
         steamController?.stop()
+        steamControllerUsb?.stop()
         if (SessionState.padBridge === padBridge) SessionState.padBridge = null
         padMotion?.stop()
         if (SessionState.deckPadListener === deckPadListener) SessionState.deckPadListener = null
+        if (SessionState.tritonPadListener === tritonPadListener) SessionState.tritonPadListener = null
+        if (SessionState.suspendedListener === suspendedListener) SessionState.suspendedListener = null
         if (SessionState.endListener === endListener) SessionState.endListener = null
         if (SessionState.closeEndedScreen === closeEndedScreen) SessionState.closeEndedScreen = null
         WaylandCompositor.clearFirstFrameListener(firstFrameListener)

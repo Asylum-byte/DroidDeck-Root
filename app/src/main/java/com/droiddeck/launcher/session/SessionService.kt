@@ -47,6 +47,7 @@ import com.droiddeck.launcher.core.HostProcess
 import com.droiddeck.launcher.frontend.GameLaunchLink
 import com.droiddeck.launcher.input.FakeInputWriter
 import com.droiddeck.launcher.input.SteamControllerBle
+import com.droiddeck.launcher.input.SteamControllerUsb
 import com.droiddeck.launcher.npu.NpuGuestBridge
 import com.droiddeck.launcher.runtime.BwrapSpawner
 import com.droiddeck.launcher.runtime.LinuxNetworkLinkComponent
@@ -908,6 +909,7 @@ class SessionService : Service() {
             (gen == sessionGen && SessionState.running).also {
                 if (it) {
                     SessionState.deckPad = false
+                    SessionState.tritonPad = false
                     com.droiddeck.launcher.input.PadBridge.setNativeSteamControllerPrimary(false)
                     deckBinds = emptyList()
                     inputSysfs = null
@@ -1793,9 +1795,9 @@ class SessionService : Service() {
         val wantsDeck = nativePads && builtinPad
         val wantsTouch = wantsDeck && !File(Environment.getExternalStorageDirectory(), NO_STEAM_TOUCH_SWITCH).exists()
         val rings = FakeInputWriter.getRingEnv(fakeInputDir)
-        // Slot zero's auxiliary block carries the Bluetooth Steam Controller independently of evdev player slots.
+        // Slot zero's auxiliary block carries the physical Steam Controller (BLE or USB) independently of evdev player slots.
         val tritonRing = SteamDeckPad.pairedControllerRing(rings, nativePads,
-            nativePads && SteamControllerBle.hasPairedController(this))
+            nativePads && (SteamControllerBle.hasPairedController(this) || SteamControllerUsb.hasController(this)))
         val wantsTriton = tritonRing != null
         deckBinds = if (wantsDeck || wantsTriton) SteamDeckPad.prepare(this, fakeInputDir.parentFile!!.parentFile!!,
             wantsTouch, wantsTriton, SessionPrefs.padType(SessionPrefs.steamController(this)), builtin = wantsDeck) else emptyList()
@@ -1806,6 +1808,7 @@ class SessionService : Service() {
             (nativeSteamControllerPrimary || !com.droiddeck.launcher.input.PadBridge.anyControllerConnected())
         synchronized(stopLock) {
             if (gen != sessionGen || !SessionState.running) return false
+            SessionState.tritonPad = tritonAvailable
             com.droiddeck.launcher.input.PadBridge.setNativeSteamControllerPrimary(nativeSteamControllerPrimary)
             com.droiddeck.launcher.input.PadBridge.setFirstSlot(if (hiddenPad) 1 else 0)
             SessionState.padBridge?.reconcileGuestControllers()
@@ -3430,6 +3433,7 @@ class SessionService : Service() {
         }
         SessionState.micAvailable = false
         SessionState.micEnabled = false
+        SessionState.tritonPad = false
         com.droiddeck.launcher.agent.AgentInput.clear()
         com.droiddeck.launcher.discord.DiscordPresence.stop()
         xrActivityVisible = false
