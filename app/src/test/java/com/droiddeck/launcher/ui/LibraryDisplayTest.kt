@@ -50,6 +50,8 @@ class LibraryDisplayTest {
     @Test fun soundtracksFallBackFromARatingSortButGamesKeepIt() {
         assertEquals("metacriticDesc", librarySort("metacriticDesc", ratings = true))
         assertEquals("lastPlayed", librarySort("steamRatingDesc", ratings = false))
+        assertEquals("storyAsc", librarySort("storyAsc", ratings = true))
+        assertEquals("lastPlayed", librarySort("storyDesc", ratings = false))
         assertEquals("titleAsc", librarySort("titleAsc", ratings = false))
     }
 }

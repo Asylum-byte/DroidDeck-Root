@@ -287,7 +287,14 @@ object PowerManager {
         }
         runCatching {
             worker.submit {
+                val hw = ui.hardware
+                val w = writer
+                if (saved != null && !ownershipLost && ui.paused != PowerPause.REFUSED && hw != null && w != null) {
+                    checkForeignOwnership(context, hw, w)
+                }
                 restore(context, endPause = true)
+                lastScene = PowerScene.NONE
+                ui.asleep = false
                 ui.active = false
                 decision = PowerStore.foreignChoice(context)
             }.get(STOP_WAIT_S, TimeUnit.SECONDS)
@@ -510,12 +517,13 @@ object PowerManager {
             val hw = ui.hardware
             val w = writer
             if (hw == null || !hw.supported || w == null || ui.foreignPending ||
-                decision == ForeignChoice.READ_ONLY || ui.paused != null) return
+                decision == ForeignChoice.READ_ONLY) return
             val screenOn = screenOn(context)
             if (screenOn) {
                 if (lastScene == PowerScene.SLEEP) {
                     sleepApplied = false
-                    checkForeignOwnership(context, hw, w)
+                    // A half-applied write would read as another tool's and block the restore.
+                    if (!ownershipLost && ui.paused != PowerPause.REFUSED) checkForeignOwnership(context, hw, w)
                     if (saved != null) restore(context, endPause = false)
                     lastScene = PowerScene.NONE
                     ui.asleep = false
@@ -523,6 +531,7 @@ object PowerManager {
                 }
                 return
             }
+            if (ui.paused != null) return
             if (lastScene == PowerScene.SLEEP && sleepApplied) return
         } else {
             GameSpaceFan.update(context, gameRunning())
@@ -574,6 +583,10 @@ object PowerManager {
             ui.active = false
             if (floor && hw != null && w != null) holdFloor(context, hw, w)
             return
+        }
+        if (ui.paused == PowerPause.REFUSED && screenOn && saved != null) {
+            restore(context, endPause = false)
+            ui.active = false
         }
         if (ui.paused != null) return
         if (checkForeignOwnership(context, hw, w)) return

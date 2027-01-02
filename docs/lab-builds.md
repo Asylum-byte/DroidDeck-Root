@@ -65,7 +65,7 @@ From the DroidDeck terminal, in a checkout of this repository:
 tools/agent/setup
 ```
 
-It installs Claude Code, git, gh and loopback adb, plus the build toolchain: JDK 17, the Android
+It installs Claude Code, git, gh, glab and loopback adb, plus the build toolchain: JDK 17, the Android
 SDK platform, and Google's x86-64 `aapt2` run under `qemu-user`. The first Lab build compiles the
 whole app and takes about 8 minutes on a Snapdragon 865; later ones compile only what changed.
 That needs the Kotlin daemon: Kotlin's in-process compiles always redo the whole app. BuildConfig
@@ -76,3 +76,32 @@ commit without making a Lab build.
 seconds left, estimated from how long each task took the last time (`~/.cache/dd-lab-build-times`).
 `~/.cache/dd-lab-build-base` holds the installed commit the last successful build compiled, so the
 Agent tab can offer to prepare again after DroidDeck updates.
+
+## GitLab from the device
+
+DroidDeck is on GitLab. The Agent tab's setup has two optional rows for it, and once the build tools
+are in, a DroidDeck source card. Each runs `dd-gitlab` in the userland:
+
+- GitLab (`dd-gitlab login`) installs glab 1.141.0 into `~/.local/bin`, checked against its
+  SHA-256, since Ubuntu 26.04's glab 1.53 has no `--web` or `--setup-git-credential-helper`. It then
+  runs `glab auth login --hostname gitlab.com --web --setup-git-credential-helper`: the browser opens
+  GitLab's page and returns to glab on `localhost`, and git uses glab for gitlab.com from then on.
+  Commits get the account's `<id>-<username>@users.noreply.gitlab.com` address unless git already
+  has an identity.
+- Git remotes (`dd-gitlab remotes`) points `origin` at `droiddeck/DroidDeck`, keeps a GitHub
+  `origin` as `github`, adds the account's fork as `fork`, and gives the checkout the GitLab
+  account's identity if it has none.
+- Installed build shows `apkCommit` next to `origin/main`. Branch from it
+  (`dd-gitlab branch-installed`) makes `lab/<commit>` in a worktree next to the checkout, where a
+  newer branch's commits are cherry-picked for a Lab build.
+- Merge request (`dd-gitlab mr`) pushes the newest branch with commits on `origin/main`, other than
+  `main` and `lab/*`, to `fork` and runs `glab mr create --web`. That opens GitLab's form; the merge
+  request exists only once the user submits it there.
+- Remote Control, with Claude Code, runs `claude remote-control` in the checkout so the session
+  shows up in the Claude app. It has no terminal, so when it asks to trust the folder or to turn
+  Remote Control on, the row says to run it once in DroidDeck's terminal and answer there.
+
+A Lab build carries dex and linked resources, not assets, so a change to `dd-gitlab`
+(`app/src/main/assets/agent`) needs an APK. To try one on a Lab build, install the checkout's copy
+with `install -m755 tools/agent/dd-gitlab ~/.local/bin/`. An APK that has its own copy puts it back
+before each setup step.

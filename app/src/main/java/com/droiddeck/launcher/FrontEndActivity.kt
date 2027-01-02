@@ -1702,11 +1702,18 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         finish()
     }
 
+    private fun ownsTask(): Boolean = com.droiddeck.launcher.core.AppTasks.find(this, taskId) != null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         restoreSavePickerOwner(savedInstanceState)
         setTheme(R.style.AppTheme)
         super.onCreate(savedInstanceState)
         if (isFinishing) return
+        if (com.droiddeck.launcher.frontend.LauncherReopen.revealsTask(intent.action, intent.categories, isTaskRoot,
+                savedInstanceState != null, SessionState.pipActive, ::ownsTask)) {
+            finish()
+            return
+        }
         SessionPrefs.sessionPrefs(this).registerOnSharedPreferenceChangeListener(suspendPrefListener)
         drivers.restartBlocked = ::appRestartBlocked
         drivers.onRouteChanged = { ui.post { refreshSteamGpuDrawing() } }
@@ -2040,6 +2047,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                         onRuntime = { onRuntimeButton() },
                         onVkBridge = { on ->
                             SessionPrefs.setVkBridge(this, on); SessionPrefs.setMaliFallbackByAuto(this, ""); vkBridge = on
+                            if (on) { SessionPrefs.setVenus(this, false); venus = false }
                             refreshSteamGpuDrawing()
                             if (!on) com.droiddeck.launcher.session.ComponentsManager.settleAutoDxvk(this)
                         },
@@ -2047,11 +2055,19 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                             SessionPrefs.setVenus(this, on)
                             SessionPrefs.setMaliFallbackByAuto(this, "")
                             venus = on
+                            if (!on && com.droiddeck.launcher.core.DeviceSupport.mali()) {
+                                SessionPrefs.setVkBridge(this, true); vkBridge = true
+                            }
                             refreshSteamGpuDrawing()
                             if (on && !com.droiddeck.launcher.core.DeviceSupport.adreno()) Thread({
                                 com.droiddeck.launcher.gpu.VulkanInfo.query()["api"]?.let { SessionPrefs.setHostVulkanApi(this, it) }
                                 runOnUiThread {
                                     venusHostVulkan = com.droiddeck.launcher.session.VenusComponent.hostVulkanTooOld(this)
+                                    // The bridge stays on where the phone's Vulkan is too old for Venus.
+                                    if (venus && venusHostVulkan == null) {
+                                        SessionPrefs.setVkBridge(this, false); vkBridge = false
+                                        com.droiddeck.launcher.session.ComponentsManager.settleAutoDxvk(this)
+                                    }
                                     refreshSteamGpuDrawing()
                                 }
                             }, "venus-host-vulkan").start()
@@ -2878,11 +2894,11 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         }
         val device = com.droiddeck.launcher.input.PadBridge.motionDevice(event) ?: return
         val rxRy = com.droiddeck.launcher.input.PadBridge.rightStickUsesRxRy(event, device, rightStickLayouts)
+        val axis = com.droiddeck.launcher.input.PadBridge.rightStickAxes(rxRy, device, event.source)?.get(1)
             ?: run {
                 if (rightStickScrollDeviceId == device.id) stopRightStickScroll()
                 return
             }
-        val axis = if (rxRy) android.view.MotionEvent.AXIS_RY else android.view.MotionEvent.AXIS_RZ
         val value = event.getAxisValue(axis)
         if (kotlin.math.abs(value) < 0.55f) {
             if (rightStickScrollDeviceId == device.id) stopRightStickScroll()

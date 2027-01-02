@@ -77,6 +77,7 @@ fun <T> sortGames(
     size: (T) -> Long = { 0L },
     metacritic: (T) -> Int = { 0 },
     steamRating: (T) -> Double = { -1.0 },
+    mainStory: (T) -> Int = { 0 },
 ): List<T> {
     val byTitle = compareBy<T> { title(it).lowercase() }
     return when (sort) {
@@ -89,6 +90,8 @@ fun <T> sortGames(
         "releaseDateDesc" -> items.sortedWith(compareByDescending<T> { releaseDateValue(releaseDate(it)) }.then(byTitle))
         "metacriticDesc" -> items.sortedWith(compareByDescending(metacritic).then(byTitle))
         "steamRatingDesc" -> items.sortedWith(compareByDescending(steamRating).then(byTitle))
+        "storyAsc" -> items.sortedWith(compareBy<T> { mainStory(it).takeIf { s -> s > 0 } ?: Int.MAX_VALUE }.then(byTitle))
+        "storyDesc" -> items.sortedWith(compareByDescending(mainStory).then(byTitle))
         else -> items
     }
 }

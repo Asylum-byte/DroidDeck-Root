@@ -5254,8 +5254,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             }
             else -> return super.dispatchGenericMotionEvent(event)
         }
-        if ((event.isFromSource(android.view.InputDevice.SOURCE_MOUSE) ||
-                event.isFromSource(android.view.InputDevice.SOURCE_TOUCHPAD)) && !drawerOpen) {
+        if (com.droiddeck.launcher.input.PointerCapture.isMouse(event) && !drawerOpen) {
             if (appUiOwnsPointer()) {
                 if (super.dispatchGenericMotionEvent(event)) return true
                 if (touchEditorOpen) return false
@@ -7586,8 +7585,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private fun logInputDevice(what: String, deviceId: Int) {
         val d = InputDevice.getDevice(deviceId) ?: return
         if (!PadBridge.isFromController(d)) return
-        Log.i(TAG, String.format(java.util.Locale.ROOT, "controller %s: \"%s\" (%04x:%04x, id %d, sources 0x%x)",
-            what, d.name, d.vendorId, d.productId, d.id, d.sources))
+        Log.i(TAG, String.format(java.util.Locale.ROOT, "controller %s: \"%s\" (%04x:%04x, id %d, sources 0x%x); axes %s",
+            what, d.name, d.vendorId, d.productId, d.id, d.sources, PadBridge.describeAxes(d).ifEmpty { "none" }))
     }
 
     private fun steamTouch(): com.droiddeck.launcher.input.SteamTouchControls? {
@@ -8920,7 +8919,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private fun onBottomGameHover(event: MotionEvent): Boolean {
         notePalmPen(event)
         val pen = PenStream.penIndex(event)
-        if (pipUi || pen < 0) return false
+        if (pipUi) return false
+        if (pen < 0) return onBottomGameMouse(event)
         return when (routePen(event, pen)) {
             PenRouter.Route.TOUCH -> false
             PenRouter.Route.PEN -> {
@@ -8932,8 +8932,16 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         }
     }
 
+    private fun onBottomGameMouse(event: MotionEvent): Boolean {
+        if (drawerOpen || PenStream.penIndex(event) >= 0 || !com.droiddeck.launcher.input.PointerCapture.isMouse(event)) return false
+        notePress(event)
+        onMouse(event)
+        return true
+    }
+
     private fun onBottomGameTouch(event: MotionEvent): Boolean {
         if (pipUi) return true
+        if (onBottomGameMouse(event)) return true
         if (!event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN) && PenStream.penIndex(event) < 0) return false
         notePress(event)
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
@@ -9386,16 +9394,11 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private fun closeLinkTasks() {
         val linkTask = intent.getIntExtra(EXTRA_LINK_TASK, -1)
         if (linkTask == -1) return
-        val tasks = runCatching { getSystemService(android.app.ActivityManager::class.java)?.appTasks }.getOrNull().orEmpty()
-        for (task in tasks) {
-            runCatching {
-                val info = task.taskInfo
-                @Suppress("DEPRECATION")
-                val id = if (android.os.Build.VERSION.SDK_INT >= 29) info.taskId else info.persistentId
-                val base = info.baseIntent
-                if (id == linkTask && base.component?.className == FrontEndActivity::class.java.name &&
-                    com.droiddeck.launcher.frontend.GameLaunchIntent.accepts(base.action)) task.finishAndRemoveTask()
-            }
+        val task = com.droiddeck.launcher.core.AppTasks.find(this, linkTask) ?: return
+        runCatching {
+            val base = task.taskInfo.baseIntent
+            if (base.component?.className == FrontEndActivity::class.java.name &&
+                com.droiddeck.launcher.frontend.GameLaunchIntent.accepts(base.action)) task.finishAndRemoveTask()
         }
     }
 

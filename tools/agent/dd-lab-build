@@ -110,7 +110,7 @@ if ! base=$(git rev-parse --verify --quiet "$label^{commit}"); then
   progress fetching 0 "the installed commit"
   git fetch --quiet --tags origin >/dev/null 2>&1 || true
   git fetch --quiet origin main >/dev/null 2>&1 || true
-  base=$(git rev-parse --verify --quiet "$label^{commit}") || fail "the installed build ($label) is not in this checkout or on GitHub's main; fetch it first"
+  base=$(git rev-parse --verify --quiet "$label^{commit}") || fail "the installed build ($label) is not in this checkout or on origin's main; fetch it first"
 fi
 
 if [ $mode = prepare ]; then
