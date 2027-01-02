@@ -167,8 +167,9 @@ internal class LibraryEntry(
 
 internal fun libraryEntries(
     games: List<Library.SteamGame>, owned: Map<Store, List<CatalogItem>>, installedStore: Set<String>,
+    soundtracks: List<Library.SteamGame> = emptyList(),
 ): List<LibraryEntry> {
-    val claimed = HashSet<String>()
+    val claimed = soundtracks.filter { Library.fromSteamClient(it) }.mapTo(HashSet()) { "${Store.STEAM.id}:${it.appId}" }
     val out = ArrayList<LibraryEntry>()
     for (g in games.sortedBy { it.library == Library.XBOX_CLOUD }) {
         if (g.library == Library.EPIC_LAUNCHER) continue
@@ -183,7 +184,7 @@ internal fun libraryEntries(
             installed = g.library != Library.XBOX_CLOUD || storeKey in installedStore)
     }
     for (store in Store.entries) for (item in owned[store].orEmpty()) {
-        if (item.extra["type"] == "music" || !claimed.add(item.key)) continue
+        if (!claimed.add(item.key)) continue
         out += LibraryEntry(GameRef.key(item), store.librarySource, item.title, null, item, installed = item.key in installedStore)
     }
     return out.distinctBy { it.key }
@@ -423,7 +424,7 @@ internal fun LibraryPage(
         if (soundMode) s.soundtracks.map { LibraryEntry("sound:${it.appId}", it.source, it.name, it, null, true) } +
             (if (s.soundtracks.isEmpty() && savedSnapshot.favorites.isEmpty() && savedSnapshot.collections.isEmpty()) emptyList() else SoundtrackCollections.games(ctx, favoritesLabel, skipEmptyFavorites = true))
                 .map { LibraryEntry("sound:${it.appId}", it.source, it.name, it, null, true) }
-        else (libraryEntries(s.steamGames + cloudRows + if (s.soundtracksEnabled) emptyList() else s.soundtracks.filter { it.library != Library.ADDED }, owned, installedStore) +
+        else (libraryEntries(s.steamGames + cloudRows + if (s.soundtracksEnabled) emptyList() else s.soundtracks.filter { it.library != Library.ADDED }, owned, installedStore, s.soundtracks) +
             if (showAndroidGames) renamedEntries(androidEntries(androidApps, androidAdded, androidRemoved), entryNames) else emptyList())
             .let { rows -> if (preview == LibraryPreview.NOTHING_INSTALLED) rows.map { LibraryEntry(it.key, it.source, it.title, it.game, it.item, false, it.app) } else rows }
     }
@@ -733,7 +734,9 @@ internal fun LibraryPage(
             ) }
         },
     ) { key ->
+        val downloaded = GameRef.parse(key).let { storeSoundtrack(it.store, it.storeId, s) }
         if (soundMode || (!s.soundtracksEnabled && s.soundtracks.any { GameRef.key(it) == key })) SoundtrackDetail(key, s, a, lead, backLabel, onBack = back)
+        else if (downloaded != null) SoundtrackDetail("sound:${downloaded.appId}", s, a, lead, backLabel, onBack = back)
         else GameDetail(key, s, a, lead, backLabel, hopRail = "games", onBack = back)
     }
     appMenu?.takeIf { preview == LibraryPreview.OFF }?.let { entry ->

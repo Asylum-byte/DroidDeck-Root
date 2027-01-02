@@ -1382,5 +1382,5 @@ internal fun launchStoreGame(store: Store, id: String, s: FrontEndState, a: Fron
     }
 }
 
-private fun storeSoundtrack(store: Store?, id: String?, s: FrontEndState): Library.SteamGame? =
+internal fun storeSoundtrack(store: Store?, id: String?, s: FrontEndState): Library.SteamGame? =
     if (store != Store.STEAM) null else s.soundtracks.firstOrNull { Library.fromSteamClient(it) && it.appId.toString() == id }

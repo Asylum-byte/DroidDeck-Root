@@ -38,9 +38,11 @@ class LibraryEntriesTest {
         assertEquals(listOf("steam"), librarySources(entries, listOf(Store.STEAM.id, "epic")))
     }
 
-    @Test fun ownedSoundtracksStayOutOfTheGameLibrary() {
-        val music = CatalogItem(Store.STEAM, "620", "Portal 2 Soundtrack", null, owned = true, extra = mapOf("type" to "music"))
-        assertTrue(libraryEntries(emptyList(), mapOf(Store.STEAM to listOf(music)), emptySet()).isEmpty())
+    @Test fun anOwnedSoundtrackCanBeDownloadedFromTheLibraryAndThenMovesToMusic() {
+        val library = mapOf(Store.STEAM to listOf(owned(Store.STEAM, "620", "Portal 2 Soundtrack")))
+        assertFalse(libraryEntries(emptyList(), library, emptySet()).single().installed)
+        val downloaded = listOf(Library.SteamGame(620, "Portal 2 Soundtrack", null, "Steam library"))
+        assertTrue(libraryEntries(emptyList(), library, emptySet(), downloaded).isEmpty())
     }
 
     @Test fun theEpicLauncherIsNotAGame() {
