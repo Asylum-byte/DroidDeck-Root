@@ -60,6 +60,11 @@ void vkp_framegen_timing_aborted(void);
 void vkp_framegen_real_shown(int64_t planned_ns, int64_t shown_ns);
 int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view, int w, int h,
                      VkFormat fmt, VkImage gens[VKP_FG_MAX_GENERATIONS]);
+int vkp_framegen_engine_kind(void);
+int vkp_framegen_run_direct(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
+                            int w, int h, VkFormat fmt,
+                            const VkImage *dst_images, const VkImageView *dst_views, int dst_count,
+                            VkImage gens[VKP_FG_MAX_GENERATIONS]);
 void vkp_framegen_presented(int generated);
 int vkp_framegen_late_real(void);
 void vkp_framegen_idle(void);
