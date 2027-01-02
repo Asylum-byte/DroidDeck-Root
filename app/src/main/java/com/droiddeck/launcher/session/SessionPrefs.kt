@@ -2428,6 +2428,7 @@ object SessionPrefs {
     private val upscalerLabels = mapOf(
         0 to R.string.sprefs_upscaler_linear, 2 to R.string.sprefs_upscaler_nearest,
         8 to R.string.sprefs_upscaler_gsr_quality, 6 to R.string.sprefs_upscaler_sharpen,
+        UPSCALER_NPU to R.string.sprefs_upscaler_npu,
     )
 
     /** The NPU filter is offered only with a working NPU, or while it is the saved choice, so that its name still shows. */

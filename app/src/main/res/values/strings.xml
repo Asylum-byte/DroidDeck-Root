@@ -3543,7 +3543,7 @@
     <string name="display_preserve">Keep proportions</string>
     <string name="display_stretch">Stretch to display</string>
     <string name="display_image_scaling">Image scaling</string>
-    <string name="game_zoom_hint">Adjust game magnification from 100% to 300%</string>
+    <string name="game_zoom_hint" formatted="false">Adjust game magnification from 100% to 300%</string>
     <string name="game_zoom_title">Game zoom</string>
     <string name="game_zoom_value">%1$d%%</string>
     <string name="frame_gen_engine">Engine</string>
@@ -3554,7 +3554,7 @@
     <string name="display_filter">Scaling filter</string>
     <string name="display_filter_hint">Shared by Steam and Desktop.</string>
     <string name="display_filter_live">Applies live. Shared by Steam and Desktop.</string>
-    <string name="display_filter_note">FSR, GSR and NIS apply when enlarging the session image. Sharpen only also works without enlargement.</string>
+    <string name="display_filter_note">FSR, GSR, NIS and NPU super resolution apply when enlarging the session image. They do not generate frames. Sharpen only also works without enlargement.</string>
     <string name="display_filter_game_profile">Using %1$s profile: %2$s</string>
     <string name="display_filter_default_profile">Using Default profile: %1$s</string>
     <string name="display_sharpness">Filter sharpness</string>
@@ -5764,4 +5764,5 @@
     <string name="comp_game_native_hint">The game\'s own Linux build, without Proton: ARM64 builds run directly, x86 ones through FEX.</string>
     <string name="comp_game_native_saved">%1$s now runs its own Linux build. Steam downloads it in place of the Windows build before it starts.</string>
     <string name="comp_game_native_next">%1$s now runs its own Linux build. Restart Steam before launching the game.</string>
+    <string name="sprefs_upscaler_npu">NPU super resolution (QuickSRNet)</string>
 </resources>
