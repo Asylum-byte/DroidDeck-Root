@@ -136,8 +136,8 @@ class FramegenQueueTest(unittest.TestCase):
     def test_one_queued_frame_refills_the_history_after_a_hold(self):
         self.check('history-refill')
         self.check('history-refill-refused')
-        # The harness repeats this part of vkp_framegen_run around the functions it takes from the bridge.
-        run = function((SRC / 'framegen_bridge.c').read_text(), 'vkp_framegen_run')
+        # The harness repeats this part of framegen_run_internal around the functions it takes from the bridge.
+        run = function((SRC / 'framegen_bridge.c').read_text(), 'framegen_run_internal')
         self.assertLess(run.index('restore_history_refill();'), run.index('n_gen = take_history_refill(n_gen);'))
         self.assertLess(run.index('n_gen = take_history_refill(n_gen);'), run.index('g_run_pending = 1;'))
 
