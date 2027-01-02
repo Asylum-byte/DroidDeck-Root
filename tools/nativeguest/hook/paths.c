@@ -1994,9 +1994,9 @@ static int leads_to_card_file(int dirfd, const char *host, char target[PATH_MAX]
 
 static const char *rewrite_path(const char *path, char *buffer, size_t bufsize);
 
-// Each look-up of a whole path on a card asks Android's media service about every folder on the way. The session's log
-// writer keeps the folders with the app's files open and lists them by the hash of their path: through that, only the
-// file itself is asked about. NULL when [host] leads to no file there. The caller tries the whole path after a failure.
+// Each look-up of a whole path on a card asks Android's media service about every folder on the way. A helper of the
+// session's log writer keeps the folders with the app's files open and lists them by the hash of their path: through
+// that, only the file itself is asked about. NULL when [host] leads to no file there. The caller tries the whole path after a failure.
 static const char *near_card_file(const char *host, char near[PATH_MAX]) {
 #if defined(__aarch64__)
     char at[PATH_MAX], next[PATH_MAX];

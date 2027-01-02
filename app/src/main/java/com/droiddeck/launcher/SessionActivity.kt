@@ -4562,7 +4562,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             runOnUiThread {
                 repairing = false
                 repairOffered = !ok
-                if (!ok) return@runOnUiThread
+                if (!ok || isFinishing || isDestroyed) return@runOnUiThread
                 val again = Intent(intent).putExtra(EXTRA_REPAIR_RUNTIME, true)
                 closeAtOnce = true
                 finish()

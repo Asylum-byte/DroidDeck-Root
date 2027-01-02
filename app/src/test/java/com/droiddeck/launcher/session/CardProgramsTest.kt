@@ -178,6 +178,28 @@ class CardProgramsTest {
         assertFalse(target.exists())
     }
 
+    @Test fun aLinkInAnyPlaceIsFound() {
+        val s = setup()
+        val lib = file(File(s.root, "usr/lib/liba.so"), 300_000, library)
+        s.moveOut()
+        val game = File(s.root, "root/game/liba.so").apply { parentFile!!.mkdirs() }
+        Files.createSymbolicLink(game.toPath(), CardPrograms.onCard(lib)!!.toPath())
+        Files.createSymbolicLink(File(s.root, "root/game/other").toPath(), s.card.toPath())
+        val links = CardPrograms.linksBelow(s.files) { false }
+        assertTrue(links.whole)
+        assertEquals(setOf(lib, game), links.found.toSet())
+    }
+
+    @Test fun theCardKeepsAFileThatOtherLinksMayNeed() {
+        val s = setup()
+        val lib = file(File(s.root, "usr/lib/liba.so"), 300_000, library)
+        s.moveOut()
+        val target = CardPrograms.onCard(lib)!!
+        CardFolders.bringBack(s.files, mapOf(lib.relativeTo(s.files).path to target), clears = false)
+        assertTrue(CardFolders.real(lib) || lib.isFile && CardPrograms.onCard(lib) == null)
+        assertTrue(target.exists())
+    }
+
     @Test fun theTidyUpKeepsWhatAnyLinkStillNeeds() {
         val s = setup()
         val lib = file(File(s.root, "usr/lib/liba.so"), 300_000, library)

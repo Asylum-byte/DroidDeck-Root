@@ -95,7 +95,7 @@ object ProtonOnCard {
 
     /** Brings everything of [build] that is on a card back inside it; returns the bytes brought back. */
     fun bringBack(build: File, cancelled: () -> Boolean = { false }, counted: (Long) -> Unit = {}): Long =
-        CardFolders.bringBack(build, moved(build), cancelled, counted)
+        CardFolders.bringBack(build, moved(build), cancelled, counted = counted)
 
     /** Puts whole folders that an older version moved back inside, one at a time, so that only their big files go out again. */
     internal fun splitFolders(build: File, card: File, cancelled: () -> Boolean): Boolean {

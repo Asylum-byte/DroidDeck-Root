@@ -192,8 +192,11 @@ internal object CardFolders {
         return bytes
     }
 
-    /** Brings the folders of [build] that [links] names back from the card; returns the bytes brought back. */
-    fun bringBack(build: File, links: Map<String, File>, cancelled: () -> Boolean = { false }, counted: (Long) -> Unit = {}): Long {
+    /**
+     * Brings the folders of [build] that [links] names back from the card; returns the bytes brought back. The card's
+     * own go unless [clears] is false, for when other links may lead there.
+     */
+    fun bringBack(build: File, links: Map<String, File>, cancelled: () -> Boolean = { false }, clears: Boolean = true, counted: (Long) -> Unit = {}): Long {
         if (links.isEmpty()) return 0
         val missing = links.filterValues { stopIf(cancelled); !it.exists() }.keys
         if (missing.isNotEmpty()) throw IOException("the card that holds ${missing.first()} is not there")
@@ -216,7 +219,7 @@ internal object CardFolders {
                 }
             }
             users.computeIfPresent(target) { _, n -> n - 1 }
-            if (users[target] == 0) clear(target, cancelled)
+            if (clears && users[target] == 0) clear(target, cancelled)
         }
         return bytes
     }

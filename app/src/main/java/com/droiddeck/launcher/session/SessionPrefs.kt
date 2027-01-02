@@ -1400,7 +1400,10 @@ object SessionPrefs {
     /** Every card switch that was not set by itself follows this one, and so does each that a later version adds. */
     fun allOnCard(context: Context): Boolean = prefs(context).getBoolean("allOnCard", false)
 
-    fun setAllOnCard(context: Context, on: Boolean) {
+    // The Storage page and the move after a session change cardReturns at the same time
+    private val cardLock = Any()
+
+    fun setAllOnCard(context: Context, on: Boolean) = synchronized(cardLock) {
         prefs(context).edit().putBoolean("allOnCard", on).remove(CARD_RETURNS)
             .apply { (CardCaches.Kind.entries + null).forEach { remove(cardKey(it)) } }.apply()
     }
@@ -1417,7 +1420,7 @@ object SessionPrefs {
     /** Whether files of [kind], or Proton's for null, can be on a card. */
     fun onCard(context: Context, kind: CardCaches.Kind?): Boolean = prefs(context).getBoolean(cardKey(kind), allOnCard(context))
 
-    fun setOnCard(context: Context, kind: CardCaches.Kind?, on: Boolean) {
+    fun setOnCard(context: Context, kind: CardCaches.Kind?, on: Boolean) = synchronized(cardLock) {
         prefs(context).edit().putBoolean(cardKey(kind), on).putStringSet(CARD_RETURNS, cardReturns(context) - cardKey(kind)).apply()
     }
 
@@ -1429,11 +1432,11 @@ object SessionPrefs {
     /** What the switch of [kind] says. */
     fun staysOnCard(context: Context, kind: CardCaches.Kind?) = onCard(context, kind) && !returning(context, kind)
 
-    fun returnFromCard(context: Context, kind: CardCaches.Kind?) {
+    fun returnFromCard(context: Context, kind: CardCaches.Kind?) = synchronized(cardLock) {
         prefs(context).edit().putStringSet(CARD_RETURNS, cardReturns(context) + cardKey(kind)).apply()
     }
 
-    fun returnAllFromCard(context: Context) {
+    fun returnAllFromCard(context: Context) = synchronized(cardLock) {
         val kinds = CardCaches.switches(context)
         val were = kinds.associateWith { onCard(context, it) }
         prefs(context).edit().putBoolean("allOnCard", false).putStringSet(CARD_RETURNS, kinds.map(::cardKey).toSet())

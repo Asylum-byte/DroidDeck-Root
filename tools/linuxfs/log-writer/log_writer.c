@@ -13,8 +13,9 @@
 
 #define CARD_LIST "/run/droiddeck/card"
 #define CARD_FOLDERS 256
+#define HOLD_CARD "--hold-card"
 
-// Kept open for the session: near_card_file() in tools/nativeguest/hook/paths.c goes through them
+// near_card_file() in tools/nativeguest/hook/paths.c goes through them
 static void keep_open(const char *folder) {
     static int kept;
     if (kept >= CARD_FOLDERS) return;
@@ -53,8 +54,7 @@ static int ends_with(const char *s, const char *end) {
 
 static void keep_card_folders(void) {
     const char *binds = getenv("DDNATV_BINDS");
-    forget_old_folders();
-    if (!binds || !strstr(binds, "/Android/data/")) return;
+    if (!binds) return;
     char *copy = strdup(binds), *save = NULL;
     if (!copy) return;
     mkdir(CARD_LIST, 0700);
@@ -67,7 +67,38 @@ static void keep_card_folders(void) {
     free(copy);
 }
 
+// Until the log writer, which has the other end of [pipe], is gone
+static int hold_card(int pipe) {
+    char none;
+    keep_card_folders();
+    while (read(pipe, &none, 1) < 0 && errno == EINTR) {}
+    return 0;
+}
+
+// Android ends every process with an open folder on a card that is taken out. The session's output must not end with it.
+static void start_card_holder(char *self) {
+    const char *binds = getenv("DDNATV_BINDS");
+    int ends[2];
+    forget_old_folders();
+    if (!binds || !strstr(binds, "/Android/data/") || pipe2(ends, O_CLOEXEC) != 0) return;
+    signal(SIGCHLD, SIG_IGN);
+    pid_t pid = fork();
+    if (pid == 0) {
+        int nowhere = open("/dev/null", O_WRONLY | O_CLOEXEC);
+        dup2(ends[0], STDIN_FILENO);
+        dup2(nowhere, STDOUT_FILENO);
+        dup2(nowhere, STDERR_FILENO);
+        close(ends[0]);
+        close(ends[1]);
+        execl(self, self, HOLD_CARD, (char *)NULL);
+        _exit(hold_card(STDIN_FILENO));
+    }
+    if (pid < 0) close(ends[1]);
+    close(ends[0]);
+}
+
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], HOLD_CARD)) return hold_card(STDIN_FILENO);
     if (argc != 3) return 2;
     char *end;
     errno = 0;
@@ -87,7 +118,7 @@ int main(int argc, char **argv) {
         if (fd < 0) perror(argv[1]);
     }
     int failed = fd < 0;
-    keep_card_folders();
+    start_card_holder(argv[0]);
     // Keep draining after the cap or an output failure. Closing stdin would SIGPIPE the session.
     char buf[65536];
     for (;;) {

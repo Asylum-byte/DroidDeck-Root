@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.droiddeck.launcher.core.FileUtils
 import com.droiddeck.launcher.runtime.LinuxRuntime
+import com.droiddeck.launcher.runtime.LinuxRuntimeInstaller
 import com.droiddeck.launcher.runtime.NativeGuest
 import java.io.File
 import java.io.IOException
@@ -169,10 +170,12 @@ internal object CardPrograms {
 
     /**
      * For a repair of the runtime while the card is gone: lets go of what it holds, so that the repair, Steam's own and
-     * the next download put the files inside again. A Proton build that lost libraries goes as a whole.
+     * the next download put the files inside again. A Proton build that lost libraries goes as a whole. Without its
+     * version the runtime counts as not installed, so that a repair that fails is taken up by the next start.
      */
     fun giveUp(context: Context) = synchronized(CardFolders.lock) {
         if (!missing(context)) return@synchronized
+        LinuxRuntimeInstaller.forgetVersion(context)
         val clients = CardCaches.clients(context)
         val protons = ProtonExtras.glibcBuildDirs(context)
         val root = LinuxRuntime.rootDir(context)
@@ -208,27 +211,32 @@ internal object CardPrograms {
         val left = there.filter { it !in used }
         if (left.isEmpty()) return
         // A program may have moved or linked one of them to a place that files() does not look at
-        val linked = linksBelow(files, cancelled) ?: return
+        val links = linksBelow(files, cancelled)
+        if (!links.whole) return
+        val linked = links.found.mapNotNullTo(HashSet(), ::onCard)
         left.filter { it !in linked }.forEach { CardFolders.clear(it, cancelled) }
     }
 
-    private fun linksBelow(top: File, cancelled: () -> Boolean): Set<File>? {
-        val found = HashSet<File>()
+    internal class Links(val found: List<File>, val whole: Boolean)
+
+    /** Every link to the card's programs below [top]: a program may have made one in a place that [files] does not look at. */
+    internal fun linksBelow(top: File, cancelled: () -> Boolean): Links {
+        val found = ArrayList<File>()
         var whole = true
         Files.walkFileTree(top.toPath(), object : SimpleFileVisitor<Path>() {
             override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
                 CardFolders.stopIf(cancelled)
-                if (attrs.isSymbolicLink) onCard(file.toFile())?.let { found += it }
+                if (attrs.isSymbolicLink) file.toFile().let { if (onCard(it) != null) found += it }
                 return FileVisitResult.CONTINUE
             }
 
             override fun visitFileFailed(file: Path, error: IOException): FileVisitResult {
                 Log.w(TAG, "nothing is removed from the card: $error")
                 whole = false
-                return FileVisitResult.TERMINATE
+                return FileVisitResult.CONTINUE
             }
         })
-        return found.takeIf { whole }
+        return Links(found, whole)
     }
 
     /** Removes copies of code that the last days' programs did not use. The loader dates a copy when it uses it. */

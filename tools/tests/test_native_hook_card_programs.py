@@ -1,4 +1,5 @@
 import os
+import signal
 import subprocess
 import tempfile
 import time
@@ -45,6 +46,9 @@ static void look(const char *name) {
   printf("%s path\t%s\n", name, at < 0 || fstat(at, &st) ? "fails" : kind(st.st_mode));
   printf("%s realpath\t%s\n", name, realpath(path, out) ? out : "fails");
   printf("%s realpath, relative\t%s\n", name, chdir("/lib") == 0 && realpath(name, out) ? out : "fails");
+  char folder[PATH_MAX];
+  snprintf(folder, sizeof folder, "%s/", name);
+  printf("%s realpath, as a folder\t%s\n", name, realpath(folder, out) ? out : "fails");
   struct { unsigned long long flags, mode, resolve; } how = {O_RDONLY | O_NOFOLLOW, 0, 0};
   int (*openat2)(int, const char *, void *, size_t) = (int (*)(int, const char *, void *, size_t))dlsym(RTLD_DEFAULT, "openat2");
   printf("%s openat2\t%s\n", name, openat2(dir, name, &how, sizeof(how)) >= 0 ? "opens" : errno == ELOOP ? "loop" : "fails");
@@ -167,15 +171,37 @@ class NativeHookCardProgramsTest(unittest.TestCase):
                 files.rename(tmp / "elsewhere")
                 self.assertEqual(there, read())
                 writer.stdin.close()
-                writer.wait(timeout=60)
+                self.assertEqual(0, writer.wait(timeout=60))
+            deadline = time.monotonic() + 60
+            while time.monotonic() < deadline and read() != gone:
+                time.sleep(0.05)
             self.assertEqual(gone, read())
             (tmp / "elsewhere").rename(files)
             self.assertEqual(there, read())
 
+            # Android ends each process that has a folder of the card open when the card is taken out
+            with subprocess.Popen([*wrap, str(Path(self.tmp.name) / "writer"), "/lib/log", "99"], env=env, stdin=subprocess.PIPE) as writer:
+                def holder():
+                    for name in os.listdir(listed):
+                        pid = int(os.readlink(listed / name).split("/")[2])
+                        if os.path.exists(f"/proc/{pid}/fd"):
+                            return pid
+                deadline = time.monotonic() + 60
+                while time.monotonic() < deadline and not holder():
+                    time.sleep(0.05)
+                self.assertNotIn(holder(), (None, writer.pid))
+                self.assertFalse([fd for fd in os.listdir(f"/proc/{writer.pid}/fd") if str(files) in os.readlink(f"/proc/{writer.pid}/fd/{fd}")])
+                os.kill(holder(), signal.SIGKILL)
+                self.assertEqual(there, read())
+                writer.stdin.write(b"still here")
+                writer.stdin.close()
+                self.assertEqual(0, writer.wait(timeout=60))
+            self.assertEqual("still here", (root / "lib/log").read_text())
+
     def test_a_file_on_the_card_is_an_ordinary_file(self):
         said, _ = self.seen("storage/1234-ABCD/Android/data/com.example/files/programs")
         self.assertEqual({"lstat": "file 5000", "fstatat": "file", "statx": "file", "readlink": "no link", "readlinkat": "no link",
-                          "nofollow": "opens", "nofollow, relative": "opens", "path": "file", "realpath": "/lib/libbig.so.1.2", "realpath, relative": "/lib/libbig.so.1.2", "openat2": "opens",
+                          "nofollow": "opens", "nofollow, relative": "opens", "path": "file", "realpath": "/lib/libbig.so.1.2", "realpath, relative": "/lib/libbig.so.1.2", "realpath, as a folder": "fails", "openat2": "opens",
                           "readdir": "file"},
                          said["libbig.so.1.2"])
 
@@ -183,10 +209,11 @@ class NativeHookCardProgramsTest(unittest.TestCase):
         said, _ = self.seen("storage/1234-ABCD/Android/data/com.example/files/programs")
         self.assertEqual({"lstat": "link 13", "fstatat": "link", "statx": "link", "readlink": "libbig.so.1.2",
                           "readlinkat": "libbig.so.1.2", "nofollow": "loop", "nofollow, relative": "loop", "path": "link",
-                          "realpath": "/lib/libbig.so.1.2", "realpath, relative": "/lib/libbig.so.1.2", "openat2": "loop",
+                          "realpath": "/lib/libbig.so.1.2", "realpath, relative": "/lib/libbig.so.1.2", "realpath, as a folder": "fails", "openat2": "loop",
                           "readdir": "link"}, said["libbig.so"])
         self.assertEqual("link", said["other"]["statx"])
         self.assertEqual("/lib/plain", said["other"]["realpath"])
+        self.assertEqual("fails", said["plain"]["realpath, as a folder"])
         self.assertEqual("file 5", said["plain"]["lstat"])
 
     def test_a_file_that_a_program_renamed_is_still_one(self):

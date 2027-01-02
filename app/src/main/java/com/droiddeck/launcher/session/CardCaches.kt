@@ -181,9 +181,12 @@ object CardCaches {
                 if (tidy) tidy(context, cancelled)
             }
         }
-        val links = all.mapNotNull { folder -> onCard(folder)?.let { folder.relativeTo(files).path to it } }.toMap()
+        val others = if (programs) CardPrograms.linksBelow(files, cancelled) else null
+        // One from before that leads nowhere must not hold the rest back. A card that is gone must.
+        val led = others?.found.orEmpty().filter { link -> onCard(link)?.let { it.exists() || it.parentFile?.isDirectory != true } == true }
+        val links = (all + led).mapNotNull { folder -> onCard(folder)?.let { folder.relativeTo(files).path to it } }.toMap()
         val brought = try {
-            CardFolders.bringBack(files, links, cancelled, counted)
+            CardFolders.bringBack(files, links, cancelled, clears = others?.whole != false, counted)
         } finally {
             if (programs) CardPrograms.settled(files, LinuxRuntime.rootDir(context), all, false)
         }
