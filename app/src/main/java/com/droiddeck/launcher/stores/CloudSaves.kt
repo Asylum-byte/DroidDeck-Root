@@ -447,16 +447,21 @@ object CloudSaves {
         val dir = prefs.getString(key + FOLDER, null)?.let(::File)
         val rules = prefs.getString(key + RULES, null)?.let(EaSaveRules::parse)
         val base = rules?.base()
-        val found = if (dir != null && base != null) localFiles(dir).filterKeys { rules.matches(base + it) }.mapValues { CloudPlan.inherited(md5(it.value)) } else null
+        val left = CloudPlan.fromJson(prefs.getString(key + LEFT, null))
+        val held = dir?.let { baseline(context, Store.EA, scope(Store.EA, steamScope(id, it, turn - 1), it)) }
+        val found = if (dir != null && base != null) localFiles(dir).filterKeys { rules.matches(base + it) }
+            .mapValues { CloudPlan.handover(md5(it.value), held?.get(it.key) ?: left?.get(it.key)) } else null
         val before = prefs.getString(key + LEFT_BY, null)
         val edit = prefs.edit()
         val earlier = before?.takeIf { it.substringAfter(':') == uid }?.substringBefore(':')?.toIntOrNull()
-        if (dir != null && earlier != null && CloudPlan.fromJson(prefs.getString(key + LEFT, null)) == found) {
+        if (dir != null && found != null && earlier != null) {
             val old = scope(Store.EA, steamScope(id, dir, earlier), dir)
             val new = scope(Store.EA, steamScope(id, dir, turn), dir)
-            (prefs.getString("cloud_baseline_$old", null) ?: CloudPlan.toJson(emptyMap()).takeIf { earlier == 0 })?.let { state ->
-                edit.putString("cloud_baseline_$new", state)
-                edit.putString("cloud_conflicts_$new", prefs.getString("cloud_conflicts_$old", null))
+            (baseline(context, Store.EA, old) ?: emptyMap<String, CloudPlan.Entry>().takeIf { earlier == 0 })?.let { state ->
+                // A save still as this account left it is theirs again; the others stay as the account in between left them.
+                val own = found.filter { left?.get(it.key)?.localMd5 == it.value.localMd5 }.keys
+                edit.putString("cloud_baseline_$new", CloudPlan.toJson(state + (found - own)))
+                edit.putString("cloud_conflicts_$new", savedConflicts(context, Store.EA, old).filter { it in own }.joinToString("\n"))
             }
         }
         edit.putString(key, "$turn:$uid").putString(key + LEFT_BY, owner).putString(key + LEFT, found?.let(CloudPlan::toJson))

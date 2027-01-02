@@ -4,12 +4,20 @@ import org.json.JSONObject
 
 object CloudPlan {
     private const val INHERITED = "inherited"
+    private const val SYNCED = "inherited-synced"
 
     data class Entry(val localMd5: String, val cloudMd5: String?, val cloudModified: Long) {
-        val inherited get() = cloudMd5 == INHERITED
+        val inherited get() = cloudMd5 == INHERITED || cloudMd5 == SYNCED
+        val unsynced get() = cloudMd5 == INHERITED
     }
 
     fun inherited(localMd5: String) = Entry(localMd5, INHERITED, -1L)
+
+    /** Content an earlier account had synced is safe in that account's cloud, so a download may replace it. */
+    fun handover(localMd5: String, earlier: Entry?): Entry {
+        val synced = earlier?.cloudMd5 != null && !earlier.unsynced && earlier.localMd5.equals(localMd5, ignoreCase = true)
+        return Entry(localMd5, if (synced) SYNCED else INHERITED, -1L)
+    }
 
     class Local(val md5: String)
     class Remote(val md5: String?, val modified: Long)
@@ -35,7 +43,7 @@ object CloudPlan {
                 l == null -> transfer += name
                 same(l, r) -> same += name
                 baseline == null -> transfer += name
-                cloudChanged(r, b) && (localChanged(l, b) || b?.inherited == true) -> conflicts += name
+                cloudChanged(r, b) && (localChanged(l, b) || b?.unsynced == true) -> conflicts += name
                 cloudChanged(r, b) -> transfer += name
             }
         }
@@ -52,7 +60,7 @@ object CloudPlan {
                 r == null && (name in deleted || b?.inherited == true) && !localChanged(l, b) -> Unit
                 r == null -> transfer += name
                 same(l, r) -> same += name
-                cloudChanged(r, b) && (localChanged(l, b) || b?.inherited == true) -> conflicts += name
+                cloudChanged(r, b) && (localChanged(l, b) || b?.unsynced == true) -> conflicts += name
                 localChanged(l, b) -> transfer += name
             }
         }
