@@ -632,6 +632,10 @@
     <string name="perf_game_cores_group">Pelin ytimet</string>
     <string name="perf_game_cores">Pelin ytimet</string>
     <string name="perf_game_cores_hint">Ytimet peleille. Kun kaikki on valittuna, Android ajoittaa vapaasti.</string>
+    <string name="perf_display_follows">Näyttö käyttää pelien ytimiä</string>
+    <string name="perf_display_cores">Näytön ytimet</string>
+    <string name="perf_display_crowded">Peli täyttää ytimensä, joten kuva voi viivästyä. Saako näyttö käyttää kaikkia ytimiä?</string>
+    <string name="perf_display_ignore">Ohita</string>
     <string name="perf_steam_sleep">Vapauta Steamin muisti pelatessa</string>
     <string name="perf_steam_sleep_hint">Siirtää Steamin valikot sivuun minuutin kuluttua pelin alusta. Steam-valikko avautuu silloin hieman myöhemmin.</string>
     <string name="perf_pace_cores">Säästä virtaa tasaisissa peleissä</string>

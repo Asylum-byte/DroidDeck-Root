@@ -630,6 +630,10 @@
     <string name="perf_game_cores_group">ゲームコア</string>
     <string name="perf_game_cores">ゲームコア</string>
     <string name="perf_game_cores_hint">ゲームが使用するコア。すべて選択するとAndroidが自由にスケジュールします。</string>
+    <string name="perf_display_follows">画面表示にゲーム用コアを使う</string>
+    <string name="perf_display_cores">画面表示用コア</string>
+    <string name="perf_display_crowded">このゲームは割り当てコアを使い切っているため、映像が遅れることがあります。画面表示に全コアを使いますか？</string>
+    <string name="perf_display_ignore">無視</string>
     <string name="perf_steam_sleep">プレイ中に Steam のメモリを解放</string>
     <string name="perf_steam_sleep_hint">ゲーム開始から1分後に Steam のメニューを退避します。その後、Steam メニューは少し遅れて開きます。</string>
     <string name="perf_pace_cores">安定したゲームで省電力</string>

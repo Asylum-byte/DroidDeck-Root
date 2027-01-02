@@ -634,6 +634,10 @@
     <string name="perf_game_cores_group">Nuclee pentru joc</string>
     <string name="perf_game_cores">Nuclee pentru joc</string>
     <string name="perf_game_cores_hint">Nuclee pentru jocuri. Cu toate selectate, Android le programează liber.</string>
+    <string name="perf_display_follows">Afișarea folosește nucleele jocului</string>
+    <string name="perf_display_cores">Nuclee pentru afișare</string>
+    <string name="perf_display_crowded">Jocul își ocupă toate nucleele, iar imaginea poate rămâne în urmă. Permiți afișării să folosească toate nucleele?</string>
+    <string name="perf_display_ignore">Ignoră</string>
     <string name="perf_steam_sleep">Eliberează memoria Steam în timpul jocului</string>
     <string name="perf_steam_sleep_hint">Pune deoparte meniurile Steam după un minut de joc. Meniul Steam se deschide apoi puțin mai târziu.</string>
     <string name="perf_pace_cores">Economisește energie în jocurile stabile</string>
