@@ -98,6 +98,8 @@ private:
     bool gpuTimingHaveAverage_ = false;
     uint32_t overBudgetSamples_ = 0;
     uint32_t underBudgetSamples_ = 0;
+    uint32_t stepUpSamples_ = 90;
+    bool     steppedUp_ = false;
     int activePreset_ = 1;
     float frameBudgetMs_ = 16.667f;
     Config pendingRequested_{};

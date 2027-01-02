@@ -448,7 +448,7 @@ void Engine::updateGpuTiming() {
         if (overBudgetSamples_ >= 12) {
             if (activePreset_ < 2) nextPreset = activePreset_ + 1;
             else overBudgetSamples_ = 0;
-        } else if (underBudgetSamples_ >= 90) {
+        } else if (underBudgetSamples_ >= stepUpSamples_) {
             if (activePreset_ > 0) nextPreset = activePreset_ - 1;
             else underBudgetSamples_ = 0;
         }
@@ -457,6 +457,13 @@ void Engine::updateGpuTiming() {
             Config effective = cfg_;
             effective.perfPreset = nextPreset;
             if (fg_.configure(effective) && fg_.valid()) {
+                // A heavier preset that did not fit is tried again only after twice as long.
+                if (nextPreset < activePreset_) {
+                    steppedUp_ = true;
+                } else if (steppedUp_) {
+                    steppedUp_ = false;
+                    stepUpSamples_ = std::min(stepUpSamples_ * 2, 90u * 64u);
+                }
                 activePreset_ = nextPreset;
                 overBudgetSamples_ = underBudgetSamples_ = 0;
                 DDFG_LOGI("auto preset: gpu=%.2fms avg budget=%.2fms -> preset=%d",
