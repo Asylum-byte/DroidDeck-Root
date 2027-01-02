@@ -2036,6 +2036,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                         onRuntime = { onRuntimeButton() },
                         onVkBridge = { on ->
                             SessionPrefs.setVkBridge(this, on); SessionPrefs.setMaliFallbackByAuto(this, ""); vkBridge = on
+                            if (on) { SessionPrefs.setVenus(this, false); venus = false }
                             refreshSteamGpuDrawing()
                             if (!on) com.droiddeck.launcher.session.ComponentsManager.settleAutoDxvk(this)
                         },
@@ -2043,11 +2044,19 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                             SessionPrefs.setVenus(this, on)
                             SessionPrefs.setMaliFallbackByAuto(this, "")
                             venus = on
+                            if (!on && com.droiddeck.launcher.core.DeviceSupport.mali()) {
+                                SessionPrefs.setVkBridge(this, true); vkBridge = true
+                            }
                             refreshSteamGpuDrawing()
                             if (on && !com.droiddeck.launcher.core.DeviceSupport.adreno()) Thread({
                                 com.droiddeck.launcher.gpu.VulkanInfo.query()["api"]?.let { SessionPrefs.setHostVulkanApi(this, it) }
                                 runOnUiThread {
                                     venusHostVulkan = com.droiddeck.launcher.session.VenusComponent.hostVulkanTooOld(this)
+                                    // The bridge stays on where the phone's Vulkan is too old for Venus.
+                                    if (venus && venusHostVulkan == null) {
+                                        SessionPrefs.setVkBridge(this, false); vkBridge = false
+                                        com.droiddeck.launcher.session.ComponentsManager.settleAutoDxvk(this)
+                                    }
                                     refreshSteamGpuDrawing()
                                 }
                             }, "venus-host-vulkan").start()
