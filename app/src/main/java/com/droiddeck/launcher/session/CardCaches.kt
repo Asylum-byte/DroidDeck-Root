@@ -282,13 +282,18 @@ object CardCaches {
 
     /** Turns every switch off while the app is being set up. Proton may be on the card by then. */
     fun leaveCard(context: Context) {
-        val app = context.applicationContext
-        SessionPrefs.returnAllFromCard(app)
+        SessionPrefs.returnAllFromCard(context)
         makeWay = true
-        Thread({
+        resumeReturns(context)
+    }
+
+    /** Goes on with what a move that the user asked for put off. */
+    fun resumeReturns(context: Context) {
+        val app = context.applicationContext
+        if (switches(app).any { SessionPrefs.returning(app, it) }) Thread({
             synchronized(CardFolders.lock) { makeWay = false }
             finishReturns(app) { SessionState.running || makeWay }
-        }, "leave-card").start()
+        }, "card-returns").start()
     }
 
     internal fun standIn(folder: File) {

@@ -523,6 +523,7 @@ object StorageState {
             if (lastError != null) cardProblem = tag
             cardMove = null
             onDone(freed)
+            CardCaches.resumeReturns(context)
         })
     }
 
